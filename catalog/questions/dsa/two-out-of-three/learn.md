@@ -1,25 +1,31 @@
 ## Pattern
 
-Count in how many groups each value appears, counting each group once.
+Votes in a hash map: each list adds one vote to every value it holds, and the values with enough votes are the answer.
 
 ## Key insight
 
-The question is about lists, not copies. Once each list is reduced to its distinct values, a value's count is the number of lists it belongs to, and the answer is every value whose count reaches two.
+The question counts lists, not copies. A set keeps each value of a list once, so a list gives a value at most one vote. A value's votes are then the number of different lists that hold it.
 
 ## Questions that lead there
 
-1. How many lists must hold a value before it counts?
-2. If a value appears three times in the first list, how many lists does it appear in?
-3. What is a quick way to see each list's values without repeats?
-4. Once you have a count per value, what is left to do?
-5. Could a value be in only one list and still reach two? Why not?
+1. Show `question`. Is 8 in the answer? Is 5? What did you look at to decide?
+2. How would you find the answer with no cleverness, starting from the first value of `nums1`?
+3. What does that cost when each list has 100 values? Which values does it read again and again?
+4. Suppose you may read each list only once. What would you remember about each value?
+5. `nums1` holds 8 twice. How many votes should `nums1` give to 8?
+6. What could you do to a list so that its extra copies disappear?
+7. Show `votes`, then step through it. Before `nums3` is read, ask which values can still reach two votes.
+8. When every list is read, which entries do you keep? What about a value with three votes?
+9. Can a value get two votes while only one list holds it? Why not?
 
 ## Traps
 
-- **Counting copies.** Ask whether two copies in one list make two lists. Let them run `repeated-in-one`.
-- **Checking only two lists.** Ask what happens to a value that is in the first and third lists only. Let them run `first-and-third-only`.
+- **Letting every copy vote.** Show the picture named copies, then step through it. Ask: "How many lists hold 7?" Let them run `repeated-in-one`.
+- **Stopping after two lists.** Show the picture named shortcut, then step through it. Ask: "How many pairs can you make from three lists?" Let them run `first-and-third-only`.
+- **Keeping only the values with exactly two votes.** Ask: "How many votes does a value in all three lists get?" Let them run `example-3`.
 
 ## Prerequisites
 
-- Sets and how membership works.
-- Counting with a map from key to count.
+- Lists, and a loop inside a loop.
+- Sets, which keep each value once.
+- A hash map from a value to a number.

@@ -12,8 +12,8 @@ public:
             for (int x : distinct) tally[x]++;
         }
         vector<int> result;
-        for (auto& entry : tally) {
-            if (entry.second >= 2) result.push_back(entry.first);
+        for (auto& [x, votes] : tally) {
+            if (votes >= 2) result.push_back(x);
         }
         return result;
     }

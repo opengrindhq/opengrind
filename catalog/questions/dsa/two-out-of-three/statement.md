@@ -1,8 +1,10 @@
 You are given three lists of integers, `nums1`, `nums2` and `nums3`.
 
-Return a list of the values that appear in at least two of the three lists. Each value may appear only once in your answer, however many lists it is in. A value that appears several times inside one list counts for that list just once.
+Return the values that appear in at least two of the three lists. A value that appears several times inside one list still counts as being in one list.
 
-The values may be returned in any order.
+List each value once in your answer, in any order. If no value is in two lists, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
