@@ -3,7 +3,11 @@ class Solution {
         int count = 0;
         for (int i = 0; i < words.length; i++) {
             for (int j = i + 1; j < words.length; j++) {
-                if (words[j].startsWith(words[i]) && words[j].endsWith(words[i])) count++;
+                String earlier = words[i];
+                String later = words[j];
+                boolean starts = later.startsWith(earlier);
+                boolean ends = later.endsWith(earlier);
+                if (starts && ends) count++;
             }
         }
         return count;

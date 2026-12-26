@@ -4,6 +4,7 @@ def count_of_substrings(word: str, k: int) -> int:
     for start in range(len(word)):
         seen = set()
         consonants = 0
+        found = 0  # substrings from this start that count
         for end in range(start, len(word)):
             letter = word[end]
             if letter in vowels:
@@ -13,5 +14,6 @@ def count_of_substrings(word: str, k: int) -> int:
             if consonants > k:
                 break
             if consonants == k and len(seen) == 5:
-                total += 1
+                found += 1
+        total += found
     return total

@@ -1,23 +1,61 @@
 ## Combine the two smallest
 
-Think of each symbol as a leaf in a binary tree. A symbol's code is the path from the root to its leaf: a 0 for each step left and a 1 for each step right. Codes with no prefix problems are exactly the leaves of such a tree, so the job is to build the tree whose total of frequency times depth is smallest.
+A common symbol should get a short code. But a short code uses up space: once `0` is taken, every other code must start with `1`. So how short should each one be?
 
-Build it from the bottom up. Start with one single-leaf piece per symbol, each weighted by its frequency. Repeatedly take the two lightest pieces and join them under a new node weighted by their sum. Each join pushes every symbol underneath one bit deeper, so the join adds its own weight to the total. Joining the two lightest pieces first adds the least possible at every step.
+### Codes as a tree
 
-When one piece is left, it is the root. Walk down from the root, adding 0 for a left step and 1 for a right step, and write the path at each leaf.
+Draw the codes as a tree. A line to the left is a `0`, a line to the right is a `1`, and a symbol's code is the path from the top down to it. No code may start another, so nothing hangs under a symbol. Every symbol is a leaf.
 
-Walk through example-1, with frequencies 5, 9, 12, 13, 16 and 45:
+The picture below shows two such trees for the first example. The first gives every symbol the same length. The second gives the 45 a short code.
 
-| Join | Pieces joined | New weight | Cost added |
-|---|---|---|---|
-| 1 | 5 and 9 | 14 | 14 |
-| 2 | 12 and 13 | 25 | 25 |
-| 3 | 14 and 16 | 30 | 30 |
-| 4 | 25 and 30 | 55 | 55 |
-| 5 | 45 and 55 | 100 | 100 |
+<figure data-figure="code-paths"></figure>
 
-The costs add to 224 bits. The tree gives 45 the code 0, 12 the code 100, 13 the code 101, 16 the code 111, 5 the code 1100 and 9 the code 1101.
+A symbol pays its frequency once for every line above it. So the question becomes: which tree puts the rare symbols deep and the common ones high, at the smallest total?
 
-There are n - 1 joins, and each heap operation costs O(log n). The total is O(n log n) time and O(n) space.
+### Which symbols go deepest
 
-Fixed-width codes are the tempting shortcut. They are simple, but they give rare symbols as many bits as common ones, so they lose whenever the frequencies are uneven enough, as in 1, 1, 1, 100.
+In a best tree, the deepest symbols come in pairs. A symbol hanging alone could move up a line and save bits.
+
+The picture below takes the second tree and trades its deepest pair for the two rarest symbols.
+
+<figure data-figure="swap"></figure>
+
+This works on any tree. The rare symbols move down, the more common ones move up, and the total stays the same or falls. So some best tree has the two rarest symbols as a pair at the bottom.
+
+Now join that pair into one piece, weighing as much as both together. The pair stays together from here on, so the piece acts like a single symbol. That leaves the same question with one symbol fewer, and we do it again.
+
+### Build it from the bottom up
+
+Each round needs the two lightest pieces, then puts one new piece back. A **min-heap**, also called a priority queue, does both cheaply. Its lightest item is always in front.
+
+1. Put every symbol in the heap, weighted by its frequency.
+2. Take out the two lightest pieces and join them under a new node.
+3. Put the new node back, weighted by their sum.
+4. Repeat until one piece is left. It is the whole tree.
+
+In the picture below, watch the third join. The 14 made by the first join is lightest again, so it is joined a second time.
+
+<figure data-figure="join-lightest"></figure>
+
+This method is called Huffman coding.
+
+### Read the codes
+
+Walk the finished tree from the top, carrying the path. The picture below visits every circle once and writes a code at each symbol.
+
+<figure data-figure="read-codes"></figure>
+
+Ties can be joined in any order, and left and right can be swapped. The codes change, but the total doesn't.
+
+### Where it goes wrong
+
+- **Giving every code the same length.** On `freqs = [1, 1, 1, 100]` that takes 206 bits, but 108 is possible.
+- **Joining the two heaviest.** On `freqs = [1, 2, 3]` that takes 11 bits, but 9 is possible. The heavy symbols end up deepest.
+- **Not putting the joined piece back in its place.** Sort `[4, 4, 4, 4]`, join from left to right onto one growing piece, and you pay 36 bits. The best is 32.
+- **Weights that overflow.** 100,000 symbols of 10^9 each add up to 10^14, so weights need 64 bits.
+
+### Cost
+
+There are `n - 1` joins. Each takes two pieces out of the heap and puts one back, at O(log n) each. That is O(n log n) time. The walk visits fewer than `2n` nodes, and writing the codes takes as long as the codes are.
+
+The heap and the tree take O(n) space, besides the text of the codes themselves.

@@ -1,17 +1,45 @@
 ## Walk the piece below every edge
 
-Start with the total of the whole tree, `S`. Each edge splits the tree into two pieces. Cut the edge above a node, and the piece below it has some total `s`, while the other piece has `S - s`. So each cut gives the product `s * (S - s)`.
+Any edge can be the best one, and the two sums change with every choice. Nothing in the shape of the tree says where to cut.
 
-The direct way is to walk the piece below each edge and add its values. That is correct, but each walk can touch every node, so for 50,000 nodes the total work is O(n²). A line of nodes makes it about a billion steps.
+So try them all. Cutting the edge above a node splits off that node with everything below it. Call the sum of that part the piece. If the whole tree adds up to `whole`, the other part must add up to `whole - piece`. The product for this cut is `piece * (whole - piece)`.
 
-## Total every piece in one pass
+First add up the whole tree. Then, for each edge, walk the piece below it and add up its values. The picture below does this on the last example. Watch which nodes turn blue more than once.
 
-The piece below a node is that node's own value plus the pieces below its two children. So the pieces can be built from the bottom up in one pass.
+<figure data-figure="each-cut"></figure>
 
-List the nodes in breadth-first order, so each parent comes before its children. Going backwards through that list, add each node's total into its parent's. When the pass is done, every node holds the total of the piece below it. Then each non-root node gives one cut, with product `piece * (S - piece)`. The root is skipped, since cutting nothing is not a cut.
+Every edge is tried, so the answer is right. But a node is read again for each cut above it. In a line of 50,000 nodes that makes about 1.25 billion reads. The time is O(n²). The nodes waiting to be visited take O(n) space.
 
-Take the first example, the tree `[7, 2, 4, 9, 1]`. The list is 7, 2, 4, 9, 1. Going backwards, the 9 and the 1 are added into the 2, making it 12. The 4 keeps 4. The 2's 12 is added into the 7, which gives the whole total `S = 23`. The cuts are: above the 2, `12 * 11 = 132`; above the 4, `4 * 19 = 76`; above the 9, `9 * 14 = 126`; above the 1, `1 * 22 = 22`. The best is 132.
+## Total every subtree in one bottom-up pass
 
-Keep the largest exact product, and take the remainder modulo 10^9 + 7 once at the end. Reducing each product first can change which cut wins.
+A node's piece is its own value plus the pieces of its children. So once the children are finished, one short sum finishes the parent, and no walk is needed.
 
-The method takes O(n) time and O(n) space.
+We only have to finish every child before its parent. List the nodes level by level, so each parent stands before its children. Then go backwards through the list, adding each node's total into its parent's.
+
+The picture below shows the tree above its list. Watch the 1: both its children are added in before its own turn comes.
+
+<figure data-figure="add-up"></figure>
+
+One pass gives the piece for every cut, and the root ends up with the sum of the whole tree. Working from the leaves up like this is a post-order computation.
+
+Now each cut takes one subtraction and one multiplication. The root is left out, because it has no edge above it.
+
+<figure data-figure="score-cuts"></figure>
+
+### Why it's correct
+
+Each edge has exactly one node just below it, so going through every node but the root tries every cut once. Going backwards, a node's children come before it, so its total is complete when it is used.
+
+The best cut can be deep in the tree. Here the edges at the root give 133 and 153, but the cut above the 10 gives 160.
+
+### The remainder comes last
+
+A remainder doesn't keep the order of the products. A product past the modulus can have a much smaller remainder. The third example shows it: a version that compares remainders returns 600,000,000, but the answer is 199,999,993.
+
+<figure data-figure="remainder-too-soon"></figure>
+
+So compare the exact products, and take the remainder of the winner. The sums reach 500 million, so a product can reach about 6 × 10^16. That fits in a 64-bit integer. It doesn't fit in 32 bits, and it is past what a JavaScript number holds exactly, so the JavaScript code uses `BigInt`.
+
+### Cost
+
+Each node is listed once, added into its parent once and scored once, so the time is O(n). The list, the parents and the totals take O(n) space. There is no recursion, so a line of 50,000 nodes can't overflow the call stack.

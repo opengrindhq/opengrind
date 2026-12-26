@@ -1,27 +1,32 @@
 ## Pattern
 
-Find one element that breaks the rule, cut the sequence there, and search each piece on its own.
+Divide and conquer: cut the string where no answer can lie, then solve each piece the same way.
 
 ## Key insight
 
-A letter with no partner in the whole string can't sit inside any nice substring. It acts as a wall, and no answer can cross it.
+A letter whose other case is nowhere in the string can't be in any nice substring. So every nice substring lies wholly on one side of that letter, and each side is the same question on a shorter string.
 
 ## Questions that lead there
 
-1. Can a substring contain a letter whose other case is missing from the whole string?
-2. What does a missing partner do to the substrings around it?
-3. After you cut at that letter, what is left to search on each side?
-4. When two candidates have the same length, which one must you return?
-5. What happens to the answer if the whole string has no broken letter?
+1. Show `question`. Why is zZDd nice, and why can't the run start one letter earlier?
+2. How would you find the longest one with no cleverness at all? Show `every-run`, then step through it.
+3. In that run, Aa is nice too and as long as bB. Why does bB stay?
+4. Show `one-lone-letter` with the string, then the lone letter. There is a G and no g. Could any substring that takes in the G be nice?
+5. Which cells of the grid does that rule out? Now show what it rules out.
+6. Where can the answer still be? What question do you ask of each side?
+7. The whole string has an A as well as an a. Does that make the first a safe? Show `cut-pieces`, then step through it.
+8. When can you stop cutting a piece and keep it whole?
+9. Both sides give an answer of the same length. Which one do you return, and why?
 
 ## Traps
 
-- **Ties in length.** Ask: "If two runs have the same length, which one starts first, and which one does your code keep?" Let them run `tie-trap`.
-- **Mixed case is not enough.** Ask: "Does every letter in the run need its partner, or does the run only need some capitals and some small letters?" Let them run `mixed-case-trap`.
-- **The last character.** Ask: "Can a run end on the final character of the string?" Let them run `trailing-pair-trap`.
+- **Collecting the letters only once.** Ask: "The a had an A in the whole string. Is that A still in this piece?" Let them run `partner-outside-run`.
+- **The later one on a tie.** Ask: "If both sides give the same length, which one starts first?" Let them run `tie-trap`.
+- **Some capitals and some small letters.** Ask: "Does every letter need its own other case, or is any mix enough?" Let them run `mixed-case-trap`.
+- **Missing the last letter.** When trying every substring, ask: "Can a run end on the last letter of the string?" Let them run `trailing-pair-trap`.
 
 ## Prerequisites
 
-- Substrings: taking a slice from a string and comparing its parts.
-- Recursion on smaller inputs and combining the results.
-- Sets, for checking whether a value is present.
+- Taking a substring by its start and end.
+- A set, for asking whether a letter is present.
+- A function that calls itself on a smaller input.

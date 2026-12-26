@@ -1,30 +1,39 @@
-## Linear scan of runs
+## Measure each run when it ends
 
-We scan through the string while keeping a pointer to the beginning of the current run of identical characters.
+A run of one letter is easy to see. The hard part is knowing when it is over, and not losing the one at the end of the string.
 
-Initialize `start = 0`. Iterate through indices `i` from `0` to `n` inclusive, where index `n` represents the boundary just after the string. At each index `i`:
-- If `i == n` or `s[i] != s[start]`, the group of character `s[start]` has finished.
-- The length of this group is `i - start`.
-- If `i - start >= 3`, append `[start, i - 1]` to the result list.
-- Update `start = i` to begin tracking the next group.
+The simplest way is to stand on each position and count how many equal letters follow. But a long run is then read again from each of its letters. For 1,000 equal letters that is about 500,000 reads, or O(n²) time. It also finds pieces of a run: in `baaaab`, a count from position 2 gives `[2, 4]`, which is only part of `[1, 4]`.
 
-Handling index `n` cleanly captures the final run at the end of the string without needing separate post-loop checks.
+A run can't end while the same letter keeps coming, and it ends for certain when a different letter comes. So we only have to remember where the current run started, and measure it once, when it ends.
 
-### Walkthrough on `s = "baaaab"`
+Keep that position in `start`, and move `i` along the string. While `s[i]` equals `s[start]`, the run goes on. When it differs, the run covers `start` to `i - 1`:
 
-| Index `i` | Character `s[i]` | `start` | Condition `i == n` or `s[i] != s[start]` | Run length `i - start` | Action |
-|---|---|---|---|---|---|
-| 0 | `'b'` | 0 | False | - | Continue |
-| 1 | `'a'` | 0 | True (`'a' != 'b'`) | 1 | Length `< 3`, reset `start = 1` |
-| 2 | `'a'` | 1 | False | - | Continue |
-| 3 | `'a'` | 1 | False | - | Continue |
-| 4 | `'a'` | 1 | False | - | Continue |
-| 5 | `'b'` | 1 | True (`'b' != 'a'`) | 4 | Length `>= 3`, append `[1, 4]`, reset `start = 5` |
-| 6 | End (`n = 6`) | 5 | True (`i == 6`) | 1 | Length `< 3`, finish |
+- Its length is `i - start`, with no extra one, because `i` is already past the run.
+- If the length is 3 or more, write `[start, i - 1]`.
+- Either way, the next run starts at `i`.
 
-The resulting list of intervals is `[[1, 4]]`.
+The last run has no different letter after it. So `i` goes one position past the last letter, and the end of the string ends the run too.
 
-### Complexity
+The picture below walks `cccabbb`, the fourth example. Watch for the brace: a run gets its length only at the step that ends it.
 
-- **Time:** `O(n)` where `n` is the length of `s`, since each character is examined once.
-- **Space:** `O(1)` auxiliary space beyond the output list.
+<figure data-figure="walk"></figure>
+
+This way of reading a string is often called two pointers: one marks where the run starts, and the other moves ahead.
+
+### Why it is correct
+
+Each run is measured only when the next letter differs or the string is over, so it can't be extended to the right. It started just after the run before it, so it can't be extended to the left. The runs cover every letter once, so none is missed. We meet them from left to right, so the answer is already in order.
+
+### The trap: losing the last run
+
+It is natural to stop the loop at the last letter. The version below does that, on the same string. Watch the last step.
+
+<figure data-figure="last-run-lost"></figure>
+
+You can also measure the last run after the loop. That works, but it repeats the length check, and two copies are easy to get out of step.
+
+The other slip is writing `> 3` where the rule says 3 or more. On `abcccde` that returns an empty list, but the answer is `[[2, 4]]`.
+
+### Cost
+
+The loop takes `n + 1` steps, and each does a fixed amount of work. That is O(n) time. Besides the answer, we keep only a few numbers, so it takes O(1) extra space.

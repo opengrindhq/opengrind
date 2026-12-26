@@ -1,26 +1,31 @@
 ## Pattern
 
-Each cell's result comes from two independent counts, one for its row and one for its column. Only the parity of each count matters.
+Split each cell's value into a part from its row and a part from its column. Then count cells in groups, without visiting them.
 
 ## Key insight
 
-A cell's value is its row count plus its column count. The sum is odd only when the two parities differ, so you can count odd rows and odd columns and skip the grid entirely.
+A cell's value is its row's picks plus its column's picks. The sum is odd when exactly one of the two counts is odd. So the odd cells are where an odd row meets an even column, or an even row meets an odd column.
 
 ## Questions that lead there
 
-1. Pick one cell in a 3 by 3 grid. Which picks change it, and by how much?
-2. If the picks were applied in a different order, would any cell end differently?
-3. Can you write a cell's final value as one number plus another number?
-4. When is a sum of two numbers odd?
-5. How many rows and columns do you need to count, and how much work is that?
+1. Show `question`. After the first pick, what does each cell hold? Which cell holds 2, and why?
+2. How would you get the answer with no cleverness at all? Show `add-each-pick`, then step through it.
+3. How many cells does one pick touch? Would the picks give a different grid in another order?
+4. Look at one cell. Which picks change it, and by how much each?
+5. Can you write its final value as one number plus another? Show `two-parts` and step through it.
+6. When is a sum of two numbers odd? Try all four pairings of odd and even.
+7. In a column with an odd count, which rows give odd cells? Show `tally` and step through it.
+8. How would you get the total by multiplying, without looking at any cell?
+9. What if the same pick comes twice? Show `same-pick-twice` and step through it.
 
 ## Traps
 
-- **Crossings counted twice.** Ask: "How many cells lie in both an odd row and an odd column?" Let them run `single-cross`.
-- **Only one pairing counted.** Ask: "Can an even row ever give an odd cell?" Let them run `tall-thin`.
-- **Repeated picks.** Ask: "What happens to a cell that is hit by the same pick twice?" Let them run `twice-same-pick`.
+- **Calling every picked row or column odd.** Ask: "What does the same pick, given twice, do to a cell?" Let them run `twice-same-pick`.
+- **Counting all of every odd row and every odd column.** Ask: "What does the cell on both the row and the column of one pick hold?" Let them run `single-cross`.
+- **Counting only odd rows with even columns.** Ask: "Can an even row hold an odd cell?" Let them run `skewed-column`.
 
 ## Prerequisites
 
 - Counting how many times each value appears in a list.
-- Odd and even numbers, and what adding two of them does.
+- Odd and even numbers, and what adding two of them gives.
+- Walking a grid by row and column number from 0.

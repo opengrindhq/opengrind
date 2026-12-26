@@ -1,8 +1,17 @@
-You are given a list of whole numbers, `nums`. One change lets you overwrite any single entry with any whole number you like.
+You are given a list of integers `nums`. In one operation, you replace any one element with any integer.
 
-Call a list *run-like* when all of its entries are different and the largest entry minus the smallest entry is one less than the number of entries. That means the entries form a block of consecutive whole numbers with no gaps.
+The list is *continuous* when both of these hold:
 
-Return the fewest changes needed to make `nums` run-like.
+- All its elements are different.
+- The largest element minus the smallest equals `nums.length - 1`.
+
+So the elements are consecutive integers with no gaps, in any order.
+
+<figure data-figure="question"></figure>
+
+Return the fewest operations that make `nums` continuous. Return `0` if it already is.
+
+Values in `nums` may repeat.
 
 ## Constraints
 

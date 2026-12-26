@@ -5,7 +5,7 @@ class StringIterator {
     constructor(compressedString) {
         this.letters = [];  // the letter of each run
         this.left = [];     // copies left in each run
-        this.index = 0;     // the run we are in
+        this.index = 0;     // the current run
         let i = 0;
         const n = compressedString.length;
         while (i < n) {
@@ -19,7 +19,7 @@ class StringIterator {
         }
     }
 
-    skipEmpty() {
+    passUsedUp() {
         while (this.index < this.left.length && this.left[this.index] === 0) this.index++;
     }
 
@@ -27,7 +27,7 @@ class StringIterator {
      * @return {string}
      */
     next() {
-        this.skipEmpty();
+        this.passUsedUp();
         if (this.index === this.letters.length) return ' ';
         this.left[this.index]--;
         return this.letters[this.index];
@@ -37,7 +37,7 @@ class StringIterator {
      * @return {boolean}
      */
     hasNext() {
-        this.skipEmpty();
+        this.passUsedUp();
         return this.index < this.letters.length;
     }
 }

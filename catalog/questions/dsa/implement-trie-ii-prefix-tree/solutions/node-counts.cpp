@@ -31,12 +31,14 @@ public:
 
     int countWordsEqualTo(string word) {
         Node* node = find(word);
-        return node == nullptr ? 0 : node->end;
+        int ends = node == nullptr ? 0 : node->end;
+        return ends;
     }
 
     int countWordsStartingWith(string prefix) {
         Node* node = find(prefix);
-        return node == nullptr ? 0 : node->pass;
+        int passes = node == nullptr ? 0 : node->pass;
+        return passes;
     }
 
     void erase(string word) {

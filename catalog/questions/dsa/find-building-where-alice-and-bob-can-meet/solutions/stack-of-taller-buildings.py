@@ -19,8 +19,8 @@ def leftmost_building_queries(heights: list[int], queries: list[list[int]]) -> l
     for i in range(n - 1, -1, -1):
         for qi, bar in waiting[i]:
             p = bisect.bisect_left(neg_heights, -bar)
-            if p > 0:
-                answers[qi] = record_index[p - 1]
+            nearest = record_index[p - 1] if p > 0 else -1
+            answers[qi] = nearest
         while neg_heights and -neg_heights[-1] <= heights[i]:
             neg_heights.pop()
             record_index.pop()

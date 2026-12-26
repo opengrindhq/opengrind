@@ -4,7 +4,8 @@ def to_sum_tree(root):
             return
         left = node.left.val if node.left is not None else 0
         right = node.right.val if node.right is not None else 0
-        node.val = left + right
+        new_value = left + right
+        node.val = new_value
         visit(node.left)
         visit(node.right)
 

@@ -18,7 +18,8 @@ def maximum_score(nums, k):
     for i in range(n):
         while stack and score[stack[-1]] < score[i]:
             stack.pop()
-        left[i] = stack[-1] if stack else -1
+        before = stack[-1] if stack else -1
+        left[i] = before
         stack.append(i)
 
     right = [n] * n
@@ -26,7 +27,8 @@ def maximum_score(nums, k):
     for i in range(n - 1, -1, -1):
         while stack and score[stack[-1]] <= score[i]:
             stack.pop()
-        right[i] = stack[-1] if stack else n
+        after = stack[-1] if stack else n
+        right[i] = after
         stack.append(i)
 
     # Wrong on purpose: operations go to the elements in index order, not largest value first.
@@ -35,8 +37,8 @@ def maximum_score(nums, k):
     for i in range(n):
         if remaining == 0:
             break
-        times = (i - left[i]) * (right[i] - i)
-        take = min(remaining, times)
+        blocks = (i - left[i]) * (right[i] - i)
+        take = min(remaining, blocks)
         result = result * pow(nums[i], take, MOD) % MOD
         remaining -= take
     return result

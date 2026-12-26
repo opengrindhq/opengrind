@@ -1,15 +1,49 @@
-## Fire first, then the person
+## Check every burning cell
 
-Fire spreads one step each second, so a cell catches fire after as many seconds as the shortest walk from a burning cell to it. Those times don't depend on the person, so work them out first.
+The fire moves while the person moves, so a cell that is safe now may be burning when they get there.
 
-Checking every burning cell for each cell is correct but slow. It takes about `N * M * F` steps, where `F` is the number of burning cells, so it is O(N * M * F) time with O(N * M) space.
+So we need one number for each cell: its **fire time**, the second it catches fire. The person may enter a cell only if they arrive before that second.
 
-A better way is one breadth-first search that starts from every burning cell at once. Each cell gets its fire time the first time it is reached. That is O(N * M) time and O(N * M) space.
+Nothing blocks the fire. So a cell's fire time is the number of steps to the nearest burning cell: how many rows apart they are, plus how many columns apart. The simplest way to find the nearest one is to measure them all.
 
-Then the person walks with a second breadth-first search. A cell may be entered at second `t` only if `t` is less than its fire time. Waiting never helps, because the fire only spreads, so the first time a cell is reached is its earliest arrival. The first escape cell taken off the queue is the answer, and an empty queue means -1. This search is also O(N * M) time and space.
+The picture below does this for the first move of the first example, one neighbour at a time. Watch the two distances and which one is smaller.
 
-## Walkthrough
+<figure data-figure="scan"></figure>
 
-Take example-1, a 5 by 5 grid with burning cells at row 1 column 3 and row 2 column 1. The person starts at row 2 column 2. Fire reaches row 1 column 2 and row 2 column 3 at second 1, row 3 column 2 and row 3 column 3 at second 2, and row 4 column 2 at second 3.
+This is correct. But with F burning cells, every check costs F steps, and the person may look at most of the grid. That is O(N·M·F) time. In a grid of 400 by 400 with a full row burning, it is 400 steps for each check. The person's grid of arrivals takes O(N·M) space.
 
-At second 1 the person can step down to row 3 column 2, which burns at second 2. The cell above, row 1 column 2, burns at second 1, so that way is closed. At second 2 the person steps to row 4 column 2. It burns at second 3, and it is an edge cell that is not a corner. The answer is 2.
+## Work out the fire first, then the person
+
+The fire doesn't care where the person is. So all the fire times can be worked out first, in one spread.
+
+Put every burning cell in a queue, a line where cells join at the back and leave from the front. Take the front cell off. Each neighbour with no fire time yet burns one second later, and joins the back.
+
+The picture below runs this on the first example, one second per step. Watch the queue: every 1 is in it before any 2.
+
+<figure data-figure="spread"></figure>
+
+So cells leave the queue in order of fire time. That is why the first fire time a cell gets is the right one. A cell taken off later burns no sooner, so it can't bring the fire earlier. Searching outward like this is called breadth-first search. With many starts, it is multi-source breadth-first search.
+
+Now search outward from the person in the same way. There is one extra rule: enter a cell only when the arrival is smaller than its fire time. The picture below walks the first example.
+
+<figure data-figure="walk"></figure>
+
+### Why the first escape cell is the quickest
+
+Cells leave the person's queue in order of arrival too, so the first escape cell to come off has the smallest arrival.
+
+Nothing is lost by keeping only the first arrival at a cell. The fire only spreads, so any route that is still open to a late person is open to an early one. When the queue runs out with no escape cell, the answer is -1.
+
+### Where it goes wrong
+
+It is easy to let the person in when the two times are equal. The picture below does that on test `burn-at-arrival`.
+
+<figure data-figure="same-second"></figure>
+
+Two other slips are common. Treating only the first burning cells as closed fails on `ignored-fire-trap`: every escape cell there burns at second 1, just as the person arrives. Counting corners as escape cells fails on `all-corners`, where every cell is a corner.
+
+With no fire at all, no cell gets a fire time. So give each one a value larger than any arrival, such as N·M + 1.
+
+### Cost
+
+Each cell joins each queue at most once, and checks four neighbours when it leaves. So the time is O(N·M), however many cells burn. The two grids and the queue hold at most N·M cells each, so the space is O(N·M).

@@ -7,8 +7,10 @@ function isWinner(player1, player2) {
     function score(pins) {
         let total = 0;
         for (let i = 0; i < pins.length; i++) {
+            const x = pins[i];
             const strikeRecent = (i >= 1 && pins[i - 1] === 10) || (i >= 2 && pins[i - 2] === 10);
-            total += strikeRecent ? 2 * pins[i] : pins[i];
+            const turnScore = strikeRecent ? 2 * x : x;
+            total += turnScore;
         }
         return total;
     }

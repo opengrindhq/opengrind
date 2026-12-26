@@ -1,10 +1,12 @@
-A street has `n = garbage.length` houses in a row, numbered from 0. House `i` has bags of garbage listed in `garbage[i]`: each letter is one bag, `M` for metal, `P` for paper or `G` for glass. Collecting one bag takes one minute.
+A street has `n` houses in a row, numbered from 0. The string `garbage[i]` lists the bags at house `i`, one letter per bag: `M` for metal, `P` for paper, `G` for glass. Driving from house `i` to house `i + 1` takes `travel[i]` minutes.
 
-The road from house `i` to house `i + 1` takes `travel[i]` minutes to drive.
+There are three trucks, one for each kind of garbage. Each truck starts at house 0 and drives forward only, as far as it needs to. It picks up only its own kind, and each bag takes 1 minute. A truck doesn't have to drive back.
 
-Three trucks work the street, one for each kind of garbage. Each truck starts at house 0 and moves forward through the houses in order. A truck does not have to stop at every house, and once it has collected its last bag it stops and does not drive back. Only one truck can move or collect at a time, so the minutes of all three trucks add up.
+Only one truck works at a time. While one is driving or picking up bags, the other two wait.
 
-Return the least total number of minutes needed to collect every bag.
+<figure data-figure="question"></figure>
+
+Return the least number of minutes needed to collect all the garbage.
 
 ## Constraints
 

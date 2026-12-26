@@ -1,10 +1,10 @@
-You are given two integer arrays `a` and `b` of the same length `n`. Every value is a whole number (zero or more).
+You are given two integer arrays, `a` and `b`, of the same length `n`. Every value is zero or more.
 
-You may put the values of `a` in any order you like. `b` stays exactly as it is.
+You may put the values of `a` in any order. `b` stays exactly as it is. Then multiply the two values at each position and add up the products. This sum is the product sum: `a[0] * b[0] + a[1] * b[1] + ... + a[n - 1] * b[n - 1]`.
 
-Once `a` is in its new order, its product sum with `b` is `a[0] * b[0] + a[1] * b[1] + ... + a[n - 1] * b[n - 1]`.
+<figure data-figure="question"></figure>
 
-Return the smallest product sum you can get over all orders of `a`.
+Return the smallest product sum that any order of `a` can give. Values may repeat in either array.
 
 ## Constraints
 

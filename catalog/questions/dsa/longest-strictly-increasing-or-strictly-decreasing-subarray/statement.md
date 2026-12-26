@@ -1,8 +1,15 @@
-You are given a list of whole numbers. Look for a stretch of neighbouring entries, with no gaps, where each entry is larger than the one before it all the way through. Look also for a stretch where each entry is smaller than the one before it all the way through. Call the first kind a steady climb and the second kind a steady drop. A single entry counts as a steady stretch of length one.
+You are given a list of whole numbers, `nums`. A stretch is one or more neighbouring values, with no gaps.
 
-Return the number of entries in the longest steady climb or steady drop.
+- A stretch is a steady climb when each value is larger than the one before it.
+- A stretch is a steady drop when each value is smaller than the one before it.
+- Two equal neighbours are neither a climb nor a drop, so no steady stretch holds both.
+- A single value counts as a steady stretch of length 1.
+
+<figure data-figure="question"></figure>
+
+Return the length of the longest stretch that is a steady climb or a steady drop.
 
 ## Constraints
 
 - `1 <= nums.length <= 50`
-- `1 <= nums[i] <= 50`
+- `0 <= nums[i] <= 50`

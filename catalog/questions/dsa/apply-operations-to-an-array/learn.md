@@ -1,26 +1,31 @@
 ## Pattern
 
-A simulation: apply the rules in the order the statement gives, then tidy the result in a second pass.
+A simulation: do the steps in the order the statement gives, then move the zeros in one separate pass.
 
 ## Key insight
 
-The steps depend on each other, so the array has to be updated as you go. Each cell can be doubled at most once, because only its own step doubles it. An earlier step may set it to zero, but a doubled cell is never doubled again. Zeros are moved once, at the end. During the merge pass they stay in place and take part like any other value.
+A step can change only the pair it looks at, and the next step sees that change. So one pass from left to right does all the steps. After that, a nonzero value's final place is the number of nonzero values before it, so one more pass moves every zero.
 
 ## Questions that lead there
 
-1. Which pairs does step `i` look at? Which of them did an earlier step already change?
-2. Can a value be doubled twice in the same pass? Why or why not?
-3. What happens to a pair of zeros when the step looks at it?
-4. Why would moving the zeros early be risky?
-5. Once the merges are finished, what do you still need to produce, and how many zeros are left over?
+1. Show `question`. Which places does step `i` look at, and which of them can the step before have changed?
+2. What should a step do when one of its two values is a zero? What if both are? Show `merge`, then step through it.
+3. After step `i`, can place `i` ever change again? Can a doubled value double twice?
+4. How many steps does a list of `n` values take? Is there anything to save there?
+5. Suppose each zero swaps with its right neighbour until it reaches the end. How many swaps is that when 1,000 zeros stand in front of 1,000 other values?
+6. Take one nonzero value. How many values end up in front of it? Show `gather`, then step through it.
+7. At the end of that picture two 8s are neighbours. Why don't they merge?
+8. What if each pair were compared in `nums` instead of the changed copy? Show `input-pairs`, then step through it.
+9. What if the zeros moved before the steps? Show `zeros-out`, then step through it.
 
 ## Traps
 
-- **Moving the zeros first.** Ask: "After you remove a zero, which values sit next to each other?" Let them run `zeros-first-trap`.
-- **Comparing with the input.** Ask: "Which value does the middle pair see after the first merge?" Let them run `original-values-trap`.
-- **Forgetting the length.** Ask: "How long must the answer be, and what fills the gap?" Let them run `two-zeros`.
+- **Comparing pairs in the input.** Ask: "After the first step, what does the second step see?" Let them run `original-values-trap`.
+- **Moving the zeros first.** Ask: "Take a zero out. Which values are neighbours now?" Let them run `zeros-first-trap`.
+- **Merging again after the zeros move.** Ask when the steps are over. Let them run `no-cascade`.
+- **Forgetting the zeros at the end.** Ask: "How many values must the answer have?" Let them run `two-zeros`.
 
 ## Prerequisites
 
-- Arrays and index arithmetic.
-- Reading a rule carefully and running it step by step.
+- Walking a list with an index.
+- Changing a list while going through it.

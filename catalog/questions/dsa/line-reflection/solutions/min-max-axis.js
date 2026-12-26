@@ -6,7 +6,10 @@ function hasReflectionLine(points) {
     lo = Math.min(lo, x);
     hi = Math.max(hi, x);
   }
-  // The line sits at (lo + hi) / 2, so a point at x mirrors to lo + hi - x.
-  const total = lo + hi;
-  return points.every(([x, y]) => seen.has(`${total - x},${y}`));
+  const total = lo + hi; // a point's x and its mirror's x add up to this; the line stands at total / 2
+  for (const [x, y] of points) {
+    const mirror = total - x;
+    if (!seen.has(`${mirror},${y}`)) return false;
+  }
+  return true;
 }

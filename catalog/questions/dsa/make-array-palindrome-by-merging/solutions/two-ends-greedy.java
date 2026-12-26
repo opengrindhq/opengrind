@@ -5,15 +5,16 @@ class Solution {
         for (int k = 0; k < n; k++) a[k] = arr[k];
         int i = 0, j = n - 1, ops = 0;
         while (i < j) {
-            if (a[i] == a[j]) {
+            long first = a[i], last = a[j];
+            if (first == last) {
                 i++;
                 j--;
-            } else if (a[i] < a[j]) {
-                a[i + 1] += a[i];
+            } else if (first < last) {
+                a[i + 1] += first;
                 i++;
                 ops++;
             } else {
-                a[j - 1] += a[j];
+                a[j - 1] += last;
                 j--;
                 ops++;
             }

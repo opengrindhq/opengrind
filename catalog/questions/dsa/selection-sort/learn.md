@@ -1,24 +1,33 @@
 ## Pattern
 
-Repeated passes that fix one slot at a time, where each pass scans what is left.
+Selection sort: fill the slots from left to right, each with the smallest value left.
 
 ## Key insight
 
-After pass k, the first k slots hold the k smallest values in order, and no later pass touches them. So each pass only needs the smallest value among what is left, and one swap places it.
+Once a slot holds the smallest value left, every value after it is at least as big. So that slot is finished, and the next pass only looks at what comes after it.
 
 ## Questions that lead there
 
-1. After the first pass, which value is certainly in its final place?
-2. Which positions does the next pass have to read?
-3. Why does one swap per pass keep the front sorted?
-4. How does the scan length change from one pass to the next?
+1. Show `question`. Which value belongs in slot 0, and how did you find it?
+2. How many values did you have to look at before you were sure?
+3. Slot 0 already holds a value. Where can that value go so it isn't lost?
+4. Show `scan-and-swap`, then step through its first pass. Why does nothing move while `j` is still walking?
+5. After the first swap, does any later pass need to look at slot 0 again? Why not?
+6. Step through the rest. Where does `j` start in each pass?
+7. Why is there no pass for the last slot?
+8. Show `front-grows`, then step through it. What happens in the pass where the smallest value left is already in its slot?
+9. Must the scan look at the last slot? Show `stops-short`, then step through it.
+10. How many comparisons do 100 values need? And how many if they are already in order?
 
 ## Traps
 
-- **Scan stops one short.** Ask: "Does your scan ever look at the last value?" Let them run `trap-last-smallest`.
-- **Returning a new list.** Ask: "After your function returns, what does the caller's list hold?" Let them run `descending-pair`.
+- **The scan stops one short.** The outer loop may skip the last slot, but the scan may not. Ask which positions the scan reads. Let them run `trap-last-smallest`.
+- **Returning a new list.** Ask what the caller's array holds after the function returns. Let them run `descending-pair`.
+- **Swapping with the wrong slot.** After the scan, j is at the last slot, not at the smallest value. Ask which position was remembered. Let them run `rotated`.
+- **Copying instead of swapping.** Writing the smallest value into its slot destroys the value that was there. Ask where the old value is now. Let them run `reverse-five`.
 
 ## Prerequisites
 
-- Loops with indices and bounds.
-- Swapping two values with a temporary.
+- Arrays and positions.
+- A loop inside a loop, with the inner one starting after the outer one's position.
+- Swapping two values without losing one.

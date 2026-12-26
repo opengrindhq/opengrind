@@ -1,6 +1,11 @@
 Eight prison cells stand in a row. Each cell is either occupied (`1`) or empty (`0`).
 
-Every day, all the cells update together, based on the row as it was the day before. A cell that has two neighbours becomes occupied when its two neighbours are both occupied or both empty. Otherwise it becomes empty. The first and last cells have only one neighbour, so they are always empty after one day.
+Once a day, all the cells change at the same moment, based on the row as it was the day before:
+
+- A cell with two neighbours becomes occupied if both neighbours were occupied or both were empty. Otherwise it becomes empty.
+- The first and last cells have only one neighbour, so they become empty.
+
+<figure data-figure="question"></figure>
 
 Given the starting row `cells` and a number of days `n`, return the row after `n` days.
 

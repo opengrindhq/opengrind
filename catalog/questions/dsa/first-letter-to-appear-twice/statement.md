@@ -1,6 +1,8 @@
-You are given a string `s` made of lowercase English letters.
+You are given a string `s` of lowercase English letters. At least one letter appears more than once.
 
-Walk through `s` from left to right. Return the first letter that you encounter for the second time. That is, find the character whose second occurrence has the smallest index in the string.
+Read `s` from left to right. Return the letter whose second occurrence comes first, meaning at the smallest index.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

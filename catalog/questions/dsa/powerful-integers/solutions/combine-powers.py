@@ -9,9 +9,11 @@ def powerful_integers(x, y, bound):
             p *= base
         return out
 
+    px, py = powers(x), powers(y)
     found = set()
-    for a in powers(x):
-        for b in powers(y):
-            if a + b <= bound:
-                found.add(a + b)
+    for a in px:
+        for b in py:
+            total = a + b
+            if total <= bound:
+                found.add(total)
     return sorted(found)

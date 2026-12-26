@@ -9,9 +9,14 @@ class Solution {
         long total = prefix[n];
         long ways = 0;
         for (int a = 1; a < n - 1; a++) {
-            // Valid middle cuts b: 2 * prefix[b] >= 2 * prefix[a] and 2 * prefix[b] <= total + prefix[a].
-            int low = Math.max(a + 1, firstAtLeast(prefix, 2 * prefix[a]));
-            int high = Math.min(n - 1, countAtMost(prefix, (total + prefix[a]) / 2) - 1);
+            long left = prefix[a];
+            long half = (total - left) / 2;
+            // The middle must reach the left's sum, and take at most half of what the left leaves.
+            // So the total before the second cut lies between least and most.
+            long least = left + left;
+            long most = left + half;
+            int low = Math.max(a + 1, firstAtLeast(prefix, least));
+            int high = Math.min(n - 1, countAtMost(prefix, most) - 1);
             if (low <= high) {
                 ways = (ways + (high - low + 1)) % MOD;
             }

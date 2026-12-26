@@ -1,5 +1,5 @@
 def expand_pattern(pattern: str) -> list[str]:
-    # Wrong on purpose: the lowest bit fills the leftmost question mark, so the order is not sorted.
+    # Wrong on purpose: the lowest bit fills the first question mark, so the order is not sorted.
     slots = [i for i, ch in enumerate(pattern) if ch == '?']
     out = []
     for mask in range(1 << len(slots)):

@@ -1,10 +1,14 @@
-An integer array `nums` has length `2n`, for some whole number `n`. It contains `n + 1` distinct values. One of those values occurs exactly `n` times, and each of the other values occurs once.
+You get an array of integers, `nums`, with `2n` positions. One value appears exactly `n` times and fills half of them. Each of the other `n` values appears once.
 
-Return the value that occurs `n` times.
+<figure data-figure="question"></figure>
+
+Return the value that appears `n` times.
+
+The copies can sit anywhere in the array.
 
 ## Constraints
 
 - `2 <= n <= 5000`
 - `nums.length == 2n`
 - `0 <= nums[i] <= 10^4`
-- The array has `n + 1` distinct values, and exactly one of them occurs `n` times.
+- `nums` holds `n + 1` different values, and exactly one of them appears `n` times.

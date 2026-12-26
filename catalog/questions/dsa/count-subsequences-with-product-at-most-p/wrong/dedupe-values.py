@@ -9,6 +9,10 @@ def count_product_subsequences(nums: list[int], p: int) -> int:
         if x > p:
             continue
         for v in range(p, x - 1, -1):
-            if v % x == 0:
-                ways[v] = (ways[v] + ways[v // x]) % MOD
+            remainder = v % x
+            if remainder == 0:
+                before = v // x
+                without = ways[v]
+                joined = ways[before]
+                ways[v] = (without + joined) % MOD
     return (sum(ways) - 1) % MOD

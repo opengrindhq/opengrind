@@ -5,10 +5,13 @@ function insertGreatestCommonDivisors(head) {
     let a = node.val;
     let b = nxt.val;
     while (b !== 0) {
-      [a, b] = [b, a % b];
+      const left = a % b; // what stays of a after cutting b off as often as it fits
+      a = b;
+      b = left;
     }
-    node.next = new ListNode(a, nxt);
-    node = nxt;
+    const middle = new ListNode(a, nxt);
+    node.next = middle;
+    node = nxt; // past the new node, to the next original one
   }
   return head;
 }

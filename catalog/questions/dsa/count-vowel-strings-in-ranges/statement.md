@@ -1,8 +1,10 @@
-You are given a list of lowercase words, `words`, and a list of queries. Each query is a pair `[l, r]` of indices into `words`.
+You are given a list of lowercase words, `words`, and a list of queries, `queries`. Each query is a pair `[l, r]` of positions in `words`, counted from 0.
 
-A word is counted when both its first letter and its last letter are vowels. The vowels are `a`, `e`, `i`, `o` and `u`. A one-letter word counts when that letter is a vowel.
+A word **counts** when its first letter and its last letter are both vowels. The vowels are `a`, `e`, `i`, `o` and `u`. A one-letter word counts when that letter is a vowel.
 
-For each query, count the counted words from index `l` to index `r`, both included. Return one count per query, in the same order as the queries.
+For each query, find how many words from index `l` to index `r` count, with both ends included. Return one number per query, in the order of the queries.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

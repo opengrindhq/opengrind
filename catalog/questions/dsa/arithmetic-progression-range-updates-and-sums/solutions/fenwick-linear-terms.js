@@ -5,12 +5,13 @@ class ProgressionArray {
         for (let i = 0; i < this.n; i++) {
             this.prefix[i + 1] = this.prefix[i] + arr[i];
         }
-        this.sa = new Array(this.n + 2).fill(0);
-        this.sb = new Array(this.n + 2).fill(0);
-        this.sc = new Array(this.n + 2).fill(0);
-        this.sd = new Array(this.n + 2).fill(0);
+        this.constantSum = new Array(this.n + 2).fill(0);
+        this.constantAway = new Array(this.n + 2).fill(0);
+        this.positionSum = new Array(this.n + 2).fill(0);
+        this.positionAway = new Array(this.n + 2).fill(0);
     }
 
+    // Each of the four is a Fenwick tree over the positions where changes were made.
     _add(tree, i, v) {
         for (; i < tree.length; i += i & -i) {
             tree[i] += v;
@@ -26,10 +27,10 @@ class ProgressionArray {
     }
 
     _point(j, da, db) {
-        this._add(this.sa, j, da);
-        this._add(this.sb, j, j * da);
-        this._add(this.sc, j, db);
-        this._add(this.sd, j, (j * (j - 1) / 2) * db);
+        this._add(this.constantSum, j, da);
+        this._add(this.constantAway, j, j * da);
+        this._add(this.positionSum, j, db);
+        this._add(this.positionAway, j, (j * (j - 1) / 2) * db);
     }
 
     update(l, r, val) {
@@ -39,12 +40,22 @@ class ProgressionArray {
     }
 
     _prefixTotal(x) {
+        // Count every change from position 0, then take away the positions before it.
+        const cells = x + 1;
         const t = x * (x + 1) / 2;
-        return this.prefix[x] + (x + 1) * this._query(this.sa, x) - this._query(this.sb, x)
-            + t * this._query(this.sc, x) - this._query(this.sd, x);
+        const cSum = this._query(this.constantSum, x);
+        const cAway = this._query(this.constantAway, x);
+        const pSum = this._query(this.positionSum, x);
+        const pAway = this._query(this.positionAway, x);
+        const constantPart = cells * cSum - cAway;
+        const positionPart = t * pSum - pAway;
+        const total = this.prefix[x] + constantPart + positionPart;
+        return total;
     }
 
     rangeSum(l, r) {
-        return this._prefixTotal(r) - this._prefixTotal(l - 1);
+        const upToR = this._prefixTotal(r);
+        const beforeL = this._prefixTotal(l - 1);
+        return upToR - beforeL;
     }
 }

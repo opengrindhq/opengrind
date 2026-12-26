@@ -1,8 +1,12 @@
-Given a list `nums` of integers and an integer `p`, count the subsequences of `nums` whose product is at most `p`.
+You are given a list `nums` of positive integers and an integer `p`. Count the subsequences of `nums` whose product is at most `p`.
 
-A subsequence is made by deleting some or no elements and keeping the rest in their original order. It must have at least one element. Elements count by position, so two equal values at different positions make two different subsequences.
+<figure data-figure="question"></figure>
 
-Return the count modulo `10^9 + 7`.
+A subsequence keeps at least one element of `nums`, in the original order. Its product is all its values multiplied together, or the value itself when there is only one.
+
+Values can repeat. Equal values at different positions give different subsequences.
+
+If no subsequence fits, return `0`. The count can be huge, so return it modulo `10^9 + 7`.
 
 ## Constraints
 

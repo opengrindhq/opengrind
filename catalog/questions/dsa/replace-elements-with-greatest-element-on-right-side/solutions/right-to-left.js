@@ -3,7 +3,8 @@ function replaceElements(arr) {
   let best = -1;
   for (let i = arr.length - 1; i >= 0; i--) {
     result[i] = best;
-    best = Math.max(best, arr[i]);
+    const value = arr[i];
+    best = Math.max(best, value);
   }
   return result;
 }

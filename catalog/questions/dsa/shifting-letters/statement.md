@@ -1,14 +1,16 @@
-Take a word `s` written in small letters, and a list `shifts` with one whole number per letter of `s`.
+You are given a word `s` in lowercase letters, and a list `shifts` with one whole number for each letter of `s`.
 
-A shift moves a letter on to the next letter of the alphabet. `a` becomes `b`, and `z` wraps round to `a`.
+Moving a letter one step turns it into the next letter of the alphabet: `a` becomes `b`. After `z` comes `a` again.
 
-Work through the indices in order. For each index `i`, apply `shifts[i]` steps to every letter from position 0 up to and including position `i`. Each of these operations is applied to the string left by the one before it.
+For each index `i`, move every letter from index 0 up to and including index `i` forward by `shifts[i]` steps.
 
-Return the string after all the operations.
+Return the word after all the shifts.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= s.length <= 10^5`
 - Every character of `s` is a lowercase letter from `a` to `z`.
-- `shifts` has exactly as many entries as `s` has characters.
-- Each entry of `shifts` is a whole number from 0 to 10^9, inclusive.
+- `shifts` has exactly as many entries as `s` has letters.
+- `0 <= shifts[i] <= 10^9`

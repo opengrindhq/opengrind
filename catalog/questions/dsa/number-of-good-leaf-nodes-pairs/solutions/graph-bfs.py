@@ -1,10 +1,4 @@
-from collections import deque
-
-
 def count_pairs(root, distance: int) -> int:
-    if not root:
-        return 0
-
     adj = {}
     leaves = []
 
@@ -23,19 +17,23 @@ def count_pairs(root, distance: int) -> int:
     build(root, None)
 
     leaf_set = set(leaves)
-    total_pairs = 0
+    total = 0
 
     for leaf in leaves:
-        queue = deque([(leaf, 0)])
+        # found: the other leaves at most distance links from this one.
+        found = []
+        queue = [(leaf, 0)]
         visited = {leaf}
-        while queue:
-            curr, dist = queue.popleft()
+        # The loop also reaches what it adds to the queue, nearest nodes first.
+        for curr, dist in queue:
             if dist > 0 and curr in leaf_set:
-                total_pairs += 1
+                found.append(curr)
             if dist < distance:
                 for neighbor in adj[curr]:
                     if neighbor not in visited:
                         visited.add(neighbor)
                         queue.append((neighbor, dist + 1))
+        total += len(found)
 
-    return total_pairs // 2
+    # Each pair was found twice, once from each of its leaves.
+    return total // 2

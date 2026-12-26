@@ -3,5 +3,6 @@ def replace_elements(arr: list[int]) -> list[int]:
     best = -1
     for i in range(len(arr) - 1, -1, -1):
         result[i] = best
-        best = max(best, arr[i])
+        value = arr[i]
+        best = max(best, value)
     return result

@@ -1,13 +1,14 @@
 def find_city(ranges: list[list[str]], ip: str) -> str:
     def to_number(address: str) -> int:
+        parts = address.split(".")
         value = 0
-        for part in address.split("."):
+        for part in parts:
             value = value * 256 + int(part)
         return value
 
     rows = sorted((to_number(start), to_number(end), city) for start, end, city in ranges)
     target = to_number(ip)
-    # Find the last range whose start is not above the target.
+    # Find the last range that starts at or before the target.
     low, high = 0, len(rows) - 1
     found = -1
     while low <= high:

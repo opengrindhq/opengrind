@@ -1,8 +1,12 @@
 You are given an array `nums` of positive integers.
 
-Call a contiguous part of `nums` pleasant when no two of its entries, sitting at different positions, have a binary digit set in common. Equivalently, the bitwise AND of any two such entries is zero. A single entry is always pleasant.
+Two values clash when their binary forms both have a `1` in the same place. In other words, their bitwise AND is not zero. For example, 6 is `0110` and 4 is `0100`, so they clash. 6 and 1 (`0001`) do not.
 
-Return the length of the longest pleasant part of `nums`.
+<figure data-figure="question"></figure>
+
+A subarray is a run of neighbouring values. It is nice when no two values at different positions in it clash. A single value is always nice.
+
+Return the length of the longest nice subarray.
 
 ## Constraints
 

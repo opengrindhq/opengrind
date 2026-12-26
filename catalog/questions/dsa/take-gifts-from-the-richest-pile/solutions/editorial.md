@@ -1,15 +1,54 @@
 ## Scan for the biggest pile each second
 
-Repeat `k` times: look through all the piles, find one with the most gifts, and replace it with the floor of its square root. At the end, add the piles up.
+One second is easy: find the biggest pile and shrink it. The catch is that the biggest pile changes. The one we just shrank may drop behind the others, and later it may be the biggest again.
 
-Each second costs one scan of `n` piles, so the whole run is O(k * n) time, with O(n) space for a copy of the piles. For the limits here this is fast enough to pass, but the work grows with both `n` and `k`.
+The direct way is to look again every second. Read all the piles, remember the position of the biggest, and replace it with its square root, rounded down. After `k` seconds, add the piles up.
 
-Walk through `[16, 3, 40]` with `k = 2`. The biggest pile is 40, which becomes 6. The piles are now `[16, 3, 6]`. The biggest is now 16, which becomes 4. The piles are `[4, 3, 6]`, which add up to 13.
+The picture below runs this on the fourth example, `gifts = [10, 50, 30, 6]` with `k = 4`. Each step adds a row. Watch how little changes from one row to the next.
+
+<figure data-figure="scan"></figure>
+
+### Why it's correct
+
+Every pile is read every second, so the biggest one can't be missed. If two piles tie, it doesn't matter which one we pick. One of them shrinks and the other stays, so the same sizes are left either way.
+
+### Where it goes wrong
+
+It is tempting to put the piles in order once and then shrink the first `k` of them. That forgets that a pile can be picked again. The picture below runs that version on `gifts = [100, 9]` with `k = 2`.
+
+<figure data-figure="order-once"></figure>
+
+### Cost
+
+Each second reads all `n` piles, so the time is O(k · n). Here that is at most 1,000 × 1,000, or a million reads, which is fast enough. The copy of the piles takes O(n) space.
 
 ## Keep the piles in a max-heap
 
-The only thing you ever need is the biggest pile. A max-heap keeps the biggest value on top. Each second, read the top, replace it with its floor square root, and let the heap move the pile to its new place. A pile that shrinks can become the top again later, and the heap handles that without a separate step.
+Each second changes one pile, and yet the scan reads all of them again. That waste grows with the number of piles.
 
-Building the heap takes O(n). Each second costs O(log n), so the total is O(n + k log n) time, with O(n) space for the heap. The final sum is one pass over the heap.
+A second asks only one question: which pile is the biggest now? It never asks how the others are ordered. So we want something that hands over its biggest item and takes in a new one, both cheaply. That is a **max-heap**, the usual way to build a priority queue. Its biggest item is always on top, at the front of the list.
 
-Walk through the same piles. The heap top is 40, which becomes 6. The top is now 16, which becomes 4. The heap holds 4, 3 and 6, and their sum is 13.
+1. Put every pile in the heap.
+2. Each second, take the top pile and put its square root back, rounded down.
+3. After `k` seconds, add up everything in the heap.
+
+In the picture below, watch the 7. It goes in behind bigger piles, and comes back to the front once they have shrunk.
+
+<figure data-figure="front-pile"></figure>
+
+### Why it's correct
+
+Every pile we take out goes back in, smaller, before the next second starts. So the heap always holds exactly the piles as they are now, and its top is the biggest of them. A pile that needs picking twice comes back to the top by itself.
+
+A pile of 1 stays at 1, because the square root of 1 is 1. Once the top is 1, every pile is 1, and the seconds left change nothing.
+
+### Where it goes wrong
+
+- **Using a min-heap.** Java's `PriorityQueue` and Python's plain `heapq` functions put the smallest item on top. Give Java the reverse order. Python has max-heap functions such as `heapreplace_max` from version 3.14. In an older version, store each size as a negative.
+- **A total that is too small a type.** A thousand piles can hold close to 10^12 gifts, so add them up in a 64-bit integer.
+
+### Cost
+
+Building the heap from a full list takes O(n). Each second takes one pile out and puts one back, for O(log n). The total is O(n + k log n) time, and the heap takes O(n) space.
+
+Two versions here do a little more. The Java one adds the piles one by one, and the C++ one empties its heap to add them up. Each of those can take O(n log n) in place of O(n).

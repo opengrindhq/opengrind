@@ -1,25 +1,31 @@
 ## Pattern
 
-One pass over several lists, keeping a tally for each value.
+Frequency counting: keep a count for each value in an array, then keep the values whose count equals the number of lists.
 
 ## Key insight
 
-Inside one list each value appears once. So a value's tally equals the number of lists exactly when it is in every list.
+A list never repeats a value, so it adds at most one to that value's count. The count reaches the number of lists only when every list holds the value.
 
 ## Questions that lead there
 
-1. If there were only two lists, how would you find the values in both?
-2. What changes when there is a third list?
-3. Could you check each value against every list one at a time? How much work is that?
-4. What does a value's tally tell you about the lists it appears in?
-5. Once every list is read, which tallies should you keep?
+1. Show `question`. Is 5 in the answer? What did you look at to decide?
+2. How would you find the answer with no cleverness, starting from the first list?
+3. How many times does that way read the second list? What does it cost when the first list has 500 values and the others hold 500 more?
+4. Suppose you may read each list only once. What would you store about a value as you go?
+5. How much can one list add to a value's count? Which line of the statement tells you?
+6. Show `keep-up`, then step through it. Before the second step, ask which values will stay green.
+7. After two lists, 5 has a count of 1. Can the third list bring it back? Why not?
+8. When every list is read, which counts do you keep?
+9. In what order do you go through the values, so that the answer needs no sort?
 
 ## Traps
 
-- **Stopping at two lists.** Ask what the third list does to the answer. Let them run `third-list-blocks`.
-- **Keeping values in at least two lists.** Ask whether a value missing from one list belongs in the answer. Let them run `value-in-two-of-three`.
+- **Keeping values that two lists hold.** Show the picture named two-is-not-all, then step through it. Ask: "How many lists are there, and how many hold 7?" Let them run `value-in-two-of-three`.
+- **Stopping after the first two lists.** Ask: "What can the third list do to a value the first two share?" Let them run `third-list-blocks`.
+- **Making the array one slot too short.** Ask: "Which index does the value 1000 need?" Let them run `values-at-limits`. In C++ it may pass by luck, so check the index by hand.
+- **Returning the values in the order they were met.** Ask: "What order does the statement want?" Let them run `single-list`.
 
 ## Prerequisites
 
-- Arrays and a single pass over them.
-- Basic counting with a table indexed by value.
+- Lists, and a loop inside a loop.
+- Using a value as an index into an array.

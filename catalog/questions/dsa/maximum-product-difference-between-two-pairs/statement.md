@@ -1,6 +1,10 @@
-For two pairs of numbers, `(a, b)` and `(c, d)`, the gap between their products is `a * b - c * d`. As an illustration, the pairs `(3, 9)` and `(1, 4)` give `3 * 9 - 1 * 4 = 23`.
+The product difference of two pairs of numbers, `(a, b)` and `(c, d)`, is `a * b - c * d`. For example, the pairs `(3, 9)` and `(1, 4)` give `3 * 9 - 1 * 4 = 23`.
 
-You receive an array `nums`. Select four slots with distinct positions `w`, `x`, `y` and `z`. One pair is read from slots `w` and `x`, and the other from slots `y` and `z`. Report the biggest gap you can achieve this way.
+You are given an array of integers, `nums`. Choose four different positions `w`, `x`, `y` and `z`. The first pair is `(nums[w], nums[x])` and the second is `(nums[y], nums[z])`. Values may repeat, so two of the chosen values can be equal.
+
+Return the largest product difference you can get.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

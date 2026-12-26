@@ -1,13 +1,13 @@
 import heapq
 
 
-def max_kelements(nums, k):
-    # Python's heapq is a min-heap, so the values are stored negated to keep the largest on top.
-    heap = [-x for x in nums]
-    heapq.heapify(heap)
+def max_kelements(nums: list[int], k: int) -> int:
+    heap = list(nums)
+    heapq.heapify_max(heap)  # a max-heap: heap[0] is always the largest number
     score = 0
-    for _ in range(k):
-        top = -heapq.heappop(heap)
-        score += top
-        heapq.heappush(heap, -((top + 2) // 3))
+    for move in range(k):
+        largest = heapq.heappop_max(heap)
+        score += largest
+        reduced = (largest + 2) // 3  # a third, rounded up
+        heapq.heappush_max(heap, reduced)
     return score

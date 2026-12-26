@@ -1,20 +1,39 @@
 ## Check each number's digits
 
-Take the numbers from 1 to n one at a time. Each digit has a fixed fate after a turn. The digits 0, 1 and 8 turn into themselves. The digits 2 and 5 swap with each other, and so do 6 and 9. The digits 3, 4 and 7 can't turn into a digit at all.
+A half-turn is easy to picture for one digit. The question is about whole numbers, and one digit doesn't always settle those. Both 21 and 23 hold a 2, which turns into a 5. Yet only 21 is good.
 
-A number is good when none of its digits is 3, 4 or 7, and at least one of its digits is 2, 5, 6 or 9. The first rule says the number is valid. The second says it changed.
+The picture below turns three numbers. Step through it and look for the one digit that decides each time.
 
-Up to n = 10,000 a number has at most five digits, so checking one takes only a handful of steps. There are n numbers to check, so the work is O(n log n) time and O(1) extra space. That is far inside the limit, so no cleverer method is needed here.
+<figure data-figure="three-numbers"></figure>
 
-Take n = 20 as a walkthrough:
+So two questions settle any number:
 
-| Number | Digits | Result |
-|---|---|---|
-| 1 | 1 | Valid but unchanged, so no |
-| 2 | 2 | Turns into 5, so yes |
-| 3 | 3 | Can't turn, so no |
-| 12 | 1, 2 | 2 turns into 5, so yes |
-| 13 | 1, 3 | 3 can't turn, so no |
-| 20 | 2, 0 | Turns into 50, so yes |
+- Can every digit turn? A single 3, 4 or 7 leaves a gap, and the number is out.
+- Does at least one digit change? That takes a 2, 5, 6 or 9. With only 0, 1 and 8, the number turns into itself.
 
-Counting the yes answers from 1 to 20 gives nine: 2, 5, 6, 9, 12, 15, 16, 19 and 20.
+A number is good when both answers are yes. We only need its own digits to find out. So we can take the numbers from 1 to n one at a time, ask both questions, and count.
+
+The picture below runs this for `n = 12`. Watch the red and green digits under the line of numbers. They show why each number is crossed out, greyed or counted.
+
+<figure data-figure="scan"></figure>
+
+In the code, `valid` holds the answer to the first question and `changed` the answer to the second. The Python version writes each number as text and looks its digits up in `turns`. The others take the digits from the right with `% 10` and `/ 10`, and stop at the first 3, 4 or 7. The order of the digits doesn't matter, because both questions are about the number as a whole.
+
+### Why it's correct
+
+Each digit is turned in its own place. So the turned number is different exactly when some digit is different. And it is a number at all only when every digit reads as one. Those are our two questions, and we ask them of every number in the range.
+
+The picture below shows the same rule on every number up to 39. Watch which numbers each question takes away.
+
+<figure data-figure="thirty-nine"></figure>
+
+Two near-misses each skip part of a question:
+
+- **Counting any number with a 2, 5, 6 or 9.** This forgets to ask if the other digits can turn. For `n = 23` it counts 23 and returns 12, but the answer is 11.
+- **Looking for the change only in the last digit.** This misses 20 and 21, whose first digit changes. For `n = 21` it returns 8, but the answer is 10.
+
+### Cost
+
+There are n numbers, and checking one takes a step or two for each of its digits. A number up to n has about log n digits, so the time is O(n log n). With n at most 10,000, no number has more than five digits, so that is at most about 50,000 digits to read.
+
+We keep only a count, the two answers and the digits of one number, never more than five. That is O(1) space.

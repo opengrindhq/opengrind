@@ -5,16 +5,17 @@ def largest_variance(s: str) -> int:
         for b in letters:
             if a == b:
                 continue
-            # Only these two letters change a total; the others can be skipped.
-            pair = [c for c in s if c == a or c == b]
             run = 0          # best total of a run ending here: a counts +1, b counts -1
             with_b = None    # the same, but only for runs that contain a b; None until one is seen
-            for c in pair:
+            for i, c in enumerate(s):
+                if c != a and c != b:
+                    continue
+                before = run if run > 0 else 0    # a run below zero is dropped, so it brings 0
                 if c == b:
-                    run = max(run, 0) - 1
+                    run = before - 1
                     with_b = run
                 else:
-                    run = max(run, 0) + 1
+                    run = before + 1
                     if with_b is not None:
                         with_b += 1
                 if with_b is not None and with_b > best:

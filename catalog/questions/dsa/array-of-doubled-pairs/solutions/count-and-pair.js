@@ -1,14 +1,15 @@
 function canReorderDoubled(arr) {
   const count = new Map();
   for (const x of arr) count.set(x, (count.get(x) || 0) + 1);
-  const get = (value) => count.get(value) || 0;
+  // Smallest size first: no value left is small enough to have this one as its double.
   const values = [...count.keys()].sort((a, b) => Math.abs(a) - Math.abs(b));
   for (const value of values) {
-    const here = get(value);
-    if (here === 0) continue;
-    const twice = get(2 * value);
-    if (twice < here) return false;
-    count.set(2 * value, twice - here);
+    const copies = count.get(value) || 0;
+    if (copies === 0) continue;
+    const twice = 2 * value;
+    const doubles = count.get(twice) || 0;
+    if (doubles < copies) return false;
+    count.set(twice, doubles - copies);
     count.set(value, 0);
   }
   return true;

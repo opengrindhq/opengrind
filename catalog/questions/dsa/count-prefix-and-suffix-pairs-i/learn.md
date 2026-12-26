@@ -1,28 +1,32 @@
 ## Pattern
 
-Test every pair of items with one simple check, and count the pairs that pass.
+Brute force over pairs of positions: two loops, with a prefix check and a suffix check inside.
 
 ## Key insight
 
-Each pair needs only one test: does the later word start with the earlier one and end with it? The lists are short, so trying every pair is fast enough.
+The rule is about two words at a time, and it is two plain checks: does the later word start with the earlier one, and does it end with it? The lists are short, so trying all the pairs is fast enough.
 
 ## Questions that lead there
 
-1. How many pairs are there for 50 words?
-2. For two words, what must be true before the earlier one counts?
-3. Can a word start another word without also ending it?
-4. Should a word be paired with itself? What does a pair need?
-5. How much work does one pair's check take, given that words are at most 10 letters?
+1. Show `question`. Take the words at positions 0 and 1. What must be true for them to be a pair?
+2. Now take positions 0 and 3. Which check passes, and which fails?
+3. What if the earlier word is the longer one? Can either check pass?
+4. How would you go through the positions so that each pair comes up once, with the earlier word first?
+5. Show `ends`, then step through it. For each cross, which check failed?
+6. How many pairs of positions do 50 words have, and how many letters does one pair cost to check?
+7. Do we need anything faster than that?
+8. What if you compared each word only with the next one? Show `next-only`, then step through it. Which pair does it miss, and why?
 
 ## Traps
 
 - **Checking only the start.** Ask: "Can a word start another word and not end it?" Let them run `prefix-only-trap`.
-- **Comparing only neighbours.** Ask: "Must the two words of a pair sit next to each other?" Let them run `gap-trap`.
 - **Checking only the end.** Ask: "Can a word end another word and not start it?" Let them run `suffix-only-trap`.
-- **Mixing up which word is tested.** The earlier word must be the shorter one being matched. Let them run `order-trap`, where the later word is the short one.
-- **Matching in the middle.** Starting and ending are not the same as appearing inside. Let them run `middle-trap`.
+- **Comparing only neighbours.** Ask: "Must the two words of a pair sit next to each other?" Let them run `gap-trap`.
+- **Swapping the two words.** Ask: "Which word has to fit inside the other, the earlier or the later?" Let them run `order-trap`, where the short word comes second.
+- **Matching in the middle.** Ask: "Is it enough that the later word contains the earlier one?" Let them run `middle-trap`.
+- **Pairing a word with itself.** Ask: "Where should the inner loop begin?" Let them run `self-pair-trap`.
 
 ## Prerequisites
 
 - Nested loops over positions.
-- String prefix and suffix checks.
+- Checking whether a word starts or ends with another word.

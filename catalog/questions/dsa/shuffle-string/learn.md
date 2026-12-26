@@ -1,26 +1,30 @@
 ## Pattern
 
-Each item carries its own destination. Write it there directly.
+Direct placement: each item carries its own new position, so write it there.
 
 ## Key insight
 
-The list gives each letter's new position, so a letter can be placed without finding it or sorting for it. One write per letter builds the whole result.
+The number at position i says where the letter at i goes. So one write per letter fills the whole result, with no search and no sort.
 
 ## Questions that lead there
 
-1. For one letter, which two things do you know: where it is and where it goes?
-2. Does the list tell you where a letter goes, or where a position's letter comes from?
-3. If you know where a letter goes, do you need to search for it?
-4. What could you use as a result to put each letter into place with one step?
-5. What happens to letters that move in a cycle, if you swap them one pass at a time?
+1. Show `question`. The box under the l holds 2. What does that tell you about the l?
+2. If you keep each letter with its number, how could you get the letters in the right order? Show `sort-then-read`, then step through it.
+3. Compare the sorted positions with the small place numbers under them. What do you notice?
+4. So what did the sort find that you didn't already know?
+5. How would you place one letter without looking at any other? Show `place`, then step through it.
+6. The slots fill in a jumbled order. Can two letters ever land in the same slot? Can a slot stay empty?
+7. What if the code fills slot i with the letter at position indices[i]? Show `backwards`, then step through it.
+8. What if you swap letters inside one list instead? Show `swap-letters`, then step through it. When does a green letter lose its place?
 
 ## Traps
 
-- **Reading the list the wrong way.** Ask: "Does the letter go to indices[i], or does position i take its letter from indices[i]?" Let them run `three-cycle`.
-- **Swapping once.** Ask: "After one swap, is the letter you moved where it belongs?" Let them run `rotated-word`.
+- **Reading the list the wrong way round.** Ask: "Does the number say where this letter goes, or which letter this slot takes?" Let them run `three-cycle`.
+- **Swapping letters but not their numbers.** Ask: "Which letter was this number meant for, and is it still here?" Let them run `rotated-word`.
+- **Testing only with swaps and reversals.** Ask: "Would the backwards reading also pass this test?" On `two-swaps` it does. On `three-cycle` it doesn't.
 
 ## Prerequisites
 
-- Strings and lists, and how to build a string from a list.
-- Reading an array of indices as a mapping.
-- The cost of sorting compared with a single pass.
+- Reading and writing a list by position, counting from zero.
+- Building a string by joining a list of letters.
+- What sorting costs compared with a single pass.

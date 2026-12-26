@@ -1,26 +1,32 @@
 ## Pattern
 
-Binary search on a shape rather than on a sorted value: one comparison with a neighbour tells you which side of the answer you are on.
+Binary search on the slope: compare the middle with the value after it, and keep the side that holds the peak.
 
 ## Key insight
 
-On the rising side, each value is less than the next one. On the falling side, each value is greater than the next one. So a single neighbour test at the middle says which side of the peak the middle is on.
+Before the peak, the next value is always higher. From the peak on, it is always lower. So one look at a pair of neighbours says which side of the peak you are on, and everything on the wrong side goes at once.
 
 ## Questions that lead there
 
-1. Before the peak, what does a value compare with its right neighbour? After the peak?
-2. If the middle is on the rising side, where can the peak be?
-3. If the middle is on the falling side, can the middle itself be the peak?
-4. Which bound should move to the middle, and which should move past it?
-5. When do the two bounds meet, and what is the answer then?
-6. Could a scan from the left or a test from either end be as good for 100,000 values?
+1. Show `question`. What makes 5 the peak? What does the list do before it, and after it?
+2. How would you check one position against the definition? Show `test-each`, then step through it.
+3. Which values does each test read again? How could one walk avoid that?
+4. Show `scan`, then step through it. Why can we stop at the first fall and not look further?
+5. How many looks does the walk need when the peak is near the end of 100,000 values? What does the question ask for?
+6. Show `two-sides` up to the orange values. Pick any position. What does the next value tell you?
+7. If the next value is higher, which positions can't be the peak? Now show the one look.
+8. If the next value is lower, which positions can't be the peak? Can the middle itself be the peak?
+9. Which position should you look at first? Show `halve`, then step through it.
+10. When one cell is left, how do you know it is the peak?
 
 ## Traps
 
-- **Throwing away the peak.** Ask: "On the falling side, can the middle be the peak?" Let them run `descent-trap`.
-- **Searching only the middle.** Ask: "Can the peak sit near an end of a long mountain?" Let them run `near-edge-long`.
+- **Dropping the middle on a fall.** Ask whether the middle could be the peak. Let them run `descent-trap`, then show drop-trap and step through it.
+- **Moving lo onto the middle after a climb.** With two cells left, the middle is lo, so nothing moves and the loop never ends. Let them run `example-1`.
+- **Searching only the middle of the list.** Ask whether the peak can sit next to an end. Let them run `near-edge-long`.
+- **Returning the value.** The question asks for the position. Let them run `example-2`.
 
 ## Prerequisites
 
-- Binary search over a sorted array, with a low and a high bound.
-- Comparing a value with its neighbour to tell a rise from a fall.
+- Binary search on a sorted list, keeping the two ends right as the range shrinks.
+- Reading two neighbouring values as a climb or a fall.

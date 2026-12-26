@@ -1,5 +1,5 @@
 def number_of_pairs(nums1, nums2, k):
-    # Wrong on purpose: k is never multiplied into the divisor.
+    # Wrong on purpose: k is never multiplied into the target.
     total = 0
     for a in nums1:
         for b in nums2:

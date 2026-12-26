@@ -1,8 +1,10 @@
-You are handed two strings, `s1` and `s2`. Each one holds words made of lowercase letters, with one space between neighbouring words.
+You are given two sentences, `s1` and `s2`. Each is a string of lowercase words with one space between them.
 
-A word counts as uncommon when it shows up one time across both strings put together.
+A word is uncommon when it appears exactly once in the two sentences together. So a word that is in both sentences is not uncommon, and neither is a word that repeats inside one sentence.
 
-Collect every uncommon word and hand them back as a list. The list can come in any sequence. If there are none, return an empty list.
+Return a list of all the uncommon words, in any order. If there are none, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -1,5 +1,5 @@
 def find_latest_time(s: str) -> str:
-    # Wrong on purpose: fills the last minute digit with 5 instead of 9.
+    # Wrong on purpose: writes a 5 in the last minute digit instead of a 9.
     t = list(s)
     if t[0] == "?":
         t[0] = "1" if t[1] in "?01" else "0"

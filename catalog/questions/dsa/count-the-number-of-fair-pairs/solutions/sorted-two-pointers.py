@@ -5,11 +5,16 @@ def count_fair_pairs(nums: list[int], lower: int, upper: int) -> int:
         # Pairs whose sum is at most limit. The two ends walk inward.
         lo, hi, total = 0, len(values) - 1, 0
         while lo < hi:
-            if values[lo] + values[hi] <= limit:
-                total += hi - lo  # values[lo] pairs with every value from lo + 1 up to hi
+            partners = hi - lo  # every position after lo, up to hi
+            pair_sum = values[lo] + values[hi]
+            if pair_sum <= limit:
+                # Within the limit with the largest partner, so within it with every partner.
+                total += partners
                 lo += 1
             else:
                 hi -= 1
         return total
 
-    return at_most(upper) - at_most(lower - 1)
+    up_to_upper = at_most(upper)
+    below_lower = at_most(lower - 1)
+    return up_to_upper - below_lower

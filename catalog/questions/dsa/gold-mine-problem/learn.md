@@ -1,27 +1,34 @@
 ## Pattern
 
-Choose a path through a grid, column by column, where each step can go up, straight or down by one row. The best total at each cell depends only on the previous column.
+Dynamic programming on a grid, one column at a time. Each cell's best total depends only on the cells in the column before it.
 
 ## Key insight
 
-The best path ending at a cell is its own gold plus the best path ending at one of the three cells that can move into it. Once the best totals of one column are known, the next column needs nothing else, so the work is one table per column instead of every path.
+The most gold on a path to a cell is the cell's own gold plus the largest total among the cells that can move into it. Every path into the cell adds that same gold, so a smaller total can never win.
 
 ## Questions that lead there
 
-1. How many paths does one starting row have when there are 100 columns?
-2. Which cells can move into a given cell in the next column?
-3. If you knew the best total for every row in one column, could you find the next column from it?
-4. What do you need to remember when you move to the next column?
-5. Where does the answer come from once the last column is done?
+1. Show `question`. From a cell, which cells can the miner step to? What about a cell in the top or bottom row?
+2. Would you start at the richest cell of the first column and always step to the richest cell in reach? Show `greedy`, then step through it. What did the first step not know?
+3. If no step is safe to pick by its gold, what do you have to try?
+4. Show `every-path`, then step through it. What does the number in each box mean? Which cells are worked out in both trees, and do their answers change?
+5. With 100 columns, about how many paths does one starting cell have?
+6. What one number would you want to know about each cell, so you never work it out again?
+7. Show `totals` at its start. Why is the first column just a copy? Step once. Which totals can lead to this cell?
+8. Why can we forget the smaller totals? Step through the rest.
+9. Once a column of totals is done, which earlier columns do you still need?
+10. Where is the answer, and why there?
 
 ## Traps
 
-- **Taking the biggest next cell.** Ask whether a small step now can open a bigger path. Let them run `greedy-trap`.
-- **Only moving straight right.** Ask which moves the statement allows from each row. Let them run `one-step-trap`.
-- **Starting in the top row only.** Ask which rows the miner may start in. Let them run `one-column-tall`.
-- **Missing the row bounds.** At the top and bottom edges, one of the three neighbours doesn't exist. Let them run `tall-narrow`.
+- **Stepping to the richest cell in reach.** Ask: "What does the column after that cell hold?" Let them run `greedy-trap`.
+- **Only moving straight right.** Ask: "Which cells can move into this one?" Let them run `one-step-trap`.
+- **Starting in the top row only.** Ask: "Which rows may the miner start in?" Let them run `one-column-tall`.
+- **Reading past the edge of the mine.** Ask: "A cell in the top row has no row above it. What does your code read there?" Let them run `tall-narrow`.
+- **Writing the new totals over the ones still being read.** Ask: "When you fill the second row, is the total above it still the old one?" Let them run `example-1`.
 
 ## Prerequisites
 
-- Two-dimensional arrays and nested loops.
-- Seeing a path as a sequence of choices, and trying a brute force first.
+- Two-dimensional lists, and indexing them safely at the edges.
+- Recursion, and why working out the same answer twice is wasteful.
+- Building one column of values from another.

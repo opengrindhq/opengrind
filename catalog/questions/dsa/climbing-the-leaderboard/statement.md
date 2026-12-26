@@ -1,8 +1,10 @@
-You are given a leaderboard of a game as a list of scores, from highest to lowest. You are also given a player's game scores, one for each round, in order from lowest to highest.
+A game has a leaderboard: a list of scores, from highest to lowest. You are also given one player's game scores, one for each round, from lowest to highest.
 
-Each round is judged on its own against the same leaderboard. The highest score is rank 1. Players with equal scores share a rank, and the next lower score takes the rank right after them. So the rank of a game score is one more than the number of different leaderboard scores above it.
+Rank each game score against the leaderboard. The highest score has rank 1. Equal scores share a rank, and the next lower score takes the very next rank. So the rank of a game score is one more than the number of **different** leaderboard scores above it.
 
-Return one rank per round, in the same order as the game scores.
+<figure data-figure="question"></figure>
+
+Each round is judged on its own: a game score is never added to the leaderboard. Return one rank per round, in the same order as the game scores.
 
 ## Constraints
 

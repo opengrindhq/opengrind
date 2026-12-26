@@ -19,13 +19,15 @@ public:
         vector<int> st;
         for (int i = 0; i < n; i++) {
             while (!st.empty() && score[st.back()] < score[i]) st.pop_back();
-            left[i] = st.empty() ? -1 : st.back();
+            int before = st.empty() ? -1 : st.back();
+            left[i] = before;
             st.push_back(i);
         }
         st.clear();
         for (int i = n - 1; i >= 0; i--) {
             while (!st.empty() && score[st.back()] <= score[i]) st.pop_back();
-            right[i] = st.empty() ? n : st.back();
+            int after = st.empty() ? n : st.back();
+            right[i] = after;
             st.push_back(i);
         }
 
@@ -37,8 +39,8 @@ public:
         long long remaining = k;
         for (int i : order) {
             if (remaining == 0) break;
-            long long times = (long long)(i - left[i]) * (right[i] - i);
-            long long take = min(remaining, times);
+            long long blocks = (long long)(i - left[i]) * (right[i] - i);
+            long long take = min(remaining, blocks);
             result = result * powmod(nums[i], take, MOD) % MOD;
             remaining -= take;
         }

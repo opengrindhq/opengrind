@@ -6,12 +6,14 @@ class Solution {
 public:
     string toHex(int num) {
         if (num == 0) return "0";
-        // Reading the bits as unsigned gives the 32-bit pattern of a negative number.
-        unsigned int bits = static_cast<unsigned int>(num);
+        // Read as unsigned, a negative number becomes the positive number with the same 32 bits.
+        unsigned int pattern = static_cast<unsigned int>(num);
         string digits;
-        while (bits > 0) {
-            digits.push_back("0123456789abcdef"[bits % 16]);
-            bits /= 16;
+        while (pattern > 0) {
+            unsigned int value = pattern % 16;  // left over once the full sixteens are taken out
+            char digit = "0123456789abcdef"[value];
+            digits.push_back(digit);
+            pattern /= 16;  // the full sixteens hold all the other digits
         }
         reverse(digits.begin(), digits.end());
         return digits;

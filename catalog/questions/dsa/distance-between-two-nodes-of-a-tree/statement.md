@@ -2,6 +2,8 @@ You are given a binary tree and two values, `a` and `b`. The tree is given as a 
 
 Return the minimum number of edges on a path between the node holding `a` and the node holding `b`. A path follows the tree's edges, up and down. The distance from a node to itself is 0.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - The tree has between 1 and 10^5 nodes.

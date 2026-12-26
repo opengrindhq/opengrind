@@ -2,10 +2,17 @@ def freq_alphabets(s: str) -> str:
     out = []
     i = 0
     while i < len(s):
-        if i + 2 < len(s) and s[i + 2] == "#":
-            out.append(chr(ord("a") + int(s[i:i + 2]) - 1))
-            i += 3
+        # The character two places ahead, or nothing past the end of the string.
+        ahead = s[i + 2] if i + 2 < len(s) else ""
+        if ahead == "#":
+            number = int(s[i:i + 2])
+            letter = chr(ord("a") + number - 1)
+            out.append(letter)
+            used = 3
         else:
-            out.append(chr(ord("a") + int(s[i]) - 1))
-            i += 1
+            number = int(s[i])
+            letter = chr(ord("a") + number - 1)
+            out.append(letter)
+            used = 1
+        i += used
     return "".join(out)

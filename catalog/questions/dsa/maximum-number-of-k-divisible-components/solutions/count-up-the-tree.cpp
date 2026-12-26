@@ -29,10 +29,13 @@ public:
         int count = 0;
         for (int i = n - 1; i >= 0; i--) {
             int node = order[i];
-            if (rem[node] == 0) {
-                count++;
-            } else if (parent[node] != -1) {
-                rem[parent[node]] = (rem[parent[node]] + rem[node]) % k;
+            int p = parent[node];
+            long long left = rem[node];  // complete: every node below has been taken already
+            if (left == 0) {
+                count++;  // a finished piece: it can be cut off, and adds nothing to its parent
+            } else if (p != -1) {
+                long long total = rem[p] + left;
+                rem[p] = total % k;
             }
         }
         return count;

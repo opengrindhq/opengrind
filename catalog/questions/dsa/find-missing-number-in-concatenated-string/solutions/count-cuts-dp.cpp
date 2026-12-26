@@ -16,17 +16,18 @@ public:
             for (int L = 1; L <= min(6, p); L++) {
                 if (!ok(p - L, p)) continue;
                 int v = stoi(s.substr(p - L, L));
+                int plain = v + 1, skip = v + 2;
                 for (int k = 0; k < 2; k++) {
                     int count = 0, skipped = 0;
                     for (int M = 1; M <= 6; M++) {
                         if (p + M > n || !ok(p, p + M)) continue;
                         int w = stoi(s.substr(p, M));
-                        if (w == v + 1) {
+                        if (w == plain) {
                             int c = cnt[at(p + M, M, k)];
                             if (c) { count += c; skipped = val[at(p + M, M, k)]; }
-                        } else if (w == v + 2 && k == 0) {
+                        } else if (w == skip && k == 0) {
                             int c = cnt[at(p + M, M, 1)];
-                            if (c) { count += c; skipped = v + 1; }
+                            if (c) { count += c; skipped = plain; }
                         }
                     }
                     cnt[at(p, L, k)] = min(count, 2);
@@ -35,10 +36,10 @@ public:
             }
         }
         int total = 0, answer = 0;
-        for (int L = 1; L <= min(6, n); L++) {
-            if (!ok(0, L)) continue;
-            int c = cnt[at(L, L, 0)];
-            if (c) { total += c; answer = val[at(L, L, 0)]; }
+        for (int first = 1; first <= min(6, n); first++) {
+            if (!ok(0, first)) continue;
+            int c = cnt[at(first, first, 0)];
+            if (c) { total += c; answer = val[at(first, first, 0)]; }
         }
         return total == 1 ? answer : -1;
     }

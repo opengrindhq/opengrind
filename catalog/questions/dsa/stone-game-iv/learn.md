@@ -1,27 +1,34 @@
 ## Pattern
 
-A two-player game where a position is winning when some move leaves the opponent in a losing position. Decide the small positions first and build up.
+A two-player game settled from its smallest position up, where each answer is read from smaller ones. This is dynamic programming over pile sizes.
 
 ## Key insight
 
-A pile is winning exactly when some allowed move leaves a losing pile. So each pile size depends only on smaller sizes, and one pass from small to large settles every size.
+A pile wins exactly when some move leaves the other player a losing pile. One such move is enough, and a pile loses only when every move fails.
 
 ## Questions that lead there
 
-1. Which pile is losing for the player to move with no stones left?
-2. From a pile of size i, which piles can the next move leave?
-3. If one of those is losing for the opponent, what does that make the pile of size i?
-4. Does the answer for i depend on anything but smaller piles?
-5. How much work does it take to check every move for every size, and can you stop earlier?
+1. Show `question`. Which pile has already lost for the player to move, and why?
+2. From 1 stone, what can you take, and what does the other player face?
+3. From 2 stones, what are your moves? Who wins?
+4. In general, what must a move leave behind for you to win?
+5. So which sizes must be settled before size `i`? Show `every-number`, then step through it.
+6. How many tests is that for 100,000 stones? Which of them were never moves at all?
+7. Once one square leaves a losing pile, can a bigger square change the answer? Show `first-stop`, then step through it.
+8. Why do sizes 5 and 7 get no early stop?
+9. Would always taking the biggest square win? Ask for a guess on 8 stones, then show `biggest-take` and step through it.
+10. How many squares can fit in a pile of `i`, and what does that make the total cost?
 
 ## Traps
 
-- **Assuming only one stone can be taken.** The allowed moves are every perfect square. Let them run `trap-single-stones`.
-- **Taking the largest square each time.** The biggest move is not always the one that wins. Let them run `trap-largest-square`.
-- **Forgetting the empty pile.** It is losing for the player to move, and every winning size depends on it. Let them run `typical-ten`.
+- **Taking the biggest square each time.** Ask: "What does that move leave for the other player?" Let them run `trap-largest-square`.
+- **Taking only one stone at a time.** Then odd piles would always win. Ask what else may be taken from 5. Let them run `trap-single-stones`.
+- **Marking the empty pile as a win.** The player to move there has no move and loses. Every other size is built on it. Let them run `typical-ten`.
+- **Needing every move to win.** One move that leaves a losing pile is enough, since the player chooses. Let them run `typical-hundred`.
+- **Trying squares bigger than the pile.** In Python a negative index reads from the end of the list and gives no error. Let them run `typical-thirty-four`.
 
 ## Prerequisites
 
-- Recursion on a game position, and what a base case is.
-- Bottom-up dynamic programming: filling a table from small sizes to large.
-- Integer square roots, so the squares that fit can be listed without floating point error.
+- Lists and nested loops.
+- Perfect squares, and roughly how many there are up to a number.
+- Reusing an answer already worked out for a smaller input.

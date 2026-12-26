@@ -6,28 +6,31 @@ using namespace std;
 class Solution {
 public:
     int minPaintTime(int painters, vector<int>& boards, int unitTime) {
-        auto needed = [&](long long cap) {
-            long long count = 1, load = 0;
-            for (long long c : boards) {
-                if (load + c > cap) {
+        auto paintersNeeded = [&](long long cap) {
+            int count = 1;
+            long long load = 0;
+            for (int board : boards) {
+                if (load + board > cap) {
                     count++;
-                    load = c;
+                    load = board;
                 } else {
-                    load += c;
+                    load += board;
                 }
             }
             return count;
         };
+        long long total = accumulate(boards.begin(), boards.end(), 0LL);
         long long lo = *max_element(boards.begin(), boards.end());
-        long long hi = accumulate(boards.begin(), boards.end(), 0LL);
+        long long hi = total;
         while (lo < hi) {
             long long mid = lo + (hi - lo) / 2;
-            if (needed(mid) <= painters) {
-                hi = mid;
+            int needed = paintersNeeded(mid);
+            if (needed <= painters) {
+                hi = mid;  // mid works, so every larger cap does too; mid may still be the smallest
             } else {
-                lo = mid + 1;
+                lo = mid + 1;  // mid needs too many painters, so every smaller cap does too
             }
         }
-        return (int)((lo * (long long)unitTime) % 10000003LL);
+        return (int)(lo * unitTime % 10000003LL);
     }
 };

@@ -1,26 +1,34 @@
 ## Pattern
 
-Read a nested text once, left to right, keeping track of the lists that are still open.
+A stack for nested text: read it once, left to right, and keep the lists that are still open.
 
 ## Key insight
 
-A closing bracket always finishes the most recently opened list, so the open lists form a last-in, first-out order. Keeping them in that order is all the state the reader needs, and each character is read once.
+The last list opened is always the first to close. So the list on top of the stack is the one the next item goes into, and the one the next closing bracket ends.
 
 ## Questions that lead there
 
-1. What does an opening bracket mean for the list that follows it? What does a closing bracket mean?
-2. When you reach a closing bracket, which list is it closing?
-3. Where does a number that is still being read go, and when is it finished?
-4. What should you return when the whole text is just a number with no brackets?
-5. How much state does the reader need at any moment, and in what order?
+1. Show `question`. Which boxes sit directly under the outer list? How does the text show that?
+2. Which of the commas separate items of the outer list?
+3. How could a program tell those commas from the others? Show `outer-commas`, then step through it.
+4. What is each piece? What could parse it? Show `pieces`, then step through it.
+5. How many times do we scan an integer that sits inside five lists?
+6. Suppose we read the text only once. When an item arrives, which list does it go into?
+7. When a closing bracket comes, which of the open lists does it end? What keeps the lists in that order?
+8. Show `open-lists`, then step to where the inner list closes. Ask where that list goes before showing the step.
+9. The next comma comes right after a closing bracket. What should it add?
+10. What happens at the last closing bracket, when no list is below?
 
 ## Traps
 
-- **Dropping the minus sign.** Ask what a minus sign does to the value of a number. Let them run `negatives-trap`.
-- **Cutting at every comma.** Ask whether a comma inside an inner list separates items of the outer list. Let them run `nested-trap`.
-- **Forgetting the empty list.** Ask what the text inside `[]` contains. Let them run `empty-list`.
+- **Dropping the minus sign.** Ask what the minus sign belongs to. Let them run `negatives-trap`.
+- **Cutting at every comma.** Ask whether a comma inside an inner list separates items of the outer one. Let them run `nested-trap`.
+- **Adding a number at every comma.** Ask what stands before a comma that follows a closing bracket. Let them run `example-4`.
+- **Reading the empty list as one item.** Ask how many items stand between two brackets with nothing in them. Let them run `empty-list`.
+- **Expecting a bracket.** Ask which list is open when the whole text is one integer. Let them run `example-1`.
 
 ## Prerequisites
 
-- Reading a string one character at a time, and building numbers from digits.
-- Nested lists, and the idea of a list that holds other lists.
+- Reading a string one character at a time, and turning digits into an integer.
+- A stack: the last thing put on is the first taken off.
+- A function that calls itself, for the first approach.

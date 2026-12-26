@@ -23,5 +23,5 @@ def scattered(rng):
 
 
 def all_thousand(rng):
-    # Every skill is 1000, so each team's chemistry is a million and the total is far past 32 bits.
+    # Every skill is 1000, so each team's product is a million and the total is far past 32 bits.
     return {"skill": [1000] * N}

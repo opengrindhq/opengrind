@@ -1,27 +1,40 @@
 ## Try every chip as the meeting position
 
-Moving a chip by 2 is free, so a chip can reach any position an even distance away at no cost. A chip an odd distance away needs exactly one 1-step move, costing 1. So for a chosen target, the cost is the number of chips whose distance to it is odd.
+The chips can meet anywhere on the line, and we aren't told where. Let's pick one place first and work out what it costs.
 
-Try each chip's own position as the target, count those chips, and keep the smallest total. With `n` chips this checks `n` targets against `n` chips, so it takes O(n²) time and O(1) space. With `n <= 100` that is fine, but it repeats the same counting for every target on the same side.
+A chip gets most of the way there with free moves of 2. If the distance is even, those moves cover all of it, and the chip pays 0. If the distance is odd, one step of 1 is left over, and the chip pays 1. No chip ever pays more than that, however far away it is.
+
+So try each chip's own position as the meeting place. Add up what every chip pays, and keep the smallest total. The picture below does this for `position = [8, 3, 5]`, one chip at a time.
+
+<figure data-figure="every-target"></figure>
+
+Is it enough to try only positions that hold a chip? If an even position is best and some chip is even, meeting at that chip costs the same. If no chip is even, every chip pays 1 to get to an even position. Meeting at any chip is then cheaper, because it costs 0. The same holds for odd positions.
+
+With `n` chips there are `n` places to price, and each looks at `n` chips. That is O(n²) time and O(1) space. It passes for 100 chips, but look at the rows for 3 and 5: they are the same. We priced the same thing twice.
 
 ## Count odd and even positions
 
-We can simplify the logic further. Since moving within the same parity costs nothing and moving between opposite parities costs 1 per chip:
-- Moving all odd chips to an even position costs 1 per odd chip, for a total cost of `odd_count`.
-- Moving all even chips to an odd position costs 1 per even chip, for a total cost of `even_count`.
+Those two rows match because 3 and 5 are both odd. A free move of 2 never changes whether a position is odd or even. The picture below puts the odd positions in one row and the even ones in another, with the chips of the first example shaded.
 
-To minimize the total expenditure, we should always move the smaller pile into the larger pile. The optimal cost is therefore `min(even_count, odd_count)`.
+<figure data-figure="two-rows"></figure>
 
-Walk through `position = [2, 4, 6, 8, 3]`:
+Free moves run along a row, so each row's chips gather for nothing. Only changing rows costs anything, and it costs 1 per chip. The exact positions no longer matter, only how many chips each row holds.
 
-| Chip index | Position | Parity |
-|---|---|---|
-| 0 | 2 | Even |
-| 1 | 4 | Even |
-| 2 | 6 | Even |
-| 3 | 8 | Even |
-| 4 | 3 | Odd |
+That leaves two choices. The odd chips move to the even row, or the even chips move to the odd row. The smaller group should move, so the answer is the smaller count. In the picture below, watch what each chip does to the odd count, and which group moves at the end.
 
-Here, `even_count = 4` and `odd_count = 1`. Moving the single odd chip at position 3 to an even position costs 1, while moving the four even chips to an odd position would cost 4. The minimum cost is `min(4, 1) = 1`.
+<figure data-figure="count-rows"></figure>
 
-A single pass over `position` counts how many elements are odd. The entire computation runs in O(n) time and uses O(1) auxiliary space.
+### Why it's correct
+
+Wherever the chips meet, that place is odd or even. If it is even, every odd chip needs at least one paid step, because free moves can't change its row. One is also enough. So an even meeting place costs exactly the number of odd chips, and an odd one costs exactly the number of even chips. There is no third kind of place.
+
+Whether a number is odd or even is called its parity. This argument rests on parity being an invariant of the free move, something the move never changes.
+
+Two shortcuts fail:
+
+- **Meeting at the first chip.** On `[1, 2, 4, 6]` the first chip is the only odd one. Meeting there costs 3, but the answer is 1.
+- **Adding up distances to the middle chip.** On `[1, 5]` that gives 4, but two free moves make the answer 0.
+
+### Cost
+
+One pass looks at each chip once, so this is O(n) time. It keeps two counts, so it is O(1) space. Large positions cost nothing extra, because only odd or even is checked.

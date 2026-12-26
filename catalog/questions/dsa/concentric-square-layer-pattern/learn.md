@@ -4,21 +4,26 @@ A grid where each cell's value depends only on its position, so every cell can b
 
 ## Key insight
 
-The value of a cell is set by the smaller of two numbers: how far its row is from the middle, and how far its column is from the middle. Cells that share that smaller number get the same value. The middle row and column hold 1, and values grow toward the corners.
+A cell's position gives both distances with two subtractions: `abs(i - mid)` rows to the middle row and `abs(j - mid)` columns to the middle column. The smaller one decides the cell, plus 1. So the middle row and the middle column are all 1, and values grow towards the corners.
 
 ## Questions that lead there
 
-1. How many rows and columns does the grid have for a given n, and where is its middle?
-2. Pick a corner. How far is it from the middle row, and from the middle column?
-3. Pick the cell just above the middle. Does its column distance matter as much as its row distance?
-4. Which of the two distances decides how many squares out from the centre a cell sits?
-5. So what is the value of a cell in terms of those two distances?
+1. How many rows and columns does the grid have for n = 3, and where is its middle? Show `question`.
+2. Take the green cell in `question`. How far is it from the middle row, and how far from the middle column?
+3. How could you count those distances by walking, and how many steps would that take for every cell of a large grid?
+4. What do the cell's row and column numbers already tell you, so that no walk is needed?
+5. Which of the two distances decides the top middle cell? Show `row-by-row`, then step through it, asking for each row before it is filled.
+6. Why do row 0 and the last row come out the same?
+7. What grid would the larger distance give? Let them say, then show `smaller-or-larger`.
+8. What is the largest value for n = 10, and does it fit in one digit? Show `ten-in-one-cell`.
 
 ## Traps
 
+- **Taking the larger distance.** The middle row is no longer all 1. Let them run `example-1`, then look at the middle row of the wrong grid.
 - **Forgetting the plus one.** The centre should hold 1, not 0. Let them run `single-cell`.
-- **Taking the larger distance.** Ask which distance decides the value of a cell. Let them run `n-four`.
-- **Measuring from the outside edge.** Ask where the value 1 belongs. Let them run `n-five`.
+- **Measuring from the nearest edge.** That puts the 1s round the outside and the largest value in the centre. Let them run `n-five`.
+- **Using n as the middle.** Counting from 0, the middle is n - 1. Let them run `single-cell`, where the only cell is the middle.
+- **Expecting every value to be one digit.** From n = 10 on, the corners take two digits. Let them run `n-ten`, then read the start of the top row.
 
 ## Prerequisites
 

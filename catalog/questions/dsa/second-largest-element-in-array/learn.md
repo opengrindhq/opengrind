@@ -1,26 +1,31 @@
 ## Pattern
 
-One pass over the list that keeps the best value and the best value below it.
+One pass over the list that keeps the largest value so far and the largest value below it.
 
 ## Key insight
 
-The second value changes in two cases: a new value sits strictly between the current second and the current largest, or a new largest value arrives. A value equal to the largest is not a new distinct value. When a bigger value arrives, the old largest drops down to become the second.
+Once two larger distinct values have been read, a value can never be the answer. So two slots are enough. When a new largest arrives, the old largest is the best value below it, so it moves down to second. A copy of the largest changes nothing.
 
 ## Questions that lead there
 
-1. Sort the list and read the value second from the top. What goes wrong when the top value repeats?
-2. Do you need the whole sorted order, or only the top value and the one below it?
-3. When a new biggest value arrives, where does the old biggest go?
-4. When a value is smaller than the biggest, when should it replace the second?
-5. What should the answer be when there is no second distinct value at all?
+1. Show `question`. Which value is the largest? Which is the answer, and why isn't it the largest again?
+2. If the list were sorted, where would you look? Show `each-once` up to the red place. What went wrong there?
+3. What must happen before we read that place? Show the rest of `each-once`.
+4. Sorting puts every value in order. How many of those values does the answer depend on?
+5. You have read two larger distinct values. Can a smaller one still be the answer?
+6. So what do you need to remember while you read the list once? Show `hold-two` at the start.
+7. A new largest arrives. Where does the old largest go, and why is it the best choice? Step `hold-two` to the first 8.
+8. A value is below the largest. When does it take the second slot? Step on to 7.
+9. The next value equals the largest. What should change? Step `hold-two` to the end.
+10. What if every value is the same? Show `stays-empty`, then step through it.
 
 ## Traps
 
-- **Repeated top value.** Ask whether a copy of the biggest value is a different value. Let them run `repeated-top-trap`.
-- **Negative values with a -1 start.** Ask what the starting value for the answer should be when the answer can be negative. Let them run `negative-pair`.
-- **All values equal.** Ask what the answer is when there is no second distinct value. Let them run `two-equal`.
+- **Counting a copy of the largest as second.** Ask whether a copy of the largest is a different value. Let them run `repeated-top-trap`.
+- **Starting the second slot at -1.** Ask what happens when every value in the list is below -1. Let them run `negative-pair`.
+- **Losing the old largest.** Ask where the old largest goes when a bigger value replaces it. Let them run `rising`.
 
 ## Prerequisites
 
-- Simple loops over an array and comparisons.
-- Knowing what a distinct value is.
+- A loop over a list, and comparing two values.
+- Knowing what a distinct value is: each value counts once, however often it appears.

@@ -1,6 +1,10 @@
-You are given a string `s` of lowercase English letters. Find the letter that appears at least twice in `s` and whose first appearance is earliest in the string, and return it.
+You are given a string `s` of lowercase English letters. A letter repeats if it appears at least twice in `s`, side by side or far apart.
 
-If no letter appears twice, return the character `%`.
+Return the repeated letter whose first copy is earliest in `s`.
+
+<figure data-figure="question"></figure>
+
+If no letter repeats, or `s` is empty, return the character `%`.
 
 ## Constraints
 

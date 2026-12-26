@@ -8,21 +8,22 @@ function areSentencesSimilar(sentence1, sentence2, similarPairs) {
   if (sentence1.length !== sentence2.length) return false;
   const parent = new Map();
   const find = (word) => {
-    if (!parent.has(word)) parent.set(word, word);
-    let w = word;
-    while (parent.get(w) !== w) {
-      parent.set(w, parent.get(parent.get(w)));
-      w = parent.get(w);
+    if (!parent.has(word)) parent.set(word, word); // a new word is a family of its own
+    while (parent.get(word) !== word) {
+      parent.set(word, parent.get(parent.get(word))); // halve the path as we go
+      word = parent.get(word);
     }
-    return w;
+    return word;
   };
   for (const [x, y] of similarPairs) {
-    const rx = find(x);
-    const ry = find(y);
-    parent.set(rx, ry);
+    const rootX = find(x), rootY = find(y);
+    parent.set(rootX, rootY);
   }
   for (let i = 0; i < sentence1.length; i++) {
-    if (sentence1[i] !== sentence2[i] && find(sentence1[i]) !== find(sentence2[i])) return false;
+    const a = sentence1[i], b = sentence2[i];
+    if (a === b) continue;
+    const rootA = find(a), rootB = find(b);
+    if (rootA !== rootB) return false;
   }
   return true;
 }

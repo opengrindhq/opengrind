@@ -1,26 +1,48 @@
 ## Walk in order and relink
 
-The list has to follow the order of a walk that handles the left subtree, then the node, then the right subtree. So walk the tree that way. As each node comes up, link it to the node visited just before it. Keep that earlier node in a variable called `prev`. The first node you see becomes the head.
+The new links have to live in the same two pointers that hold the tree together. Change a pointer too early, and part of the tree can no longer be reached.
 
-Recursion would do this in a few lines, but a tree can be 100,000 levels deep, so use an explicit stack instead. Go left as far as you can, pushing each node. Pop one: it is next in order. Before you change its pointers, save its right child, because the right pointer is about to be reused. Then set `cur.left = prev`, set `prev.right = cur`, make `cur` the new `prev`, and continue from the saved right child.
+One safe way is to change nothing during the walk. Collect the nodes in a separate list, in the order asked for, then link each neighbouring pair. That order, left side, node, right side, is called in-order. This takes O(n) time, but also O(n) extra space for the list.
 
-On the first example, `[1, 2, 3, 4, null, 5, 6]`, node 1 has children 2 and 3, node 2 has left child 4, and node 3 has children 5 and 6. The walk order is 4, 2, 1, 5, 3, 6.
+We can link during the walk instead, because each pointer is finished with in time:
 
-- Go left from 1 to 2 to 4. Pop 4: it becomes the head. Its saved right child is none.
-- Pop 2: `2.left = 4` and `4.right = 2`. Right child none.
-- Pop 1: `1.left = 2` and `2.right = 1`. Save right child 3.
-- Go left from 3 to 5. Pop 5: `5.left = 1` and `1.right = 5`. Right child none.
-- Pop 3: `3.left = 5` and `5.right = 3`. Save right child 6.
-- Pop 6: `6.left = 3` and `3.right = 6`.
+- **The left pointer** leads into the left side. By the time we reach the node itself, that whole side is in the list. So its left pointer is free.
+- **The right pointer** is changed when the next node joins the list. That node is found by going right first, if there is a right child. So the old pointer has been used by then.
 
-The list runs 4, 2, 1, 5, 3, 6, and the function returns 4.
+So walk in order and keep one extra variable, `prev`, the node that joined last. When a node joins, point its left at `prev` and the right of `prev` at it. The first node to join is the head.
 
-Each node is pushed once and popped once, so the time is O(n). The stack holds at most the tree's height, so the extra space is O(h), which is O(n) for a lopsided tree. No new nodes are created: only pointers change.
+A recursive walk works, but a tree here can be 100,000 levels deep, and that many open calls may crash. So we keep the waiting nodes on a stack, where the last one put on is the first taken off.
 
-## Constant extra space: a threaded walk
+The picture below runs this on the fourth example. Watch the two pointers of node 1. Its left one moves from 2 to 5, and one step later its right one moves from 3 to 6.
 
-The stack can be avoided. When a node has a left subtree, find the last node of that subtree, the one reached by going right as far as possible. Point its right pointer back at the node. This temporary pointer lets the walk climb back up without a stack.
+<figure data-figure="relink-walk"></figure>
 
-Start at the root. If the current node has no left child, visit it: link it to `prev`, then move to its right child, which is either a real child or a temporary pointer. If it has a left child, find the last node of the left subtree. If that node's right pointer is empty, set it to the current node and go left. If it already points at the current node, the left subtree is finished: clear the pointer, visit the current node, and move right.
+### The traps
 
-Each edge is followed a constant number of times, so the time is still O(n) and the extra space is O(1). The temporary pointers are all removed before the walk ends, so the list is clean.
+Return the head, not the root. The root is first only when it has no left child. On the tree `[3, 2, null, 1]`, the list starts at 1.
+
+Don't clear a node's right pointer when the node joins the list. On `[1, null, 2]`, that loses node 2 and returns a list of one. The code reads the right child into `nxt` before it links anything, which is the safe habit.
+
+### Cost
+
+Each node goes on the stack once and comes off once, so the time is O(n). The stack never holds more nodes than the tree has levels. So the extra space is O(h), where h is the height, and that is O(n) for one long chain of left children.
+
+## Threaded walk in order
+
+The stack did one job: it led us back up to a node once its left side was done. A pointer inside the tree can do that instead.
+
+Take a node with a left side. The last node of that side is found by going right from the left child until there is no right child. Its right pointer is empty, so point it at the node above before going down. When the walk reaches that last node, this temporary link leads back up. Adding such links is called threading, and this walk is known as Morris traversal.
+
+Each node with a left side is now met twice. The first time, we lay the link and go left. The second time, the search from its left child ends at a pointer back to the node itself. That says the left side is done, so the node joins the list.
+
+<figure data-figure="threaded-walk"></figure>
+
+Look at where the orange links are. The last node of a left side comes just before the node above it, so each temporary link runs where the list needs a link anyway. The code clears it, then writes the same link again for good.
+
+### Cost
+
+There is no stack, only a few variables, so the extra space is O(1).
+
+The time depends on the shape. On the second meeting, the search follows right pointers that are already links of the list. It can pass many more nodes than the first search did. On a tree that is one long path turning left, then right, then left again, the searches add up to about n²/4 moves. So this version is O(n²) in the worst case, and far too slow there for 100,000 nodes.
+
+The second search can be avoided. Clear a node's left pointer right after laying its link and stepping left. When the walk comes back, the node has no left child, so it joins the list at once. That makes it O(n) time with O(1) space.

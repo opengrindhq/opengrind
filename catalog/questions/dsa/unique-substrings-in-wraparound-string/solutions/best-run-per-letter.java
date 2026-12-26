@@ -11,7 +11,8 @@ class Solution {
             } else {
                 run = 1;
             }
-            best[letter] = Math.max(best[letter], run);
+            int known = best[letter];
+            best[letter] = Math.max(known, run);
             previous = letter;
         }
         int total = 0;

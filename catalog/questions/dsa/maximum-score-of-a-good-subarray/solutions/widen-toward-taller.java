@@ -15,7 +15,9 @@ class Solution {
                 right++;
                 low = Math.min(low, nums[right]);
             }
-            best = Math.max(best, low * (right - left + 1));
+            long width = right - left + 1;
+            long score = low * width;
+            best = Math.max(best, score);
         }
         return (int) best;
     }

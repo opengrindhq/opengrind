@@ -1,9 +1,13 @@
-You are given a string `s` and an integer `k`. Reorder the letters of `s` so that two equal letters always sit at least `k` positions apart: for positions `i < j` that hold the same letter, `j - i >= k` must hold. Each letter of `s` is used exactly once.
+You are given a string `s` and an integer `k`. Reorder the letters of `s` so that equal letters are at least `k` places apart. If the same letter is at positions `i` and `j`, with `i < j`, then `j - i >= k`. Use each letter of `s` exactly once.
 
-Return one such rearrangement. Any valid rearrangement is accepted. If no rearrangement meets the rule, return the empty string `""`.
+Return any arrangement that follows this rule. If there is none, return the empty string `""`.
+
+<figure data-figure="question"></figure>
+
+When `k` is 0 or 1, every arrangement follows the rule, including `s` itself.
 
 ## Constraints
 
 - `1 <= s.length <= 3 * 10^5`
-- `s` consists of lowercase English letters only.
+- `s` holds only lowercase English letters.
 - `0 <= k <= s.length`

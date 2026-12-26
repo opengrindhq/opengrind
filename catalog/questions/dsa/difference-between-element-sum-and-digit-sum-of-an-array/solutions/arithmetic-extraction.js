@@ -5,7 +5,8 @@ function differenceOfSum(nums) {
     elemSum += x;
     let val = x;
     while (val > 0) {
-      digitSum += val % 10;
+      const digit = val % 10;
+      digitSum += digit;
       val = Math.floor(val / 10);
     }
   }

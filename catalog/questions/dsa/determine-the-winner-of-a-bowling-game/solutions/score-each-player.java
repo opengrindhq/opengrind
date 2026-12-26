@@ -14,8 +14,10 @@ class Solution {
     private int score(int[] pins) {
         int total = 0;
         for (int i = 0; i < pins.length; i++) {
+            int x = pins[i];
             boolean strikeRecent = (i >= 1 && pins[i - 1] == 10) || (i >= 2 && pins[i - 2] == 10);
-            total += strikeRecent ? 2 * pins[i] : pins[i];
+            int turnScore = strikeRecent ? 2 * x : x;
+            total += turnScore;
         }
         return total;
     }

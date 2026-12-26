@@ -1,27 +1,33 @@
 ## Pattern
 
-Two running totals that move in opposite directions, and one question: when do they meet?
+Two totals that share one number. Add them together, and the search for x becomes one check on the grand total.
 
 ## Key insight
 
-Both totals have a formula in x and n. Setting them equal removes x almost completely, and what is left is a fact about the grand total from 1 to n alone. That fact is easy to check.
+The left total, taken twice, is x times x, plus x. The left and right totals together are the grand total, plus x. So the two totals are equal exactly when x times x is the grand total.
 
 ## Questions that lead there
 
-1. For n equal to 6, write the left total and the right total for each x. What happens to each as x grows?
-2. Does the x belong to the left total, the right total, or both? Check the statement.
-3. If you add the left and right totals, what do you get, and what does x appear as?
-4. Once the two sides are equal, is there any value of x left that you have not tied down?
-5. What kind of number must the grand total be for some x to satisfy the condition?
+1. Show `question`. Which numbers are in the left total, and which are in the right? Which number is in both?
+2. What would you do with no cleverness at all? Show `every-x`, then step through it. What does each row add up again?
+3. When x moves up by one, how does the left total change?
+4. If you know the grand total and the left total, how do you get the right total without adding it up? What must you put back?
+5. Show `running-totals`, then step through it. Once left is larger than right, can a later x still match?
+6. Can the left total pass the right total and never equal it? Show `crossing`, then step through it.
+7. At a pivot the two totals are the same size. Add them together. Which number did you count twice?
+8. Show `pivot-square`, one part at a time. How many boxes are left once the extra column goes?
+9. So which x is worth trying, if you know only the grand total?
+10. What if no whole number fits? Show `root-check`, then step through it.
 
 ## Traps
 
-- **Stopping at the first big left total.** Ask: "Are the two totals equal at that x, or only past each other?" Let them run `overshoot-trap`.
-- **Leaving x out of the right total.** Ask whether the statement counts x on both sides. Let them run `excluded-x-trap`.
-- **The smallest n.** Ask what the two totals are when n is 1, and whether x can be anything else. Let them run `one-entry`.
+- **Stopping when left passes right.** Ask: "Are the two totals equal at that x, or did they only pass each other?" Let them run `overshoot-trap`.
+- **Leaving x out of the right total.** Ask which totals include x. Let them run `three`, where this returns 2, and `excluded-x-trap`, where it misses the pivot.
+- **Returning the root without checking it.** For n = 10 the root of 55 rounds down to 7. Ask what 7 times 7 is. Let them run `example-2`.
+- **Ending the loop before n.** For n = 1, the only x to try is n itself. Let them run `one-entry`.
 
 ## Prerequisites
 
-- Sums of consecutive whole numbers.
-- Solving a simple equation in one unknown.
-- Whole-number roots and rounding.
+- The sum of the integers from 1 through n is n times (n plus 1), divided by 2.
+- Keeping a running total in a loop.
+- A square root, rounded down.

@@ -6,7 +6,7 @@ def modified_list(nums: list[int], head: ListNode) -> ListNode:
     while node:
         if node.val in banned:
             tail.next = node.next
-            # Slip: after a removal, the node that followed is skipped without a check.
+            # Slip: after a removal, the node that followed is jumped over without a check.
             node = node.next.next if node.next else None
         else:
             tail = node

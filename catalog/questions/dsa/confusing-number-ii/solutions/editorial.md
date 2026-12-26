@@ -1,21 +1,53 @@
 ## Check every number up to n
 
-Go through each number from 1 to n. A number is confusing when every digit can be turned and the turned number differs from the number. Turning means reading the digits in reverse order and turning each one, then reading the result as a number, which drops leading zeros.
+Whether a number is confusing depends on all of its digits. The simplest way is to take every number in turn, look at its digits, turn it and compare.
 
-This is correct and easy to write. For a billion numbers it is far too slow: O(n log n) time, O(1) space.
+The picture runs this for `n` = 10. Struck out numbers can't be turned. Watch 10: it turns into 01, which is 1, so it counts.
+
+<figure data-figure="every-number"></figure>
+
+It is correct, but `n` can be a billion. That means a billion checks, and most of them only find a digit such as 2 or 7. Each check reads every digit, so the time is O(n log n). The space is O(1).
 
 ## Build only the numbers made of turnable digits
 
-Only 0, 1, 6, 8 and 9 can appear in a confusing number. Grow numbers digit by digit from those, and never add a digit that takes the number past n. Each number that is reached gets the same turn check.
+A confusing number holds only 0, 1, 6, 8 and 9. We call a number made of those digits **turnable**. So build the turnable numbers and never touch the others.
 
-The count of such numbers is still in the millions for n near a billion, so this is faster than the first approach but still too slow. Its time is O(V log n), where V is how many numbers up to n use only those five digits. Space is O(V) for the pending numbers.
+Start with 1, 6, 8 and 9. Check a number, then put each turnable digit after it. Keep a longer number only if it is at most `n`.
 
-## Count by digits and remove the turn-to-itself numbers
+<figure data-figure="build"></figure>
 
-Count every number from 1 to n that uses only the five turnable digits, without listing them. Walk the digits of n from the left. At each place, every smaller turnable digit gives a block of numbers whose remaining places can be any of the five. Once a digit of n is not turnable, stop.
+Nothing is missed: remove the last digit of a longer turnable number, and a smaller turnable number is left. So each longer one is built from exactly one other.
 
-Then remove the turnable numbers that read the same upside down. Those are the numbers whose digits mirror each other: a first digit that turns into the last digit, and so on inward. They are few, so generate them by length and count the ones up to n.
+Up to a billion, V = 1,953,125 numbers are turnable. That is far fewer than a billion, but we still visit each one. The time is O(V log n). At most four or five numbers wait for each digit of length, so the space is O(log n).
 
-On `n = 10`, the turnable numbers are 1, 6, 8, 9 and 10: five of them. The mirror numbers are 1 and 8, so two come off. The answer is 3: 6, 9 and 10, since 10 turns into 01, which is 1.
+## Count by place value
 
-The time is O(5^(d/2)) for d digits, which is a few thousand steps for n up to a billion. Space is the same order for the mirror numbers.
+We don't need to see the turnable numbers to count them. Compare one with `n` from the left. At the first place where they differ, a smaller digit puts it below `n`, whatever comes after. Each later place is then free, with five choices.
+
+So walk the digits of `n`. At each place, count the smaller turnable digits and multiply by the ways to fill the rest. The picture does this for `n` = 69.
+
+<figure data-figure="walk"></figure>
+
+A digit of `n` that can't be turned ends the walk. For `n` = 1234, no turnable number starts with 12. Count the smaller digits at that place, then stop, and don't add `n` itself.
+
+This count is too high. It includes numbers such as 1 and 69, which turn into themselves. How many are there?
+
+Turning sends the first digit to the last place. So the first digit forces the last one, and the middle must turn into itself too. The picture makes all of them with two digits, then with three. Some start with zero, so we call them texts of digits.
+
+<figure data-figure="wrap"></figure>
+
+Only about half of the digits are a free choice, so these numbers are few. Up to a billion there are 2,498. We can list the texts and take each one off the count, if it doesn't start with zero and is at most `n`.
+
+<figure data-figure="take-away"></figure>
+
+### Why it is correct
+
+A turnable number either turns into itself or into a different number. The first count holds both kinds, each number once. The list holds every number of the first kind, so the confusing ones are left.
+
+Taking off only 1 and 8 is a common slip. On `sixty-nine` it gives 12 where the answer is 10, because 11 and 69 are still counted.
+
+Counting up to a limit one digit at a time is called **digit DP**. Numbers that turn into themselves are called **strobogrammatic**.
+
+### Cost
+
+Let `d` be the number of digits in `n`. The walk takes `d` short steps. The list does most of the work: about 5^(d/2) texts of up to `d` digits. That is O(d · 5^(d/2)) time and space. For a billion, it means testing 6,248 texts.

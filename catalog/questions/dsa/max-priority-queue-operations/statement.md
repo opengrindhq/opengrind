@@ -1,8 +1,13 @@
-You are given a list of operations to run on a max priority queue, which starts empty. The operations come as two parallel lists of the same length, `kinds` and `values`.
+You run a list of operations on a max priority queue, which starts empty. They come as two lists of the same length, `kinds` and `values`. Operation `i` is `kinds[i]` with `values[i]`.
 
-If `kinds[i]` is `1`, the operation is a push: add `values[i]` to the queue. If `kinds[i]` is `2`, the operation is a pop: remove the largest value in the queue and report it. If the queue is empty, a pop reports `-1` and removes nothing. For a pop, `values[i]` is `0` and is ignored.
+- If `kinds[i]` is `1`, it is a push: add `values[i]` to the queue. The same value can be added more than once, and each copy counts.
+- If `kinds[i]` is `2`, it is a pop: remove the largest value in the queue and report it. If several copies are the largest, remove one of them. If the queue is empty, report `-1`. Ignore `values[i]`.
 
-Return the reported results of all the pop operations, in the order the pops happen. If there are no pop operations, return an empty list.
+Return what the pops reported, in order. If there are no pops, return an empty list.
+
+The picture below shows the operations of the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

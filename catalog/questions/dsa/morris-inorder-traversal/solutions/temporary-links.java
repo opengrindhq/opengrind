@@ -1,5 +1,5 @@
 class Solution {
-    public int[] inorderTraversal(TreeNode root) {
+    public List<Integer> inorderTraversal(TreeNode root) {
         List<Integer> out = new ArrayList<>();
         TreeNode cur = root;
         while (cur != null) {
@@ -19,6 +19,6 @@ class Solution {
                 }
             }
         }
-        return out.stream().mapToInt(Integer::intValue).toArray();
+        return out;
     }
 }

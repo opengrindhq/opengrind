@@ -21,10 +21,13 @@ def closest_pair(points: list[list[int]]) -> int:
         merged = sorted(left + right, key=by_y)
         strip = [p for p in merged if (p[0] - mid_x) ** 2 < best]
         for i in range(len(strip)):
-            j = i + 1
-            while j < len(strip) and (strip[j][1] - strip[i][1]) ** 2 < best:
-                best = min(best, dist(strip[i], strip[j]))
-                j += 1
+            for j in range(i + 1, len(strip)):
+                dy = strip[j][1] - strip[i][1]
+                gap = dy * dy
+                if gap >= best:
+                    break
+                d = dist(strip[i], strip[j])
+                best = min(best, d)
         return best, merged
 
     return solve(0, len(pts))[0]

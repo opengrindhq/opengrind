@@ -2,7 +2,9 @@ A country has `n` cities, numbered from 0 to `n - 1`, and some two-way roads bet
 
 The rank of a pair of different cities is the number of roads that touch at least one of the two cities. A road that touches both cities counts once.
 
-Return the largest rank over all pairs of different cities.
+Return the largest rank over all pairs of different cities. The two cities need not be joined by a road.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

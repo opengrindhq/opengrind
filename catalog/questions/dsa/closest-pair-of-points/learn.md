@@ -1,28 +1,33 @@
 ## Pattern
 
-Divide and conquer on a list sorted by x: solve each half, then handle the pairs that cross the middle with a narrow check.
+Divide and conquer on a list sorted by x: solve each half, then measure the few pairs across the cut that can still be closer.
 
 ## Key insight
 
-Once the best distance inside the two halves is known, a crossing pair can only win if both of its points lie within that distance of the middle line. Inside that strip, sorted by y, each point needs to be compared with only a handful of later points, because the y gap alone rules out the rest.
+The best distance from the two halves says which points can still matter. A point that far from the cut line is at least that far from every point on the other side. The points nearer to the line are the strip. In y order, each of them meets at most seven points after it before the y gap alone is too big.
 
 ## Questions that lead there
 
-1. Checking every pair works, but how many pairs is that for 100,000 points?
-2. If you sort the points by x, which pairs must you compare? Are the neighbours in that order enough?
-3. Split the sorted list in half. Where can the closest pair be?
-4. For a pair across the split, how far from the middle line can each point be if it is to beat the best distance found so far?
-5. Sort that strip by y. For one point, how many later points can still be close enough in y?
-6. Why does that count stay small however many points there are?
+1. Show `question`. Which two points are the closest, and how would you be sure?
+2. How many pairs are there for 100,000 points? Show `every-pair`, then step through it.
+3. Sort the points by x. Is it enough to measure neighbours in that order? Show `neighbours-miss`, then step through it.
+4. Cut the sorted list in half. Where can the closest pair be?
+5. What if we return the better of the two halves? Show `cut-missed`, then step through it.
+6. The halves gave a best distance. How near the cut line must a point be to make a closer pair? Show `halves`, then step through it.
+7. The strip may still hold every point. If we take its points from lowest to highest, when can one point stop? Show `strip-in-y-order`, then step through it.
+8. How many points can one point meet before it stops? Show `few-in-reach`, one part at a time.
+9. The halves come back in y order. What does that make the work at each level, and how many levels are there?
 
 ## Traps
 
-- **Only the neighbours in x order.** Ask: can two points far apart in x be the closest pair? Let them run `x-neighbours-trap`.
-- **Ignoring pairs across the split.** Ask: where does the closest pair sit in this list? Let them run `cross-halves-trap`.
-- **Repeated points.** Ask what the distance is between two copies of one point. Let them run `all-same` and `duplicate-pair-mid`.
+- **Measuring only neighbours in x order.** Ask: "Can the closest two points have another point between them in x order?" Let them run `x-neighbours-trap`.
+- **Leaving out the pairs across the cut.** Ask: "Where is the closest pair in this list, and which half measured it?" Let them run `cross-halves-trap`.
+- **Joining the two halves' lists without merging them by y.** Ask: "You stopped at a big y gap. Can a later point be lower?" Let them run `example-2`.
+- **Using only the left half's best.** Ask: "Which of the two answers should the check across the cut start from?" Let them run `mixed-signs`.
+- **Dropping repeated points.** Ask: "How far apart are two copies of one point?" Let them run `duplicate-pair-mid`.
 
 ## Prerequisites
 
-- Sorting by a key, and merging two sorted lists.
-- Recursion, and how the answers of the halves combine.
-- The squared distance formula.
+- Sorting by one value, and merging two sorted lists.
+- Recursion, and putting the answers of two halves together.
+- Squared distance: the x gap squared plus the y gap squared.

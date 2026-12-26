@@ -6,24 +6,29 @@
  * @return {number}
  */
 function minimumJumps(forbidden, a, b, x) {
+    // Spots above this are never needed: every input value is at most 2000.
     const limit = 6000;
     const banned = new Set(forbidden);
-    const key = (pos, flag) => pos * 2 + flag;
-    const seen = new Set([key(0, 0)]);
-    const queue = [[0, 0, 0]];
+    // jumps[back] maps a spot to the fewest jumps to land on it. back is 1 when the last jump went backward.
+    const jumps = [new Map([[0, 0]]), new Map()];
+    const queue = [[0, 0]];
     let head = 0;
     while (head < queue.length) {
-        const [pos, cameBack, steps] = queue[head++];
-        if (pos === x) {
+        const [spot, back] = queue[head++];
+        const steps = jumps[back].get(spot);
+        const nextSteps = steps + 1;
+        const ahead = spot + a;
+        const behind = spot - b;
+        if (spot === x) {
             return steps;
         }
-        if (pos + a <= limit && !banned.has(pos + a) && !seen.has(key(pos + a, 0))) {
-            seen.add(key(pos + a, 0));
-            queue.push([pos + a, 0, steps + 1]);
+        if (ahead <= limit && !banned.has(ahead) && !jumps[0].has(ahead)) {
+            jumps[0].set(ahead, nextSteps);
+            queue.push([ahead, 0]);
         }
-        if (!cameBack && pos - b >= 0 && !banned.has(pos - b) && !seen.has(key(pos - b, 1))) {
-            seen.add(key(pos - b, 1));
-            queue.push([pos - b, 1, steps + 1]);
+        if (back === 0 && behind >= 0 && !banned.has(behind) && !jumps[1].has(behind)) {
+            jumps[1].set(behind, nextSteps);
+            queue.push([behind, 1]);
         }
     }
     return -1;

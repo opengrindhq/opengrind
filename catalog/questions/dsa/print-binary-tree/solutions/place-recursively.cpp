@@ -7,7 +7,8 @@ class Solution {
 public:
     vector<vector<string>> printTree(TreeNode* root) {
         int h = height(root);
-        vector<vector<string>> grid(h + 1, vector<string>((1 << (h + 1)) - 1, ""));
+        int cols = (1 << (h + 1)) - 1;
+        vector<vector<string>> grid(h + 1, vector<string>(cols, ""));
         place(root, 0, (1 << h) - 1, h, grid);
         return grid;
     }

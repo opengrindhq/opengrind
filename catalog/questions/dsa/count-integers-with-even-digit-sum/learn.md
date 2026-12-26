@@ -1,25 +1,28 @@
 ## Pattern
 
-Check each candidate in turn against a simple rule, and count the ones that pass.
+Check each number in a range against a rule, and count the ones that pass.
 
 ## Key insight
 
-The limit is small, so the direct check is the method. Work out one number's digit sum, then repeat that for every number in range.
+Whether the digit sum is even depends on every digit, not on whether the number is even. The limit is small, so we can add up the digits of every number from 1 to `num`.
 
 ## Questions that lead there
 
-1. How many numbers are in the range, and which ones are they?
-2. For one number, how would you get its digit sum?
-3. Does the range include the limit itself?
-4. What does one check cost, and how many checks do you need?
+1. Show `question`. Which of these numbers have an even digit sum? How did you decide for 10 and for 11?
+2. Would it be enough to count the even numbers? Show `even-number`, then step through it. Why does it work up to 9, and what goes wrong at 10?
+3. How can you get the last digit of a number? How do you take that digit off, and when do you stop?
+4. How many numbers are there to check, and how many digits can each one have? Is that too much work?
+5. Show `check-each`, then step through it. Why does 11 count when 10 does not?
+6. When one number is finished, what has to start again at 0 for the next one, and what has to stay?
 
 ## Traps
 
-- **Confusing parity with digit sum.** Ask: "Is 10 an even number? Is its digit sum even?" Let them run `parity-trap`.
-- **Leaving out the limit.** Ask: "Is num in the range you counted?" Let them run `upper-bound-trap`.
-- **Zero digits.** A zero adds nothing to the sum, but the number still counts. Let them run `hundred-one`.
+- **Checking the number instead of its digit sum.** Ask: "Is 10 an even number? Is its digit sum even?" Let them run `parity-trap`.
+- **Stopping one short of num.** All three examples still pass. Ask: "Is num itself in the range?" Let them run `upper-bound-trap`.
+- **Not starting the digit sum again for each number.** Ask what the sum holds when the second number begins. Let them run `example-1`: it gives 6 instead of 5.
 
 ## Prerequisites
 
-- Loops with a counter.
-- Getting the digits of an integer, by repeated division by ten or by working with its text.
+- A loop inside a loop.
+- Integer division and remainders.
+- Telling whether a number is even.

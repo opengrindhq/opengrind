@@ -1,8 +1,10 @@
 You are given two positive integers, `left` and `right`.
 
-Find two prime numbers, `num1` and `num2`, both inside the range, with `num1` below `num2`, so that the gap `num2 - num1` is as small as possible among all such pairs.
+Find two different prime numbers from `left` to `right`, both ends included, whose gap is as small as possible. The gap is the larger prime minus the smaller one.
 
-Return `[num1, num2]`. If several pairs share the smallest gap, return the pair with the smallest `num1`. If the range holds fewer than two primes, return `[-1, -1]`.
+Return them as `[num1, num2]`, with `num1 < num2`. If several pairs share the smallest gap, return the one with the smallest `num1`. If the range holds fewer than two primes, return `[-1, -1]`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

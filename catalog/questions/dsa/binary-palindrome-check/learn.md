@@ -1,26 +1,31 @@
 ## Pattern
 
-Bit manipulation on a whole number. Rebuild the number with its bits in reverse order, then compare it with the original.
+Take bits off the end of a number with remainder and division by 2, and build a second number from them. Then compare the two numbers.
 
 ## Key insight
 
-If you take the bits of a number from the bottom and stack each one onto a new number, the new number has its bits reversed. Two numbers are equal only when their binary forms are equal, so one comparison settles the palindrome question.
+The bit taken first ends up at the front of the second number. So the second number is `n` read backwards, and one comparison of two numbers checks every bit.
 
 ## Questions that lead there
 
-1. Write the binary form of 9 and of 10. What do you notice about each string?
-2. Which bits of the string have you already compared, and which have you not?
-3. If you read the bits from the bottom, where does each one land in the new number?
-4. When does the new number stop growing, and what is it then?
-5. Why does equal value mean equal binary form?
+1. Show `question`. How would you check this row by hand?
+2. How would you do that with text? What does it cost in memory?
+3. Now without text. How do you get the last bit of a number, and how do you remove it?
+4. What does doubling a number do to its bits? Where is there room for a new one?
+5. Show `builds-back`, then step through it. Where does the first bit moved end up, and why?
+6. When does the loop stop, and what does `backwards` hold then?
+7. Why is it enough to compare the two numbers, and not each bit?
+8. What happens to `backwards` if the first bit you move is a 0? Show `ends-in-zero`, then step through it. Why is the answer still right?
+9. If the two ends match, are you done? Show `middle-differs`, then step through it.
 
 ## Traps
 
-- **Checking only the ends.** Ask: which bits of the number did you never look at? Let them run `eleven`.
-- **Reading the number in base ten.** Ask: which base does the question name? Let them run `six`.
-- **Reversing a fixed number of bits.** Ask: what happens to the zeros above the top bit of the number? Let them run `three`.
+- **Checking only the ends.** Ask: "Which bits did you never look at?" Let them run `eleven`.
+- **Checking the decimal digits.** Ask: "Which base does the question name?" Let them run `six`.
+- **Always making 64 passes.** Ask: "How many bits does 3 have, and how many did you move?" Let them run `three`.
+- **Comparing with what is left, not with n.** The loop has brought it down to 0. Ask: "What is left of the number when the loop ends?" Let them run `one`.
 
 ## Prerequisites
 
-- Binary form of a whole number, and dividing by two.
-- Shifting and masking the lowest bit.
+- The binary form of an integer.
+- Remainder and whole-number division by 2.

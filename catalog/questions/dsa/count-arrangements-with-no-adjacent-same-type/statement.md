@@ -1,8 +1,10 @@
-Given three kinds of balls, `a` of type A, `b` of type B and `c` of type C, count the ways to set every ball out in a single row. Each ball is used exactly once.
+You are given `a` balls of type A, `b` balls of type B and `c` balls of type C. Set out all of them in one row. The row is good when no ball sits directly beside a ball of its own type.
 
-The only rule is that a ball may not sit directly beside a ball of its own type. Balls of one type cannot be told apart, so two rows count as the same when they show the same sequence of types.
+Balls of one type look the same, so two rows with the same sequence of types count once.
 
-Return how many valid rows exist. If no valid row exists, return 0. The answer can be larger than a 32-bit integer.
+<figure data-figure="question"></figure>
+
+Return how many good rows there are, or 0 if there are none. The answer can be larger than a 32-bit integer.
 
 ## Constraints
 

@@ -1,5 +1,5 @@
 def check_valid(matrix: list[list[int]]) -> bool:
-    # Wrong on purpose: wrongly requires main diagonal to have all distinct values.
+    # Wrong on purpose: also requires the main diagonal to have no repeat.
     n = len(matrix)
     diag = set()
     for i in range(n):

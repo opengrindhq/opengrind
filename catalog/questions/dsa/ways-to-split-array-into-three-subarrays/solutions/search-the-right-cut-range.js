@@ -12,9 +12,14 @@ function waysToSplit(nums) {
     const total = prefix[n];
     let ways = 0;
     for (let a = 1; a < n - 1; a++) {
-        // Valid middle cuts b: 2 * prefix[b] >= 2 * prefix[a] and 2 * prefix[b] <= total + prefix[a].
-        const low = Math.max(a + 1, firstAtLeast(prefix, 2 * prefix[a]));
-        const high = Math.min(n - 1, countAtMost(prefix, Math.floor((total + prefix[a]) / 2)) - 1);
+        const left = prefix[a];
+        const half = Math.floor((total - left) / 2);
+        // The middle must reach the left's sum, and take at most half of what the left leaves.
+        // So the total before the second cut lies between least and most.
+        const least = left + left;
+        const most = left + half;
+        const low = Math.max(a + 1, firstAtLeast(prefix, least));
+        const high = Math.min(n - 1, countAtMost(prefix, most) - 1);
         if (low <= high) {
             ways = (ways + high - low + 1) % MOD;
         }

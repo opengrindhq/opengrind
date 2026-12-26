@@ -14,5 +14,5 @@ def rising_values(rng):
 
 
 def falling_values(rng):
-    # Values fall from the top of the range, so every element is a leader.
+    # Values fall from the top of the range in runs of equal values, so the last of each run is a leader.
     return {"nums": [10_000 - i * 20_000 // N for i in range(N)]}

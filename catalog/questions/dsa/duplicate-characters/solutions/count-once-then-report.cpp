@@ -5,15 +5,16 @@ using namespace std;
 class Solution {
 public:
     vector<string> duplicateCharacters(string s) {
-        int count[256] = {0};
+        int counts[256] = {0};
+        // The characters in the order they first appear.
         vector<char> order;
-        for (char c : s) {
-            if (count[(unsigned char)c]++ == 0) order.push_back(c);
+        for (char ch : s) {
+            if (counts[(unsigned char)ch]++ == 0) order.push_back(ch);
         }
         vector<string> result;
-        for (char c : order) {
-            int n = count[(unsigned char)c];
-            if (n > 1) result.push_back(string(1, c) + " " + to_string(n));
+        for (char ch : order) {
+            int n = counts[(unsigned char)ch];
+            if (n > 1) result.push_back(string(1, ch) + " " + to_string(n));
         }
         return result;
     }

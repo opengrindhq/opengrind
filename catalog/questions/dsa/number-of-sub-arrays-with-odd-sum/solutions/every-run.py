@@ -4,6 +4,9 @@ def num_of_subarrays(arr: list[int]) -> int:
     n = len(arr)
     for start in range(n):
         for end in range(start, n):
-            if sum(arr[start:end + 1]) % 2 == 1:
+            total = 0
+            for i in range(start, end + 1):
+                total += arr[i]
+            if total % 2 == 1:
                 count += 1
     return count % MOD

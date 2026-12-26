@@ -1,4 +1,9 @@
 def count_k_difference(nums: list[int], k: int) -> int:
-    # Wrong on purpose: each value is counted once, however many copies there are.
+    # Wrong on purpose: each value is kept once, however many copies there are.
     distinct = set(nums)
-    return sum(1 for v in distinct if v + k in distinct)
+    pairs = 0
+    for value in distinct:
+        partner = value + k
+        if partner in distinct:
+            pairs += 1
+    return pairs

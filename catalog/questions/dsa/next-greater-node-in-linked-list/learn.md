@@ -1,25 +1,32 @@
 ## Pattern
 
-Keep the values still waiting for an answer, in order, and settle them as new values arrive.
+Keep the nodes that are still waiting on a stack, and let each new node answer the ones it is larger than.
 
 ## Key insight
 
-A value waits until the first larger value after it appears. Waiting values can be kept in a stack, with smaller values on top, so each new value only looks at the top of the stack. Each value is pushed once and popped at most once.
+A node still waiting has met no larger value yet. So the waiting values never rise from oldest to newest, and the newest is the smallest. A new value checks the newest first, and stops at the first one that isn't smaller.
 
 ## Questions that lead there
 
-1. For one node, how far do you have to look? Is there a way to stop early?
-2. When a new value arrives, which waiting nodes can it be the answer for?
-3. If the waiting nodes are in the order they arrived, which ones are at the top?
-4. What happens to a waiting node once a larger value settles it?
-5. What is left on the stack at the end, and what is its answer?
+1. Show `question`. What is the answer for the node that holds 5? How did you find it?
+2. What is the simplest way to do that for every node? Show `scan-each-node`, then step through it.
+3. Look at column 4 of the grid. How many nodes find node 4, each on its own?
+4. If the values never rise, how many looks is that for 10,000 nodes?
+5. Turn it round. When the 6 arrives, which earlier nodes can it answer?
+6. Nodes 0 and 1 are both waiting. Could node 1 hold a larger value than node 0? Why not?
+7. So which waiting node should a new value check first, and when can it stop? Show `waiting-nodes`, then step through it.
+8. Node 3 holds 2, the same as node 2. What should happen?
+9. How many times can one node go on the stack, and come off? Show `skipped-pairs`, and ask why each cross is safe.
+10. Which nodes are on the stack at the end, and what are their answers?
 
 ## Traps
 
-- **Counting an equal value as larger.** An equal value does not settle a node. Let them run `equal-not-greater`.
+- **Counting an equal value as larger.** Ask: "Does an equal value end the wait?" Let them run `equal-not-greater`.
+- **Answering only one waiting node.** A single check in place of the inner loop leaves the others at 0. Let them run `pops-many`.
+- **Taking the largest later value.** The answer is the first larger one, not the largest. Let them run `zig-zag`.
+- **Writing down the position.** The stack holds positions, but the answer is a value. Let them run `two-increasing`.
 
 ## Prerequisites
 
-- Walking a linked list and reading each node's value.
-- A stack as a list, with push and pop at the end.
-- Thinking about the total work as a count of pushes and pops.
+- Walking a linked list from its head to its last node.
+- Using a stack: push, pop and look at the top.

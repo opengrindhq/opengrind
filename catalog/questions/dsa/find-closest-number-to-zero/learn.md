@@ -1,26 +1,31 @@
 ## Pattern
 
-One pass that keeps the best value so far, where the comparison uses a measure that is not the value itself.
+One scan that keeps the best so far. The numbers are compared by their distance from zero, not by their own size.
 
 ## Key insight
 
-Compare numbers by how far they sit from zero, not by their signed values. Then break ties by taking the larger number. One stored value and one pass are enough.
+A number that loses once can never be the answer, because the number that beat it is still in the list. So the best so far is the only number to remember. Closer wins, and in a tie the larger wins.
 
 ## Questions that lead there
 
-1. Which number in `[-9, 4, 6]` is nearest zero? How do you know?
-2. If the list were `[-4, 4]`, which of the two would you pick, and why?
-3. How would you measure how far a negative number sits from zero?
-4. Do you need to look at the whole list before you can name the best, or can you update as you go?
-5. What should the best be at the start, before any number has been read?
-6. When two numbers are equally near, what rule decides between them?
+1. Show `question`. Which number is closest to zero? How did you measure it?
+2. The smallest number in that list is -8. Why isn't it the answer?
+3. You could check each number against every other. About how many comparisons is that for 1,000 numbers?
+4. Once a number has lost to another, can it still be the answer? Why not?
+5. So what do you need to remember as you read the list?
+6. Show `scan` at its start, then step through it. Before each step, ask: is the next number inside the band, on its edge or outside?
+7. At the last step, 2 lands on the edge. Which number should be the best now, and what rule says so?
+8. Show `outside` and step through it. Why does the band never move?
+9. Show `tie-kept-first`. This version replaces the best only with a closer number. What does it return, and why is that wrong?
+10. What should the best be before any number is read? What goes wrong if it is 0?
 
 ## Traps
 
-- **Smaller on a tie.** Ask which number of a tied pair the statement wants. Let them run `pair-plus-minus`.
-- **Keeping the first tied number.** Ask what happens when a larger tied number comes later. Let them run `tie-prefers-larger`.
+- **Keeping the first of a tie.** Ask: "What happens when the larger number of a tie comes later?" Let them run `tie-with-zero-free-list`.
+- **Keeping the smaller of a tie.** Ask: "Which number of a tie does the statement want?" Let them run `pair-plus-minus`.
+- **Starting the best at 0.** Ask: "What does your code return when no number is 0?" Let them run `one-value`.
 
 ## Prerequisites
 
-- Looping over a list and keeping a running best.
-- Comparing numbers by a measure you compute from them.
+- Looping over a list and keeping the best so far.
+- Working out how far a negative number is from zero.

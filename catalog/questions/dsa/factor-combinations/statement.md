@@ -1,8 +1,12 @@
-Every whole number can be written as a product of factors. A number's factors can be grouped into combinations whose product is that number.
+Given an integer `n`, return every combination of factors that multiply to `n`.
 
-Given an integer `n`, return every combination of factors whose product is `n`. Each factor is at least `2` and at most `n - 1`. A combination must have two or more factors, so `n` alone never counts.
+<figure data-figure="question"></figure>
 
-Each combination appears once in the answer. The factors inside one combination may be listed in any order, and the combinations may be returned in any order. If `n` has no such combination, return an empty list.
+- Each factor is at least `2` and at most `n - 1`.
+- A combination has two or more factors, and the same factor may be used more than once.
+- The same factors in a different order are the same combination. Return each combination once.
+
+The combinations, and the factors inside each one, may be in any order. If there are none, return an empty list.
 
 ## Constraints
 

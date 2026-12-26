@@ -19,13 +19,15 @@ class Solution {
         int sp = 0;
         for (int i = 0; i < n; i++) {
             while (sp > 0 && score[st[sp - 1]] < score[i]) sp--;
-            left[i] = sp == 0 ? -1 : st[sp - 1];
+            int before = sp == 0 ? -1 : st[sp - 1];
+            left[i] = before;
             st[sp++] = i;
         }
         sp = 0;
         for (int i = n - 1; i >= 0; i--) {
             while (sp > 0 && score[st[sp - 1]] <= score[i]) sp--;
-            right[i] = sp == 0 ? n : st[sp - 1];
+            int after = sp == 0 ? n : st[sp - 1];
+            right[i] = after;
             st[sp++] = i;
         }
 
@@ -37,8 +39,8 @@ class Solution {
         long remaining = k;
         for (int i : order) {
             if (remaining == 0) break;
-            long times = (long) (i - left[i]) * (right[i] - i);
-            long take = Math.min(remaining, times);
+            long blocks = (long) (i - left[i]) * (right[i] - i);
+            long take = Math.min(remaining, blocks);
             result = result * power(nums[i], take) % MOD;
             remaining -= take;
         }

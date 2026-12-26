@@ -1,5 +1,5 @@
 def count_pairs(nums: list[int], k: int) -> int:
-    # Wrong on purpose: counts equal pairs and never checks the positions.
+    # Wrong on purpose: checks the value rule and forgets the product rule.
     count = 0
     for i in range(len(nums)):
         for j in range(i + 1, len(nums)):

@@ -3,12 +3,12 @@
  * @return {number}
  */
 function areaOfMaxDiagonal(dimensions) {
-    let bestDiagonal = -1, bestArea = 0;
+    let bestSquareSum = -1, bestArea = 0;
     for (const [length, width] of dimensions) {
-        const diagonal = length * length + width * width;
+        const squareSum = length * length + width * width;
         const area = length * width;
-        if (diagonal > bestDiagonal || (diagonal === bestDiagonal && area > bestArea)) {
-            bestDiagonal = diagonal;
+        if (squareSum > bestSquareSum || (squareSum === bestSquareSum && area > bestArea)) {
+            bestSquareSum = squareSum;
             bestArea = area;
         }
     }

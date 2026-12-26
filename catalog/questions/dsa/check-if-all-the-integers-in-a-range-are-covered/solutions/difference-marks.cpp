@@ -6,8 +6,10 @@ public:
     bool isCovered(vector<vector<int>>& ranges, int left, int right) {
         vector<int> marks(52, 0);
         for (auto& range : ranges) {
-            marks[range[0]]++;
-            marks[range[1] + 1]--;
+            int start = range[0], end = range[1];
+            marks[start]++;
+            int after = end + 1;
+            marks[after]--;
         }
         int running = 0;
         for (int value = 1; value <= right; value++) {

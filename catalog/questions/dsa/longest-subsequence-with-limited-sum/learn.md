@@ -1,27 +1,34 @@
 ## Pattern
 
-Greedy selection combined with prefix sums and binary search.
+Sort, take the smallest first, and add up once. Then use binary search on the totals for each limit.
 
 ## Key insight
 
-A subsequence does not require elements to be adjacent or taken in original order. Because every element is positive, maximizing the count under a sum threshold means choosing the smallest available numbers first. Sorting and precomputing prefix sums turns each query into a binary search.
+The `k` smallest numbers have the least sum any `k` numbers can have. So `k` numbers fit under a limit exactly when that sum fits. These sums only grow with `k`, and they are the same for every limit.
 
 ## Questions that lead there
 
-1. If you can choose any elements, which ones use up the least sum per element?
-2. Does the order of elements in the original array restrict which elements can form a subsequence?
-3. Once the numbers are sorted, how can you represent the minimum sum needed to pick `k` elements?
-4. How does the monotonicity of sorted prefix sums help evaluate multiple queries quickly?
+1. Show `question`. For limit 7, which numbers would you keep? Must they be side by side?
+2. Does the order of the numbers change their sum? So does it matter for this question?
+3. You want to keep as many as you can under a limit. Which number would you take first, and why?
+4. When should you stop? Show `smallest-first`, then step through it.
+5. What did we add up again for the third limit that we had already added for the first?
+6. What is the least that 3 numbers can add up to? Do you need a limit to answer that? Show `least-totals`, then step through it.
+7. Given a limit, how do you read the answer from the totals?
+8. The 4 smallest numbers go over the limit. What do you know about 5 numbers, or 6?
+9. Which total should we test first? Show `search`, then step through it.
+10. In that picture, limit 1 fits nothing. Where do lo and hi meet, and what length is that?
 
 ## Traps
 
-- **Requiring contiguous elements or given order.** Believing elements must be chosen in order without sorting fails `subsequence-order-trap`.
-- **Using strict inequality.** Stopping when the sum equals the query target instead of allowing equality fails `strict-less-trap`.
-- **Query smaller than every element.** When the smallest number exceeds the target, the answer must be 0; check `no-answer`.
-- **Lower bound versus upper bound.** When the limit equals an exact prefix sum of the sorted array, a lower bound search excludes the match; this fails `strict-less-trap` too.
+- **Taking numbers in the order given.** Ask: "Must you keep the first number?" Let them run `subsequence-order-trap`.
+- **Leaving out an exact sum.** Ask what should happen when the sum equals the limit. Let them run `strict-less-trap`.
+- **Keeping only neighbours.** Ask whether a subsequence can skip a number in the middle. Let them run `typical-mix`.
+- **Starting lo at 1.** Ask what the answer is when even the smallest number is over the limit. Let them run `no-answer`.
+- **Returning the index of the last total that fits.** Ask how many numbers the total at index 0 adds up. Let them run `example-1`.
 
 ## Prerequisites
 
-- Greedy choice and sorting.
-- Prefix sums.
-- Binary search (`upper_bound` / `bisect_right`).
+- Sorting a list, and what it costs.
+- Running totals: each one is the total before it plus one more number.
+- A loop that ends when two positions meet.

@@ -1,6 +1,8 @@
-Given an array `arr` of `n` integers, return the largest element.
+Given an array `arr` of `n` integers, return its largest element.
 
-The array can be in any order. Return the value itself, not its position.
+<figure data-figure="question"></figure>
+
+The array can be in any order, and values can be negative or repeat. Return the value itself, not its position.
 
 ## Constraints
 

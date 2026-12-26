@@ -7,7 +7,8 @@ def count_triplets(root, x: int) -> int:
     while stack:
         node, depth, grand, parent = stack.pop()
         is_leaf = node.left is None and node.right is None
-        if is_leaf and depth >= 2 and grand + parent + node.val > x:
+        total = grand + parent + node.val
+        if is_leaf and depth >= 2 and total > x:
             count += 1
         for child in (node.left, node.right):
             if child is not None:

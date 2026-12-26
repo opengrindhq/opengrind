@@ -14,12 +14,13 @@ function largestVariance(s) {
             let seenB = false;
             for (const c of s) {
                 if (c !== ca && c !== cb) continue;
+                const before = Math.max(run, 0);  // a run below zero is dropped, so it brings 0
                 if (c === cb) {
-                    run = Math.max(run, 0) - 1;
+                    run = before - 1;
                     withB = run;
                     seenB = true;
                 } else {
-                    run = Math.max(run, 0) + 1;
+                    run = before + 1;
                     if (seenB) withB++;
                 }
                 if (seenB && withB > best) best = withB;

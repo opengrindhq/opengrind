@@ -6,10 +6,12 @@ public:
     int kthFactor(int n, int k) {
         vector<int> small, partners;
         for (int d = 1; d * d <= n; d++) {
-            if (n % d == 0) {
+            int other = n / d;
+            int remainder = n % d;
+            if (remainder == 0) {
                 small.push_back(d);
-                if (d != n / d) {
-                    partners.push_back(n / d);
+                if (other != d) {
+                    partners.push_back(other);
                 }
             }
         }

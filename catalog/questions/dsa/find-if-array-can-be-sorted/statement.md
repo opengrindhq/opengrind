@@ -1,8 +1,10 @@
 You are given an array of positive integers `nums`. The set bits of a number are the 1 digits in its binary form.
 
-You may pick a pair of neighbouring elements and trade them, but only when both hold an identical count of set bits. Repeat this as often as you like, including not at all.
+You may swap two neighbouring numbers, but only when both have the same count of set bits. You may do this as many times as you like, or not at all.
 
-Return `true` if the array can be put in ascending order this way, and `false` otherwise. Equal values may sit side by side in ascending order.
+Return `true` if swaps like these can put the array in ascending order, and `false` otherwise. Values may repeat, and equal values side by side count as ascending.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

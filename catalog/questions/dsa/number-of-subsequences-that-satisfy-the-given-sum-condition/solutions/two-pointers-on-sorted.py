@@ -8,8 +8,13 @@ def num_subseq(nums: list[int], target: int) -> int:
     count = 0
     left, right = 0, n - 1
     while left <= right:
-        if a[left] + a[right] <= target:
-            count = (count + power[right - left]) % MOD
+        smallest = a[left]
+        largest = a[right]
+        ends = smallest + largest
+        if ends <= target:
+            span = right - left
+            added = power[span]
+            count = (count + added) % MOD
             left += 1
         else:
             right -= 1

@@ -1,9 +1,12 @@
 def to_decimal(digits: str, base: int) -> int:
-    value = 0
+    total = 0
     for ch in digits:
-        # Read a character as hex: 0 to 9 stay 0 to 9, and A to F become 10 to 15.
-        d = int(ch, 16)
-        if d >= base:
+        # The value of the character: 0 to 9 stay 0 to 9, and A to F become 10 to 15.
+        value = int(ch, 16)
+        # A character may be used only when its value is below the base.
+        if value >= base:
             return -1
-        value = value * base + d
-    return value
+        # The characters read so far move one place left, so together they are worth base times as much.
+        shifted = total * base
+        total = shifted + value
+    return total

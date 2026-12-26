@@ -1,5 +1,4 @@
 #include <vector>
-#include <algorithm>
 using namespace std;
 
 class Solution {
@@ -23,8 +22,11 @@ public:
             }
         }
         long long answer = INF;
-        for (int last = 1; last < n; last++)
-            answer = min(answer, best[full][last] + dist[last][0]);
+        for (int last = 1; last < n; last++) {
+            long long home = dist[last][0];
+            long long tour = best[full][last] + home;
+            if (tour < answer) answer = tour;
+        }
         return answer;
     }
 };

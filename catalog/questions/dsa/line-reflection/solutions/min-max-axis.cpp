@@ -1,23 +1,25 @@
 #include <algorithm>
-#include <set>
-#include <utility>
+#include <unordered_set>
 #include <vector>
 using namespace std;
 
 class Solution {
+    // One number for each point: y stays far below the multiplier, so no two points share a key.
+    static long long keyOf(int x, int y) { return x * 1000000007LL + y; }
+
 public:
     bool hasReflectionLine(vector<vector<int>>& points) {
-        set<pair<int, int>> seen;
+        unordered_set<long long> seen;
         int lo = points[0][0], hi = points[0][0];
         for (auto& p : points) {
-            seen.insert({p[0], p[1]});
+            seen.insert(keyOf(p[0], p[1]));
             lo = min(lo, p[0]);
             hi = max(hi, p[0]);
         }
-        // The line sits at (lo + hi) / 2, so a point at x mirrors to lo + hi - x.
-        int total = lo + hi;
+        int total = lo + hi;  // a point's x and its mirror's x add up to this; the line stands at total / 2
         for (auto& p : points) {
-            if (!seen.count({total - p[0], p[1]})) return false;
+            int mirror = total - p[0];
+            if (!seen.count(keyOf(mirror, p[1]))) return false;
         }
         return true;
     }

@@ -1,6 +1,8 @@
-Two players share a pile of `n` stones and take turns. You move first. On a turn, a player removes between one and three stones from the pile. The player who takes the last stone wins.
+You and a friend share a pile of `n` stones. You take turns, and you go first. On each turn, a player must take 1, 2 or 3 stones from the pile. Whoever takes the last stone wins.
 
-Given `n`, return `true` if you can force a win when both players play as well as they can, and `false` otherwise.
+<figure data-figure="question"></figure>
+
+Return `true` if you can win however well your friend plays, and `false` otherwise.
 
 ## Constraints
 

@@ -1,8 +1,13 @@
-You are given a list of integers. Count the entries that have a value strictly smaller than them somewhere in the list, and also a value strictly greater than them somewhere in the list.
+You are given a list of integers, `nums`. An entry counts when both of these hold:
 
-Each entry is judged against the whole list. Two entries with the same value are counted separately.
+- some value in the list is strictly smaller than it
+- some value in the list is strictly greater than it
 
-Return that count.
+The two values can be anywhere in the list. Entries with the same value are counted separately.
+
+Return how many entries count, or 0 if none do.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

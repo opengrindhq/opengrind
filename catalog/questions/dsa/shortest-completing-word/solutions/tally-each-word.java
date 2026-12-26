@@ -1,29 +1,31 @@
 class Solution {
     public String shortestCompletingWord(String licensePlate, String[] words) {
-        int[] need = new int[26];
-        for (char ch : licensePlate.toLowerCase().toCharArray()) {
-            if (ch >= 'a' && ch <= 'z') {
-                need[ch - 'a']++;
+        int[] need = new int[26]; // how many of each letter the plate has
+        for (int i = 0; i < licensePlate.length(); i++) {
+            char letter = Character.toLowerCase(licensePlate.charAt(i));
+            if (letter >= 'a' && letter <= 'z') {
+                need[letter - 'a']++;
             }
         }
         String best = null;
         for (String word : words) {
-            // Only a strictly shorter word can replace the answer, so the first word of each length wins.
-            if (best != null && word.length() >= best.length()) {
+            // Only a strictly shorter word can replace the best, so the first word of each length wins.
+            boolean shorter = best == null || word.length() < best.length();
+            if (!shorter) {
                 continue;
             }
-            int[] have = new int[26];
-            for (char ch : word.toCharArray()) {
-                have[ch - 'a']++;
+            int[] have = new int[26]; // how many of each letter this word has
+            for (int i = 0; i < word.length(); i++) {
+                have[word.charAt(i) - 'a']++;
             }
-            boolean ok = true;
+            boolean completes = true;
             for (int i = 0; i < 26; i++) {
                 if (have[i] < need[i]) {
-                    ok = false;
+                    completes = false;
                     break;
                 }
             }
-            if (ok) {
+            if (completes) {
                 best = word;
             }
         }

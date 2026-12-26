@@ -1,18 +1,47 @@
-## Try each mark in order
+## Try each question mark in order
 
-Each question mark is a free choice between `0` and `1`, and the choices do not affect each other. So the answers are every way of filling the marks. Walk the string from left to right. Fixed characters are copied as they are. At a question mark, try `0` first, finish every answer that follows from it, then try `1`.
+Every question mark picks its digit on its own, so the choices mix in many ways. It is easy to miss a string, make one twice, or list them in the wrong order.
 
-Trying `0` before `1` at each mark, from left to right, produces the answers already in sorted order, so nothing has to be sorted at the end.
+The plain way is to write every string of 0s and 1s with the pattern's length. Keep the ones that agree with each fixed digit. With 30 characters there are over a billion strings to write, and at most 16,384 of them can be kept. Nearly all the work goes on strings that break a fixed digit.
 
-Walkthrough on `1?0?`:
+So never write those. A fixed digit offers one choice, itself. A question mark offers two. Walk the pattern from left to right and make a choice only at a question mark.
 
-- The first mark gets 0. The second mark gets 0, giving 1000. The second mark gets 1, giving 1001.
-- The first mark gets 1. The second mark gets 0, giving 1100. The second mark gets 1, giving 1101.
+The code holds one list, `chars`, that starts as a copy of the pattern. A helper, `go(i)`, looks at place `i`:
 
-Four answers, in order.
+- At a fixed digit, it moves on to the next place.
+- At a question mark, it writes `0` and finishes every answer that follows. Then it writes `1` and does the same. Then it writes the `?` back.
+- Past the end, the list is a full string, so it saves a copy.
 
-Each branch must put its question mark back before the loop moves on, so the next branch starts from the original choice point and not from a stale digit.
+This is backtracking: try a choice, finish everything under it, undo it, and try the next. The picture below runs it on `1?0?`. Watch the way split in two at a `?`, and only there.
 
-Complexity: with k question marks there are 2 to the power of k answers, and each one takes O(n) to build. Time is `O(2^k * n)`. Space is `O(n)` for the working copy and the recursion depth, not counting the output itself. With at most 14 marks, that is at most 16384 answers of at most 30 characters each, which is small.
+<figure data-figure="both-digits"></figure>
 
-Two tempting mistakes to avoid: counting in binary with the lowest bit on the left gives the right strings in the wrong order, and leaving a choice in place after its branch loses answers.
+### Why it is complete and sorted
+
+Take any string you must return. It names one digit for each question mark, so exactly one way down the tree spells it. The walk goes down every way once, so nothing is missed or repeated.
+
+Now take two answers and find the first place they differ. It is a question mark, where one has 0 and the other has 1. The walk finishes everything under 0 before it tries 1, so the smaller string always comes out first. No sort is needed.
+
+A pattern with no question mark, such as `1010`, has a single way down. The answer is a list holding the pattern itself.
+
+### Leaving a digit behind
+
+All the tries share one list. If a digit stays in it, a later try takes it for a fixed digit. The picture below leaves out the step that writes the `?` back.
+
+<figure data-figure="left-over"></figure>
+
+The test `reuse-trap` catches this. A pattern with a single question mark doesn't, because nothing is tried after it.
+
+### Counting instead
+
+You can also count from 0 to 2^k - 1, where `k` is the number of question marks. Each bit of the count fills one question mark. Each string is made once, but the order depends on which bit goes where. The picture below gives the lowest bit to the first question mark.
+
+<figure data-figure="lowest-bit-first"></figure>
+
+The test `two-question-marks` catches this. Give the highest bit to the first question mark and the order is right, with no recursion.
+
+### Cost
+
+With `k` question marks and `n` characters there are 2^k answers, and saving each one copies `n` characters. The walk itself makes at most `n + 1` calls for each answer, so the time is O(2^k × n). No method can beat that, because the answers alone hold that many characters.
+
+Besides the answers, the space is O(n): the shared list, and one open call for each place.

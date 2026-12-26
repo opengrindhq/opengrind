@@ -11,17 +11,20 @@ def count_pairs(n: int, edges: list[list[int]]) -> int:
     for i in range(n):
         if not visited[i]:
             visited[i] = True
-            component_size = 0
+            group = []
             stack = [i]
             while stack:
                 node = stack.pop()
-                component_size += 1
+                group.append(node)
                 for neighbor in adj[node]:
                     if not visited[neighbor]:
                         visited[neighbor] = True
                         stack.append(neighbor)
 
+            component_size = len(group)
             remaining_nodes -= component_size
-            unreachable_pairs += component_size * remaining_nodes
+            # Pairs with groups found earlier were counted then, so multiply by the nodes still left.
+            new_pairs = component_size * remaining_nodes
+            unreachable_pairs += new_pairs
 
     return unreachable_pairs

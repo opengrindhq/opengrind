@@ -9,10 +9,15 @@ def prison_after_n_days(cells, n):
     while day < n:
         key = tuple(state)
         if key in seen:
-            # The row on this day already appeared, so the rows repeat every `period` days.
-            period = day - seen[key]
-            for _ in range((n - day) % period):
+            # This row already appeared on day `first`, so the rows repeat every `period` days.
+            first = seen[key]
+            period = day - first
+            days_left = n - day
+            remaining = days_left % period
+            for _ in range(remaining):
                 state = step(state)
+                day += 1
+            # Day n is some whole loops after this day, so it has the same row.
             return state
         seen[key] = day
         state = step(state)

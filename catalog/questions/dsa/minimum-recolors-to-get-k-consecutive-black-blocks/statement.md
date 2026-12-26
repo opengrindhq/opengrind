@@ -1,8 +1,8 @@
-A row of blocks is written as a string. Each character is `W` for a white block or `B` for a black block. In one move you can paint a white block black.
+A row of blocks is given as a string `blocks`. Each character is `W` for a white block or `B` for a black block. In one move you paint one white block black.
 
-Find the fewest moves needed so that the row contains at least one stretch of `k` blocks in a row that are all black.
+Return the fewest moves needed so that some `k` blocks next to each other are all black. If the row already has `k` black blocks next to each other, return 0.
 
-Return that number.
+<figure data-figure="question"></figure>
 
 ## Constraints
 

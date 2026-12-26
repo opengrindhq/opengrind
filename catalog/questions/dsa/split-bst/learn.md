@@ -1,27 +1,35 @@
 ## Pattern
 
-Divide a tree by deciding one node at a time, and let each decision say which side of the cut the rest of its subtree needs.
+Use the order of a search tree to settle a whole side with one look, then solve the same task on the other side.
 
 ## Key insight
 
-The search order of a binary search tree tells you where the cut passes. If a node is small, its left subtree is entirely small and stays whole, so only its right subtree can cross the cut. The result is built on the way back up, by hanging each part on the node that owns it.
+If a node is at most the target, its whole left side is too, so only its right side can hold both kinds of value. A node above the target is the mirror image. Splitting the mixed side gives two pieces: the node hangs the piece of its own kind on that side, and passes the other piece up.
 
 ## Questions that lead there
 
-1. If the root is at most the target, which of its subtrees can hold values on both sides?
-2. If the root is above the target, which subtree is the one to look at?
-3. When you split a child subtree, what do you get back, and where should it go?
-4. How many nodes does one path from the root to a leaf touch, and how many nodes does the walk have to visit?
-5. If you split a node's child into two parts, which part should hang on the node, and which should go up?
+1. Show `question`. Which values go in the first tree, and which in the second?
+2. Take a node at most the target. What do you know about every value on its left? What about its right?
+3. What is the matching rule for a node above the target?
+4. Show `one-path`, then step through it. Before each step, ask which colour the node takes, which side goes with it, and where to look next.
+5. Which links join two colours, and where do they lie? Why did the link from 4 to 5 survive?
+6. Suppose someone has already split the mixed side for you. What two things do they hand you?
+7. Which piece goes under your node, and on which side? What do you do with the other one?
+8. What comes back from an empty side?
+9. Show `fit-back`, then step through it. Before the step at 3, ask what will take the place of 6.
+10. How many nodes does the walk look at, in a balanced tree and in a chain?
 
 ## Traps
 
-- **Moving a whole subtree at once.** Let them run `straddle-trap`: a subtree can have values on both sides of the target.
-- **Rebuilding the parts from values.** Let them run `balanced-split`: the output keeps the original shape, not just the values.
-- **Putting a value equal to the target on the wrong side.** Let them run `single-equal`: the target itself belongs to the first tree.
+- **Moving a whole subtree at once.** Ask: "The top node is small. Is everything under it small?" Let them run `straddle-trap`.
+- **Rebuilding the parts from their values.** The search order is right, but the shape is not. Let them run `balanced-split`.
+- **Putting a value equal to the target in the second tree.** The target itself belongs in the first. Let them run `single-equal`.
+- **Not storing the piece that comes back.** The node keeps its old child, which belongs to the other tree. Let them run `limits-split`.
+- **Cutting the link and forgetting the piece.** The node's side is left empty, and nodes are lost. Let them run `example-3`.
+- **Handing back the two pieces in the wrong order.** The first tree comes first. Let them run `single-low`.
 
 ## Prerequisites
 
-- Binary search trees: smaller values on the left, larger on the right.
-- Recursion, and returning more than one value from a call.
-- Changing child links in place.
+- Binary search trees: smaller values on the left, larger ones on the right.
+- A function that calls itself on a smaller tree, and uses what comes back.
+- Returning two values from one function.

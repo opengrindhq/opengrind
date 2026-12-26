@@ -1,23 +1,41 @@
 ## Simulate every turn
 
-Play the game as it is described. On each turn, look at the children still available, pick the happiest one, and add its current happiness to the total. Then lower every child still available by one, never below zero. Repeat `k` times.
+Every pick costs the children still waiting a point. So it matters whom you pick, and also when.
 
-This is correct. Each turn scans the children who are left, so the time is O(k × n), and the space is O(n).
+The simplest plan is to play the game. On each turn, look at everyone still waiting and pick the happiest child. Collect that child's happiness, then lower all the others by 1. We count the turns from 0, as the code does.
 
-## Sort, then pay one point per turn
+The picture below plays the first example. Watch the column that starts at 2: it runs out and stays at 0.
 
-Look at the picks as turns. The child picked on turn `t` (counting from 0) has already lost one point for each of the `t` turns before it. So its worth is `happiness - t`, or 0 if that is negative.
+<figure data-figure="simulate"></figure>
 
-Which child goes on which turn? Take two children with values `a > b`, and suppose the smaller one is picked first. Swapping them gives the larger value one fewer turn of waiting, and the smaller value one more turn. The total can only go up, so the largest values should go first. Sort the values from largest to smallest, and add `max(value - t, 0)` for the first `k` turns.
+The total is right, as the next part shows. But every turn reads and lowers every child still waiting. With 200,000 children and as many turns, that is about 20 billion looks. The time is O(k × n), and the space is O(n) for the copy of the values.
 
-Walk through example 1, with `happiness = [4, 7, 2, 9, 5]` and `k = 3`. Sorted from largest, the values are 9, 7, 5, 4, 2.
+## Sort once, then subtract the turn
 
-| Turn | Child value | Points lost so far | Worth |
-|---|---|---|---|
-| 0 | 9 | 0 | 9 |
-| 1 | 7 | 1 | 6 |
-| 2 | 5 | 2 | 3 |
+Why pick the happiest first? Everyone still waiting loses 1 a turn, which looks the same for all. The difference is at 0. A child with fewer points runs out first, and then waiting costs it nothing more.
 
-The total is 9 + 6 + 3 = 18.
+<figure data-figure="wait"></figure>
 
-The sort costs O(n log n) time and O(n) space for the sorted copy. The loop over the picks adds O(k) more work.
+So a less happy child never loses more by waiting than a happier one. Take any plan and trade turns until the happier children come first. No trade makes the total smaller. If neither child reaches 0, the total stays the same.
+
+The last grid covers who gets picked at all. A happier child who was left out can take a less happy one's turn, and is worth at least as much there. So the `k` largest values, from largest to smallest, always give a best plan.
+
+That order never changes during the game. Everyone waiting loses 1 together, so the happiest child stays the happiest. We can sort once, and there is no need to lower anyone. The child picked on turn `t` has waited `t` turns, so it is worth `max(happiness - t, 0)`.
+
+<figure data-figure="walk"></figure>
+
+The picks are worth 9, 6 and 3, the same as in the simulation. Taking the best choice now, because it can never hurt later, is called a greedy algorithm.
+
+### Where it goes wrong
+
+- **Forgetting to stop at 0.** The picture below runs the test `no-floor-trap`, where the answer is 4. Plain subtraction makes the last child worth -1 and returns 3.
+
+<figure data-figure="floor"></figure>
+
+- **Forgetting the wait.** With 4, 4, 4 and three picks, adding the values as they are gives 12. The children are really worth 4, 3 and 2, so the answer is 9. The test is `ignore-decrement-trap`.
+- **Sorting the wrong way round.** In `increasing-six`, the first three of 1, 2, 3, 4, 5, 6 give only 3. The largest three give 12.
+- **Using a 32-bit total.** One value fits, but the sum of 200,000 of them does not. Use a 64-bit total in C++ and Java.
+
+### Cost
+
+Sorting takes O(n log n) time. The walk after it is one step per pick, which adds O(k). The sorted copy takes O(n) space.

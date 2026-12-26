@@ -5,7 +5,7 @@
  */
 function maximalNetworkRank(n, roads) {
     const degree = new Array(n).fill(0);
-    const joined = new Set();
+    const joined = new Set();  // a pair is kept as one number: smaller city * n + larger city
     for (const [a, b] of roads) {
         degree[a]++;
         degree[b]++;
@@ -14,8 +14,10 @@ function maximalNetworkRank(n, roads) {
     let best = 0;
     for (let x = 0; x < n; x++) {
         for (let y = x + 1; y < n; y++) {
-            let rank = degree[x] + degree[y];
-            if (joined.has(x * n + y)) rank--;  // the shared road is counted once
+            const pair = x * n + y;
+            const total = degree[x] + degree[y];
+            const shared = joined.has(pair) ? 1 : 0;
+            const rank = total - shared;  // the shared road was counted at both ends
             best = Math.max(best, rank);
         }
     }

@@ -4,20 +4,23 @@ function bookAllocation(pages, students) {
         let count = 1;
         let load = 0;
         for (const p of pages) {
-            if (load + p > limit) {
+            const grown = load + p;
+            if (grown > limit) {
                 count++;
                 load = p;
             } else {
-                load += p;
+                load = grown;
             }
         }
         return count;
     };
     let lo = Math.max(...pages);
-    let hi = pages.reduce((a, b) => a + b, 0);
+    const total = pages.reduce((a, b) => a + b, 0);
+    let hi = total;
     while (lo < hi) {
         const mid = lo + Math.floor((hi - lo) / 2);
-        if (studentsNeeded(mid) <= students) {
+        const needed = studentsNeeded(mid);
+        if (needed <= students) {
             hi = mid;
         } else {
             lo = mid + 1;

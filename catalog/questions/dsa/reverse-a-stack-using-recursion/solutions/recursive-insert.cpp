@@ -17,9 +17,9 @@ private:
             stack.push_back(value);
             return;
         }
-        int top = stack.back();
+        int above = stack.back();
         stack.pop_back();
         insertAtBottom(stack, value);
-        stack.push_back(top);
+        stack.push_back(above);
     }
 };

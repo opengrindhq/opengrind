@@ -1,26 +1,31 @@
 ## Pattern
 
-A left-to-right scan where the size of each step depends on what the scan sees ahead.
+One scan from left to right, where the size of each move depends on one look ahead.
 
 ## Key insight
 
-A hash always closes a two-digit code. So the character two places ahead says whether the current digit starts one letter or two. Read that one character ahead, then move by one or by three.
+A code is two digits and then a hash. So at the first digit of a letter, the character two places ahead decides: a hash means a code, and anything else means a digit on its own. Read the letter, then move past every character it used.
 
 ## Questions that lead there
 
-1. Can a single digit always be a letter? When can it not be?
-2. Where does a hash sign sit, relative to the digits of the code it closes?
-3. If you are at a digit, what does the character two places on tell you?
-4. After you read a code, which index is the next letter at?
-5. What should happen when the string ends in a single digit?
+1. Show `question`. Which characters became the `y`, and which became the `d`?
+2. The `2` in `25#4` and the `2` in `1123` look the same. Are they the same kind of letter?
+3. You could replace each code with its letter, one letter at a time. How many passes over the string is that?
+4. Two digits make a number from 10 to 26. Is that enough to join them? Show `joined`, then step through it.
+5. If a code starts at this digit, where exactly is its hash?
+6. What does that one character tell you? Show `walk`, then step through it.
+7. How many places do you move after a code, and after a digit on its own?
+8. Near the end of the string, the look can land past the last character. What does that mean? Show `no-hash`, then step through it.
+9. In `126#`, can the `1` be mistaken for part of the code after it?
 
 ## Traps
 
-- **Joining digits without a hash.** Ask: "Does 1123 have any hash in it? How many letters is that?" Let them run `digits-without-hash`.
-- **Stepping back one place after a code.** Ask: "Which digits did you just read, and are you going to read them again?" Let them run `mixed-hash-tail`.
-- **Zero by itself.** A zero never stands alone. It is only the second digit of `10#` to `20#`. Let them run `ten-code`.
+- **Joining digits without a hash.** Ask: "Does 1123 have a hash in it? So how many letters is that?" Let them run `digits-without-hash`.
+- **Moving one place after a code.** Ask: "How many characters did that letter use?" Let them run `mixed-hash-tail`. Then show the read-again picture.
+- **Looking past the end.** Ask: "What is two places ahead of the last digit?" Let them run `last-single`.
+- **Missing a code at the very end.** A check that stops one place too early never sees the last hash. Ask: "Which place holds the hash in 26#?" Let them run `top-code`.
 
 ## Prerequisites
 
 - Reading a string by index.
-- Converting a digit character to a number and a number to a letter.
+- Turning digit characters into a number, and a number into a letter.

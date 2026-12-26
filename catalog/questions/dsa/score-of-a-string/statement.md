@@ -1,6 +1,10 @@
-Every lowercase word has a score. Look at each pair of letters that stand next to each other in the word. For each pair, measure how far apart their character codes are, ignoring which letter comes first. The score is the sum of those distances.
+Every lowercase letter has a character code, a number: `a` is 97, `b` is 98, and so on up to `z`, which is 122.
 
-Given a string `s`, return its score.
+Take every two letters that stand side by side in a string `s`. The gap between them is the absolute difference of their codes, so it is never negative.
+
+Return the score of `s`: the sum of all these gaps.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

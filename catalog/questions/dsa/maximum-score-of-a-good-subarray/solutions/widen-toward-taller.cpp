@@ -20,7 +20,9 @@ public:
                 right++;
                 low = min(low, (long long)nums[right]);
             }
-            best = max(best, low * (right - left + 1));
+            long long width = right - left + 1;
+            long long score = low * width;
+            best = max(best, score);
         }
         return (int)best;
     }

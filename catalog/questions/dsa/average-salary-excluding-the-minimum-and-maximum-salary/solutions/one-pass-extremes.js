@@ -7,5 +7,8 @@ function average(salary) {
     lowest = Math.min(lowest, value);
     highest = Math.max(highest, value);
   }
-  return (total - lowest - highest) / (salary.length - 2);
+  const rest = total - lowest - highest;
+  const count = salary.length - 2; // how many salaries are left
+  const answer = rest / count;
+  return answer;
 }

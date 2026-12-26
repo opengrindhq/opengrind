@@ -5,7 +5,7 @@ def find_kth_bit(n: int, k: int) -> str:
         if k == middle:
             return "0" if flipped else "1"
         if k > middle:
-            # The right half is the left half read backwards, with every bit changed.
+            # The right half is the left half read backwards, with every bit flipped.
             k = (1 << n) - k
             flipped = not flipped
         n -= 1

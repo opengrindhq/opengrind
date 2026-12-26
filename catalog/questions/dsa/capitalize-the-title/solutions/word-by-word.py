@@ -1,8 +1,10 @@
 def capitalize_title(title):
+    words = title.split(" ")
     fixed = []
-    for word in title.split(" "):
+    for word in words:
         if len(word) <= 2:
-            fixed.append(word.lower())
+            changed = word.lower()
         else:
-            fixed.append(word[0].upper() + word[1:].lower())
+            changed = word[0].upper() + word[1:].lower()
+        fixed.append(changed)
     return " ".join(fixed)

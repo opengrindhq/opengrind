@@ -4,16 +4,16 @@
  * @return {number}
  */
 function findChampion(n, edges) {
-    const weakerSide = new Array(n).fill(false);
+    const beaten = new Array(n).fill(false);
     for (const [, weaker] of edges) {
-        weakerSide[weaker] = true;
+        beaten[weaker] = true;
     }
-    let champion = -1, count = 0;
+    let unbeaten = -1, count = 0;
     for (let team = 0; team < n; team++) {
-        if (!weakerSide[team]) {
+        if (!beaten[team]) {
             count++;
-            champion = team;
+            unbeaten = team;
         }
     }
-    return count === 1 ? champion : -1;
+    return count === 1 ? unbeaten : -1;
 }

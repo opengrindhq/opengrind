@@ -1,19 +1,45 @@
 ## Check every cell
 
-Visit each cell `(r, c)`. It lies on the first diagonal when `r == c`, and on the second when `r + c == n - 1`. Add it when either holds. A cell that passes both tests is still added once, because each cell is visited once. This takes O(n²) time and O(1) space. At the limit that is 10,000 cells, which is quick, so it is a fine first answer.
+Adding numbers is easy. The work is in knowing which cells count, and not counting one of them twice.
+
+A cell's position tells us. On the first diagonal, the row and the column are the same number. On the second, each row down moves one column left, so the two always add up to `n - 1`.
+
+The simplest way tests every cell for both, and adds it when either holds. The picture below walks the second example.
+
+<figure data-figure="scan"></figure>
+
+The middle cell passes both tests, but the scan visits it once, so it is added once. Nothing needs correcting.
+
+An `n` by `n` grid has n² cells, so this takes O(n²) time and O(1) space. At the limit that is 10,000 cells. It is quick enough, but at most 200 of them count.
 
 ## Walk both diagonals
 
-Row `i` holds one cell on the first diagonal, column `i`, and one on the second, column `n - 1 - i`. Add both for every row. Those are the only cells that count.
+We don't have to search for those cells. Each row holds exactly one cell from each diagonal. In row `i`, they are in column `i` and column `n - 1 - i`. So we can go straight to them and add both.
 
-The two cells in a row are the same cell only when `i == n - 1 - i`. That happens once, in the middle row of an odd-sized grid. That cell was added twice, so subtract it once at the end. O(n) time, O(1) space.
+The picture below does only that. Watch the middle row.
 
-On the second example, `mat = [[3, 0, 1], [0, 5, 0], [2, 0, 7]]` with `n = 3`:
+<figure data-figure="counted-twice"></figure>
 
-| Row `i` | `mat[i][i]` | `mat[i][n-1-i]` | Added |
-|---|---|---|---|
-| 0 | 3 | 1 | 4 |
-| 1 | 5 | 5 | 10 |
-| 2 | 7 | 2 | 9 |
+The total is 23, and the right answer is 18. In row 1, both columns are column 1. The same 5 went in once for each diagonal.
 
-The rows add to 4 + 10 + 9 = 23. The middle cell, 5, was counted twice, so subtract it: 23 − 5 = 18.
+The repair is small: after the last row, take the middle cell away once. The picture below runs the whole method on the fourth example.
+
+<figure data-figure="walk"></figure>
+
+Of the 25 cells, 16 were never read.
+
+### Why one correction is enough
+
+The two cells of a row are the same cell only when `i` equals `n - 1 - i`. That means `2i = n - 1`, which only one row can satisfy, and only when `n` is odd. That row is the middle one.
+
+When `n` is even, no row satisfies it. The picture below shows the diagonals passing each other in the first example.
+
+<figure data-figure="even"></figure>
+
+So the correction must run only for odd sizes. If it ran here as well, it would take away a cell that was counted once, and the sum would be too small.
+
+A grid of one cell is odd too. Its only cell is the middle, added twice and taken away once. Skip the correction there, and `[[100]]` gives 200.
+
+### Cost
+
+Each of the `n` rows costs two reads and one addition, and the correction is one more read. That is O(n) time. Only the running total and a few numbers are kept, so the space is O(1). We can't read fewer cells than the diagonals hold, so O(n) is the best possible.

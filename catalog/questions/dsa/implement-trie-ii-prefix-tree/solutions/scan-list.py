@@ -6,10 +6,18 @@ class Trie:
         self.words.append(word)
 
     def count_words_equal_to(self, word):
-        return self.words.count(word)
+        matches = []
+        for i, stored in enumerate(self.words):
+            if stored == word:
+                matches.append(i)
+        return len(matches)
 
     def count_words_starting_with(self, prefix):
-        return sum(1 for w in self.words if w.startswith(prefix))
+        matches = []
+        for i, stored in enumerate(self.words):
+            if stored.startswith(prefix):
+                matches.append(i)
+        return len(matches)
 
     def erase(self, word):
-        self.words.remove(word)
+        self.words.remove(word)  # takes out one copy only

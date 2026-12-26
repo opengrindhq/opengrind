@@ -1,17 +1,51 @@
-## Keep the shape, reassign the values
+## Insert each value into place
 
-The shape of the tree is fixed, so the only choice is which value goes on which node. A binary search tree lists its values from smallest to largest when you walk it left to right, so that walk tells you the order the values must end up in.
+No node may move, so the only question is which value goes on which node. Trying every arrangement works, but even 10 nodes have more than 3 million of them.
 
-Step 1: walk the nodes from left to right, keeping each node in a list. Use an explicit stack for the walk, so a long chain can't overflow the call stack.
+A search tree already tells us the order. Read each node's left side first, then the node, then its right side. We call this the reading order. In a search tree smaller values are on the left and larger ones on the right, so the values read this way only rise.
 
-Step 2: take their current values and sort them.
+So we need the nodes in reading order, and the values from smallest to largest.
 
-Step 3: give the smallest value to the first node in the walk, the next value to the second node, and so on.
+The picture below reads the second example. A stack, a pile where the last node put on is the first taken off, holds nodes whose left side isn't read yet. Watch the row: it goes up and down.
 
-Why it works: after step 3, the walk visits the values in increasing order. A tree whose left-to-right walk is increasing is a binary search tree, and the shape never changed.
+<figure data-figure="reading-order"></figure>
 
-Walkthrough on the tree `[8, 3, 5, 1]`: the root holds 8, its left child holds 3 (with 1 under it), and its right child holds 5. The walk visits the nodes holding 1, 3, 8, 5. Sorted, the values are 1, 3, 5, 8. The first node gets 1, the second gets 3, the third gets 5, and the fourth gets 8. The root now holds 5, with 3 on its left (1 under it) and 8 on its right.
+The simplest way to order the values is to insert them one at a time. Each new value moves the larger ones one box right until it fits. The next picture does this with the same five values.
 
-Complexity: sorting takes O(n log n) time. The list of nodes and the list of values take O(n) space.
+<figure data-figure="insert-each"></figure>
 
-A slower version sorts the values with insertion sort. It gives the same answer on small trees, but it is O(n^2) time, which is too slow for 100,000 nodes. Assigning the sorted values in level order is a common mistake; it breaks on small trees such as the one in `bfs-trap`.
+Then the values go back onto the nodes in reading order, first value to first node.
+
+This is correct but slow. A new value may have to pass every value before it. For 100,000 nodes that can be about 5 billion moves. The time is O(n²), and the two lists take O(n) space.
+
+## Use a fast sort, then write back
+
+Only the sorting was slow. Reading the nodes and writing the values back touch each node once or twice. A library sort orders n values in O(n log n) time, about 1.7 million comparisons for 100,000 nodes.
+
+The rest stays the same. In the picture below, watch the root: when its turn comes, its left side already holds smaller values, and only larger ones are left.
+
+<figure data-figure="write-back"></figure>
+
+Reading left side, node, right side is called an in-order traversal.
+
+### Why it is always a search tree
+
+Take any node. Its whole left side comes before it in reading order, so those nodes got smaller values. Its whole right side comes after it, so those got larger ones. That is the rule, and it holds at every node.
+
+It is also the only answer. The values are distinct, and any search tree of this shape must rise in reading order.
+
+### Orders that fail
+
+The order of writing is what matters. Writing level by level, top row first, gives the root the smallest value. Then nothing smaller is left for its left side. The picture below breaks a good tree this way, on `bfs-trap`.
+
+<figure data-figure="level-by-level"></figure>
+
+Writing each node before its two sides fails for the same reason. The picture below shows it on `preorder-trap`.
+
+<figure data-figure="node-before-sides"></figure>
+
+### Cost
+
+The sort takes O(n log n) time, and everything else takes O(n). The nodes, the values and the stack take O(n) space.
+
+The tree can be one chain of 100,000 nodes. A recursive read would go that many calls deep and can overflow the call stack. Our own stack is an ordinary list, so it is safe. A single node needs no special case: it gets its own value back.

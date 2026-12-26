@@ -7,13 +7,15 @@ using namespace std;
 class Solution {
 public:
     vector<string> uncommonFromSentences(string s1, string s2) {
+        stringstream joined(s1 + " " + s2);  // one list, so both sentences share one count
+        vector<string> words;
+        string next;
+        while (joined >> next) words.push_back(next);
         unordered_map<string, int> counts;
-        stringstream words(s1 + " " + s2);
-        string word;
-        while (words >> word) counts[word]++;
+        for (const string& word : words) counts[word]++;
         vector<string> result;
-        for (auto& entry : counts) {
-            if (entry.second == 1) result.push_back(entry.first);
+        for (const auto& [word, count] : counts) {
+            if (count == 1) result.push_back(word);
         }
         return result;
     }

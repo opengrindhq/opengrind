@@ -19,9 +19,10 @@ function smallestSufficientTeam(reqSkills, people) {
                 continue;
             }
             const nxt = mask | have;
-            if (team[nxt] === null || team[nxt].length > cur.length + 1) {
-                team[nxt] = [...cur, p];
-            }
+            const grown = [...cur, p];
+            const old = team[nxt];
+            const kept = old === null || grown.length < old.length ? grown : old;
+            team[nxt] = kept;
         }
     });
     return team[full];

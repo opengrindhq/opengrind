@@ -1,8 +1,10 @@
-Some whole numbers can be written as a sum of consecutive positive whole numbers. For example, 12 = 3 + 4 + 5.
+A run is one or more consecutive positive whole numbers, such as 1, 2, 3.
 
-Given `n`, return how many different ways there are to write `n` as a sum of one or more consecutive positive whole numbers. A single number on its own counts as one way, since it is a sum with one term.
+Given a positive whole number `n`, return how many different runs add up to exactly `n`. A single number is a run too, so `n` on its own always counts as one way.
 
-Two ways are different when they use different lists of numbers.
+<figure data-figure="question"></figure>
+
+Two ways are different when they use different lists of numbers. The order of adding doesn't matter: 1 + 2 + 3 and 3 + 2 + 1 are the same way.
 
 ## Constraints
 

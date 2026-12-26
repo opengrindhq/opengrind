@@ -15,11 +15,11 @@ class OrderedStream {
      */
     insert(idKey, value) {
         this.slots[idKey] = value;
-        const chunk = [];
+        const ready = [];
         while (this.nextId <= this.n && this.slots[this.nextId] !== null) {
-            chunk.push(this.slots[this.nextId]);
+            ready.push(this.slots[this.nextId]);
             this.nextId++;
         }
-        return chunk;
+        return ready;
     }
 }

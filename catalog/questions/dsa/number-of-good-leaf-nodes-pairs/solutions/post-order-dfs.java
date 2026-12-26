@@ -15,9 +15,9 @@ class Solution {
             return new ArrayList<>();
         }
         if (node.left == null && node.right == null) {
-            List<Integer> leaf = new ArrayList<>();
-            leaf.add(1);
-            return leaf;
+            List<Integer> up = new ArrayList<>();
+            up.add(1);
+            return up;
         }
 
         List<Integer> leftDists = dfs(node.left, distance);
@@ -25,23 +25,26 @@ class Solution {
 
         for (int l : leftDists) {
             for (int r : rightDists) {
-                if (l + r <= distance) {
+                // length: the links on the path that joins these two leaves.
+                int length = l + r;
+                if (length <= distance) {
                     goodPairs++;
                 }
             }
         }
 
-        List<Integer> nextDists = new ArrayList<>();
+        // up: how far the leaves below are from the parent, without those too far to pair again.
+        List<Integer> up = new ArrayList<>();
         for (int d : leftDists) {
             if (d + 1 < distance) {
-                nextDists.add(d + 1);
+                up.add(d + 1);
             }
         }
         for (int d : rightDists) {
             if (d + 1 < distance) {
-                nextDists.add(d + 1);
+                up.add(d + 1);
             }
         }
-        return nextDists;
+        return up;
     }
 }

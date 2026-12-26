@@ -1,17 +1,47 @@
-A word's abbreviation is fixed, so the work is to group the dictionary by abbreviation and then answer each call from one group.
-
 ## Scan on every call
 
-For each call, compute the abbreviation of `word`. Then go through the whole dictionary. If some word has that abbreviation and is not `word` itself, the answer is false. Otherwise it is true. This is correct, because it checks every possible clash.
+Checking one word is easy. The hard part is the count: up to 5,000 calls about the same 30,000 words.
 
-It is slow. Each call reads all n dictionary words, so the total is O(n) per call. With 30,000 words and 5,000 calls, that is far too many steps.
+Start with one call. A dictionary word clashes with the asked word when two things hold. It has the same abbreviation, and it is a different word. So read the dictionary, abbreviate each word, and return false at the first clash. If no word clashes, return true.
+
+The picture below asks about `deer`. Watch what happens when the scan meets `deer` itself.
+
+<figure data-figure="scan"></figure>
+
+The answer is right, because every word that could clash is checked. But a call may read all n words, so it costs O(n) time. With 5,000 calls on 30,000 words, that is up to 150 million abbreviations. The object holds the words, which takes O(n) space.
+
+Most of that work repeats. The dictionary never changes, so `door` has the abbreviation `d2r` on every call.
 
 ## Group by abbreviation
 
-At construction, work out the abbreviation of each dictionary word once. Store each abbreviation with the set of distinct words that carry it. A set keeps a repeated word once, so a word listed twice is still one word.
+A word can only clash with words that share its abbreviation. So put those words together once, and let each call look only there.
 
-For a call, look up the group for `word`'s abbreviation. If there is no group, the answer is true. If the group holds only `word`, the answer is true. Otherwise it is false. Building takes time proportional to the total length of the dictionary, and each call takes time proportional to the length of `word`.
+When the object is made, abbreviate every dictionary word and add it to the group for its abbreviation. This is a hash map: you give it an abbreviation, and it gives back that group. Each group is a set, a collection that keeps one copy of each word.
 
-Walk-through with `deer`, `door`, `cake`, `card`: `deer` and `door` both give d2r, so the group for d2r is {deer, door}. A call for `dear` has d2r, and the group holds words other than `dear`, so the answer is false. A call for `cart` has c2t, which has no group, so the answer is true.
+In the picture below, watch the second `card`. It finds its group and changes nothing.
 
-Two bugs to avoid: counting a repeated dictionary word as a clash, and answering false just because the abbreviation exists.
+<figure data-figure="build"></figure>
+
+Now a call abbreviates its word and looks up one group. The answer is true in two cases: there is no such group, or the group holds the asked word and nothing else.
+
+The picture below makes four calls on those groups. The calls for `card` and `cord` read the same group and get different answers.
+
+<figure data-figure="ask"></figure>
+
+### Why it's right
+
+Every dictionary word is in exactly one group, the one for its abbreviation. So a word that clashes with the asked word must be in the group we read. If that group holds only the asked word, no clash exists anywhere.
+
+Three shortcuts look right and fail:
+
+- **False whenever the group exists.** The group may hold only the asked word. On the test `exact-match-only`, the dictionary is `dog` and the call is `dog`, so the answer is true.
+- **True whenever the group holds one word.** That word may be a different one. On `shared-abbr`, the dictionary is `dig` and the call is `dog`, so the answer is false.
+- **True whenever the group contains the asked word.** Another word may be there too. On `repeated-plus-other`, the group holds both `dog` and `dig`, so both calls return false.
+
+Counting the words, instead of keeping a set, fails as well. On `repeated-entry` the dictionary lists `dog` three times. A count of three looks like a clash, but it is one word.
+
+### Cost
+
+Making the object reads each dictionary word once. That takes time in proportion to the total number of letters, and so does the space, since each different word is kept once.
+
+A call abbreviates one word, looks up one group, and compares at most one word. That takes O(L) time for a word of L letters, however long the dictionary is. A group of two or more words is false at once, so its words are never read.

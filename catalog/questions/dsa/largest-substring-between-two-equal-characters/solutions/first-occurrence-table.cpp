@@ -10,8 +10,12 @@ public:
         int best = -1;
         for (int i = 0; i < (int)s.size(); i++) {
             int c = s[i] - 'a';
-            if (first[c] == -1) first[c] = i;
-            else best = max(best, i - first[c] - 1);
+            if (first[c] == -1) {
+                first[c] = i;
+            } else {
+                int gap = i - first[c] - 1;
+                best = max(best, gap);
+            }
         }
         return best;
     }

@@ -1,12 +1,12 @@
 class Solution {
     private static final Node ZERO = new Node(false, true);
 
-    public Node logicalOr(Node a, Node b) {
-        if (a.isLeaf && a.val) return a;
-        if (b.isLeaf && b.val) return b;
-        if (a.isLeaf && b.isLeaf) return a;
-        Node[] pa = quarters(a);
-        Node[] pb = quarters(b);
+    public Node logicalOr(Node tree1, Node tree2) {
+        if (tree1.isLeaf && tree1.val) return tree1;
+        if (tree2.isLeaf && tree2.val) return tree2;
+        if (tree1.isLeaf && tree2.isLeaf) return tree1;
+        Node[] pa = quarters(tree1);
+        Node[] pb = quarters(tree2);
         Node[] out = new Node[4];
         for (int i = 0; i < 4; i++) out[i] = logicalOr(pa[i], pb[i]);
         boolean same = out[0].isLeaf && out[1].isLeaf && out[2].isLeaf && out[3].isLeaf

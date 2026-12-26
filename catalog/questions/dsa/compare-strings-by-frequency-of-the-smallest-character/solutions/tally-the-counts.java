@@ -1,5 +1,5 @@
 class Solution {
-    // How many copies of the smallest letter the string has.
+    // A string's count: how many copies of its smallest letter it has.
     private static int smallestFrequency(String s) {
         char smallest = s.charAt(0);
         for (int i = 1; i < s.length(); i++) {
@@ -13,19 +13,22 @@ class Solution {
     }
 
     public int[] numSmallerByFrequency(String[] queries, String[] words) {
-        // tally[k] is how many words have exactly k copies of their smallest letter. Strings are at most 10 long.
+        // tally[k] is how many words have count k. Strings are at most 10 long; slot 11 stays 0.
         int[] tally = new int[12];
-        int[] bigger = new int[12];
-        for (String w : words) {
-            tally[smallestFrequency(w)]++;
+        for (String word : words) {
+            int fWord = smallestFrequency(word);
+            tally[fWord]++;
         }
         // bigger[k] is how many words have a count greater than k.
+        int[] bigger = new int[12];
         for (int k = 10; k >= 0; k--) {
-            bigger[k] = bigger[k + 1] + tally[k + 1];
+            int above = k + 1;
+            bigger[k] = bigger[above] + tally[above];
         }
         int[] answer = new int[queries.length];
         for (int i = 0; i < queries.length; i++) {
-            answer[i] = bigger[smallestFrequency(queries[i])];
+            int fQuery = smallestFrequency(queries[i]);
+            answer[i] = bigger[fQuery];
         }
         return answer;
     }

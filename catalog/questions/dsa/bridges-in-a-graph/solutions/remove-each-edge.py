@@ -15,8 +15,9 @@ def find_bridges(n: int, edges: list[list[int]]) -> list[list[int]]:
                 if not seen[to]:
                     seen[to] = True
                     stack.append(to)
-        if not all(seen):
-            a, b = edges[skip]
+        reached = [v for v in range(n) if seen[v]]
+        a, b = edges[skip]
+        if len(reached) < n:
             found.append([min(a, b), max(a, b)])
     found.sort()
     return found

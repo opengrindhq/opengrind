@@ -4,19 +4,19 @@ class Solution {
     public int maximumBeauty(int[] nums, int k) {
         Arrays.sort(nums);
         int left = 0;
-        int maxBeauty = 0;
-        int maxDiff = 2 * k;
+        int best = 0;
+        int span = 2 * k;
 
         for (int right = 0; right < nums.length; right++) {
-            while (nums[right] - nums[left] > maxDiff) {
+            while (nums[right] - nums[left] > span) {
                 left++;
             }
-            int windowSize = right - left + 1;
-            if (windowSize > maxBeauty) {
-                maxBeauty = windowSize;
+            int size = right - left + 1;
+            if (size > best) {
+                best = size;
             }
         }
 
-        return maxBeauty;
+        return best;
     }
 }

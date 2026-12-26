@@ -1,8 +1,10 @@
-A binary tree's root is handed to you. Overwrite each node's number with the total of its cousins' numbers, using the numbers the nodes held before any overwriting began.
+You are given the root of a binary tree. Replace each node's number with the total of its cousins' numbers, and return the root of the same tree.
 
-Cousins are nodes on the same level whose parents differ. Siblings never count as cousins. A node with no cousins ends up holding 0.
+Two nodes are cousins when they are on the same level and have different parents. So two children of the same parent are siblings, never cousins.
 
-Hand back the same tree with the new numbers in place. The layout of the tree does not change.
+<figure data-figure="question"></figure>
+
+Every total uses the numbers the tree held at the start, before any was replaced. A node with no cousins gets 0. The shape of the tree does not change.
 
 ## Constraints
 

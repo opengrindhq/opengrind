@@ -7,5 +7,7 @@ def evaluate_tree(root):
 
     if root.left is None:
         return root.val == 1
-    left, right = value(root.left), value(root.right)
-    return (left or right) if root.val == 2 else (left and right)
+    left = value(root.left)
+    right = value(root.right)
+    answer = (left or right) if root.val == 2 else (left and right)
+    return answer

@@ -7,6 +7,10 @@ The steps use four operations in a fixed order: multiply, divide, add, subtract.
 - Add: the value plus the integer.
 - Subtract: the value minus the integer.
 
+Every step uses the value left by the step before it. The integers can run out at any point in the order.
+
+<figure data-figure="question"></figure>
+
 Return the value after the integer 1 has been used.
 
 ## Constraints

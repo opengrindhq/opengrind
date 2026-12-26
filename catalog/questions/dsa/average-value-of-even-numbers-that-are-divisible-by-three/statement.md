@@ -1,6 +1,10 @@
-You get a list of positive integers. Pick out the numbers (a value that appears twice is counted twice) that are even and that are also divisible by 3. Find their average, and round it down to the nearest whole number.
+You get a list of positive integers, `nums`. A number qualifies when it is even and also divisible by 3.
 
-If no number is picked, return 0.
+Return the average of the numbers that qualify, rounded down to a whole number. A value that appears twice is counted twice.
+
+If no number qualifies, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

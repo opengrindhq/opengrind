@@ -1,6 +1,8 @@
-You are given an array `nums` of length `n`. It holds each whole number from `0` to `n - 1` exactly once, in some order.
+You are given an array `nums` of length `n`. It holds each number from `0` to `n - 1` exactly once, in some order. So every value in `nums` is also a position in `nums`, counting from 0.
 
-Make a new array `ans` of the same length. The entry at position `i` is the value stored at the position that `nums[i]` names, so `ans[i] = nums[nums[i]]` for every index `i`.
+Build a new array `ans` of the same length. To fill position `i`, look at `nums[i]`. It names a position. Put the value stored at that position into `ans[i]`. In short, `ans[i] = nums[nums[i]]`.
+
+<figure data-figure="question"></figure>
 
 Return `ans`.
 

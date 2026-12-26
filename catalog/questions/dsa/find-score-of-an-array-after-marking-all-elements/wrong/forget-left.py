@@ -1,5 +1,5 @@
 def find_score(nums: list[int]) -> int:
-    # Wrong on purpose: marks the chosen position and its right neighbour, but not the left one.
+    # Wrong on purpose: marks the picked position and its right neighbour, but not the left one.
     n = len(nums)
     order = sorted(range(n), key=lambda i: (nums[i], i))
     marked = [False] * n

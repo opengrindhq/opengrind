@@ -8,19 +8,23 @@ public:
     string sortSentence(string s) {
         vector<string> words;
         istringstream in(s);
-        string word;
-        while (in >> word) {
-            words.push_back(word);
+        string token;
+        while (in >> token) {
+            words.push_back(token);
         }
         vector<string> slots(words.size());
-        for (const string& w : words) {
-            slots[w.back() - '1'] = w.substr(0, w.size() - 1);
+        for (size_t i = 0; i < words.size(); i++) {
+            const string& word = words[i];
+            int digit = word.back() - '0';
+            int position = digit - 1;  // digits count from 1, slots from 0
+            string letters = word.substr(0, word.size() - 1);
+            slots[position] = letters;
         }
-        string out;
+        string sentence;
         for (size_t i = 0; i < slots.size(); i++) {
-            if (i > 0) out += ' ';
-            out += slots[i];
+            if (i > 0) sentence += ' ';
+            sentence += slots[i];
         }
-        return out;
+        return sentence;
     }
 };

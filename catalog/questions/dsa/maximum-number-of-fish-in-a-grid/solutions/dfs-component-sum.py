@@ -8,7 +8,7 @@ def find_max_fish(grid: list[list[int]]) -> int:
             return 0
         visited[r][c] = True
         total = grid[r][c]
-        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        for way, dr, dc in (("up", -1, 0), ("down", 1, 0), ("left", 0, -1), ("right", 0, 1)):
             total += dfs(r + dr, c + dc)
         return total
 

@@ -1,6 +1,6 @@
 def valid_partition(nums):
     n = len(nums)
-    # can[i] is true when the first i elements split into good pieces.
+    # can[i] is true when the first i values can be cut into good pieces.
     can = [False] * (n + 1)
     can[0] = True
     for end in range(2, n + 1):

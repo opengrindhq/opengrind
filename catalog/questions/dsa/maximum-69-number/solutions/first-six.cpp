@@ -4,11 +4,13 @@ using namespace std;
 class Solution {
 public:
     int maximum69Number(int num) {
-        string s = to_string(num);
-        size_t i = s.find('6');
-        if (i != string::npos) {
-            s[i] = '9';
+        string digits = to_string(num);
+        for (size_t i = 0; i < digits.size(); i++) {
+            if (digits[i] == '6') {
+                digits[i] = '9';
+                break;
+            }
         }
-        return stoi(s);
+        return stoi(digits);
     }
 };

@@ -5,9 +5,11 @@ def get_maximum_generated(n: int) -> int:
     values[1] = 1
     best = 1
     for k in range(2, n + 1):
+        half = k // 2
         if k % 2 == 0:
-            values[k] = values[k // 2]
+            values[k] = values[half]
         else:
-            values[k] = values[k // 2] + values[k // 2 + 1]
+            after = half + 1
+            values[k] = values[half] + values[after]
         best = max(best, values[k])
     return best

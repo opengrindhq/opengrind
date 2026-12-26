@@ -1,26 +1,34 @@
 ## Pattern
 
-Dynamic programming over subsets. The state is the set of cities visited so far plus the city you are standing in.
+Dynamic programming over subsets. A state is the set of cities visited so far and the city you stand in. The set is stored as a bitmask.
 
 ## Key insight
 
-Two partial routes that visited the same cities and stand in the same city have the same options from there. The cost of the rest of the tour does not depend on how they got there, so only the cheaper one needs to be kept.
+Two routes that visited the same cities and stand in the same city can finish in exactly the same ways. The cost of the rest doesn't depend on how they got there, so only the cheaper one needs to be kept.
 
 ## Questions that lead there
 
-1. How many tours are there from city 0 when there are 16 cities?
-2. Take two partial routes that cover the same cities and end in the same place. Does the rest of the trip depend on how each one got there?
-3. So what is worth remembering about each partial route?
-4. How could you write down a set of cities compactly, so it can index a table?
-5. Once every city has been visited, what is still left to pay?
+1. Show `question`. Which legs make up the blue tour, and what does it cost?
+2. Does it matter which city we call the start?
+3. How would you find the cheapest tour with no cleverness at all? Show `every-order`, then step through it.
+4. In that picture, compare the third order with the pink one. Could the third order ever win? Why not?
+5. How many orders are there for 16 cities?
+6. So what is the least you must remember about a route, to know how it can finish?
+7. Show `visited-sets`, then step through it. Why are some boxes dots?
+8. Stop where two routes land in one box. Which one do we keep, and why is dropping the other safe?
+9. Why is a row final by the time we take it?
+10. Every city is visited. What is still left to pay? Show `leg-home`, then step through it.
+11. How could one number stand for a set of cities, so it can index the table?
 
 ## Traps
 
-- **Forgetting the leg home.** Ask: where does the tour have to end? Let them run `two-cities`.
-- **Always stepping to the nearest city.** Ask: what does the cheapest next step cost later? Let them run `greedy-trap`.
+- **Always stepping to the nearest city.** Ask: "What does the cheapest next leg cost you later?" Let them run `greedy-trap`.
+- **Forgetting the leg home.** Ask where the tour has to end. Let them run `two-cities`.
+- **Adding the leg home only to the cheapest route.** Ask whether the cheapest route always has a cheap way home. Let them run `example-1`.
+- **Adding costs in a 32-bit integer.** Ask how large a tour of 16 cities can get. Let them run `full-16`.
 
 ## Prerequisites
 
-- Reading a cost matrix as directed legs.
-- Setting, testing and clearing single bits of a number.
-- Spotting repeated work across different orders of the same items.
+- Reading a grid of costs, where the two directions can differ.
+- Setting and testing single bits of a number.
+- Dynamic programming: solving small cases once and building on them.

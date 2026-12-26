@@ -1,8 +1,10 @@
-For a non-empty string `s`, let `f(s)` be how many times the alphabetically smallest letter in `s` appears. For example, if the smallest letter in `"xxyz"` is `x` and it appears twice, then `f("xxyz") = 2`.
+For a string `s`, let `f(s)` be how many times its smallest letter appears. The smallest letter is the one that comes first in the alphabet. For example, the smallest letter in `"xxyz"` is `x`, and it appears twice, so `f("xxyz") = 2`.
 
-You are given two lists of strings, `queries` and `words`. For each query, count how many words `W` in `words` have `f(W)` greater than `f(query)`.
+You are given two lists of strings, `queries` and `words`. For each query, count the words `w` with `f(w)` strictly greater than `f(query)`. A tie does not count.
 
-Return these counts as a list, one per query, in the same order as `queries`.
+<figure data-figure="question"></figure>
+
+Return these numbers as a list, one per query, in the same order as `queries`. Strings can repeat in either list, and every copy of a word counts.
 
 ## Constraints
 

@@ -1,20 +1,49 @@
-## Count from the smallest value up
+## Try every pair of values for each value
 
-A tree's root is one value, and its two children must multiply to it. So the number of trees with a given root depends only on the trees for its children, and those children are smaller values. Sort the values and count them from the smallest up. Each count is ready before any larger value needs it.
+A small list can give a huge number of trees, because children can have children of their own. Drawing them all is hopeless, so we need to count without drawing.
 
-For a value `x`, look at every smaller value `a` in the list that divides `x`. Its partner is `b = x / a`, which must also be in the list. That pair gives `trees(a) * trees(b)` trees, since any tree for `a` can sit on the left and any tree for `b` on the right. The swapped pair `(b, a)` is found separately when the loop reaches `b`, so both orders count. A value can also pair with itself when `a * a = x`, and that pair is found once.
+Every tree has exactly one value on top. So count the trees for each top value `x`, then add the counts.
 
-Add 1 for the tree that is just `x` on its own. Store the count for `x`, and add it to the total. Keep counts modulo 1000000007, and multiply in a wider integer, because two counts can each be close to the modulus.
+The value `x` alone is one tree. Every other tree has a left child and a right child that multiply to `x`. How many trees does one such pair give? The picture below puts 12 on top, with 2 on the left and 6 on the right.
 
-Take `arr = [2, 3, 6, 12]`:
+<figure data-figure="one-pair"></figure>
 
-| Value | Pairs found (left, right) | Trees |
-|---|---|---|
-| 2 | none | 1 |
-| 3 | none | 1 |
-| 6 | (2, 3), (3, 2) | 1 + 1 + 1 = 3 |
-| 12 | (2, 6), (6, 2) | 1 + 3 + 3 = 7 |
+Any tree for the left child goes with any tree for the right child. So a pair gives the two counts multiplied: 1 × 3 = 3. Swapping the children gives different trees, so the swapped pair is counted too.
 
-The total is 1 + 1 + 3 + 7 = 12.
+Both children are at least 2, so each is smaller than its parent. Count the values from smallest to largest, and both children's counts are always ready.
 
-Each value checks the values below it, so there are about n squared checks: O(n^2) time. The counts take O(n) space.
+The plain way to find the pairs is to try them all. Step through the picture, and watch how few cells turn green.
+
+<figure data-figure="every-pair"></figure>
+
+The answer is 1 + 1 + 3 + 7 = 12. It is right, but slow. With `n` values, each one tries `n × n` pairs, so the time is O(n³). For 1,000 values that is a billion checks. The counts take O(n) space.
+
+## Divide to find the right child
+
+Once the left child `a` is chosen, the right child has no choice: it must be `b = x / a`. So we don't search for it. We divide, then look `b` up in a hash map, a table that finds a value's count in one step.
+
+Step through the picture. Watch the three ways a left child can go: it doesn't divide `x`, the right child isn't in the list, or the pair counts.
+
+<figure data-figure="divide"></figure>
+
+This saves the whole inner loop, one factor of `n`. Reusing the counts of smaller values like this is called dynamic programming.
+
+### Why it's correct
+
+Every tree with children has one left child, and the loop tries each smaller value as the left child once. So each tree is counted, and none is counted twice. The swapped pair turns up by itself when the loop reaches the other child.
+
+### Two easy mistakes
+
+The first is counting each pair once, as if order didn't matter. The list `[2, 3, 6]` catches it.
+
+<figure data-figure="one-order"></figure>
+
+The second is skipping a value paired with itself. The list `[6, 36]` catches it. With equal children there is no swap, and the right loop meets this pair once.
+
+<figure data-figure="no-square"></figure>
+
+Two more things need care. The list may not be sorted, so sort it first. Counts also grow large, so keep every count modulo 1000000007. Two counts below that can multiply to nearly 10^18, so multiply them in 64 bits. JavaScript needs `BigInt` for the same reason.
+
+### Cost
+
+Each value tries only the smaller ones, about `n²/2` divisions and lookups in all. That is O(n²) time, and sorting takes less. The hash map holds one count per value, so the space is O(n).

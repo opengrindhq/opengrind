@@ -1,8 +1,15 @@
 class Solution {
     public boolean evaluateTree(TreeNode root) {
-        if (root.left == null) return root.val == 1;
-        boolean left = evaluateTree(root.left);
-        boolean right = evaluateTree(root.right);
-        return root.val == 2 ? (left || right) : (left && right);
+        boolean answer;
+        if (root.left == null) {
+            // A leaf: its number is its answer.
+            answer = root.val == 1;
+        } else {
+            boolean left = evaluateTree(root.left);
+            boolean right = evaluateTree(root.right);
+            if (root.val == 2) answer = left || right;
+            else answer = left && right;
+        }
+        return answer;
     }
 }

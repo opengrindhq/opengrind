@@ -6,9 +6,10 @@ def num_of_subarrays(arr: list[int]) -> int:
     for x in arr:
         parity ^= x % 2
         if parity:
-            answer += even
+            found = even
             odd += 1
         else:
-            answer += odd
+            found = odd
             even += 1
+        answer += found
     return answer % MOD

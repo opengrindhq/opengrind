@@ -1,11 +1,14 @@
 def min_subset_difference(arr: list[int]) -> int:
-    total = sum(arr)
     n = len(arr)
+    total = sum(arr)
     best = total
     for mask in range(1 << n):
-        s = 0
+        # Bit i of the mask says whether element i goes in this group.
+        group = 0
         for i in range(n):
             if mask >> i & 1:
-                s += arr[i]
-        best = min(best, abs(total - 2 * s))
+                group += arr[i]
+        other = total - group
+        gap = abs(other - group)
+        best = min(best, gap)
     return best

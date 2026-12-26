@@ -8,14 +8,17 @@ class Solution {
         int[] counts = new int[3];
         int left = 0, widest = 0;
         for (int right = 0; right < n; right++) {
-            int i = s.charAt(right) - 'a';
+            char letter = s.charAt(right);
+            int i = letter - 'a';
             counts[i]++;
             // The untaken middle may not hold more than total - k of any letter.
             while (counts[i] > allowed[i]) {
-                counts[s.charAt(left) - 'a']--;
+                char dropped = s.charAt(left);
+                counts[dropped - 'a']--;
                 left++;
             }
-            widest = Math.max(widest, right - left + 1);
+            int length = right - left + 1;
+            widest = Math.max(widest, length);
         }
         return n - widest;
     }

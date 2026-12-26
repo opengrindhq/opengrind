@@ -9,7 +9,8 @@ public:
         vector<int> held;
         int n = (int)pattern.size();
         for (int i = 0; i <= n; i++) {
-            held.push_back(i + 1);
+            int digit = i + 1;
+            held.push_back(digit);
             if (i == n || pattern[i] == 'I') {
                 while (!held.empty()) {
                     out += char('0' + held.back());

@@ -5,13 +5,14 @@ def generate_palindromes(s):
         return []
     middle = odd[0] if odd else ""
     pool = []
-    for ch in set(s):
+    for ch in sorted(set(s)):
         pool.extend(ch * (s.count(ch) // 2))
     result = []
 
     def walk(left, remaining):
         if not remaining:
-            result.append(left + middle + left[::-1])
+            palindrome = left + middle + left[::-1]
+            result.append(palindrome)
             return
         for i in range(len(remaining)):
             walk(left + remaining[i], remaining[:i] + remaining[i + 1:])

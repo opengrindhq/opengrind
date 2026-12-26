@@ -8,5 +8,6 @@ def count_equal_subsequences(arr: list[int]) -> int:
         power = 1
         for _ in range(c):
             power = power * 2 % MOD
-        total = (total + power - 1) % MOD
+        added = power - 1
+        total = (total + added) % MOD
     return total

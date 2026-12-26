@@ -1,18 +1,25 @@
 class Solution {
     public int minSearchCost(int[] keys, int[] freq) {
         int n = keys.length;
-        long[] prefix = new long[n + 1];
-        for (int i = 0; i < n; i++) prefix[i + 1] = prefix[i] + freq[i];
-        // cost[i][j] is the best cost for keys i .. j-1; an empty range costs 0.
-        long[][] cost = new long[n + 1][n + 1];
-        for (int len = 1; len <= n; len++) {
-            for (int i = 0; i + len <= n; i++) {
-                int j = i + len;
-                long best = Long.MAX_VALUE;
-                for (int r = i; r < j; r++) best = Math.min(best, cost[i][r] + cost[r + 1][j]);
-                cost[i][j] = best + prefix[j] - prefix[i];
+        int[] prefix = new int[n + 1];
+        for (int k = 0; k < n; k++) prefix[k + 1] = prefix[k] + freq[k];
+        // cost[i][j] is the cheapest tree for the keys at i .. j-1. A run with no keys costs 0.
+        int[][] cost = new int[n + 1][n + 1];
+        for (int length = 1; length <= n; length++) {
+            for (int i = 0; i + length <= n; i++) {
+                int j = i + length;
+                int weight = prefix[j] - prefix[i];
+                int cheapest = Integer.MAX_VALUE;
+                for (int r = i; r < j; r++) {
+                    // The key at r goes on top. Both sides are shorter runs, already solved.
+                    int left = cost[i][r];
+                    int right = cost[r + 1][j];
+                    int total = weight + left + right;
+                    cheapest = Math.min(cheapest, total);
+                }
+                cost[i][j] = cheapest;
             }
         }
-        return (int) cost[0][n];
+        return cost[0][n];
     }
 }

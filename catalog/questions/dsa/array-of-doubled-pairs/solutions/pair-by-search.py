@@ -1,8 +1,10 @@
 def can_reorder_doubled(arr):
-    rest = sorted(arr, key=abs)
+    order = sorted(arr, key=abs)
+    rest = list(order)
     while rest:
         small = rest.pop(0)
-        if 2 * small not in rest:
+        twice = 2 * small
+        if twice not in rest:
             return False
-        rest.remove(2 * small)
+        rest.remove(twice)
     return True

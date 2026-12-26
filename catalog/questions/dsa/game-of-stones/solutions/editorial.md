@@ -1,23 +1,40 @@
-## Count the piles from the bottom
+## Decide every pile from the smallest up
 
-A pile is a win for the player to move if some legal move leaves the opponent a losing pile. The empty pile is a loss, because nobody can move from it. Work upward from there, one pile size at a time.
+A big pile allows a huge number of games, so we can't play them all out. But who wins depends only on how many stones are left, not on how the players got there.
 
-For a pile of `m` stones, the legal moves are taking 1, or taking any even number from 2 up to `m`. Here is the table for piles of 1 to 5:
+Start from the smallest pile. With 0 stones there is no move, so the player to move loses. Every turn leaves a smaller pile. So if we decide the piles in order, every pile a turn can leave is already decided.
 
-| Stones | Winning move | Result |
-|---|---|---|
-| 1 | take 1, leaves 0 | first player wins |
-| 2 | take 2, leaves 0 | first player wins |
-| 3 | none: take 1 leaves 2, take 2 leaves 1 | second player wins |
-| 4 | take 4, leaves 0 | first player wins |
-| 5 | take 2, leaves 3 | first player wins |
+**A pile wins if some move leaves the opponent a pile that loses.** If every move leaves a pile that wins, the pile loses. One good move is enough to win, but a loss means checking every move.
 
-## Approach 1: count every pile
+Step through the picture, which decides the piles up to 6. The arrows show every pile a move can leave. Watch 3: both its arrows reach green piles, so 3 loses. Then watch 5 use that.
 
-For each pile size up to the given one, check every legal move and look up whether the leftover pile is a loss. A pile of `m` needs about `m / 2` moves, so one case costs about n squared work. That's O(n^2) time and O(n) space per case. It's correct, but far too slow for a billion stones.
+<figure data-figure="smaller-first"></figure>
 
-## Approach 2: check the pattern
+Storing the answers to smaller cases and building up from them is dynamic programming.
 
-An even pile is always a win: take all of it. An odd pile of five or more is a win too: take an even number down to three. Three is the only loss, because both of its moves leave a winning pile. So the second player wins exactly when the pile is three. Each case is one comparison: O(1) time and O(1) extra space.
+It is correct because each answer reads only piles already decided, and every legal move is tried. The slip to avoid is trying only even numbers. Taking one stone is always allowed, and a pile of 1 wins only because of it.
 
-For the table above, only the pile of 3 gives the second player the win. The pile of 5 is a win for the first player because taking 2 leaves that losing 3.
+A pile of `m` stones has about `m / 2` moves. Adding that up to `n` gives O(n²) time for each pile in the list, and O(n) space. A billion stones would need about 10¹⁷ checks, far too slow.
+
+## Check for a pile of three
+
+In the picture above, 3 is the only pile with stones in it that loses. If that holds for every size, there is no need to decide the smaller piles at all.
+
+It does hold. The picture below sorts every pile into three groups. Watch where each group's arrows end.
+
+<figure data-figure="only-three"></figure>
+
+**One stone, or an even pile:** take it all. The opponent has no move.
+
+**Three stones:** you must leave 2 or 1, and the opponent takes the rest.
+
+**An odd pile of five or more:** it is 3 plus an even number. Take that even number, and the opponent is stuck with 3.
+
+Every pile is in one of these groups, so nothing is missed. The second player wins exactly when the pile is 3.
+
+Two guesses come close:
+
+- **"Every multiple of 3 loses."** This copies the 3 without its reason. It fails on 6, which can be taken whole, and on 9, where taking 6 leaves 3.
+- **"Every odd pile up to 3 loses."** It fails on 1, because the first player takes the only stone.
+
+The answer for each pile is one check, `n == 3`. That is O(1) time for each pile, however big it is. Beyond the list of answers, it needs O(1) space.

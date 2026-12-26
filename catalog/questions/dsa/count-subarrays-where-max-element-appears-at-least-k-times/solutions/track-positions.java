@@ -7,7 +7,11 @@ class Solution {
         long total = 0;
         for (int end = 0; end < nums.length; end++) {
             if (nums[end] == top) positions[size++] = end;
-            if (size >= k) total += positions[size - k] + 1;
+            if (size >= k) {
+                int kth = positions[size - k];
+                int starts = kth + 1;
+                total += starts;
+            }
         }
         return total;
     }

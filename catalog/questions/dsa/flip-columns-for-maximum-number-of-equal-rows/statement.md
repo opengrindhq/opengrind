@@ -1,6 +1,8 @@
-You are given a grid `matrix` of 0s and 1s with `m` rows and `n` columns. You may choose any set of columns and flip every cell in each chosen column, turning 0 into 1 and 1 into 0. The same flips apply to every row.
+You are given a grid `matrix` of 0s and 1s with `m` rows and `n` columns. Choose any set of columns, possibly none, and flip them. Flipping a column turns every 0 in it into 1 and every 1 into 0, in all the rows.
 
-A row counts once every value in it is the same after the flips, so the row is all 0s or all 1s.
+<figure data-figure="question"></figure>
+
+A row counts if, after the flips, all its values are the same: all 0s or all 1s. Some counted rows may be all 0s while others are all 1s.
 
 Return the largest number of rows that can count at the same time.
 

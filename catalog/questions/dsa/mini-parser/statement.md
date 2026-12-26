@@ -1,14 +1,18 @@
-A string `s` encodes a nested list of integers. Each piece of the text is one of two things:
+You get a string `s` that writes out an integer or a nested list of integers. Turn it into the value it stands for.
 
-- an integer, written in decimal, with an optional minus sign in front; or
-- a list, written in square brackets, whose items are separated by commas. A list can hold integers and other lists, and it can be empty.
+- An integer is written in decimal, with a minus sign in front if it is negative.
+- A list is written in square brackets, with commas between its items. An item is an integer or another list. A list can be empty.
 
-Parse `s` and return the value it encodes. If `s` is a single integer, return that integer. Otherwise return a list whose items, in order, are the parsed pieces inside the outer brackets. Lists can nest to any depth.
+If `s` is a single integer, return that integer. Otherwise `s` is a list: return it, with its items in the order they are written. In code, the value and every item in it is a `NestedInteger`, an object that holds either one integer or a list.
+
+The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= s.length <= 5 * 10^4`
 - `s` contains only digits, `[`, `]`, `-` and `,`.
-- `s` is a valid encoding of a nested list.
-- Integers have no plus sign and no leading zeros.
+- `s` is always valid. It has no spaces, and no integer has a plus sign or leading zeros.
 - Every integer in `s` is between `-10^6` and `10^6`.
+- At most `300` lists are open at any point in `s`.

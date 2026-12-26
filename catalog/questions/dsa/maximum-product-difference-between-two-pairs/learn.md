@@ -1,24 +1,30 @@
 ## Pattern
 
-Pick the extremes of a list: the biggest values go into one product, the smallest into the other.
+Running extremes: keep the few largest and few smallest values while reading the list once.
 
 ## Key insight
 
-The best difference always uses the two largest values in one product and the two smallest in the other. Those four values can be found in a single pass, since each one is only ever compared against the current extremes.
+All values are positive, so the gap is widest with the two largest values in the first pair and the two smallest in the second. Any other choice can be traded to that one without shrinking the gap. One pass with four slots finds those values.
 
 ## Questions that lead there
 
-1. Which two values should make the first product as big as possible?
-2. Which two should make the second product as small as possible?
-3. Does a value have to be next to another to be used in a pair?
-4. If the largest value appears twice, can both copies go into the same pair?
-5. What do you need to remember about the values you have already seen to answer this in one pass?
+1. Show `question`. What makes the first product large, and what makes the second one small?
+2. Show `trade-up` at its first row. The second pair holds a 6 and the first holds a 3. What happens to each product if they trade?
+3. The 1 is unused. Which value should it replace, and why? Show the next row.
+4. When does no trade help any more? Show the last stage.
+5. If the largest value appears twice, can both copies go into the same pair?
+6. Sorting puts every value in order. How many of them do we read?
+7. While reading the list once, what do you need to remember? Show `four-slots`, then step through it.
+8. The 4 lands between the two lines. Why can it never be needed later?
+9. Why must both checks run for every value, not just one of them?
 
 ## Traps
 
-- **Using the first two entries.** Ask: "Where does the smallest value sit in the list?" Let them run `front-pair-trap`.
+- **Taking the small pair from the front.** Ask: "Where does the smallest value sit in the list?" Let them run `front-pair-trap`.
 - **Removing repeated values.** Ask whether two positions with the same value count as two choices. Let them run `repeated-maximum-trap`.
-- **Starting the minimums at zero.** Ask what the smallest value is when the list has no zeros. Let them run `four-rising`.
+- **Starting the small slots at zero.** Ask which value could ever be below zero. Let them run `four-rising`.
+- **Losing the old largest.** A new largest value must move the old one down, not erase it. Let them run `rising-run`.
+- **Checking the small pair only when the big pair refused.** The first values can belong to both pairs. Let them run `four-rising`.
 
 ## Prerequisites
 

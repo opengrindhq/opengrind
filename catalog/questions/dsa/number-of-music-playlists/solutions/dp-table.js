@@ -5,9 +5,16 @@ function numMusicPlaylists(n, goal, k) {
     ways[0][0] = 1;
     for (let i = 1; i <= goal; i++) {
         for (let j = 1; j <= Math.min(i, n); j++) {
-            const fresh = (ways[i - 1][j - 1] * (n - j + 1)) % MOD;
-            const replay = (ways[i - 1][j] * Math.max(j - k, 0)) % MOD;
-            ways[i][j] = (fresh + replay) % MOD;
+            // The last play is a song's first play: j - 1 songs were used before it.
+            const fewer = ways[i - 1][j - 1];
+            const unused = n - (j - 1);
+            const fresh = fewer * unused;
+            // Or a replay: the same j songs were used, and the k latest are too recent.
+            const same = ways[i - 1][j];
+            const allowed = Math.max(j - k, 0);
+            const replay = same * allowed;
+            const total = (fresh + replay) % MOD;
+            ways[i][j] = total;
         }
     }
     return ways[goal][n];

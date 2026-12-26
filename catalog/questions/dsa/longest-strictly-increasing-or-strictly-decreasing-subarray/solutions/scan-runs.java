@@ -1,18 +1,19 @@
 class Solution {
     public int longestMonotonicSubarray(int[] nums) {
-        int best = 1, rising = 1, falling = 1;
+        int best = 1, climb = 1, drop = 1;
         for (int i = 1; i < nums.length; i++) {
-            if (nums[i] > nums[i - 1]) {
-                rising++;
-                falling = 1;
-            } else if (nums[i] < nums[i - 1]) {
-                falling++;
-                rising = 1;
+            int before = nums[i - 1], now = nums[i];
+            if (now > before) {
+                climb++;
+                drop = 1;
+            } else if (now < before) {
+                drop++;
+                climb = 1;
             } else {
-                rising = 1;
-                falling = 1;
+                climb = 1;
+                drop = 1;
             }
-            best = Math.max(best, Math.max(rising, falling));
+            best = Math.max(best, Math.max(climb, drop));
         }
         return best;
     }

@@ -1,6 +1,8 @@
-You get the root of a binary search tree whose values are all different, and a `key` that is in the tree. Find the value just before the key, and the value just after it, when every value in the tree is read in sorted order.
+You get the root of a binary search tree whose values are all different, and a `key` that is in the tree. Read every value in the tree in sorted order. Find the value just before the key, called its predecessor, and the value just after it, called its successor.
 
 Return them as the list `[predecessor, successor]`. Use `-1` for a missing one.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

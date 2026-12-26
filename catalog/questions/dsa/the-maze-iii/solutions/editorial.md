@@ -1,19 +1,50 @@
 ## Shortest route with the smallest letters
 
-This is the shortest-distance search over resting places, with two changes. Each queued state keeps the letters of its route as well as its distance. And a roll that passes over the hole ends at the hole, because the ball drops in there.
+Two routes can be equally short, and only one is the answer. So the distance alone can't pick it: the letters have to be compared too.
 
-Order the queue by distance first, then by letters. Each roll adds at least one cell, so a longer route always has a larger distance. So when two routes reach the same resting place, the one with the smaller distance wins, and on a tie the smaller letters win. Keep the best state per resting place, and only replace it with a better one. The first time the hole comes out of the queue, its letters are the answer: no shorter or smaller route can still be waiting.
+The ball only chooses a direction where a roll has ended. So the places worth searching are the start and the cells where rolls end. Each leads to at most four others, and each roll costs the cells it covers.
 
-If the queue runs out first, the answer is `impossible`.
+The hole changes one rule. A ball that rolls over it drops in, so that roll ends at the hole, with or without a wall behind it.
 
-On the second example, `ball = [1, 1]` and `hole = [3, 1]`:
+### Why the first route isn't enough
 
-| Taken | Distance | Letters | Roll | Covers | New state |
-|---|---|---|---|---|---|
-| (1, 1) | 0 | "" | right | 2 cells, to (1, 3) | 2, "r" |
-| (1, 3) | 2 | "r" | down | 2 cells, to (3, 3) | 4, "rd" |
-| (3, 3) | 4 | "rd" | left | 2 cells, to the hole at (3, 1) | 6, "rdl" |
+A natural first try always takes the shortest waiting route. It replaces a route on a cell only when a shorter one turns up. That finds the right distance.
 
-The hole comes out of the queue with distance 6 and letters "rdl", so the answer is `rdl`.
+The picture below runs it on the first example. Each cell shows the distance and the letters of the route kept there, and `∞` means no roll has ended there. The word `hole` stands beside the hole, on the wall. Watch what is written there.
 
-There are at most `m n` resting places, each with four rolls of at most `m + n` cells. Each state stores a string of up to `m n` letters, so the time is O(m n (m + n) + m n log(m n)) with string comparisons, and the space is O(m n (m + n)).
+<figure data-figure="first-kept"></figure>
+
+The hole gets `rd` first, at 2 + 2 = 4. Later `drd` arrives at 1 + 2 + 1 = 4. It isn't shorter, so the search ignores it and returns `rd`. But `drd` comes first in the alphabet.
+
+### Compare the distance, then the letters
+
+Keep both on each cell, and compare them in that order. A shorter route always wins. When two tie, the one with the smaller letters wins, even if it arrives later. Take the waiting routes in the same order.
+
+The picture below runs the same maze again. This time `drd` replaces `rd`.
+
+<figure data-figure="best-route-first"></figure>
+
+This is Dijkstra's algorithm with a pair as the distance. The waiting routes sit in a priority queue, a list that always hands back its smallest item. In code it is usually a heap.
+
+When a route is replaced, its old entry stays in the heap. If it comes out later, it no longer matches the route on its cell, so skip it.
+
+### Why it is correct
+
+Every roll adds at least one cell. So a route still waiting can only lead to longer ones, and the one we take is final.
+
+Keeping only the best route to each cell is safe too. Take two equally short routes to the same cell, and add the same rolls to both. The one that was first in the alphabet is still first. They differ at some letter, and what comes after it can't change that.
+
+Two traps remain. Compare whole routes, not their last letters: `drd` beats `rd` on its first letter. And test for the hole on every cell of a roll. A search that only looks where a wall stops the ball returns `impossible` here, because the ball never stops on the hole.
+
+### When to stop
+
+Return when the hole is taken, not when it first gets a route. On the first example, returning too early gives `rd`. If the heap runs empty first, the answer is `impossible`.
+
+### Cost
+
+Take a maze with `m` rows and `n` columns, and let `L` be the number of letters in the longest route.
+
+- **Rolling:** each of the `m × n` cells is rolled from at most once. Its four rolls cross at most `m` cells up and down and `n` cells left and right. That is O(m n (m + n)).
+- **The heap:** each cell adds at most four entries. Adding or taking one compares about log(m n) routes, letter by letter. That is O(m n L log(m n)).
+
+The time is the sum of the two. Each cell and each entry holds a route's letters, so the space is O(m n L).

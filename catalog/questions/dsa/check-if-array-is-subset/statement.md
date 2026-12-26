@@ -1,6 +1,10 @@
-You get two lists of integers, `arr1` and `arr2`. Return `true` if `arr2` is a sub-multiset of `arr1`: every value in `arr2` can be paired with its own separate copy in `arr1`, so each value appears in `arr2` no more often than it appears in `arr1`. Otherwise return `false`.
+You get two lists of integers, `arr1` and `arr2`. Return `true` if every value in `arr2` can be matched with its own copy of that value in `arr1`. Otherwise return `false`.
 
-The order of the values doesn't matter. Values left over in `arr1` are ignored.
+Values can repeat, and each copy in `arr1` can be matched only once. So if `arr2` has a value three times, `arr1` must have it at least three times.
+
+<figure data-figure="question"></figure>
+
+The order of the values doesn't matter, and values left over in `arr1` are fine.
 
 ## Constraints
 

@@ -12,9 +12,11 @@ function numFactoredBinaryTrees(arr) {
         for (const a of values) {
             if (a >= x) break;
             const b = x / a;
-            if (x % a === 0 && ways.has(b)) {
+            const rest = x % a;
+            if (rest === 0 && ways.has(b)) {
                 // Products of two counts can pass 2^53, so multiply as BigInt.
-                const product = (BigInt(ways.get(a)) * BigInt(ways.get(b))) % BigInt(MOD);
+                const leftWays = ways.get(a), rightWays = ways.get(b);
+                const product = (BigInt(leftWays) * BigInt(rightWays)) % BigInt(MOD);
                 total = (total + Number(product)) % MOD;
             }
         }

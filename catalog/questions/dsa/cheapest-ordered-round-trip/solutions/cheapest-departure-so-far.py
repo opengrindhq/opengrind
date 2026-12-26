@@ -5,7 +5,8 @@ def cheapest_ordered_round_trip(departure_costs: list[int], return_costs: list[i
     cheapest_departure = departure_costs[0]
     best = cheapest_departure + return_costs[1]
     for j in range(1, n):
-        best = min(best, cheapest_departure + return_costs[j])
-        # Only now may day j serve as a departure for later returns.
+        total = cheapest_departure + return_costs[j]
+        best = min(best, total)
+        # Only now may day j be a departure, for later returns.
         cheapest_departure = min(cheapest_departure, departure_costs[j])
     return best

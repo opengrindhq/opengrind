@@ -1,8 +1,10 @@
 You are given a list `nums` of integers and a positive whole number `k`.
 
-A subarray is a run of consecutive elements. Call a subarray good when its two end values are exactly `k` apart, whichever end is the larger. A single element is never good, since both of its ends are the same value.
+A subarray is a run of one or more neighbouring values. Call a run good when its first and last values are exactly `k` apart. Either one may be the larger.
 
-Return the largest total of any good subarray. If no subarray is good, return `0`.
+Return the largest sum of any good run. It can be negative. If no run is good, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

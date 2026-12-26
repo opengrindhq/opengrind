@@ -1,5 +1,5 @@
 def count_paths(n: int, edges: list[list[int]], source: int) -> int:
-    # Wrong on purpose: counts only the paths that stop at a node with no outgoing edges.
+    # Wrong on purpose: counts only the paths that stop at a node with no edge out of it.
     adj = [[] for _ in range(n + 1)]
     for a, b in edges:
         adj[a].append(b)

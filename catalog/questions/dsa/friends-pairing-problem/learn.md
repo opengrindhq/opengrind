@@ -1,28 +1,33 @@
 ## Pattern
 
-Counting by a recurrence on the number of friends. The last friend is either single or paired, and each case leaves a smaller problem.
+Count by cases on the last item, then build each count from smaller ones.
 
 ## Key insight
 
-The last friend either stays single, which leaves the same problem for one fewer friend, or pairs with one of the other n - 1 friends, which leaves the same problem for two fewer. So the count for n is the count for n - 1 plus n - 1 times the count for n - 2. Only the two most recent counts are ever needed.
+The last friend is single, or is in a pair with one of the other n - 1. Taking them out, with their partner if they have one, leaves the same question for one or two fewer friends. So the count for n is the count for n - 1, plus n - 1 times the count for n - 2.
 
 ## Questions that lead there
 
-1. How many arrangements are there with no friends at all? With one friend?
-2. Take the last friend. What happens if they stay single?
-3. What happens if they pair up? How many partners could they have?
-4. What do the two cases have in common, and how many friends are left in each?
-5. Once you have the counts for the two smaller sizes, what do you need to get the next one?
-6. How large does the count get? When do you need to reduce it?
+1. Show `question`. How many ways are there for one friend? For two? What makes two ways different?
+2. Could we list every way for 20 friends? What could we do instead of listing?
+3. Pick one friend, the last. What are the two things that can happen to them?
+4. Show `last-friend` with D single. Cover the last column. What question is left?
+5. Now show the rows where D is with A. How many friends are left to split? How many partners could D have had, and why does each give the same number of rows?
+6. So what is the sum for n friends? Why is no way missed or counted twice?
+7. Show `calls`, then step through it. How many ways are there to split nobody? Which group is worked out twice?
+8. How could we work out each group's count only once? Where would we start?
+9. Show `two-counts`, then step through it. What do the two arrows stand for? Why can the crossed-out box go?
+10. How large does the count get? When should we take the remainder?
 
 ## Traps
 
-- **Forgetting the partner choices.** Ask: how many friends could the last one pair with? Let them run `three-friends`.
-- **Never reducing the count.** Ask: at what size does the count first get too big to keep as it is? Let them run `nineteen-friends`.
-- **Wrong start for one friend.** Ask: with a single friend, how many arrangements are there? Let them run `one-friend`.
+- **Forgetting the choice of partner.** Adding the last two counts alone gives 3 for three friends. Ask: "How many friends could the last one pair with?" Let them run `three-friends`.
+- **Never taking the remainder.** The count is right up to 18 friends and wrong after that. Let them run `nineteen-friends`.
+- **Giving one friend zero ways.** They can't pair up, but staying single is a way. Let them run `one-friend`.
+- **Giving no friends zero ways.** Then two friends lose the way where they pair up. Let them run `example-2`.
 
 ## Prerequisites
 
-- Counting by cases without double counting.
-- Reading a recurrence and turning it into a loop.
-- Arithmetic modulo a fixed number.
+- Counting by cases without missing or repeating any.
+- A function that calls itself, and turning it into a loop.
+- Taking a remainder while adding and multiplying.

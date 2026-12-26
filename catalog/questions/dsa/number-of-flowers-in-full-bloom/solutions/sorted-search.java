@@ -11,28 +11,32 @@ class Solution {
         Arrays.sort(ends);
         int[] answer = new int[people.length];
         for (int i = 0; i < people.length; i++) {
-            answer[i] = countAtMost(starts, people[i]) - countBelow(ends, people[i]);
+            int t = people[i];
+            int started = countAtMost(starts, t);
+            int ended = countBelow(ends, t);  // a flower that ends on day t is still in bloom
+            int inBloom = started - ended;
+            answer[i] = inBloom;
         }
         return answer;
     }
 
-    // How many values in the sorted array are at most t.
-    private static int countAtMost(int[] sorted, int t) {
-        int lo = 0, hi = sorted.length;
+    // How many of the sorted days are at or before t.
+    private static int countAtMost(int[] days, int t) {
+        int lo = 0, hi = days.length;  // days before lo count, days from hi on don't
         while (lo < hi) {
             int mid = (lo + hi) >>> 1;
-            if (sorted[mid] <= t) lo = mid + 1;
+            if (days[mid] <= t) lo = mid + 1;
             else hi = mid;
         }
         return lo;
     }
 
-    // How many values in the sorted array are below t.
-    private static int countBelow(int[] sorted, int t) {
-        int lo = 0, hi = sorted.length;
+    // How many of the sorted days are before t.
+    private static int countBelow(int[] days, int t) {
+        int lo = 0, hi = days.length;
         while (lo < hi) {
             int mid = (lo + hi) >>> 1;
-            if (sorted[mid] < t) lo = mid + 1;
+            if (days[mid] < t) lo = mid + 1;
             else hi = mid;
         }
         return lo;

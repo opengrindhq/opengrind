@@ -1,8 +1,12 @@
-A tree has `n` nodes numbered from `0` to `n - 1`, joined by `n - 1` edges. The edge `edges[i] = [a, b]` joins nodes `a` and `b`. Node `i` holds the value `values[i]`.
+You are given a tree of `n` nodes, numbered from `0` to `n - 1`. Each `edges[i] = [a, b]` joins nodes `a` and `b`, and node `i` holds the value `values[i]`.
 
-You may cut any group of edges, or none at all. Cutting leaves the tree in separate pieces. A split is good when every piece has a total that is divisible by `k`. Each piece's total is found by adding up the values of the nodes inside it.
+You may cut any of the edges, or none. The nodes that are still joined form a piece, and a piece is worth the sum of its nodes' values.
 
-Return the largest number of pieces that a good split can produce.
+A split is good when every piece is worth a multiple of `k`. Zero counts as a multiple of `k`.
+
+Return the largest number of pieces a good split can have. The values of the whole tree add up to a multiple of `k`, so cutting nothing is always a good split with one piece.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

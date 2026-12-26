@@ -1,21 +1,53 @@
-## Undo one subtraction at a time
+## One move per round
 
-Read the process backwards. The entry that was set last now holds the sum of everything, so call it `largest`. Let `rest` be the sum of the other entries. Before that last move, this entry held `largest - rest`, which must be at least 1.
+Building forward is guesswork. At every move you may change any entry, and the choices multiply. With 50,000 entries we can't try them all.
 
-Keep taking the largest entry, undo its move, and put the result back. Stop when an entry is 1 (every entry is 1, so the array is the start), or when the entries can't come from a move. This is correct, but one entry can need many undos in a row. For `[1000000000, 1, 1]` the largest entry drops by only 2 each round, which is about 5 × 10^8 rounds.
+The finished array says more. The picture below takes the last move of the first example, then takes it back. Watch how the new entry compares with the others.
 
-Time: one heap step per undo, so up to about 10^9 undos in the worst case. Space: O(n).
+<figure data-figure="last-move"></figure>
 
-## Take the remainder (the fast way)
+A move sets an entry to the sum of everything, its own old value included. That old value is at least 1. So the new entry is larger than all the others put together.
 
-The same entry can be undone many times in a row, and each undo takes away `rest` again. So one step does the whole job: replace `largest` by `largest mod rest`. If that remainder is 0, no valid earlier value exists, unless `rest` is 1. If `rest` is 1, the array is `[x, 1]` and is always possible.
+Only one entry can be that large. So the largest entry was set last, and before that it held `largest - rest`, where `rest` is the sum of the others. There is no choice to make, so there is nothing to guess.
 
-On the first example, `[3, 5, 9]`, with `rest` = sum of the others:
+Undo that move and look again. Stop with true when the largest entry is 1, because the array is all ones. Stop with false when the largest entry is no more than `rest`: no move leaves such an array. The picture below runs this on the first example.
 
-| Largest | Rest | Remainder | Array after |
-|---|---|---|---|
-| 9 | 8 | 1 | [3, 5, 1] |
-| 5 | 4 | 1 | [3, 1, 1] |
-| 3 | 2 | 1 | [1, 1, 1], all ones: true |
+<figure data-figure="one-at-a-time"></figure>
 
-Each round is one heap pop and one push, so the time is O(r log n) for r rounds, and the space is O(n).
+Each round needs the largest entry, so keep the entries in a max-heap, which always gives the largest first. Keep a running total too, so `rest` is one subtraction.
+
+This is correct, but it can be slow. For `[1000000000, 1, 1]` each undo takes away only 2. That is about 500 million rounds, each costing O(log n) for the heap. The heap takes O(n) space.
+
+## Many moves per round
+
+All those slow rounds hit the same entry. The others don't change, so each round takes the same `rest` away. The picture below shows it on `[7, 1, 1]`.
+
+<figure data-figure="many-at-once"></figure>
+
+Taking `rest` away until less than `rest` is left is a division. What remains is `largest % rest`. One round now does the work of all of them.
+
+A remainder of 0 needs care. The picture below shows why it usually means false.
+
+<figure data-figure="nothing-left"></figure>
+
+There is one exception. When the others add up to 1, there are two entries and one of them is 1. That can always be built, so both versions of the code return true at once. The picture below shows it on the test `pair-with-one`.
+
+<figure data-figure="beside-a-one"></figure>
+
+### Why nothing is missed
+
+Every undo is forced, so there is only one way back. The division skips only arrays where the same entry is still larger than `rest`, and none of those is a place to stop. It could jump past an entry level with `rest`. That is a dead end unless `rest` is 1, when the array is all ones. The checks above answer both.
+
+### The traps
+
+One look at the largest entry is not enough. The picture below runs the full method on `[10, 3, 3]`, the test `one-step-trap`.
+
+<figure data-figure="one-look-is-not-enough"></figure>
+
+A single entry has no others, so `rest` would be 0. Answer it first: `[1]` is true and `[4]` is false. The total can also pass 32 bits, as in `all-at-limit`, so use a 64-bit number.
+
+### Cost
+
+The largest entry is more than half of the total, and its remainder is less than half of it. So each round removes at least a quarter of the total. After the first check passes, the total is under 2 billion, so there are at most about 75 rounds.
+
+Each round takes one entry out of the heap and puts one back. With S for the sum of the target, that is O((n + log S) log n) time, building the heap included. Space is O(n).

@@ -15,13 +15,16 @@ public:
             if (need == 0) continue;
             if (value == 0) {
                 if (need % 2 == 1) return {};
-                original.insert(original.end(), need / 2, 0);
+                int pairs = need / 2;
+                original.insert(original.end(), pairs, 0);
                 need = 0;
                 continue;
             }
-            auto partner = count.find(2 * value);
-            if (partner == count.end() || partner->second < need) return {};
-            partner->second -= need;
+            int partner = 2 * value;
+            auto found = count.find(partner);
+            int available = found == count.end() ? 0 : found->second;
+            if (available < need) return {};
+            found->second = available - need;
             original.insert(original.end(), need, value);
             need = 0;
         }

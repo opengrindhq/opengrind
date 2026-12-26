@@ -4,6 +4,6 @@ def longest_ideal_string(s: str, k: int) -> int:
     for ch in s:
         x = ord(ch) - 97
         lo, hi = max(0, x - k), min(25, x + k)
-        extended = 1 + max(best[lo:hi + 1])
-        best[x] = max(best[x], extended)
+        longest = max(best[lo:hi + 1])  # the longest string this letter can follow
+        best[x] = max(best[x], longest + 1)
     return max(best)

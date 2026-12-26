@@ -3,7 +3,8 @@ def reverse_only_letters(s: str) -> str:
     out = []
     for c in s:
         if c.isalpha():
-            out.append(letters.pop())
+            taken = letters.pop()  # the last letter not used yet
+            out.append(taken)
         else:
             out.append(c)
     return "".join(out)

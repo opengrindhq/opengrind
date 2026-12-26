@@ -14,7 +14,8 @@ function subdomainVisits(cpdomains) {
         }
         for (const start of starts) {
             const name = domain.slice(start);
-            totals.set(name, (totals.get(name) || 0) + count);
+            const before = totals.get(name) || 0;
+            totals.set(name, before + count);
         }
     }
     return [...totals].map(([name, total]) => `${total} ${name}`);

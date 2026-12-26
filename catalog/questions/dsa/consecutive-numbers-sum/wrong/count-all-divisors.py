@@ -3,7 +3,8 @@ def consecutive_numbers_sum(n: int) -> int:
     count = 0
     d = 1
     while d * d <= n:
+        partner = n // d
         if n % d == 0:
-            count += 1 if d * d == n else 2
+            count += 1 if partner == d else 2
         d += 1
     return count

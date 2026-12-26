@@ -4,6 +4,10 @@ An edge is a bridge when removing it leaves some pair of vertices with no path b
 
 Return every bridge. Write each one as a pair with the smaller vertex first. List the pairs in ascending order, by first vertex and then by second. If the graph has no bridges, return an empty list.
 
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `2 <= n <= 10^4`

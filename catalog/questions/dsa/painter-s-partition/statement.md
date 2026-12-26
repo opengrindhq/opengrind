@@ -1,8 +1,10 @@
-A crew of `painters` painters must paint a row of `boards` boards. Board `i` is `boards[i]` units long. Every painter works at the same speed, and it takes `unit_time` time units to paint one unit of board.
+A crew of `painters` painters has to paint a row of boards. Board `i` is `boards[i]` units long. Every painter takes `unit_time` time units to paint one unit of board.
 
-Each painter paints one run of neighbouring boards. No board can be shared between two painters. The job is finished when the last painter finishes.
+Each painter paints one run of neighbouring boards, or none at all. Two painters can't share a board. They all start at the same moment, and the job is finished when the last painter finishes.
 
-Return the smallest time in which all the boards can be painted, taken modulo `10000003`.
+Find the shortest time in which the whole row can be painted. Return that time modulo `10000003`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

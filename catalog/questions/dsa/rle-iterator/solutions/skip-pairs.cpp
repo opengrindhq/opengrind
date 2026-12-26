@@ -16,8 +16,13 @@ public:
             pair += 2;
             left = pair < encoding.size() ? encoding[pair] : 0;
         }
-        if (pair >= encoding.size()) return -1;
-        left -= want;
-        return encoding[pair + 1];
+        int answer;
+        if (pair >= encoding.size()) {
+            answer = -1;
+        } else {
+            left -= want;
+            answer = encoding[pair + 1];
+        }
+        return answer;
     }
 };

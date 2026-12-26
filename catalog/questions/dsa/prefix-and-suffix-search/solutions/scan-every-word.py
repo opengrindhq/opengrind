@@ -5,6 +5,8 @@ class WordFilter:
     def f(self, pref, suff):
         best = -1
         for i, w in enumerate(self.words):
-            if w.startswith(pref) and w.endswith(suff):
-                best = i
+            starts = w.startswith(pref)
+            ends = w.endswith(suff)
+            if starts and ends:
+                best = i  # words come in index order, so a later fit is a larger index
         return best

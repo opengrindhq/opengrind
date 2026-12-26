@@ -5,7 +5,8 @@ function postorder(root) {
     while (stack.length > 0) {
         const node = stack.pop();
         out.push(node.val);
-        for (const child of node.children) stack.push(child);
+        for (const child of node.children) stack.push(child); // the last child is on top, so it is taken next
     }
-    return out.reverse();
+    const result = out.reverse();
+    return result;
 }

@@ -1,6 +1,7 @@
 function maxProductDifference(nums) {
     let big1 = 0, big2 = 0;
-    let small1 = 1000000000, small2 = 1000000000;
+    const INF = 1000000000;  // above every allowed value
+    let small1 = INF, small2 = INF;
     for (const x of nums) {
         if (x > big1) {
             big2 = big1;
@@ -15,5 +16,8 @@ function maxProductDifference(nums) {
             small2 = x;
         }
     }
-    return big1 * big2 - small1 * small2;
+    const bigProduct = big1 * big2;
+    const smallProduct = small1 * small2;
+    const difference = bigProduct - smallProduct;
+    return difference;
 }

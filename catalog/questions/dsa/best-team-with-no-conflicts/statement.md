@@ -1,8 +1,12 @@
-A coach is picking a squad for a tournament. Player `i` has a score `scores[i]` and an age `ages[i]`. The total score of a squad is the sum of its players' scores.
+A coach is picking a squad for a tournament. Player `i` has the score `scores[i]` and the age `ages[i]`. The total of a squad is the sum of its players' scores.
 
-Take two players of different ages. If the one who is younger has a score that is strictly larger than the other's, the pair is a clash, and a squad may hold no clashing pair. Two players of the same age never clash, whatever their scores are.
+Two players **clash** when one is strictly younger than the other and has a strictly higher score. Players of the same age never clash, and neither do players with the same score. A squad may not hold two players who clash.
 
-Return the highest total score that a squad without any clash can have. A squad may consist of a single player.
+Return the highest total a squad without a clash can have. A squad may be a single player.
+
+The picture shows the second example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -15,10 +15,10 @@ public:
                 st.push(node);
                 node = node->left;
             }
-            node = st.top();
+            TreeNode* current = st.top();
             st.pop();
-            values.push_back(node->val);
-            node = node->right;
+            values.push_back(current->val);
+            node = current->right;
         }
     }
 

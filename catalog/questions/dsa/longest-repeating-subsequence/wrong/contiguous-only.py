@@ -1,5 +1,5 @@
 def longest_repeating_subsequence(text: str) -> int:
-    # Wrong on purpose: looks for repeated pieces next to each other, not for letters taken with gaps.
+    # Wrong on purpose: looks for a repeated piece of side-by-side letters, not for letters taken with gaps.
     n = len(text)
     for length in range(n, 0, -1):
         seen = set()

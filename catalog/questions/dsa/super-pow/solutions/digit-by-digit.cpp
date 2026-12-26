@@ -6,9 +6,12 @@ public:
     int superPow(int a, vector<int>& b) {
         const long long MOD = 1337;
         long long base = a % MOD;
-        long long result = 1;
+        long long result = 1;  // a raised to the exponent read so far
         for (int digit : b) {
-            result = powMod(result, 10, MOD) * powMod(base, digit, MOD) % MOD;
+            // the exponent becomes 10 * exponent + digit: ten old results, and digit new copies of a
+            long long tens = powMod(result, 10, MOD);
+            long long extra = powMod(base, digit, MOD);
+            result = tens * extra % MOD;
         }
         return (int)result;
     }

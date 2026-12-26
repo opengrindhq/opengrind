@@ -1,8 +1,17 @@
-Write a number out as its digits, the way you would read it aloud. A piece is a run of k digits that sit next to each other in that digit string. Read each piece as a number. Leading zeros are allowed in a piece, so the piece 05 is the number 5.
+You are given two positive integers, `num` and `k`.
 
-Count the pieces that are not zero and that divide num evenly, with nothing left over.
+A piece is `k` digits of `num` that sit next to each other, read as one number. A piece may start with zeros: `05` is the number 5.
 
-Return that count.
+A piece counts when both of these hold:
+
+- it is not zero
+- it divides `num` evenly, with no remainder
+
+Every position counts on its own, so the same piece at two positions can count twice.
+
+Return how many pieces count. This is the k-beauty of `num`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -1,8 +1,10 @@
-A tree is made of nodes. Each node holds an integer `val` and a list `children` of its child nodes, in order. A node can have any number of children. The tree has one root, the node at the top. A tree with no nodes has no root.
+A tree is made of nodes. Each node holds an integer `val` and a list `children` of its child nodes, in order. A node can have any number of children, and different nodes can hold the same value. You are given `root`, the node at the top.
 
-Make a deep copy of the tree: a second tree with the same values, the same shape, and the children in the same order. Every node of the copy must be a new node, so no node of the copy may also be a node of the original.
+<figure data-figure="question"></figure>
 
-Return the root of the copy.
+Make a deep copy of the tree: a second tree with the same values, the same shape, and the children in the same order. Every node of the copy must be a new node, so the two trees share no node.
+
+Return the root of the copy. If the tree has no nodes, there is no root, so return no root.
 
 ## Constraints
 

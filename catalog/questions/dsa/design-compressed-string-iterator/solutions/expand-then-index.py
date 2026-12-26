@@ -9,7 +9,8 @@ class StringIterator:
             start = i
             while i < n and compressed_string[i].isdigit():
                 i += 1
-            parts.append(letter * int(compressed_string[start:i]))
+            count = int(compressed_string[start:i])
+            parts.append(letter * count)
         self.text = "".join(parts)
         self.pos = 0
 

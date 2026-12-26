@@ -1,18 +1,15 @@
-You are given an `m x n` grid where each cell `grid[r][c]` represents either land or water:
-- `grid[r][c] = 0` represents land.
-- `grid[r][c] > 0` represents water containing `grid[r][c]` fish.
+You are given a grid of integers. A cell holding 0 is land. A cell holding a number above 0 is water, and the number is how many fish are in it.
 
-A fisher can begin at any water cell. From their current cell, the fisher can:
-- Catch all fish at that cell.
-- Move to any adjacent water cell (sharing an edge horizontally or vertically).
+A fisher picks one water cell to start in. They catch all the fish in the cell they are on, and can move to a water cell directly above, below, left or right. They can never step on land or move diagonally. They can make as many moves as they like, and may go back over cells they have already fished.
 
-The fisher can repeat these actions as many times as desired. Once fish at a cell are caught, the fisher can still pass through that cell.
+Return the most fish the fisher can catch from the best starting cell. If the grid has no water, return 0.
 
-Return the most fish that can be netted by picking an optimal starting cell, or `0` if the grid contains no water.
+The picture shows the last example. The best start is in the pair of cells at the top right, which holds 6 + 5 = 11 fish.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `m == grid.length`
-- `n == grid[i].length`
-- `1 <= m, n <= 10`
+- `1 <= m, n <= 10`, where `m` is the number of rows and `n` is the number of columns.
+- Every row has the same length.
 - `0 <= grid[i][j] <= 10`

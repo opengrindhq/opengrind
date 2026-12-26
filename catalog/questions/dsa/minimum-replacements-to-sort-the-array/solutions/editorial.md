@@ -1,19 +1,49 @@
 ## Try piece counts one at a time
 
-Walk from the right, keeping a limit: the smallest value the element on its right ends up with. A value that is already at most the limit stays whole. A bigger value `x` has to be cut into pieces that each fit under the limit. Try 1 piece, then 2, then 3, and so on, until the largest piece `ceil(x / k)` fits. That costs `k - 1` operations. The smallest piece, `x // k`, becomes the new limit.
+Cutting a number makes smaller pieces, and those pieces may upset the number before them. So where do you start?
 
-This is correct, but one number can need `x / limit` tries. With a limit of 1 and a value near a billion, that is a billion tries. The time is O(n × max value) in the worst case, and the space is O(1).
+Start at the end. The last number has nothing after it, so it never needs a cut. It sets a limit for the number before it: no piece of that number may be larger.
+
+Now walk left, carrying the limit. A number at or under the limit stays whole and becomes the new limit. A larger number must be cut until every piece fits.
+
+Each operation adds one piece, so `parts` pieces cost `parts - 1` operations. We want as few pieces as possible.
+
+The simplest way to find that count is to try 1 piece, then 2, then 3. Each time, cut the number as evenly as you can and check its largest piece. The picture below does this for the 10 in the second example. Watch the largest piece shrink until it fits.
+
+<figure data-figure="try-counts"></figure>
+
+This is correct, but it can be very slow. In `big-drop`, a number of one billion sits before a 1, so the loop tries a billion counts. That is O(n × max value) time in the worst case, and O(1) space.
 
 ## Split from the right with a ceiling
 
-The same walk, without the search. A bigger value `x` needs exactly `parts = ceil(x / limit)` pieces, the fewest that fit. Cutting it as evenly as possible makes its smallest piece `x // parts`, which is the largest a piece can be while still fitting. That smallest piece is the new limit.
+We don't need to search for the count. Pieces of at most `limit` can add up to `x` only if there are at least `x / limit` of them. Round that up, and you have the fewest pieces. Rounding a division up is called ceiling division.
 
-On `[10, 4, 7]`:
+The count is settled, but the sizes are not. The picture below cuts the same number in two ways. Watch what each way costs the number on its left.
 
-| Element | Limit before | What happens | Operations so far | Limit after |
-|---|---|---|---|---|
-| 7 | none | starts the walk | 0 | 7 |
-| 4 | 7 | 4 fits under 7 | 0 | 4 |
-| 10 | 4 | ceil(10 / 4) = 3 pieces: 3, 3, 4 | 2 | 3 |
+<figure data-figure="even-cut"></figure>
 
-The answer is 2, and the array becomes 3, 3, 4, 4, 7. The time is O(n) and the space is O(1).
+An even cut makes the smallest piece as large as it can be: `x / parts`, rounded down. That piece touches the next number on the left, so it is the new limit.
+
+The picture below runs the whole walk on the fourth example. Read it from the bottom line up, and follow the green limit.
+
+<figure data-figure="walk"></figure>
+
+Taking the best local choice at each step like this is called a greedy algorithm.
+
+### Why nothing is missed
+
+A larger limit never costs the left side more, because every cut that fits a smaller limit also fits a larger one. The even cut gives the largest limit for the fewest pieces.
+
+Could an extra piece now save work later? No. More pieces of the same number can only make its smallest piece smaller or leave it the same. So we would pay more now and gain nothing.
+
+### Traps
+
+Rounding the count down leaves a piece that is too large. On `floor-trap`, `[4, 5, 3]`, the 5 gets one piece under a limit of 3, and the answer comes out as 0 instead of 2.
+
+Another slip is keeping the whole number as the limit after a cut. On `keep-trap`, `[7, 9, 3]`, the 9 becomes three 3s. The 7 must fit under 3, not 9. That slip returns 2 instead of 4.
+
+The total can pass what 32 bits hold. In `overflow-sum` it is almost 3 billion. Use a 64-bit total in C++ and Java.
+
+### Cost
+
+Each number takes one division to count its pieces and one to size the smallest. That is O(n) time. Only the limit and the total are kept, so space is O(1).

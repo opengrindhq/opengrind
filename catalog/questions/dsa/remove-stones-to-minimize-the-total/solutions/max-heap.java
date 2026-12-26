@@ -4,14 +4,15 @@ import java.util.PriorityQueue;
 class Solution {
     public int minStoneSum(int[] piles, int k) {
         PriorityQueue<Integer> heap = new PriorityQueue<>(Collections.reverseOrder());
-        for (int p : piles) heap.offer(p);
-        for (int i = 0; i < k; i++) {
-            int top = heap.poll();
-            // Removing floor(top / 2) leaves top - top / 2 stones in the pile.
-            heap.offer(top - top / 2);
+        for (int size : piles) heap.offer(size);
+        for (int op = 0; op < k; op++) {
+            int size = heap.poll();
+            int removed = size / 2;
+            int kept = size - removed;  // an odd pile keeps the larger part
+            heap.offer(kept);
         }
         int total = 0;
-        for (int p : heap) total += p;
+        for (int size : heap) total += size;
         return total;
     }
 }

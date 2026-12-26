@@ -6,11 +6,12 @@ class Solution {
         int[][] best = new int[n + 1][k + 1];
         for (int i = n - 1; i >= 0; i--) {
             for (int left = 0; left <= k; left++) {
+                int drop = left > 0 ? best[i + 1][left - 1] : INF;
+                int keep = INF;
                 if (n - i <= left) {
                     best[i][left] = 0;
                     continue;
                 }
-                int result = left > 0 ? best[i + 1][left - 1] : INF;
                 int same = 0, diff = 0;
                 for (int j = i; j < n; j++) {
                     if (s.charAt(j) == s.charAt(i)) {
@@ -19,9 +20,11 @@ class Solution {
                         diff++;
                         if (diff > left) break;
                     }
-                    result = Math.min(result, encodedLength(same) + best[j + 1][left - diff]);
+                    int runCost = encodedLength(same);
+                    int rest = best[j + 1][left - diff];
+                    keep = Math.min(keep, runCost + rest);
                 }
-                best[i][left] = result;
+                best[i][left] = Math.min(drop, keep);
             }
         }
         return best[0][k];

@@ -4,11 +4,13 @@ def min_merges(arr: list[int]) -> int:
     i, j = 0, len(a) - 1
     ops = 0
     while i < j:
-        if a[i] == a[j]:
+        first = a[i]
+        last = a[j]
+        if first == last:
             i += 1
             j -= 1
         else:
-            a[i + 1] += a[i]
+            a[i + 1] += first
             i += 1
             ops += 1
     return ops

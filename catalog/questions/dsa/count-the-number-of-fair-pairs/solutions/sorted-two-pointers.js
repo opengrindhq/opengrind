@@ -12,8 +12,11 @@ function countFairPairs(nums, lower, upper) {
     let total = 0;
     let lo = 0, hi = values.length - 1;
     while (lo < hi) {
-      if (values[lo] + values[hi] <= limit) {
-        total += hi - lo;
+      const partners = hi - lo; // every position after lo, up to hi
+      const pairSum = values[lo] + values[hi];
+      if (pairSum <= limit) {
+        // Within the limit with the largest partner, so within it with every partner.
+        total += partners;
         lo++;
       } else {
         hi--;
@@ -22,5 +25,7 @@ function countFairPairs(nums, lower, upper) {
     return total;
   };
 
-  return atMost(upper) - atMost(lower - 1);
+  const upToUpper = atMost(upper);
+  const belowLower = atMost(lower - 1);
+  return upToUpper - belowLower;
 }

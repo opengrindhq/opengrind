@@ -18,6 +18,10 @@ function minTour(dist) {
         }
     }
     let answer = INF;
-    for (let last = 1; last < n; last++) answer = Math.min(answer, best[full][last] + dist[last][0]);
+    for (let last = 1; last < n; last++) {
+        const home = dist[last][0];
+        const tour = best[full][last] + home;
+        if (tour < answer) answer = tour;
+    }
     return answer;
 }

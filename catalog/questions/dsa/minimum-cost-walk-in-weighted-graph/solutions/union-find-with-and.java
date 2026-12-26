@@ -1,6 +1,6 @@
 class Solution {
     public int[] minimumCost(int n, int[][] edges, int[][] query) {
-        // Every weight is below 2^17, so all 17 bits set is the identity for AND.
+        // Every weight is below 2^17, so ANDing a weight into 17 set bits gives that weight.
         final int allBits = (1 << 17) - 1;
         int[] parent = new int[n];
         // cost[root] is the AND of every link weight inside that root's piece of stations.
@@ -10,6 +10,7 @@ class Solution {
             cost[i] = allBits;
         }
         for (int[] e : edges) {
+            int w = e[2];
             int ru = e[0];
             while (parent[ru] != ru) {
                 parent[ru] = parent[parent[ru]];
@@ -20,12 +21,14 @@ class Solution {
                 parent[rv] = parent[parent[rv]];
                 rv = parent[rv];
             }
+            int merged;
             if (ru != rv) {
                 parent[ru] = rv;
-                cost[rv] &= cost[ru] & e[2];
+                merged = cost[ru] & cost[rv] & w;
             } else {
-                cost[ru] &= e[2];
+                merged = cost[rv] & w;
             }
+            cost[rv] = merged;
         }
         int[] answers = new int[query.length];
         for (int q = 0; q < query.length; q++) {

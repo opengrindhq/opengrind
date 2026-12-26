@@ -1,13 +1,43 @@
-## Scan every position against the first
+The larger value is easy to spot when you can see the array. Here you can only ask which of two sums is larger, and you may ask 20 times.
 
-Compare position 0 with each other position, one comparison at a time. The first position that compares larger is the answer, because only the large value is bigger than the rest. This is correct, and it is fine for a short array. But a long array needs one comparison per position, which is far more than the limit of 20 comparisons. O(n) comparisons, O(1) space.
+The simplest plan compares index 0 with index 1, then with index 2, and so on. The first index that compares larger is the answer. If index 1 is smaller, or if none is larger, the answer is index 0.
 
-## Keep the half with the larger sum
+This is correct, but each comparison rules out only one or two cells. When the larger value is last among `n` values, it takes `n - 1` comparisons. On `long-run-ones`, 28 values need 27, and the limit is 20. That is O(n) comparisons and O(1) space.
 
-Every comparison can throw away half the array. Split the current range into two halves of equal size. Only one half can hold the large value, and that half has the bigger sum, because it swaps one common value for the larger one. Keep that half and repeat.
+## Keep the side with the larger sum
 
-When the length is odd, the middle position has no partner. Leave it out of both halves. If the two sums are equal, the large value must be the middle position, and it can be returned at once. Otherwise the half with the bigger sum is kept, and the search goes on with the range that does not include the middle.
+A comparison can weigh many cells at once, so let it.
 
-With at most 5 * 10^5 values, the range halves about 18 times, so the search uses at most about 18 comparisons. O(log n) time, O(1) space.
+Split the array into a left side and a right side of the same length. All the values are equal except one. So the two sums would be equal too, if not for the larger value. The side that holds it has the larger sum, and the whole other side is ruled out.
 
-On the first example, `reader = [2, 2, 5, 2]`, the range is the whole array. The left half (2 and 2, sum 4) is smaller than the right half (5 and 2, sum 7), so the search keeps indices 2 and 3. Then the left single value (5) is bigger than the right (2), so index 2 is the answer. That is 2 comparisons.
+The part that is left has the same shape: equal values and one larger one. So split it again. The picture below does this on the third example. `lo` and `hi` are the ends of the range that can still hold the answer.
+
+<figure data-figure="walk"></figure>
+
+Three comparisons settle eight cells. Because each one cuts the range in half, this is a binary search. It searches by sums, so nothing needs to be sorted.
+
+### One cell left over
+
+A range of odd length has a middle cell that fits on neither side. Leave it out of both sums. The comparison now has three possible results, and each one tells us where to look.
+
+<figure data-figure="middle"></figure>
+
+A range of even length has no middle cell. One side must hold the larger value, so its sums are never equal.
+
+### Why it never misses
+
+The larger value is always between `lo` and `hi`. That is true at the start, when the range is the whole array. Each comparison crosses out only cells that can't hold it: the side with the smaller sum, the middle cell when the sums differ, and both sides when they are equal. So when one cell is left, it holds the larger value.
+
+Stop there, without another comparison. One cell has no sides, so the call would get an empty range and fail.
+
+### The trap: the middle on one side
+
+It is tempting to give the middle cell to the right side. On `skip-trap` that weighs two cells against three, and compareSub refuses the call.
+
+<figure data-figure="lopsided"></figure>
+
+The proof needs sides of the same length. With an extra cell on one side, a larger sum may only mean more cells.
+
+### Cost
+
+Each comparison leaves at most half the range. An array of 500,000 values is down to one cell after at most 18 comparisons, within the limit of 20. That is O(log n) comparisons. We store only the two ends of the range, so space is O(1).

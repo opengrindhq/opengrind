@@ -1,28 +1,33 @@
 ## Pattern
 
-Compare two strings position by position, and stop as soon as the answer is known.
+Compare two strings position by position, then decide what a single swap can explain.
 
 ## Key insight
 
-A swap changes at most two positions. So the strings must be equal already, or differ in exactly two places where the letters cross over. Anything else needs more than one swap.
+A swap changes only the two positions it picks. So the positions where the strings differ name the only swap worth testing, and its two letters must cross over. No difference means the strings are already equal. One difference, or three or more, can't be fixed by one swap.
 
 ## Questions that lead there
 
-1. What does one swap change in a string? How many positions can it touch?
-2. If the strings are equal already, does a swap need to happen at all?
-3. If exactly one position differs, can any single swap fix it?
-4. If two positions differ, what must the letter at each one be for a swap to fix both?
-5. How many differences can you afford before you know the answer is no?
-6. Do you need to store every position, or only the first two?
+1. Show `question`. When is the answer true without any swap?
+2. How would you find a swap that works, with no trick at all? Show `every-swap`, then step through it. How many swaps are there for 100 letters?
+3. Does it matter which of the two strings you swap in?
+4. How many positions of `s1` can one swap change? What happens to all the others?
+5. So which positions must the swap pick? Show `crossing`, then step through it.
+6. At the last step, which letter lands at each listed position? What must `s2` have there?
+7. Two other strings also differ at two positions. Is that enough? Show `no-crossing`, then step through it.
+8. What if a third position differs? Show `too-many`, and ask why the white letters are never compared.
+9. Can one swap fix one difference? What does swapping two equal letters change?
+10. How many positions does the list ever hold, and what does the walk cost?
 
 ## Traps
 
-- **Counting the differences only.** Ask: "Would one swap turn ab into cd?" Let them run `unpaired-pair`.
-- **Forgetting the equal case.** Ask what the rule says for two strings that already match. Let them run `all-equal-same`.
-- **Checking only one side of the crossing.** Ask whether ab can become ca when only one of the two letters reappears. Let them run `half-crossed`.
-- **Ignoring a third difference.** Ask what happens if the first two differences cross over but a third position also differs. Let them run `crossed-plus-third`.
+- **Counting the differences only.** Ask: "Would one swap turn abcd into axcy?" Let them run `not-crossed`.
+- **Forgetting that equal strings need no swap.** Ask what the code says for two strings that already match. Let them run `all-equal-same`.
+- **Checking only the letter at the first listed position.** It can land where it should while the other letter doesn't. Ask where that other letter lands. Let them run `half-crossed`.
+- **Ignoring a third difference.** The first two may cross over while a later position still differs. Let them run `crossed-plus-third`.
+- **Letting one difference pass.** Ask which swap changes only one position. Let them run `one-letter-differs`.
 
 ## Prerequisites
 
-- Indexing into strings and comparing letters.
-- Reasoning about what one swap can change.
+- Reading the letter at a position of a string.
+- Walking two strings together with one loop.

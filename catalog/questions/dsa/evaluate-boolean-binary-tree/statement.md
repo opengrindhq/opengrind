@@ -1,10 +1,15 @@
-The input is the top node of a tree in which each node is either a leaf or has exactly two children. Every leaf holds either 0 or 1, meaning false or true. Every other node holds either 2 or 3. A node with value 2 is an OR, and a node with value 3 is an AND.
+You are given the root of a binary tree that describes a true-or-false expression.
 
-A node's answer comes from combining the answers of its two children with its operation. A leaf's answer is simply its own value.
+- A **leaf** holds 0 for false or 1 for true. Its answer is that value.
+- Every **other node** holds 2 for OR or 3 for AND, and has exactly two children. Its answer comes from applying its operation to its two children's answers.
 
-Return the answer at the top node.
+An OR is true when at least one side is true. An AND is true only when both sides are.
 
-The tree is given in level order, with null standing in for each missing child.
+Return the answer at the root, as `true` or `false`.
+
+<figure data-figure="question"></figure>
+
+The tree is written in level order, with `null` for each missing child.
 
 ## Constraints
 

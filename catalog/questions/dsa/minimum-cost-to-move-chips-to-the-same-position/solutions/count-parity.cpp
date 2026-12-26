@@ -11,6 +11,7 @@ public:
                 odd++;
             }
         }
-        return min(odd, (int)position.size() - odd);
+        int even = (int)position.size() - odd;
+        return min(odd, even);  // the smaller group changes sides, one paid step per chip
     }
 };

@@ -16,10 +16,11 @@ def visible_points(points: list[list[int]], angle: int, location: list[int]) -> 
     best = 0
     # Some best wedge starts at one of the directions, so try each direction as its start.
     for start in dirs:
-        count = 0
-        for d in dirs:
-            gap = (d - start) % 360
+        # How far counterclockwise each direction is from the start.
+        gaps = [(d - start) % 360 for d in dirs]
+        seen = 0
+        for gap in gaps:
             if gap <= angle + EPS or gap >= 360 - EPS:
-                count += 1
-        best = max(best, count)
+                seen += 1
+        best = max(best, seen)
     return best + at_spot

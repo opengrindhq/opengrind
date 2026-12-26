@@ -1,6 +1,10 @@
-Take an array of positive integers. In one operation, pick two neighbouring elements and replace them with one element equal to their sum. The array gets one element shorter.
+You are given an array `arr` of positive integers. One merge takes two neighbouring values and replaces them with their sum, so the array gets one value shorter.
 
-Return the fewest operations needed to make the array a palindrome, meaning it reads the same from left to right and from right to left. An array with one element is already a palindrome. A merged value can grow past 10^9, so keep sums in 64-bit integers.
+<figure data-figure="question"></figure>
+
+Return the fewest merges that make the array a palindrome: it reads the same from left to right and from right to left. An array with one value is already a palindrome.
+
+Values can repeat. A sum can pass the 32-bit range, so keep sums in 64-bit integers.
 
 ## Constraints
 

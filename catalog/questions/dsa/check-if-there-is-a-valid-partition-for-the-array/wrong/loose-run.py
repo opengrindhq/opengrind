@@ -1,5 +1,5 @@
 def valid_partition(nums):
-    # Wrong on purpose: a run only has to keep going up.
+    # Wrong on purpose: a rising triple only has to go up.
     n = len(nums)
     can = [False] * (n + 1)
     can[0] = True

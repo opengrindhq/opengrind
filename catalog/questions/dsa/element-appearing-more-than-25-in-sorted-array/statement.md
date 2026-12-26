@@ -1,6 +1,8 @@
-You are given an array of integers, sorted in non-decreasing order. Exactly one integer in the array occurs more than a quarter of the time: its number of copies is larger than the length of the array divided by four.
+You are given an array of integers, sorted in non-decreasing order. Exactly one value fills more than a quarter of the places: its number of copies is larger than the length of the array divided by four. A value that fills exactly a quarter does not count.
 
-Return that integer.
+Return that value.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -5,4 +5,7 @@ def average(salary: list[int]) -> float:
         total += value
         lowest = min(lowest, value)
         highest = max(highest, value)
-    return (total - lowest - highest) / (len(salary) - 2)
+    rest = total - lowest - highest
+    count = len(salary) - 2  # how many salaries are left
+    answer = rest / count
+    return answer

@@ -1,12 +1,16 @@
-There are `3 * n` piles of coins on a table. In each round, you pick any three of the piles still on the table (they need not be next to each other in `piles`) and hand them out among three participants:
+There are `3n` piles of coins on a table, and `piles[i]` is the number of coins in pile `i`. You and two others share them out over `n` rounds.
 
-1. The first participant takes the pile containing the most coins among the three.
-2. You take the pile with the second-highest coin count.
-3. The third participant takes the remaining pile.
+In each round, you pick any three of the piles still on the table. They need not be next to each other in `piles`. Then:
 
-This process repeats for `n` rounds until all piles have been claimed.
+1. The first participant takes the pile with the most coins.
+2. You take the pile with the second-most coins.
+3. The third participant takes the pile that is left.
 
-Each element in `piles` specifies how many coins are in that pile. If two chosen piles hold the same number of coins, it does not matter which one counts as the larger. Return the largest total number of coins you can collect over all rounds.
+If two of the three piles hold the same number of coins, either one may count as the larger.
+
+Return the largest total number of coins you can collect over all the rounds.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

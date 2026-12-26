@@ -1,8 +1,12 @@
 You are given a list of strings. Each string is made only of lowercase letters.
 
-For each string, count how many different two-letter substrings it contains. A two-letter substring is two neighbouring characters read left to right, so `ab` and `ba` are different. A pair that appears several times counts once.
+For each string, count how many different two-letter substrings it contains. A two-letter substring is a pair of neighbouring letters, read left to right, so `ab` and `ba` are different. The two letters may be equal, as in `aa`. A pair that appears several times in a string counts once.
 
-Return one count per string, in the same order as the input list.
+The picture below shows the third example's string, with one of its pairs marked.
+
+<figure data-figure="question"></figure>
+
+Each string is counted on its own. Return one count per string, in the same order as the input list.
 
 ## Constraints
 

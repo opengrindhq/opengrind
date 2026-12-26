@@ -1,6 +1,8 @@
-You get a string made only of the characters `0`, `1` and `?`. Replace every `?` with `0` or `1`, trying each combination of choices, so each combination gives one string.
+You get a string `pattern` made only of the characters `0`, `1` and `?`. Replace every `?` with `0` or `1`. Each `?` gets its own digit, whatever the others get, and the other characters stay as they are.
 
-Return every string you can make this way, sorted from lexicographically smallest to largest.
+Return every string you can make this way, sorted from lexicographically smallest to largest. If there is no `?`, return a list holding just `pattern`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

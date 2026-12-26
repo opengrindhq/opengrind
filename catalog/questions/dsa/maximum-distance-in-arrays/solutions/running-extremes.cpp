@@ -9,10 +9,15 @@ public:
         int low = arrays[0][0];
         int high = arrays[0].back();
         for (size_t i = 1; i < arrays.size(); i++) {
-            const vector<int>& arr = arrays[i];
-            best = max(best, max(arr.back() - low, high - arr[0]));
-            low = min(low, arr[0]);
-            high = max(high, arr.back());
+            // Each list is sorted, so its first value is its smallest and its last value is its largest.
+            int first = arrays[i][0];
+            int last = arrays[i].back();
+            int up = last - low;
+            int down = high - first;
+            best = max(best, max(up, down));
+            // Update only after measuring, so this list is never paired with itself.
+            low = min(low, first);
+            high = max(high, last);
         }
         return best;
     }

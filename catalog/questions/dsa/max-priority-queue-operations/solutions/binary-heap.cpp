@@ -20,7 +20,8 @@ public:
                 out.push_back(-1);
             } else {
                 out.push_back(heap[0]);
-                heap[0] = heap.back();
+                int last = heap.back();
+                heap[0] = last;
                 heap.pop_back();
                 size_t i = 0, n = heap.size();
                 while (true) {

@@ -8,15 +8,17 @@ class Solution {
             : Integer.compare(scores[a], scores[b]));
         int[] best = new int[n];
         int answer = 0;
-        for (int p = 0; p < n; p++) {
-            int i = order[p];
+        for (int pos = 0; pos < n; pos++) {
+            int i = order[pos];
+            int score = scores[i];
             int top = 0;
-            for (int q = 0; q < p; q++) {
-                int j = order[q];
-                if (scores[j] <= scores[i]) top = Math.max(top, best[q]);
+            for (int prev = 0; prev < pos; prev++) {
+                int j = order[prev];
+                // The last player so far has the highest score, so not falling below it means no clash at all.
+                if (scores[j] <= score) top = Math.max(top, best[prev]);
             }
-            best[p] = scores[i] + top;
-            answer = Math.max(answer, best[p]);
+            best[pos] = score + top;
+            answer = Math.max(answer, best[pos]);
         }
         return answer;
     }

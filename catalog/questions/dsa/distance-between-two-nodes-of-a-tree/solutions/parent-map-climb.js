@@ -10,28 +10,28 @@ function distanceBetweenNodes(root, a, b) {
     let nodeA = null;
     let nodeB = null;
     for (let i = 0; i < pending.length; i++) {
-        const current = pending[i];
-        if (current.val === a) nodeA = current;
-        if (current.val === b) nodeB = current;
-        for (const child of [current.left, current.right]) {
+        const node = pending[i];
+        if (node.val === a) nodeA = node;
+        if (node.val === b) nodeB = node;
+        for (const child of [node.left, node.right]) {
             if (child) {
-                parent.set(child, current);
+                parent.set(child, node);
                 pending.push(child);
             }
         }
     }
-    // Every node on the way up from a, with its number of steps from a.
+    // Climb from a to the root. Mark every node with its number of steps from a.
     const stepsFromA = new Map();
-    let steps = 0;
-    for (let node = nodeA; node; node = parent.get(node)) {
-        stepsFromA.set(node, steps++);
+    let stepsA = 0;
+    for (let climbA = nodeA; climbA; climbA = parent.get(climbA)) {
+        stepsFromA.set(climbA, stepsA++);
     }
-    // Climb from b until the walk meets a node already on a's way up.
-    let node = nodeB;
-    steps = 0;
-    while (!stepsFromA.has(node)) {
-        node = parent.get(node);
-        steps++;
+    // Climb from b to the first marked node: the meeting point.
+    let climbB = nodeB;
+    let stepsB = 0;
+    while (!stepsFromA.has(climbB)) {
+        stepsB++;
+        climbB = parent.get(climbB);
     }
-    return steps + stepsFromA.get(node);
+    return stepsFromA.get(climbB) + stepsB;
 }

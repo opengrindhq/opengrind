@@ -1,13 +1,43 @@
 ## Add both sides for every cut
 
-Try each cut from the first position to the second-to-last. For each one, add up the numbers on the left and add up the numbers on the right. Count the cut if the left sum is at least the right sum.
+Every cut splits the same list in two, but each one splits it in a different place. So each cut has its own pair of sums to compare.
 
-This is correct, and it is simple to write. But each cut re-adds most of the list, so the work is about n² additions. At 100,000 numbers that is far too slow.
+The simplest way is to add up both sides each time. Try the cut after every position except the last. A cut after the last number would leave the right side empty.
+
+The picture below does this on the third example. Watch the grid. It has a row for each cut, and every row fills up completely.
+
+<figure data-figure="both-sides"></figure>
+
+This is correct, because every cut is tested exactly as the statement says. But each of the `n - 1` cuts adds up all `n` numbers. For 100,000 numbers that is about 10 billion additions. The time is O(n²), which is too slow. The space is O(1).
 
 ## Running total of the left side
 
-The total of the whole list is the same for every cut. Add it up once. Then walk left to right, keeping a running sum of the left side. For a cut after position `i`, the right side is the total minus the left sum. The cut is good when `left >= total - left`, which is the same as `2 * left >= total`.
+Look at two neighbouring rows of that grid. Only one number changed colour. When the cut moves one place, one number leaves the right side and joins the left. So the new left sum is the old one plus that number.
 
-Take the third example, `nums = [2, -4, 6, -1, 3]`. The total is 6. After the first number the left sum is 2, and twice that is 4, which is less than 6, so the cut is not good. After the second number the left sum is -2. After the third it is 4, and twice that is 8, which is at least 6, so the cut is good. After the fourth it is 3, and twice that is 6, which is equal to the total, so that cut is good too. The loop stops before the last number, which gives a count of 2.
+The right side is even easier. Every cut splits the same numbers, so `left + right` is always the total of the list. Add up the total once, and then `right = total - left` at every cut.
 
-Each number is added once to the running sum, and the total is found once. That is O(n) time and O(1) space. The running sum can reach about 10 billion, so the solutions use a 64-bit type for it.
+The picture below runs the same example. This time each row of the grid reads one number, and the rest stays grey.
+
+<figure data-figure="running-left"></figure>
+
+Keeping the sum of everything so far is called a prefix sum. We only need the latest one, so a single variable holds it. Some solutions write the test as `2 * left >= total`, which is the same comparison with `right` replaced.
+
+### Why every cut is tested
+
+It is tempting to stop at the first good cut and count every later cut as good. That works only when no number is negative. A negative number makes the left side smaller, and the right side grows by the same amount.
+
+The picture below shows it on the fourth example.
+
+<figure data-figure="good-then-bad"></figure>
+
+The shortcut returns 4 here, but the answer is 3.
+
+### Details that break it
+
+- **Equal sides count.** The test is `>=`. On `[3, 1, 2]` the first cut leaves 3 and 3. With `>` the code returns 1, but the answer is 2.
+- **The last position is not a cut.** On `[2, 9]` a loop that includes it compares 11 with 0 and returns 1. The answer is 0.
+- **The sums are large.** One hundred thousand numbers of 100,000 add up to 10 billion. That doesn't fit in 32 bits, so C++ and Java need a 64-bit type.
+
+### Cost
+
+One pass finds the total and a second tests the cuts. Each step does constant work, so the time is O(n). Only the total, the two sums and the count are stored, so the space is O(1).

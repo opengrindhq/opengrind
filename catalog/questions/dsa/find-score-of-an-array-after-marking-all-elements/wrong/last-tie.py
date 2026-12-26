@@ -1,5 +1,5 @@
 def find_score(nums: list[int]) -> int:
-    # Wrong on purpose: among equal values it takes the right-most position first.
+    # Wrong on purpose: among equal values it picks the last position first.
     n = len(nums)
     order = sorted(range(n), key=lambda i: (nums[i], -i))
     marked = [False] * n

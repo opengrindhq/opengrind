@@ -1,11 +1,13 @@
 class Solution {
     public ListNode mergeInBetween(ListNode list1, int a, int b, ListNode list2) {
         // The node before the gap, at position a - 1.
+        int lead = a - 1;
         ListNode before = list1;
-        for (int i = 0; i < a - 1; i++) before = before.next;
-        // The node after the gap, at position b + 1, is kept.
+        for (int step = 1; step <= lead; step++) before = before.next;
+        // The first node kept after the gap, at position b + 1.
+        int across = b - a + 2;
         ListNode after = before;
-        for (int i = 0; i < b - a + 2; i++) after = after.next;
+        for (int step = 1; step <= across; step++) after = after.next;
         ListNode last = list2;
         while (last.next != null) last = last.next;
         before.next = list2;

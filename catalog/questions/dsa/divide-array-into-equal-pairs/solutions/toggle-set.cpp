@@ -5,7 +5,7 @@ using namespace std;
 class Solution {
 public:
     bool divideArray(vector<int>& nums) {
-        unordered_set<int> odd;
+        unordered_set<int> odd; // the values waiting for a partner
         for (int x : nums) {
             if (odd.count(x)) {
                 odd.erase(x);

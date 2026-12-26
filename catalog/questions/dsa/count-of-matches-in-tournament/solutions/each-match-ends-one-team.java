@@ -1,6 +1,6 @@
 class Solution {
     public int numberOfMatches(int n) {
-        // Only the champion is never sent home, so every other team leaves after one match.
+        // Every match puts its loser out, and only the champion stays.
         return n - 1;
     }
 }

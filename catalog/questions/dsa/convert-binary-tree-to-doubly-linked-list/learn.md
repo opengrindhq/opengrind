@@ -1,27 +1,35 @@
 ## Pattern
 
-Walking a tree in order while rewiring its pointers as you go.
+An in-order walk of a tree that changes the links as it goes, keeping only the node that joined the list last.
 
 ## Key insight
 
-Once a node's left subtree is finished, its left pointer is free to reuse. Save the right child first, because the right pointer is about to be reused for the next node in the list.
+Each pointer is finished with before the list needs it. When a node joins the list its left side is done, so its left pointer is free. Its right pointer changes only when the next node joins, and by then the walk has already gone right.
 
 ## Questions that lead there
 
-1. Which node in the list comes first? Follow the statement's order, not the root.
-2. Once a node's left subtree is done, what can you do with its left pointer?
-3. What must you remember when you reach a node, and why?
-4. If you cut a node's right pointer before walking on, which nodes can you still reach?
-5. What does an explicit stack let you do without recursion?
+1. Show `question`. Which node comes first in the list? Is it the root?
+2. How would you do it with no care for space? What would you store, and what would you link afterwards?
+3. Each node has only two pointers. What do they hold now, and what must they hold at the end?
+4. When node 1 joins the list, which nodes are already in it? So does the walk still need its left pointer?
+5. Which node must we remember to make the two links? Show `relink-walk`, then step through it up to node 1.
+6. The right pointer of node 1 still leads to 3. When does it change, and where is the walk by then? Take the next step.
+7. What waits on the stack, and why is the last one put on the first one needed?
+8. Now without the stack. What did it give us that the tree could not?
+9. Which node is the last one visited before 1? What is in its right pointer? Show `threaded-walk`, then step through it.
+10. When the walk meets a node the second time, how does it know the left side is done?
+11. What does that second search cost on a path that turns left, right, left, right?
 
 ## Traps
 
-- **Returning the root.** Ask where the list starts when the root has a left subtree. Let them run `left-chain`.
-- **Clearing the right pointer too early.** Ask what is still reachable after the cut. Let them run `right-pair`.
-- **Dereferencing an empty tree.** Ask what the code does when the root is null. Let them run `empty-tree`.
+- **Returning the root.** Ask where the list starts when the root has a left side. Let them run `left-chain`.
+- **Clearing the right pointer too early.** Ask what can still be reached after the cut. Let them run `right-pair`.
+- **Linking one way only.** Ask where the left pointer of the root leads if nobody changes it. Let them run `zigzag`.
+- **Stopping when the stack is empty.** Ask what is left once the root of a chain of right children has joined. Let them run `right-chain-long`.
+- **Reading an empty tree's root.** Let them run `empty-tree`.
 
 ## Prerequisites
 
-- Binary trees and their depth-first walks.
+- Binary trees, and an in-order walk of one.
 - Singly and doubly linked lists.
-- Using a stack to replace recursion.
+- A stack: the last item added is the first one taken off.

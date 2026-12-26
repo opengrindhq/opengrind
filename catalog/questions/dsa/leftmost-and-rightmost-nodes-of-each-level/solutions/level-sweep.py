@@ -4,6 +4,7 @@ def corner_values(root):
         return result
     level = [root]
     while level:
+        # level reads left to right, so its first and last nodes are the two ends. A lone node is written once.
         result.append(level[0].val)
         if len(level) > 1:
             result.append(level[-1].val)

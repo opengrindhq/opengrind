@@ -11,9 +11,16 @@ public:
         while (day < n) {
             auto it = seen.find(state);
             if (it != seen.end()) {
-                int period = day - it->second;
-                int remaining = (n - day) % period;
-                for (int i = 0; i < remaining; i++) state = step(state);
+                // This row already appeared on day `first`, so the rows repeat every `period` days.
+                int first = it->second;
+                int period = day - first;
+                int daysLeft = n - day;
+                int remaining = daysLeft % period;
+                for (int i = 0; i < remaining; i++) {
+                    state = step(state);
+                    day++;
+                }
+                // Day n is some whole loops after this day, so it has the same row.
                 return state;
             }
             seen[state] = day;

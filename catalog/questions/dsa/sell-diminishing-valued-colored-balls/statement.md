@@ -1,6 +1,10 @@
-A shop holds balls of several colours. Colour `i` has `inventory[i]` balls in stock. A customer wants `orders` balls, of any colours, and buys them one at a time. The price of a ball is the number of balls of its colour still in stock just before it is sold, counting that ball. So if a colour has 6 balls, the first one sold from it is priced 6, and the next one is priced 5.
+A shop holds balls of several colours. There are `inventory[i]` balls of colour `i`. A customer orders `orders` balls in total, of any colours, and they are sold one at a time.
 
-Choose the order in which balls are sold, so that the total price of the `orders` balls is as large as possible. Return that maximum total, modulo `10^9 + 7`.
+A ball's price is the number of balls of its colour in stock just before it is sold, counting that ball. So a colour with 6 balls sells its first ball for 6 and its next for 5.
+
+<figure data-figure="question"></figure>
+
+You choose which colour to sell from at each sale. Return the largest possible total price of the `orders` balls, modulo `10^9 + 7`.
 
 ## Constraints
 

@@ -1,25 +1,33 @@
 ## Pattern
 
-Walk a tree in order without a stack, by borrowing the empty right links of the tree itself.
+Walk a tree inorder without a stack, by keeping the way back up in the tree's own empty right links. This is the Morris traversal.
 
 ## Key insight
 
-A node with a left subtree has a rightmost node inside that subtree. That node's right link is empty, so it can carry a link back up. Use it once to return, then remove it. The tree is restored by the time the walk ends.
+The last node recorded in a left subtree is its rightmost node, and its right link is empty. Point that link at the node above the subtree, and going right from there leads back up at just the right time. Remove the link on arrival, and the tree is as it was.
 
 ## Questions that lead there
 
-1. Which node is the first one inorder can record? Walk there.
-2. At a node with no left child, what comes next in inorder?
-3. At a node with a left child, which node comes just before it in inorder?
-4. Where does that node's right link point, and what could you point it to instead?
-5. When the walk comes back through that link, what has to be undone before you continue?
+1. Show `question`. Which value is recorded first? Which nodes did you pass on the way to it?
+2. How would a recursive function do this? Show `calls-wait`, then step through it. What do the orange nodes have in common?
+3. How much memory do those waiting calls take on one long chain? Why does that break the rule?
+4. Show `free-link` up to the left side. Which of the blue nodes is recorded last, just before 5?
+5. How do you find that node in any tree? What does its right link, the small box, hold? Now show its last node.
+6. The walk goes right after recording a node. Where would you like that to lead from 4? Now show the link.
+7. Show `links`, then step through it. What happens at a node with no left child? What happens the first time we meet a node with one?
+8. When we meet a node with a left child, how can we tell whether its left side is done?
+9. After the last step, what is left of the links we laid?
+10. Finding the rightmost node takes a search. How many times is any one right link followed?
 
 ## Traps
 
-- **Recording too early.** Ask when the node's own value should come out, relative to its left subtree. Let them run `balanced-bst`.
-- **Going left after a leaf.** Ask where the walk should go after a node with no left child. Let them run `right-chain`.
+- **Recording on the first visit.** Ask when a node's own value should come out, compared with its left side. Let them run `balanced-bst`.
+- **Going left after a node with no left child.** Ask where the walk should go next. Let them run `right-chain`.
+- **A search that never ends.** The search for the rightmost node must also stop at a link back to the current node. Let them run `two-nodes`.
+- **Leaving a link in place.** No test catches this, because the list is still right. Ask what the tree looks like at the end.
 
 ## Prerequisites
 
-- Binary trees and the three depth-first orders.
-- Pointer updates on a linked structure.
+- Binary trees: nodes, children, and what a subtree is.
+- Inorder with recursion.
+- Changing the links of a linked structure.

@@ -9,8 +9,9 @@ function cheapestOrderedRoundTrip(departureCosts, returnCosts) {
     let cheapestDeparture = departureCosts[0];
     let best = cheapestDeparture + returnCosts[1];
     for (let j = 1; j < n; j++) {
-        best = Math.min(best, cheapestDeparture + returnCosts[j]);
-        // Only now may day j serve as a departure for later returns.
+        const total = cheapestDeparture + returnCosts[j];
+        best = Math.min(best, total);
+        // Only now may day j be a departure, for later returns.
         cheapestDeparture = Math.min(cheapestDeparture, departureCosts[j]);
     }
     return best;

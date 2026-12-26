@@ -1,9 +1,40 @@
 ## Walk to the gap and relink three pieces
 
-Positions start at zero. Walk from the head to the node just before position `a`. Call that node `before`. From `before`, take `b - a + 2` steps to reach the node at position `b + 1`, the first node after the gap. Call that `after`. Nodes from position `a` through `b` are the gap, and they are dropped when `before` is linked forward.
+Taking nodes out of a linked list is easy. The hard part is not losing the nodes behind them. A node can only be reached through the link that leads to it, so a link changed too early can cut off the rest of the list.
 
-Next, walk to the last node of `list2`. Link `before` to the head of `list2`, then link that last node to `after`. The removed nodes are no longer reachable from `list1`, so nothing else needs to change.
+One safe way is to copy every value into an array, replace the slice, and build a new list. It works, but it stores every node a second time. Nothing here needs copying, because almost every link is already right.
 
-Take `list1 = [5, 8, 2, 7, 1, 9, 4]`, `a = 2`, `b = 3`, and `list2 = [30, 31]`. The node before the gap is at position 1, the value 8. Three steps from it reach position 4, the value 1, so `after` is the node holding 1. The last node of `list2` is 31. Linking 8 to 30, and 31 to 1, gives `[5, 8, 30, 31, 1, 9, 4]`.
+Think of the answer as three pieces: the start of `list1`, all of `list2`, and the end of `list1`. Inside each piece, the links stay as they are. Only the two joins are new:
 
-The walks cover at most the length of `list1` and the length of `list2`, so time is O(b + m), where m is the length of `list2`. Only a few pointers are kept, so space is O(1).
+- the node before the gap must lead to the head of `list2`;
+- the last node of `list2` must lead to the first node after the gap.
+
+So we find the nodes at those joins first, and write the two links last.
+
+**`before`** is at position `a - 1`. The head is position 0, so that takes `a - 1` steps from the head.
+
+**`after`** is at position `b + 1`, the first node we keep. Start it from `before`, since that part is already walked. From position `a - 1` to `b + 1` is `b - a + 2` steps.
+
+**`last`** is the end of `list2`. We aren't given its length, so walk until a node has no next.
+
+The picture below removes positions 2 to 3 of `[6, 3, 8, 1, 7, 4]` and puts `[20, 30]` there. The lower row reads the list from its head. Watch it when the first link is written: 7 and 4 disappear, and only `after` still leads to them.
+
+<figure data-figure="splice"></figure>
+
+### Why it's correct
+
+The new list runs from the head to `before`, through all of `list2`, then on from `after`. That is positions 0 to `a - 1`, then `list2`, then position `b + 1` onward: exactly what was asked. The removed nodes may still link to each other, or into the list, but nothing in the list leads to them.
+
+No special cases are needed. `a` is at least 1, so there is always a node before the gap, and the head never changes. `b` stops short of the last node, so `after` is always a real node.
+
+### Off by one
+
+The common mistake is to count the head as position 1. Then `before` takes one step too many. The next picture runs that version on the same lists.
+
+<figure data-figure="one-late"></figure>
+
+The list it returns has the right length and no broken link, so it looks fine. But 8 stayed and 7 was lost. The test `removal-in-middle` catches it. To check your own count, try `a = 1`: `before` should not move at all.
+
+### Cost
+
+Finding `before` and `after` takes `b + 1` steps along `list1` in total. Finding `last` walks `list2` once. With `m` nodes in `list2`, that is O(b + m) time. We keep three nodes and a few numbers, so it is O(1) space.

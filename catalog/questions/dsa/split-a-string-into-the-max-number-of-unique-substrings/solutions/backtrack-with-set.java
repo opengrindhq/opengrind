@@ -10,7 +10,8 @@ class Solution {
     }
 
     private void extend(String s, int start, int pieces) {
-        if (start == s.length()) {
+        int left = s.length() - start;  // letters still to cut
+        if (left == 0) {
             best = Math.max(best, pieces);
             return;
         }

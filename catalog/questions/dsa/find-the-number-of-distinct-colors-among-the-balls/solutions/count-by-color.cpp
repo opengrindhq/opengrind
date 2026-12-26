@@ -12,7 +12,8 @@ public:
             int ball = q[0], color = q[1];
             auto it = colorOf.find(ball);
             if (it != colorOf.end()) {
-                if (--ballsWearing[it->second] == 0) ballsWearing.erase(it->second);
+                int old = it->second;
+                if (--ballsWearing[old] == 0) ballsWearing.erase(old);
             }
             colorOf[ball] = color;
             ballsWearing[color]++;

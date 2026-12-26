@@ -29,7 +29,9 @@ public:
                 }
             }
             height[node] = first;
-            best = max(best, first + second);
+            // bend: the longest path whose highest node is this one.
+            int bend = first + second;
+            best = max(best, bend);
         }
         return best;
     }

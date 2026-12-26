@@ -6,22 +6,27 @@ public:
     int findIntegers(int n) {
         int length = 0;
         for (int x = n; x > 0; x >>= 1) length++;
-        // ways[k]: binary strings of length k with no two 1s side by side.
+        // ways[k]: how many patterns of k bits have no two 1s side by side.
         vector<int> ways = {1, 2};
         while ((int)ways.size() <= length) {
-            ways.push_back(ways[ways.size() - 1] + ways[ways.size() - 2]);
+            int size = ways.size();
+            int starts0 = ways[size - 1];   // a 0, then any shorter pattern
+            int starts10 = ways[size - 2];  // a 1 needs a 0 after it, then any pattern of what is left
+            ways.push_back(starts0 + starts10);
         }
         int total = 0;
         for (int index = 0; index < length; index++) {
-            int shift = length - index - 1;
-            if ((n >> shift) & 1) {
-                // Put a 0 here. The bits below it are free, as long as they have no two 1s side by side.
-                total += ways[shift];
-                // Matching this 1 would need the previous bit of n to be 0, so the walk ends here.
+            int shift = length - index - 1;  // how many bits are below this one
+            int bit = (n >> shift) & 1;
+            if (bit == 1) {
+                // A 0 here makes the number smaller than n, so the bits below are free.
+                int added = ways[shift];
+                total += added;
+                // Two 1s in a row: nothing that still matches n can count, n included.
                 if (index > 0 && ((n >> (shift + 1)) & 1)) return total;
             }
         }
-        // Every bit of n was matched without a clash, so n itself qualifies.
-        return total + 1;
+        total += 1;  // every bit matched without a pair of 1s, so n itself counts
+        return total;
     }
 };

@@ -26,8 +26,10 @@ function solve(pts, lo, hi) {
     for (let i = 0; i < strip.length; i++) {
         for (let j = i + 1; j < strip.length; j++) {
             const dy = strip[j][1] - strip[i][1];
-            if (dy * dy >= best) break;
-            best = Math.min(best, dist(strip[i], strip[j]));
+            const gap = dy * dy;
+            if (gap >= best) break;
+            const d = dist(strip[i], strip[j]);
+            best = Math.min(best, d);
         }
     }
     return [best, merged];

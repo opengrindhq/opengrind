@@ -19,11 +19,18 @@ class Solution {
         // Going backwards, each node's piece is complete before it is added into its parent's.
         long[] sums = new long[nodes.size()];
         for (int j = 0; j < nodes.size(); j++) sums[j] = nodes.get(j).val;
-        for (int j = nodes.size() - 1; j > 0; j--) sums[parent.get(j)] += sums[j];
+        for (int j = nodes.size() - 1; j > 0; j--) {
+            long done = sums[j];
+            sums[parent.get(j)] += done;
+        }
         long total = sums[0];
+        // Every node but the root has an edge above it to cut.
         long best = 0;
-        for (int j = 1; j < nodes.size(); j++) {
-            best = Math.max(best, sums[j] * (total - sums[j]));
+        for (int cut = 1; cut < nodes.size(); cut++) {
+            long piece = sums[cut];
+            long rest = total - piece;
+            long product = piece * rest;
+            best = Math.max(best, product);
         }
         return (int) (best % 1000000007L);
     }

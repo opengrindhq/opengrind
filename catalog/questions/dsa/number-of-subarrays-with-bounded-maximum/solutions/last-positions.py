@@ -8,5 +8,6 @@ def num_subarray_bounded_max(nums, left, right):
         elif x >= left:
             last_inside = i
         # Pieces ending here start after the blocker and no later than the latest in-range position.
-        total += max(0, last_inside - last_blocker)
+        starts = max(0, last_inside - last_blocker)
+        total += starts
     return total

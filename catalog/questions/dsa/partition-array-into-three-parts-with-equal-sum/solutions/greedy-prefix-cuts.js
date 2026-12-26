@@ -6,10 +6,12 @@ function canThreePartsEqualSum(arr) {
   let cuts = 0;
   // The last element is never a cut: the third part must be non-empty.
   for (let i = 0; i + 1 < arr.length; i++) {
-    running += arr[i];
-    if (running === target) {
+    const partSum = running + arr[i];
+    if (partSum === target) {
       cuts++;
-      running = 0;
+      running = 0; // the next part starts empty
+    } else {
+      running = partSum;
     }
   }
   return cuts >= 2;

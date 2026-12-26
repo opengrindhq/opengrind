@@ -1,11 +1,13 @@
-Two binary search trees hold integers. In each tree, every value in a left subtree is smaller than its node, and every value in a right subtree is larger. The values inside one tree are distinct. The two trees may share values.
+You get the roots of two binary search trees, `root1` and `root2`, and an integer `target`. In each tree, every value in a node's left subtree is smaller than that node's value, and every value in its right subtree is larger.
 
-Given the roots of both trees and an integer `target`, return `true` if one value from the first tree and one value from the second tree add up to `target`. Otherwise return `false`.
+Return `true` if one value from the first tree and one value from the second tree add up to `target`. Otherwise return `false`.
 
-The two values must come from different trees, one from each. Two values from the same tree do not count.
+Two values from the same tree don't count. The values in one tree are all different, but a value can be in both trees. Then you may use it once from each.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- Each tree has at least 1 node and at most 5000 nodes.
+- Each tree has between 1 and 5000 nodes.
 - `-10^9 <= value <= 10^9` for every node.
-- `-10^9 <= target <= 10^9`.
+- `-10^9 <= target <= 10^9`

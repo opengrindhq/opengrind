@@ -1,26 +1,21 @@
 class Solution {
     public String getHappyString(int n, int k) {
-        // Each first letter starts a group of 2^(n-1) valid strings.
+        // Three choices for the first letter, then two at each later place.
         int total = 3 * (1 << (n - 1));
         if (k > total) return "";
-        int idx = k - 1;
-        int block = 1 << (n - 1);
-        char first = "abc".charAt(idx / block);
-        idx %= block;
+        int skip = k - 1;  // strings that come before the answer
         StringBuilder result = new StringBuilder();
-        result.append(first);
-        char prev = first;
-        for (int remaining = n - 2; remaining >= 0; remaining--) {
-            // After the first letter, each position has two allowed letters, and 2^remaining strings under each.
-            int size = 1 << remaining;
-            List<Character> choices = new ArrayList<>();
+        char prev = ' ';
+        for (int remaining = n - 1; remaining >= 0; remaining--) {
+            int size = 1 << remaining;  // strings under each letter allowed here
+            List<Character> choices = new ArrayList<>();  // all three at the first place, two after it
             for (char c : "abc".toCharArray()) {
                 if (c != prev) choices.add(c);
             }
-            char next = choices.get(idx / size);
-            idx %= size;
-            result.append(next);
-            prev = next;
+            int group = skip / size;  // whole blocks to pass
+            skip %= size;  // what is left to skip inside the next block
+            prev = choices.get(group);
+            result.append(prev);
         }
         return result.toString();
     }

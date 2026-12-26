@@ -1,28 +1,30 @@
 ## Pattern
 
-Try each place to cut, and notice that moving the cut by one character changes the score by a small, known amount.
+One pass with a running total: each cut's score comes from the one before it, not from a fresh count.
 
 ## Key insight
 
-A cut has two parts. Moving the cut past one character changes only that character's contribution: a zero joins the left part, and a one leaves the right part. Count the ones once, then update as the cut moves.
+Moving the cut one place moves one character from the right part to the left. A 0 adds 1 to the score, and a 1 takes 1 away.
 
 ## Questions that lead there
 
-1. For one cut, which characters does the score count, and on which side?
-2. How many cuts are there in a string of length n?
-3. If you move the cut one character right, what changes in the score? Does anything else change?
-4. Could you know the right side's ones without recounting them each time?
-5. Which cut do you keep, and how do you keep it?
+1. Show `question`. If you cut before the character at position 1, which characters score?
+2. How many places are there to cut a string of five characters? Why not six?
+3. How would you find the best cut with no cleverness? Show `every-cut`, then step through it.
+4. Each row reads the whole string. How many looks is that for 500 characters?
+5. Put two neighbouring rows side by side. Which characters changed sides? Show `one-place-right`, its first part.
+6. The cut passed a 0. What happens to the score? And if it passes a 1? Show the second part.
+7. If every character starts on the right, what is the score? Is that a real cut?
+8. So what do you need to know to get the next score? Show `moving-cut`, then step through it.
+9. What would go wrong if the starting number could win? Show `empty-left`, then step through it.
 
 ## Traps
 
-- **Counting only the zeros.** Ask what the score says about the right side. Let them run `zero-then-ones`.
-- **Counting the boundary character twice.** Ask which part the character just before the cut belongs to. Let them run `one-zero`.
-
-- **Allowing an empty part.** Ask whether a cut before the first character or after the last is allowed. Let them run `ones-then-zero-pair`.
+- **Letting a part be empty.** Ask: "Which cut gives that score, and what is on its left?" Let them run `ones-then-zero-pair`.
+- **Counting the passed character on both sides.** Ask which part the character just before the cut belongs to. Let them run `one-zero`.
+- **Counting only the zeros.** Ask what the right part adds to the score. Let them run `zero-then-ones`.
 
 ## Prerequisites
 
-- Reading a string by index.
-- Counting characters in a string.
-- Keeping a running total and a running best.
+- Reading a string once from left to right, with a count carried along.
+- Keeping the highest value seen so far.

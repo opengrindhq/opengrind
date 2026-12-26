@@ -1,11 +1,15 @@
 class Solution {
     public int findLucky(int[] arr) {
         Map<Integer, Integer> freq = new HashMap<>();
-        for (int x : arr) freq.merge(x, 1, Integer::sum);
+        for (int x : arr) {
+            int count = freq.getOrDefault(x, 0) + 1;
+            freq.put(x, count);
+        }
         int best = -1;
-        for (Map.Entry<Integer, Integer> e : freq.entrySet()) {
-            int value = e.getKey();
-            if (value == e.getValue() && value > best) best = value;
+        for (Map.Entry<Integer, Integer> entry : freq.entrySet()) {
+            int value = entry.getKey();
+            int count = entry.getValue();
+            if (value == count && value > best) best = value;
         }
         return best;
     }

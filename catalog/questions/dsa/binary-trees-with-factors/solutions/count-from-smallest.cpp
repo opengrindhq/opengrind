@@ -17,8 +17,10 @@ public:
                 long long a = factor;
                 if (a >= x) break;
                 long long b = x / a;
-                if (x % a == 0 && ways.count(b)) {
-                    total = (total + ways[a] * ways[b]) % MOD;
+                long long rest = x % a;
+                if (rest == 0 && ways.count(b)) {
+                    long long leftWays = ways[a], rightWays = ways[b];
+                    total = (total + leftWays * rightWays) % MOD;
                 }
             }
             ways[x] = total;

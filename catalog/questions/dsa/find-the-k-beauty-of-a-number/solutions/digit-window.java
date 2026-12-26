@@ -4,8 +4,11 @@ class Solution {
         int count = 0;
         for (int start = 0; start + k <= digits.length(); start++) {
             int piece = Integer.parseInt(digits.substring(start, start + k));
-            if (piece != 0 && num % piece == 0) {
-                count++;
+            if (piece != 0) {
+                int remainder = num % piece;
+                if (remainder == 0) {
+                    count++;
+                }
             }
         }
         return count;

@@ -12,13 +12,12 @@ def minimum_difference(nums):
         for a in left[k]:
             # With left sum a, the gap for a right sum b is |t - 2b|.
             t = total - 2 * a
-            # The first partner with 2b >= t, and the one just below it, are the only candidates.
-            i = bisect_left(partners, (t + 1) // 2)
-            for j in (i - 1, i):
-                if 0 <= j < len(partners):
-                    gap = abs(t - 2 * partners[j])
-                    if best is None or gap < best:
-                        best = gap
+            need = (t + 1) // 2  # half of t, rounded up
+            # The first partner that is at least need, and the one just below it, are the only candidates.
+            i = bisect_left(partners, need)
+            gaps = [abs(t - 2 * partners[j]) for j in (i - 1, i) if 0 <= j < len(partners)]
+            if best is None or min(gaps) < best:
+                best = min(gaps)
     return best
 
 

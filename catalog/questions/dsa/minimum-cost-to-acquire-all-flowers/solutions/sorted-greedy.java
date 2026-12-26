@@ -6,7 +6,8 @@ class Solution {
         int i = 0;
         while (i < types.length) {
             purchases++;
-            int reach = types[i] + 4;
+            int bought = types[i];
+            int reach = bought + 4;
             while (i < types.length && types[i] <= reach) i++;
         }
         return purchases;

@@ -1,8 +1,13 @@
-Given two positive integers `low` and `high`, consider every integer `x` in the inclusive range `[low, high]`.
+You are given two positive integers `low` and `high`. Look at every number from `low` to `high`, both ends included.
 
-An integer `x` is called symmetric if it has an even number of digits `2k` (for some positive integer `k`) and the sum of its first `k` digits equals the sum of its last `k` digits. Any integer with an odd number of digits is not symmetric.
+A number is **symmetric** when both of these hold:
 
-Return the total count of symmetric integers within `[low, high]`.
+- It has an even number of digits.
+- The digits in its first half add up to the same sum as the digits in its second half.
+
+Return how many numbers from `low` to `high` are symmetric. If there are none, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

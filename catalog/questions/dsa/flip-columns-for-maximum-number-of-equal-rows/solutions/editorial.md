@@ -1,19 +1,45 @@
 ## Try every set of flipped columns
 
-There are 2^n sets of columns to flip. For each set, count the rows that are all 0s or all 1s after the flips, and keep the largest count. This is always right, but with up to 300 columns the number of sets is astronomical: O(2^n · m · n) time.
+One flip changes a cell in every row. Fixing one row may break another, so we can't choose flips row by row and add up the results.
+
+The simplest way is to try them all. Each column is flipped or left alone. For each set of columns, flip them, then count the rows that hold one repeated value.
+
+The picture below runs this on the first example. Each line of the table is one set of flips. Watch where each row turns green.
+
+<figure data-figure="every-set"></figure>
+
+This is correct, because no set is skipped. But every extra column doubles the number of sets. That is O(2^n · m · n) time, hopeless for 300 columns. The flipped copy of the grid takes O(m · n) space.
 
 ## Compare every pair of rows
 
-Two rows can be constant under the same flips exactly when they agree after each is measured against its own first cell. That is, the cells of one row, each XORed with that row's first cell, match the other row's cells XORed with its first cell. For each row, count the rows that agree with it this way and keep the best count. Checking every pair takes O(m² · n) time. That is correct, but it repeats the same comparison work for every pair, so it is a step toward the labelling idea below.
+Look again at the finished table. Each row turned green exactly twice. To make a row all 0s, we must flip exactly the columns where it holds 1. To make it all 1s, we flip exactly the others. No other set works.
+
+Those two sets are opposites, so exactly one of them leaves the first column alone. Call that one the row's flips. It turns every cell into the row's first cell. A column is in it when its cell differs from the first cell, which is `cell ^ row[0]` in code.
+
+So two rows can count together exactly when their flips are the same. The picture below takes each pair of rows and compares their flips.
+
+<figure data-figure="compare"></figure>
+
+Each row of the grid of pairs counts the partners of one row. The fullest one gives the answer, 2.
+
+With `m` rows there are m² comparisons of `n` cells, so this is O(m² · n) time. The two lists of flips take O(n) space. Most of that work is repeated: the same row's flips are written again for every partner.
 
 ## Count rows by their label
 
-Use the same comparison, but as a lookup. Give each row a label: its cells, each XORed with the row's first cell. Two rows get the same label exactly when they can be made constant together. So count the rows per label and keep the largest count. Each row is read once, so this is O(m · n) time and O(m · n) space.
+A row's flips depend on that row alone. So write them once, and use them as the row's label. Rows with the same label form a group that can count together. The answer is the size of the largest group.
 
-Walk through `[[1, 1, 0], [0, 0, 1], [1, 0, 0]]`:
+No row needs to be compared with another. A hash table keeps the number of rows under each label, and each row adds one to its own.
 
-- Row 0 `1 1 0` has first cell 1, so its label is `0 0 1`.
-- Row 1 `0 0 1` has first cell 0, so its label is `0 0 1`.
-- Row 2 `1 0 0` has first cell 1, so its label is `0 1 1`.
+The picture below runs this on a grid of four rows. Watch the last row: it is the opposite of the row above it, and still lands under the same label.
 
-The label `0 0 1` appears twice and `0 1 1` once, so the answer is 2. Flipping the first two columns makes rows 0 and 1 constant.
+<figure data-figure="count-labels"></figure>
+
+### Why it's correct
+
+Rows with the same label become constant under the same flips, so a whole group can always count. Rows with different labels never count together, because they share no set of flips. So no choice of flips beats the largest group.
+
+Counting identical rows is the near miss. On `[[1, 0, 0], [0, 1, 1], [0, 0, 1]]` it finds no two equal rows and returns 1. The first two rows are opposites, so one set of flips makes one all 0s and the other all 1s. The answer is 2.
+
+### Cost
+
+Each cell is read once to build its row's label, so this takes O(m · n) time. If every label is different, the table holds all of them, which is O(m · n) space.

@@ -5,6 +5,8 @@ You get a list of queries. Each query is a pair `[left, right]`. For each query,
 
 For example, 73 qualifies: it is prime, and both of its digits, 7 and 3, are prime digits. 79 does not: it is prime, but its digit 9 is not a prime digit.
 
+<figure data-figure="question"></figure>
+
 Return one count for each query, in the same order as the queries. Both ends of each range count.
 
 ## Constraints

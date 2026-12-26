@@ -1,29 +1,32 @@
 ## Pattern
 
-Rebuild a tree from a level-order list by filling empty child positions in order.
+Rebuild a search tree from its level-order list by filling its slots in the same order.
 
 ## Key insight
 
-In a level-order list, a value that doesn't fit the next empty position means that position is empty, so it can be dropped. Each value must also stay inside the limits set by all of its ancestors, not only its parent.
+The front slot comes first in level order, so if it held a node, that node would be the next value listed. When the next value is outside the slot's range, the slot is empty and can be dropped for good.
 
 ## Questions that lead there
 
-1. If the tree were a complete tree laid out like a heap, which index would each child have?
-2. Does a missing child leave a gap in the list? How would you know which child is missing?
-3. Pick a node. What values may appear anywhere below its left child?
-4. Take a value far down the tree. Which ancestors limit it?
-5. When a value doesn't fit the next empty position, what does that tell you about that position?
-6. As you place each value, what should you keep track of?
+1. Show `question`. Which value is the root? The list has four values: how can you tell that 5 is under 9 and not under 30?
+2. Insert each value by walking down from the root. What does that cost when the tree is one long chain?
+3. After 5 is placed in `[5, 3, 8, 6]`, where may the next value go? Call each such place a slot.
+4. What values may the slot on the right of 3 hold? Which nodes above it decide that? Show `parent-check`, then step through it.
+5. When a node takes a slot, what happens to that slot's range?
+6. In which order should the slots wait, so that they match the order of the list?
+7. The value 6 doesn't fit the front slot. Could a later value fit there? Show `fill-slots`, then step through it.
+8. Why can't 6 fit two slots at once?
+9. The tree is built. In which order do you read it to get sorted values? Show `read-back`, then step through it.
 
 ## Traps
 
-- **Heap layout.** Ask whether a missing child changes the shape of the tree. Let them run `heap-trap`.
-- **Parent only.** Ask what limits a node deep in a subtree besides its parent. Let them run `parent-only-trap`.
-- **Ragged shapes.** Ask what happens to the list when a node has only one child. Let them run `ragged`.
-- **Single node.** Check that a one-value list returns that value. Let them run `single-zero`.
+- **Checking only the parent.** Ask what keeps 6 from going on the right of 3. Let them run `parent-only-trap`.
+- **Placing children by index, as a heap does.** Ask what happens to the indexes when a child is missing. Let them run `heap-trap`.
+- **A first range that is too tight.** Ask whether 0 fits a range that starts at 0 when both ends are left out. Let them run `single-zero`, then `max-value-root`.
+- **Reading the tree with recursion.** Ask how deep the calls go when every node has only a left child. It passes the tests here, but it can overflow where call depth is limited, as in Python by default.
 
 ## Prerequisites
 
-- Binary search tree rules: smaller values on the left, larger on the right.
-- Level order and inorder traversal of a tree.
-- Using a queue to visit nodes in order.
+- Binary search tree order: smaller values left, larger values right.
+- Level order and inorder walks of a tree.
+- A queue (first in, first out) and a stack (last in, first out).

@@ -6,7 +6,7 @@ function findKthBit(n, k) {
             return flipped ? '0' : '1';
         }
         if (k > middle) {
-            // The right half is the left half read backwards, with every bit changed.
+            // The right half is the left half read backwards, with every bit flipped.
             k = 2 ** n - k;
             flipped = !flipped;
         }

@@ -4,7 +4,8 @@ class Solution {
         long result = 0;
         for (int i = 1; i <= n; i++) {
             int width = 32 - Integer.numberOfLeadingZeros(i);
-            result = ((result << width) | i) % MOD;
+            long shifted = result << width;
+            result = (shifted | i) % MOD;
         }
         return (int) result;
     }

@@ -1,5 +1,5 @@
 def can_be_valid(s: str, locked: str) -> bool:
-    reachable = {0}
+    reachable = {0}  # the open counts some choice can leave
     for bracket, lock in zip(s, locked):
         if lock == "1":
             steps = [1] if bracket == "(" else [-1]

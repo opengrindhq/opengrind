@@ -4,11 +4,15 @@ def minimum_average_difference(nums: list[int]) -> int:
     best_index = 0
 
     for i in range(n):
-        left_sum = sum(nums[: i + 1])
-        right_sum = sum(nums[i + 1 :]) if i + 1 < n else 0
+        left_count = i + 1
+        right_count = n - left_count
+        # Copy out each part and add it up from scratch.
+        left_sum = sum(nums[:left_count])
+        right_sum = sum(nums[left_count:])
 
-        left_avg = left_sum // (i + 1)
-        right_avg = right_sum // (n - i - 1) if n - i - 1 > 0 else 0
+        left_avg = left_sum // left_count
+        # The average of no numbers is 0.
+        right_avg = right_sum // right_count if right_count > 0 else 0
 
         diff = abs(left_avg - right_avg)
         if diff < min_diff:

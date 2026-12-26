@@ -7,8 +7,13 @@ def minimum_replacement(nums: list[int]) -> int:
             limit = x
         else:
             parts = 1
-            while -(-x // parts) > limit:
+            largest = x
+            while largest > limit:
                 parts += 1
-            ops += parts - 1
-            limit = x // parts
+                # Cut x evenly: its largest piece is x / parts, rounded up.
+                largest = -(-x // parts)
+            cuts = parts - 1
+            ops += cuts
+            smallest = x // parts
+            limit = smallest
     return ops

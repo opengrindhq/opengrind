@@ -1,8 +1,10 @@
-Take a list `arr` of whole numbers, plus two numbers `k` and `threshold`. Count the runs of exactly `k` neighbouring entries of `arr` whose average is at least `threshold`.
+You are given a list of integers `arr`, and two integers `k` and `threshold`. A run is exactly `k` numbers that sit next to each other in `arr`.
 
-A run is a sub-array: `k` entries in a row, with no gaps. Its average is its sum divided by `k`.
+Return how many runs have an average of at least `threshold`.
 
-Return how many runs qualify.
+<figure data-figure="question"></figure>
+
+A run's average is its sum divided by `k`, and it can be a fraction. An average equal to `threshold` counts. Runs may overlap, and runs that hold the same numbers at different positions count separately.
 
 ## Constraints
 

@@ -15,9 +15,16 @@ function prisonAfterNDays(cells, n) {
     while (day < n) {
         const key = state.join(',');
         if (seen.has(key)) {
-            const period = day - seen.get(key);
-            const remaining = (n - day) % period;
-            for (let i = 0; i < remaining; i++) state = step(state);
+            // This row already appeared on day `first`, so the rows repeat every `period` days.
+            const first = seen.get(key);
+            const period = day - first;
+            const daysLeft = n - day;
+            const remaining = daysLeft % period;
+            for (let i = 0; i < remaining; i++) {
+                state = step(state);
+                day++;
+            }
+            // Day n is some whole loops after this day, so it has the same row.
             return state;
         }
         seen.set(key, day);

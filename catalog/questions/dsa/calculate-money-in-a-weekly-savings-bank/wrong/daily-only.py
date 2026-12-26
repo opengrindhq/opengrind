@@ -1,3 +1,3 @@
 def total_money(n: int) -> int:
-    # Wrong on purpose: the amount rises by one every day and never steps up at the start of a week.
+    # Wrong on purpose: the amount rises by 1 every day and never drops back when a week starts.
     return sum(range(1, n + 1))

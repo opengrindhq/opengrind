@@ -13,7 +13,7 @@ class Solution {
                     lo = leftEnd + 1;
                 }
             } else {
-                // The middle position is left out, so the two halves are the same size.
+                // The middle cell is left out, so the two sides are the same length.
                 int mid = lo + half;
                 int c = reader.compareSub(lo, mid - 1, mid + 1, hi);
                 if (c == 0) return mid;

@@ -6,13 +6,15 @@ class Solution {
             if (Arrays.deepEquals(current, target)) {
                 return true;
             }
-            int[][] next = new int[n][n];
+            int[][] turned = new int[n][n];
             for (int i = 0; i < n; i++) {
                 for (int j = 0; j < n; j++) {
-                    next[i][j] = current[n - 1 - j][i];
+                    // Row i of the turned grid is column i of the old one, read from the bottom up.
+                    int source = n - 1 - j;
+                    turned[i][j] = current[source][i];
                 }
             }
-            current = next;
+            current = turned;
         }
         return false;
     }

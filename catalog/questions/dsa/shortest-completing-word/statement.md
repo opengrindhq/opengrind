@@ -1,8 +1,12 @@
-You are given a string `license_plate` and a list of strings `words`. Find the shortest word in `words` that matches the plate.
+You are given a string `license_plate` and a list of strings `words`. Return the shortest word that completes the plate.
 
-A word matches the plate when it covers the plate's letters. Digits and spaces on the plate do not count, and upper and lower case are the same letter. Where the plate lists a letter several times, the word needs at least that many copies of it.
+A word completes the plate when it has every letter on the plate. If a letter is on the plate several times, the word needs at least that many copies of it. The word may have other letters too, and the order of the letters doesn't matter.
 
-Return the shortest matching word. At least one word is guaranteed to match. When two matching words have the same length, return whichever comes first in `words`.
+Ignore the digits and spaces on the plate. Upper and lower case count as the same letter.
+
+<figure data-figure="question"></figure>
+
+At least one word always completes the plate. If several words that complete the plate are equally short, return the one that comes first in `words`.
 
 ## Constraints
 
@@ -11,4 +15,4 @@ Return the shortest matching word. At least one word is guaranteed to match. Whe
 - `1 <= words.length <= 1000`
 - `1 <= words[i].length <= 15`
 - `words[i]` has only lowercase English letters
-- At least one word in `words` matches the plate
+- At least one word in `words` completes the plate

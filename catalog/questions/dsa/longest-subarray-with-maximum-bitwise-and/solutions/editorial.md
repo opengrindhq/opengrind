@@ -1,23 +1,48 @@
-## Try every piece and its AND
+## Try every piece
 
-Start at each position and extend the piece one number at a time. Keep a running AND of the piece. Each time the AND beats the best seen so far, record it along with the piece's length. When it ties the best, keep the longer length.
+The question asks for two things at once: the best AND, and the longest piece that gives it. We don't know either, so the simplest way is to measure every piece.
 
-This checks every piece, so it is correct. It takes O(n²) time, since there are about n²/2 pieces, and O(1) space. For 100,000 numbers that is far too slow.
+Pick a start. Make the piece one number longer at a time, and keep its AND in `acc`. Adding a number takes one operation: `acc &= nums[j]`. A higher AND than any before replaces both `best_and` and `best_len`. An equal AND keeps the longer length.
 
-## Longest run of the largest value
+The picture below does this for `[3, 1, 3]`. The grid has a cell for every piece. Watch what happens to the AND each time a piece grows.
 
-An AND never gets bigger when a number is added to it, so any piece's AND is at most the smallest number in that piece. A single number reaches its own value. So the best AND is simply the largest number in the list.
+<figure data-figure="every-piece"></figure>
 
-A piece reaches that value only if every number in it is at least that value. No number can be bigger than the largest, so every number in the piece must equal it. The answer is the longest run of numbers side by side that all equal the largest value.
+No piece is skipped, so the answer is right. But a list of `n` numbers has `n × (n + 1) / 2` pieces. For 100,000 numbers that is about five billion, so the time is O(n²), which is too slow. The extra space is O(1).
 
-On the first example, `nums = [2, 6, 6, 1, 6]`, the largest value is 6. Scanning once:
+## One pass over the list
 
-| Number | Run so far | Best |
-|---|---|---|
-| 2 | 0 | 0 |
-| 6 | 1 | 1 |
-| 6 | 2 | 2 |
-| 1 | 0 | 2 |
-| 6 | 1 | 2 |
+In that grid, no AND rose when its piece grew. The picture below shows why, on the first example, `[2, 6, 6, 1, 6]`.
 
-The answer is 2. The first pass finds the largest value, and the second counts the runs, so the total is O(n) time and O(1) extra space.
+<figure data-figure="only-loses"></figure>
+
+**An AND is never larger than any number in its piece.** It can only hold ones that every number has. Two facts follow:
+
+- The best AND is the largest number in the list, `top`. No AND can be larger, and `top` alone reaches it.
+- A piece reaches `top` only if every number in it equals `top`. One smaller number pulls the AND below.
+
+So we don't need any AND. We need the longest stretch of neighbours that all equal `top`. Call such a stretch a run.
+
+First find `top`. Then read the list once with two counters. `run` is the length of the run that ends at the current number. It grows by one when the number equals `top`, and goes back to 0 when it doesn't. `best` is the largest `run` so far.
+
+Watch the grid below. Every piece ends up green or crossed out, yet the code never works out an AND.
+
+<figure data-figure="one-pass"></figure>
+
+### Why it never misses
+
+A piece that holds a smaller number can't reach `top`, so crossing it out is safe. Every other piece is made of `top` alone. The longest one that ends at a number has exactly `run` numbers, and `best` checks `run` at every number.
+
+### Two traps
+
+**Counting every copy of the largest number.** In `[3, 1, 3]` there are two 3s, but the piece that holds both also holds the 1, so its AND is 1. The answer is 1, not 2. The test `spread-maximum` catches this.
+
+**Updating `best` only at a smaller number.** If the list ends first, the last run is lost. The picture below shows it on the test `trailing-run`.
+
+<figure data-figure="late-record"></figure>
+
+Comparing `run` with `best` at every number avoids this. It also covers a list where all numbers are equal, since nothing ever ends that run.
+
+### Cost
+
+One pass finds `top` and one pass counts, so the time is O(n). For 100,000 numbers that is about 200,000 steps, not five billion. Three variables are kept, so the extra space is O(1).

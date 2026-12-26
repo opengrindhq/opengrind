@@ -9,9 +9,9 @@ function longestIdealString(s, k) {
     for (let i = 0; i < s.length; i++) {
         const x = s.charCodeAt(i) - 97;
         const lo = Math.max(0, x - k), hi = Math.min(25, x + k);
-        let extended = 0;
-        for (let c = lo; c <= hi; c++) extended = Math.max(extended, best[c]);
-        best[x] = Math.max(best[x], extended + 1);
+        let longest = 0;  // the longest string this letter can follow
+        for (let c = lo; c <= hi; c++) longest = Math.max(longest, best[c]);
+        best[x] = Math.max(best[x], longest + 1);
     }
     return Math.max(...best);
 }

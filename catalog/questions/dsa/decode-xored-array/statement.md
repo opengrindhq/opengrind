@@ -1,8 +1,10 @@
-A secret sequence of non-negative integers was transformed into an array `encoded`. Each entry `encoded[i]` was produced by taking the bitwise XOR of two neighboring elements, `arr[i] ^ arr[i + 1]`.
+An array of non-negative integers `arr` is hidden. You are given `encoded`, made from its neighbours: each value `encoded[i]` is `arr[i] ^ arr[i + 1]`. You are also given `first`, which is `arr[0]`.
 
-You are provided with `encoded` and the initial value `first = arr[0]`.
+Here `^` is bitwise XOR: each bit (binary digit) of the result is `1` where the two bits differ, and `0` where they are the same.
 
-Reconstruct and return the original sequence `arr`, which has length `encoded.length + 1`.
+<figure data-figure="question"></figure>
+
+Return `arr`. It has one more element than `encoded`, and exactly one array fits any input.
 
 ## Constraints
 

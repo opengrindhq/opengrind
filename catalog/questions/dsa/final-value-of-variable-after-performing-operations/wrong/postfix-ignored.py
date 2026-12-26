@@ -1,5 +1,5 @@
 def final_value_after_operations(operations: list[str]) -> int:
-    # Wrong on purpose: the postfix forms are treated as reads that leave X unchanged.
+    # Wrong on purpose: the postfix increment X++ is skipped, as if it left X unchanged.
     x = 0
     for op in operations:
         if op == "++X":

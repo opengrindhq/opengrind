@@ -1,8 +1,10 @@
-A stack of integers is given as a list. The last element of the list is the top of the stack.
+You are given a stack of integers as a list. The last element of the list is the top of the stack.
 
-Reverse the stack in place, so that the element that was at the bottom ends up on top. Use only recursion and these stack operations: push, pop, look at the top, and check whether the stack is empty. Do not use loops, extra arrays or queues, and do not use a built-in reverse.
+Reverse the stack in place, so that the element at the bottom ends up on top. Use only recursion and these stack operations: push, pop, look at the top, and check whether the stack is empty. Do not use loops, extra lists or queues, or a built-in reverse.
 
-The function returns nothing. The stack it changes is the answer.
+Values may repeat. The function returns nothing: the changed stack is the answer.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

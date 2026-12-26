@@ -1,7 +1,8 @@
 def distance_between_bus_stops(distance: list[int], start: int, destination: int) -> int:
-    total = 0
+    one_way = 0
     stop = start
     while stop != destination:
-        total += distance[stop]
+        road = distance[stop]
+        one_way += road
         stop = (stop + 1) % len(distance)
-    return total
+    return one_way

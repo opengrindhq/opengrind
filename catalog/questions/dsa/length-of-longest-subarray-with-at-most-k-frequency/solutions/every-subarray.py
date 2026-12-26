@@ -7,5 +7,6 @@ def max_subarray_length(nums: list[int], k: int) -> int:
             counts[value] = counts.get(value, 0) + 1
             if counts[value] > k:
                 break
-            best = max(best, end - start + 1)
+            length = end - start + 1
+            best = max(best, length)
     return best

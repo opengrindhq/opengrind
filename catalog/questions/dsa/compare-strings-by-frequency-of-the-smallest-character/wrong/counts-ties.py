@@ -1,7 +1,9 @@
 def smallest_frequency(s):
-    return s.count(min(s))
+    smallest = min(s)
+    count = s.count(smallest)
+    return count
 
 
 def num_smaller_by_frequency(queries, words):
-    counts = [smallest_frequency(w) for w in words]
-    return [sum(1 for c in counts if c >= smallest_frequency(q)) for q in queries]
+    counts = [smallest_frequency(word) for word in words]
+    return [sum(1 for f_word in counts if f_word >= smallest_frequency(query)) for query in queries]

@@ -6,8 +6,9 @@ class Solution {
         int top = 0;
         int out = 0;
         for (int i = 0; i < n; i++) {
-            held[top++] = i + 1;
-            // A rise, or the end of the pattern, releases everything held so far, last one first.
+            int number = i + 1;
+            held[top++] = number;
+            // A rise, or the end of the pattern, empties the pile: the newest number comes off first.
             if (i == n - 1 || s.charAt(i) == 'I') {
                 while (top > 0) {
                     result[out++] = held[--top];

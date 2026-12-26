@@ -20,7 +20,8 @@ class Solution {
                 out[count++] = -1;
             } else {
                 out[count++] = heap[0];
-                heap[0] = heap[--size];
+                int last = heap[--size];
+                heap[0] = last;
                 int i = 0;
                 while (true) {
                     int left = 2 * i + 1, right = left + 1, big = i;

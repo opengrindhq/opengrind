@@ -1,8 +1,13 @@
 You are given an array `arr` of `N` integers. Find the indices of its local minima and its local maxima.
 
-An element `arr[i]` is a local minimum when it is strictly less than each of its neighbours. It is a local maximum when it is strictly greater than each of its neighbours. An element at either end has only one neighbour, so it is compared with that one only.
+- An index is a **local minimum** when its value is strictly lower than the value of every neighbour it has.
+- An index is a **local maximum** when its value is strictly higher than the value of every neighbour it has.
 
-Return a 2-D list with two rows. The first row holds, in increasing order, the indices of all local minima. The second row holds, in increasing order, the indices of all local maxima. If a row would be empty, its only element is `-1`.
+The neighbours of an index are the positions just before and just after it. The first and last indices have only one neighbour each. Values may repeat, and an index whose value equals a neighbour's is neither a minimum nor a maximum.
+
+<figure data-figure="question"></figure>
+
+Return a list of two rows. The first row holds the indices of all local minima, and the second holds the indices of all local maxima. Indices start at 0, and each row is in increasing order. A row with no indices holds only `-1`.
 
 ## Constraints
 

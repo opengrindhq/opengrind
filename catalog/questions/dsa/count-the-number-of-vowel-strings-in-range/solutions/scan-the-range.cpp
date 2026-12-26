@@ -11,7 +11,10 @@ public:
         int count = 0;
         for (int i = left; i <= right; i++) {
             const string& word = words[i];
-            if (isVowel(word.front()) && isVowel(word.back())) {
+            // A one-letter word gives the same letter twice.
+            char first = word.front();
+            char last = word.back();
+            if (isVowel(first) && isVowel(last)) {
                 count++;
             }
         }

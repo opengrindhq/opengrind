@@ -6,9 +6,9 @@ class Solution {
             b = Math.max(b, x);
         }
         while (b != 0) {
-            int t = a % b;
+            int left = a % b;
             a = b;
-            b = t;
+            b = left;
         }
         return a;
     }

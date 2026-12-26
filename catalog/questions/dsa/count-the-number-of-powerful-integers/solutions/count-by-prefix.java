@@ -5,27 +5,38 @@ class Solution {
         for (int i = 0; i < s.length(); i++) {
             unit *= 10;
         }
-        return countUpTo(finish, suffix, unit, limit) - countUpTo(start - 1, suffix, unit, limit);
+        long high = countUpTo(finish, suffix, unit, limit);
+        long low = countUpTo(start - 1, suffix, unit, limit);
+        long answer = high - low;
+        return answer;
     }
 
     private long countUpTo(long n, long suffix, long unit, int limit) {
+        // Even the ending on its own is above n.
         if (n < suffix) {
             return 0;
         }
-        String digits = Long.toString((n - suffix) / unit);
+        // The largest leading part that keeps the number at most n.
+        long bound = (n - suffix) / unit;
+        String digits = Long.toString(bound);
         long width = limit + 1;
         long total = 0;
         for (int i = 0; i < digits.length(); i++) {
             int d = digits.charAt(i) - '0';
-            long weight = 1;
+            // A smaller allowed digit at this place leaves every later place free.
+            long smaller = Math.min(width, d);
+            long free = 1;
             for (int k = i + 1; k < digits.length(); k++) {
-                weight *= width;
+                free *= width;
             }
-            total += Math.min(width, d) * weight;
+            long added = smaller * free;
+            total += added;
             if (d > limit) {
                 return total;
             }
         }
-        return total + 1;
+        // Every digit of the bound is allowed, so the bound itself counts.
+        total += 1;
+        return total;
     }
 }

@@ -7,7 +7,8 @@ def get_largest_outlier(nums: list[int]) -> int:
             if a == b:
                 continue
             # The sum element is nums[a], the outlier is nums[b], and everything else must add up to nums[a].
-            if total - nums[a] - nums[b] == nums[a]:
+            rest = total - nums[a] - nums[b]
+            if rest == nums[a]:
                 if best is None or nums[b] > best:
                     best = nums[b]
     return best

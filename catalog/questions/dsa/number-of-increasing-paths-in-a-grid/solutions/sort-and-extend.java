@@ -7,18 +7,21 @@ class Solution {
         for (int i = 0; i < m; i++) {
             for (int j = 0; j < n; j++) cells[idx++] = new int[] {grid[i][j], i, j};
         }
-        Arrays.sort(cells, (a, b) -> b[0] - a[0]);
+        // Biggest values first, so every strictly bigger neighbour is finished before its smaller neighbour.
+        Arrays.sort(cells, (p, q) -> q[0] - p[0]);
         int[][] steps = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
-        long[][] ways = new long[m][n];
+        long[][] ways = new long[m][n]; // paths that start at each cell
         long total = 0;
         for (int[] c : cells) {
             int v = c[0], i = c[1], j = c[2];
-            long count = 1;
+            // Every increasing path that goes on into a bigger neighbour.
+            long onward = 0;
             for (int[] s : steps) {
-                int ni = i + s[0], nj = j + s[1];
-                if (ni >= 0 && ni < m && nj >= 0 && nj < n && grid[ni][nj] > v) count += ways[ni][nj];
+                int a = i + s[0], b = j + s[1];
+                if (a >= 0 && a < m && b >= 0 && b < n && grid[a][b] > v) onward += ways[a][b];
             }
-            ways[i][j] = count % MOD;
+            // The cell alone, plus all of those.
+            ways[i][j] = (1 + onward) % MOD;
             total = (total + ways[i][j]) % MOD;
         }
         return (int) total;

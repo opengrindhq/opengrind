@@ -8,17 +8,21 @@ public:
         auto isVowel = [](char c) {
             return c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u';
         };
-        // running[i] counts the qualifying words among the first i words.
+        // running[i] is how many of the words before index i count.
         vector<int> running(words.size() + 1, 0);
         for (size_t i = 0; i < words.size(); i++) {
-            const string& word = words[i];
-            bool counts = isVowel(word.front()) && isVowel(word.back());
-            running[i + 1] = running[i] + (counts ? 1 : 0);
+            char first = words[i].front();
+            char last = words[i].back();
+            int adds = isVowel(first) && isVowel(last) ? 1 : 0;
+            running[i + 1] = running[i] + adds;
         }
         vector<int> answers;
         answers.reserve(queries.size());
         for (const auto& query : queries) {
-            answers.push_back(running[query[1] + 1] - running[query[0]]);
+            int l = query[0], r = query[1];
+            int upToR = running[r + 1];
+            int beforeL = running[l];
+            answers.push_back(upToR - beforeL);
         }
         return answers;
     }

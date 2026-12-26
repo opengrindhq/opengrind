@@ -27,15 +27,19 @@ class Solution {
                 if (child != null) h = Math.max(h, height.get(child) + 1);
             height.put(node, h);
         }
+        // best: for each node, the greatest depth still in the tree once its subtree is removed.
         best.put(root, -1);
         for (TreeNode node : order) {
+            int d = depth.get(node);
+            int above = best.get(node); // what stays when `node` itself goes also stays when only a child goes
             for (int side = 0; side < 2; side++) {
                 TreeNode child = side == 0 ? node.left : node.right;
                 TreeNode other = side == 0 ? node.right : node.left;
                 if (child == null) continue;
-                int via = depth.get(node);
-                if (other != null) via = Math.max(via, depth.get(node) + 1 + height.get(other));
-                best.put(child, Math.max(best.get(node), via));
+                int h = other != null ? height.get(other) : -1; // no other side: only `node` itself is left
+                int via = d + 1 + h;
+                int kept = Math.max(above, via);
+                best.put(child, kept);
             }
         }
         int[] answer = new int[queries.length];

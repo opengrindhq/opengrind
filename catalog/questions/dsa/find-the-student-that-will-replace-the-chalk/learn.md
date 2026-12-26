@@ -1,25 +1,31 @@
 ## Pattern
 
-A cycle that repeats the same amount of work. Strip out the full repeats first, then look at what is left.
+A cycle that uses the same amount every time round. Remove the full rounds in one step, then walk what is left once.
 
 ## Key insight
 
-Every full trip around the class uses the same total chalk. So whether a student runs short depends only on what is left after the full trips. Remove them with one step, and the rest is a single scan.
+Every full trip round the class uses the same chalk and ends back at student 0. So only what is left after the full trips decides who runs short, and that is `k % trip`.
 
 ## Questions that lead there
 
-1. How many pieces does one full trip use? Work it out for the example.
-2. If the class goes round 1,000 times, what is the total used? Can you get that without walking every student?
-3. After the full trips are gone, how much is left? Is it more or less than one trip?
-4. Walk the students once with that amount. When does the first student run short?
-5. What should happen to a student who has exactly enough chalk?
+1. Show `question`. Who takes the first piece, and who goes after the last student?
+2. How would you find the student by just following the rule? Show `every-turn`, then step through the first trip.
+3. How many pieces did that trip use? Will the next trip use more, fewer, or the same?
+4. Finish stepping through `every-turn`. In which row did a student run short? Could it have happened in a full row?
+5. With almost a billion pieces and five students who use one each, how many turns is that?
+6. Show `full-trips` up to the pieces. What is different about the class after a full row, compared with the start? Now show the full trips crossed out.
+7. How can you work out what is left without counting the trips one by one?
+8. Could that amount be enough for a whole trip? What does that say about the last walk?
+9. Show `one-scan`, then step through it. How many turns did it take, against `every-turn`?
+10. What should happen to a student who needs exactly what is left? Let them answer, then step through `exact-fit`.
 
 ## Traps
 
-- **Going round only once.** Ask: "What if there is still more chalk than one trip after the first lap?" Let them run `wraps-many-times`.
-- **Replacing a student who has exactly enough.** Ask: "Does a student who is left with nothing need to replace anything?" Let them run `exact-fit-trap`.
+- **Taking away only one trip.** Ask: "What if there is still enough for the whole class after that?" Let them run `wraps-many-times`.
+- **Stopping at a student who has exactly enough.** Ask: "They need three and there are three. Can they take their turn?" Let them run `exact-fit-trap`.
+- **Adding up one trip in a 32-bit integer.** This happens in C++ and Java. Ask how much chalk one trip can use with the largest class. Let them run `wide-trip`.
 
 ## Prerequisites
 
-- Remainders, and what they mean for a repeating pattern.
-- Single scans over an array with a running total.
+- A single pass over a list, keeping an amount that goes down.
+- The remainder after a division, written `%` in code.

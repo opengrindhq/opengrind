@@ -1,5 +1,5 @@
 def generate_binary_numbers(n: int) -> list[str]:
-    # Wrong on purpose: depth-first growth follows one branch to the bottom before the next.
+    # Wrong on purpose: finishes one branch of the tree before it starts the next, so 100 comes before 11.
     result = []
 
     def visit(s):

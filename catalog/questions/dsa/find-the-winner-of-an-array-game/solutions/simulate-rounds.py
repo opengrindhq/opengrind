@@ -1,13 +1,14 @@
 def get_winner(arr: list[int], k: int) -> int:
-    a = list(arr)
-    wins = 0
-    while wins < k and wins < len(arr):
-        if a[0] > a[1]:
-            wins += 1
-            loser = a.pop(1)
-            a.append(loser)
+    line = list(arr)
+    streak = 0
+    # n wins in a row means the champion has beaten every other number, so it is the largest.
+    while streak < k and streak < len(arr):
+        champion, challenger = line[0], line[1]
+        if champion > challenger:
+            streak += 1
+            loser = line.pop(1)
         else:
-            wins = 1
-            loser = a.pop(0)
-            a.append(loser)
-    return a[0]
+            streak = 1
+            loser = line.pop(0)
+        line.append(loser)
+    return line[0]

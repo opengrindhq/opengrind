@@ -1,5 +1,5 @@
 def find_longest_uncommon(strs: list[str]) -> int:
-    # Count, for every distinct subsequence, how many entries contain it.
+    # Count, for every distinct string, how many entries can make it.
     owners: dict[str, int] = {}
     for s in strs:
         found = set()

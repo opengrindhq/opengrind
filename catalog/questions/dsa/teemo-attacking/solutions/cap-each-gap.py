@@ -1,6 +1,10 @@
 def find_poisoned_duration(time_series: list[int], duration: int) -> int:
-    # The last strike always lasts its full duration. Each earlier strike lasts until the next strike or its duration, whichever is shorter.
+    # No later strike resets the last one, so it always counts in full.
     total = duration
     for i in range(len(time_series) - 1):
-        total += min(duration, time_series[i + 1] - time_series[i])
+        strike, next_strike = time_series[i], time_series[i + 1]
+        gap = next_strike - strike
+        # The poison ends when it runs out or when the next strike resets it, whichever comes first.
+        added = min(duration, gap)
+        total += added
     return total

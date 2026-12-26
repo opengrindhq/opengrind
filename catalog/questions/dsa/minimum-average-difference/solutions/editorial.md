@@ -1,26 +1,53 @@
 ## Repeated summation by slicing
 
-For each index `i` from 0 to `n - 1`, we can sum the first `i + 1` elements to find the prefix sum, and sum the remaining `n - i - 1` elements to find the suffix sum. Dividing each by its element count gives the floor averages, whose absolute difference can be tracked.
+One position changes both averages at once. You can't tell which split is closest without working out both sides.
 
-Because slicing and summing an array takes `O(n)` time, doing this for all `n` indices requires `O(n^2)` time. With `n <= 10^5`, `10^10` operations will exceed time limits. Auxiliary space is `O(n)` due to slices.
+The direct way does that at every position. Cut the list after position `i`, add up each part, divide by its count and round down. Keep the position with the smallest difference so far.
+
+The picture below runs this on the fourth example, `nums = [8, 1, 10, 6, 9]`. Its grid has a row for each position tested. Blue numbers are added into the left sum, and orange ones into the right sum.
+
+<figure data-figure="both-sides"></figure>
+
+It is correct, because every position is tested. But each position adds up all `n` numbers again. For 100,000 numbers that is 10 billion additions, so this is O(n²) time. The two copied parts hold `n` numbers between them, which is O(n) extra space.
+
+Compare one row of the grid with the next. Only one number changes colour, yet both sums start again.
 
 ## Running prefix sum
 
-Repeated summation does duplicate work: moving from index `i - 1` to `i` simply adds `nums[i]` to the prefix and removes it from the suffix.
+Moving one position along takes one number from the right part and gives it to the left. So the left sum needs one addition: add `nums[i]`.
 
-We can compute the total sum of the entire array in a single initial pass. Then, iterate through the array while maintaining a running `left_sum`. At index `i`:
-- Add `nums[i]` to `left_sum`.
-- Compute `right_sum = total_sum - left_sum`.
-- The prefix average is `left_sum // (i + 1)`.
-- If `i = n - 1`, the suffix is empty, so its average is defined as 0. Otherwise, it is `right_sum // (n - i - 1)`.
-- The average difference is `abs(left_avg - right_avg)`.
+The right sum needs no adding up either. Every number is on the left or on the right. So the two sums always make the total of the whole list:
 
-If this difference is strictly less than the smallest difference observed so far, update the best difference and record `i`. Using strict `<` ensures ties automatically keep the smallest index.
+`right_sum = total_sum - left_sum`
 
-Walkthrough on `nums = [4, 2, 0]`:
-- `total_sum = 6`.
-- Index 0: `left_sum = 4`, `right_sum = 2`. `left_avg = 4 // 1 = 4`, `right_avg = 2 // 2 = 1`. Difference: `|4 - 1| = 3`. Best index is 0.
-- Index 1: `left_sum = 6`, `right_sum = 0`. `left_avg = 6 // 2 = 3`, `right_avg = 0 // 1 = 0`. Difference: `|3 - 0| = 3`. Ties index 0; index 0 stays.
-- Index 2: `left_sum = 6`, `right_sum = 0`. `left_avg = 6 // 3 = 2`, `right_avg = 0`. Difference: `|2 - 0| = 2`. New minimum: best index is 2.
+One pass finds the total. A second pass carries the left sum along, subtracts to get the right sum, and compares the two averages. The left sum is called a prefix sum: the sum of everything up to a position.
 
-This linear scan runs in `O(n)` time and uses `O(1)` auxiliary space.
+The picture below runs this on the same example. Watch the grid: each row reads one number, and the grey cells are the adding up we skip.
+
+<figure data-figure="running-left"></figure>
+
+### Why it is right
+
+At position `i`, `left_sum` holds exactly the numbers up to `i`, and the subtraction leaves exactly the rest. So both averages are the same ones the slow way finds. Every position is tested, so the smallest difference can't be missed.
+
+You can't stop early. In the example the differences are 2, 4, 1, 3 and 6: they rise before they reach the smallest.
+
+### Ties and the last position
+
+At the last position the right part is empty, and dividing by its count would divide by 0. The rule says its average is 0. That position is still a real answer. The picture below shows it winning on the first example, `nums = [4, 2, 0]`, just after a tie.
+
+<figure data-figure="last-position"></figure>
+
+A loop that stops one position early never tests it. On `[10, 0]`, the test `two-elements-last-wins`, that loop returns 0, but the answer is 1.
+
+For ties, compare with `<`. An equal difference then changes nothing, so the lowest position stays. With `<=`, a later tie would replace it.
+
+### Rounding and size
+
+Round each average down before you subtract. On `[1, 1, 3, 2]`, the test `trap-floor-division`, every difference is 1, so the answer is 0. Rounding to the nearest whole number makes the difference at position 2 come out as 0, and returns 2.
+
+The total can reach 100,000 × 100,000, which is 10 billion. That doesn't fit in a 32-bit integer, so C++ and Java need a 64-bit one.
+
+### Cost
+
+One pass finds the total and one tests the positions, so this is O(n) time. It keeps a few numbers and no copy of the list, which is O(1) extra space.

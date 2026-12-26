@@ -16,12 +16,12 @@ class Solution {
         for (int i = 0; i < n; i++) {
             if (!visited[i]) {
                 visited[i] = true;
-                long componentSize = 0;
+                List<Integer> group = new ArrayList<>();
                 ArrayDeque<Integer> stack = new ArrayDeque<>();
                 stack.push(i);
                 while (!stack.isEmpty()) {
                     int node = stack.pop();
-                    componentSize++;
+                    group.add(node);
                     for (int neighbor : adj.get(node)) {
                         if (!visited[neighbor]) {
                             visited[neighbor] = true;
@@ -29,8 +29,11 @@ class Solution {
                         }
                     }
                 }
+                long componentSize = group.size();
                 remainingNodes -= componentSize;
-                unreachablePairs += componentSize * remainingNodes;
+                // Pairs with groups found earlier were counted then, so multiply by the nodes still left.
+                long newPairs = componentSize * remainingNodes;
+                unreachablePairs += newPairs;
             }
         }
         return unreachablePairs;

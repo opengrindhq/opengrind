@@ -3,10 +3,11 @@
  * @return {number}
  */
 function maximumElementAfterDecrementingAndRearranging(arr) {
-    const sorted = [...arr].sort((a, b) => a - b);
+    const values = [...arr].sort((a, b) => a - b);
     let top = 0;
-    for (const x of sorted) {
-        top = Math.min(x, top + 1);
+    for (const x of values) {
+        const limit = top + 1;
+        top = Math.min(x, limit);
     }
     return top;
 }

@@ -1,10 +1,12 @@
-A small restaurant has one cook. Customers come in at known times, and each one orders a dish that takes the cook a known time to make. The cook makes one dish at a time and takes the orders in the order they were placed.
+A small restaurant has one cook, who makes one dish at a time. Customers order in turn, and the cook makes their dishes in the order of the list.
 
-A customer's dish cannot start before the customer orders it. If the cook is busy when an order comes in, the dish waits its turn. The customer's wait runs from the moment they order until the dish is ready.
+You are given `customers`, a list of pairs `[arrival, time]`. A pair holds the minute a customer orders and the minutes their dish takes to cook. The arrivals never go down along the list, and several customers may order in the same minute.
 
-Each customer is described by a pair `[arrival, time]`: the minute they order, and the minutes the cook needs for their dish. The arrivals are given in non-decreasing order, and customers who order in the same minute are served in the order they appear in the list.
+A dish can't start before it is ordered. If the cook is busy, it waits its turn. A customer's wait runs from the minute they order until their dish is ready.
 
-Return the average wait over all customers. Answers within 10^-5 of the true value are accepted.
+<figure data-figure="question"></figure>
+
+Return the average wait over all customers. It may be a fraction. An answer within `0.00001` of the true value is accepted.
 
 ## Constraints
 

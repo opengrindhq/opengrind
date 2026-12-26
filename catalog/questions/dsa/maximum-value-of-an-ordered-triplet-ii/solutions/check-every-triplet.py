@@ -4,5 +4,6 @@ def maximum_triplet_value(nums: list[int]) -> int:
     for i in range(n):
         for j in range(i + 1, n):
             for k in range(j + 1, n):
-                best = max(best, (nums[i] - nums[j]) * nums[k])
+                value = (nums[i] - nums[j]) * nums[k]
+                best = max(best, value)
     return best

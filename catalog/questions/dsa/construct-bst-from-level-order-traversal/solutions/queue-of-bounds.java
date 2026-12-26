@@ -5,7 +5,7 @@ class Solution {
         int[] right = new int[n];
         Arrays.fill(left, -1);
         Arrays.fill(right, -1);
-        // A slot is {parent, side (0 left, 1 right), low, high}: an empty child position and the open range it must fit.
+        // A slot is a place where a node may go: {parent, side (0 left, 1 right), low, high}. Its range leaves out both ends.
         ArrayDeque<long[]> slots = new ArrayDeque<>();
         slots.add(new long[]{-1, 0, Long.MIN_VALUE, Long.MAX_VALUE});
         int root = -1;

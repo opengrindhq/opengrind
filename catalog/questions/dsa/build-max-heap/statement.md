@@ -1,8 +1,15 @@
-You are given an array `arr` of `n` integers. Treat the array as a binary tree, using the usual index rule: index 0 is the root, the children of index `i` are at `2 * i + 1` and `2 * i + 2`, and the parent of index `i` is at `(i - 1) / 2`, rounded down.
+You are given an array `arr` of `n` integers. Read it as a binary tree, filled level by level:
 
-A max-heap is an arrangement in which every value is at least as large as the values at its children.
+- Position 0 is the root.
+- The children of position `i` are at positions `2 * i + 1` and `2 * i + 2`, when those are inside the array.
 
-Rearrange the values of `arr` in place so that the array is a max-heap. The values must stay the same: the array must still hold exactly the numbers it started with, each one the same number of times. Change the array in place and return nothing. Any arrangement that is a max-heap is accepted. The tests check only the final contents of the array, not whether you worked in place.
+<figure data-figure="question"></figure>
+
+The tree is a **max-heap** when every value is at least as large as each of its children.
+
+Rearrange the values of `arr` in place so that it is a max-heap, and return nothing. Keep exactly the same values, each the same number of times. Values can repeat and can be negative.
+
+Often more than one arrangement is a max-heap. Any of them is accepted.
 
 ## Constraints
 

@@ -1,10 +1,11 @@
-You are given an array of positive integers `nums`.
+You are given a list of positive integers `nums`. Work out two totals:
 
-The element total is the sum of all values in `nums`.
+- The **element total**: add up the numbers in `nums`.
+- The **digit total**: add up every digit of every number in `nums`. The digits of `18` are 1 and 8. A digit that appears more than once is added each time.
 
-The total of all individual digits is formed by taking the decimal representation of each number and adding together every digit that appears across the array (including repeated digits).
+Return the absolute difference between the two totals: the larger one minus the smaller one, or 0 if they are equal.
 
-Return the absolute difference between the element total and the total of all individual digits.
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -1,26 +1,31 @@
 ## Pattern
 
-Walk a square grid once, row by row, and add the cells that sit on a diagonal.
+Go straight to the cells that count: work out their columns from the row number, in one pass over the rows.
 
 ## Key insight
 
-Each row holds exactly one cell on each diagonal. So one pass over the rows finds every diagonal cell. The only cell that can be found twice is the middle one, and only in a grid of odd size.
+Each row holds exactly one cell from each diagonal, in columns `i` and `n - 1 - i`. The two are the same cell only in the middle row of an odd grid, so one correction at the end is enough.
 
 ## Questions that lead there
 
-1. Draw a four by four grid. Which row and column pairs lie on the first diagonal? Which lie on the second?
-2. In row 2 of a five by five grid, which two columns hold diagonal cells?
-3. Can the two diagonals share a cell when the size is even?
-4. When the size is odd, which cell is shared, and where is it?
-5. If you add each row's two diagonal cells, what do you still need to correct?
+1. Show `question`. What do the row and column numbers have in common on the first diagonal? And on the second?
+2. How would you use that to test every cell? Show `scan`, then step through it.
+3. Why does the scan count the middle cell only once?
+4. How many cells does the scan test in a 100 by 100 grid, and how many of them count?
+5. How many diagonal cells does one row hold? Which columns are they in, for row `i`?
+6. What happens if we just add those two for every row? Show `counted-twice`, then step through it.
+7. The total is too big. By how much, and which cell is to blame?
+8. How do you put it right? Show `walk`, then step through it.
+9. Does a four by four grid need the same repair? Show `even`, then step through it.
 
 ## Traps
 
 - **Counting the middle cell twice.** Ask: "Which cell lies on both diagonals of a three by three grid? Does your sum add it once?" Let them run `shared-center-trap`.
-- **Forgetting the one by one grid.** Ask: "How many diagonals does a single cell have, and how many cells do they share?" Let them run `one-cell-max`.
-- **Mirror column off by one.** Ask: "For row 0 of a three by three grid, which column is the mirror of column 0?" Let them run `typical-three`.
+- **Taking a cell away from an even grid.** Ask: "Which cell is shared when there are four rows?" Let them run `even-four`.
+- **Leaving out the one-cell grid.** Ask: "How many diagonals does a single cell lie on?" Let them run `one-cell-max`.
+- **Second column off by one.** Ask: "In row 0 of a three by three grid, which column holds the second diagonal's cell?" Let them run `typical-three`.
 
 ## Prerequisites
 
-- Nested loops over a grid.
-- Using row and column indices, and reasoning about the last index of a row.
+- Reading a grid by row and column numbers that start at 0.
+- Loops, and the number of the last column in a row of `n` cells.

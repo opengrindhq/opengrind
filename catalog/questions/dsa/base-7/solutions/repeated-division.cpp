@@ -10,8 +10,9 @@ public:
         long long n = negative ? -(long long)num : (long long)num;
         string digits;
         while (n > 0) {
-            digits.push_back(static_cast<char>('0' + n % 7));
-            n /= 7;
+            long long digit = n % 7;  // left over once the full packs of 7 are made
+            digits.push_back(static_cast<char>('0' + digit));
+            n /= 7;  // the full packs, to be packed in their turn
         }
         if (negative) digits.push_back('-');
         reverse(digits.begin(), digits.end());

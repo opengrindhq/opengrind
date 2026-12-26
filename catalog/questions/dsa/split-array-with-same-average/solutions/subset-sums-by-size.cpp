@@ -22,8 +22,12 @@ public:
         }
         // The group of k numbers must total k * total / n exactly.
         for (int k = 1; k <= half; k++) {
-            if ((total * k) % n != 0) continue;
-            if (reach[k][total * k / n]) return true;
+            int needed = total * k;
+            int remainder = needed % n;
+            if (remainder == 0) {
+                int target = needed / n;
+                if (reach[k][target]) return true;
+            }
         }
         return false;
     }

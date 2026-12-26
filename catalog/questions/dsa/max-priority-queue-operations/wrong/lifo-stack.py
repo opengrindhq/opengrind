@@ -1,5 +1,5 @@
 def max_priority_queue_pops(kinds: list[int], values: list[int]) -> list[int]:
-    # Wrong on purpose: a pop reports the value pushed last, as a stack would.
+    # Wrong on purpose: a pop reports the value pushed last, as a stack does.
     stack = []
     out = []
     for kind, x in zip(kinds, values):

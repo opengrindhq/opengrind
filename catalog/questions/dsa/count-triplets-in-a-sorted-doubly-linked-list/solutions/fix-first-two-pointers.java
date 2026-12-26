@@ -7,7 +7,10 @@ class Solution {
             Node left = first.next;
             Node right = tail;
             while (left != right && right.next != left) {
-                long total = (long) first.val + left.val + right.val;
+                int fixed = first.val;
+                int low = left.val;
+                int high = right.val;
+                long total = (long) fixed + low + high;
                 if (total == x) {
                     count++;
                     left = left.next;

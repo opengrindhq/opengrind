@@ -1,8 +1,10 @@
-You are given the root of a binary tree. Remove exactly one edge, which splits the tree into two separate trees. Each piece keeps its own nodes and the links between them. Let `A` be the sum of the node values in one piece and `B` the sum in the other.
+You are given the `root` of a binary tree. Remove exactly one edge, which splits the tree into two smaller trees. Let `A` be the sum of the node values in one of them, and `B` the sum in the other.
 
-Choose the edge that makes the product `A * B` as large as possible.
+Any edge may be removed, not only one that touches the root. Choose the one that makes `A * B` as large as possible.
 
-Return that largest product, taken modulo `10^9 + 7`. Find the best edge using the exact product, and reduce the result modulo `10^9 + 7` only once, at the end.
+<figure data-figure="question"></figure>
+
+Return that largest product modulo `10^9 + 7`. Choose the edge by the exact product, and take the remainder only once, at the end.
 
 ## Constraints
 

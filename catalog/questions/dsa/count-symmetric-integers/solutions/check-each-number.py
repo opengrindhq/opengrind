@@ -4,6 +4,8 @@ def count_symmetric_integers(low: int, high: int) -> int:
         s = str(num)
         if len(s) % 2 == 0:
             half = len(s) // 2
-            if sum(int(c) for c in s[:half]) == sum(int(c) for c in s[half:]):
+            first_sum = sum(int(c) for c in s[:half])
+            second_sum = sum(int(c) for c in s[half:])
+            if first_sum == second_sum:
                 count += 1
     return count

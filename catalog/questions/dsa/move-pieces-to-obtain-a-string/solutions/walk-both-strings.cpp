@@ -9,9 +9,11 @@ public:
             while (i < n && start[i] == '_') i++;
             while (j < n && target[j] == '_') j++;
             if (i == n || j == n) return i == n && j == n;
-            if (start[i] != target[j]) return false;
-            if (start[i] == 'L' && i < j) return false;
-            if (start[i] == 'R' && i > j) return false;
+            char piece = start[i];
+            if (piece != target[j]) return false;
+            // An L can only move left and an R can only move right.
+            if (piece == 'L' && i < j) return false;
+            if (piece == 'R' && i > j) return false;
             i++;
             j++;
         }

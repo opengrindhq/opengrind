@@ -1,6 +1,10 @@
-We call an `n x n` board complete when each horizontal row and vertical column includes all integers from `1` up to `n`.
+You are given a grid of integers, `matrix`, with `n` rows and `n` columns. Every value is between `1` and `n`.
 
-Given such a 2D grid `matrix`, check whether this property holds across the entire table. Return `true` if satisfied, or `false` if any line is missing a value.
+Return `true` if every row and every column contains all the integers from `1` to `n`. Return `false` if any row or column is missing one.
+
+<figure data-figure="question"></figure>
+
+Only rows and columns count. The diagonals may hold the same value more than once.
 
 ## Constraints
 

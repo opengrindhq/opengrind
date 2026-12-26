@@ -4,7 +4,10 @@
  */
 function maxFrequencyElements(nums) {
     const tally = new Map();
-    for (const x of nums) tally.set(x, (tally.get(x) || 0) + 1);
+    for (const x of nums) {
+        const c = (tally.get(x) || 0) + 1;
+        tally.set(x, c);
+    }
     const counts = [...tally.values()];
     const top = Math.max(...counts);
     let total = 0;

@@ -7,7 +7,8 @@ public:
         const string vowels = "aeiouAEIOU";
         int half = (int)s.size() / 2, first = 0, second = 0;
         for (int i = 0; i < (int)s.size(); i++) {
-            if (vowels.find(s[i]) != string::npos) {
+            bool isVowel = vowels.find(s[i]) != string::npos;
+            if (isVowel) {
                 if (i < half) first++;
                 else second++;
             }

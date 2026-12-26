@@ -1,6 +1,10 @@
-You are given an array `arr` of `N` integers. For each window size `k` from 1 to `N`, look at every block of `k` consecutive values in `arr`, take the smallest value in each block, and then take the largest of those smallest values.
+You are given an array `arr` of `N` integers. A window is a run of one or more neighbouring values, and its size is how many values it holds.
 
-Return a list of `N` values. The value at position `k - 1` is the answer for window size `k`.
+For each size `k` from 1 to `N`, take the smallest value of every window of size `k`. The answer for `k` is the largest of those smallest values.
+
+<figure data-figure="question"></figure>
+
+Return a list of `N` integers, the answers for sizes 1 to `N` in order. Values can repeat and can be negative.
 
 ## Constraints
 

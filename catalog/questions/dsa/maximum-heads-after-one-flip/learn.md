@@ -1,26 +1,31 @@
 ## Pattern
 
-One contiguous flip that gains the most, found with a single running best over the row.
+Kadane's algorithm on scores: tails count +1, heads count -1, and one pass keeps the open run's gain and the best gain so far.
 
 ## Key insight
 
-Flipping a tails coin gains a head and flipping a heads coin loses one. So a run's effect is its tails count minus its heads count. A run that ends at some coin is only worth extending while its running total stays positive. When it drops below zero, a fresh run from the next coin is at least as good.
+A run's gain is its tails minus its heads. Two runs that end at the same coin collect the same later scores, so a front with a gain below zero only holds a run back. Drop it and start fresh.
 
 ## Questions that lead there
 
-1. How many heads do you have before any flip?
-2. What does flipping one tails coin do to that count? What about one heads coin?
-3. If you flip a run, how is its effect worked out from its coins?
-4. If the best run ends at this coin, what does a run that ends at the previous coin contribute?
-5. When the running total goes negative, what is better to carry forward?
-6. Can the answer ever be lower than the heads you start with?
+1. Show `question`. What does flipping one tails do to the number of heads? What about one heads?
+2. So how much does flipping a whole run change it? Show `from-first`, then step through it.
+3. No run from coin 0 gains a head there. What would you try next? Show `every-start`, then step through it.
+4. How many runs is that for 100,000 coins? Which coins did each row score again?
+5. Take two runs that end at the same coin. Show `front` one stage at a time. What do the later coins do to the gap between their gains?
+6. So when should you drop the coins in front, and when do they cost nothing?
+7. What do you need to remember while you walk the row once? Show `walk`, then step through it.
+8. At coin 1 in `walk` the gain is exactly 0. Why is it safe to keep the run open?
+9. Could a run that starts later, inside the open run, do better?
+10. Can the answer ever be lower than the heads you begin with? What should `best` start at?
 
 ## Traps
 
 - **Flipping everything.** Ask: "Does flipping every coin always help?" Let them run `flip-all-trap`.
-- **Only prefixes.** Ask whether the flipped run has to start at the first coin. Let them run `prefix-trap`.
-- **Flipping one coin.** Ask why one coin is the limit. Let them run `flip-one-trap`.
-- **Forced flip.** If you must flip something, a row of all heads loses a head. Let them run `all-heads`.
+- **Only runs from the first coin.** Ask whether the best run can start later. Let them run `prefix-trap`.
+- **Flipping one coin.** Ask why one coin should be the limit. Let them run `flip-one-trap`.
+- **Forcing a flip.** This happens if the best gain starts at the first coin's score and is compared before the gain goes back to 0. A row of all heads then loses one. Let them run `all-heads`.
+- **Returning the last gain.** The gain can fall after its peak, so the best gain must be kept apart. Let them run `example-1`.
 
 ## Prerequisites
 

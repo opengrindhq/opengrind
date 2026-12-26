@@ -16,3 +16,8 @@ def random_class(rng):
 def near_limit(rng):
     # Heavy chalk use: one trip alone uses about ten billion pieces, past the 32-bit range.
     return {"chalk": [rng.int(99_000, 100_000) for _ in range(N)], "k": rng.int(900_000_000, 1_000_000_000)}
+
+
+def wide_trip(rng):
+    # One trip uses five billion pieces. Kept in 32 bits it wraps to about 705 million, less than k.
+    return {"chalk": [100_000] * 50_000, "k": 1_000_000_000}

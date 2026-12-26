@@ -4,8 +4,11 @@ function countConfusingNumbers(n) {
     const power = [1];
     for (let i = 1; i < 12; i++) power.push(power[i - 1] * 5);
 
-    let turnable = 0;
-    for (let size = 1; size < length; size++) turnable += 4 * power[size - 1];
+    // Every number from 1 to n whose digits are all turnable.
+    // Shorter numbers: the first digit is 1, 6, 8 or 9, and each later digit is any of the five.
+    let shorter = 0;
+    for (let size = 1; size < length; size++) shorter += 4 * power[size - 1];
+    let turnable = shorter;
     const valid = [0, 1, 6, 8, 9];
     let allTurnable = true;
     for (let i = 0; i < length; i++) {
@@ -14,7 +17,9 @@ function countConfusingNumbers(n) {
         for (const x of valid) {
             if (x < d && !(i === 0 && x === 0)) smaller++;
         }
-        turnable += smaller * power[length - i - 1];
+        const free = power[length - i - 1];
+        const block = smaller * free;
+        turnable += block;
         if (!isTurnable(d)) {
             allTurnable = false;
             break;
@@ -22,10 +27,12 @@ function countConfusingNumbers(n) {
     }
     if (allTurnable) turnable++;
 
+    // Turnable numbers that turn into themselves are not confusing.
     let same = 0;
     for (let size = 1; size <= length; size++) {
         for (const text of mirrored(size)) {
-            if (text[0] !== "0" && Number(text) <= n) same++;
+            const inRange = text[0] !== "0" && Number(text) <= n;
+            if (inRange) same++;
         }
     }
     return turnable - same;
@@ -41,7 +48,7 @@ function turn(c) {
     return c;
 }
 
-// Numbers of this many digits, as text, that read the same after turning.
+// Every text of this many digits that turns into itself. The first digit fixes the last one.
 function mirrored(size) {
     if (size === 0) return [""];
     if (size === 1) return ["0", "1", "8"];

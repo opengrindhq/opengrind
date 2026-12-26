@@ -1,11 +1,15 @@
-You are provided with a list of integers `nums` and a count `k`.
+You are given a list of integers `nums` and an integer `k`.
 
-In each modification step, pick any index `i` and flip the sign of `nums[i]` from positive to negative or vice versa (`nums[i] = -nums[i]`). Perform this sign flip exactly `k` times in total. You are allowed to select the same index repeatedly.
+One flip changes the sign of one number: `x` becomes `-x`. You must use exactly `k` flips. You may flip the same number more than once.
 
-Calculate the maximum possible sum of all elements in the list after applying all `k` operations.
+Return the largest sum the list can have after all `k` flips.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= nums.length <= 10^4`
 - `-100 <= nums[i] <= 100`
 - `1 <= k <= 10^4`
+
+The numbers may be negative, zero or positive, in any order, and may repeat.

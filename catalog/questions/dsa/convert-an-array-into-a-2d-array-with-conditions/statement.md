@@ -1,10 +1,14 @@
-You are given a list of integers. Arrange every element of the list into rows, so that:
+You are given a list of integers, `nums`. Arrange its elements into rows, so that:
 
 - each element is used exactly once, and nothing is added or left out;
 - no row holds the same value twice;
 - the number of rows is as small as possible.
 
-Rows may have different lengths. Return the rows. If more than one arrangement is valid, any of them is accepted.
+Return the list of rows.
+
+<figure data-figure="question"></figure>
+
+The rows can have different lengths. If more than one arrangement is valid, return any of them.
 
 ## Constraints
 

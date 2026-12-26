@@ -1,5 +1,5 @@
 def find_latest_time(s: str) -> str:
-    # Wrong on purpose: always puts a 1 in the first hour digit.
+    # Wrong on purpose: always writes a 1 in the first hour digit.
     t = list(s)
     if t[0] == "?":
         t[0] = "1"

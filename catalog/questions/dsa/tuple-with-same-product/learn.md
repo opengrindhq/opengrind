@@ -1,25 +1,31 @@
 ## Pattern
 
-Group the pairs by a shared value, then count the tuples that come from each group.
+Hash map counting: put the pairs into groups by their product, then count the tuples each group makes.
 
 ## Key insight
 
-A valid tuple is two different pairs with the same product. In a group of k pairs, any two different pairs make a tuple, and each pair can be written in two orders. So each group contributes 4 times k times (k minus 1) tuples.
+A good tuple is two different pairs with the same product. A product with k pairs has k choices for the first pair and k − 1 for the second. Each pair can be written two ways round. So that product gives 4 × k × (k − 1) tuples.
 
 ## Questions that lead there
 
-1. A tuple is built from two pairs. What must the two pairs have in common?
-2. For one product, how many pairs of numbers give it? Can two pairs with that product share a number?
-3. If k pairs give one product, how many ways are there to choose two different pairs from them?
-4. Once two pairs are chosen, how many orders are there for the numbers inside each pair, and for the two pairs themselves?
-5. Do you need all four numbers together to count, or can you count the pairs first?
+1. Show `question`. How would you find every good tuple with no cleverness at all?
+2. How many choices of four positions is that for 1,000 numbers?
+3. Show `eight-orders`. In how many orders do 1, 6, 2 and 3 make a good tuple? Step through it to check.
+4. What must be true of two pairs for them to make a good tuple?
+5. Can two different pairs with the same product share a number?
+6. What if three pairs share a product? Show `three-pairs`, then step through it.
+7. With k pairs, how many choices are there for the first pair, and then for the second?
+8. So what is the least you need to remember about the pairs you have met?
+9. Show `tally`, then step through it. What happens when 6 turns up a second time?
+10. Why does a product with only one pair add nothing?
 
 ## Traps
 
-- **Ignoring the order of the pairs.** Ask: "If the first pair and the second pair swap places, is that a new tuple?" Let them run `two-matching-pairs`.
-- **Ignoring the order inside a pair.** Ask: "Can 2 and 16 trade places inside the first pair?" Let them run `two-matching-pairs`.
+- **Forgetting which pair comes first.** Ask: "If the two pairs swap sides, is that a new tuple?" Let them run `two-matching-pairs`.
+- **Forgetting the order inside a pair.** Ask: "Can 2 and 16 trade places inside their pair?" Let them run `two-matching-pairs`.
+- **Adding 8 for every product that repeats.** Ask: "What if a third pair has the same product?" Let them run `three-matching-pairs`.
 
 ## Prerequisites
 
-- Looping over pairs of positions in a list.
+- Looping over every pair of positions in a list.
 - Counting with a dictionary or hash map.

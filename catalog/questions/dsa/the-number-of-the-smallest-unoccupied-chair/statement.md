@@ -1,8 +1,10 @@
-A party has `n` friends, numbered from `0` to `n - 1`. The room has infinitely many chairs, numbered `0, 1, 2`, and so on.
+A party has `n` friends, numbered `0` to `n - 1`. The room has chairs numbered `0, 1, 2`, and so on, and never runs out of them.
 
-Each friend arrives once and leaves once. When a friend arrives, they take the empty chair with the smallest number. When a friend leaves, their chair becomes empty from that moment on. If another friend arrives at that same moment, that friend may take the chair.
+You are given `times`, where `times[i] = [arrival, leave]` says when friend `i` arrives and when they leave. No two friends arrive at the same time. The list is not always in order of arrival.
 
-You are given `times`, where `times[i] = [arrival, leave]` gives the arrival time and the leaving time of friend `i`. All arrival times are different. You are also given `target_friend`, the number of one friend.
+An arriving friend takes the empty chair with the smallest number and keeps it until they leave. The chair is empty again from that moment on. A friend who arrives at exactly that moment may take it.
+
+<figure data-figure="question"></figure>
 
 Return the number of the chair that friend `target_friend` sits on.
 

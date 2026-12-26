@@ -1,27 +1,34 @@
 ## Pattern
 
-Fix one item, then search the rest of a sorted sequence from both ends.
+Fix one item, then walk two pointers toward each other over the rest of a sorted sequence.
 
 ## Key insight
 
-The list is sorted, so the sum of the first node and the two pointers says which pointer to move. A total that is too small can only improve by moving the front forward. A total that is too big can only improve by moving the back backward.
+With the first node fixed, add the smallest and the largest value left. If the sum is too big, the largest is too big with every partner. If it is too small, the smallest is too small with every partner. On a match both are finished, because no value repeats. So every sum finishes at least one node.
 
 ## Questions that lead there
 
-1. How many triplets are there for 1000 nodes? What does checking all of them cost?
-2. If the first node is fixed, what must the other two nodes add up to?
-3. Where do you start looking for the other two, and why?
-4. When the sum is too small, which pointer can you safely move? Why not the other one?
-5. Once a node has been passed over this way, can it still be part of a triplet for this first node?
-6. For the next first node, what do you need to restart?
+1. Show `question`. Which triplets work here? Does their order matter?
+2. How would you count them with no cleverness at all? Show `every-triplet`, then step through it. What does one sum settle?
+3. How many triplets do 1,000 nodes make?
+4. Fix the first node, -4. What must the other two add up to? What do you know about the nodes after it?
+5. Now fix -1 and add the first and the last of the nodes after it: 0 and 9. The sum is 8, too big. Can 9 work with any other partner?
+6. What would you do if the sum were too small?
+7. After a match, could either of the two nodes be in another match with this first node?
+8. Show `walk-in`, then step through it. At each step, which cells does one sum cross out, and why?
+9. When you fix the next node, where do left and right go?
+10. Can you leave a first node after one match? Show `one-match-each`, then step through it.
+11. Left and right are neighbours. Do they still need a sum? Show `neighbours-skipped`, then step through it.
+12. After a match on two neighbours, where are left and right? How does the code know to stop?
 
 ## Traps
 
-- **Stopping at the first match.** Ask: "Can the same first node be part of two different triplets?" Let them run `trap-several-pairs`.
-- **Skipping the last pair.** Ask: "When the front and back markers sit next to each other, have you checked their sum?" Let them run `three-adjacent`.
-- **No answer at all.** Ask: "What should come back when no triplet adds up?" Let them run `one-node`.
+- **Stopping at the first match.** Ask whether one first node can be part of two different triplets. Let them run `trap-several-pairs`.
+- **Skipping two neighbours.** Ask whether left and right still need a sum when they are side by side. Let them run `three-adjacent`.
+- **Missing the crossing.** Ask where left and right go after a match on two neighbours. Let them run `three-adjacent` here too.
+- **Too few nodes.** Ask what left is when the first node is the tail. Let them run `one-node`.
 
 ## Prerequisites
 
-- Walking a linked list, and following a `prev` link.
-- Why a sorted list lets you move a pointer with confidence.
+- Walking a linked list along `next`, and back along `prev`.
+- Sorted lists, and what a larger or smaller value does to a sum.

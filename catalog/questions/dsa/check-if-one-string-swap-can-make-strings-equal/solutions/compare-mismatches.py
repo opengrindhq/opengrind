@@ -9,5 +9,5 @@ def are_almost_equal(s1: str, s2: str) -> bool:
         return True
     if len(diff) == 1:
         return False
-    i, j = diff
-    return s1[i] == s2[j] and s1[j] == s2[i]
+    first, second = diff
+    return s1[first] == s2[second] and s1[second] == s2[first]

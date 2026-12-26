@@ -3,9 +3,12 @@ def subarray_with_given_sum(nums: list[int], target: int) -> list[int]:
     total = 0
     for right in range(len(nums)):
         total += nums[right]
+        size = right - left + 1
         while total > target and left <= right:
-            total -= nums[left]
+            dropped = nums[left]
+            total -= dropped
             left += 1
-        if total == target and left <= right:
+            size = right - left + 1
+        if total == target and size > 0:
             return [left, right]
     return [-1, -1]

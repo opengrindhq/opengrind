@@ -8,10 +8,10 @@ class Solution {
                 equal++;
             }
         }
-        int[] out = new int[equal];
+        int[] positions = new int[equal];
         for (int i = 0; i < equal; i++) {
-            out[i] = below + i;
+            positions[i] = below + i;
         }
-        return out;
+        return positions;
     }
 }

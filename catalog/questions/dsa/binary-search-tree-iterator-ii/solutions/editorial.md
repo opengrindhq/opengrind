@@ -1,18 +1,47 @@
 ## Walk the whole tree on every call
 
-Keep the root and a position. Each call rebuilds the sorted values by walking the tree, then reads or moves the position. The answers are right, because the sorted values never change. But each call costs O(n), so many calls over a large tree are too slow. The walk also must be iterative: a recursive walk on a chain of 100,000 nodes runs too deep.
+The values must come out in increasing order, but a tree does not store them in a line. The next value may be below the current node or above it. And here we must also be able to go back.
 
-## Store the values once, then move an index
+One rule helps. At any node, everything in its left subtree is smaller and everything in its right subtree is larger. So visit the left subtree, then the node, then the right subtree, and do the same inside each. This is an in-order walk, and it meets the values in increasing order.
 
-The constructor walks the tree once, left side first, then the node, then the right side. That visits the values in increasing order, so the walk fills a list in sorted order. Keep an index that starts at minus one, which is just before the first value.
+The simplest iterator keeps only the root and a position, `pos`. It starts at -1, one place before the first value. Each move changes `pos` by one, walks the tree to build the list, and returns the value at that place.
 
-- `has_next` checks that the index plus one is inside the list.
-- `next` moves the index forward and returns that value.
-- `has_prev` checks that the index is at least one, so a value lies before it.
-- `prev` moves the index back and returns that value.
+<figure data-figure="walk-again"></figure>
 
-Building costs O(n) time and space. Each call costs O(1).
+The answers are right, but almost all the work is repeated. Each `next`, `prev` and `has_next` visits all `n` nodes, so it takes O(n) time and O(n) space. With 100,000 nodes, 10,000 such calls visit a billion nodes.
 
-## Walk through example 3
+## Store the values once, then move a position
 
-The tree is 10 at the root, 5 on the left, 15 on the right, with 12 and 20 below 15. The walk stores 5, 10, 12, 15, 20. Three `next` calls move the index to 12. Two `prev` calls return 10 and then 5. `has_prev` is then false, because the index is zero.
+The tree never changes, so every walk builds the same list. Do the walk once, in the constructor, and keep the list.
+
+The walk uses its own stack, a pile where the last node added comes off first. It holds the nodes passed on the way down and not written yet. Watch the list below: each value goes in only after everything smaller.
+
+<figure data-figure="write-once"></figure>
+
+After that, the tree is not needed. `next` adds one to `pos`, `prev` takes one away, and each reads one place.
+
+<figure data-figure="move-position"></figure>
+
+### Why it is correct
+
+A node is written after its whole left subtree and before its whole right subtree. This holds at every node, so the list is in increasing order and holds each value once. The neighbours of a place in the list are therefore the next smaller and next larger values in the tree.
+
+The two checks only look at the ends of the list. `has_next` is true when place `pos + 1` is in the list. `has_prev` is true when `pos` is at least 1. At -1 and at 0, no value lies before the position.
+
+### Two checks that go wrong
+
+It is tempting to write `has_prev` as `pos >= 0`. That is wrong on the smallest value, as `edge-single-node` shows.
+
+<figure data-figure="first-value-trap"></figure>
+
+The other slip is to ask whether the current node has a right child. A node without one can still have a larger value above it. The test `edge-no-prev-after-first` catches this.
+
+<figure data-figure="right-child-trap"></figure>
+
+### Cost
+
+The constructor puts each node on the stack once and takes it off once, so it takes O(n) time. Every call after that is O(1).
+
+The list takes O(n) space, and the stack can also reach O(n) on a long chain to the left. The first approach needs that much too, but only while a call runs. Here we keep it for good, and it buys the fast calls.
+
+A recursive walk gives the same list, but its depth is the height of the tree. On a chain of 100,000 nodes that is 100,000 open calls. The runner here allows it, but an ordinary call stack would overflow. The loop avoids that.

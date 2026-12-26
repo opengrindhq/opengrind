@@ -3,15 +3,17 @@ function bestTeamScore(scores, ages) {
     const order = [...Array(n).keys()].sort((a, b) => ages[a] - ages[b] || scores[a] - scores[b]);
     const best = new Array(n).fill(0);
     let answer = 0;
-    for (let p = 0; p < n; p++) {
-        const i = order[p];
+    for (let pos = 0; pos < n; pos++) {
+        const i = order[pos];
+        const score = scores[i];
         let top = 0;
-        for (let q = 0; q < p; q++) {
-            const j = order[q];
-            if (scores[j] <= scores[i]) top = Math.max(top, best[q]);
+        for (let prev = 0; prev < pos; prev++) {
+            const j = order[prev];
+            // The last player so far has the highest score, so not falling below it means no clash at all.
+            if (scores[j] <= score) top = Math.max(top, best[prev]);
         }
-        best[p] = scores[i] + top;
-        answer = Math.max(answer, best[p]);
+        best[pos] = score + top;
+        answer = Math.max(answer, best[pos]);
     }
     return answer;
 }

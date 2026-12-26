@@ -5,7 +5,8 @@
 function minimumOperations(nums) {
     let count = 0;
     for (const x of nums) {
-        if (x % 3 !== 0) {
+        const remainder = x % 3;
+        if (remainder !== 0) {
             count++;
         }
     }

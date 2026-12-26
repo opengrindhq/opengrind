@@ -1,8 +1,10 @@
-There are `n` bags numbered from `0` to `n - 1`. Bag `i` can hold at most `capacity[i]` rocks, and it currently holds `rocks[i]` rocks. A bag counts as full when it holds exactly its capacity.
+There are `n` bags, numbered from `0` to `n - 1`. Bag `i` holds `rocks[i]` rocks now, and it is **full** when it holds exactly `capacity[i]` rocks. A bag can't hold more than its capacity.
 
-You have `additional_rocks` more rocks to place. You may put them in any bags, in any amounts, and you do not have to use all of them.
+You also have `additional_rocks` spare rocks. Put them into any bags you like. You don't have to use them all, but you can't take out rocks that are already in a bag.
 
-Return the largest number of bags that can be full at the end.
+<figure data-figure="question"></figure>
+
+Return the largest number of bags that can be full at the end. A bag that is full from the start counts.
 
 ## Constraints
 

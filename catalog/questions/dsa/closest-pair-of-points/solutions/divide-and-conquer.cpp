@@ -51,8 +51,10 @@ private:
         for (size_t i = 0; i < strip.size(); i++)
             for (size_t j = i + 1; j < strip.size(); j++) {
                 long long dy = strip[j].second - strip[i].second;
-                if (dy * dy >= best) break;
-                best = min(best, dist(strip[i], strip[j]));
+                long long gap = dy * dy;
+                if (gap >= best) break;
+                long long d = dist(strip[i], strip[j]);
+                best = min(best, d);
             }
         return make_pair(best, merged);
     }

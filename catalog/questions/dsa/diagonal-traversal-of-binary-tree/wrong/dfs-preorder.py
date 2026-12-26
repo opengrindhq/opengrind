@@ -1,5 +1,5 @@
 def diagonal_traversal(root: TreeNode) -> list[int]:
-    # Wrong on purpose: depth-first order, so a deep node can land before a shallower one on the same diagonal.
+    # Wrong on purpose: depth-first order, so a deep node can land before a higher one on the same diagonal.
     buckets = {}
 
     def visit(node, diagonal):
@@ -11,6 +11,6 @@ def diagonal_traversal(root: TreeNode) -> list[int]:
 
     visit(root, 0)
     result = []
-    for diagonal in sorted(buckets):
-        result.extend(buckets[diagonal])
+    for number in sorted(buckets):
+        result.extend(buckets[number])
     return result

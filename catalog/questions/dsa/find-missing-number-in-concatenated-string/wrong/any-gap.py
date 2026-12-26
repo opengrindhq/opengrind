@@ -1,5 +1,5 @@
 def find_missing(s: str) -> int:
-    # Wrong on purpose: any jump of two or more counts as one left-out value, and the first split found wins.
+    # Wrong on purpose: any step of two or more counts as a skip.
     n = len(s)
 
     def go(pos, prev, skips, missing):

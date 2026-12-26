@@ -1,8 +1,12 @@
-You are given a list `nums` of integers and two bounds, `lower` and `upper`.
+You are given a list of integers `nums` and two integers, `lower` and `upper`.
 
-A pair of positions `i` and `j` is fair when `i` comes before `j` and the sum of the two numbers at those positions lies from `lower` up to `upper`, both included. Two different positions can hold equal numbers, and they still form their own pair.
+Take two different positions `i < j`. The pair is **fair** when `nums[i] + nums[j]` is at least `lower` and at most `upper`.
 
-Return how many pairs are fair. The count can be larger than a 32-bit integer.
+<figure data-figure="question"></figure>
+
+Return the number of fair pairs. Numbers can repeat, and pairs are counted by position, so equal numbers at different positions form separate pairs. If no pair is fair, return 0.
+
+The count can be too large for a 32-bit integer.
 
 ## Constraints
 

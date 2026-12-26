@@ -4,9 +4,10 @@ class Solution {
         Arrays.sort(ranked);
         long total = 0;
         for (int turn = 0; turn < k; turn++) {
-            // The child picked on this turn has lost one point for each earlier turn.
+            // The child picked on this turn has lost 1 on each earlier turn, but never goes below 0.
             int value = ranked[ranked.length - 1 - turn];
-            total += Math.max(value - turn, 0);
+            int worth = Math.max(value - turn, 0);
+            total += worth;
         }
         return total;
     }

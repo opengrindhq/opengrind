@@ -1,13 +1,55 @@
-## Measure from every marked node
+## Search from every marked node
 
-Run a breadth-first search from each marked node. Keep, for every node, the largest distance seen so far. A node counts when that largest distance is below K. This is correct, but with many marked nodes it is slow: `O(m * n)` time and `O(n)` space, where `m` is the number of marked nodes.
+A node may be next to one marked node and far from another. It counts only if it is close to all of them.
 
-## Measure from two marked nodes
+So the nearest marked node tells us little. The picture below counts by it, on a centre with four leaves, two of them marked. Watch the marked leaves: each is 0 from itself, but 2 from the other.
 
-In a tree, the farthest marked node from any node is always one of two marked nodes: the pair that are farthest apart. So only a few searches are needed.
+<figure data-figure="near-one"></figure>
 
-Pick any marked node and search from it. Take the marked node a with the largest distance. Search from a, and take the marked node b with the largest distance from a. Search from b too. For each node, the larger of its distance from a and its distance from b is its largest distance to any marked node. Count the nodes where that value is below K.
+What decides is the **worst distance**: how far a node is from its farthest marked node. If that is less than `k`, all the others are too.
 
-Walkthrough on the first example: the edges are 0-1, 1-2, 2-3, 1-4, 4-5, the marked nodes are 0 and 5, and K is 4. Starting at 0, the marked nodes are at distances 0 and 3, so a is 5. From 5, the marked nodes are at distances 0 and 3, so b is 0. Node 3 is 4 from node 5 and 3 from node 0. The larger is 4, which is not below 4, so it is not counted. Node 2 is 3 from node 5 and 2 from node 0. The larger is 3, so it counts. Counting the same way gives nodes 0, 1, 2, 4 and 5, so the answer is 5.
+The plain approach finds every distance. Run a breadth-first search from each marked node: visit its neighbours, then theirs, and so on, writing down the distances. For each node, keep the largest distance seen.
 
-The method uses three breadth-first searches, each `O(n)`. Total: `O(n)` time and `O(n)` space for the adjacency lists and distances.
+The picture below does this for three marked nodes. Watch what the last search adds.
+
+<figure data-figure="every-search"></figure>
+
+One search visits all `n` nodes, so `m` marked nodes take O(m × n) time. The space is O(n). With 40,000 marked nodes in a tree of 100,000, that is 4 billion visits, which is too slow.
+
+## Search only from marked nodes that can be farthest
+
+In that picture the third search changed nothing. That was no accident.
+
+Take two marked nodes, a and b, that are as far apart as marked nodes get. From any node, one of these two is a farthest marked node. The picture below shows why a third marked node c can't beat them both.
+
+<figure data-figure="third-one"></figure>
+
+It works because a tree has only one path between two nodes. If the node sits on c's own branch, or its path joins at x itself, c is no better off. The path from x to c is still no longer than the path from x to a or b.
+
+### Finding a and b
+
+Search from any marked node. The farthest marked node it finds is a. Search from a, and the farthest marked node is b. A third search, from b, gives the distances we still miss.
+
+<figure data-figure="find-ends"></figure>
+
+Why is a an end of a farthest pair? Take any farthest pair, and let x be the node on its path nearest to our start. Then a is at least as far from x as both ends are. And from x, a lies in another direction than at least one end. Pair a with that end, and the two are just as far apart.
+
+We can't stop after the first search. In the picture of c above, start from c. Its farthest marked node is b, 4 edges away. Stopping there would take c and b as the pair, but a and b are 5 apart. `many-marked-large` catches that version.
+
+### Counting
+
+Now each node needs only two numbers. The larger is its worst distance. The picture below checks every node, and gives the same worst row as the three searches did.
+
+<figure data-figure="larger-of-two"></figure>
+
+### Cases to check
+
+Comparing with "at most `k`" also counts nodes exactly `k` away. `deep-path-two-marked` catches it: the answer is 10, and that version returns 12.
+
+Only marked nodes can be a or b. Taking the farthest node of all fails on `chain-middle-marked`, where it leaves nothing to count.
+
+With one marked node, a and b are both that node. The code needs no special case.
+
+### Cost
+
+There are three searches, however many nodes are marked. Each visits every node and edge once, so the time is O(n). The neighbour lists and the distances take O(n) space.

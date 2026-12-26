@@ -7,5 +7,6 @@ def maximum_importance(n: int, roads: list[list[int]]) -> int:
     order = sorted(range(n), key=lambda c: degree[c])
     total = 0
     for value, city in enumerate(order, start=1):
-        total += value * degree[city]
+        added = value * degree[city]
+        total += added
     return total

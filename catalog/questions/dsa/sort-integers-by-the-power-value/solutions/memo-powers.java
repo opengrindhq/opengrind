@@ -4,15 +4,14 @@ class Solution {
 
     public int getKth(int lo, int hi, int k) {
         memo.put(1L, 0);
-        Integer[] values = new Integer[hi - lo + 1];
-        for (int i = 0; i < values.length; i++) {
-            values[i] = lo + i;
+        List<int[]> items = new ArrayList<>();  // {power, number}
+        for (int x = lo; x <= hi; x++) {
+            int steps = power(x);
+            items.add(new int[]{steps, x});
         }
-        Arrays.sort(values, (a, b) -> {
-            int pa = power(a), pb = power(b);
-            return pa != pb ? Integer.compare(pa, pb) : Integer.compare(a, b);
-        });
-        return values[k - 1];
+        // By power, then by number.
+        items.sort((a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[1], b[1]));
+        return items.get(k - 1)[1];
     }
 
     // Walk forward until a number with a known power, then fill the path back in.
@@ -24,8 +23,9 @@ class Solution {
         }
         int steps = memo.get(x);
         for (int i = path.size() - 1; i >= 0; i--) {
+            long y = path.get(i);
             steps++;
-            memo.put(path.get(i), steps);
+            memo.put(y, steps);
         }
         return steps;
     }

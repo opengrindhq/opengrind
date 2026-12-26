@@ -11,10 +11,10 @@ class ArrayWrapper {
      * @return {number}
      */
     add(other) {
-        let total = 0;
-        for (const x of this.nums) total += x;
-        for (const x of other) total += x;
-        return total;
+        let own = 0, theirs = 0;
+        for (const x of this.nums) own += x;
+        for (const x of other) theirs += x;
+        return own + theirs;
     }
 
     /**

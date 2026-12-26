@@ -2,7 +2,11 @@ A complex number is written as a string in the form `real+imaginaryi`. Both part
 
 A negative imaginary part is written with a plus sign followed by a minus sign, as in `0+-2i`.
 
-Given two complex numbers `num1` and `num2` in this form, return their product in the same form.
+Given two complex numbers `num1` and `num2` in this form, return their product in the same form. Always write both parts, even when one is 0.
+
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

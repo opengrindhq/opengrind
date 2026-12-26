@@ -15,8 +15,11 @@ public:
             vector<int>& group = topTwo[s];
             group.push_back(x);
             sort(group.begin(), group.end(), greater<int>());
-            if (group.size() > 2) group.pop_back();
-            if (group.size() == 2) answer = max(answer, group[0] + group[1]);
+            if (group.size() > 2) group.pop_back();  // a better pair never needs the smallest of three
+            if (group.size() == 2) {
+                int total = group[0] + group[1];
+                answer = max(answer, total);
+            }
         }
         return answer;
     }

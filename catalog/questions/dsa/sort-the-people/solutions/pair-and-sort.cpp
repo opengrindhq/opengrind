@@ -6,11 +6,12 @@ using namespace std;
 class Solution {
 public:
     vector<string> sortPeople(vector<string>& names, vector<int>& heights) {
-        vector<int> order(names.size());
-        for (size_t i = 0; i < order.size(); i++) order[i] = i;
-        sort(order.begin(), order.end(), [&](int a, int b) { return heights[a] > heights[b]; });
+        vector<pair<int, string>> pairs;
+        for (size_t i = 0; i < names.size(); i++) pairs.push_back({heights[i], names[i]});
+        // The height decides the place, and the name moves with it.
+        sort(pairs.begin(), pairs.end(), [](const pair<int, string>& a, const pair<int, string>& b) { return a.first > b.first; });
         vector<string> result;
-        for (int i : order) result.push_back(names[i]);
+        for (const auto& person : pairs) result.push_back(person.second);
         return result;
     }
 };

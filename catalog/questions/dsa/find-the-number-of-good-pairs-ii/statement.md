@@ -2,7 +2,9 @@ You are given two lists of integers, `nums1` of length `n` and `nums2` of length
 
 A pair of positions `(i, j)` is good when `nums1[i]` is divisible by `nums2[j] * k`. Positions start at 0, and every position makes its own pair, so repeated values count separately.
 
-Return the number of good pairs.
+<figure data-figure="question"></figure>
+
+Return the number of good pairs. It can be larger than a 32-bit integer holds.
 
 ## Constraints
 

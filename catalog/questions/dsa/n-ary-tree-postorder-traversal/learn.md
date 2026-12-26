@@ -1,26 +1,32 @@
 ## Pattern
 
-A walk over a tree that visits each node after its children, with the answer built in that order.
+Postorder walk of a tree: write every node before its children, with a stack, then reverse the list.
 
 ## Key insight
 
-A node must wait for everything beneath it. If you visit nodes in the mirror order (node first, children from the right) and read the result backwards, you get the postorder without any recursion.
+Read a postorder backwards and each node comes before everything below it, with the children from right to left. In that order no node has to wait, so a simple walk with a stack can write it. One reverse at the end gives the answer.
 
 ## Questions that lead there
 
-1. In a tree with one root and two leaves, which value has to be written last? Why?
-2. If you write each node the moment you reach it, which order does that give for a chain of six nodes?
-3. Each node can have any number of children. How many children does your walk handle, and why?
-4. Could you write the node first, then the children from the right, and fix the order afterwards?
-5. What does an explicit stack do that the call stack would also do?
+1. Show `question`. Which value must come last in the list? Which one comes first, and why?
+2. When is any one node allowed to be written?
+3. What would a recursive function do at a node, and in what order? How many calls are open at once in a tree of 1,000 levels?
+4. Now without recursion. Show `read-backwards` up to the answer. Where is the parent in each coloured block?
+5. Read that list from its end. Where is each parent now, and in what order do the root's children come? Show the last row.
+6. In that order, does a node have to wait for the nodes below it?
+7. We keep the nodes still to visit on a stack. Which child must be on top, and so in what order do you push them?
+8. Show `stack-walk`, then step through it. When 2 is taken, where do its children go, compared with 8 and 9? What does that do to 8 and 9?
+9. The stack is empty. What is left to do to the list?
 
 ## Traps
 
-- **Stopping at two children.** Ask: "How many children can a node here have?" Let them run `wide-root`.
-- **Writing each node before its children, and never flipping.** Let them run `chain-of-six` and compare the result with the order they expect.
-- **Reading the root on an empty tree.** Let them run `no-nodes`.
+- **Stopping at two children.** Ask how many children a node here can have. Let them run `wide-root`.
+- **Never reversing the list.** Ask where the root's value sits. Let them run `chain-of-six`.
+- **Pushing the last child first.** Ask which child comes out first, and where it is after the reverse. Let them run `wide-root`.
+- **Reading an empty tree's root.** Let them run `no-nodes`.
 
 ## Prerequisites
 
-- Recursion, or a stack, for visiting a tree.
-- Why order matters when a node depends on its children.
+- Trees: nodes, children, leaves, and what a subtree is.
+- Recursion on a tree.
+- A stack: the last item added is the first one taken off.

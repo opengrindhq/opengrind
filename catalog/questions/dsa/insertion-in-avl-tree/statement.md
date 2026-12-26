@@ -1,8 +1,12 @@
-You start with an empty AVL tree. It is a binary search tree that also keeps itself balanced: at every node, the heights of the left and right subtrees differ by at most one.
+An AVL tree is a binary search tree that keeps itself balanced: at every node, the heights of the left and right subtrees differ by at most one.
 
-You are given `values`, a list of integers. Insert them into the tree one at a time, in the order given. A value smaller than a node's value goes into that node's left subtree. Any other value, equal ones included, goes into the right subtree. After each insertion, restore the balance with the standard AVL insertion method, so the final shape is fixed by the input.
+You are given `values`, a list of integers that may repeat. Start with an empty AVL tree and insert the values one at a time, in the order given. On the way down from the root, a value smaller than a node's value goes left. Any other value, an equal one included, goes right.
 
-Return the root of the tree after all insertions.
+After each insertion, restore the balance with the standard AVL insertion method, so the values and their order fix the final shape. Restoring the balance moves nodes, so a node may end up in the left subtree of a node with the same value.
+
+Return the root of the tree after all insertions. The tests show a tree level by level, with `null` for a missing child.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

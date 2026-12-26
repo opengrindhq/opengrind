@@ -7,6 +7,7 @@ public:
         if (root == nullptr) {
             return 0;
         }
+        // Each entry holds a node, its depth, and the values of its grandparent and parent. A 0 stands for a missing one.
         struct Frame {
             TreeNode* node;
             int depth;
@@ -19,7 +20,9 @@ public:
         while (!stack.empty()) {
             Frame f = stack.back();
             stack.pop_back();
-            if (f.depth >= 2 && f.grand + f.parent + f.node->val > x) {
+            int total = f.grand + f.parent + f.node->val;
+            // A node at depth 0 or 1 has no grandparent, so no triplet ends there.
+            if (f.depth >= 2 && total > x) {
                 count++;
             }
             if (f.node->left != nullptr) {

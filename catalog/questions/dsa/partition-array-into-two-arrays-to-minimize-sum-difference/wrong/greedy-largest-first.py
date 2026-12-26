@@ -3,7 +3,8 @@ def minimum_difference(nums):
     n = len(nums) // 2
     first, second = [], []
     sum_a = sum_b = 0
-    for x in sorted(nums, reverse=True):
+    order = sorted(nums, reverse=True)
+    for x in order:
         if len(first) == n:
             second.append(x)
             sum_b += x

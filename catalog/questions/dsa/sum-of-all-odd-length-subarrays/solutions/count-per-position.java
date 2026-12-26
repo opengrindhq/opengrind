@@ -3,9 +3,13 @@ class Solution {
         int n = arr.length;
         int total = 0;
         for (int i = 0; i < n; i++) {
-            int left = i + 1;
-            int right = n - i;
-            total += arr[i] * ((left * right + 1) / 2);
+            int value = arr[i];
+            int starts = i + 1;
+            int ends = n - i;
+            int pairs = starts * ends;
+            int count = (pairs + 1) / 2;
+            int share = value * count;
+            total += share;
         }
         return total;
     }

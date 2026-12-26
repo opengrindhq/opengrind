@@ -1,11 +1,16 @@
-Each node of an n-ary tree holds a value and any number of children, kept in a fixed left-to-right order. A node with no children is a leaf.
+You are given the root of an n-ary tree. Each node holds an integer and an ordered list of any number of children. Values can repeat.
 
-Return the values of all the nodes in postorder. A node's value must come after the values of every node below it. Children are visited in their stored order, so the subtree of the first child is handled before the second.
+Return the values of all the nodes in postorder. For every node, that means:
 
-An empty tree has no nodes, so the answer is an empty list.
+1. first, everything below it, one child's subtree at a time, in the order the children are stored;
+2. last, the node itself.
+
+The same order holds inside each subtree. An empty tree gives an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - The number of nodes is between `0` and `10^4`.
 - `0 <= Node.val <= 10^4`
-- The height of the tree is at most `1000` levels.
+- The tree has at most `1000` levels.

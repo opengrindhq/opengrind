@@ -1,25 +1,31 @@
 ## Pattern
 
-Simulate a stream in order, and keep one pointer into the target that says which value is needed next. Each number either matches the pointer and stays, or it is pushed and popped again.
+Simulation with one pointer: read the stream in order, and keep a pointer at the target value wanted next.
 
 ## Key insight
 
-The stack only ever has to match the target at the end of the work, so the numbers that stay are exactly the target values, in order. Every other number from the stream is a gap that must be pushed and then popped. And the process ends at the last target value, so the stream never needs to go past it.
+The stream and the target only go up. So a number either is the value wanted next and stays, or it is never wanted and is popped at once. The last target value is where the moves end.
 
 ## Questions that lead there
 
-1. Which numbers from the stream stay on the stack at the end? How do you know?
-2. What must happen to a number that is not in the target?
-3. Once the stack holds the last target value, what is left to do?
-4. How far through the stream do you need to read to reach the last target value?
-5. How would you know, at each stream number, whether it is the next target value?
+1. Show `question`. The target starts at 2. Can you get to 2 without pushing 1?
+2. What must happen to 1 after that? What would go wrong if it stayed?
+3. How could you decide whether a number stays by searching the whole target? What would that cost?
+4. The stream and the target both go up. Which one target value do you need to look at?
+5. After a number stays, which value do you look at next?
+6. Which numbers are on the stack at any moment? So do you need to keep a real stack?
+7. Show `walk`, then step through it. Before each step, say which moves it will add.
+8. Which number is the last one you read? What about the 5 in the stream?
+9. What if the code read every number up to `n`? Show `read-on`, then step through it. Is the stack wrong, or the list of moves?
+10. How many moves can the list hold at most?
 
 ## Traps
 
-- **Reading on to n after the last target value.** Ask: "The statement says to stop at once. Where should you stop?" Let them run `run-to-n-trap`.
-- **Forgetting the gap at the start.** Ask what happens to 1 when the target starts at 2. Let them run `skip-one-trap`.
+- **Reading the whole stream.** The stack ends up right, but the list has extra moves. Ask when the stack first equals the target. Let them run `run-to-n-trap`.
+- **Adding no move for a number that isn't wanted.** It still has to be pushed and popped to reach the next one. Ask how they got past 1. Let them run `skip-one-trap`.
+- **Stopping one number early.** A loop that ends before the last target value never pushes it. Ask which number the loop reads last. Let them run `single-keep`.
 
 ## Prerequisites
 
-- Stacks: push, pop, and reading the top.
+- Stacks: push, pop, and which number is on top.
 - Walking a sorted list with one pointer.

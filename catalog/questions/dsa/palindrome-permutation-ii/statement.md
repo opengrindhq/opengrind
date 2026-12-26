@@ -1,8 +1,12 @@
-Given a string `s`, return every distinct palindrome that can be made by rearranging all of its letters. A palindrome reads the same forwards and backwards.
+A palindrome reads the same forwards and backwards, like `level`.
 
-Each palindrome appears once in the answer. The palindromes may be returned in any order. If no rearrangement of the letters is a palindrome, return an empty list.
+You are given a string `s`. Return every different palindrome you can make by putting all its letters in some order. Use each letter exactly as many times as it appears in `s`.
+
+<figure data-figure="question"></figure>
+
+List each palindrome once, in any order. If no order of the letters is a palindrome, return an empty list.
 
 ## Constraints
 
 - `1 <= s.length <= 16`
-- `s` consists of only lowercase English letters
+- `s` contains only lowercase English letters.

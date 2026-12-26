@@ -3,10 +3,10 @@ class Solution {
         int n = hours.length;
         // score[i] is tiring minus restful days among the first i days.
         int[] score = new int[n + 1];
-        for (int i = 0; i < n; i++) {
-            score[i + 1] = score[i] + (hours[i] > 8 ? 1 : -1);
+        for (int d = 0; d < n; d++) {
+            score[d + 1] = score[d] + (hours[d] > 8 ? 1 : -1);
         }
-        // A start is only worth keeping if no earlier start has a lower score.
+        // A start is only worth keeping if its score is lower than every score before it.
         int[] starts = new int[n + 1];
         int top = 0;
         starts[top++] = 0;
@@ -16,10 +16,12 @@ class Solution {
             }
         }
         int best = 0;
+        // From the last end back, the first end above a start is its farthest one, so that start is done.
         for (int j = n; j >= 0; j--) {
             while (top > 0 && score[j] > score[starts[top - 1]]) {
-                top--;
-                best = Math.max(best, j - starts[top]);
+                int start = starts[--top];
+                int length = j - start;
+                best = Math.max(best, length);
             }
         }
         return best;

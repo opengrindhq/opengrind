@@ -1,14 +1,15 @@
-A ball sits in a grid maze. Each cell is either empty (`0`) or a wall (`1`). Rows and columns are numbered from `0`, with row `0` at the top. The maze also has one hole, on an empty cell.
+A ball sits in a maze, a grid where each cell is empty (`0`) or a wall (`1`). Rows and columns are numbered from `0`, with row `0` at the top. One empty cell has a hole in it.
 
-The ball moves by rolling up, down, left or right. Once it starts a roll it keeps going over empty cells until the next cell is a wall, and only then does it stop. From a stop it may choose any of the four directions again. If a roll goes over the hole, the ball drops into it at that cell and the roll ends there.
+The ball can roll up, down, left or right. It keeps rolling until the next cell is a wall, and only then does it stop. From there it can roll in any of the four directions again. If it rolls over the hole, it drops in, even in the middle of a roll.
 
-The distance of a route is the number of empty cells the ball rolls onto along it, not counting its start cell. Each direction is written as one letter: `u` for up, `d` for down, `l` for left, `r` for right.
+A route is written as a string with one letter for each roll: `u` for up, `d` for down, `l` for left and `r` for right. Its distance is the number of cells the ball moves over, not the number of rolls. The start is not counted, and the hole is.
 
-Given the maze, the ball's start cell and the hole's cell, return the string of directions for a route that drops the ball into the hole with the shortest distance. If several routes have that shortest distance, return the one whose string of letters comes first in alphabetical order. If the ball cannot drop into the hole, return `impossible`.
+You are given the maze, the `ball` cell where it starts and the `hole` cell, each as `[row, column]`. Return the shortest route that drops the ball into the hole. If several are equally short, return the one that comes first in alphabetical order. If the ball can't reach the hole, return `impossible`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- The maze has between `1` and `100` rows, and between `1` and `100` columns.
+- The maze has at most `100` rows and `100` columns.
 - Every cell on the border of the maze is a wall.
-- The ball and the hole are different empty cells.
-- The maze contains at least two empty cells.
+- The ball and the hole are on different empty cells.

@@ -3,14 +3,14 @@ class Solution {
         char[] chars = s.toCharArray();
         int left = 0, right = chars.length - 1;
         while (left < right) {
-            if (!Character.isLetter(chars[left])) {
+            char first = chars[left], last = chars[right];
+            if (!Character.isLetter(first)) {
                 left++;
-            } else if (!Character.isLetter(chars[right])) {
+            } else if (!Character.isLetter(last)) {
                 right--;
             } else {
-                char tmp = chars[left];
-                chars[left] = chars[right];
-                chars[right] = tmp;
+                chars[left] = last;
+                chars[right] = first;
                 left++;
                 right--;
             }

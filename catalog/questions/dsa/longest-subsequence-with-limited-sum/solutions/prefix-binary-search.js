@@ -1,19 +1,23 @@
 function answerQueries(nums, queries) {
-  const pref = [...nums].sort((a, b) => a - b);
-  for (let i = 1; i < pref.length; i++) {
-    pref[i] += pref[i - 1];
+  const ordered = [...nums].sort((a, b) => a - b);
+  const totals = []; // totals[i] adds up the i + 1 smallest numbers
+  let total = 0;
+  for (const x of ordered) {
+    total += x;
+    totals.push(total);
   }
-  return queries.map(q => {
-    let lo = 0;
-    let hi = pref.length;
+
+  const lengths = [];
+  for (const limit of queries) {
+    // lo numbers surely fit, and more than hi surely don't.
+    let lo = 0, hi = totals.length;
     while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (pref[mid] <= q) {
-        lo = mid + 1;
-      } else {
-        hi = mid;
-      }
+      const mid = Math.floor((lo + hi) / 2);
+      const count = mid + 1;
+      if (totals[mid] <= limit) lo = count;
+      else hi = mid;
     }
-    return lo;
-  });
+    lengths.push(lo);
+  }
+  return lengths;
 }

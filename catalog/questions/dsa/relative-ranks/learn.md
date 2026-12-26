@@ -1,24 +1,31 @@
 ## Pattern
 
-Find each item's place in an ordering, then turn the place into a label.
+Sort the indices, not the values, so each result can be written back to where its item came from.
 
 ## Key insight
 
-The label depends only on the place, and the place depends only on how many scores are higher. Once you know the order from highest to lowest, each athlete's place is the position in that order. Keep the original index with each score, so the labels go back to the right athletes.
+An athlete's place is one more than the number of higher scores. With the scores in order, highest first, that number is how many come before it.
 
 ## Questions that lead there
 
-1. Who gets gold? How do you find that athlete in a list that is in no order?
-2. After gold, who gets silver, and how is that decided?
-3. Which places get medal names, and which get numbers?
-4. If you walk the places in order, how do you know which athlete each one belongs to?
-5. Could you find each place by scanning the whole list once per place? What would that cost for 10,000 athletes?
+1. Show `question`. Who gets gold here, and how did you find them?
+2. Who gets silver, and what did you have to look at again?
+3. What would it cost to do that for every place? Show `rounds`, then step through it.
+4. Look down one column of that picture. How often was the lowest score looked at?
+5. Pick any athlete. What do you need to count to know their place?
+6. How could the scores be arranged so that you never have to count? Show `in-order` at its start.
+7. The answer follows the input order. What must travel with each score when you move it?
+8. Step through `in-order`. At each step, count the blue scores and say the place before you read it.
+9. Which places get a medal name, and what do the others get?
 
 ## Traps
 
-- **Off-by-one on the number labels.** Ask: "What is the label for the fourth place?" Let them run `fourth-place-label`.
+- **Numbering places from 0.** Ask: "Three athletes scored higher than this one. What is their place?" Let them run `fourth-place-label`.
+- **Writing labels in sorted order.** Ask: "Whose label is entry 0 of the answer?" Let them run `three-typical`.
+- **Handing out three medals every time.** Ask what happens when only two athletes took part. Let them run `two-athletes`.
 
 ## Prerequisites
 
-- Ordering a list of numbers with their original positions attached.
-- Writing a number as text.
+- Sorting with a comparison or key of your own.
+- Reading and writing an array by index.
+- Turning a number into text.

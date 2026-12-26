@@ -19,8 +19,13 @@ class RLEIterator {
             this.pair += 2;
             this.left = this.pair < this.encoding.length ? this.encoding[this.pair] : 0;
         }
-        if (this.pair >= this.encoding.length) return -1;
-        this.left -= want;
-        return this.encoding[this.pair + 1];
+        let answer;
+        if (this.pair >= this.encoding.length) {
+            answer = -1;
+        } else {
+            this.left -= want;
+            answer = this.encoding[this.pair + 1];
+        }
+        return answer;
     }
 }

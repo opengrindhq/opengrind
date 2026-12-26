@@ -1,7 +1,7 @@
 def nth_magical_number(n: int, a: int, b: int) -> int:
     next_a, next_b = a, b
     last = 0
-    for _ in range(n):
+    for place in range(1, n + 1):
         if next_a < next_b:
             last = next_a
             next_a += a

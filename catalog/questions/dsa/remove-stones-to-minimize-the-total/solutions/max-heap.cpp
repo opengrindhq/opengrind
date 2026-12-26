@@ -6,17 +6,18 @@ class Solution {
 public:
     int minStoneSum(vector<int>& piles, int k) {
         priority_queue<int> heap(piles.begin(), piles.end());
-        for (int i = 0; i < k; i++) {
-            int top = heap.top();
+        for (int op = 0; op < k; op++) {
+            int size = heap.top();
             heap.pop();
-            // Removing floor(top / 2) leaves top - top / 2 stones in the pile.
-            heap.push(top - top / 2);
+            int removed = size / 2;
+            int kept = size - removed;  // an odd pile keeps the larger part
+            heap.push(kept);
         }
-        long long total = 0;
+        int total = 0;
         while (!heap.empty()) {
             total += heap.top();
             heap.pop();
         }
-        return (int)total;
+        return total;
     }
 };

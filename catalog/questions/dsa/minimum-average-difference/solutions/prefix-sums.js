@@ -8,16 +8,17 @@ function minimumAverageDifference(nums) {
     let leftSum = 0n;
     let minDiff = null;
     let bestIndex = 0;
-    const nBig = BigInt(n);
 
     for (let i = 0; i < n; i++) {
-        const iBig = BigInt(i);
         leftSum += BigInt(nums[i]);
+        // What isn't on the left is on the right.
         const rightSum = totalSum - leftSum;
+        const leftCount = BigInt(i + 1);
+        const rightCount = BigInt(n) - leftCount;
 
-        const leftAvg = leftSum / (iBig + 1n);
-        const rightCount = nBig - iBig - 1n;
-        const rightAvg = rightCount > 0n ? (rightSum / rightCount) : 0n;
+        const leftAvg = leftSum / leftCount;
+        // The average of no numbers is 0.
+        const rightAvg = rightCount > 0n ? rightSum / rightCount : 0n;
 
         let diff = leftAvg - rightAvg;
         if (diff < 0n) diff = -diff;

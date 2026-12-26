@@ -14,7 +14,9 @@ function maximumScore(nums, k) {
             right++;
             low = Math.min(low, nums[right]);
         }
-        best = Math.max(best, low * (right - left + 1));
+        const width = right - left + 1;
+        const score = low * width;
+        best = Math.max(best, score);
     }
     return best;
 }

@@ -6,7 +6,7 @@ def delete_nodes(head: ListNode, m: int, n: int) -> ListNode:
         while kept < m and node.next:
             node = node.next
             kept += 1
-        # Point that node past the next n nodes, then carry on from wherever that lands.
+        # Link that node past the next n nodes. The next round starts where the link lands.
         cut = node.next
         for _ in range(n):
             if cut is None:

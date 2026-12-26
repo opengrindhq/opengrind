@@ -1,24 +1,49 @@
-## Extend from every start
+## Walk from every start
 
-Every stretch begins at some position. For each position, walk right while the letters match the letter at that position, and record how far the walk went. Keep the largest distance seen.
+A stretch ends where the letter differs. That part is easy to see. What we don't know is where the longest stretch begins.
 
-This is correct, because the longest stretch is found when the walk starts at its first letter. It is slow, though. In the worst case, where every letter is the same, the walks cover about n²/2 letter checks. For 500 letters that is still small, but the same letters get checked again and again. O(n²) time, O(1) space.
+So try every start. From each position, walk right while the letters match the first one. Keep the length of the longest walk.
 
-## Count the current run
+The picture below does this on `aabbbbcd`. The grid has a row for each start and a column for each position. Look at the four b's: the later walks read them again.
 
-Walk the string once and keep a count of the stretch you are in. When the next letter matches the current one, the count grows by one. When it differs, a new stretch starts at a count of one. Keep the largest count seen.
+<figure data-figure="every-start"></figure>
 
-On `aabbbbcd` (the first example):
+It is correct, because the longest stretch has a first letter, and we try every start. But a long stretch is measured again from each of its letters. For 500 copies of one letter, that is about 125,000 letters read. The time is O(n²) and the space is O(1).
 
-| Position | Letter | Count of this stretch | Best so far |
-|---|---|---|---|
-| 0 | a | 1 | 1 |
-| 1 | a | 2 | 2 |
-| 2 | b | 1 | 2 |
-| 3 | b | 2 | 2 |
-| 4 | b | 3 | 3 |
-| 5 | b | 4 | 4 |
-| 6 | c | 1 | 4 |
-| 7 | d | 1 | 4 |
+## Read each letter once
 
-The answer is 4. The loop makes one step per letter after the first, so O(n) time, and only two numbers are kept, so O(1) space.
+A walk that starts inside a stretch misses the letters before it. So it is always shorter than the walk from the stretch's first letter, and we can skip it.
+
+That means we never go back. Say the stretch ending at the letter before has length 3. If this letter matches, the stretch ending here has length 4. If it differs, a new stretch starts here, with length 1.
+
+So two numbers are enough. `run` is the length of the stretch that ends at the letter just read. `best` is the largest `run` so far. Reading the string once like this is called a single pass, or a linear scan.
+
+The picture below reads the same string. Watch the `run` row: each number comes from the one before it. In the grid, the skipped walks are crossed out.
+
+<figure data-figure="one-pass"></figure>
+
+### Why nothing is missed
+
+Every stretch has a last letter. When we read that letter, `run` holds the whole length, and we compare it with `best` right then. So the longest stretch is always compared, even when it reaches the end of the string.
+
+A different letter resets `run`, never `best`. The longest stretch may be far behind us, and `best` is the only record of it.
+
+### The traps
+
+**Starting a new stretch at 0.** The letter that ends one stretch is the first letter of the next. So `run` goes back to 1. The picture below uses 0 on `abyyyyyzq` and returns 4 when the answer is 5.
+
+<figure data-figure="zero-restart"></figure>
+
+**Comparing only when the letter differs.** On `dcbaaaaa`, no letter comes after the last a. The five a's are never compared, and this version returns 1.
+
+<figure data-figure="late-compare"></figure>
+
+Our loop compares after every letter, so it needs no extra check at the end.
+
+**Starting `best` at 0.** A string of one letter has nothing to compare, so the loop never runs. `best` must start at 1, the length of that single stretch.
+
+**Counting every copy of a letter.** `aaabaaaa` holds seven a's, but the b splits them. The answer is 4.
+
+### Cost
+
+Each letter after the first is compared once with the letter before it, so the time is O(n). Only `run` and `best` are kept, so the space is O(1).

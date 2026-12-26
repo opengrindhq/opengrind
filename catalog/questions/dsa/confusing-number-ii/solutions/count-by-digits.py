@@ -4,31 +4,36 @@ def count_confusing_numbers(n: int) -> int:
     length = len(digits)
 
     # Every number from 1 to n whose digits are all turnable.
-    turnable = 0
+    # Shorter numbers: the first digit is 1, 6, 8 or 9, and each later digit is any of the five.
+    shorter = 0
     for size in range(1, length):
-        # Shorter numbers: the first digit is 1, 6, 8 or 9, and each later digit is any of the five.
-        turnable += 4 * 5 ** (size - 1)
+        shorter += 4 * 5 ** (size - 1)
+    turnable = shorter
     all_turnable = True
     for i, ch in enumerate(digits):
         d = int(ch)
         smaller = [x for x in rotate if x < d and not (i == 0 and x == 0)]
-        turnable += len(smaller) * 5 ** (length - i - 1)
+        free = 5 ** (length - i - 1)
+        block = len(smaller) * free
+        turnable += block
         if d not in rotate:
             all_turnable = False
             break
     if all_turnable:
         turnable += 1
 
-    # Turnable numbers that read the same upside down are not confusing.
+    # Turnable numbers that turn into themselves are not confusing.
     same = 0
     for size in range(1, length + 1):
         for text in mirrored(size, rotate):
-            if text[0] != "0" and int(text) <= n:
+            in_range = text[0] != "0" and int(text) <= n
+            if in_range:
                 same += 1
     return turnable - same
 
 
 def mirrored(size, rotate):
+    # Every text of this many digits that turns into itself. The first digit fixes the last one.
     if size == 0:
         return [""]
     if size == 1:

@@ -14,7 +14,8 @@ public:
             heap.pop();
             long long y = heap.top();
             heap.pop();
-            heap.push(2 * x + y);
+            long long merged = 2 * x + y;
+            heap.push(merged);
             ops++;
         }
         return ops;

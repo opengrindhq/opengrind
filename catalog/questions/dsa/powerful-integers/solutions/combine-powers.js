@@ -7,10 +7,12 @@ function powerfulIntegers(x, y, bound) {
     }
     return out;
   };
+  const px = powers(x), py = powers(y);
   const found = new Set();
-  for (const a of powers(x)) {
-    for (const b of powers(y)) {
-      if (a + b <= bound) found.add(a + b);
+  for (const a of px) {
+    for (const b of py) {
+      const total = a + b;
+      if (total <= bound) found.add(total);
     }
   }
   return [...found];

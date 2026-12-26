@@ -1,10 +1,11 @@
 def longest_common_prefix(arr1, arr2):
-    # Wrong on purpose: only the whole arr2 numbers are checked against the prefixes of arr1.
+    # Wrong on purpose: only the whole arr2 numbers are looked up in the set.
     prefixes = set()
     for x in arr1:
-        while x > 0:
-            prefixes.add(x)
-            x //= 10
+        prefix = x
+        while prefix > 0:
+            prefixes.add(prefix)
+            prefix //= 10
 
     best = 0
     for y in arr2:

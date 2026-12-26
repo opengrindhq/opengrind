@@ -5,7 +5,8 @@ class Solution {
         int i = 0, patches = 0;
         while (missing <= n) {
             if (i < nums.length && nums[i] <= missing) {
-                missing += nums[i];
+                int x = nums[i];
+                missing += x;
                 i++;
             } else {
                 missing += missing;

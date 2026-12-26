@@ -1,5 +1,5 @@
 def count_arrangements(a: int, b: int, c: int) -> int:
-    # ways[x][y][z][t]: rows using x A's, y B's and z C's that end with type t (0 = A, 1 = B, 2 = C).
+    # ways[x][y][z][t]: good rows using x A's, y B's and z C's that end with type t (0 = A, 1 = B, 2 = C).
     ways = [[[[0, 0, 0] for _ in range(c + 1)] for _ in range(b + 1)] for _ in range(a + 1)]
     for x in range(a + 1):
         for y in range(b + 1):

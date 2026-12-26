@@ -1,10 +1,12 @@
-A network has `n` stations, numbered from `0` to `n - 1`. Each link joins two stations and carries a weight. You get `edges`, where `edges[i] = [u, v, w]` means a two-way link joins stations `u` and `v`, with weight `w`.
+A network has `n` stations, numbered from `0` to `n - 1`. Each `edges[i] = [u, v, w]` is a two-way link between stations `u` and `v`, with weight `w`. Two stations may have more than one link between them.
 
-A walk is a sequence of stations in which each neighbouring pair is joined by a link. A walk may visit the same station or use the same link more than once. The cost of a walk is the bitwise AND of the weights of every link it uses, counting each use. For example, a walk over links of weights 7, 3 and 6 costs `7 & 3 & 6 = 2`.
+A walk goes from station to station along links. It may visit a station or use a link more than once. Its cost is the bitwise AND of the weights of all the links it uses. For example, a walk over links of weights 7, 3 and 6 costs `7 & 3 & 6 = 2`.
 
-You also get `query`, where `query[i] = [s, t]`. For each pair, find the smallest cost of any walk that starts at station `s` and ends at station `t`. If no walk joins them, the answer is `-1`.
+For each `query[i] = [s, t]`, find the smallest cost of any walk from `s` to `t`, or `-1` if there is no walk. Return the answers in the order of the queries.
 
-Return the answers in the same order as the queries.
+The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

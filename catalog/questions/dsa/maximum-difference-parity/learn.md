@@ -1,26 +1,33 @@
 ## Pattern
 
-A single pass that keeps the two extremes of a list, then one arithmetic check on the result.
+One pass over a list that keeps two values, the smallest and the largest, then one subtraction and one odd-or-even check.
 
 ## Key insight
 
-The biggest gap between any two values always uses the smallest and the largest value. Once those two are known, the parity of the gap is just the parity of one subtraction.
+Any pair can be widened until it joins the smallest and the largest value, and widening never makes the gap smaller. So only that one gap has to be measured.
 
 ## Questions that lead there
 
-1. Which two values could ever make the biggest gap?
-2. Does the order of the values in the list change any gap?
-3. If you fix one value, where should the other value sit to make the gap as big as possible?
-4. Once you know the two extremes, how many subtractions do you need?
-5. How can you tell from the gap whether it is odd, without printing it?
+1. Show `question`. Which two values do you think are furthest apart, and how did you spot them?
+2. How would you find the largest gap with no cleverness at all? Show `every-pair`, then step through it.
+3. Five values gave ten gaps. About how many would 5,000 values give?
+4. If you shuffle the list, does the gap between any two values change?
+5. Show `widen` at its start, then add the first bar. There is a dot outside the bar. What does that tell you about this pair?
+6. Step on. Each time an end moves out, can the gap get smaller?
+7. When does the moving stop? Which two values are at the ends then?
+8. So how many gaps do you have to measure, and what must you find first?
+9. How do you tell from a gap whether it is odd? Show `split-in-twos`, then step through it.
+10. What is the largest gap when the list has one value, or when all its values are equal?
+11. Would it be enough to measure from the first value only? Show `from-first`, then step through it.
+12. Would it be enough to measure neighbours only? Show `neighbours-only`, then step through it.
 
 ## Traps
 
-- **Measuring from the first value.** Ask whether the first value must sit at one end of the biggest gap. Let them run `first-element-trap`.
-- **Only comparing neighbours.** Ask whether the two values in the biggest gap must be next to each other. Let them run `adjacent-trap`.
-- **One value only.** With a single value there is no pair at all. Ask what the gap should be. Let them run `single`.
+- **Measuring from the first value only.** Ask: "Must the first value be at one end of the largest gap?" Let them run `first-element-trap`.
+- **Measuring neighbours only.** Ask: "Must the two values of the largest gap be next to each other in the list?" Let them run `adjacent-trap`.
+- **Starting the smallest value at 0.** Ask: "Is 0 in the list? Will any value ever replace it?" Let them run `single`.
 
 ## Prerequisites
 
-- Reading a list in one pass and keeping running values.
-- Knowing that a number is odd when its remainder after dividing by 2 is 1.
+- Reading a list in one pass while keeping a value from it.
+- The remainder after dividing by 2: 1 for an odd number, 0 for an even one.

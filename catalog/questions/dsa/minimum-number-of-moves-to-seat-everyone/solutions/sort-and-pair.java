@@ -1,13 +1,15 @@
 class Solution {
     public int minMovesToSeat(int[] seats, int[] students) {
-        int[] s = seats.clone();
-        int[] t = students.clone();
-        Arrays.sort(s);
-        Arrays.sort(t);
-        int moves = 0;
-        for (int i = 0; i < s.length; i++) {
-            moves += Math.abs(s[i] - t[i]);
+        int[] seatLine = seats.clone();
+        int[] studentLine = students.clone();
+        Arrays.sort(seatLine);
+        Arrays.sort(studentLine);
+        int total = 0;
+        for (int i = 0; i < seatLine.length; i++) {
+            int student = studentLine[i], seat = seatLine[i];
+            int walk = Math.abs(student - seat);
+            total += walk;
         }
-        return moves;
+        return total;
     }
 }

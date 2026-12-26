@@ -7,9 +7,11 @@ class Solution {
             value += (long) i * nums[i];
         }
         long best = value;
-        // One rotation adds the total to the value, and takes back n times the element that moves to the front.
         for (int k = 1; k < n; k++) {
-            value += total - (long) n * nums[n - k];
+            int last = n - k;  // the element at the end now, which moves to the front
+            long moved = nums[last];
+            // Count every element once more, then take away all n copies of the one that moves to index 0.
+            value += total - n * moved;
             best = Math.max(best, value);
         }
         return best;

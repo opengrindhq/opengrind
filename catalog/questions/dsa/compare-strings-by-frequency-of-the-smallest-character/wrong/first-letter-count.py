@@ -4,9 +4,10 @@ def first_letter_frequency(s):
 
 def num_smaller_by_frequency(queries, words):
     tally = [0] * 12
-    for w in words:
-        tally[first_letter_frequency(w)] += 1
+    for word in words:
+        tally[first_letter_frequency(word)] += 1
     bigger = [0] * 12
     for k in range(10, -1, -1):
-        bigger[k] = bigger[k + 1] + tally[k + 1]
-    return [bigger[first_letter_frequency(q)] for q in queries]
+        above = k + 1
+        bigger[k] = bigger[above] + tally[above]
+    return [bigger[first_letter_frequency(query)] for query in queries]

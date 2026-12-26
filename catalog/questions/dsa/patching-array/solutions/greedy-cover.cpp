@@ -10,7 +10,8 @@ public:
         int patches = 0;
         while (missing <= n) {
             if (i < nums.size() && nums[i] <= missing) {
-                missing += nums[i];
+                int x = nums[i];
+                missing += x;
                 i++;
             } else {
                 missing += missing;

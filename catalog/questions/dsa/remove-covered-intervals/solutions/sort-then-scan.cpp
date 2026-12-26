@@ -11,10 +11,11 @@ public:
             return x[1] > y[1];
         });
         int kept = 0, furthest = -1;
-        for (const vector<int>& iv : order) {
-            if (iv[1] > furthest) {
+        for (const vector<int>& interval : order) {
+            int end = interval[1];
+            if (end > furthest) {
                 kept++;
-                furthest = iv[1];
+                furthest = end;
             }
         }
         return kept;

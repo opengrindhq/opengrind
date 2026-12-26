@@ -8,8 +8,11 @@ public:
         int count = 0;
         for (int start = 0; start + k <= (int)digits.size(); start++) {
             int piece = stoi(digits.substr(start, k));
-            if (piece != 0 && num % piece == 0) {
-                count++;
+            if (piece != 0) {
+                int remainder = num % piece;
+                if (remainder == 0) {
+                    count++;
+                }
             }
         }
         return count;

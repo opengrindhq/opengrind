@@ -1,32 +1,37 @@
-#include <array>
 #include <queue>
-#include <set>
+#include <unordered_set>
+#include <utility>
 #include <vector>
 using namespace std;
 
 class Solution {
 public:
     int minimumJumps(vector<int>& forbidden, int a, int b, int x) {
+        // Spots above this are never needed: every input value is at most 2000.
         const int limit = 6000;
-        set<int> banned(forbidden.begin(), forbidden.end());
-        vector<array<bool, 2>> seen(limit + 1, array<bool, 2>{false, false});
-        queue<array<int, 3>> pending;
-        seen[0][0] = true;
-        pending.push({0, 0, 0});
+        unordered_set<int> banned(forbidden.begin(), forbidden.end());
+        // jumps[back][spot]: fewest jumps to land on spot, or -1. back is 1 when the last jump went backward.
+        vector<vector<int>> jumps(2, vector<int>(limit + 1, -1));
+        jumps[0][0] = 0;
+        queue<pair<int, int>> pending;
+        pending.push({0, 0});
         while (!pending.empty()) {
-            array<int, 3> current = pending.front();
+            auto [spot, back] = pending.front();
             pending.pop();
-            int pos = current[0], cameBack = current[1], steps = current[2];
-            if (pos == x) {
+            int steps = jumps[back][spot];
+            int nextSteps = steps + 1;
+            int ahead = spot + a;
+            int behind = spot - b;
+            if (spot == x) {
                 return steps;
             }
-            if (pos + a <= limit && !banned.count(pos + a) && !seen[pos + a][0]) {
-                seen[pos + a][0] = true;
-                pending.push({pos + a, 0, steps + 1});
+            if (ahead <= limit && !banned.count(ahead) && jumps[0][ahead] == -1) {
+                jumps[0][ahead] = nextSteps;
+                pending.push({ahead, 0});
             }
-            if (!cameBack && pos - b >= 0 && !banned.count(pos - b) && !seen[pos - b][1]) {
-                seen[pos - b][1] = true;
-                pending.push({pos - b, 1, steps + 1});
+            if (back == 0 && behind >= 0 && !banned.count(behind) && jumps[1][behind] == -1) {
+                jumps[1][behind] = nextSteps;
+                pending.push({behind, 1});
             }
         }
         return -1;

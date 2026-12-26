@@ -11,10 +11,11 @@ def replace_value_in_tree(root):
     # Work out every new value before writing any, so each total reads original values.
     totals = []
     for node, depth, parent in found:
-        total = 0
-        for other, other_depth, other_parent in found:
-            if other_depth == depth and other_parent is not parent:
-                total += other.val
+        cousins = [
+            other for other, other_depth, other_parent in found
+            if other_depth == depth and other_parent is not parent
+        ]
+        total = sum(cousin.val for cousin in cousins)
         totals.append(total)
     for (node, _, _), total in zip(found, totals):
         node.val = total

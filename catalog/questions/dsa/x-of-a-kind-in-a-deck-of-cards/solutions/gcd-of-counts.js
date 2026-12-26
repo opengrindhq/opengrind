@@ -9,12 +9,12 @@ function hasGroupsSizeX(deck) {
     }
     // Fold the counts into their greatest common divisor, the biggest size that divides them all.
     let g = 0;
-    for (const c of counts.values()) {
-        let a = g, b = c;
-        while (b !== 0) {
-            const t = a % b;
+    for (const count of counts.values()) {
+        let a = g, b = count;
+        while (b > 0) {
+            const left = a % b;
             a = b;
-            b = t;
+            b = left;
         }
         g = a;
     }
