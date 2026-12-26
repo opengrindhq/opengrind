@@ -1,0 +1,333 @@
+# Sam's lesson for the build store: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: by-build
+  frame: "A team makes a game called Lantern, and a machine has just made Monday's build: all the game's files, ready to run. Noor, an engineer on the team, wants those files tomorrow. By then the machine has been wiped for another build."
+  ask: What's the simplest store that lets Noor download Monday's files tomorrow?
+  answers:
+    right:
+    - Put the files in object storage under the build's name, and keep a row per build in a database, with its files.
+    - Upload the files to something like S3, and record in a database what each build holds and when it expires.
+    wrong:
+    - says: Keep the files on the build machine and copy them from there
+      breaks: The machine is wiped for the next build, and the files go with it.
+    - says: Put the files in the database, next to the build's row
+      breaks: The database then carries every byte of every upload and download, on the most expensive disks we have.
+    - says: Name each file by a hash, so copies are stored once
+      breaks: Nothing is stored twice yet, so there's no reason for it today. That's our next step. First get one build in and out.
+  hint: Two things to keep. The bytes themselves, which are big, and a small record of what each build holds. Do they belong in the same place?
+  beats:
+  - say: "Put the files in object storage: a service that keeps a file safely under a name, such as S3. It keeps spare copies of its own, so one dead disk loses nothing."
+    note: 'object storage: a file under a name'
+  - say: Object storage knows nothing about builds. So a small store service keeps the records in a database. One row per build, with its name, its files, and the day it expires.
+    board: map@by-build
+  - say: To save, the tool on the build machine asks the service for upload links, each good for a few minutes. It sends the files straight to object storage, then says the build is finished.
+  - say: Until it's finished, the build isn't listed. So nobody downloads half of one. If the machine dies halfway, the build just never appears.
+  - say: "To download, Noor's tool asks for Monday's build, and gets the list of files with a link for each. The bytes never pass through the service, so it stays small."
+  - say: Now look at Tuesday's build. Its engine.bin is the same file, byte for byte, and we hold it twice.
+    board: two-folders
+  term: object-storage
+- step: name-by-hash
+  frame: "Every build keeps a full copy of every file. Over {{keep_days}}, that's {{raw_kept_bytes}}, and most of it is repeats."
+  ask: Two builds send the same file. How can the store tell, without comparing it with everything it holds?
+  answers:
+    right:
+    - Hash the file's bytes, and use the hash as its name. The same bytes always get the same name.
+    - Give each file a fingerprint such as SHA-256, and store it under that.
+    wrong:
+    - says: The same file name and size means the same file
+      breaks: Fix one letter in a sentence, and name and size both stay. The old file would stand in for the new one.
+    - says: Compare it byte by byte with the stored files
+      breaks: Every save would read the whole store.
+    - says: Cut files into pieces and store each piece once
+      breaks: Pieces have the same problem. You still can't tell that two are the same. Solve that first, then we'll cut files up.
+  hint: Is there something short you could work out from the bytes alone, that comes out the same on every machine?
+  beats:
+  - say: A hash function turns any bytes into one short value. The same bytes always give the same value. Change one letter, and it's completely different.
+  - say: With SHA-256, a widely used one, nobody has ever found two inputs that give the same value.
+  - say: So hash the file, and use the hash as its name in object storage. Both machines work it out alone, get the same name, and land on one copy.
+    board: same-name
+  - say: "This is content addressing: the name is worked out from the contents."
+    note: 'content addressing: named by its bytes'
+  - say: People still ask for engine.bin. So the list in the build's row says which hash each file has, and the tool looks it up there.
+    board: map@name-by-hash
+  - say: "What we keep falls to {{whole_kept_bytes}}. What's left is mostly world.pak, one big file with every map, picture and sentence of the game. Something in it changes in every build."
+    board: kept-bytes@name-by-hash
+  - say: The cost is one more read of each file, to hash it. And a hash means nothing to a person, so without the list nobody could find a file.
+  term: content-addressing
+- step: ask-first
+  frame: "Storage is better, but the network isn't. Tuesday's machine sends the whole build, {{build_bytes}}, and {{unchanged_bytes}} of it is already in the store."
+  ask: Tuesday's machine holds a file the store already has. How does it find out before sending it?
+  answers:
+    right:
+    - Send the hashes first. The store answers with the ones it lacks, and the machine uploads only those.
+    - Hash locally, ask which hashes are missing, then send those files.
+    wrong:
+    - says: Send only the files that changed since the last build
+      breaks: A build machine starts clean, so it has no last build to compare with. And a file may already be here from someone else's build.
+    - says: Send everything and let the store drop the copies
+      breaks: The bytes still cross the network in every build. That's what we have now, and what we want to stop.
+  hint: A hash is tiny, and the machine can work it out before it sends anything.
+  beats:
+  - say: Send the names before the bytes. The tool hashes every file, and writes a list of file names, each with its hash. That list is the build's manifest.
+    note: 'manifest: file names and their hashes'
+  - say: The manifest is stored like any other file, in object storage under its own hash. The build's row keeps only that one hash.
+  - say: The service gets a second table, with a row for every hash the store holds. That's how it answers without looking in object storage.
+    board: map@ask-first
+  - say: Here's Tuesday. The machine sends all the hashes. The service answers, send me world.pak and the manifest. The machine uploads those two, and skips engine.bin.
+    board: ask-missing@send
+  - say: Then it reports what it uploaded. The service checks that each one is really in object storage, and only then adds its row.
+    board: ask-missing@report
+  - say: That check matters. If an upload failed and we added the row anyway, every later build would skip a file that isn't there.
+  - say: Last, the machine asks to finish. The service saves the build only if every hash in the manifest has a row.
+    board: ask-missing
+  term: manifest
+- step: chunks
+  frame: "engine.bin is skipped now. But one sentence changed in world.pak, so it has a new hash, and all {{bundle_bytes}} is sent and stored again. That happens in every build."
+  ask: One sentence changes in a file of {{bundle_bytes}}. How do we avoid sending all of it?
+  answers:
+    right:
+    - Cut the file into pieces, name each piece by its own hash, and send only the missing pieces.
+    - Store the file as a list of chunks, so an unchanged chunk is skipped like an unchanged file.
+    wrong:
+    - says: Compress the file first
+      breaks: The whole file still goes, only smaller. And it goes in every build.
+    - says: Send the difference from Monday's file
+      breaks: Tuesday's file can't be read without Monday's, so Monday's can never go. And the machine needs Monday's file at hand to compare with.
+  hint: You already know how to skip a file the store has. What if the thing you skip were smaller than a file?
+  beats:
+  - say: "Cut the file into chunks, pieces of about {{chunk_bytes}}, and name each chunk by its own hash."
+    note: 'chunk: a piece with its own hash'
+  - say: "Take one sentence in place of the file: the lamp by the gate glows. Cut it every five characters, counting spaces."
+    board: one-letter@before
+  - say: Now glows becomes blows. Only one piece is new. The others have the same bytes, so the same names, and they're skipped.
+    board: one-letter@after
+  - say: Everything we built still works, on chunks. A row per chunk, questions about chunks, chunks in object storage. In the manifest, a file is now a list of its chunks, in order.
+    board: map@chunks
+  - say: To rebuild the file, fetch them and join them. A small file is just one chunk.
+  - say: "The cost is more pieces. A build is about {{chunks_build}}, so a download is many small fetches, a few dozen at a time. Smaller chunks would resend less, but each one is a row to keep."
+  term: chunk
+- step: cut-by-content
+  frame: "That edit was a lucky one. Glows and blows are the same length. Now someone adds a word, halfway into world.pak."
+  ask: With cuts at fixed sizes, which chunks still match after a word is added halfway in?
+  answers:
+    right:
+    - Only the ones before the word. Everything after it moves, so every later chunk is different.
+    - Just the first half. The cuts need to depend on the bytes, not on the position.
+    wrong:
+    - says: All but the one with the new word
+      breaks: Every cut after the word moves along, so every later chunk holds different bytes.
+      shows: moved-cuts@every-five
+    - says: Use smaller fixed chunks
+      breaks: Every cut after the word still moves. There are only more of them.
+      shows: moved-cuts@every-five
+  hint: Try it on the sentence. Put the word old in front of lamp, and cut every five characters again.
+  beats:
+  - say: "Put old in front of lamp, and cut every five characters. No piece matches an old one. In world.pak, one word costs {{fixed_resent_bytes}}."
+    board: moved-cuts@every-five
+  - say: Now cut after each space instead. The cuts travel with the words, so one piece is new. And the word the comes twice, so it's stored once.
+    board: moved-cuts@at-spaces
+  - say: Real files have no handy spaces, so let the bytes choose. A small window slides along the file, and we work out a quick hash of just the bytes in it.
+    board: cut-rule@window
+  - say: "Where that hash ends in enough zeros, cut. This is content-defined chunking."
+    board: cut-rule
+    note: 'content-defined chunking: bytes pick the cuts'
+  - say: A cut depends only on the few bytes in its window. So soon after the new word, the cuts line up again, and from there the chunks keep their names.
+  - say: A smallest and a largest size keep odd files from making tiny or endless chunks. And every machine must cut the same way, so the rule is part of the tool, with a version.
+  - say: "A usual build now adds about {{new_bytes}}. All {{keep_days}} of builds fit in {{chunk_kept_bytes}}. The price is more work on the build machine."
+    board: kept-bytes@cut-by-content
+  term: content-defined-chunking
+- step: verify
+  frame: "A file is now joined from hundreds of chunks, sent by many machines. Say one letter flips on the way to Noor, and lamp arrives as lump. Nothing in the download looks wrong."
+  ask: How could her tool notice, with nothing extra sent?
+  answers:
+    right:
+    - Hash what arrived, and compare it with the name it asked for.
+    - The name is the check. If the hash of the bytes isn't the name, throw them away and fetch again.
+    wrong:
+    - says: The network already checks for errors
+      breaks: Its checks cover one hop at a time, and say nothing about a bad disk or a bad copy.
+    - says: Check that the file has the right size
+      breaks: Lump is as long as lamp.
+  hint: She asked for the chunk by its name. Where did that name come from?
+  beats:
+  - say: The name is already the check. Her tool hashes the bytes that came, and compares the result with the name it asked for.
+    board: lamp-lump@hashed
+  - say: They differ, so it throws the bytes away and asks again.
+    board: lamp-lump
+  - say: "This is an end-to-end check: the machine that uses the bytes checks them. So every disk, cable and server is covered, from the moment the build machine hashed them."
+    note: 'end-to-end check: the user of the bytes checks'
+  - say: The manifest is checked the same way, against the hash in the build's row. So one row leads to every byte of the build.
+    board: chain-of-names
+  - say: The same check runs at the other end. Without it, one build machine with bad memory could save wrong bytes under a good name, and every later build would skip the right ones.
+  - say: So each upload link names the one hash it's for, and the service signs it. Object storage refuses bytes that don't match.
+  - say: It can't do everything. A file damaged before it was hashed still passes. And if the stored copy is bad, the tool says which file failed, and never hands it over.
+  term: end-to-end-check
+- step: near-copies
+  frame: "Downloads are safe now, and there are a great many of them. If each one pulls a whole build, the busy hour needs {{download_peak}}. Our link to object storage carries {{link_rate}}."
+  ask: What can we keep closer, and could it ever be out of date?
+  answers:
+    right:
+    - Keep chunks on each machine and in a shared cache nearby. A chunk's name stands for its exact bytes, so it never goes stale.
+    - Cache chunks by hash. They can't change, so there's nothing to refresh.
+    wrong:
+    - says: Cache files by build and file name
+      breaks: Tuesday's files have a new build in their names, so nothing of Monday's is reused.
+    - says: Give the cached copies an expiry time
+      breaks: It throws away good copies. The bytes behind a hash never change.
+    - says: Cache whole builds near the machines
+      breaks: "A week of them takes {{week_whole_bytes}} of disk, and Noor still fetches a whole build to get one sentence. It does fit the link, so say it's a trade."
+      shows: busy-hour
+  hint: The usual worry with a nearby copy is that the original changes. Can the bytes behind a hash change?
+  beats:
+  - say: A cache is a nearby copy, kept for speed. The usual worry is that it goes stale. Here it can't, because a chunk is immutable. It never changes once it's written.
+    note: 'immutable: never changes'
+  - say: "So look on her own disk first. Each machine keeps the chunks it has used, and drops the ones unused longest. Noor has Monday's build, so Tuesday's costs her about {{new_bytes}}."
+    board: nearest-first@disk
+  - say: Test machines often start clean and need everything. So next comes a shared cache inside our network. Only a chunk it lacks crosses the link.
+    board: nearest-first
+  - say: "How big is it? On a bad day every machine starts clean, and the cache sends all of the {{download_peak}}. One server sends about {{cache_rate}}. So {{cache_servers}}, with room to lose one."
+  - say: "The tool works out a chunk's server from its hash. With consistent hashing, a dead server's chunks move to the others, and the rest stay put. Together they hold the last week's chunks, {{week_new_bytes}}."
+    board: map@near-copies
+  - say: Here's what crosses the link, to scale. Whole builds, once each, would fit too. Chunks are a trade. They save cache disk, and they save Noor's time.
+    board: busy-hour
+  - say: Nobody has to trust these copies, since the tool still checks every chunk. If one is bad, the disk or the cache drops it and gets a fresh one. The file fails only if object storage's copy is bad too.
+  - say: And if the whole cache is down, the tool asks the service for links, and downloads from object storage. Slow at the busy hour, but right.
+  term: immutable
+- step: count-uses
+  frame: "So far we never delete anything. Now Monday's build expires. But its engine.bin is Tuesday's too."
+  ask: Which of Monday's chunks may go?
+  answers:
+    right:
+    - Only the ones no other saved build uses. Keep a count on each chunk, and take one off when a build goes.
+    - Count how many builds use each chunk, and delete at zero.
+    wrong:
+    - says: Delete all the chunks in Monday's manifest
+      breaks: Tuesday's build uses most of them, so it would break.
+      shows: who-uses
+    - says: Delete chunks by age
+      breaks: The engine's chunks are the oldest of all, and every build uses them.
+    - says: Read every kept manifest, and delete what none of them names
+      breaks: "That's {{refs_kept}} to read each time, and builds that finish during the walk need care. It's a good check on the counts, though, so keep it for that."
+  hint: No single build can say whether a chunk may go. What could the chunk's own row tell you?
+  beats:
+  - say: "Keep a count on every chunk's row: how many saved builds use it. This is reference counting."
+    note: 'reference counting: how many builds use it'
+  - say: Saving a build adds one to each different chunk it holds, however often it holds it. Dropping the build takes one off each.
+  - say: Follow two chunks. b07 is engine.bin's, and all three builds have it. d9c is a picture of an old lamp, in Monday's and Tuesday's only.
+    board: use-counts@kept
+  - say: Monday goes, then Tuesday goes. d9c is at zero, so it may be deleted. b07 stays.
+    board: use-counts
+  - say: "The build and its counts are saved in one transaction: all of it happens, or none. If a machine sends its finish twice, the second finds the build already there and adds nothing."
+  - say: A worker we call the cleaner runs every hour. It drops builds past their day, unless they're pinned, and deletes chunks at zero. A manifest is a chunk too, so it goes with its build.
+    board: map@count-uses
+  - say: Two cleaners may pick the same build. So the transaction deletes the build's row first, and takes counts off only if it removed one.
+  - say: "Can one database do it? There are {{chunk_rows}}, small ones, so yes. A standby, a second copy, is ready to take over."
+  - say: "We assume a database changes {{row_rate}}. So a finish takes {{finish_seconds}}, and one comes every {{finish_gap}} at the busy hour. There's room."
+  term: reference-counting
+- step: grace
+  frame: "A count of zero says no saved build uses the chunk. But it's Friday, and a designer is bringing the old lamp back. That build, the lamp build, is still uploading. Its new chunks are at zero, and the cleaner runs."
+  ask: What keeps those chunks safe?
+  answers:
+    right:
+    - Let a chunk wait at zero for a while before it may go, longer than any build takes.
+    - A grace period. The cleaner takes only chunks that have been unused for, say, a day.
+    wrong:
+    - says: Add to the counts when the upload starts
+      breaks: A machine that dies halfway never takes its counts back. Its chunks stay until something else finds the dead build.
+    - says: Pause the cleaner while builds are uploading
+      breaks: Some build is nearly always uploading, so it would hardly ever run.
+  hint: "A build takes {{build_limit}} at the very most. Is there any hurry to free the space?"
+  beats:
+  - say: "Give a chunk a grace period of {{grace}} before it may go. The upload is done long before that, and by then the build is saved."
+    board: half-uploaded
+    note: 'grace period: wait before deleting'
+  - say: Each row gets a second value, unused since. The cleaner takes a chunk only if its count is zero and it's been unused longer than that wait.
+    board: unused-since@rows
+  - say: "Three events set it to now. The row is added. The count falls to zero. And the easy one to miss: the store tells a build, we have it."
+  - say: d9c fell to zero on Thursday. On Friday the lamp build asks about it. If we just say yes, the machine won't send it, and the cleaner could take it an hour later.
+  - say: So the service restarts the wait before it answers, in the same transaction that finds the row. All these times come from the database's clock, never a build machine's.
+    board: unused-since
+  - say: "Waiting is cheap. About {{day_new_bytes}} is always a day late. It also covers Noor, if she's halfway through a build when it expires."
+  term: grace-period
+- step: finish-or-clean
+  frame: "A wait is still a guess about time. The lamp build is told, we have d9c. Then its machine freezes for a whole day. It wakes on Saturday, and finishes just as the cleaner reaches d9c."
+  ask: How can either order come out right?
+  answers:
+    right:
+    - Each side checks the row as it changes it. The delete holds its own conditions, and the finish checks that every row was really there.
+    - One transaction each, on the same row. Whoever is second sees what the first did, and acts on it.
+    wrong:
+    - says: Wait longer before deleting
+      breaks: It makes this rarer, but a frozen machine can sleep past any wait.
+    - says: Check the count just before deleting
+      breaks: The finish can land between the check and the delete.
+    - says: Refuse a finish that comes after the time limit
+      breaks: It only narrows the case, unless you keep when each build asked and check it in the finish's own transaction. And a good build is thrown away for one chunk.
+  hint: Both sides touch one row in one database. The database lets one of them go first. What should the second one check?
+  beats:
+  - say: So far, each side looks first and acts after. Something can always happen in between. A result that depends on who comes first is a race condition.
+    note: 'race condition: who comes first decides'
+  - say: So decide as the row changes. The cleaner's delete says, remove d9c if its count is still zero and its wait is over.
+  - say: And the finish adds one to every row, then checks how many rows it really changed.
+  - say: Say the finish is first. The count is one when the cleaner gets the row, so it removes nothing.
+    board: finish-first
+  - say: Now the cleaner is first. The row is gone, so the finish changes one row too few. It undoes everything, saves nothing, and asks for d9c again.
+    board: cleaner-first
+  - say: The machine still has the lamp picture. So it sends it, and finishes again. That's the whole cost.
+  term: race-condition
+- step: delete-list
+  frame: "The row is settled. The bytes are in object storage, though, and a database transaction can't reach them. Say the cleaner removes d9c's row, then crashes before it deletes the bytes."
+  ask: How does anyone find those bytes again?
+  answers:
+    right:
+    - Write the delete down in the database, in the same transaction that removes the row, and work through that list until it's done.
+    - An outbox. The removal and the note to delete are saved together, and a worker retries.
+    wrong:
+    - says: Delete the bytes first, then the row
+      breaks: In between, the row says we have it about bytes that are gone, and a build can finish on it.
+    - says: Compare everything in object storage with the rows now and then
+      breaks: It reads every name each time. And it can't tell a leftover from an upload that has no row yet.
+  hint: The row was all we knew about d9c. Can something else remember it, saved at the very same moment?
+  beats:
+  - say: The row was all we knew. Now nothing remembers those bytes, and we pay for them for good.
+    board: half-done@crash
+  - say: So write the work down first. The transaction that removes the row also adds d9c to a delete list, a table in the same database. Both happen, or neither.
+    board: half-done@listed
+  - say: The cleaner works through the list. It asks object storage to delete the bytes, and takes the entry off once they're gone. After a crash, the next run tries again.
+    board: map@delete-list
+  - say: "This is a transactional outbox: work for another system, saved together with the change that calls for it. Deleting twice does no harm."
+    note: 'transactional outbox: work saved with the change'
+  term: transactional-outbox
+- step: own-place
+  frame: "The cleaner now tries again and again, so a delete can arrive very late. Say the delete for d9c hangs. The lamp build uploads d9c again, and gets its row. Then the old delete lands."
+  ask: How do we protect the new copy?
+  answers:
+    right:
+    - Give each upload its own place, so an old delete names the old place and can't touch the new one.
+    - Store the bytes under the hash plus something random, and keep the place in the chunk's row.
+    wrong:
+    - says: Check for a new row just before sending the delete
+      breaks: The upload can land after the check, while the delete is still on its way.
+    - says: Take d9c off the delete list when it's uploaded again
+      breaks: The delete has already been sent, and nothing can call it back.
+  hint: The old copy and the new one have the same bytes. Do they need to have the same address?
+  beats:
+  - say: Here's the damage. The row says we have d9c, the lamp build is saved, and the bytes are gone. That's the one thing we promised would never happen.
+    board: old-delete@one-place
+  - say: The trouble is one shared address. The hash names the content. It shouldn't also say where the copy lives.
+  - say: "So each upload gets a place of its own: the hash plus a random ending. The chunk's row says which place holds its bytes now, and the delete list holds places."
+    note: 'each upload gets its own place'
+  - say: The old delete names the old place. So it can come as late as it likes.
+    board: old-delete@own-place
+  - say: The cost is one more lookup, from hash to place. The caches still go by hash, so they ask only on a miss. And that's the design.
+    board: map@own-place
+recap:
+- say: "Here's the whole system. One idea carried the first half: name bytes by their hash. So the same content is stored once, and skipped on upload."
+  board: map
+- say: Chunks, cut where the bytes say, keep a small edit small. And the name checks every download, so any cache will do.
+  board: flow-download
+- say: The second half paid for it, because a shared chunk has no owner. A count says when no saved build needs it, and a wait protects builds in progress.
+- say: A check on the row settles the last moment. A delete list remembers the bytes, and a place per upload keeps an old delete off a new copy.
+  board: flow-clean
+- say: If you remember one thing, make it this. Storing something once is easy. Knowing when it may go is the hard part.

@@ -1,0 +1,183 @@
+# The interviewer's notes for the build store, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: A team makes a game, and a machine builds it many times a day. Design the store that keeps those builds. The same file from different builds should take up space once, every download should be checked, and old builds should be removed.
+clarifications:
+- ask: How much does the team build?
+  answer: 'About {{builds_day}} a day, each about {{build_bytes}}. Most of a build is the same as the one before it.'
+  shows: question
+- ask: How many people download a build?
+  answer: 'Test machines and engineers, about {{downloads_build}} for each build. The busy hour is {{peak_factor}} an average one.'
+- ask: How long is a build kept?
+  answer: '{{keep_days}}. A release is pinned, and stays until someone unpins it.'
+- ask: Can a saved build change?
+  answer: No. A fix is a new build.
+- ask: What are the files like?
+  answer: 'Many files that rarely change, and one big one, about {{bundle_bytes}}, where a little changes in every build.'
+- ask: What should happen when a download is damaged?
+  answer: The person must never get the damaged file. Fetch it again, or say clearly that it failed.
+- ask: How fast must space be freed?
+  answer: Slowly is fine. Freeing the wrong bytes may never happen.
+- ask: May everyone see every build?
+  answer: Yes. It's one team.
+- ask: May I use a storage service that already exists?
+  answer: 'Yes, such as S3. Our link to it carries {{link_rate}}.'
+- ask: How long can a build take?
+  answer: 'The build system stops one after {{build_limit}}.'
+path:
+- phase: Scope, and what must never happen
+  minutes: 5
+  steps: []
+- phase: 'A first store, then the same content once'
+  minutes: 7
+  steps:
+  - by-build
+  - name-by-hash
+  - ask-first
+- phase: 'Small edits in a big file'
+  minutes: 9
+  steps:
+  - chunks
+  - cut-by-content
+- phase: 'Checked downloads, and many of them'
+  minutes: 8
+  steps:
+  - verify
+  - near-copies
+- phase: 'Removing old builds safely'
+  minutes: 16
+  steps:
+  - count-uses
+  - grace
+  - finish-or-clean
+  - delete-list
+  - own-place
+probes:
+- step: ask-first
+  first: Walk me through saving Tuesday's build, when most of it is already here.
+  push:
+  - When exactly does the store start telling others that it has a new file?
+  - The machine's report says an upload worked, but it didn't. What happens next?
+  good: Sends hashes before bytes, uploads only what's missing, and has the service check that each upload is really in storage before it records it. Saves the build only when every hash is recorded.
+- step: chunks
+  first: One sentence changes in the big file. What gets sent?
+  push:
+  - And if the edit makes the file a little longer?
+  good: 'Cuts the file into pieces of about {{chunk_bytes}}, names each by its hash, and sends the missing ones. Sees that this only helps if the pieces after the edit still match.'
+- step: cut-by-content
+  first: Someone adds a word near the start of the big file. Which pieces still match?
+  push:
+  - Two machines cut the same file. What must be true for them to agree?
+  good: 'Sees that with fixed sizes nearly every later piece changes. Lets the bytes choose the cuts, with a hash of a small sliding window, and a smallest and largest size. Every machine uses the same version of the rule. The cuts line up again soon after the edit.'
+- step: verify
+  first: How does an engineer know the file she got is the one that was built?
+  push:
+  - A build machine with bad memory uploads wrong bytes. Who finds out, and when?
+  good: Hashes what arrived and compares it with the name it asked for, and does the same for the build's list. Checks uploads too, before anyone can skip a piece because of them. Says a file damaged before it was hashed still passes.
+- step: near-copies
+  first: 'At the busy hour, whole-build downloads come to {{download_peak}}. What do you do?'
+  push:
+  - All the test machines start with empty disks. Does your number still hold?
+  - How would you know that a nearby copy is out of date?
+  - The shared cache holds a damaged copy. What does every download of that file see?
+  good: 'Keeps pieces on each machine and in a shared cache, and says they can''t go stale since the name fixes the bytes. Sizes the cache for the whole load, about {{cache_servers}} at {{cache_rate}} each, spread by hash, with one to lose. A copy that fails the check is dropped and fetched afresh from storage.'
+- step: count-uses
+  first: Monday's build expires. What may be deleted?
+  push:
+  - The same finish request arrives twice. What do your records say?
+  - Two cleaners pick the same expired build. What happens to the counts?
+  - How much work is that at the busiest time?
+  good: 'Keeps the number of saved builds on each piece''s row, changed in the same transaction as the build. A second finish adds nothing, and a second drop takes nothing off. At {{row_rate}}, a build of {{chunks_build}} takes {{finish_seconds}}, against one every {{finish_gap}}.'
+- step: grace
+  first: The cleaner runs while a build is halfway through its upload. What does it see?
+  push:
+  - A build is told "we have that one". What stops it from going a minute later?
+  good: 'Lets an unused piece wait, {{grace}} for example, against a build limit of {{build_limit}}. Restarts the wait when a build is told the piece is there, before answering. Uses the database''s clock.'
+- step: finish-or-clean
+  first: A build machine freezes for a day, wakes up, and sends its last request. What can go wrong?
+  push:
+  - Show me the two statements, and who sees what.
+  good: The delete carries its own conditions, and the finish checks how many rows it changed. Whoever is second sees what the first did. A finish that lacks a row saves nothing and asks for the bytes.
+- step: delete-list
+  first: The cleaner crashes halfway through removing one piece. What's left behind?
+  push:
+  - Which of the two would you rather lose first, the record or the bytes?
+  good: Never removes the bytes before the record. Saves the delete as an entry in the same transaction that removes the row, and works through the entries until storage says the bytes are gone.
+- step: own-place
+  first: A delete request is stuck for ten minutes. What could have changed by the time it lands?
+  push:
+  - Could a check just before the delete save you?
+  good: Sees that the same content may have been uploaded again. Gives each upload its own place, kept in the row, so an old delete only ever names the old place.
+- step: chunk-size
+  first: 'Why pieces of {{chunk_bytes}}? Why not {{small_chunk}}?'
+  push:
+  - What changes at 100 times the builds?
+  good: 'At {{small_chunk}} one finish takes {{finish_small}}, longer than the {{finish_gap}} to the next. For far more builds: bigger pieces, then counting whole files (the big one still changes in every build, so it isn''t enough alone), then splitting the rows, adding counts before saving a build so they''re never too low.'
+- step: bad-chunk
+  first: A stored piece goes bad, and a thousand builds use it. What now?
+  good: A slow walk hashes everything stored and marks a bad row, so the store says it lacks the piece and the next machine that has it sends it to a new place. Until then those files fail clearly.
+- step: lost-database
+  first: The database is lost and you restore last night's backup. What's wrong with it?
+  good: 'It lacks the newest builds, and names bytes deleted since. So deleted bytes wait as long as the oldest backup we''d restore, {{backup_days}}, at a cost of about {{backup_wait_bytes}}.'
+wrong_roads:
+- says: Treat files with the same name and size as the same
+  exposes: Fix one letter and both stay, so a build gets the old file.
+- says: Cut the big file at fixed sizes, and stop there
+  exposes: 'One added word halfway in resends {{fixed_resent_bytes}}.'
+  shows: moved-cuts@every-five
+- says: Delete pieces that are older than the builds we keep
+  exposes: The engine's pieces are the oldest of all, and today's build uses them.
+- says: Delete everything the expired build listed
+  exposes: The next build shares most of it, and breaks.
+  shows: who-uses
+- says: Read the count, and delete if it's zero
+  exposes: A build can finish between the read and the delete. A longer wait makes it rarer and doesn't remove it.
+- says: Delete the bytes, then the row
+  exposes: For a moment the store says it has bytes that are gone, and a build can be saved on them.
+levels:
+  mid: Names files by a hash of their bytes, asks before uploading, and checks downloads against the name. Cuts big files into pieces, and sees with a push that an insert moves every fixed cut. Counts the builds that use each piece.
+  senior: Lets the bytes choose the cuts without being told, and checks uploads as well as downloads. Sizes the nearby cache. Saves the build and its counts together, protects builds in progress with a wait, and settles the meeting of a finish and a delete on the row itself.
+  staff: 'Walks a delete across two systems and breaks it at each point: a crash after the row goes, a delete that arrives late. Names the cost of storing once: a bad piece hurts many builds, and a restored backup names bytes already gone. Says what would be measured, and what changes at a hundred times the builds.'
+rubric:
+- dimension: requirements
+  strong: Asks how much is built, how long it's kept, whether a build can change, and which mistake is worse, freeing late or freeing wrong bytes.
+  weak: Starts designing without asking how builds expire or what may never happen.
+  level:
+    mid: Asks about sizes and how long builds are kept.
+    senior: Asks whether saved builds can change, and sees that a wrong delete is the worst failure.
+    staff: Also asks about pinned releases, who may see what, and how long a build can run.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: full copies kept, bytes at the busy hour against the link, and the rows one finish changes.'
+  weak: Quotes sizes that decide nothing, or never sizes the downloads.
+  level:
+    mid: Works out what full copies would take.
+    senior: Compares downloads with the link, and sizes the cache for machines that start empty.
+    staff: Works out the cost of the counts at the busy hour, and uses it to pick the piece size.
+- dimension: architecture
+  strong: Bytes in object storage, records in one database, a service that hands out links, a shared cache, and a cleaner that works from the records.
+  weak: Sends every byte through the service, or keeps the files in the database.
+  level:
+    mid: Separates the bytes from the records, and asks before uploading.
+    senior: Adds a cache by hash and a cleaner, with builds and counts in one transaction.
+    staff: Keeps the content's name apart from its place, and says why that matters.
+- dimension: deepDive
+  strong: Shows the finish and the delete meeting on one row, in both orders, and follows a delete into the second system.
+  weak: Says "delete at zero" and stops, or fixes every problem with a longer wait.
+  level:
+    mid: Sees that a build in progress needs protecting, once shown the case.
+    senior: Finds the meeting of a finish and a delete alone, and settles it in the statements.
+    staff: Finds the crash and the late delete without a push, and fixes each.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a day of late space for the wait, rows for smaller pieces, many builds hurt by one bad piece.'
+  weak: Presents storing once as free.
+  level:
+    mid: Names the extra trip and the extra hashing.
+    senior: Weighs counting against reading every list, and whole builds in a cache against pieces.
+    staff: Names what sharing costs when something breaks, and what they'd watch for it.
+- dimension: communication
+  strong: Uses one small example throughout, and says what breaks before each fix.
+  weak: Lists parts and terms without a case that needs them.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with a failing case, then fixes it.
+    staff: Keeps time for the deletes, and says which risks are left.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what a machine or a row knows at that moment. Keep to the phase minutes: many candidates spend the whole round on cutting files and never reach the deletes, which decide the level. The good answers are for judging, not for saying. Reading every kept list and deleting what none names is a sound choice if they also protect builds in progress; ask what it costs each time, and accept it. A finish refused by age is also sound if the age is checked in the same transaction as the save; a check outside it isn''t. Whole builds in a cache fit the link, so accept that with its cost in disk. Fixed sizes and a longer wait both fall short, so never say that either could work. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower.'

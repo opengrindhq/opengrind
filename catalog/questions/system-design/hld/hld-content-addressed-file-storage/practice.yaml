@@ -1,0 +1,162 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: 'Design the store for a game team''s builds. The team makes {{builds_day}} a day, each about {{build_bytes}}, and keeps them for {{keep_days}}. The same content is stored once, every download is checked, and old builds are removed without breaking any that is kept.'
+plan:
+- part: 'Scope: sizes, how long, what may never happen'
+  minutes: 5
+- part: A first store, and the same file once
+  minutes: 7
+- part: Small edits in a big file
+  minutes: 9
+- part: Checked downloads, and many of them
+  minutes: 8
+- part: Removing old builds safely
+  minutes: 16
+checkpoints:
+- id: same-file
+  case: engine.bin is the same in Monday's and Tuesday's builds, made on two machines. How many copies do you hold, and who noticed?
+  passes: One. Both machines name the file by a hash of its bytes, so they pick the same name without talking.
+  steps: [name-by-hash]
+  hints:
+  - What can both machines work out alone, from the bytes?
+  - The same bytes always give the same hash.
+  - Use the hash as the file's name in storage.
+- id: skip-upload
+  case: 'Tuesday''s machine has {{build_bytes}} to save, and {{unchanged_bytes}} of it is already stored. What crosses the network?'
+  passes: The hashes first, then only what the store says it lacks.
+  steps: [ask-first]
+  hints:
+  - Which is smaller, a file or its name?
+  - The store can look up a name without seeing the bytes.
+  - Send all the hashes, and upload only the missing ones.
+- id: failed-upload
+  case: An upload fails, but the machine reports that it worked. What does the store tell the next build?
+  passes: That it lacks the file. The service checks storage before it records a hash.
+  steps: [ask-first, verify]
+  hints:
+  - Who says that the bytes are there?
+  - A wrong "we have it" is skipped by every later build.
+  - Ask storage whether the bytes are there, with that hash, before adding the row.
+- id: one-word
+  case: 'Someone adds one word halfway into a file of {{bundle_bytes}}. How much is sent?'
+  passes: 'A chunk or two. The cuts come from the bytes, so they line up again soon after the word.'
+  steps: [chunks, cut-by-content]
+  hints:
+  - Where are the cuts after the word, if they come at fixed sizes?
+  - Cut the sentence "the lamp by the gate glows" after each space, then add a word.
+  - Slide a small window along, and cut where its hash ends in zeros.
+- id: flipped-letter
+  case: '"lamp" arrives as "lump". Does the engineer ever see it?'
+  passes: No. The tool hashes what came, sees it isn't the name it asked for, and fetches it again.
+  steps: [verify]
+  hints:
+  - What did the tool ask for, and where did that name come from?
+  - The size is the same, so the size won't tell you.
+  - Hash what arrives, and compare it with the name.
+- id: bad-machine
+  case: A build machine with bad memory sends wrong bytes under a good name. How many builds are hurt?
+  passes: None. The upload is refused, because its bytes don't match the hash it was sent for.
+  steps: [verify]
+  hints:
+  - What would later builds do, if the store said "we have it"?
+  - The check on downloads comes too late here.
+  - Check the hash on the way in as well.
+- id: empty-disks
+  case: 'Every test machine starts with an empty disk at the busy hour. Where do {{download_peak}} come from?'
+  passes: 'A shared cache of several servers, sized for all of it, with room to lose one. Little crosses the link.'
+  steps: [near-copies]
+  hints:
+  - 'The link to storage carries {{link_rate}}.'
+  - Each new chunk needs to cross the link only once.
+  - 'Put a cache inside the network, spread by hash, and divide the load by what one server sends.'
+- id: shared-delete
+  case: Monday's build expires, and shares engine.bin with Tuesday's. What is deleted?
+  passes: Only the chunks no saved build uses. Each chunk's count drops by one, and engine.bin's isn't at zero.
+  steps: [count-uses]
+  hints:
+  - Can Monday's list alone tell you what may go?
+  - The chunk's own row could say how many builds need it.
+  - Count builds per chunk, in the same transaction that saves or drops a build.
+- id: finish-twice
+  case: A machine sends its finish, hears nothing, and sends it again. What are the counts?
+  passes: Right. The second finish finds the build already saved, and adds nothing.
+  steps: [count-uses]
+  hints:
+  - What does the second request find?
+  - The build and its counts are saved together, or not at all.
+  - If the build's row exists, leave the counts alone.
+- id: half-uploaded
+  case: The cleaner runs while a build is halfway through its upload. Which of its chunks go?
+  passes: 'None. A chunk at zero waits {{grace}}, and a build is stopped after {{build_limit}}.'
+  steps: [grace]
+  hints:
+  - What is the count of a chunk whose build isn't saved yet?
+  - Is there any hurry to free the space?
+  - Keep when each chunk was last unused, and let it wait a day.
+- id: we-have-it
+  case: d9c has been at zero for 23 hours. A build asks about it, and is told "we have it". Is d9c there when the build finishes?
+  passes: Yes, for any normal build. The wait starts again before the store answers.
+  steps: [grace]
+  hints:
+  - How long does d9c have left?
+  - The machine won't send d9c now, so the promise must hold.
+  - Set its "unused since" to now, in the transaction that finds the row.
+- id: same-moment
+  case: A frozen build machine wakes after a day, and finishes just as the cleaner reaches d9c. What happens in each order?
+  passes: If the finish is first, the delete finds a count of one and does nothing. If the delete is first, the finish finds a row missing, saves nothing, and asks for d9c.
+  steps: [finish-or-clean]
+  hints:
+  - What happens if each side looks first, and acts after?
+  - Both sides change the same row, and the database lets one go first.
+  - Put the conditions inside the delete, and let the finish check how many rows it changed.
+- id: crash-between
+  case: The cleaner removes d9c's row and crashes. Who deletes the bytes?
+  passes: The next run. The delete was saved on a list in the same transaction that removed the row.
+  steps: [delete-list]
+  hints:
+  - What still knows about d9c after the crash?
+  - One transaction can change two tables.
+  - Save the delete with the row's removal, and work through the list until it's done.
+- id: late-delete
+  case: A delete for d9c is stuck for ten minutes. In that time d9c is uploaded again. Is the new copy safe?
+  passes: Yes. The new copy has its own place, and the old delete names the old one.
+  steps: [own-place]
+  hints:
+  - What does the stuck request name?
+  - The hash says what the bytes are, not where they live.
+  - Store each upload under the hash plus a random ending, and keep that place in the row.
+- id: old-backup
+  case: The database is lost, and you restore a backup from three days ago. Can every build in it be downloaded?
+  passes: 'Yes. Deleted places wait {{backup_days}} before their bytes go.'
+  steps: [lost-database]
+  hints:
+  - What was deleted in those three days?
+  - The old records name bytes that may be gone.
+  - Keep deleted bytes for as long as you'd restore a backup.
+self_check:
+  mid:
+  - I named content by a hash of its bytes.
+  - I asked what was missing before uploading.
+  - I cut big files into chunks, and checked each one on download.
+  - I counted the builds that use each chunk.
+  senior:
+  - I let the bytes choose the cuts, and said why an insert then stays small.
+  - I checked uploads too, before recording them.
+  - I sized the shared cache for machines with empty disks.
+  - I protected builds in progress, and restarted the wait on "we have it".
+  - I showed a finish and a delete meeting on one row, in both orders.
+  staff:
+  - I followed a delete through a crash and a late arrival.
+  - I kept the content's name apart from its place.
+  - I said what one bad chunk does to many builds, and how it's healed.
+  - I said what an old backup gets wrong.
+  - I said what gives out first at a hundred times the builds.
+variants:
+- id: many-teams
+  title: Many teams, one store
+  change: Several companies use the store, and none may learn what another holds. What does "we have it" give away, and what do you still save?
+- id: phone-backup
+  title: Photo backup for phones
+  change: Phones send photos over slow links and rarely change them. Which steps still pay, and which can go?
+- id: container-images
+  title: Images for servers
+  change: Store the images that servers start from, built in layers. A thousand servers start at once. What changes on the download side?
