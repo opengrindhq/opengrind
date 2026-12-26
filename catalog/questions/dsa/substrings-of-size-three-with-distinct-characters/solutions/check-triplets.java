@@ -3,10 +3,10 @@ class Solution {
         int n = s.length();
         int count = 0;
         for (int i = 0; i <= n - 3; i++) {
-            char a = s.charAt(i);
-            char b = s.charAt(i + 1);
-            char c = s.charAt(i + 2);
-            if (a != b && a != c && b != c) {
+            char first = s.charAt(i);
+            char second = s.charAt(i + 1);
+            char third = s.charAt(i + 2);
+            if (first != second && first != third && second != third) {
                 count++;
             }
         }
