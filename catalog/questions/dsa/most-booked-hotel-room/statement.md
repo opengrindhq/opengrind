@@ -1,11 +1,18 @@
-You are given a log of room events for a hotel. Each event is a string. A string starting with '+' means that room was booked. A string starting with '-' means that room was freed. After the sign comes the room id: one digit from 0 to 9, then one uppercase letter from A to Z.
+You are given the log of a hotel as a list of strings, `events`, in the order they happened. Each event is a sign followed by a room id:
 
-The log is always valid. A room is only booked while it is free, and only freed while it is booked. Every room starts free.
+- `+` is a **booking**: that room was booked.
+- `-` is a **release**: that room was freed.
 
-Return the id of the room that was booked the most times. If two or more rooms share the most bookings, return the id that comes first in dictionary order.
+A room id is one digit from `0` to `9`, then one letter from `A` to `Z`, such as `5C`.
+
+<figure data-figure="question"></figure>
+
+Every room starts free. The log is always valid: a room is booked only while it is free, and released only while it is booked. Some rooms may still be booked when the log ends.
+
+Return the id of the room that was booked the most times. If rooms tie, return the id that comes first in dictionary order. The digit is compared first, then the letter.
 
 ## Constraints
 
 - `1 <= events.length <= 10^5`
-- Each event is `+` or `-` followed by a room id: a digit `0` to `9`, then a letter `A` to `Z`.
+- Each event is `+` or `-`, then a digit `0` to `9`, then a letter `A` to `Z`.
 - The log is valid, as described above.

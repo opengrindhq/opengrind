@@ -9,15 +9,18 @@ public:
         unordered_map<string, int> counts;
         for (const string& event : events) {
             if (event[0] == '+') {
-                counts[event.substr(1)]++;
+                string room = event.substr(1);
+                counts[room]++;
             }
         }
         string best;
         int bestCount = 0;
         for (const auto& entry : counts) {
-            if (entry.second > bestCount || (entry.second == bestCount && entry.first < best)) {
-                best = entry.first;
-                bestCount = entry.second;
+            const string& room = entry.first;
+            int count = entry.second;
+            if (count > bestCount || (count == bestCount && room < best)) {
+                best = room;
+                bestCount = count;
             }
         }
         return best;
