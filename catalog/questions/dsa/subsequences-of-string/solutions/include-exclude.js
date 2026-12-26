@@ -10,10 +10,10 @@ function subsequences(s) {
             if (chosen.length > 0) result.push(chosen.join(''));
             return;
         }
+        build(i + 1); // drop this letter
+        chosen.push(s[i]); // keep this letter
         build(i + 1);
-        chosen.push(s[i]);
-        build(i + 1);
-        chosen.pop();
+        chosen.pop(); // take it back off
     }
     build(0);
     return result;

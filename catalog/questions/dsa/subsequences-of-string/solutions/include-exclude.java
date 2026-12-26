@@ -10,9 +10,9 @@ class Solution {
             if (chosen.length() > 0) result.add(chosen.toString());
             return;
         }
+        build(s, i + 1, chosen, result); // drop this letter
+        chosen.append(s.charAt(i)); // keep this letter
         build(s, i + 1, chosen, result);
-        chosen.append(s.charAt(i));
-        build(s, i + 1, chosen, result);
-        chosen.deleteCharAt(chosen.length() - 1);
+        chosen.deleteCharAt(chosen.length() - 1); // take it back off
     }
 }
