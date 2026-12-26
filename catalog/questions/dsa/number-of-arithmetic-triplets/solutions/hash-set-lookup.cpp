@@ -9,7 +9,9 @@ public:
         unordered_set<int> seen(nums.begin(), nums.end());
         int count = 0;
         for (int x : nums) {
-            if (seen.count(x + diff) && seen.count(x + 2 * diff)) {
+            int middle = x + diff;
+            int third = x + 2 * diff;
+            if (seen.count(middle) && seen.count(third)) {
                 count++;
             }
         }
