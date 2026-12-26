@@ -1,0 +1,184 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a service that finds the cheapest copy of a book. A shopper picks a title, and we ask {{sellers}}
+  what they charge, shipping included. Each has its own API and allows about {{seller_limit}}. Some are slow
+  or down. She waits 10 to 20 seconds at most. At peak we get {{searches_peak}}, and twice that in the holidays.
+plan:
+- part: 'Scope: what cheapest means, the wait, what sellers allow'
+  minutes: 5
+- part: One shape for every answer, and one exact edition
+  minutes: 5
+- part: One search against the clock
+  minutes: 12
+- part: Sellers that are slow, lost or down
+  minutes: 8
+- part: Many searches, and the sellers' limits
+  minutes: 10
+- part: The click
+  minutes: 5
+checkpoints:
+- id: cheapest-total
+  case: Cedar sells the book for $8 with $6 shipping. Birch asks $11 with free shipping. Which comes first?
+  passes: Birch, at $11 against $14. Every answer becomes an offer with a total, and the list is sorted
+    by it.
+  steps:
+  - one-shape
+  hints:
+  - What does the shopper pay in the end?
+  - Each seller says shipping in its own way.
+  - Turn every answer into the same fields, add shipping, and sort by the total.
+- id: study-guide
+  case: The lowest answer for "The Salt Road" is a $3 study guide. Does it come first on your page?
+  passes: No. She picked one edition, and every seller was asked for that edition's ISBN.
+  steps:
+  - right-book
+  hints:
+  - The title is the same on three different things.
+  - Each edition has a number of its own.
+  - Let her pick from a catalogue first, then ask by ISBN.
+- id: minutes
+  case: Each of {{sellers}} takes about {{avg_answer}}. How long does your search take?
+  passes: As long as the slowest seller. They're all asked at the same time.
+  steps:
+  - all-at-once
+  hints:
+  - What does your server do while the first seller thinks?
+  - Nothing says the second call must wait for the first.
+  - Send every call at once, without holding a thread for each, and gather the answers.
+- id: silent-seller
+  case: Dogwood takes the call and never answers. What does the page say, and when?
+  passes: After {{search_close}} at the latest, it shows the lowest of those that replied, and how many didn't.
+  steps:
+  - deadline
+  hints:
+  - Who decides when a search is over?
+  - Every healthy seller has answered by {{healthy_max}}.
+  - Close the whole search at a fixed time, and say what the answer is based on.
+- id: first-second
+  case: One second after the tap, what is on her screen?
+  passes: The offers that have arrived, with one marked "lowest so far".
+  steps:
+  - as-they-arrive
+  hints:
+  - Birch's price is already on your server.
+  - The reply doesn't have to be sent in one piece.
+  - Keep one reply open, and send each offer down it as it arrives.
+- id: lost-call
+  case: The call to Birch is lost, and Birch is cheapest. Does she still see its price?
+  passes: Yes. The try runs out after {{birch_try}}, and a second one, with up to {{try_max}} to answer, brings the price
+    before the close.
+  steps:
+  - second-try
+  hints:
+  - How long does Birch usually take?
+  - A lost call never comes back, so the time to act is early.
+  - Give each try its own timeout, from that seller's recent answers, and ask once more.
+- id: down-all-day
+  case: Dogwood has been down for an hour. How long does the next search wait for it?
+  passes: Not at all. Its breaker is open, and one call every 30 seconds, given the full {{try_max}}, tests whether
+    it's back.
+  steps:
+  - seller-down
+  hints:
+  - The last search already learned something about Dogwood.
+  - Remember how its recent calls went.
+  - After too many failures, skip it, and let one call through now and then.
+- id: over-the-limit
+  case: '{{searches_peak}} arrive. How many calls does Cedar get, and how many does it allow?'
+  passes: About {{calls_after_cache}}, under the {{seller_limit}} it allows, because recent prices are reused.
+  steps:
+  - keep-prices
+  hints:
+  - Does every search have to ask Cedar?
+  - Many searches are for a book we asked about minutes ago.
+  - Keep each offer by ISBN and seller, and reuse it for ten minutes, with its age shown.
+- id: four-servers
+  case: Four servers call Cedar in the same second. What stops them from sending more than {{seller_limit}}?
+  passes: One shared bucket of tokens. Each call takes a token, in one atomic step, before it goes.
+  steps:
+  - take-turns
+  hints:
+  - Cedar sees one site, not four servers.
+  - The count must be in one place, and taken before the call.
+  - Drip tokens into a shared bucket a little below the limit, and let each call take one.
+- id: no-token
+  case: It's the holidays, and there's no room for this search's call to Cedar. What does the page show for
+    Cedar?
+  passes: Its last price with its age, if we have one from the past day, or "not checked". It's never called
+    lowest.
+  steps:
+  - take-turns
+  - keep-prices
+  hints:
+  - How long can this call wait before the search closes?
+  - You may still hold an older price.
+  - Wait up to {{turn_wait}}, then go without, and show the old price with its age.
+- id: ten-seconds
+  case: The slowest healthy seller waits for a turn, and its first try is lost. Does its price still make it?
+  passes: Yes. A turn of {{turn_wait}} and two tries of at most {{try_max}} fit the {{search_close}}, if there's
+    a token for the second try.
+  steps:
+  - take-turns
+  - second-try
+  hints:
+  - Add up the parts, one after another.
+  - Each try has a longest time, and so does the wait.
+  - Set the wait to what's left after two full tries.
+- id: raised-price
+  case: The page says $11. The seller now charges $15, and she clicks. When does she find out?
+  passes: Before she leaves our page. The click asks that one seller again, and shows her the higher total.
+  steps:
+  - check-on-click
+  hints:
+  - Who knows the price right now?
+  - One call to one seller is enough.
+  - On the click, skip the stored price, ask that seller, and show any rise first.
+- id: click-no-answer
+  case: She clicks, and the seller doesn't answer. Is she stuck?
+  passes: No. After {{recheck_wait}} at most, she can go on, with a note that the price wasn't confirmed.
+  steps:
+  - check-on-click
+  hints:
+  - How long would you wait after a click?
+  - The seller's own checkout shows the true price anyway.
+  - Put a short limit on the check, then let her go on with a note.
+- id: prize-winner
+  case: A prize is announced, and a thousand people search for one book in the same second. How many calls
+    does each seller get?
+  passes: One, or two if the first try is lost. The first search claims the edition and asks. The rest share
+    what it saves.
+  steps:
+  - one-book-rush
+  hints:
+  - They all want the same answers.
+  - Only one of them has to ask.
+  - Let one search claim the edition in one atomic step, and let the claim run out if its server dies.
+self_check:
+  mid:
+  - I sorted by the total, shipping included.
+  - I asked every seller at the same time.
+  - I closed the search on time, and said who was missing.
+  - I kept prices for a few minutes, and showed their age.
+  senior:
+  - I kept the search's deadline apart from one try's timeout.
+  - I stopped calling a seller that is down, and tested when it was back.
+  - I compared our calls with what a seller allows.
+  - I counted calls in one shared place, before sending them.
+  - I checked the price again on the click.
+  staff:
+  - I showed where each of the ten seconds goes.
+  - I said what the page shows on every degraded path.
+  - I treated the lowest price as the likeliest to be wrong.
+  - I planned for a seller whose answers go wrong without failing.
+variants:
+- id: flights
+  title: Flights, not books
+  change: Search for flights instead. A price can change in minutes, a seat can sell out, and one answer holds
+    hundreds of offers. What changes?
+- id: price-alert
+  title: Tell me when it drops
+  change: Let a shopper ask to be told when a book falls below a price. Nobody is waiting on a page now. How
+    do you use the sellers' limits?
+- id: used-copies
+  title: Used copies too
+  change: Add used copies, where each copy has its own condition and there is only one of it. What does the
+    lowest price mean then?
