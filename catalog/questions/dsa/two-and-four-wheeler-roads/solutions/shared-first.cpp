@@ -16,17 +16,20 @@ public:
             if (z != 1) unite(four, x, y);
         }
         if (countGroups(two, n) > 1 || countGroups(four, n) > 1) return -1;
-        int kept = n - 2 + countGroups(shared, n);
+        int tree = n - 1;  // roads that link all n cities for one kind of vehicle
+        int apart = countGroups(shared, n);  // groups the type 3 roads leave
+        int both = n - apart;  // type 3 roads that serve both kinds
+        int kept = tree + tree - both;
         return (int)roads.size() - kept;
     }
 
 private:
-    int findRoot(vector<int>& p, int x) {
-        while (p[x] != x) {
-            p[x] = p[p[x]];
-            x = p[x];
+    int findRoot(vector<int>& p, int city) {
+        while (p[city] != city) {
+            p[city] = p[p[city]];
+            city = p[city];
         }
-        return x;
+        return city;
     }
     void unite(vector<int>& p, int a, int b) {
         p[findRoot(p, a)] = findRoot(p, b);

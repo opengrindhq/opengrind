@@ -11,16 +11,19 @@ function maxRemovableRoads(n, roads) {
     if (z !== 1) unite(four, x, y);
   }
   if (countGroups(two, n) > 1 || countGroups(four, n) > 1) return -1;
-  const kept = n - 2 + countGroups(shared, n);
+  const tree = n - 1; // roads that link all n cities for one kind of vehicle
+  const apart = countGroups(shared, n); // groups the type 3 roads leave
+  const both = n - apart; // type 3 roads that serve both kinds
+  const kept = tree + tree - both;
   return roads.length - kept;
 }
 
-function findRoot(p, x) {
-  while (p[x] !== x) {
-    p[x] = p[p[x]];
-    x = p[x];
+function findRoot(p, city) {
+  while (p[city] !== city) {
+    p[city] = p[p[city]];
+    city = p[city];
   }
-  return x;
+  return city;
 }
 
 function unite(p, a, b) {

@@ -1,9 +1,9 @@
 def max_removable_roads(n: int, roads: list[list[int]]) -> int:
-    def find(parent: list[int], x: int) -> int:
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
+    def find(parent: list[int], city: int) -> int:
+        while parent[city] != city:
+            parent[city] = parent[parent[city]]
+            city = parent[city]
+        return city
 
     def join(parent: list[int], a: int, b: int) -> None:
         parent[find(parent, a)] = find(parent, b)
@@ -23,5 +23,8 @@ def max_removable_roads(n: int, roads: list[list[int]]) -> int:
             join(four, x, y)
     if groups(two) > 1 or groups(four) > 1:
         return -1
-    kept = n - 2 + groups(shared)
+    tree = n - 1  # roads that link all n cities for one kind of vehicle
+    apart = groups(shared)  # groups the type 3 roads leave
+    both = n - apart  # type 3 roads that serve both kinds
+    kept = tree + tree - both
     return len(roads) - kept
