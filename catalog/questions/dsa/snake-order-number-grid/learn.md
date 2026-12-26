@@ -1,25 +1,33 @@
 ## Pattern
 
-Fill a grid one row at a time, where each row is a run of consecutive numbers and the direction of each row depends on its position.
+A grid filled one row at a time, where the row's number gives everything in it: the number it starts at and the direction it runs in.
 
 ## Key insight
 
-Row r, counting rows from 0, holds a block of n consecutive numbers that starts at r times n plus 1. Only the direction changes from row to row, so each row needs its start and one flip.
+Before row `r`, counted from 0, come `r` full rows of n numbers. So the row starts at `r * n + 1` and holds n numbers that follow each other. Count them up, and reverse the row when `r` is odd.
 
 ## Questions that lead there
 
-1. Which number is the first one in row 1? In row 2?
-2. If you write every row the same way, what goes wrong?
-3. Look at the direction of the first row and the second row. Is there a pattern?
-4. Can you compute a row's numbers from its index alone?
+1. Follow the numbers from 1 to 16. Which way does each row run? Show `question`.
+2. If you walked that path cell by cell, what would you have to keep track of, and what could go wrong at the edge?
+3. Now look at one row on its own. How are its four numbers related?
+4. Count the rows from 0. How many full rows come before row 2, and what number does row 2 start at?
+5. Is that enough to write row 1? Show `row-by-row` and stop when row 1 is counted up in white. What is still wrong?
+6. Step on. What changed in the row, and what stayed the same? Which rows need this step?
+7. What if the rows were counted from the bottom? Let them say, then show `count-from-bottom`. For which n would nobody notice?
+8. Would sorting a row from largest to smallest do the same as reversing it? Show `sort-as-text`.
 
 ## Traps
 
-- **Plain row order.** Ask which way the second row should read. Let them run `two-rows`.
-- **Reversing every row.** Ask whether the first row should change. Let them run `three-rows`.
-- **Numbering from zero.** Ask what the smallest number in the grid is. Let them run `min-size-one`.
+- **Leaving every row as counted.** The second row should run right to left. Let them run `two-rows`.
+- **Reversing every row.** Row 0 is even and stays as counted. Let them run `three-rows`.
+- **Counting rows from the bottom.** It is right for every odd n and wrong for every even one. Let them run `two-rows`.
+- **Sorting a row as text to reverse it.** As text, 10 is smaller than 6. Let them run `five-rows`.
+- **Starting at `r * n`.** The grid then holds 0 and never reaches n². Let them run `min-size-one`.
+- **A space after the last number.** The strings must match exactly. Let them run `min-size-one`.
 
 ## Prerequisites
 
-- Nested loops over rows and columns.
-- Building strings by joining values with a separator.
+- Loops over rows, and lists.
+- Odd and even numbers, with the remainder after dividing by 2.
+- Joining numbers into one string with a space between them.
