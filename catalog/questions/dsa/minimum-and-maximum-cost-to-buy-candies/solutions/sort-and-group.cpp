@@ -11,7 +11,8 @@ public:
         long long least = 0;
         int lo = 0, hi = n - 1;
         while (lo <= hi) {
-            least += a[lo];
+            long long paid = a[lo];
+            least += paid;
             lo++;
             hi -= k;
         }
@@ -19,7 +20,8 @@ public:
         lo = 0;
         hi = n - 1;
         while (lo <= hi) {
-            most += a[hi];
+            long long paid = a[hi];
+            most += paid;
             hi--;
             lo += k;
         }

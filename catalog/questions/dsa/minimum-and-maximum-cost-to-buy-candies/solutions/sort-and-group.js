@@ -4,7 +4,8 @@ function minMaxCandyCost(costs, k) {
     let least = 0;
     let lo = 0, hi = n - 1;
     while (lo <= hi) {
-        least += a[lo];
+        const paid = a[lo];
+        least += paid;
         lo++;
         hi -= k;
     }
@@ -12,7 +13,8 @@ function minMaxCandyCost(costs, k) {
     lo = 0;
     hi = n - 1;
     while (lo <= hi) {
-        most += a[hi];
+        const paid = a[hi];
+        most += paid;
         hi--;
         lo += k;
     }

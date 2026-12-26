@@ -1,10 +1,15 @@
-Each candy in a shop has a cost. You have a shop of candies, with their costs given in the array `costs`, and an integer `k`.
+A shop sells candies, and `costs[i]` is the cost of candy `i`. Two candies may cost the same. You want all of them, and you get them in a series of purchases.
 
-You buy the candies in purchases. One purchase pays for one candy and takes up to `k` other candies for free. A purchase takes exactly `k` free candies when at least `k` candies remain after the one you pay for. If fewer than `k` remain, it takes all of the remaining candies for free. Every candy must be paid for or taken free, exactly once.
+In each purchase, you pay for one of the candies still left. Then you take other candies for free:
 
-You choose which candy each purchase pays for, and which candies it takes free.
+- If at least `k` others are left, you take exactly `k` of them.
+- If fewer than `k` others are left, you take all of them.
 
-Find the least total you can pay, and the most total you can pay, to get all the candies. Return them as `[minimum, maximum]`.
+You choose which candy to pay for, and which ones to take free. You keep making purchases until no candy is left.
+
+Find the least total you can pay for all the candies, and the most total you can pay. Return them as `[minimum, maximum]`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
