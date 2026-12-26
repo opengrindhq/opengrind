@@ -17,9 +17,9 @@ private:
             if (!chosen.empty()) result.push_back(chosen);
             return;
         }
+        build(s, i + 1, chosen, result); // drop this letter
+        chosen.push_back(s[i]); // keep this letter
         build(s, i + 1, chosen, result);
-        chosen.push_back(s[i]);
-        build(s, i + 1, chosen, result);
-        chosen.pop_back();
+        chosen.pop_back(); // take it back off
     }
 };

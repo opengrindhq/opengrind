@@ -1,5 +1,5 @@
 def subsequences(s: str) -> list[str]:
-    # Wrong on purpose: drops repeated strings, though repeated letters give separate subsequences.
+    # Wrong on purpose: a set holds each string once, though different positions can spell the same string.
     found = set()
     n = len(s)
     for mask in range(1, 1 << n):
