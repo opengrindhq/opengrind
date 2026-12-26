@@ -1,6 +1,8 @@
-You are given a list of words, indexed from 0. In one move you pick two different words. You take any one letter out of the first word and insert it at any position in the second word.
+You are given a list of words. In one move, you pick two different words in the list, take any one letter out of the first, and insert it at any position in the second. The two words you pick may be spelled the same.
 
-Return `true` if some number of moves can make every word in the list the same, and `false` otherwise.
+You can make as many moves as you like, or none. Return `true` if you can make all the words the same, and `false` otherwise.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

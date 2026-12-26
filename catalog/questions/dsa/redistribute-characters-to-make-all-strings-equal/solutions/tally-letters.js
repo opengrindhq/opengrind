@@ -1,8 +1,12 @@
 function makeEqual(words) {
-    const counts = new Array(26).fill(0);
-    for (const w of words) {
-        for (const ch of w) counts[ch.charCodeAt(0) - 97]++;
-    }
     const n = words.length;
-    return counts.every((c) => c % n === 0);
+    const counts = new Array(26).fill(0);
+    for (const word of words) {
+        for (const letter of word) counts[letter.charCodeAt(0) - 97]++;
+    }
+    for (const count of counts) {
+        const leftOver = count % n; // copies left over after giving every word the same number
+        if (leftOver !== 0) return false;
+    }
+    return true;
 }

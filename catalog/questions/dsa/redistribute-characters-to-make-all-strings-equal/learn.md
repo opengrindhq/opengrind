@@ -1,25 +1,30 @@
 ## Pattern
 
-Deciding whether a pool of items can be shared out evenly, by counting each kind of item.
+Find what the moves can never change, count it once, and answer from the counts.
 
 ## Key insight
 
-Moving a letter never changes how many of that letter exist. When all the words match, every letter has been shared out into equal parts, one part per word. So each letter's total must divide evenly by the number of words, and when it does, the moves are always possible.
+A move carries a letter to another word, so each letter's count over all the words stays fixed. Words that are the same hold equal shares of every letter. So the answer is true exactly when each count divided by the number of words leaves nothing over.
 
 ## Questions that lead there
 
-1. Do the moves ever change how many of a given letter there are?
-2. If the words end up identical, how many copies of a letter does each word hold?
-3. Take a letter that appears five times across three words. Can each word get the same number of it?
-4. Does the total number of letters tell you about each letter?
-5. What would you check for each letter, and what can you do with the results?
+1. Show `question`. Make one move by hand. What changed, and what stayed the same?
+2. How many moves could you make next? Why is trying them all hopeless?
+3. How many copies of each letter are there over all the words? Show `count-letters`, then step through it.
+4. If the words end up the same, how many copies of h does each word hold? And of i? Show `short-share`, then step through it.
+5. What sum tells you that a letter has copies left over?
+6. If no letter has any left over, can moves always finish? Show `equal-shares`, then step through it.
+7. How can a letter change its place in a word when each move needs two different words?
+8. Is it enough to have at least one copy for each word? Show `enough-copies`, then step through it.
 
 ## Traps
 
-- **Checking the total length.** Ask whether one letter can be left over while the total still splits evenly. Let them run `length-trap`.
-- **Checking for at least one copy per word.** Ask whether three copies of a letter can be split between two words. Let them run `at-least-trap`.
+- **Checking only the total length.** Ask which word gets the letter a when there is only one. Let them run `length-trap`.
+- **Asking only for enough copies.** Ask where the third a goes when there are two words. Let them run `at-least-trap`.
+- **Asking for exactly one copy per word.** Ask what happens with four copies of a letter and two words. Let them run `example-3`.
+- **Checking whether the words already hold the same letters, each as many times.** Ask what a move could fix. Let them run `example-3`.
 
 ## Prerequisites
 
-- Counting items with a table keyed by letter.
-- Divisibility: a number splits evenly into n equal parts only when it is a multiple of n.
+- Counting items with a map from a letter to a number, or an array of 26 numbers.
+- The remainder of a division, and that a remainder of 0 means nothing is left over.
