@@ -1,0 +1,242 @@
+# The interviewer's notes for IoT Edge Platform, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design a platform that runs small programs on devices far away: in freezer vans, stores and factories.
+  Developers push new versions, and the devices are often offline. As an example, take a program in a freezer
+  van that warns the driver when food starts to thaw. How would you get a new version of it to every van, safely?'
+clarifications:
+- ask: What are the devices?
+  answer: Small Linux computers with 1 GB of memory and 16 GB of disk, already fitted in vans, stores and factories.
+- ask: How many are there?
+  answer: About {{fleet}} in all. {{vans}} carry one, and the rest are in stores and factories.
+  shows: question
+- ask: How long can a device be offline?
+  answer: Minutes, many times a day. Days are common. A few are gone for weeks.
+- ask: What happens if the program on a device stops?
+  answer: The driver gets no alarm, and food spoils. An old version is far better than none.
+- ask: How much does a device measure?
+  answer: '{{sensors}}, and {{readings_rate}} from each. A reading is about {{reading_bytes}}.'
+- ask: How much can a van send?
+  answer: Its SIM card allows {{plan_month}} a month.
+- ask: How good is the signal?
+  answer: In the hills, {{signal_min}} at a time. A full version takes about {{full_download_min}} to download.
+- ask: How fast must a new version reach everyone?
+  answer: Within a week, for devices that have signal. Safe matters more than fast.
+- ask: Does the team need every raw reading?
+  answer: No. Alarms, and a summary for each minute. Someone may ask a device for raw readings from the last week.
+- ask: Who writes the programs?
+  answer: Our own developers. They make mistakes, but they aren't attackers.
+path:
+- phase: 'Scope: the devices, and what offline means'
+  minutes: 5
+  steps: []
+- phase: A device that works alone, and hears what to run
+  minutes: 8
+  steps:
+  - inside-the-van
+  - out-of-signal
+  - new-version
+- phase: Getting a version onto one device, safely
+  minutes: 10
+  steps:
+  - cut-download
+  - not-ours
+  - power-cut
+- phase: A version that does not work
+  minutes: 7
+  steps:
+  - bad-start
+- phase: 'The whole fleet: seeing it, and deciding'
+  minutes: 15
+  steps:
+  - running-where
+  - few-first
+  - quiet-vans
+  - take-back
+probes:
+- step: inside-the-van
+  first: Where does the decision to sound the alarm get made?
+  push:
+  - What leaves the van, and what stays?
+  good: On the device, because in the hills there may be no signal. Works out that a month of raw readings, {{raw_month}},
+    is also far over the plan of {{plan_month}}. Sends alarms and summaries only.
+- step: out-of-signal
+  first: The alarm sounds while the van is offline for three days. How does the team learn of it?
+  push:
+  - The driver switches the van off that night. What survives?
+  - The answer from the cloud is lost. What happens?
+  good: Saves each message on disk with an id, sends when there is signal, and deletes only after an answer. A
+    message sent twice is saved once, by its id. Bounds the list, and drops old summaries before alarms.
+- step: new-version
+  first: You want a new version on every van, and many can't be reached. What does the cloud do?
+  push:
+  - A van returns after a month and three releases. What does it install?
+  good: Records what the group should run, and lets each device ask. A device that was away jumps straight to
+    the newest version. Knows that networks block calls coming in.
+- step: cut-download
+  first: The signal keeps dropping before the download ends. What do you do?
+  push:
+  - The van already has the previous version. Does that help?
+  - When would two versions share almost no pieces?
+  good: Cuts the version into pieces checked by hash, keeps finished ones, and skips those the device already
+    has. Cuts each file on its own, and hashes before compressing, so unchanged files match.
+- step: not-ours
+  first: Someone gets write access to your file store. What can they do to the vans?
+  push:
+  - Your devices check hashes. Is that enough?
+  - Could they serve an old version of ours instead?
+  good: Nothing runs, because the list of pieces is signed where it is built, and the device checks it with a
+    public key it already holds. The signed list names the program and its version, so an old one can't pass as
+    new.
+- step: power-cut
+  first: The driver turns the van off while the new version is being installed. What starts next morning?
+  push:
+  - What exactly is the last change you make, and can that be left half done?
+  good: A whole version, old or new. Installs beside the old one, then writes a new small file, flushes it, and
+    renames it into place in one step.
+- step: bad-start
+  first: The new version crashes at every start on one van, and that van is offline. What happens?
+  push:
+  - Why doesn't it try the same version again?
+  - What if the new version breaks the device's network, but nothing crashes?
+  good: The device goes back by itself within a minute or so. It keeps the state of the trial on disk and remembers
+    the failure. Covers a frozen agent with a hardware timer. For a version that cuts the device off, limits what
+    the program can touch, and sets a deadline of
+    {{touch_days}} without contact while the version is new.
+- step: running-where
+  first: How does the team see what runs where?
+  push:
+  - A van last spoke three days ago. What do you show?
+  good: Shows what each device should run, what it last said, and how old that news is. Devices also report disk,
+    memory and restarts. The load, {{cloud_writes}}, fits one database, which takes {{db_writes}}.
+- step: few-first
+  first: Some faults show only after an hour of use. How do you limit the damage?
+  push:
+  - How do you choose which vans go first?
+  good: Opens the group in steps, about {{first_wave}} first. Picks vans by a hash, so a wider share only adds
+    vans, and mixes the order for the next release.
+- step: quiet-vans
+  first: 200 vans were offered the version. Two days later 140 say it's fine, 1 went back, 59 say nothing. Do
+    you go on?
+  push:
+  - How do you know which of the 59 had switched?
+  - How quiet is a normal day?
+  - A van says all is well, and an hour later it falls silent. Where do you count it?
+  good: 'Learns which silent vans had begun, by making each van ask before it switches. Compares their silence
+    with vans on the old version over the same time, and counts a van as silent even if it reported well first. If
+    asked: 50 of the 59 never began, 9 did, and about 6 in 100 vans on the old version were silent for a day too. States limits that stop the rollout.'
+- step: take-back
+  first: The new version never crashes, but on a hot day it sounds many false alarms. What now?
+  push:
+  - A wave is about to open as you press stop. Who wins?
+  - What about a van in the hills that already has it?
+  good: Sees that only the fleet's view can catch it. Stops the rollout, and changes what the group should run
+    back to the old version. Makes sure no new step can open after a stop. Compares alarms both ways, since too
+    few is worse.
+- step: gate
+  first: Your first {{enough_boxes}} show no failure. How sure are you?
+  push:
+  - It does show, in 1 van of 100. Does your limit stop the release?
+  good: Says a fault in 1 van of 100 stays hidden {{missed_hundredth}} of the time. So steps grow, and the counts keep
+    running through the whole rollout. Sees that a limit of, say, 2 in 100 would never stop such a fault even once it
+    shows, so a person reads why each van went back, or the limit is tightened as the steps grow.
+- step: agent-update
+  first: How do you update the program that does the updating?
+  good: Keeps two copies of the system, with a small start-up program that counts tries. A try fails when the updater never
+    starts, so a driver switching off doesn't use one up. The new copy counts as good only after it has reached the
+    cloud once, with a deadline of days.
+- step: saved-files
+  first: The new version changed how it saves settings. Can you still go back?
+  good: 'Spreads the change over two versions: the first reads both forms and writes the old one, the second writes
+    the new one.'
+- step: which-box
+  first: A device is stolen. What does the thief get?
+  good: One device's key, which we block without touching the others. The disk is encrypted, and holds nothing
+    that opens other devices.
+- step: cloud-down
+  first: Your cloud is down for an hour. What stops working?
+  good: Not the alarms. Nobody can start or stop a rollout. Changes to a rollout, and each yes to a switch, are kept in several copies. Orders are numbered
+    so a device ignores an older one. Devices come back at random times.
+wrong_roads:
+- says: Send every reading to the cloud and decide there
+  exposes: With no signal there is no alarm, and a month of readings is {{raw_month}} on a plan of {{plan_month}}.
+- says: Push the version to each device and retry until it answers
+  exposes: Networks block calls coming in, so retries fail even when the van has signal.
+- says: Trust the hashes in the list
+  exposes: Whoever changed a piece can change its hash in the list as well.
+- says: Copy the new files over the old ones
+  exposes: A power cut in the middle leaves half of each version, and nothing starts.
+- says: Let the cloud decide when a device should go back after a crash
+  exposes: The device may be offline for days, and nobody watches the freezer meanwhile.
+- says: Go back within minutes if the device can not reach the cloud
+  exposes: Healthy versions would be undone in every van that drives into the hills. A deadline of days works.
+- says: Count only the devices that reported
+  exposes: A version that breaks the network looks perfect, because the broken devices never report.
+levels:
+  mid: Runs the program in the van, saves messages on disk until they are sent, and lets devices ask what to run.
+    Keeps the old version, and goes back to it when the new one crashes. Opens a new version to a few vans first,
+    and shows the team what runs where.
+  senior: Designs the update so that a cut download, a changed file or a power cut can't leave the van without
+    a whole version. Lets the device judge a new version alone, with its state on disk. Asks what silent vans
+    mean without a push, and compares them with vans on the old version.
+  staff: Sets limits that stop a rollout, says what a first wave can't show, and records who began before they
+    switch. Covers a version that breaks the device's own network, updates of the agent, saved files across a
+    step back, and an outage of the cloud. Names what each choice costs.
+rubric:
+- dimension: requirements
+  strong: Asks how long devices are offline, what happens if the program stops, what a van can send, and how fast
+    a release must be.
+  weak: Assumes the devices are always connected, like servers.
+  level:
+    mid: Asks how many devices there are and whether they go offline.
+    senior: Asks what a stopped program costs, and puts a working old version above a new one.
+    staff: Also asks who can touch the devices, and what must still work when the cloud is down.
+- dimension: estimation
+  strong: 'Uses three sums where they decide something: a month of readings, a download against the signal, and
+    the writes a second.'
+  weak: Sizes servers at length, and never compares the readings with the data plan.
+  level:
+    mid: Works out a month of readings once asked.
+    senior: Compares the download with a stretch of signal unprompted, and says the cloud's load is small.
+    staff: Works out what a first wave can and can't show, and what a limit still lets through.
+- dimension: architecture
+  strong: An agent on each device, a control service with what each group should run and what each device said,
+    a store of signed versions, and a rollout service.
+  weak: A server that pushes files to devices, with nothing on the device to look after them.
+  level:
+    mid: Reaches a device that asks, and a way back to the old version, with some help.
+    senior: Keeps the device able to work and recover alone, and separates what should run from what does.
+    staff: Ties each part to a failure, and says which parts may be down without harm.
+- dimension: deepDive
+  strong: Walks a power cut, a crash and a cut network through the update, and shows a whole version always starts.
+    Reads silence by comparison.
+  weak: Says it will roll back on failure, without saying who decides or how it survives a restart.
+  level:
+    mid: Explains the way back for a crash.
+    senior: Names the last change of an install and why it can't be half done. Finds that silent vans can hide
+      a failure.
+    staff: Sets fair comparisons and limits, and covers a version that cuts the device off.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: late news, disk for two versions, days for a rollout, some vans that go
+    back for nothing.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the delay of asking instead of pushing, once asked.
+    senior: Weighs pieces against differences between versions, and fast against safe.
+    staff: Names a cost for every choice unasked, and says when an urgent fix changes the balance.
+- dimension: communication
+  strong: Follows one version to one van, and says what goes wrong before adding each part.
+  weak: Draws the whole cloud first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads from one device to the fleet, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward what silence means.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the van, such as what survives
+  when the driver switches it off. The good answers above are for judging, not for saying. Two places matter most.
+  The first is who decides to go back when the van is offline: many say the cloud. The second is the 59 silent
+  vans. Many candidates look only at the vans that answered. Let them ask how many had begun, and how many vans
+  are quiet on a normal day, and then give them the counts. Both simple rules fail there: calling every silent
+  van broken stops every release, and ignoring them hides a version that breaks the network. A candidate who picks
+  an open connection in place of asking each minute is fine, as long as a returning van still learns what to run
+  now. One who downloads differences between versions is fine too; ask what happens for a van three versions behind.
+  A battery in each device helps with power cuts but not with crashes. Judge by what the candidate reached alone:
+  a step reached only after a nudge counts a level lower. Keep to the phase minutes, so the fleet gets its time.'
