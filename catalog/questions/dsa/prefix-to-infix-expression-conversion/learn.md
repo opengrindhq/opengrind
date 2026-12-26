@@ -1,27 +1,32 @@
 ## Pattern
 
-Reading an expression in an order where each operator meets its finished operands, then joining the finished pieces as you go.
+A stack: read a prefix expression from its end, keep the finished pieces, and let each operator take the top two.
 
 ## Key insight
 
-In prefix form, the operands of an operator are the two complete pieces that come right after it. Read from the end, those pieces are already built when you reach the operator, and the most recent ones are exactly its operands.
+An operator's left operand starts right after it, and its right operand starts where the left one ends. Read from the end, both are finished when the operator comes. The left one was finished last, so it is on top, and the right one is directly under it.
 
 ## Questions that lead there
 
-1. In a string of three characters, one operator and two letters, which letter belongs on the left of the operator in the output?
-2. If you read from the left, do you know an operator's operands when you first see it?
-3. Which character of the string is always a finished piece on its own?
-4. When an operator comes up, which pieces must it use, and which of those is the left one?
-5. After it is combined, where does the new piece wait for the next operator?
-6. In what order must the operators be handled, so that no piece is used before it is finished?
+1. Show `question`. The braces mark the two operands of `*`. From the string alone, how would you find where the left one ends?
+2. If you read from the front, do you know that when you meet the `*`?
+3. Which operator always has two plain letters after it? Why?
+4. Those three characters become one piece. Which operator is easy now, and how much of the string would you read again to find it?
+5. Read each character only once, from the end. Which pieces must you remember when an operator comes?
+6. Which two of them does it take, and which one is the left operand? Show `waiting`, then step through it.
+7. When the `+` takes its two pieces, why does the piece at the bottom stay?
+8. One piece is left. In what order must its parts be written? Show `write-out`, then step through it.
+9. What if the first piece taken goes on the right? Show `swapped`, then step through it.
+10. Why keep the parts of a piece, and not join its text at every operator?
 
 ## Traps
 
-- **Swapping the operands.** Ask which piece is popped first and which side it belongs on. Let them run `swap-trap`.
+- **Changing the sides.** Ask: "Which operand starts right after the operator?" Let them run `swap-trap`.
 - **Wrapping a lone letter.** Ask whether a single letter is an operation. Let them run `single-letter`.
-- **Forgetting the outermost pair.** Ask how many parentheses a single operator gets. Let them run `same-letter`.
+- **Forgetting the outermost pair.** Ask how many operations `+aa` has, and how many pairs it needs. Let them run `same-letter`.
 
 ## Prerequisites
 
-- Stacks: push, pop, and what last-in, first-out means.
-- Reading a string by index, including backwards from its end.
+- Reading a string by position, also from its end.
+- A list you can add to and take from at one end.
+- What the left and right operand of an operator are.

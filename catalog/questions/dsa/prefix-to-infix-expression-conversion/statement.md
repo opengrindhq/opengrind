@@ -2,6 +2,8 @@ You are given a prefix expression as a string. In a prefix expression each opera
 
 Return the equivalent infix expression. Put each operator between its two operands, and wrap every operation in its own pair of parentheses, including the outermost one. A lone letter gets no parentheses. Write no spaces.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= expression.length <= 10^5`

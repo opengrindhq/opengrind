@@ -7,7 +7,7 @@ class Solution {
     }
 
     public String prefixToInfix(String expression) {
-        // Scan right to left: each operator takes the two most recent pieces. The first one popped is its left operand.
+        // Read right to left: each operator takes the top two pieces. The first one popped is its left operand.
         Deque<Node> stack = new ArrayDeque<>();
         for (int i = expression.length() - 1; i >= 0; i--) {
             char ch = expression.charAt(i);
@@ -21,7 +21,7 @@ class Solution {
             }
             stack.push(node);
         }
-        // Write the tree out in order with an explicit stack of pending pieces.
+        // Write the last piece out in order. The to-write list replaces recursion, so long chains never hit the call-stack limit.
         StringBuilder out = new StringBuilder();
         Deque<Object> work = new ArrayDeque<>();
         work.push(stack.peek());

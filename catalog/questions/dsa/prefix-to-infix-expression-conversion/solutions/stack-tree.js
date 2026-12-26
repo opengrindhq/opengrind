@@ -3,7 +3,7 @@
  * @return {string}
  */
 function prefixToInfix(expression) {
-    // Scan right to left: each operator takes the two most recent pieces. The first one popped is its left operand.
+    // Read right to left: each operator takes the top two pieces. The first one popped is its left operand.
     const stack = [];
     for (let i = expression.length - 1; i >= 0; i--) {
         const ch = expression[i];
@@ -15,7 +15,7 @@ function prefixToInfix(expression) {
             stack.push(ch);
         }
     }
-    // Write the tree out in order with an explicit list, so long chains never hit the call-stack limit.
+    // Write the last piece out in order. The to-write list replaces recursion, so long chains never hit the call-stack limit.
     const out = [];
     const work = [stack[stack.length - 1]];
     while (work.length > 0) {
