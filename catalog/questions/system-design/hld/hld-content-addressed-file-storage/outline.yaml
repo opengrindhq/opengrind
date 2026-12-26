@@ -1,0 +1,757 @@
+# Content-Addressed File Storage: the story's spine, written before any other file, from
+# the question alone. Every other file of the question names these step ids. A number is an
+# id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# The numbers are in numbers.yaml. The given ones are assumptions, said as such. What we keep
+# leaves out the one full copy everything starts from (3 GB for each line of work), which
+# changes nothing at these sizes.
+outline: 1
+question: hld-content-addressed-file-storage
+
+hard: >-
+  Storing a file once is the easy half: name it by a hash of its bytes, and two
+  copies get one name. The hard half is what sharing does to deletion. No build
+  owns a shared piece, so nobody can say alone that it may go. And a new build
+  can be told "we have that piece, skip it" just before the piece is deleted.
+  One wrong delete breaks a build, and nobody notices until someone downloads it.
+
+way_in:
+  main: one-hard-idea
+  also: [grow-by-requirement, break-every-step]
+  why: >-
+    The whole question turns on one idea: name bytes by their hash. So a newcomer
+    gets that idea alone, on two builds and one file, by step 2. Then the same
+    name pays three times. An upload can be skipped (step 3), a download can be
+    checked (step 6), and any cache will do (step 7). Steps 4 and 5 use it on
+    smaller pieces, because one big file changes in every build. From step 8 the
+    name sends its bill: a shared piece has no owner. The last five steps walk one
+    delete, and break it a different way each time: a shared piece, a build still
+    uploading, a build that finishes late, a cleaner that crashes, a delete that arrives late. A problem in
+    the question (may engine.bin go when Monday's build goes?) is paid off in step 8.
+    Growing by pressure suits it less: at these sizes one database holds every
+    record, and that is what keeps the deletes simple.
+
+example:
+  story: >-
+    Noor's team makes a game called Lantern. We follow two of its builds, Monday's
+    and Tuesday's. Both hold engine.bin, byte for byte the same, and world.pak, one
+    big file with every map, picture and sentence of the game. On Tuesday one
+    sentence in world.pak changed. Noor downloads Tuesday's build. Much later both
+    builds expire. An old lamp picture, the piece named d9c, was used by those two
+    and nothing newer. On a Friday a designer brings the old lamp back. That build,
+    the lamp build, is told the store has d9c, then its machine freezes for a day.
+    It wakes just as the cleaner reaches d9c.
+  small: >-
+    One sentence of the game stands in for world.pak: "the lamp by the gate glows".
+    Cut every 5 characters (a space counts), it is six pieces. Change "glows" to
+    "blows" and one piece is new. Put "old " before "lamp" instead, and every piece
+    is new. Cut after each space, and the insert adds one piece, "old". The check is as
+    small: "lamp" arrives as "lump", and its hash is no longer its name.
+  values:
+    engineer: Noor
+    game: Lantern
+    builds: ['Monday''s build', 'Tuesday''s build', 'the lamp build']
+    same_file: engine.bin
+    changed_file: world.pak
+    sentence: 'the lamp by the gate glows'
+    engine_piece: b07
+    lamp_piece: d9c
+
+scope:
+  asks:
+    - you: How much does the team build?
+      them: 'About {{builds_day}} a day, each about {{build_bytes}}. Most of a build is the same as the one before it.'
+    - you: Who downloads builds?
+      them: 'Test machines and engineers, about {{downloads_build}} for each build.'
+    - you: How long is a build kept?
+      them: '{{keep_days}}. A release is pinned, and stays until someone unpins it.'
+    - you: Can a saved build change?
+      them: No. A fix is a new build.
+    - you: What if a download is damaged on the way?
+      them: The engineer must never get the damaged file. Fetch it again, or say clearly that it failed.
+    - you: May everyone who uses the store see every build?
+      them: Yes. It is one team.
+  must:
+    - Save a build's files, and download them again by build and file name.
+    - Keep identical content once, whichever builds it came from.
+    - Skip uploading what the store already has.
+    - Check every download, so altered bytes never reach the user as a good file.
+    - Remove old builds and the bytes only they used, and never break a build that is kept.
+  well:
+    - 'About {{builds_day}} a day of {{build_bytes}} each, with about {{downloads_build}} of each.'
+    - 'Once the store says a build is saved, all of its files can be downloaded until it expires.'
+    - Freeing space may be slow. Freeing the wrong bytes may never happen.
+  not_now:
+    - Running the builds. We store what they make.
+    - Building the object storage. We use one as it is, and it keeps its own spare copies.
+    - Several teams who must not see each other's files. It comes back in Go deeper.
+
+numbers_that_matter:
+  - n: raw_kept_bytes
+    decides: 'What we would hold if every build kept its own copy. It decides that the same bytes are stored once.'
+  - n: download_peak
+    decides: 'What leaves the store at the busy hour if every download fetches the whole build. Our link carries {{link_rate}}, so most of those bytes must not travel.'
+
+steps:
+  - id: by-build
+    title: Save a build and get it back
+    reason:
+      kind: requirement
+      says: 'A build machine has just made Monday''s build. Noor must be able to download its files tomorrow.'
+    idea: >-
+      The bytes go to object storage, a service that keeps a file safely under a
+      name, such as S3. Each file goes under its build and its own name, such as
+      monday/engine.bin. A small store service keeps the records in a database: one
+      row per build, with its files and the day it expires. The tool on the build
+      machine asks the service for links that work for a few minutes, sends the
+      files straight to object storage, then tells the service that the build is
+      finished. Until then the build isn't listed. Noor's tool asks for a build by
+      name, and gets its file list and links to download.
+    moves: [simplest-design]
+    cost: Every build keeps a full copy of every file, changed or not.
+    leaves_open: Tuesday's engine.bin is the same file as Monday's, byte for byte. We now hold it twice.
+    numbers: []
+    term: object-storage
+    pictures: [map:by-build, two-folders]
+    ask: What is the simplest store that lets Noor download the files of Monday's build tomorrow?
+    wrong:
+      - says: 'Keep the files on the build machine and copy them from there'
+        breaks: 'the machine is wiped for the next build, and the files go with it'
+      - says: 'Put the files in the database, next to the build''s row'
+        works_at_a_cost: 'the database then carries every byte of every upload and download, on the most expensive disks we have'
+    exit: What is in the database, and what is in object storage?
+
+  - id: name-by-hash
+    title: Name a file by its contents
+    reason:
+      kind: number
+      n: raw_kept_bytes
+      says: 'Full copies for {{keep_days}} come to {{raw_kept_bytes}}, and most of it is the same files again and again.'
+    idea: >-
+      A hash function turns any bytes into one short, fixed-size value. The same
+      bytes always give the same value, and with SHA-256 nobody has ever found two
+      different inputs that give one value. So hash the file, and use the hash as its
+      name in object storage. This is content addressing. The tool hashes engine.bin
+      on Monday and on Tuesday, gets the same name both times, and the second save
+      lands on the first. A build's record becomes a list: engine.bin is this hash,
+      world.pak is that one. The list stays in the build's row for now. People still ask by
+      file name; the list turns it into a hash.
+    moves: [breaking-number, one-hard-idea, options-with-verdicts]
+    options:
+      - try: 'Treat files with the same name and size as the same'
+        verdict: breaks
+        why: 'fix one letter in a sentence and name and size both stay, so the old file would stand in for the new one'
+      - try: 'Compare each new file with every stored file'
+        verdict: breaks
+        why: 'every save would read the whole store'
+      - try: 'Name each file by the hash of its bytes'
+        verdict: 'our pick'
+    cost: >-
+      The build machine reads each file once more to hash it. And a hash says nothing
+      to a person, so the build's list is now the only way to find a file.
+    leaves_open: >-
+      What we keep falls to {{whole_kept_bytes}}. But Tuesday's machine still sends all of
+      engine.bin, only to land on the copy we had.
+    numbers: [raw_kept_bytes, keep_days, whole_kept_bytes]
+    term: content-addressing
+    pictures: [map:name-by-hash, same-name, 'kept-bytes:name-by-hash']
+    ask: Two builds send the same file. How can the store tell, without comparing it with everything it holds?
+    wrong:
+      - says: 'Same file name and size means the same file'
+        breaks: 'change one letter in a sentence and both stay the same, but the file is different'
+      - says: 'Compare it byte by byte with the stored files'
+        breaks: 'every save would read the whole store'
+    exit: Why do two builds that never talk to each other pick the same name for the same file?
+
+  - id: ask-first
+    title: Skip uploads the store already has
+    reason:
+      kind: number
+      n: unchanged_bytes
+      against: build_bytes
+      says: 'Tuesday''s machine sends {{build_bytes}}, and {{unchanged_bytes}} of it is already in the store.'
+    idea: >-
+      A hash is tiny, so send the names before the bytes. The tool hashes the files
+      on the build machine and writes the build's manifest: the list of its file names,
+      each with its hash. The manifest is stored like any other file, in object storage
+      under its own hash, and the build's row keeps only that hash. The machine sends all
+      the hashes to the store service. The service looks them up in a table with one row per
+      stored hash, and answers with the ones it lacks, each with a link. The machine uploads
+      only those, and reports them. The service checks that each is really in object storage,
+      and adds its row. Then the machine finishes the build, and the service saves it only if
+      every hash has a row.
+    moves: [numbered-flow]
+    cost: One more trip before the upload, and a table that must agree with what object storage really holds.
+    leaves_open: engine.bin is skipped. But world.pak changed by one sentence, and all of it is sent again.
+    numbers: [build_bytes, unchanged_bytes]
+    term: manifest
+    pictures: [map:ask-first, ask-missing]
+    ask: Tuesday's machine holds a file the store already has. How does it find out before sending it?
+    wrong:
+      - says: 'Send only the files that changed since the last build'
+        breaks: 'a build machine starts clean, so it has no last build to compare with, and other branches'' files are missed'
+      - says: 'Send everything and let the store drop the copies'
+        works_at_a_cost: 'it stores the file once, but the bytes still cross the network in every build'
+    exit: What does the machine send first, and when does a new hash get its row?
+
+  - id: chunks
+    title: Send only the part that changed
+    reason:
+      kind: number
+      n: bundle_bytes
+      says: 'One sentence changed in world.pak. The file has a new hash, so all {{bundle_bytes}} is sent and stored again, in every build.'
+    idea: >-
+      Cut a file into chunks, pieces of about {{chunk_bytes}}, and name each chunk by
+      its own hash. Everything from the last two steps now works on chunks. The table
+      has a row per chunk, the machine asks about chunks, and object storage holds
+      chunks. In the manifest a file becomes a list of its chunks' hashes, in order. To
+      rebuild the file, fetch them and join them. A changed sentence of the same length
+      changes one chunk, and the rest are skipped. A small file is one chunk.
+    moves: [breaking-number, tiny-example]
+    worked: >-
+      Cut "the lamp by the gate glows" every 5 characters. Turn "glows" into "blows".
+      Only the piece holding " blow" is new. The other five keep their names, so they
+      are skipped.
+    cost: >-
+      A build is now about {{chunks_build}}, so its manifest is longer and a download is
+      many small fetches, a few dozen at a time. The size is a trade: smaller chunks resend
+      less, but every one is a row to keep. Go deeper weighs it.
+    leaves_open: That edit kept the length. Most edits add or remove bytes.
+    numbers: [bundle_bytes, chunk_bytes, chunks_build]
+    term: chunk
+    pictures: [map:chunks, one-letter]
+    ask: One sentence changes in a file of {{bundle_bytes}}. How do we avoid sending all of it?
+    wrong:
+      - says: 'Compress the file first'
+        breaks: 'the whole file still goes, only smaller'
+      - says: 'Send the difference from Monday''s file'
+        works_at_a_cost: 'Tuesday''s file then needs Monday''s to be read, so Monday''s can''t go, and the machine needs Monday''s file at hand'
+    exit: What does the manifest hold for world.pak now?
+
+  - id: cut-by-content
+    title: Keep an insert from moving every cut
+    reason:
+      kind: number
+      n: fixed_resent_bytes
+      against: bundle_bytes
+      says: 'Add one word halfway into world.pak. Every cut after it moves, so every later chunk is new: {{fixed_resent_bytes}} sent for one word.'
+    idea: >-
+      Let the bytes choose where to cut. This is content-defined chunking. A small
+      window slides along the file, and a quick hash of just those bytes is worked out at
+      each place. Where that hash ends in enough zeros, cut. The choice depends only on
+      the bytes in the window, so soon after the new word the cuts line up again, and the
+      chunks from there on keep their names. A smallest and a largest size keep odd files from
+      making tiny or endless chunks. Every machine must use the same rule, so the rule is
+      part of the tool and has a version.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Put "old " before "lamp". Cut every 5 characters, no piece matches an old one. Now
+      cut after each space, a stand-in for the sliding hash. Before: the, lamp, by, the,
+      gate, glows. After: the, old, lamp, by, the, gate, glows. One piece is new. And
+      "the" comes twice, so it is stored once.
+    cost: >-
+      The machine slides a window over every byte, on top of hashing. Chunks differ in
+      size. Change the rule, and nearly every chunk is new once.
+    leaves_open: >-
+      A build now adds about {{new_bytes}}, and {{keep_days}} of builds fit in
+      {{chunk_kept_bytes}}. But a file is joined from many chunks, sent by many machines.
+      Can Noor trust the result?
+    numbers: [fixed_resent_bytes, new_bytes, keep_days, chunk_kept_bytes]
+    term: content-defined-chunking
+    pictures: ['moved-cuts:every-five', 'moved-cuts:at-spaces', cut-rule, 'kept-bytes:cut-by-content']
+    ask: A word is added halfway into world.pak. With cuts at fixed sizes, which chunks still match?
+    wrong:
+      - says: 'All but the one with the new word'
+        breaks: 'every cut after the word moves, so every later chunk holds different bytes'
+      - says: 'Use smaller fixed chunks'
+        breaks: 'every cut after the word still moves; there are only more of them'
+    exit: Why do the cuts line up again soon after the new word?
+
+  - id: verify
+    title: Check every byte that comes back
+    reason:
+      kind: example
+      says: 'One letter flips on the way to Noor: "lamp" arrives as "lump". Nothing in the download looks wrong, and the game would show it.'
+    idea: >-
+      The name is already the check. Noor's tool hashes each chunk it receives and
+      compares the result with the name it asked for. If they differ, it throws the chunk
+      away and fetches it again. This is an end-to-end check: the machine that uses the
+      bytes checks them, so every disk and wire is covered from the moment the build machine
+      hashed them. The manifest is checked the same way, against the hash in the build's row. Only when every
+      chunk of a file has passed does the file get its real name on Noor's disk. The very same
+      check runs at the other end, on the way in. An upload link is signed for one hash, and object storage
+      refuses bytes that don't match it. Without that, one machine with bad memory could
+      save wrong bytes under a good name, and every later build would skip the upload.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Noor asks for the piece whose name is the hash of "lamp". The bytes say "lump", and
+      their hash is a different one. The tool drops the piece and asks again.
+    cost: >-
+      Hashing a whole build on each download, a few seconds of work spread over the
+      fetches. A file damaged before it was hashed still passes. If the stored copy itself is bad, asking again doesn't help; the tool says
+      which file failed, and never hands it over.
+    leaves_open: Downloads are safe. There are also a great many of them.
+    numbers: []
+    term: end-to-end-check
+    pictures: [lamp-lump, chain-of-names]
+    ask: One letter flips on the way to Noor. How could her tool notice, with nothing extra sent?
+    wrong:
+      - says: 'The network already checks for errors'
+        breaks: 'its checks cover one hop at a time, are weak, and say nothing about a bad disk or a bad copy'
+      - says: 'Check that the file has the right size'
+        breaks: '"lump" is as long as "lamp"'
+    exit: Why must the store check uploads too, and not only Noor's tool on download?
+
+  - id: near-copies
+    title: Serve many downloads of one build
+    reason:
+      kind: number
+      n: download_peak
+      against: link_rate
+      says: 'Whole-build downloads come to {{download_peak}} at the busy hour. Our link to object storage carries {{link_rate}}.'
+    idea: >-
+      A name stands for one exact set of bytes, so a chunk is immutable: it never changes
+      once written. A cache, a nearby copy kept for speed, usually has to worry about going
+      stale. A chunk can't. So keep chunks everywhere. Each machine keeps the ones it has
+      used on its own disk, up to a set size, and drops the ones unused longest. Noor has
+      Monday's build, so Tuesday's costs her about {{new_bytes}}. But test machines often
+      start clean and need all of it. So a shared cache inside our network answers next, and
+      only a miss there goes to object storage. It must send the whole {{download_peak}}, more
+      than one server can, so it is {{cache_servers}}, with room to lose one. A chunk's hash
+      picks its server, by consistent hashing, so a dead server moves only its own share. Their
+      disks hold the last week's chunks, {{week_new_bytes}}. And nobody needs to trust any cache,
+      because the tool still checks every chunk. A copy that fails is dropped, from the disk or
+      the cache, and fetched afresh from the next place; the file fails only if object storage's
+      copy is wrong too.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Rent a bigger link'
+        verdict: 'works at a cost'
+        why: 'it pays, every day, to move bytes that are already near these machines'
+      - try: 'Cache whole builds near the machines'
+        verdict: 'works at a cost'
+        why: 'each build crosses the link once, {{whole_once_peak}} at the busy hour, which fits; but a week of builds takes {{week_whole_bytes}} of cache disk, and Noor still fetches all of a build'
+      - try: 'Cache chunks, on each machine and near them'
+        verdict: 'our pick'
+        why: 'a week takes {{week_new_bytes}}, and only new chunks cross the link'
+    cost: >-
+      Disk on every machine, and a shared cache to run. When all of it is down, the tool asks
+      the service for links to object storage, and downloads are slow at the busy hour, but still correct.
+    leaves_open: Everything saved so far stays forever. Monday's build is about to expire.
+    numbers: [download_peak, link_rate, new_bytes, cache_servers, cache_rate, whole_once_peak, week_whole_bytes, week_new_bytes]
+    term: immutable
+    pictures: [map:near-copies, busy-hour, nearest-first]
+    ask: 'Every download of a build pulls {{build_bytes}} through one link. What can we keep closer, and could it ever be out of date?'
+    wrong:
+      - says: 'Cache files by build and file name'
+        breaks: 'Tuesday''s files have a new build in their names, so nothing of Monday''s is reused'
+      - says: 'Give the cached copies an expiry time'
+        breaks: 'it throws away good copies: the bytes behind a hash never change'
+    exit: Why does a cached chunk never go stale?
+
+  - id: count-uses
+    title: Know when nobody needs a chunk
+    reason:
+      kind: example
+      says: 'The problem from the start: Monday''s build expires. Its engine.bin is Tuesday''s too, so deleting Monday''s chunks would break Tuesday''s build.'
+    idea: >-
+      Keep a count on every chunk's row: how many saved builds use it. This is reference
+      counting. Finishing a build adds 1 to each different chunk it holds, however often the
+      build holds it. Dropping a build takes 1 off each of the same chunks. The manifest is a
+      chunk too, with a count of its own, so it goes with its build. A chunk at 0 is in no
+      saved build, so it may go. The count is only as good
+      as its updates, so saving the build and adding to its counts is one transaction: all
+      of it happens, or none. A finish that is sent twice finds the build already saved and
+      adds nothing. A worker we call the cleaner drops builds past their day, and removes chunks
+      at 0. Its transaction deletes the build's row first, unless the build is pinned by now, and
+      takes counts off only if it removed one, so two cleaners can't both do it. All the chunk rows, {{chunk_rows}}, fit in one
+      database with a standby, so builds and counts can share a transaction.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Delete chunks older than {{keep_days}}'
+        verdict: breaks
+        why: 'the engine''s chunks are among the oldest, and today''s build still uses them'
+      - try: 'Now and then, read every kept manifest and delete what none of them names'
+        verdict: 'works at a cost'
+        why: 'it reads {{refs_kept}} each time, and builds that finish during the walk need care; it is a good check on the counts'
+      - try: 'Count the builds that use each chunk'
+        verdict: 'our pick'
+    worked: >-
+      Say three builds are kept: Monday's, Tuesday's and one later. engine.bin's chunk b07 is
+      in all three. The lamp picture d9c is in Monday's and Tuesday's only, so its count is 2.
+      Monday's build goes: d9c is at 1. Tuesday's goes: d9c is at 0, and may be deleted. b07 is
+      still at 1.
+    cost: >-
+      Each finish changes a row for each of {{chunks_build}}, and builds that share chunks wait
+      for each other. We assume a database changes {{row_rate}}, so a finish takes
+      {{finish_seconds}}. At the busy hour one comes every {{finish_gap}}, and drops of expired
+      builds come about as often, so that is fine here. Rows are always taken in hash order, so
+      two of them can't block each other for good.
+    leaves_open: A count of 0 says no saved build uses the chunk. What about a build that isn't saved yet?
+    numbers: [chunk_rows, keep_days, refs_kept, chunks_build, row_rate, finish_seconds, finish_gap]
+    term: reference-counting
+    pictures: [use-counts, map:count-uses]
+    ask: Monday's build expires, and shares most of its chunks with Tuesday's. Which chunks may go?
+    wrong:
+      - says: 'Delete all the chunks in Monday''s manifest'
+        breaks: 'Tuesday''s build uses most of them'
+      - says: 'Delete chunks by age'
+        breaks: 'the engine''s chunks are the oldest of all, and every build uses them'
+      - says: 'Never delete anything'
+        works_at_a_cost: 'it is safe, and adds about {{day_new_bytes}} a day forever, but we were asked to remove old files'
+    exit: Why are the build and its counts saved in one transaction?
+
+  - id: grace
+    title: Leave a build in progress alone
+    reason:
+      kind: example
+      says: 'The lamp build is still uploading. Its new chunks are in no saved build, so their count is 0. The cleaner runs and takes them.'
+    idea: >-
+      Give a chunk time before it may go: a grace period of {{grace}}. Each row has a
+      second value, unused since. It is set when the chunk is first saved, and again when
+      its count falls to 0. The third case is the lamp picture. d9c is at 0, and the lamp
+      build asks about it. Before the store answers "we have it", it sets d9c's unused
+      since to now, in the same transaction that finds the row. The cleaner takes a chunk
+      only when its count is 0 and it has been unused for longer than {{grace}}. All of
+      these times come from the database's clock, never a build machine's.
+    moves: [deciding-number, tiny-example]
+    why_enough: >-
+      The build system stops any build after {{build_limit}}, so {{grace}} covers a normal
+      upload many times over. Waiting is cheap: a day of builds adds about {{day_new_bytes}}, so
+      that is about what a day's wait keeps too long. The wait also covers Noor, if she is
+      halfway through a build as it expires.
+    cost: 'Space is freed a day late, about {{day_new_bytes}} at any time.'
+    leaves_open: A wait is a guess about time. The build system can stop a build, but not a frozen machine that wakes later and sends its last request.
+    numbers: [grace, build_limit, day_new_bytes]
+    term: grace-period
+    pictures: [half-uploaded, unused-since]
+    ask: A build is halfway through its upload, and the cleaner sees chunks with a count of 0. What keeps them safe?
+    wrong:
+      - says: 'Add to the counts when the upload starts'
+        works_at_a_cost: 'a machine that dies halfway never takes its counts back, so its chunks stay until something else finds the dead build'
+      - says: 'Pause the cleaner while builds are uploading'
+        breaks: 'some build is nearly always uploading, so it would hardly ever run'
+    exit: Which three events set a chunk's "unused since"?
+
+  - id: finish-or-clean
+    title: Let a finish and a delete meet safely
+    reason:
+      kind: example
+      says: 'The lamp build is told "we have d9c", then its machine freezes for a day. The build system gave up on it long ago, but can''t stop what it sends when it wakes. It finishes just as the cleaner reaches d9c.'
+    idea: >-
+      Decide on d9c's row, at the moment it changes. So far the finish looks for its rows, and
+      the cleaner looks at the count, then each acts on what it saw. Now neither looks first.
+      The cleaner's conditions go inside the delete itself: remove this row if its count is 0
+      and its wait is over. The finish adds 1 to every row, then checks how many rows it really
+      changed. If one is missing, it undoes everything, saves nothing, and answers with the
+      missing hashes. The machine still has those bytes, so it sends them and finishes again.
+      The database lets one of the two have the row first. If the finish is first, the cleaner's
+      delete finds a count of 1 and removes nothing. If the cleaner is first, the finish changes
+      one row too few and asks for the bytes. This was a race condition, a result that depends
+      on who comes first. Now either order is right.
+    moves: [wrong-answer-failing, options-with-verdicts, real-sql]
+    options:
+      - try: 'A longer grace period'
+        verdict: breaks
+        why: 'a frozen machine can always sleep longer than it'
+      - try: 'Refuse a finish from a build older than the limit'
+        verdict: 'works at a cost'
+        why: 'the store must keep when each build asked, and check it inside the finish''s transaction; and it throws away a good build that lacks one chunk'
+      - try: 'One lock on the whole store while the cleaner runs'
+        verdict: 'works at a cost'
+        why: 'every finish waits until the cleaner is done'
+      - try: 'Each side checks the row as it changes it'
+        verdict: 'our pick'
+        why: 'no extra state, and it holds whatever made the chunk go missing'
+    cost: A build that sleeps past the wait sends some chunks after being told to skip them.
+    leaves_open: The row is settled. The bytes are in object storage, and a database transaction can't reach them.
+    numbers: []
+    term: race-condition
+    pictures: [finish-first, cleaner-first]
+    ask: The lamp build finishes at the very moment the cleaner removes d9c. How can either order come out right?
+    wrong:
+      - says: 'Wait longer before deleting'
+        breaks: 'it makes this rarer, but a frozen machine can sleep past any wait'
+      - says: 'Check the count just before deleting'
+        breaks: 'the finish can land between the check and the delete'
+      - says: 'Refuse a finish that comes after the time limit'
+        works_at_a_cost: 'it narrows the case, but the age must be checked in the finish''s own transaction, and a build that lacks one chunk is thrown away'
+    exit: What does the finish do when a chunk's row is gone?
+
+  - id: delete-list
+    title: Never forget what to delete
+    reason:
+      kind: example
+      says: 'The cleaner removes d9c''s row, then crashes before it deletes the bytes. The row was all we knew about d9c. Nothing remembers those bytes now, and we pay for them for good.'
+    idea: >-
+      Write the work down before it can be forgotten. The transaction that removes the row also
+      adds d9c to a delete list, a table in the same database. Both happen, or neither does. The
+      cleaner then works through the list: it asks object storage to delete the bytes, and takes
+      the entry off once object storage says they're gone. After a crash or an error the entry is
+      still there, so it tries again. Deleting twice does no harm. This is a transactional
+      outbox: work for another system, saved together with the change that calls for it.
+    moves: [wrong-answer-failing]
+    cost: One more table, and bytes that stay a little longer when object storage is slow.
+    leaves_open: The cleaner now tries again and again, so a delete can reach object storage very late.
+    numbers: []
+    term: transactional-outbox
+    pictures: [half-done, map:delete-list]
+    ask: The cleaner removes d9c's row, then crashes before it deletes the bytes. How does anyone find them again?
+    wrong:
+      - says: 'Delete the bytes first, then the row'
+        breaks: 'in between, the row says "we have it" about bytes that are gone, and a build can finish on it'
+      - says: 'Compare everything in object storage with the rows now and then'
+        works_at_a_cost: 'it reads every name each time, and can''t tell a leftover from an upload that has no row yet'
+    exit: Why are the row's removal and the delete list's entry in one transaction?
+
+  - id: own-place
+    title: Keep a slow delete off a new copy
+    reason:
+      kind: example
+      says: 'The cleaner sends the delete for d9c, and it hangs on the way. Meanwhile the lamp build uploads d9c again, and gets its row. Then the old delete lands, and removes the new bytes.'
+    idea: >-
+      The hash names the content. It shouldn't also be the address of the stored copy. So each
+      upload gets a place of its own in object storage: the hash plus a random ending. The
+      chunk's row says which place holds its bytes now, and the delete list holds places, not
+      hashes. The lamp build's new d9c is at a new place. The old delete names the old one, so it
+      can come as late as it likes.
+    moves: [wrong-answer-failing]
+    cost: >-
+      One more lookup, from hash to place, though caches still go by hash. For a while two
+      copies of d9c may exist, an old one waiting to be deleted and a new one in use.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: null
+    pictures: ['old-delete:one-place', 'old-delete:own-place', map:own-place]
+    ask: The delete of d9c hangs, the chunk is uploaded again, and then the delete goes through. How do we protect the new copy?
+    wrong:
+      - says: 'Check for a new row just before sending the delete'
+        breaks: 'the upload can land after the check, while the delete is still on its way'
+      - says: 'Take d9c off the delete list when it is uploaded again'
+        breaks: 'the delete has already been sent, and nothing can call it back'
+    exit: Why can an old delete no longer touch a new copy of the same chunk?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-upload
+      title: Tuesday's build is saved
+      lines:
+        - The tool on the build machine cuts each file by its content, hashes each chunk, and writes the manifest.
+        - It sends the hashes to the store service, the manifest's own included.
+        - The service marks the ones at 0 unused since now, and answers with the missing ones, each with a link to a new place.
+        - The machine uploads those chunks. Object storage refuses any whose bytes don't match their hash.
+        - The machine reports each new chunk and its place.
+        - The service asks object storage whether each place really holds that hash, then adds the rows.
+        - The machine finishes the build by naming its manifest.
+        - In one transaction the service adds 1 to each different chunk and saves the build. If a row is missing, it saves nothing and names the chunk.
+    - id: flow-download
+      title: Noor downloads Tuesday's build
+      lines:
+        - Noor's tool asks the service for Tuesday's build, and gets its manifest's hash.
+        - It asks the shared cache for the manifest, checks it, and lists the chunks not on her disk.
+        - It asks the shared cache for those chunks by hash.
+        - On a miss, the cache asks the service for the chunk's place.
+        - The cache fetches the chunk from object storage, and keeps it.
+        - The tool hashes every chunk, has the cache fetch a fresh copy of any that doesn't match its name, and joins them into files.
+    - id: flow-clean
+      title: An expired build goes
+      lines:
+        - The cleaner finds a build past its day that isn't pinned.
+        - It reads the build's manifest from object storage, to know its chunks.
+        - In one transaction it deletes the build's row and, only if that row was there, takes 1 off each chunk. Those now at 0 are marked unused since now.
+        - 'After {{grace}}, it deletes the rows still at 0, and writes their places to the delete list in the same transaction.'
+        - It deletes each place on the list from object storage, and tries again until that works.
+        - It takes the place off the list.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: chunk-size
+    title: 'Chunk size, and many more builds'
+    covers: 'smaller chunks resend less but multiply rows and count changes; at 8 KB one finish takes longer than the gap to the next; what the smallest and largest sizes are for; at 100 times the builds, bigger chunks first, then counting a file''s whole list as one (world.pak still costs its rows), then splitting the rows, which ends the single transaction, so counts may only ever be too high'
+    pictures: [size-trade]
+  - id: hidden-sameness
+    title: 'Files that hide what they share'
+    covers: 'a compressed or encrypted file changes everywhere after one small edit, and dates inside an archive make equal builds differ; cut first, compress each chunk after, and name it by its plain bytes; the link is then signed for the compressed bytes, and the service unpacks and hashes a new chunk before adding its row'
+    pictures: [squeezed]
+  - id: bad-chunk
+    title: 'One bad chunk, many builds'
+    covers: 'the price of storing once: a chunk damaged at rest breaks every build that uses it; a slow walk that reads and hashes stored chunks, marking a bad row so the next machine that has the bytes is asked to send them to a new place, and who is told'
+    pictures: [heal]
+  - id: half-uploads
+    title: 'Uploads that never finish'
+    covers: 'bytes with no row, after a crash or when two machines upload the same new chunk at once; writing each new place to the delete list, due in a day, before the link is given out, and taking it off in the transaction that adds the row; a report whose entry was already claimed is refused and sent again; a report that finds a row marked bad gives it the new place'
+  - id: lost-database
+    title: 'Losing the database'
+    covers: 'what fails while it is down and what still works (chunks already on the disk or in the shared cache); a standby that confirms each write; and why an older database restored from a backup would name bytes already deleted, so places wait on the delete list for as long as we would restore a backup'
+    pictures: [restored]
+  - id: check-counts
+    title: 'Checking the counts'
+    covers: 'a weekly walk over every kept manifest that recounts and compares; a count too high wastes space, a count too low breaks a build, so a low count stops the cleaner and raises an alarm; a high one loses only the extra the snapshot showed, never set to the recount, because builds finish during the walk'
+  - id: other-teams
+    title: 'Several teams, and secrets'
+    covers: '"we have it" tells one team what another holds, so answer per team, and let a finish name only chunks that team has sent; a password saved in a build: block the hash, drop every build that uses it, clear the caches at once; signing the manifest''s hash so a changed record is caught too'
+  - id: hash-choice
+    title: 'Can two chunks share a name?'
+    covers: 'why two different chunks sharing a SHA-256 value is far less likely than a broken disk or a bug, why older hashes such as MD5 are unsafe when someone tries on purpose, and keeping the hash''s kind in the name so it can be changed one day'
+
+pictures:
+  - id: question
+    shows: 'Builds in, builds out, old ones leave: what the store must do'
+    kind: 'question picture'
+    look: sketch
+    where: question
+    stages: [ask, change]
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [by-build, name-by-hash, ask-first, chunks, near-copies, count-uses, delete-list, own-place]
+    note: 'cut-by-content, verify, grace and finish-or-clean change no part and show the stage before. The cleaner comes at count-uses. The delete list is a table in the same database, so it shows as that box''s note, never as a box of its own'
+  - id: who-uses
+    shows: 'Monday''s and Tuesday''s builds, and the one engine.bin they share'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: question
+    note: 'only two builds, one file, and Monday''s build going: may the file go? Step 8 answers it with use-counts'
+  - id: two-folders
+    shows: 'Monday''s and Tuesday''s folders, each with its own engine.bin and world.pak'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: by-build
+  - id: same-name
+    shows: 'engine.bin from two builds goes through the hash and comes out with one name'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: name-by-hash
+  - id: kept-bytes
+    shows: 'What the store holds: full copies, whole files once, chunks once, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: [name-by-hash, cut-by-content]
+    stages: [name-by-hash, cut-by-content]
+  - id: ask-missing
+    shows: 'Tuesday''s machine sends names, gets the missing ones, and sends one file'
+    kind: 'sequence'
+    look: sketch
+    where: ask-first
+  - id: one-letter
+    shows: 'The sentence cut every five characters, before and after glows becomes blows'
+    kind: 'hand-made strips'
+    look: sketch
+    where: chunks
+  - id: moved-cuts
+    shows: 'The sentence with "old" added, cut every five characters, then cut at spaces'
+    kind: 'hand-made strips, staged'
+    look: sketch
+    where: cut-by-content
+    stages: [every-five, at-spaces]
+  - id: cut-rule
+    shows: 'A small window sliding along the bytes, and a cut where its hash ends in zeros'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: cut-by-content
+  - id: lamp-lump
+    shows: 'The piece arrives with one letter changed, and is hashed against its name'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: verify
+  - id: chain-of-names
+    shows: 'The build''s row names the manifest, which names the chunks, which are checked'
+    kind: tree
+    look: sketch
+    where: verify
+  - id: busy-hour
+    shows: 'Whole builds against new chunks only, beside what the link carries, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: near-copies
+  - id: nearest-first
+    shows: 'Noor''s disk, then the shared cache, then object storage'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: near-copies
+  - id: use-counts
+    shows: 'The counts of b07 and d9c as Monday''s and then Tuesday''s build goes'
+    kind: 'table, staged'
+    look: sketch
+    where: count-uses
+    stages: [kept, monday-gone, tuesday-gone]
+  - id: half-uploaded
+    shows: 'The lamp build''s upload on a time axis, with the cleaner''s run in the middle and the wait'
+    kind: 'bands on a time axis'
+    look: clean
+    where: grace
+  - id: unused-since
+    shows: 'Four chunks with their count and unused since: saved, dropped to nothing, asked about'
+    kind: table
+    look: clean
+    where: grace
+  - id: finish-first
+    shows: 'The finish reaches d9c''s row before the cleaner'
+    kind: 'short sequence'
+    look: sketch
+    where: finish-or-clean
+  - id: cleaner-first
+    shows: 'The cleaner reaches d9c''s row before the finish'
+    kind: 'short sequence'
+    look: sketch
+    where: finish-or-clean
+  - id: half-done
+    shows: 'The database and object storage after a crash, without and with a delete list'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: delete-list
+    stages: [crash, listed]
+  - id: old-delete
+    shows: 'A late delete with one shared place, then with a place for each upload'
+    kind: 'bands on a time axis, staged'
+    look: clean
+    where: own-place
+    stages: [one-place, own-place]
+  - id: flow-upload
+    shows: 'Tuesday''s build is saved'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-download
+    shows: 'Noor downloads Tuesday''s build'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-clean
+    shows: 'An expired build goes'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: builds, chunks and the delete list'
+    kind: tables
+    look: clean
+    where: final
+  - id: size-trade
+    shows: 'Count changes a second at three chunk sizes, against what one database writes'
+    kind: 'bar chart to scale'
+    look: clean
+    where: 'go deeper'
+  - id: squeezed
+    shows: 'Compress then cut, against cut then compress, after one small edit'
+    kind: 'strips of cells'
+    look: sketch
+    where: 'go deeper'
+  - id: heal
+    shows: 'A bad stored chunk is found, marked, and sent again by a machine that has it'
+    kind: 'short sequence'
+    look: sketch
+    where: 'go deeper'
+  - id: restored
+    shows: 'A backup, a delete and a restore on one time axis'
+    kind: 'bands on an axis of days'
+    look: clean
+    where: 'go deeper'
