@@ -1,0 +1,177 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a graph database for a bank's fraud team. It stores {{nodes}}, and {{links}} between them. Investigators ask for everything near a suspect. A payout check asks whether a chain of up to six links joins an account to a suspect, within {{check_budget_ms}}. It must never miss a link that was confirmed before it started.
+plan:
+- part: 'Scope: the two queries, and what must never be wrong'
+  minutes: 5
+- part: Shards, and a walk that is fast
+  minutes: 11
+- part: Links that change while walks run
+  minutes: 14
+- part: Machines that die, and copies that answer
+  minutes: 8
+- part: The account with millions of links
+  minutes: 7
+checkpoints:
+- id: who-paid-elm
+  case: A walk arrives at Elm and needs everyone who has paid it. How many machines does it ask?
+  passes: One. Each link is stored under both its ends, so Elm's own list has everyone who paid it.
+  steps:
+  - spread
+  hints:
+  - Where does your design keep a link?
+  - A chain can reach a link from either end.
+  - Store each link twice, in the payer's list and in the paid account's list.
+- id: four-links
+  case: An investigator asks for everything within four links of Dana. How many trips happen one after another?
+  passes: Four rounds, one for each hop. All the lists of one hop are asked for at once.
+  steps:
+  - by-hop
+  hints:
+  - Which reads need the answer of another read first?
+  - Accounts found in the same hop don't wait for each other.
+  - Ask every shard for a whole hop at once, and count the rounds.
+- id: loop
+  case: Ash paid Birch, and Birch paid Ash back. Does your walk ever end?
+  passes: Yes. It keeps every node it has seen, and never opens one twice.
+  steps:
+  - by-hop
+  hints:
+  - What does the second hop find in Birch's list?
+  - The walk has been there before.
+  - Keep the nodes already seen in one place, and drop them from the next hop.
+- id: six-links
+  case: A check goes six links deep, with about {{avg_links}} on each list. Roughly how many lists does it read?
+  passes: Hundreds, about {{two_end_lists}}. It walks three hops from each end. From one end it would be millions.
+  steps:
+  - both-ends
+  hints:
+  - Multiply by the size of a list at each hop.
+  - The last hops cost the most. Can you avoid them?
+  - You know both ends. Walk three hops from each, and look for a shared account.
+- id: dead-writer
+  case: The machine adding Cedar's link to Elm dies between its two writes. What does a walk that starts at Elm see?
+  passes: A pending half, or nothing, for a link that was never confirmed. It asks where the decision is kept, and never guesses.
+  steps:
+  - both-or-neither
+  - half-added
+  hints:
+  - What did the machine save before it died?
+  - A half can be saved without counting yet.
+  - Save both halves as pending, then write one decision in one place that anyone can ask.
+- id: sent-twice
+  case: The payments system never hears that a link was confirmed, so it sends it again. Do you now have two links?
+  passes: No. The link between Cedar and Elm is one entry, and adding it again changes nothing.
+  steps:
+  - both-or-neither
+  hints:
+  - How do you know that the second message is about the same link?
+  - The two accounts name the link.
+  - Use the two ends and the kind as the key. If it's there, answer "confirmed" and do nothing.
+- id: paid-while-deleted
+  case: Elm is being deleted while Cedar pays it. Both looked first, and both found nothing wrong. What does Cedar's list say afterwards?
+  passes: Never a link to a missing account. Either the delete finds and removes Cedar's link, or the add finds no Elm and is refused.
+  steps:
+  - no-dangling
+  hints:
+  - Each check was true when it was made. When was it used?
+  - Make both wait on the same record.
+  - Adds share a lock on Elm's record, and a delete holds it alone. Look only once you hold it.
+- id: dead-delete
+  case: The machine that is deleting Elm dies halfway. Can anyone pay Elm a minute later?
+  passes: Yes, if the delete was never decided. A shard finds the unfinished delete within {{sweep_s}} and cancels it, so Elm's lock goes and Elm stays.
+  steps:
+  - no-dangling
+  hints:
+  - What did the dead machine leave locked?
+  - Someone has to notice, and to know how the delete ended.
+  - Save a delete as pending, decide it with one word on Elm's shard, and have each shard look for unfinished changes.
+- id: never-existed
+  case: During a walk, Omar's link to Elm is removed, and then Cedar pays Elm. Can your walk join Omar to Cedar?
+  passes: No. Every hop is read as of the one moment the walk picked, and the two links were never there together.
+  steps:
+  - one-moment
+  hints:
+  - At what moment is each list read?
+  - The graph as it was when the walk began had only one of the two links.
+  - Keep when each link was added and removed, and count only those there at the walk's one moment.
+- id: fast-clock
+  case: The machine that confirms Cedar's link has a clock that runs fast. A check starts just after, on another machine. Does it see the link?
+  passes: Yes. Both take a number from one place that only counts up, so the check's number is the larger one.
+  steps:
+  - one-order
+  hints:
+  - What does the check compare?
+  - Two clocks can disagree about which came first.
+  - Take the link's number and the check's number from the same counter.
+- id: leader-gone
+  case: The leader of Elm's shard dies a moment after a link was confirmed. Is the link still there?
+  passes: Yes. Two of the three copies had saved it, and only a copy with every such change can lead.
+  steps:
+  - three-copies
+  hints:
+  - Who had saved the link when you said "confirmed"?
+  - Any one machine may be the one that dies.
+  - Confirm once two of three copies have it, and let only an up-to-date copy take over.
+- id: one-behind
+  case: A copy has 56 changes, and the 57th is Cedar's half of the new link. A check asks that copy for Elm's list. What does it get?
+  passes: The list with Cedar's half in it. The copy asks its leader how far the log is counted, and waits for change 57 first.
+  steps:
+  - any-copy
+  hints:
+  - Does the copy know that it's behind?
+  - The leader knows how far the log is counted.
+  - Ask the leader before each answer, wait until you have that much, then read.
+- id: power-bill
+  case: Priya and Dana both pay Harbour Power, which has {{hub_links}}. Is Priya's payout blocked, and how long does the check take?
+  passes: It leaves in time. The walk doesn't open that list, and the answer names Harbour Power as a known business where it stopped.
+  steps:
+  - stop-at-hub
+  hints:
+  - How many people share a chain like this with Dana?
+  - A chain through that account says nothing.
+  - Don't open lists over a limit, don't count a meeting there, and say where you stopped.
+- id: made-busy
+  case: A thief makes an account very busy, and passes money through it. What does your check say?
+  passes: '"Can''t say". Nobody has marked that account as a known business, so the payout is held and a person looks.'
+  steps:
+  - stop-at-hub
+  hints:
+  - Does your answer show that something was skipped?
+  - A busy account isn't always a known one.
+  - Let staff mark known businesses. For any other hub, hold the payout.
+- id: whole-list
+  case: An investigator asks for everyone who has paid Harbour Power. How long does it take, and who waits meanwhile?
+  passes: About {{hub_parts_read_s}}. The list is in parts on many shards, all read at once, as of one number. Nobody waits for it. Each shard reads in small pages, and checks go first between them.
+  steps:
+  - split-hub
+  hints:
+  - How fast does one machine read one list?
+  - More copies don't make one machine faster. And what does a check do while the machine reads?
+  - Cut the list into parts by account id. Read the parts side by side, in small pages that let checks go first.
+self_check:
+  mid:
+  - I kept each node with its links, and each link under both ends.
+  - I walked a whole hop at a time, and never opened a node twice.
+  - I saw that a link is two writes, and said what happens if one fails.
+  - I kept copies of every shard.
+  senior:
+  - I checked a chain from both ends, and said what it saves.
+  - I made both halves of a link count at once, with one decision.
+  - I stopped links to accounts being deleted.
+  - I read every hop as of one moment, and said where that moment's number comes from.
+  - I stopped walks at huge accounts, and said so in the answer.
+  staff:
+  - I showed why no confirmed link can be missed, even from a copy or a pending half.
+  - I added up a check's slowest case, and said what happens when time runs out.
+  - I covered a dead writer, a dead number service and a lost site.
+  - I said how many held payouts people can look at.
+variants:
+- id: many-regions
+  title: Two regions far apart
+  change: The bank opens a second region, and both must take payments and run checks. What does one number service cost now, and what would you use in its place?
+- id: only-one-way
+  title: Money only flows forward
+  change: A chain now counts only if every link is a payment in the same direction, each later than the one before. What changes in the lists and in the walk?
+- id: whole-groups
+  title: Find every group
+  change: Each night, find every group of accounts that are joined to each other. Why won't walks do, and what would you run over the whole graph?

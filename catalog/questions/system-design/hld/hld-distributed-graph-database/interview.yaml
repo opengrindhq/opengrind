@@ -1,0 +1,201 @@
+# The interviewer's notes for the graph database, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a graph database for a bank's fraud team. It stores people, accounts, and the links between them. Investigators ask what's around a suspect. And before a risky payout, an automatic check asks whether a chain of links joins the account to a suspect. How would you build it?
+clarifications:
+- ask: How long can a chain be?
+  answer: Up to six links for a payout check. Investigators usually ask for everything within a few links of one person.
+- ask: How exact must the answer be?
+  answer: A query must never miss a link that was confirmed before it started. And it must never report a chain that never existed.
+- ask: How big is the graph?
+  answer: About {{nodes}}, and {{links}} between them. That's {{graph_bytes}} if each link is stored twice.
+  shows: question@change
+- ask: How many links does one account have?
+  answer: About {{avg_links}} on average. A few have millions. A power company has {{hub_links}}.
+- ask: How busy is it?
+  answer: At peak, about {{check_rate}} and {{new_links}}.
+- ask: How fast must a check be?
+  answer: Within {{check_budget_ms}}. If it can't finish, hold the payout and check again. If that fails too, a person looks. People can look at {{reviews_hour}}.
+- ask: Does the direction of a payment matter?
+  answer: No. A chain may follow a link from either end.
+- ask: Are ten payments between two accounts ten links?
+  answer: No, one link. The payments themselves are in another system.
+- ask: Does a chain through a power company count?
+  answer: Not for a block, once our staff have marked it as a known business. But the answer must say that the walk stopped there.
+- ask: Is it one region or many?
+  answer: One region, with machines in three separate sites.
+- ask: What can one machine do?
+  answer: Plan for {{server_lists}} read on one machine, and {{shard_bytes}} of data. One very long list reads at about {{server_links}}.
+path:
+- phase: Scope, and what must never be wrong
+  minutes: 5
+  steps: []
+- phase: 'A first design, then shards and a fast walk'
+  minutes: 11
+  steps:
+  - one-database
+  - spread
+  - by-hop
+  - both-ends
+- phase: 'Links that change: whole, never to nothing, and seen at one moment'
+  minutes: 14
+  steps:
+  - both-or-neither
+  - no-dangling
+  - one-moment
+  - one-order
+- phase: Machines that die, and copies that answer
+  minutes: 8
+  steps:
+  - three-copies
+  - any-copy
+- phase: The account with millions of links
+  minutes: 7
+  steps:
+  - stop-at-hub
+  - split-hub
+probes:
+- step: spread
+  first: One machine can't serve all this. How do you split the graph?
+  push:
+  - A walk arrives at an account that was paid. How does it find who paid it?
+  - What did you have on one machine that you've now lost?
+  good: Hashes each node to a shard with its links beside it, and stores each link under both ends. Sees that a link is now two writes, and that one database's guarantees are gone.
+- step: by-hop
+  first: Someone wants everything within four links of a suspect. Walk me through it across your machines.
+  push:
+  - How many trips happen one after another?
+  - What stops the walk going round in circles?
+  good: A query server asks all shards for a whole hop at once, so it's one round per hop. It drops nodes already seen, and it stops at a size limit and says so.
+- step: both-ends
+  first: A payout check goes six links deep. How many accounts is that?
+  push:
+  - You have the account and the suspect. Does that help?
+  - What if a few accounts on the way are much busier than usual?
+  good: Sees that each hop multiplies by about {{avg_links}}, so one end means about {{one_end_lists}}. Walks three hops from each end, for about {{two_end_lists}}. Knows busy accounts can make it thousands, so a limit bounds it and the check then says it can't tell.
+- step: both-or-neither
+  first: A link is written in two places. The machine writing it dies halfway. What does a walk see?
+  push:
+  - At which exact moment is the link confirmed?
+  - The machine never comes back. Who finishes the job?
+  good: Saves both halves as pending, then one decision in one place. Anyone who meets a pending half asks there, and may cancel after a wait. The first word written stands. Resending an existing link changes nothing.
+- step: no-dangling
+  first: An account is being deleted while someone pays it. What can go wrong?
+  push:
+  - Both of them checked first. Why wasn't that enough?
+  - Can two changes block each other?
+  - The machine doing the delete dies halfway. What is the account's state now?
+  good: The add and the delete lock the same account record, adds sharing it and a delete holding it alone, and each looks only after it has the lock. The delete removes the links from both lists. If two changes wait for each other, the later one gives up. A delete saves its removals as pending and decides in one place, so one whose machine died is found within seconds and cancelled. An account marked as closing is finished by another machine.
+- step: one-moment
+  first: Links change while a walk is on its second hop. What can the answer get wrong?
+  push:
+  - Give me a chain that was never there.
+  - Can you fix it without making payments wait?
+  good: Shows a chain put together from two moments. Keeps old versions with when each link was added and removed, and reads every hop as of one moment picked at the start. Says how long old versions stay, and that a shard refuses a walk older than what it cleaned up.
+- step: one-order
+  first: You read as of one moment. Whose clock is that?
+  push:
+  - A link is confirmed, and a check starts right after on another machine. Prove to me it sees the link.
+  - The link has its number, but one half is still pending when the check reads it. Now what?
+  good: Takes numbers for changes and walks from one place that only counts up. The link's number is taken before it's confirmed, and the walk's when it starts. The walk never skips a pending half, and asks for the decision. Bounded clocks with a wait also count as right, with their cost.
+- step: three-copies
+  first: A machine dies and takes its share of the graph with it. What did you do about that beforehand?
+  push:
+  - How many copies must have a link before you call it confirmed, and why that many?
+  good: Three copies in three sites, and a change counts once two have it. Only a copy with every counted change becomes leader. Pending halves are in the log too. A silent leader is replaced after about {{leader_wait_s}}. If two copies are down, payouts that need them are held, and checked again later.
+- step: any-copy
+  first: Your leaders can't serve all the reads. Can the other copies help?
+  push:
+  - One copy is a moment behind, and doesn't know it. What does it miss?
+  - What do payouts see while a shard has no leader?
+  good: A copy asks its leader how far the log is counted, waits until it has that much, then answers. The leader makes sure it still leads. With no leader the copies can't answer, so those payouts are held for a few seconds and checked again by themselves. Keeps room for a lost site.
+- step: stop-at-hub
+  first: A suspect and a stranger both pay the same power company. What does your check say about the stranger?
+  push:
+  - Could a thief use that rule to hide?
+  - What does your check do when it meets an account like that for the first time?
+  good: Doesn't walk through an account with a huge number of links, and says where it stopped. Known businesses are marked by staff. An unmarked one gives "can't say", and the payout is held.
+- step: split-hub
+  first: An investigator wants the power company's whole list. It has {{hub_links}}. How long does that take?
+  push:
+  - How does a new link find where it belongs?
+  - What happens to payout checks on the machines that are reading it?
+  good: Works out about {{hub_read_s}} on one machine doing nothing else. Reads in small pages, and lets checks go first between them, so a check waits about {{page_ms}}. Cuts the list into parts by the other account's id, with a record of where each part is. Reads the parts at once as of one number, in about {{hub_parts_read_s}}, and passes pages on as they come.
+- step: half-added
+  first: A walk meets a half-added link, and nobody has written how it ended. What does it do?
+  good: Waits a short time, then writes "cancelled" where the decision belongs. That write and the writer's "done" are one atomic check, so the first wins, and nobody hears "confirmed" for a cancelled link.
+- step: check-time
+  first: Add up a check's time at a bad moment. Does it fit?
+  good: Sums the slow end of each part, about {{check_slow_ms}} against {{check_budget_ms}}. Asks a second copy when one is slow. When time runs out, the payout is held, shown as pending, and checked again. A person looks only if that fails too.
+- step: number-service
+  first: The one place that hands out your numbers dies. What happens?
+  good: Nothing new starts for a few seconds. Payouts are held, about {{held_checks}} of them, and checked by themselves afterwards, behind the new ones. A standby starts above the saved top of the last block, and only after the old one's time-limited right has ended. A number that's too low would make checks miss links.
+- step: every-suspect
+  first: The bank wants each payout checked against every suspect. Does your design hold?
+  good: Keeps a mark on every account within three links of a suspect, so a check walks only from its own side. New links near a suspect must update the marks before they're confirmed, and lock the accounts they mark so that two such links can't miss each other.
+- step: more-shards
+  first: You need more machines. How do they join while checks are running?
+  good: Many small slices, some of which move. The new machine copies a slice as of one number, then catches up from the log. A walk that asks the old machine is sent on, and keeps its number.
+wrong_roads:
+- says: Follow the six links from the suspect only
+  exposes: That's about {{one_end_lists}} for one payout. The account asking for the money is known too.
+- says: Save the link on one side, and let a queue bring the other side
+  exposes: The link is confirmed while a walk from the other end can't see it.
+  shows: half-link@walk
+- says: Read the newest version of every list, hop by hop
+  exposes: The walk mixes moments, and can report a chain that never existed.
+  shows: ghost-chain@mixed
+- says: Stamp changes with each machine's own clock
+  exposes: A fast clock puts a confirmed link in the future, and a check that starts just after misses it.
+  shows: clocks@two-clocks
+- says: Read from the nearest copy
+  exposes: It may be a moment behind, and lack the one link that matters.
+- says: Skip very big accounts and say nothing
+  exposes: Someone can make an account busy to hide behind it, and the answer looks complete.
+levels:
+  mid: Splits the graph by node with each link under both ends, and walks a hop at a time in parallel. Sees that a link is two writes, and reaches a pending step and a decision with help. Keeps copies of each shard, and knows a power company needs special care.
+  senior: Checks a chain from both ends without a push, and says what it saves. Names what one database gave for free, and wins each promise back with a concrete failure. Reads every hop as of one moment, and says where the moment's number comes from. Stops at huge accounts, and says so in the answer.
+  staff: 'Proves that no confirmed link is missed, end to end: when the link takes its number, why a pending half is never skipped, and how a copy knows it has caught up. Covers a dead writer, a dead number service and a lost site. Says what "can''t say" costs in people, and what they would watch.'
+rubric:
+- dimension: requirements
+  strong: Separates the investigator's question from the payout check. Asks what a missed link costs, what a late check should do, and whether a chain through a power company counts.
+  weak: Treats every query alike, and never asks what happens when a check can't finish.
+  level:
+    mid: Asks how long chains are and how fast a check must be.
+    senior: Pins down "never miss a confirmed link" and what a late check answers.
+    staff: Also asks what counts as a link, and who marks known businesses, before designing.
+- dimension: estimation
+  strong: Shows how the reads multiply with each hop, and compares one end with two. Compares the checks' reads with what one machine reads.
+  weak: Sizes the storage only, and never counts what one query reads.
+  level:
+    mid: Sees that six hops is far too many reads.
+    senior: Compares one end with two ends, and the leaders with all the copies.
+    staff: Adds up a check's slow moments against its limit, and keeps room for a lost site.
+- dimension: architecture
+  strong: Shards of nodes with their lists, query servers, link writers, one source of numbers, and three copies of each shard, each part tied to a promise.
+  weak: Names a graph product and stops, or splits the links by their own id.
+  level:
+    mid: Reaches shards, a query server and copies.
+    senior: Adds both halves decided at once, and one moment for each walk, unprompted.
+    staff: Explains how the parts together keep each promise, and what each one's failure does.
+- dimension: deepDive
+  strong: Takes one hard case to the end, such as a pending half met by a walk that already has its number, and shows why the answer is right.
+  weak: Says "use a transaction" without saying what each machine writes, and when.
+  level:
+    mid: Describes both halves going in together once shown the failure.
+    senior: Finds the add and delete race, and the chain that never existed.
+    staff: Argues why a caught-up copy and a number together can't miss a link.
+- dimension: tradeoffs
+  strong: 'Says what each promise costs: extra rounds for a link, space for old versions, an extra trip for a copy, a missed chain through a known business.'
+  weak: Presents exactness as free, or gives it up without asking.
+  level:
+    mid: Names the cost of writing each link twice.
+    senior: Weighs one counter against clocks with a known error.
+    staff: Says how many payouts people can look at, and what that means for the limits.
+- dimension: communication
+  strong: Follows one chain through the whole design, and says which failure each part answers.
+  weak: Lists techniques with no failure behind them.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads from one failure to the next.
+    staff: Keeps time for the hardest promise, and says what was left out.
+notes: "Never hand over a fix. When a candidate is stuck, make the failure concrete: a machine that dies between two writes, or a clock that runs a little fast. The good answers above are for judging, not for saying. Listen for what must never be missed. Many candidates design a fast walk, and never say how it sees a link from a moment ago. Two designs are fine for ordering: one source of numbers, or clocks with a known error and a wait. Judge the cost they name. Reading only from leaders with more shards also works, so ask what the other copies are for. Writing both halves and confirming at the end loses no confirmed link, but ask what walks see in the meantime. A candidate who keeps linked accounts on one machine is making a real trade. Ask what happens when the groups change. Leave at least seven minutes for the power company. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower."
