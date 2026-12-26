@@ -11,11 +11,12 @@ class Solution {
                 }
                 String digits = word.substring(i, j);
                 int k = 0;
-                // Keep the last 0 when the run is all zeros.
+                // Drop leading zeros, but never the last digit, so 00 becomes 0.
                 while (k < digits.length() - 1 && digits.charAt(k) == '0') {
                     k++;
                 }
-                seen.add(digits.substring(k));
+                String stripped = digits.substring(k);
+                seen.add(stripped);
                 i = j;
             } else {
                 i++;

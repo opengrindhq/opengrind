@@ -14,9 +14,10 @@ public:
                 while (j < n && word[j] >= '0' && word[j] <= '9') j++;
                 string digits = word.substr(i, j - i);
                 size_t k = 0;
-                // Keep the last 0 when the run is all zeros.
+                // Drop leading zeros, but never the last digit, so 00 becomes 0.
                 while (k + 1 < digits.size() && digits[k] == '0') k++;
-                seen.insert(digits.substr(k));
+                string stripped = digits.substr(k);
+                seen.insert(stripped);
                 i = j;
             } else {
                 i++;
