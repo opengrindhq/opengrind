@@ -9,4 +9,5 @@ def max_path_sum_between_leaves(root):
         return -1
     left = best_below(root.left) if root.left is not None else 0
     right = best_below(root.right) if root.right is not None else 0
-    return root.val + left + right
+    total = root.val + left + right
+    return total

@@ -1,4 +1,5 @@
 def max_path_sum_between_leaves(root):
+    # paths: for each leaf, its root path, the nodes from the root down to it.
     paths = []
     trail = []
 
@@ -21,7 +22,8 @@ def max_path_sum_between_leaves(root):
             k = 0
             while k < min(len(a), len(b)) and a[k] is b[k]:
                 k += 1
-            # a[k - 1] is the highest node the two leaves share, so the path starts there.
-            total = sum(node.val for node in a[k - 1:]) + sum(node.val for node in b[k:])
+            # top: the lowest node both root paths share. It is the highest node on the path between the leaves.
+            top = a[k - 1]
+            total = top.val + sum(node.val for node in a[k:]) + sum(node.val for node in b[k:])
             best = max(best, total)
     return best

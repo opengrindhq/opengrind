@@ -5,19 +5,29 @@ class Solution {
         return best[0];
     }
 
+    // up: the largest sum on a path down from this node to a leaf, this node included.
     private int bestBelow(TreeNode node, int[] best) {
         if (node.left == null && node.right == null) {
-            return node.val;
+            int up = node.val;
+            return up;
         }
         if (node.left == null) {
-            return node.val + bestBelow(node.right, best);
+            int right = bestBelow(node.right, best);
+            int up = node.val + right;
+            return up;
         }
         if (node.right == null) {
-            return node.val + bestBelow(node.left, best);
+            int left = bestBelow(node.left, best);
+            int up = node.val + left;
+            return up;
         }
         int left = bestBelow(node.left, best);
         int right = bestBelow(node.right, best);
-        best[0] = Math.max(best[0], left + node.val + right);
-        return node.val + Math.max(left, right);
+        // total: the largest path whose highest node is this one.
+        int total = left + node.val + right;
+        best[0] = Math.max(best[0], total);
+        // A path that goes on to the parent can use only one side.
+        int up = node.val + Math.max(left, right);
+        return up;
     }
 }
