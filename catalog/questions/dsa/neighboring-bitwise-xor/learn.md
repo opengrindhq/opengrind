@@ -1,26 +1,30 @@
 ## Pattern
 
-A ring of constraints where each value depends on two neighbours. Look for a quantity that cancels out around the ring.
+A ring where each entry links two neighbours. Fix one value, walk round once, and check that the walk comes back to where it began.
 
 ## Key insight
 
-Each bit of the original appears in exactly two entries of derived, once with each neighbour. Two copies of the same bit cancel under XOR. So the XOR of all the entries of derived must be 0, and any derived array with total 1 is impossible. When the total is 0, a valid original always exists.
+One bit and the entry beside it give the next bit. So the first bit decides all the others. Suppose it is 0 and walk round the ring: the closing entry must lead back to 0. Starting from 1 flips every bit and changes no entry, so one walk is enough.
 
 ## Questions that lead there
 
-1. If you knew one bit of the original, could you find all the others? What would stop you?
-2. When the chain comes back around to the first bit, what must be true?
-3. How many times does each original bit appear in derived? What does XOR do to a bit that appears twice?
-4. So what single number about derived decides the answer?
-5. Could that number be computed in one pass without building any original?
+1. Show `question`. What does a 1 on a line tell you about its two bits? What does a 0 tell you?
+2. How could you answer with no clever idea at all? Show `every-original`, then step through it.
+3. How many originals are there for 4 bits? For 5? For 100,000?
+4. Suppose you know one bit is 0 and the entry beside it is 1. What is the next bit? Did you have a choice?
+5. So how many bits do you really have to guess? Show `ring-closes`, then step through it as far as the last bit.
+6. One entry is left. Which two bits does it link, and what must the walk give there? Now show the last step.
+7. What changes if the first bit is 1 instead of 0? Do you need a second walk?
+8. Show `ring-fails`, then step through it. At which step do you first know the answer?
+9. What do you need to remember during the walk?
 
 ## Traps
 
-- **Forgetting the wrap-around.** Rebuilding the chain and never checking the last entry accepts too much. Let them run `odd-ones-trap`.
-- **Counting the wrong bits.** The parity that matters is the count of ones, not zeros. Ask why the two only agree when the length is even. Let them run `odd-zeros-trap`.
+- **Leaving out the closing entry.** The bits can always be filled in, so code that stops there returns true every time. Ask which entry has not been used. Let them run `odd-ones-trap`.
+- **Counting the zeros.** Ask what a 0 does to the next bit, and what a 1 does. Let them run `odd-zeros-trap`.
+- **Saying true for any single bit.** Ask which two bits the entry compares. The only entry is the closing one, and it compares the bit with itself. Let them run `single-one`.
 
 ## Prerequisites
 
-- XOR: 1 when two bits differ, 0 when they match, and x XOR x is 0.
-- Reading a ring of values with a wrap-around index.
-- Checking a claim against a small case before trusting it.
+- XOR of two bits: 1 when they differ, 0 when they match.
+- A ring in an array: after the last index comes index 0.
