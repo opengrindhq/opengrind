@@ -4,6 +4,7 @@
  */
 function sortMatrix(mat) {
     const n = mat.length;
+    // The front of a row is its first value not taken yet. Only the fronts are kept.
     const heap = [];
     const less = (a, b) => a[0] < b[0];
     const push = (item) => {
@@ -40,7 +41,10 @@ function sortMatrix(mat) {
     while (heap.length > 0) {
         const [value, r, c] = pop();
         result.push(value);
-        if (c + 1 < n) push([mat[r][c + 1], r, c + 1]);
+        if (c + 1 < n) {
+            const following = mat[r][c + 1];
+            push([following, r, c + 1]);
+        }
     }
     return result;
 }

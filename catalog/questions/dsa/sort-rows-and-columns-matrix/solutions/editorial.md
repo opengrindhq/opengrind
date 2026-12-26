@@ -1,20 +1,39 @@
-## Sort it all
+## Join the rows and sort
 
-Copy every value into one list and sort it. With n at most 100 there are at most 10,000 values, so this runs well within the limit. It takes O(n^2 log n) time and O(n^2) extra space for the copy. It is a fine answer, but it ignores the fact that the rows are already sorted.
+Every row is in order and every column is in order, but the grid as a whole is not. The next value after a cell may be in any row.
 
-## Merge the rows with a heap
+The simplest way ignores the grid. Copy every value into one list and sort it. The picture below shows why the sort can't be skipped.
 
-Every row is sorted, so the answer is a merge of n sorted lists. The smallest value not yet output is always the front value of some row. Keep a min-heap holding one entry per row: that row's current value, along with its row and column. Pop the smallest entry, add its value to the answer, and push the next value from the same row, if the row has one left.
+<figure data-figure="joined-rows"></figure>
 
-Each value is pushed once and popped once. Every heap step costs O(log n), because the heap never holds more than n entries. The total time is O(n^2 log n), and the extra space is O(n), not counting the answer.
+Reading column by column is just as wrong, although it works on the first example. On the rows 1, 2, 3, then 4, 5, 6, then 7, 8, 9, it starts 1, 4, 7, 2.
 
-Walkthrough on the first example, `mat = [[2,6,9],[3,7,10],[5,8,11]]`:
+There are n × n values, at most 10,000, so this is fast enough. Sorting takes O(n² log n) time. A library sort can also need working room that grows with the list, so we count O(n²) space. It is a fine answer, but it sorts values that were already in order along each row.
 
-- The heap starts with 2 (row 0), 3 (row 1) and 5 (row 2). Pop 2 and push 6 from row 0.
-- Pop 3 and push 7 from row 1. Pop 5 and push 8 from row 2.
-- Pop 6 and push 9. Pop 7 and push 10. Pop 8 and push 11.
-- The heap now holds 9, 10 and 11, and drains in that order.
+## Take the smallest front each time
 
-The output is 2, 3, 5, 6, 7, 8, 9, 10, 11.
+Build the answer one value at a time. Which value comes next?
 
-Reading the rows in order would give 2, 6, 9, 3, and so on, which is wrong because the 3 in row 1 must come before the 6.
+Call the first value not taken yet in a row its **front**. The row is sorted, so nothing left in it is smaller than its front. That holds for every row, so the smallest value left in the whole grid is one of the fronts.
+
+So we only compare the fronts, never the values behind them. Take the smallest front and add it to the answer. The next value of that row becomes its new front.
+
+To find the smallest front quickly, keep the fronts in a min-heap. That is a structure that hands back its smallest item quickly. Each item also holds its row and column, so we know which value to put in next. The picture below runs this. Watch 30: it becomes a front early, then waits while the rows below catch up.
+
+<figure data-figure="smallest-front"></figure>
+
+This is called a k-way merge: several sorted lists become one, always taking the smallest front.
+
+### What can go wrong
+
+- **No new front.** If a row's next value never enters the heap, the rest of that row is lost. On `rows-interleave-2`, that mistake returns only 1, 2.
+- **A finished row.** When a row's last value is taken, no value replaces it. The heap shrinks, and the work ends when it is empty.
+- **Equal fronts.** Either may go first, because the answer looks the same. The other one stays in the heap for its own turn, so every repeat is kept.
+
+### Cost
+
+Each of the n² values enters the heap once and leaves once. The heap never holds more than n items, so each of those moves takes O(log n) time. The total is O(n² log n) time.
+
+That is no faster in growth than sorting everything. What we save is room: the heap needs O(n) space beyond the answer.
+
+We only used the order along the rows. The columns could be in any order and this would still work.

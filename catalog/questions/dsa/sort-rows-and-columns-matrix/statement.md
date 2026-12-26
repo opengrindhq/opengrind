@@ -1,8 +1,10 @@
-A square grid `mat` has `n` rows and `n` columns of positive integers. Reading any row from left to right never goes down, and reading any column from top to bottom never goes down.
+You get a square grid `mat` with `n` rows and `n` columns of positive integers. Values never go down from left to right along a row, or from top to bottom along a column.
 
-Return every one of the `n * n` entries in a single list, ordered from smallest to largest, with repeats kept.
+Return all `n * n` values in one list, from smallest to largest. Keep repeats: a value in three cells appears three times.
 
-A good solution takes about `n^2 log n` steps and needs only `n` extra slots beyond the list you return. The tests check only the returned list, not time or space.
+Aim for about `n^2 log n` steps and only `n` extra slots beyond the list you return. The tests check only the returned list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

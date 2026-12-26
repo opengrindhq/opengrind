@@ -1,19 +1,22 @@
+import java.util.*;
+
 class Solution {
     public int[] sortMatrix(int[][] mat) {
         int n = mat.length;
-        PriorityQueue<int[]> pq = new PriorityQueue<>((a, b) -> Integer.compare(a[0], b[0]));
+        // The front of a row is its first value not taken yet. Only the fronts are kept.
+        PriorityQueue<int[]> heap = new PriorityQueue<>((a, b) -> Integer.compare(a[0], b[0]));
         for (int r = 0; r < n; r++) {
-            pq.add(new int[]{mat[r][0], r, 0});
+            heap.add(new int[]{mat[r][0], r, 0});
         }
         int[] result = new int[n * n];
-        int k = 0;
-        while (!pq.isEmpty()) {
-            int[] top = pq.poll();
-            int r = top[1];
-            int c = top[2];
-            result[k++] = top[0];
+        int size = 0;
+        while (!heap.isEmpty()) {
+            int[] top = heap.poll();
+            int value = top[0], r = top[1], c = top[2];
+            result[size++] = value;
             if (c + 1 < n) {
-                pq.add(new int[]{mat[r][c + 1], r, c + 1});
+                int following = mat[r][c + 1];
+                heap.add(new int[]{following, r, c + 1});
             }
         }
         return result;
