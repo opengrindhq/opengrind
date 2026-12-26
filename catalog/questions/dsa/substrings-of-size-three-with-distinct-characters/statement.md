@@ -1,6 +1,8 @@
-A contiguous substring of three characters is considered valid if all three of its letters are distinct.
+You are given a string `s`. Return how many of its three-letter substrings have no repeated letter.
 
-Given a string `s`, count how many three-character substrings in `s` have no repeated letters. If an identical substring occurs at multiple positions in the string, count each occurrence. If `s` has fewer than three characters, the answer is 0.
+A substring is a run of letters that sit side by side in `s`. If the same three letters appear at several places, count each place. If `s` has fewer than three letters, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

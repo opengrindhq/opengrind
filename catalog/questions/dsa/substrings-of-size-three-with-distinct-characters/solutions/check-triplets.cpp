@@ -10,7 +10,10 @@ public:
         }
         int count = 0;
         for (size_t i = 0; i + 2 < s.length(); ++i) {
-            if (s[i] != s[i + 1] && s[i] != s[i + 2] && s[i + 1] != s[i + 2]) {
+            char first = s[i];
+            char second = s[i + 1];
+            char third = s[i + 2];
+            if (first != second && first != third && second != third) {
                 ++count;
             }
         }
