@@ -1,5 +1,5 @@
 def shortest_distance(master):
-    # Explores to find the target's cell, then returns its straight-line steps from the start, ignoring walls.
+    # Walks the grid to find the target's cell, then adds the rows and columns between it and the start, ignoring walls.
     opposite = {"U": "D", "D": "U", "L": "R", "R": "L"}
     deltas = {"U": (-1, 0), "D": (1, 0), "L": (0, -1), "R": (0, 1)}
     seen = {(0, 0)}

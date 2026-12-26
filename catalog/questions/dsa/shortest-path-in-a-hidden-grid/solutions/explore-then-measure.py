@@ -31,7 +31,7 @@ def shortest_distance(master):
             blocked.add(cell)
     if not targets:
         return -1
-    # Breadth-first search over the recorded map, from the start.
+    # Breadth-first search over the map, from the start.
     dist = {(0, 0): 0}
     queue = [(0, 0)]
     for r, c in queue:
