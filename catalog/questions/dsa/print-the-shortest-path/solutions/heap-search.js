@@ -56,10 +56,11 @@ function shortestRoute(n, edges) {
         const [dist, town] = heap.pop();
         if (dist > best[town]) continue;
         for (const [nxt, w] of graph[town]) {
-            if (dist + w < best[nxt]) {
-                best[nxt] = dist + w;
+            const arrival = dist + w;
+            if (arrival < best[nxt]) {
+                best[nxt] = arrival;
                 cameFrom[nxt] = town;
-                heap.push([best[nxt], nxt]);
+                heap.push([arrival, nxt]);
             }
         }
     }

@@ -2,7 +2,7 @@ import heapq
 
 
 def shortest_route(n, edges):
-    # Wrong on purpose: each road is only followed from the town it is written from.
+    # Wrong on purpose: each road goes only into the list of the town written first.
     graph = [[] for _ in range(n + 1)]
     for a, b, w in edges:
         graph[a].append((b, w))
@@ -15,10 +15,11 @@ def shortest_route(n, edges):
         if dist > best[town]:
             continue
         for nxt, w in graph[town]:
-            if best[nxt] is None or dist + w < best[nxt]:
-                best[nxt] = dist + w
+            arrival = dist + w
+            if best[nxt] is None or arrival < best[nxt]:
+                best[nxt] = arrival
                 came_from[nxt] = town
-                heapq.heappush(heap, (best[nxt], nxt))
+                heapq.heappush(heap, (arrival, nxt))
     if best[n] is None:
         return [-1]
     route = [n]

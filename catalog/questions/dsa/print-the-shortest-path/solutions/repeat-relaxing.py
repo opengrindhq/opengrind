@@ -1,13 +1,12 @@
 def shortest_route(n, edges):
-    best = [None] * (n + 1)
     came_from = [0] * (n + 1)
-    best[1] = 0
+    best = [None, 0] + [None] * (n - 1)
     for _ in range(n - 1):
         for a, b, w in edges:
             for u, v in ((a, b), (b, a)):
                 if best[u] is not None and (best[v] is None or best[u] + w < best[v]):
-                    best[v] = best[u] + w
                     came_from[v] = u
+                    best[v] = best[u] + w
     if best[n] is None:
         return [-1]
     route = [n]
