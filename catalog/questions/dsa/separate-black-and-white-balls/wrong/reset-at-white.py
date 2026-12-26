@@ -1,5 +1,5 @@
 def minimum_steps(s: str) -> int:
-    # wrong: the black-ball count restarts after every white ball
+    # wrong: the count of black balls goes back to 0 after every white ball
     blacks = 0
     steps = 0
     for ball in s:
