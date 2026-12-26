@@ -11,7 +11,8 @@ public:
         for (int right = 0; right < (int)values.size(); right++) {
             counts[values[right]]++;
             while ((int)counts.size() > k) {
-                if (--counts[values[left]] == 0) counts.erase(values[left]);
+                int y = values[left];
+                if (--counts[y] == 0) counts.erase(y);
                 left++;
             }
             if ((int)counts.size() == k) {
@@ -19,7 +20,8 @@ public:
                     counts[values[left]]--;
                     left++;
                 }
-                if (best.empty() || right - left < best[1] - best[0]) best = {left, right};
+                int length = right - left + 1;
+                if (best.empty() || length < best[1] - best[0] + 1) best = {left, right};
             }
         }
         return best.empty() ? vector<int>{-1, -1} : best;

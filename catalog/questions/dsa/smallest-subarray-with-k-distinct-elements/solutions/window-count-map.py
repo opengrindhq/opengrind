@@ -14,6 +14,7 @@ def smallest_k_distinct_window(values, k):
             while counts[values[left]] > 1:
                 counts[values[left]] -= 1
                 left += 1
-            if best is None or right - left < best[1] - best[0]:
+            length = right - left + 1
+            if best is None or length < best[1] - best[0] + 1:
                 best = (left, right)
     return list(best) if best else [-1, -1]
