@@ -1,0 +1,221 @@
+# The interviewer's notes for the distributed linked list, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design one very long shared playlist, open to everyone. People add songs anywhere in it, remove them, and
+  walk through it in order. It's too large for one machine. How would you store it, and what does an add do?
+clarifications:
+- ask: What does an add look like?
+  answer: Someone picks a song they can see and adds theirs right after it. Or they add to the very end.
+- ask: If two people add after the same song at once, who comes first?
+  answer: Either is fine. But both songs stay, and everyone sees the same order from then on.
+- ask: What should a walk see if the list changes under it?
+  answer: Every song that was there the whole time, once, and in order. Songs added behind the walker can be missed.
+- ask: Can people jump to a position?
+  answer: Yes, such as the five-billionth song. It may be about a second behind the latest edits. The order itself may
+    never be wrong.
+- ask: What may a lost machine cost?
+  answer: No saved edit. A walk may pause for a few seconds, but it never starts again from the top.
+- ask: How long is the list?
+  answer: '{{list_items}}, at about {{song_bytes}} each.'
+  shows: question
+- ask: How many edits do we get?
+  answer: Up to {{edit_rate}}. On a busy night, {{end_adds}} of those are at the end.
+- ask: How often do people jump to a position?
+  answer: Up to {{jump_rate}}.
+- ask: Is it one list or many?
+  answer: One huge one. Assume it doesn't fit on one machine.
+- ask: Can someone move a song?
+  answer: For now, that's a remove and an add.
+- ask: Can the same song be in the list twice?
+  answer: Yes.
+path:
+- phase: 'Scope: what an add names, and what a walk may miss'
+  minutes: 5
+  steps: []
+- phase: 'A first design, and two adds at one spot'
+  minutes: 8
+  steps:
+  - links
+  - own-place
+- phase: Dividing the list, one order, and lost machines
+  minutes: 12
+  steps:
+  - chunks
+  - one-at-a-time
+  - copies
+- phase: Walking through a failure, and finding a position
+  minutes: 12
+  steps:
+  - walk
+  - positions
+  - late-counts
+- phase: Full chunks and the busy end
+  minutes: 8
+  steps:
+  - divide-live
+  - busy-end
+probes:
+- step: own-place
+  first: Two people add after the same song at the same moment. Walk me through what each one reads and writes.
+  push:
+  - A lock would save both songs. Why might you still change the design?
+  - How does your design read the next hundred songs?
+  good: Finds that one song can vanish when an add reads a neighbour and then changes it. Either locks, and names the costs
+    (two writes an add, one lookup a song, rows on two machines later), or gives each song a sort key with gaps so an add
+    writes one row.
+- step: chunks
+  first: The list no longer fits on one machine. Which songs go together?
+  push:
+  - An add goes right after the last song on one machine. How many machines does it change?
+  good: Keeps neighbours together in ranges of keys, many small ones placed by a directory. Rejects a hash, since a walk
+    would ask every machine. Sees that an add after the last song of a range still belongs to that range.
+- step: one-at-a-time
+  first: Two servers pick a place for a new song at the same moment, and pick the same one. What do readers see?
+  push:
+  - Could you fix that without one machine in charge?
+  - What if the song she's adding after was just removed?
+  good: Sends edits to one leader for each chunk, which picks keys in turn, so the second add sees the first. If a unique id
+    ends each key instead, says that ids then decide the order, and that copying and cutting still need one agreed order of
+    edits.
+- step: copies
+  first: You tell Maya her song is saved, and the machine dies. Is it still there?
+  push:
+  - How do you know the machine that takes over has it?
+  - What if the old machine was only slow, and comes back?
+  good: Saves on two of three machines before answering. Any two share a machine with the two that saved, and a vote goes only
+    to a log that has everything. Writes from an older leader are refused by its number.
+- step: walk
+  first: Someone is halfway through the list when the machine they're reading from dies. What happens to their walk?
+  push:
+  - A song was added near the top in the meantime. Does she hear a song twice?
+  - What if the last song she heard is removed?
+  good: The app keeps the key of the last song and asks for the songs after it, so no server holds her place. An add behind her
+    changes nothing, and a removed song's key is still a place. Says the walk waits up to {{failover_s}} for a new leader.
+- step: positions
+  first: She types a position far down the list. How do you find that song?
+  push:
+  - How much work is that for {{jump_rate}}?
+  good: Counts the songs in each chunk and skips whole chunks. Adds totals of totals once the jump rate makes adding up
+    {{chunks}} too much work, or keeps the plain list and says what it costs. Doesn't count through a chunk's {{chunk_songs}} either, since
+    the leader keeps smaller counts inside it.
+- step: late-counts
+  first: Every add changes how many songs come before the rest. What does an add have to update?
+  push:
+  - What if one of those updates is lost?
+  - She jumps to a position and removes that song, but your counts were old. What gets removed?
+  good: Sees that one total can't take every edit in step, about {{total_rate}}, and lets counts lag about a second. Sends whole
+    counts with versions, again until confirmed, and a new leader sends the counts of all its chunks. Edits name a key and an entry id, never a position.
+- step: divide-live
+  first: A chunk is full while people are adding to it. How do you divide it?
+  push:
+  - An add arrives in the middle of that. Where does it go?
+  - A server still thinks the old chunk has everything. What happens?
+  good: Makes the cut one entry in the chunk's log, so all copies cut at the same point and nothing is copied. The old owner
+    refuses requests outside its range and says who has them.
+- step: busy-end
+  first: Thousands of people a second add to the very end. What breaks?
+  push:
+  - Does dividing the last chunk help?
+  - Where does your fix stop working?
+  good: Sees that dividing doesn't spread one spot. Saves all waiting adds with one write, about {{group_size}} at a time. Names
+    the ceiling, which is what one leader can write and send.
+- step: key-length
+  first: A thousand people add at the same spot, one after another. What happens to your keys?
+  good: Halving the gap costs about a bit an add, so {{spot_adds}} make a key of {{halving_bytes}}. Small steps from the newer
+    neighbour keep a run short. Sets a limit, and rewrites a chunk's keys when one gets near it. Says how an old
+    cursor still works, since each key travels with a rewrite number, and a note leads from old keys to new.
+- step: same-add-twice
+  first: The app never hears back, and sends the add again. Is the song in the list twice?
+  good: The app makes one id for the entry and sends it with every try. The leader keeps recent ids in the log, so a repeat gets the
+    first answer, also after a new leader. At a cut, each id goes with the place its add named. Ids are kept for a short time, about
+    {{id_keep_s}}, and the app stops trying sooner.
+- step: paused-leader
+  first: A leader freezes for ten seconds and wakes up. Could it give someone an old answer?
+  good: Its writes are refused by its number. Its reads need a promise that runs out, {{lease_s}}, before followers may vote at
+    {{notice_s}}, measured in elapsed time. Or it checks with a follower before it answers.
+- step: replace-machine
+  first: A whole machine is gone for good. How does the list get back to three copies?
+  good: Its chunks have copies on many other machines, so many copy to many, in about {{rebuild_min}} for a full one, with a limit
+    on copying speed. New leaders are ready in seconds, long before the copying ends. With thousands of chunks on a
+    machine, signs of life and log writes are shared by all of them.
+wrong_roads:
+- says: Lock both neighbours for every add
+  exposes: It keeps both songs, but it's two writes an add and one lookup a song. Once the rows are on two machines, each add
+    has to lock both.
+- says: Store each song's position number
+  exposes: One add near the top renumbers everything after it.
+- says: Spread the songs over machines by a hash
+  exposes: Each step of a walk has to ask every machine for the next song.
+- says: Order two adds by the time on each server's clock
+  exposes: The clocks don't agree, and nothing can be added between two songs at the same place.
+- says: Walk by page number
+  exposes: An add behind the walker shifts every page, so a song is heard twice.
+  shows: walk-on@by-place
+- says: Update the total count in the same step as every add
+  exposes: Every edit in the list waits for one number, which takes about {{total_rate}}.
+- says: Divide the last chunk again and again to spread the adds at the end
+  exposes: The end is always in one of the halves, so one machine still gets every add.
+levels:
+  mid: Finds how one of two adds at the same spot is lost, and fixes it with a lock or a key for each song. Divides the list into
+    ranges of neighbours, and keeps copies. Carries on a walk from the last song once pushed.
+  senior: Gives each song a key without a push, and one leader for each chunk to hand them out. Saves on two of three before
+    answering, and says why no vote can miss a saved edit. Walks by key, finds positions by counting chunks, and lets the counts
+    lag while edits name keys.
+  staff: Cuts a chunk with one line in its log, and follows an add and a walk through the cut. Finds that the end of the list can't be
+    spread, saves adds in groups, and names the ceiling. Covers key length, an add sent twice, a paused leader's reads, and
+    copying a dead machine's chunks.
+rubric:
+- dimension: requirements
+  strong: Asks what an add names, who wins at one spot, what a walk may miss, how fresh a position must be, and what a lost machine
+    may cost.
+  weak: Starts with machines and pointers, and never asks what order or walking must guarantee.
+  level:
+    mid: Asks how adds work and how big the list is.
+    senior: Asks what a walk should see while the list changes, and what a lost machine may cost.
+    staff: Also asks whether positions may lag, and uses the answer later.
+- dimension: estimation
+  strong: Does each sum where it decides something, such as the list against one machine, edits against one shared total, and adds at the
+    end against one leader.
+  weak: Opens with long arithmetic that decides nothing, or never compares a rate with what one machine takes.
+  level:
+    mid: Sizes the list, and sees it needs several machines.
+    senior: Shows that one shared total can't take every edit.
+    staff: Works out saves a second for one leader, and the size of a group.
+- dimension: architecture
+  strong: Chunks of neighbouring songs found by a directory, one leader and two followers each, a tree of counts that may lag, and an app
+    that keeps its own place.
+  weak: Rows that point at each other across machines, with no plan for two adds at once.
+  level:
+    mid: Reaches ranges of songs on several machines, with copies.
+    senior: Adds a leader for each range, and a way to find positions.
+    staff: Adds live cuts, and keeps old directory copies harmless.
+- dimension: deepDive
+  strong: Follows two adds at one spot step by step to one clear order, and shows why no saved edit is lost and why no song is heard twice.
+  weak: Says "use a lock" or "use consensus" and can't trace a case through it.
+  level:
+    mid: Traces the lost song once shown the case.
+    senior: Finds the case alone, and argues why a new leader has every saved edit.
+    staff: Traces an add and a walk through a cut, and a paused leader's reads.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a round trip for each edit, one machine for each chunk''s edits, counts a second late, a ceiling at one
+    spot.'
+  weak: Presents every choice as free, or calls a lock simply wrong.
+  level:
+    mid: Names the cost of keeping copies once asked.
+    senior: Weighs a lock against keys, and exact counts against late ones.
+    staff: Names the ceiling at one spot, and says what would have to be given up past it.
+- dimension: communication
+  strong: Uses one small list and the same few songs to show each problem before fixing it.
+  weak: Lists parts without saying which problem each one solves.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Shows what breaks before each change.
+    staff: Keeps time, and steers to the hardest open case.
+notes: 'Never hand over a fix. When a candidate is stuck, give a small case: a song called Cedar, and two people adding after it. Then ask what
+  each one reads and writes. The good answers above are for judging, not for saying. A lock does save both songs, so don''t call it wrong;
+  ask what it costs when the two rows sit on two machines. A unique id at the end of each key also settles a tie; accept it, and ask who
+  decides the order of the edits when there are copies. A plain list of chunk counts is fine for a few jumps; give the rate and ask
+  again. Updating one total with every edit and asking every chunk at each jump both cost too much, so don''t say either could work. Listen for an edit that
+  names a position: it''s the most common slip, and it removes the wrong song when counts are old. Useful values: a save on two of three
+  takes {{save_ms}}, a chunk is about {{chunk_bytes}}, a machine is filled to {{machine_bytes}} at most, and a leader is called dead
+  after {{notice_s}}. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase
+  minutes, and move on when a phase runs out, so every phase gets asked.'
