@@ -5,6 +5,7 @@ class Solution {
             char expected = i % 2 == 0 ? '0' : '1';
             if (s.charAt(i) != expected) mismatches++;
         }
-        return Math.min(mismatches, s.length() - mismatches);
+        int opposite = s.length() - mismatches;
+        return Math.min(mismatches, opposite);
     }
 }
