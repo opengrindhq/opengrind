@@ -7,11 +7,13 @@ class Solution {
         int[] ordered = nums.clone();
         Arrays.sort(ordered);
         List<Integer> picked = new ArrayList<>();
-        int running = 0;
+        int kept = 0;
         for (int i = ordered.length - 1; i >= 0; i--) {
-            picked.add(ordered[i]);
-            running += ordered[i];
-            if (running > total - running) {
+            int value = ordered[i];
+            picked.add(value);
+            kept += value;
+            int rest = total - kept;
+            if (kept > rest) {
                 break;
             }
         }

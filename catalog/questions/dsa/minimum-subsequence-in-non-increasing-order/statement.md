@@ -1,8 +1,12 @@
-You are given a list of positive whole numbers, `nums`. Choose some of its numbers to keep. The kept numbers, in their original order, form a subsequence. The numbers you leave out are the rest.
+You are given a list of positive whole numbers, `nums`. Pick some of them to keep. The numbers you leave out are the rest.
 
-A choice is good when the sum of the kept numbers is strictly greater than the sum of the numbers left out.
+A pick wins when the sum of the kept numbers is strictly greater than the sum of the rest. A tie is not a win.
 
-Return a good choice with as few numbers as possible. If several good choices have that same smallest size, return the one whose kept numbers have the largest total. List the kept numbers in non-increasing order, so the largest comes first.
+Return a winning pick with as few numbers as possible. If several winning picks have that same smallest size, return the one with the largest sum. List its numbers in non-increasing order, so the largest comes first.
+
+Equal numbers count separately: a value that appears twice can be kept twice. Keeping every number is allowed, and the rest then adds up to 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
