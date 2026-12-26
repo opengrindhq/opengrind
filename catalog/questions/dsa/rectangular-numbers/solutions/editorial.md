@@ -1,18 +1,36 @@
 ## Count steps to the closest side
 
-Pick a cell at row `i` and column `j` in a square of side `2N - 1`. Measure how many steps it is from each of the four sides: `i`, `j`, `2N - 2 - i` and `2N - 2 - j`. The smallest of these is how many layers the cell sits in from the outside. Its value is N minus that number.
+Row by row, this grid is awkward. The top row is all the same value, the next one is not, and the middle row falls and rises again. It gets simple when you look at one cell at a time.
 
-Every cell gets its own constant-time formula, so you never have to think about the grid as a whole. The output has (2N - 1) squared cells, so the work is O(N^2) time, and the extra space beyond the output is O(1).
+**The slow way first.** Stand on a cell and walk straight out to each of the four sides, counting steps. The smallest count is the closest side. Subtract it from `n` and write the result. This is right, but every cell walks the full height and the full width of the grid. For n = 100 there are 39,601 cells, and the walks take almost 16 million steps. In general that is O(n³).
 
-Here is a walkthrough with N = 2, a 3 by 3 grid:
+**The insight.** A cell's row and column numbers already are its step counts, so there is nothing to walk. With `size = 2n - 1`, the cell at row `i` and column `j` is:
 
-| Cell | Steps to the closest side | Value (2 minus steps) |
-|---|---|---|
-| (0,0) | 0 | 2 |
-| (0,1) | 0 | 2 |
-| (1,0) | 0 | 2 |
-| (1,1) | 1 | 1 |
+- `i` steps from the top, and `size - 1 - i` from the bottom
+- `j` steps from the left, and `size - 1 - j` from the right
 
-The centre cell is the only one one step in. Every other cell lies on an edge, so it holds 2. Row 0 reads 2 2 2, row 1 reads 2 1 2, and row 2 reads 2 2 2. That's the answer for example 1.
+The picture below measures one cell of the grid for n = 3. Watch how each walk matches a count you can read off.
 
-No cell depends on any other cell, so the order you fill them in doesn't matter. Checking the corners and the centre by hand is a quick way to confirm the formula before you code it.
+<figure data-figure="one-cell"></figure>
+
+The code does this for every cell. In the next picture, each row's count to the top or bottom is already on the right, and each column's count to the left or right is in the last row. Watch the smaller one decide.
+
+<figure data-figure="row-by-row"></figure>
+
+**Why it is correct.** The statement defines a cell by its closest side. A square has only four sides, and we measure all four, so the smallest count is the closest side. No cell needs another cell's value, so the order of filling doesn't matter. The two loops visit each cell once.
+
+The centre is `n - 1` steps from every side, so it holds `n - (n - 1) = 1`. For n = 1 the only cell is both edge and centre, and it holds 1.
+
+**The trap: measuring only two sides.** It is easy to use the row number and forget the column. The picture below compares that with the right grid.
+
+<figure data-figure="two-sides-only"></figure>
+
+The top row looks fine, so check the middle one. The first example, n = 2, catches this too: its middle row must be 2, 1, 2, but the stripes give 1, 1, 1.
+
+**The other trap: two-digit values.** Some build each row as text and read it back one digit at a time. That works up to n = 9, then breaks.
+
+<figure data-figure="ten-in-one-cell"></figure>
+
+The test `n-ten` catches it. Store numbers, not characters.
+
+**Cost.** Each cell takes a fixed amount of work, and there are (2n - 1)² cells, so the time is O(n²). No answer can be faster, because every cell must be written. Beyond the grid we return, the extra space is O(1).
