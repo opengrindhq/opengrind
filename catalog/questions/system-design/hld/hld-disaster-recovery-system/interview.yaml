@@ -1,0 +1,192 @@
+# The interviewer's notes for the disaster recovery question, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: "Let's design disaster recovery for a bank. It runs from one data centre today. If that building is destroyed, another site must take over with its data almost current. How would you go about it?"
+clarifications:
+- ask: What do we have to survive?
+  answer: The loss of a whole data centre, for good. One broken server is already handled inside each site.
+  shows: question
+- ask: How much data may we lose?
+  answer: While the two sites can talk, nothing a customer was told is done. If they can't, we want to know at once what's at risk.
+- ask: How soon must the bank be back?
+  answer: Within {{back_target_min}} of the site going silent.
+- ask: If the link between the sites breaks, should payments stop?
+  answer: No. Cables break far more often than buildings do. Keep going, but don't call the second site ready.
+- ask: Should the switch be automatic, or does a person decide?
+  answer: That's your call. Tell me who decides, and on what facts.
+- ask: How far apart are the sites?
+  answer: About {{site_km}}.
+- ask: How many transfers are there?
+  answer: '{{transfers_day}} a day, and about {{peak_rate}} at a busy time.'
+- ask: How much data is there?
+  answer: '{{data_bytes}} in all. A full copy can be read back at about {{copy_rate}}.'
+- ask: What systems does the bank run?
+  answer: Five that matter here. The ledger, login, payments, cards and the app. Payments and cards need the ledger, and the app needs login and payments.
+- ask: How long does each system take to start?
+  answer: The ledger {{ledger_min}}, login {{login_min}}, payments {{payments_min}}, cards {{cards_min}} and the app {{app_min}}.
+- ask: Can the second site carry the full load?
+  answer: Yes. It has enough servers for the busiest hour.
+- ask: Could both sites be lost on the same day?
+  answer: Leave that out for today.
+path:
+- phase: 'Scope: what to survive, what may be lost, how soon back'
+  minutes: 5
+  steps: []
+- phase: Keeping the second site up to date
+  minutes: 10
+  steps:
+  - nightly-copy
+  - ship-log
+  - wait-for-hill
+- phase: A broken link, and an honest claim
+  minutes: 10
+  steps:
+  - go-alone
+  - honest-claim
+- phase: Deciding on the switch and carrying it out
+  minutes: 12
+  steps:
+  - decide-switch
+  - stop-old
+  - start-order
+- phase: Transfers in the middle, proof, and the way back
+  minutes: 8
+  steps:
+  - caught-middle
+  - rehearse
+  - go-home
+probes:
+- step: ship-log
+  first: How does the second site get its data, hour by hour?
+  push:
+  - What does it do if one change goes missing on the way?
+  - Do you still need the old backups?
+  good: Sends the database's own log in order, and the second site applies it. A gap in the numbers is noticed and asked for. Keeps the nightly copies and the log since, in more than one place, because a mistake is repeated at the second site too.
+- step: wait-for-hill
+  first: A customer's phone says "Sent". A second later the building is gone. Is that transfer safe?
+  push:
+  - What does your answer cost each transfer?
+  - What exactly must the second site have done before the customer hears "Sent"?
+  good: Confirms only after the second site has saved the entry on disk. Works out the round trip, {{link_wait_ms}}, and says that no customer notices. Sees that the first site now depends on the second.
+- step: go-alone
+  first: A digger cuts the link between the sites. What do customers see?
+  push:
+  - How long do you wait, and why that long?
+  good: Waits a few seconds, inside the {{app_wait_s}} the app waits, then goes on alone. Says that those transfers are in one building until the second site catches up, about {{alone_transfers}} if the link is out for {{cut_min}} at a busy time.
+- step: honest-claim
+  first: The link has been down for ten minutes. What does your readiness screen say, and how does it know?
+  push:
+  - Where does that fact live, and what if the main building goes a second later?
+  - What happens between the first site going on alone and the screen changing?
+  good: Sees that the second site can't know what it never received. The first site records that it's going on alone, outside its own building, before it confirms anything. Keeps the note in three places, and two must agree. When the screen can't read it, it says so.
+- step: decide-switch
+  first: The main site goes silent. Walk me through the next ten minutes.
+  push:
+  - How do you tell a lost building from a lost link?
+  - What if the site answers your health checks, but customers get errors?
+  good: Has watchers in several places, including something that behaves like a customer. One named person decides, on facts already gathered, with what would be lost on the same screen. Adds up the minutes, about {{before_min}} with one missed call. Failing customers alone also wake the person.
+- step: stop-old
+  first: You've switched. Then you learn that the old site never stopped. What happened to the customers it kept serving?
+  push:
+  - You can't reach it. How does it stop?
+  - How long does the new site wait before it starts, and why?
+  good: The old site may act only with a permission that runs out, and it can't renew when it's cut off. The new site waits longer than that permission lasts, {{lease_s}} against {{takeover_wait_s}}. A number goes up at each switch, so late messages are refused, and so is a late change to the record by the old site. The change of owner is one atomic step.
+- step: start-order
+  first: The second site has the data. How do you get from there to customers paying?
+  push:
+  - Add up the time. Does it fit in what we promised?
+  - How do phones find the new site?
+  good: Starts each system as soon as what it needs is up, from code, with a check after each. The time is the longest chain, {{start_chain}}, not the sum, {{start_sum}}. Changes where the bank's name leads, which phones remember only briefly, and lets people in a share at a time.
+- step: caught-middle
+  first: A customer pressed Send at the very moment the site went dark. What do they see, and what happens to their money?
+  push:
+  - Two customers see the same thing, but only one transfer arrived. How do you tell them apart?
+  - What about payments on their way to another bank?
+  good: The phone shows that it's checking, and asks again with the same id. The id is saved with the transfer, in one entry. Found means it's done, and not found means handle it now, once, even if the answer is then a refusal. Other banks get the same id, or are asked what arrived.
+- step: rehearse
+  first: How would you prove to a regulator that this works?
+  push:
+  - Your last test took {{drill_min}}. What does that say about a real flood?
+  - What would make a site that passed last month not ready today?
+  - The second site breaks an hour after today's check. When do you find out?
+  good: Switches for real every few months, runs from the second site through busy hours, and checks it daily in between. Its servers also report all the time, so a fault shows at once. Adds the minutes a planned test skips, so {{drill_min}} becomes {{flood_min}}. Being ready expires.
+- step: go-home
+  first: The old site comes back to life. What do you do with it?
+  push:
+  - It holds a transfer that the new site never got. What now?
+  good: Makes it follow the new site. Finds where the two logs part, sets the extra entries aside, and catches up. Moves back later, as one more planned switch. Says that the bank has no second site until then. So it needs a full copy and the log since in a third place, as the log alone can't rebuild anything.
+- step: copied-mistake
+  first: A bad release sets balances to zero. Does your second site help?
+  good: No, it repeats the mistake. Loads an older copy and plays the log up to the minute before. Sends later transfers in again as new requests, since their entries were built on wrong balances, and has people settle those refused. Says that this takes hours, and keeps copies that nobody can delete.
+- step: lost-while-alone
+  first: The link is down, and then the building floods. What do you tell customers?
+  good: Knows where the gap starts from the record, and roughly where it ends. Weighs waiting, with the bank closed, against switching. Tells customers plainly, and rebuilds from other banks, card networks and phones' receipts.
+- step: same-moment
+  first: Cards and the ledger are two databases. Could the second site hold one half of a payment?
+  good: Yes, if one stops sending and the other doesn't. Makes them stop as a group, and finds halves by the payment's id before opening.
+- step: further-apart
+  first: What changes if the second site is on another continent?
+  good: One round trip is {{far_wait_ms}}, too long for a busy account. Keeps a small copy of the log nearby and waits for that. The far site fetches the rest from it before it opens. Says what's lost if both go.
+wrong_roads:
+- says: The second site reports how far behind it is, and that's the readiness signal
+  exposes: With the link cut, it compares itself with the last thing it heard, and says 0.
+  shows: false-zero@screen
+- says: Switch as soon as the second site loses contact
+  exposes: A cut link looks the same as a lost building, so a digger can move the bank.
+- says: Send the old site a shutdown command during the switch
+  exposes: The switch happens because it can't be reached.
+- says: Confirm first, and send the change a moment later
+  exposes: Transfers people were told are done can vanish.
+- says: Stop all payments whenever the link is down
+  exposes: It's safe, but it breaks what was agreed. A digger can close the bank.
+- says: Tell the customer it failed, so they can try again
+  exposes: It may have gone through, and then they pay twice.
+- says: The data is complete, so the site is ready
+  exposes: Nothing shows that its systems start, or that customers can reach it.
+levels:
+  mid: Keeps a live copy at a second site, and sees that confirming too early loses transfers. Waits for the second site once pushed. Has a person switch over, and starts systems in a sensible order.
+  senior: Waits for the second site without a push, and says what a cut link then does. Sees that the second site can't judge its own readiness. Makes the old site stop by itself, adds up the minutes, and settles unanswered transfers with an id.
+  staff: 'Records the claim outside the main site before going on alone, and says why the order matters. Treats being ready as something that expires, and corrects a planned test''s time for a real flood. Covers the way back, copied mistakes, several databases, and what customers are told when something is lost.'
+rubric:
+- dimension: requirements
+  strong: Asks what must be survived, how much may be lost, how soon the bank must be back, and what happens to payments when the link breaks.
+  weak: Starts drawing two sites without asking what may be lost or how long a switch may take.
+  level:
+    mid: Asks how much may be lost, or how soon the bank must be back.
+    senior: Asks both, and what should happen when the link breaks.
+    staff: Also asks who may decide, and separates a lost site from a copied mistake.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: loading a copy against the promise, the round trip to the second site, and the minutes of the switch added up.'
+  weak: Says it will be quick, and never adds up the switch.
+  level:
+    mid: Sees that loading a full copy takes hours.
+    senior: Works out the round trip, and adds up the minutes from silence to open.
+    staff: Adds what a planned test skips, and sizes what's at risk while the link is down.
+- dimension: architecture
+  strong: A second site fed by the log, confirmed on both, a small record in three places, watchers with one person deciding, and a scripted start.
+  weak: Backups in another place, with a plan to restore them by hand.
+  level:
+    mid: Reaches a live second site and a manual switch.
+    senior: Adds a third place for the record of who is the bank, and a start in order.
+    staff: Joins every part into one honest readiness answer.
+- dimension: deepDive
+  strong: Shows why the claim must change before the first transfer is confirmed alone, and why the new site waits longer than the old one's permission.
+  weak: Says that the sites agree on who is in charge, and can't say how when they're cut off.
+  level:
+    mid: Sees that two sites could both be serving, once shown a case.
+    senior: Makes the old site stop by itself, and explains the wait.
+    staff: Also covers clocks, a frozen server, and what late messages could still do.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: the wait on every transfer, the risk while alone, the minutes spent on a person''s decision, and the pause for a real rehearsal.'
+  weak: Promises no loss, no pause and no risk all at once.
+  level:
+    mid: Names the cost of waiting for the second site once asked.
+    senior: Weighs staying open against losing nothing when the link breaks.
+    staff: Says when they'd choose differently, such as stopping for the largest payments.
+- dimension: communication
+  strong: Follows one transfer or one bad day from start to end, and names what breaks before each fix.
+  weak: Lists products and copies, and can't say what a customer sees.
+  level:
+    mid: Explains what a customer sees when asked.
+    senior: Says what each customer sees, unasked, at every failure.
+    staff: Keeps the two promises in view, and says how each part serves one of them.
+notes: "Never hand over a fix. When a candidate is stuck, ask what one site can and can't know at that moment. Listen for the readiness signal. Most candidates let the second site report how far behind it is, and don't see that it says 0 when the link is cut. If they miss it, ask what the screen shows ten minutes after the cut, and wait. Stopping payments when the link breaks and going on alone are both used by real banks. The answer here is to go on, so if they stop, remind them of what was agreed. Switching by itself is a fair choice if they say what a false alarm costs. A shutdown command and sending customers elsewhere both fail when the old site can't be reached, so don't suggest that either could work. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out, so the rehearsal and the way back get asked."

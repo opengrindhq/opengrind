@@ -1,0 +1,699 @@
+# Disaster recovery: the story's spine, written before any other file.
+# Every other file names these step ids. A number is an id in numbers.yaml; a picture
+# is an id in figures.yaml (map:<step> is the growing map at that step).
+
+outline: 1
+question: hld-disaster-recovery-system
+
+hard: >-
+  The standby can't know what it never received. When the main site goes silent, a
+  standby that is up to date and one that is missing thousands of transfers look the
+  same from the inside: both say "0 behind". So being ready has to be arranged
+  beforehand, by the main site. Then there's the switch itself: a dead site and an
+  unreachable one look alike, and two sites must never both be the bank.
+
+way_in:
+  main: break-every-step
+  also: [follow-one-thing, grow-by-pressure]
+  why: >-
+    The whole question fits on a board with two blanks. "If Harbour vanished right
+    now, we'd lose ____, and be back in ____." A newcomer can read it in the first
+    minute, and every step either shrinks a blank or catches the board lying. Steps 1
+    to 5 work on the first blank. Steps 6 to 9 work on the second: decide, stop the old
+    site, start the systems, settle what was caught in the middle. Step 10 replaces the
+    guess with a measured time, and step 11 gets a second site back. Breaking things
+    fits because every part is there for one bad event: a flood, a cut cable, a false
+    alarm, an expired certificate, an old site that wakes up.
+
+example:
+  story: >-
+    A bank runs from one data centre, Harbour. We add a second, Hill, 400 km away. On
+    Friday at 10:41:58 Mira sends Theo 500 for rent, and her phone says "Sent". At
+    10:42 a flood takes Harbour. Two more transfers are caught in the middle: Omar's
+    and Priya's. We ask what Hill has, who decides, and what each of the three sees.
+    We also visit an ordinary Tuesday, when a digger cuts the cable between the sites
+    for a while and nothing is flooded at all. Entry numbers are long, so we write only
+    their last three digits.
+  small: >-
+    The puzzle at the start: Hill's screen reads "Last entry 870. 0 behind. READY",
+    and it hasn't changed for ten minutes. Harbour is still running. Is Hill ready?
+    Step 5 pays it off: the cable was cut, Harbour has confirmed thousands of
+    transfers since, and Hill counts itself against the last thing it heard.
+  values:
+    main_site: Harbour
+    standby_site: Hill
+    mira_entry: 204
+    omar_entry: 205
+    priya_entry: 206
+    tuesday_last_entry: 870
+    flood: 'Friday 10:42'
+    cable_cut: 'Tuesday 10:20 to 11:00'
+
+scope:
+  asks:
+    - you: What must we survive?
+      them: The loss of a whole data centre, for good. One broken server is already handled inside each site.
+    - you: How much may be lost?
+      them: While the sites can talk, nothing a customer was told is done. If they can't, tell us at once what is at risk.
+    - you: How soon must the bank be back?
+      them: Within {{back_target_min}} of the site going silent.
+    - you: If the link to the standby breaks, should payments stop?
+      them: No. Cables break far more often than buildings do. Keep going, but don't call the standby ready.
+    - you: Does the switch have to be automatic?
+      them: That's your call. Tell us who decides, and on what.
+  must:
+    - Keep a second site ready to take over the bank's core systems.
+    - Decide on the switch and carry it out, with only one site ever being the bank.
+    - Say truthfully, at any moment, whether the second site is ready and what a switch would lose.
+    - Prove the plan by using it, before it is needed.
+    - Say what happens to every transfer caught in the middle.
+  well:
+    - 'Back within {{back_target_min}}.'
+    - Nothing confirmed is lost while the sites are connected.
+    - '{{transfers_day}} a day, and Hill is big enough to carry the busiest hour alone.'
+  not_now:
+    - One server or disk failing. Each site keeps its own second copy for that.
+    - Both sites lost on the same day.
+    - How the ledger itself works out a balance.
+
+numbers_that_matter:
+  - n: restore_hours
+    decides: 'Copying the data back takes longer than the whole promise, so Hill must already be running with the data loaded.'
+  - n: link_wait_ms
+    decides: 'Waiting for Hill on every transfer is too short for a customer to notice, so we can wait.'
+  - n: back_target_min
+    decides: 'There is no time for a meeting or for typing commands: one person decides and a program does the rest.'
+
+steps:
+  - id: nightly-copy
+    title: Keep a copy of everything far away
+    reason:
+      kind: requirement
+      says: 'A flood takes Harbour, and every balance in the bank goes with it.'
+    idea: >-
+      Each night, copy the whole database to a second site, Hill. It's 400 km away, so
+      one flood, fire or power cut can't take both. If Harbour goes, load the last copy
+      onto servers at Hill and carry on from there. Now fill in the board: "If Harbour
+      vanished right now, we'd lose up to a day, and be back in hours." The first
+      blank has a standard name, the recovery point objective (RPO): how much recent
+      work we accept losing.
+    moves: [simplest-design, two-blanks-board]
+    cost: >-
+      Everything since midnight is gone, and loading the copy alone takes
+      {{restore_hours}}.
+    leaves_open: Both blanks are far too big. The first one is worse, so start there.
+    numbers: [restore_hours]
+    term: rpo
+    pictures: [map:nightly-copy, 'board:nightly-copy', day-lost]
+    ask: Harbour could be destroyed. What's the simplest thing that lets the bank start again?
+    wrong:
+      - says: 'Keep the copy on other machines in Harbour'
+        breaks: 'the flood takes both copies'
+      - says: 'Send every change as it happens'
+        works_at_a_cost: 'a good idea, and the next step; first see what the simple copy loses'
+    exit: What does the bank lose if Harbour floods at 10:42 and the last copy was made at midnight?
+
+  - id: ship-log
+    title: Send every change as it happens
+    reason:
+      kind: number
+      n: transfers_day
+      says: 'We take {{transfers_day}} a day. A flood just before midnight would lose nearly all of them.'
+    idea: >-
+      A database already writes every change to a file, in order, before it changes
+      anything else: its write-ahead log. Each entry has a number. So send that log to
+      Hill as it's written. Hill runs the same database and applies each entry in the
+      same order, so it holds the same balances a moment later. The data is already
+      loaded and running, so there's nothing to restore. The nightly copies stay, each
+      with the log since, at Hill and in far storage, a third place. A mistake is an
+      entry too, and Hill would copy it faithfully (Go deeper).
+    moves: [breaking-number, tiny-example]
+    worked: >-
+      Harbour writes 202, 203 and 204, which is Mira's rent to Theo. Hill has 202 and
+      203 and applies them in that order. Entry 204 is on its way. If
+      Hill is missing an entry, it asks for it by number and applies nothing after it
+      until it arrives.
+    cost: >-
+      A cable to Hill, and a full set of servers there, mostly waiting. Hill is always
+      a little behind.
+    leaves_open: 'The board now says "we''d lose the last second or so". Mira''s transfer is in that second.'
+    numbers: [transfers_day, restore_hours]
+    term: write-ahead-log
+    pictures: [map:ship-log, two-logs, 'board:ship-log']
+    ask: What could we send Hill all day long, instead of a full copy once a night?
+    wrong:
+      - says: 'Copy the whole database every hour'
+        breaks: 'one full copy takes far longer than the hour, so the next is due before it ends'
+      - says: 'Send each account''s new balance'
+        works_at_a_cost: 'Hill has balances but no record of the transfers, and one arriving late or out of order overwrites a newer one'
+      - says: 'With a live copy, drop the nightly one'
+        breaks: 'a mistaken delete is copied to Hill at once, and then no good copy is left'
+    exit: Why send the log's entries in order, rather than each new balance?
+
+  - id: wait-for-hill
+    title: Say "Sent" only when Hill has it
+    reason:
+      kind: example
+      says: 'At 10:41:58 Harbour saves entry 204 and Mira''s phone says "Sent". The flood comes before the entry leaves the building. Hill has never heard of her rent.'
+    idea: >-
+      Change the order. Harbour saves the entry, sends it to Hill, and waits until Hill
+      says it's on disk there. Only then does it tell Mira "Sent". This is synchronous
+      replication. The wait is one trip to Hill and back, {{link_wait_ms}}, which no
+      customer notices. Hill doesn't need to have applied the entry, only saved it; it
+      applies whatever is left before it ever takes over.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Answer first, send a moment later'
+        verdict: breaks
+        why: 'transfers people were told are done can vanish'
+      - try: 'Answer once Hill has it on disk'
+        verdict: 'our pick'
+        why: 'one round trip on every transfer'
+      - try: 'Answer once Hill has applied it too'
+        verdict: 'works at a cost'
+        why: 'a longer wait, and one slow entry at Hill holds up everyone, for no extra safety'
+    cost: >-
+      Every transfer waits {{link_wait_ms}} more, and an account that is changed by
+      many transfers at once feels it most (Go deeper). And Harbour now depends on
+      Hill to answer anyone.
+    leaves_open: 'The board says "nothing a customer was told is done". But now, if Hill can''t answer, nobody can pay.'
+    numbers: [link_wait_ms]
+    term: synchronous-replication
+    pictures: ['when-sent:hill-first', map:wait-for-hill, 'board:wait-for-hill']
+    ask: Mira was told "Sent", and Hill never got her transfer. What should happen before Harbour says "Sent"?
+    wrong:
+      - says: 'Send the log faster'
+        breaks: 'there is always a last entry that hasn''t arrived when the flood comes'
+      - says: 'Wait until it has left Harbour'
+        breaks: 'leaving isn''t arriving: a cut cable loses it on the way'
+    exit: Harbour floods right after Mira's phone says "Sent". Why is her transfer safe?
+
+  - id: go-alone
+    title: Keep paying when the cable is cut
+    reason:
+      kind: example
+      says: 'Tuesday, 10:20. A digger cuts the cable to Hill. Nothing is flooded and Harbour is fine, but every transfer waits for a Hill that can''t answer. The bank has stopped.'
+    idea: >-
+      Give the wait a limit. If Hill hasn't answered for {{give_up_s}}, Harbour goes on
+      alone: it confirms transfers with only its own copy, and keeps the entries to
+      send later. That limit is inside the {{app_wait_s}} the app waits, so customers see
+      a slow transfer, not a failed one. Once alone, Harbour stays alone until Hill has
+      nearly caught up, so a flickering cable doesn't make every transfer slow again and again.
+    moves: [requirement-conflict, options-with-verdicts]
+    options:
+      - try: 'Stop paying until the cable is mended'
+        verdict: 'works at a cost'
+        why: 'nothing can be lost, but a digger can close the bank; some banks choose this for their largest payments'
+      - try: 'Add a second cable by another route'
+        verdict: 'works at a cost'
+        why: 'worth doing, and cuts get rarer; Hill itself can still be down'
+      - try: 'Go on alone after a short wait'
+        verdict: 'our pick'
+        why: 'the bank stays open, and for a while its newest transfers are in one building'
+    cost: >-
+      A cut of {{cut_min}} at a busy time leaves about {{alone_transfers}} in Harbour
+      only, each confirmed. A flood before Hill has caught up would lose them.
+    leaves_open: 'Harbour knows it''s alone. Does Hill? Look at what Hill''s screen says.'
+    numbers: [give_up_s, app_wait_s, cut_min, alone_transfers]
+    term: null
+    pictures: [cut-cable, map:go-alone]
+    ask: The cable to Hill is cut and Harbour is healthy. Should Harbour keep confirming transfers?
+    wrong:
+      - says: 'No, wait until Hill is back'
+        works_at_a_cost: 'nothing is lost, but we agreed that a cut cable must not close the bank'
+      - says: 'Switch to Hill'
+        breaks: 'Harbour is healthy, and Hill is the one missing entries from now on'
+    exit: What does the bank gain by going on alone, and what does it risk until the cable is mended?
+
+  - id: honest-claim
+    title: Never let Hill say it's ready when it isn't
+    reason:
+      kind: example
+      says: 'The puzzle from the start. At 10:30 on Tuesday Hill''s screen says "Last entry 870. 0 behind. READY". It compares itself with the last thing it heard, and it has heard nothing for ten minutes.'
+    idea: >-
+      Hill can't discover what it's missing, so Harbour must say so first. Keep one
+      small note, the site record: which site is the bank, and whether the other one
+      has everything. The rule: before Harbour confirms even one transfer alone, it
+      changes the record to "Hill is known to have everything up to 870; nothing after
+      that is promised". The record must
+      outlive Harbour and be reachable when the cable isn't, so it has three copies:
+      Harbour, Hill, and a small third site, the witness. A change counts once two of
+      the three have it. If Harbour can reach neither of the others, it can't change
+      the record, so it stops confirming. The board, a screen that doesn't run in
+      Harbour, reads the record from two copies,
+      and shows NOT KNOWN when it can't. Silence never reads as ready.
+    moves: [wrong-answer-failing, numbered-flow, one-hard-idea]
+    worked: >-
+      10:20:00, the cable is cut; Hill's last answer was for 870. 10:20:05, Harbour
+      gives up waiting and asks for the change. The witness agrees, so two of three
+      have it. Only now does Harbour confirm 871 and those after. The board turns to
+      NOT READY. 11:00, the cable is back. Hill asks for what it missed. Harbour goes
+      back to waiting for Hill on new transfers, and when Hill has every entry, and not
+      before, the record says "everything" again. A crash halfway leaves the record too
+      gloomy, never too hopeful.
+    cost: >-
+      A third site, though a tiny one: it holds one note, no transfers. And a Harbour
+      cut off from both others stops, even if it is healthy.
+    leaves_open: 'The first blank is now filled in truthfully, all the time. The second still says "we don''t know".'
+    numbers: []
+    term: witness
+    pictures: [false-zero, claim-first, map:honest-claim, 'board:honest-claim']
+    ask: The cable is cut and Harbour is confirming alone. How can Hill's screen be stopped from saying "ready"?
+    wrong:
+      - says: 'Hill compares its last entry with Harbour''s'
+        breaks: 'the cable is cut, so the last number it heard from Harbour is its own'
+      - says: 'Hill says "not ready" after a minute of silence'
+        works_at_a_cost: 'better than a false zero, but in a real flood Hill is also silent, and it would have to call itself not ready just when it has everything'
+      - says: 'Harbour keeps the note itself'
+        breaks: 'the flood that makes us need the note takes it away'
+    exit: Why must the record change before Harbour confirms its first transfer alone, not just after?
+
+  - id: decide-switch
+    title: Decide to switch
+    reason:
+      kind: example
+      says: 'Friday, 10:42. Harbour goes silent. From Hill, a flood looks exactly like Tuesday''s cut cable, and the promise is to be back within {{back_target_min}}.'
+    idea: >-
+      Machines collect the facts and a person decides. Three watchers in different
+      places try Harbour: Hill, the witness, and test customers on the public network.
+      When all three have failed for {{notice_min}}, the person on duty is called, and the
+      next on the list if there's no answer in {{call_min}}. Failing test customers alone
+      call them too: Harbour may be half dead, answering machines while it fails people.
+      The board shows two things: who can't reach Harbour, and what a switch would lose,
+      straight from the site record. One named person decides, within {{decide_min}}, with
+      no meeting. The clock we're racing is the second blank, the recovery time
+      objective (RTO).
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Switch as soon as Hill loses Harbour'
+        verdict: breaks
+        why: 'Tuesday''s digger would have moved the whole bank to a site missing entries'
+      - try: 'Switch automatically when all three watchers agree'
+        verdict: 'works at a cost'
+        why: 'saves a few minutes, and loses nothing when Hill has everything; but a network fault that would clear by itself in 3 minutes closes the bank for a full switch'
+      - try: 'One person on duty decides, on facts already gathered'
+        verdict: 'our pick'
+        why: 'a few minutes, spent on the one choice a program can''t weigh'
+    cost: >-
+      With one call nobody answers, {{before_min}} of the promise go before anything
+      moves. And someone must be
+      awake and allowed to decide, at any hour.
+    leaves_open: 'What if we''re wrong, and Harbour is still running?'
+    numbers: [back_target_min, notice_min, call_min, decide_min, before_min]
+    term: rto
+    pictures: [three-watchers, map:decide-switch]
+    ask: Hill can't reach Harbour. What do you need to know before moving the bank, and who decides?
+    wrong:
+      - says: 'Switch as soon as Hill can''t reach Harbour'
+        breaks: 'a cut cable looks the same from Hill, and Harbour may be serving customers'
+      - says: 'Call the directors together'
+        breaks: 'the meeting alone can use up the {{back_target_min}}'
+      - says: 'Switch if the app shows wrong balances'
+        breaks: 'a bad release or a bad entry is at Hill too, so moving fixes nothing'
+    exit: What does the person on duty see that Hill alone can't?
+
+  - id: stop-old
+    title: Make sure only one site is the bank
+    reason:
+      kind: example
+      says: 'Tuesday, 10:30. Harbour''s other long lines fail too, so from outside it looks dead. The board warns that a switch loses everything since 10:20, and the person on duty accepts that and presses Switch. But branches in Harbour''s city still reach it. Theo has 500. He takes it out at a branch, from Harbour, and sends it again in the app, from Hill.'
+    idea: >-
+      Two sites acting as the bank is called split brain. We can't order Harbour to
+      stop, because we can't reach it. So it must stop by itself. Harbour may act as
+      the bank, even to show a balance, only while it holds a lease: permission for
+      {{lease_s}}, renewed every few seconds by two of the site record's three copies.
+      Cut off from the others, it can't renew, and it stops. To switch, we change the
+      record to "Hill is the bank, term 8" in one atomic step, only if it still reads
+      as the person saw it. The same step writes "Harbour has nothing promised", so the
+      new bank's board can't read READY. From then on nobody renews Harbour's lease. Hill waits
+      {{takeover_wait_s}}, longer than any lease that could be left, and then begins.
+      The term number goes up at each switch, and Hill refuses anything sent under
+      term 7. Every change to the record names the owner and term it expects, so a late
+      "going on alone" from Harbour is refused too.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      Hill waits {{takeover_wait_s}} before it starts, and Harbour stops serving its
+      own city when it's cut off. The bank is closed for a moment, but never open twice.
+    leaves_open: 'Hill is now the only bank, and has the data. But a database isn''t a bank.'
+    numbers: [lease_s, takeover_wait_s]
+    term: lease
+    pictures: [two-banks, stop-then-start, map:stop-old]
+    ask: Harbour may still be running where we can't see it. How do we make sure it isn't acting as the bank?
+    wrong:
+      - says: 'Send Harbour a command to shut down'
+        breaks: 'we''re switching because we can''t reach it, so the command doesn''t arrive'
+      - says: 'Point all customers at Hill'
+        breaks: 'branches and cash machines near Harbour may still have a way in, and phones remember the old address'
+      - says: 'It can''t confirm without Hill, so it''s already stopped'
+        breaks: 'on Tuesday it was allowed to work alone, and it still shows old balances'
+    exit: Why does Hill wait longer than the lease before it starts?
+
+  - id: start-order
+    title: Start the bank's systems in the right order
+    reason:
+      kind: number
+      n: one_by_one_min
+      against: back_target_min
+      says: 'Hill has five systems to start. Someone starts cards first; it asks the ledger for a balance, gets nothing, and refuses every card. Done safely one by one, we''re back in {{one_by_one_min}}, and we promised {{back_target_min}}.'
+    idea: >-
+      Write down what each system needs, and let a program start each one the moment
+      the things it needs are up. That plan is the runbook, and ours is code, kept at
+      Hill and at the witness, never only in Harbour. Each step ends with a check, such
+      as "the ledger reads back its last entry", and a failed check stops the run and
+      calls a person. The time is now the longest chain, not the sum. Only after the
+      last check do customers get in. The runbook changes where the bank's name leads,
+      from Harbour's address to Hill's. The name is remembered for under a minute, set
+      long before. Apps retry, and look the name up again each time.
+      Hill lets them in a share at a time.
+    moves: [tiny-example, breaking-number]
+    worked: >-
+      Ledger {{ledger_min}}, login {{login_min}}, payments {{payments_min}}, cards
+      {{cards_min}}, the app {{app_min}}. One by one, that's {{start_sum}}. Payments and
+      cards need the ledger. The app needs login and payments. So ledger and login start
+      together, then payments and cards, then the app: {{start_chain}}.
+    cost: >-
+      The runbook must change whenever a system does. And Hill has to run the same
+      releases, settings and keys as Harbour, so every release goes to both.
+    leaves_open: 'The ledger is up. Three customers sent a transfer at the moment of the flood, and two of them never got an answer.'
+    numbers: [one_by_one_min, back_target_min, start_sum, start_chain, in_order_min]
+    term: runbook
+    pictures: [start-times, map:start-order, 'board:start-order']
+    ask: Hill has the data and five systems to start. In what order, and what can start together?
+    wrong:
+      - says: 'Start everything at once'
+        breaks: 'cards comes up before the ledger, finds no balances, and refuses payments'
+      - says: 'Follow a written checklist by hand'
+        works_at_a_cost: 'one step at a time at 3 in the morning takes longer than we promised, and steps get missed'
+    exit: Why is the time to start set by the longest chain, and not by the number of systems?
+
+  - id: caught-middle
+    title: Settle the transfers caught in the middle
+    reason:
+      kind: example
+      says: 'At 10:42:00 Omar and Priya had pressed Send, and Harbour went dark before answering. Omar''s entry reached Hill. Priya''s didn''t. Their phones look the same.'
+    idea: >-
+      Neither was told "Sent", so neither is lost behind anyone's back. But "failed"
+      would be a lie too: Omar's went through. So the app shows "Checking", and asks
+      again once Hill is open, with the same request. Every transfer carries an id made
+      by the phone, an idempotency key, saved inside the same log entry as the
+      transfer, so it reaches Hill with it or not at all. Hill looks for the id. Found:
+      answer "Sent". Not found: handle it now, once, and
+      say "Failed" if the money has since gone. Finding and saving the id are part of
+      the transfer's one transaction, so two resends can't both get in. Messages to
+      other banks carry the id too. Where the other bank keeps ids and ignores a second
+      copy, Hill sends again any it isn't sure left. Where it can't, Hill asks what
+      arrived before sending.
+    moves: [tiny-example, promise-table]
+    worked: >-
+      Mira, 204: Hill has it and she was told. It stands. Omar, 205: Hill has it
+      and he wasn't told. His phone asks again, Hill finds the id, and he sees "Sent".
+      Priya, 206: Hill never got it. Her phone asks again, Hill doesn't find the id,
+      and handles the transfer now. None moves money twice.
+    cost: >-
+      Two people wait on "Checking" until Hill opens, about {{in_order_min}}. Hill
+      keeps the ids for {{id_days}}, so a phone that was switched off can still ask, and
+      refuses a request older than that.
+    leaves_open: 'On paper, everything works, in {{in_order_min}}. Nobody has ever done it.'
+    numbers: [in_order_min, id_days]
+    term: idempotency-key
+    pictures: [three-transfers, what-is-lost, map:caught-middle]
+    ask: Omar pressed Send, got no answer, and the bank has moved to Hill. What should his phone show, and do?
+    wrong:
+      - says: 'Show "Failed" and let him try again'
+        breaks: 'his transfer is at Hill, so a fresh one pays twice'
+      - says: 'Show "Sent", since it probably got through'
+        breaks: 'Priya''s phone looks the same, and hers never left Harbour'
+      - says: 'Keep the ids in a separate cache'
+        breaks: 'the cache was in Harbour, or was copied at a different moment, so Hill can have the transfer without its id'
+    exit: How does Hill tell Omar's transfer from Priya's when both phones ask again?
+
+  - id: rehearse
+    title: Prove it before the flood
+    reason:
+      kind: example
+      says: 'The first time we try it, cards won''t start at Hill: a certificate there ran out months ago. All that time the data was complete, and the board said READY.'
+    idea: >-
+      Data isn't readiness. The only proof that Hill can be the bank is Hill being the
+      bank. So every {{drill_days}} at most, switch for real, in a planned drill:
+      Harbour stops taking transfers, Hill gets the last entry, the record changes, and
+      the runbook starts Hill. It's the same runbook we'd use in a flood. Then run from
+      Hill for a week, busiest hours included, with Harbour as its standby. A planned
+      drill skips noticing, the call, the decision and the lease wait. So the board adds
+      those to the drill's measured time: {{drill_min}} becomes {{flood_min}}, and that
+      total must be inside {{back_target_min}}. In between, daily checks compare a
+      checksum of every account at both sites, and compare releases, settings, keys and
+      expiry dates. Hill's servers report every few seconds that they're up. Each week, all five systems start on a separate
+      copy of Hill's data. READY now needs three facts: the record says Hill has
+      everything, the checks passed and its servers report in, and a drill in the last {{drill_days}} whose total
+      fits the promise. If one is missing or old, the board says NOT READY, and why.
+    moves: [options-with-verdicts, wrong-answer-failing]
+    options:
+      - try: 'Read the plan through together'
+        verdict: 'works at a cost'
+        why: 'cheap, and people learn their parts; it can''t find an expired certificate'
+      - try: 'Each week, start the systems on a separate copy of Hill''s data'
+        verdict: 'works at a cost'
+        why: 'finds most broken steps with no customer involved, and the log keeps arriving; it proves nothing about real load or moving customers'
+      - try: 'Run the bank from Hill, for real, a few times a year'
+        verdict: 'our pick'
+        why: 'the one test of the whole thing, with the weekly run in between to catch faults early'
+    cost: >-
+      A planned pause for customers at a quiet hour, several times a year, and real
+      risk taken on purpose. A flood nobody warned us about still needs the decision
+      and the lease wait, so some drills start with a surprise call to the person on
+      duty.
+    leaves_open: 'After a real switch, Hill is the bank, and it has no standby of its own.'
+    numbers: [drill_days, drill_min, flood_min, back_target_min]
+    term: failover-drill
+    pictures: [ready-facts, drill-run, 'board:rehearse', map:rehearse]
+    ask: The data at Hill is complete. What would convince you that Hill can really run the bank?
+    wrong:
+      - says: 'The data is complete, so it''s ready'
+        breaks: 'cards still can''t start, because its certificate ran out'
+      - says: 'We passed a drill two years ago'
+        breaks: 'the systems have changed hundreds of times since, and each change could have broken it'
+      - says: 'Test on a separate copy, and never for real'
+        works_at_a_cost: 'finds many faults, but not whether Hill can carry the real load or customers can reach it'
+    exit: Which three facts must all be true before the board says READY?
+
+  - id: go-home
+    title: Get a second site back
+    reason:
+      kind: example
+      says: 'Harbour''s servers were upstairs and stayed dry. Switched on again, its log ends with 206: Priya''s transfer, never confirmed. Hill''s 206 is somebody else''s. If Harbour carries on from there, Priya pays twice.'
+    idea: >-
+      Hill's log is now the true one, whatever Harbour holds. Harbour starts up as a
+      standby: without a lease, it can't act as the bank. It finds the last entry both
+      logs share, 205, undoes what came after, and saves those entries aside for
+      people to check. Then it fetches everything Hill has done since, and Hill goes
+      back to waiting for it on every transfer. Only then does the record say Harbour
+      has everything. Moving the bank home is failback, and it's just another planned
+      drill, on a quiet night. There's no hurry.
+    moves: [tiny-example, numbered-flow]
+    worked: >-
+      Harbour has 204, 205, and its own 206 from Priya. Hill has 204, 205, then a
+      different 206 written under term 8. The terms differ at 206, so that's where the
+      logs part. Harbour sets its own 206 aside, and takes Hill's.
+    cost: >-
+      Until Harbour has caught up, a second disaster would lose confirmed transfers, and
+      the board says so. Far storage already has the last nightly copy and the log since. From the
+      first minute Hill sends its own log and copies there, which cuts that loss to
+      seconds, though the bank would be closed for hours. A new third copy of the site record
+      comes the same day, since losing the witness now would stop Hill. If the servers were destroyed, new
+      ones need a full copy first: {{restore_hours}} for the data alone.
+    leaves_open: 'Nothing. Two sites again, and a board that can be believed.'
+    numbers: [restore_hours]
+    term: failback
+    pictures: ['parted-logs:go-home', map:go-home]
+    ask: Harbour is dry and its servers start. What must happen before it can be trusted with a copy again?
+    wrong:
+      - says: 'Let it carry on where it stopped'
+        breaks: 'it holds an entry Hill never had, so the two sites disagree from 206 on'
+      - says: 'Merge both logs'
+        breaks: 'the two logs have different entries under the same numbers, built on different balances; replaying both takes Priya''s money twice'
+      - says: 'Wipe it and copy everything'
+        works_at_a_cost: 'safe, but the bank has one site for {{restore_hours}} or more, when only the last few hours differ'
+    exit: Why can't Harbour keep its own entry 206?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-transfer
+      title: One transfer on a normal day
+      lines:
+        - 'Mira presses Send. Her phone gives the transfer an id and sends it to Harbour.'
+        - 'Harbour checks that its lease still runs, and that the id is new.'
+        - 'It writes one log entry holding the transfer and its id, and sends it to Hill.'
+        - 'Hill saves the entry to disk and says so. It applies it a moment later.'
+        - 'Harbour tells Mira "Sent".'
+    - id: flow-switch
+      title: Friday's switch, from silence to open
+      lines:
+        - 'Hill, the witness and the test customers all fail to reach Harbour for {{notice_min}}. The person on duty is called.'
+        - 'The screen shows who lost Harbour, and that the site record says Hill has everything. They press Switch.'
+        - 'The record changes to "Hill is the bank, term 8" and "Harbour has nothing promised", saved by Hill and the witness.'
+        - 'Hill waits {{takeover_wait_s}}, so any lease Harbour held has run out.'
+        - 'Hill applies the last entries, and the runbook starts each system once what it needs is up.'
+        - 'The checks pass, and customers are let in a share at a time.'
+        - 'Phones showing "Checking" ask again with the same id. Hill also starts sending its own log to far storage.'
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: copied-mistake
+    title: 'When the mistake is copied too'
+    covers: 'a bad release zeroes balances at 14:05 and Hill repeats it milliseconds later; point-in-time recovery: a nightly copy plus the log up to 14:04; later transfers sent in again as new requests, since their entries were built on zeroed balances; copies nobody can change or delete, against an attacker; how long that takes, and why it is its own drill'
+    pictures: [undo-mistake]
+  - id: lost-while-alone
+    title: 'If the flood comes while Harbour is alone'
+    covers: 'the record gives where the gap starts, and Harbour''s last report to the witness gives roughly where it ends; the person''s choice between waiting and switching; what customers are told; rebuilding from other banks'' messages, card networks and phones'' own receipts, and Harbour''s disks if they survive'
+  - id: same-moment
+    title: 'Several databases, one moment'
+    covers: 'ledger, cards and loans each have a log; if one goes on alone and another doesn''t, Hill can hold a card payment without its ledger entry; the group shares one claim in the site record and stops sending together, so Hill always stands at a moment when they agreed'
+    pictures: [one-moment]
+  - id: further-apart
+    title: 'When the sites are further apart'
+    covers: 'what the wait does to one busy account: with changes made one after another, each waiting for Hill, and how adding up many changes in one entry helps; at thousands of km, a small log keeper nearby answers at once and passes the log on, the far site fetching the rest from it before it takes over, and what is lost if the keeper goes too'
+    pictures: [near-keeper]
+  - id: lease-margin
+    title: 'Why the wait is longer than the lease'
+    covers: 'the lease is counted from when Harbour asked, on Harbour''s own clock, and Hill counts on its own; clocks that run at slightly different speeds; a server that freezes after checking its lease and answers late; what term numbers stop, and the narrow case only the go-home check finds'
+  - id: crowd-returns
+    title: 'Everyone comes back at once'
+    covers: 'half an hour of waiting customers, empty caches and phones that retry together can knock Hill over in its first minute; letting in a share at a time, retries spread out at random, and why Hill has room for more than the usual peak'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'both sites serving at once, each for half the accounts, and what that does to the switch and to room for the load; a cheaper standby with servers switched off, for systems that can wait a day; renting the standby in a cloud; one promise per system instead of one for the whole bank'
+
+pictures:
+  - id: question
+    shows: 'Harbour, Hill, and a board with two blanks: what we''d lose, and when we''d be back'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [nightly-copy, ship-log, wait-for-hill, go-alone, honest-claim, decide-switch, stop-old, start-order, caught-middle, rehearse, go-home]
+    note: 'Customers, Harbour (app systems, database, log) and Hill (same). The site record and witness come at honest-claim, watchers and duty person at decide-switch, runbook runner at start-order. Far storage comes at ship-log, and Hill''s arrow to it at go-home. A step that adds no box changes a label. One arrow between the sites at a time: log one way, the answer as its label.'
+  - id: board
+    shows: 'The bank''s board: what we''d lose, and when we''d be back, as the design improves'
+    kind: 'two-line board that is rewritten, staged'
+    look: sketch
+    where: [nightly-copy, ship-log, wait-for-hill, honest-claim, start-order, rehearse]
+    stages: [nightly-copy, ship-log, wait-for-hill, honest-claim, start-order, rehearse]
+    note: 'The story''s thread. Each stage rewrites one line. honest-claim shows Tuesday''s NOT READY.'
+  - id: day-lost
+    shows: 'Midnight copy, Friday''s flood, and the transfers between them'
+    kind: 'bands on a time axis'
+    look: clean
+    where: nightly-copy
+  - id: two-logs
+    shows: 'Harbour''s log and Hill''s, entries 202 to 204, with the last one on its way'
+    kind: 'two rows of numbered entries, animated'
+    look: sketch
+    where: ship-log
+  - id: when-sent
+    shows: 'Mira, Harbour and Hill: when "Sent" is said, before and after the change'
+    kind: 'message sequence, two stages'
+    look: sketch
+    where: wait-for-hill
+    stages: [harbour-first, hill-first]
+  - id: cut-cable
+    shows: 'Tuesday''s two logs: Hill stops at 870 and Harbour goes on'
+    kind: 'two rows of entries growing apart'
+    look: sketch
+    where: go-alone
+  - id: false-zero
+    shows: 'What Hill''s screen says at 10:30, next to what Harbour has confirmed'
+    kind: 'two screens side by side'
+    look: sketch
+    where: honest-claim
+  - id: claim-first
+    shows: 'Harbour changes the site record at two of three sites, then confirms alone'
+    kind: 'numbered sequence'
+    look: sketch
+    where: honest-claim
+  - id: three-watchers
+    shows: 'What each watcher sees: a cut cable, Harbour cut off, Harbour flooded'
+    kind: 'small table of ticks and crosses'
+    look: clean
+    where: decide-switch
+    note: 'The last two rows look the same from outside; that is the reason for the next step.'
+  - id: two-banks
+    shows: 'Theo''s 500 taken from both sites'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: stop-old
+  - id: stop-then-start
+    shows: 'When Harbour must stop, and when Hill may begin'
+    kind: 'bands on a time axis'
+    look: clean
+    where: stop-old
+  - id: start-times
+    shows: 'Five systems started one by one, and as soon as each can, against the promise'
+    kind: 'bands on a time axis, two groups'
+    look: clean
+    where: start-order
+  - id: three-transfers
+    shows: 'Mira''s, Omar''s and Priya''s transfers at the moment of the flood'
+    kind: 'three paths, each stopped at a different place'
+    look: sketch
+    where: caught-middle
+  - id: what-is-lost
+    shows: 'What becomes of a transfer: confirmed, unanswered, or confirmed while alone'
+    kind: table
+    look: clean
+    where: caught-middle
+    note: 'The defined loss the question asks for, in three rows: what Hill has, what the customer sees, what is lost.'
+  - id: ready-facts
+    shows: 'The three facts behind READY, with one out of date'
+    kind: 'checklist'
+    look: sketch
+    where: rehearse
+  - id: drill-run
+    shows: 'A planned switch to Hill, a week there, and the way back'
+    kind: 'numbered flow on a time line'
+    look: sketch
+    where: rehearse
+  - id: parted-logs
+    shows: 'Harbour''s and Hill''s logs after the flood, then Harbour following Hill'
+    kind: 'two rows of entries, staged'
+    look: sketch
+    where: go-home
+    stages: [both-logs, go-home]
+  - id: flow-transfer
+    shows: 'One transfer on a normal day'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-switch
+    shows: 'Friday''s switch, from silence to open'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: the ledger and its log, the site record, the runbook, the copies'
+    kind: tables
+    look: clean
+    where: final
+  - id: undo-mistake
+    shows: 'A nightly copy plus the log, played up to the minute before the mistake'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: one-moment
+    shows: 'Two databases'' logs cut at different moments, and at the same one'
+    kind: 'two rows of entries with a cut line'
+    look: sketch
+    where: 'go deeper'
+  - id: near-keeper
+    shows: 'Harbour, a log keeper nearby, and Hill far away'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
