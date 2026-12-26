@@ -282,7 +282,7 @@ def words(v, depth=0):
     if depth > 5:
         return "…"
     if isinstance(v, (list, tuple, collections.deque, set, frozenset)):
-        items = sorted(v, key=sort_key) if isinstance(v, (set, frozenset)) else list(v)
+        items = sorted(v, key=lambda x: (sort_key(x), words(x, depth + 1))) if isinstance(v, (set, frozenset)) else list(v)
         return "[" + ", ".join(words(x, depth + 1) for x in items[:64]) + "]"
     if isinstance(v, dict):
         return "{" + ", ".join(f"{words(k, depth + 1)}: {words(x, depth + 1)}" for k, x in list(v.items())[:64]) + "}"
@@ -381,6 +381,11 @@ class Recorder:
             self.keep.append(obj)
         return self.ids[key]
 
+    def seen_at(self, obj):
+        """When the run first met this object. A set holds nodes by memory address, which is new on every run; this order isn't."""
+        o = self.ids.get(id(obj)) if hasattr(obj, "__dict__") else None
+        return int(o[1:]) if o else self.next_id
+
     @staticmethod
     def kind(v):
         if isinstance(v, (list, tuple, collections.deque)):
@@ -442,7 +447,7 @@ class Recorder:
             if len(v) > most:
                 raise Refusal("too-big", f"a set of more than {most} members")
             order = self.order.setdefault(o, {})
-            now = {json.dumps(self.key(m, found), separators=(",", ":")): m for m in sorted(v, key=sort_key)}
+            now = {json.dumps(self.key(m, found), separators=(",", ":")): m for m in sorted(v, key=lambda m: (sort_key(m), self.seen_at(m), words(m)))}
             for gone in [m for m in order if m not in now]:
                 del order[gone]
             for m in now:

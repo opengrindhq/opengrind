@@ -436,6 +436,14 @@ class Names(unittest.TestCase):
 
 
 class Deterministic(unittest.TestCase):
+    def test_a_set_of_nodes_is_written_in_the_order_the_run_met_them_not_by_memory_address(self):
+        source = ("def f(root):\n    nodes = [root]\n    for n in nodes:\n        nodes += [c for c in (n.left, n.right) if c]\n"
+                  "    seen = set(nodes)\n    return len(seen)\n")
+        t = traced(source, [[7] * 15], params=(("root", "TreeNode"),), returns="int")
+        items = next(o["items"] for f in t["frames"] for o in f.get("new", {}).values() if o["kind"] == "set")
+        ids = [int(x["$"][1:]) for x in items]
+        self.assertEqual((len(ids), ids), (15, sorted(ids)))
+
     def test_the_same_input_gives_the_same_bytes(self):
         source = "def f(a):\n    seen = {}\n    for x in a:\n        seen[x] = len(seen)\n    return sorted(seen.values())\n"
         one, two = (json.dumps(record(source, [["b", "a", "c"]], params=(("a", "list<string>"),))["trace"]) for _ in range(2))

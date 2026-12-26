@@ -434,10 +434,10 @@ class ArrayReader {
         return this.#values[i];
     }
 
-    /** Four distinct indices of a 0/1 array: 4 if the values are all equal, 2 if three are, 0 if two and two. */
+    /** Four increasing indices of a 0/1 array: 4 if the values are all equal, 2 if three are, 0 if two and two. */
     query(a, b, c, d) {
         this.#calls.count('query');
-        if (new Set([a, b, c, d]).size !== 4) throw new Error('query needs four different indices');
+        if (!(a < b && b < c && c < d)) throw new Error('query needs four different indices in increasing order');
         const ones = this.#at(a) + this.#at(b) + this.#at(c) + this.#at(d);
         return ones === 0 || ones === 4 ? 4 : ones === 2 ? 0 : 2;
     }

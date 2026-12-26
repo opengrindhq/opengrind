@@ -15,6 +15,8 @@ inputs and output have the same shape can be compared, so those are the only one
   ignored, since a reworded question renames them.
 - System design has no code to run; the plain task and technique in question.yaml are what a person compares.
 
+Pairs a maintainer has settled as two questions are in repeat_apart.yaml, each with its reason, and are not compared.
+
 Exit status 1 when the new question is the same as an existing one. Needs the same packages as verify.py.
 """
 import importlib.util, itertools, json, re, sqlite3, sys
@@ -287,6 +289,19 @@ def same_sql(new, old):
 
 # ------------------------------------------------------------------------------------------------ driver
 
+def apart(domain):
+    """The pairs repeat_apart.yaml settles as two questions: {a pair of ids}. One that names a question that isn't there is an error."""
+    out = set()
+    for x in yaml.safe_load((HERE / "repeat_apart.yaml").read_text()):
+        if x.get("domain", "dsa") != domain:
+            continue
+        gone = [i for i in x["pair"] if not (CAT / f"questions/{domain}" / i).is_dir()]
+        if len(set(x["pair"])) != 2 or not x.get("why") or gone:
+            raise SystemExit(f"repeat_apart.yaml: {x['pair']} needs two questions of the catalog and a why" + (f"; not in it: {', '.join(gone)}" if gone else ""))
+        out.add(frozenset(x["pair"]))
+    return out
+
+
 COULD_NOT = []
 
 
@@ -296,9 +311,12 @@ SKIPPED = []
 def check(domain, new_id, others):
     load, same = (load_dsa, same_dsa) if domain == "dsa" else (load_sql, same_sql)
     new = load(new_id, Path(ARG("from")) if ARG("from") else None)
-    found, compared = [], 0
+    found, compared, settled = [], 0, apart(domain)
     for oid in others:
         if oid == new_id:
+            continue
+        if frozenset((new_id, oid)) in settled:
+            print(f"  apart {oid}: settled in repeat_apart.yaml")
             continue
         try:
             if domain == "dsa" and shape_of(oid) != shape(new["q"]):
@@ -357,6 +375,8 @@ def main():
         print(f"{ids[0]}: {len(COULD_NOT)} could not run and {len(SKIPPED)} did not load (see above); no repeat among the {compared} compared")
         return 2
     print(f"{ids[0]}: " + (f"the same as {', '.join(found)}" if found else "no repeat found among questions that can be compared"))
+    if found:
+        print("  the same task in other words: one of the two goes. Two real questions with one answer: a maintainer adds the pair to jobs/verify/repeat_apart.yaml")
     return 1 if found else 0
 
 
