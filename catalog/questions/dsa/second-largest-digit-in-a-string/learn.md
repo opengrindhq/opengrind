@@ -1,27 +1,32 @@
 ## Pattern
 
-One pass that keeps the best two values seen so far, and ignores anything that repeats the best.
+One pass over the string that remembers the largest digit so far and the largest digit below it.
 
 ## Key insight
 
-Each new digit only has to be compared with the two best digits kept so far. A repeat of the best digit adds nothing, so only a different digit can move the second value.
+Once two larger different digits have been read, a digit can never be the answer. So two digits are enough to remember. When a new largest arrives, the old largest is the best digit below it, so it moves down to second. A repeat changes nothing.
 
 ## Questions that lead there
 
-1. Which characters in the string can you skip?
-2. What is the biggest digit? How could you find it while reading?
-3. If you know the biggest, what is the next biggest different digit, and when could you update it?
-4. What should happen to your second value when a digit equals the biggest?
-5. What should the answer be when only one different digit appears?
+1. Show `question`. Which characters can you skip? Which digit is the largest, and which is the answer?
+2. If the digits were in order, where would you look? Show `each-once` up to the red place. What went wrong there?
+3. What must happen before we read that place? Show the rest of `each-once`.
+4. That builds and sorts a list. How many of its digits does the answer depend on?
+5. You have read two larger different digits. Can a smaller one still be the answer?
+6. So what do you need to remember while you read the string once? Show `hold-two` at the start. Why do both markers start at -1 and not at 0?
+7. A new largest arrives. Where does the old largest go, and why is it the best choice? Step `hold-two` to the 9.
+8. A digit is below the largest. When does it become second? Step `hold-two` to the end.
+9. What if the same digit comes again? Show `only-repeats`, then step through it. Why is -1 already the right answer?
 
 ## Traps
 
-- **Counting repeats.** Ask: "If the string has 33, how many different digits is that?" Let them run `pair-same`.
-- **Taking the second digit in reading order.** Ask: "Is the second digit you read the second largest?" Let them run `order-trap`.
-- **Starting the second value at zero.** Ask: "What should a string with only the digit 9 return?" Let them run `single-digit`.
+- **Counting a repeat as second.** Ask how many different digits 33 has. Let them run `pair-same`.
+- **Taking the second digit in reading order.** Ask whether the second digit you read must be the second largest. Let them run `order-trap`.
+- **Starting both at 0.** Ask what a string with only the digit 5 should return. Let them run `single-digit`.
+- **Losing the old largest.** Ask where the old largest goes when a larger digit arrives. Let them run `many-zeros-one`.
 
 ## Prerequisites
 
 - Reading a string one character at a time.
-- Telling digits apart from letters.
-- Keeping a best-so-far value while scanning.
+- Telling digits from letters, and turning a digit character into a number.
+- Finding the largest digit in one pass.
