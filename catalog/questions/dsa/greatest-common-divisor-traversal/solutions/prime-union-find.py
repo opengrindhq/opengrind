@@ -4,7 +4,7 @@ def can_traverse_all_pairs(nums):
     if 1 in nums:
         return False
     top = max(nums)
-    # Smallest prime factor of every number up to the largest value.
+    # The smallest prime of every number up to the largest value.
     smallest = list(range(top + 1))
     for p in range(2, int(top ** 0.5) + 1):
         if smallest[p] == p:
@@ -20,12 +20,13 @@ def can_traverse_all_pairs(nums):
             x = parent[x]
         return x
 
-    # Two values that share a prime both join that prime, so they end up in one set.
+    # Join each value to each of its primes. Values that share a prime meet there, in one group.
     for v in nums:
         x = v
         while x > 1:
             p = smallest[x]
-            parent[find(v)] = find(p)
+            root_v, root_p = find(v), find(p)
+            parent[root_v] = root_p
             while x % p == 0:
                 x //= p
 
