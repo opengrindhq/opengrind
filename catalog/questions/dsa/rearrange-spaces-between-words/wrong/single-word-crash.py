@@ -1,6 +1,8 @@
 def reorder_spaces(text: str) -> str:
-    # Wrong on purpose: no special case for one word, so the division by zero crashes.
+    # Wrong on purpose: no special case for one word, so it divides by 0 gaps and crashes.
     words = text.split()
     spaces = text.count(" ")
-    gap, leftover = divmod(spaces, len(words) - 1)
-    return (" " * gap).join(words) + " " * leftover
+    gaps = len(words) - 1
+    each, leftover = divmod(spaces, gaps)
+    line = (" " * each).join(words)
+    return line + " " * leftover

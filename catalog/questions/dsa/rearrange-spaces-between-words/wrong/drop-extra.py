@@ -1,8 +1,10 @@
 def reorder_spaces(text: str) -> str:
-    # Wrong on purpose: the spaces that don't divide evenly are thrown away.
+    # Wrong on purpose: the leftover spaces are thrown away.
     words = text.split()
     spaces = text.count(" ")
     if len(words) == 1:
         return words[0] + " " * spaces
-    gap = spaces // (len(words) - 1)
-    return (" " * gap).join(words)
+    gaps = len(words) - 1
+    each = spaces // gaps
+    line = (" " * each).join(words)
+    return line

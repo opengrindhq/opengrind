@@ -12,15 +12,16 @@ public:
         string w;
         while (in >> w) words.push_back(w);
         int spaces = count(text.begin(), text.end(), ' ');
-        int n = words.size();
-        if (n == 1) return words[0] + string(spaces, ' ');
-        int gap = spaces / (n - 1);
-        int leftover = spaces % (n - 1);
-        string out;
-        for (int i = 0; i < n; i++) {
-            if (i) out += string(gap, ' ');
-            out += words[i];
+        // One word has no gaps, so every space is a leftover.
+        if (words.size() == 1) return words[0] + string(spaces, ' ');
+        int gaps = (int)words.size() - 1;
+        int each = spaces / gaps;
+        int leftover = spaces % gaps;
+        string line = words[0];
+        for (int i = 1; i < (int)words.size(); i++) {
+            line += string(each, ' ') + words[i];
         }
-        return out + string(leftover, ' ');
+        line += string(leftover, ' ');
+        return line;
     }
 };
