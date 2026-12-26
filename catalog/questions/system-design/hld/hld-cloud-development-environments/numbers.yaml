@@ -1,0 +1,119 @@
+# The numbers of Cloud Development Environments. Every given is an assumption, and every sum
+# is worked out from them. The outline names which step shows which.
+given:
+  - {id: environments, label: Environments kept, value: 6000, unit: environments}
+  - {id: running_peak, label: Environments running at the busiest time, value: 3000, unit: environments}
+  - {id: setup_time, label: 'Tools, code, packages and a first build, from nothing', value: 45, unit: minutes}
+  - {id: new_target, label: Longest wait for a new environment, value: 2, unit: minutes}
+  - {id: back_target, label: Longest wait for a paused environment, value: 1, unit: minutes}
+  - {id: loss_target, label: Longest wait after a server dies, value: 2, unit: minutes}
+  - {id: template_gb, label: Size of the finished disk, value: 100, unit: GB}
+  - {id: link_mbs, label: What one environment reads over the network, value: 500, unit: MB a second}
+  - {id: first_read_gb, label: What a first start and a build really read, value: 10, unit: GB}
+  - {id: boot_s, label: Starting a machine, value: 20, unit: seconds}
+  - {id: place_s, label: 'Picking a server and writing the row', value: 5, unit: seconds}
+  - {id: box_mem_gb, label: Memory set aside for one environment, value: 32, unit: GB}
+  - {id: box_cores, label: Processor cores set aside for one environment, value: 8, unit: cores}
+  - {id: server_mem_gb, label: Memory of one server, value: 512, unit: GB}
+  - {id: server_cores, label: Processor cores of one server, value: 128, unit: cores}
+  - {id: keep_mem_gb, label: Memory a server keeps for itself, value: 32, unit: GB}
+  - {id: keep_cores, label: Cores a server keeps for itself, value: 8, unit: cores}
+  - {id: mem_used_gb, label: Memory its programs really use, value: 12, unit: GB}
+  - {id: silent_s, label: Silence before we give a server up, value: 60, unit: seconds}
+  - {id: token_life, label: How long a token works, value: 1, unit: hours}
+  - {id: idle_wait, label: Quiet time before we pause, value: 30, unit: minutes}
+  - {id: job_cap, label: Longest a command alone keeps a machine up, value: 12, unit: hours}
+  - {id: work_days, label: Working days in a week, value: 5, unit: days}
+  - {id: work_hours, label: Hours of work in a day, value: 8, unit: hours}
+  - {id: pauses_day, label: 'Pauses in a day, at lunch and in the evening', value: 2, unit: pauses}
+  - {id: image_days, label: How long a saved memory is kept, value: 7, unit: days}
+  - {id: week_hours, label: Hours in a week, value: 168, unit: hours}
+  - {id: night_running, label: Environments still running at night, value: 300, unit: environments}
+  - {id: server_ready_min, label: Time to switch a server on, value: 10, unit: minutes}
+  - {id: rush_min, label: Time in which most people come back, value: 60, unit: minutes}
+
+sums:
+  - id: copy_time
+    label: Copying the whole finished disk
+    formula: template_gb * 1000 / link_mbs
+    unit: seconds
+    how: '{{template_gb}} read at {{link_mbs}}.'
+  - id: lazy_start
+    label: Starting while the disk stays where it is
+    formula: boot_s + first_read_gb * 1000 / link_mbs
+    unit: seconds
+    how: '{{boot_s}} to start the machine, then {{first_read_gb}} read at {{link_mbs}}.'
+  - id: boxes_server
+    label: Environments one server holds
+    formula: 'floor(min((server_mem_gb - keep_mem_gb) / box_mem_gb, (server_cores - keep_cores) / box_cores))'
+    unit: environments
+    how: 'What is left of the memory divided by {{box_mem_gb}}, or of the cores divided by {{box_cores}}, whichever runs out first.'
+  - id: back_after_loss
+    label: Back at work after a server dies
+    formula: silent_s + place_s + lazy_start
+    unit: seconds
+    how: '{{silent_s}} of silence, {{place_s}} to pick a server, and a start of {{lazy_start}}.'
+  - id: paid_hours
+    label: Hours an environment runs in a week when it is paused
+    formula: work_days * (work_hours + pauses_day * idle_wait / 60)
+    unit: hours
+    how: '{{work_days}} of {{work_hours}}, plus {{idle_wait}} before we notice, twice a day: at lunch and in the evening.'
+  - id: memory_save
+    label: Loading a saved memory
+    formula: mem_used_gb * 1000 / link_mbs
+    unit: seconds
+    how: '{{mem_used_gb}} read at {{link_mbs}}, since copies of files are dropped first. Saving takes about as long.'
+  - id: wake_time
+    label: Back from a pause
+    formula: place_s + memory_save
+    unit: seconds
+    how: '{{place_s}} to pick a server, then {{memory_save}} to load the memory.'
+  - id: wake_full
+    label: Back from a pause, when programs fill the memory
+    formula: place_s + box_mem_gb * 1000 / link_mbs
+    unit: seconds
+    how: '{{place_s}} to pick a server, then all {{box_mem_gb}} read at {{link_mbs}}.'
+  - id: servers_peak
+    label: Servers at the busiest time
+    formula: ceil(running_peak / boxes_server)
+    unit: servers
+    how: '{{running_peak}} divided by the {{boxes_server}} on a server, without spares.'
+  - id: servers_scattered
+    label: 'Servers still on at night, if nothing is moved'
+    formula: ceil(servers_peak * (1 - (1 - night_running / running_peak) ** boxes_server) / 10) * 10
+    unit: servers
+    how: '{{night_running}} stay, spread at random. A server is empty only if all {{boxes_server}} on it left. Rounded up to a ten.'
+  - id: servers_night
+    label: Servers at night, once the machines are gathered
+    formula: ceil(night_running / boxes_server)
+    unit: servers
+    how: '{{night_running}} divided by the {{boxes_server}} on a server.'
+  - id: ahead
+    label: Servers that must already be starting in the morning
+    formula: ceil((running_peak - night_running) / rush_min / boxes_server * server_ready_min)
+    unit: servers
+    how: 'Those who come back, spread over {{rush_min}}, in servers full, for the {{server_ready_min}} a server takes.'
+  - id: free_mem
+    label: Memory one server can give out
+    formula: server_mem_gb - keep_mem_gb
+    unit: GB
+    aside: true
+    how: '{{server_mem_gb}} less the {{keep_mem_gb}} it keeps for itself.'
+  - id: pack_count
+    label: Environments on a server filled by what they use
+    formula: floor(free_mem / mem_used_gb)
+    unit: environments
+    aside: true
+    how: '{{free_mem}} divided by the {{mem_used_gb}} that one really uses.'
+  - id: pack_owed
+    label: Memory they could ask for together
+    formula: pack_count * box_mem_gb
+    unit: GB
+    aside: true
+    how: '{{pack_count}}, each allowed {{box_mem_gb}}.'
+  - id: new_target_s
+    label: The longest wait for a new environment, in seconds
+    formula: new_target * 60
+    unit: seconds
+    aside: true
+    how: '{{new_target}} in seconds.'
