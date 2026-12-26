@@ -6,9 +6,10 @@ class Solution {
         for (int c : counts.values()) byCount.merge(c, 1, Integer::sum);
         int bestF = 0, bestC = 0;
         for (Map.Entry<Integer, Integer> e : byCount.entrySet()) {
-            if (e.getValue() > bestC) {
+            int tally = e.getValue();  // how many values have this count
+            if (tally > bestC) {
                 bestF = e.getKey();
-                bestC = e.getValue();
+                bestC = tally;
             }
         }
         return bestF;
