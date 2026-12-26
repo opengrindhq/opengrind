@@ -1,5 +1,5 @@
 def is_valid(word: str) -> bool:
-    # Wrong on purpose: counts every digit as a consonant.
+    # Wrong on purpose: takes every digit for a consonant.
     if len(word) < 3:
         return False
     has_vowel = False
