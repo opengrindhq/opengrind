@@ -1,0 +1,190 @@
+# The interviewer's notes, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a small strip for an online shop. On every product page, a signed-in customer sees up to ten products they've viewed often lately, so they can get back to them. How would you build it?
+clarifications:
+- ask: Does often mean all time, or lately?
+  answer: Lately. Something viewed often this week should beat something viewed often last month. Let a view lose half its weight every {{fade_days}}.
+  shows: twelve-views
+- ask: How soon must a view show in the list?
+  answer: Within about {{fresh_target}}.
+- ask: How fast must the strip appear?
+  answer: Well within a second. And the product page itself must never wait for it.
+- ask: How many views do we get?
+  answer: About {{peak_views}} at the peak. Someone who shops every day makes about {{daily_views}} a day.
+  shows: question
+- ask: How many customers have a list?
+  answer: About {{customers_kept}} at any time.
+- ask: Are product pages built for each customer?
+  answer: No. One finished copy of each page is kept on servers near our shoppers, and everyone gets the same one.
+- ask: Can we lose a view?
+  answer: Now and then, yes. Nobody would notice.
+- ask: Does a reload count as another view?
+  answer: No. Looks at the same product count once in {{repeat_gap}}.
+- ask: What does clearing mean?
+  answer: When we say it's cleared, the list is gone, and it doesn't come back.
+- ask: How long do we keep a list?
+  answer: '{{keep_days}} after the customer''s last view.'
+- ask: What about shoppers who aren't signed in?
+  answer: Leave them for the end, if there's time.
+path:
+- phase: Scope and the two sizes
+  minutes: 5
+  steps: []
+- phase: The ranking, on a few products
+  minutes: 12
+  steps: [one-table, fade, running-score, one-date]
+- phase: The page, and the view behind it
+  minutes: 8
+  steps: [own-request, after-page]
+- phase: 'At full size: storing and splitting the lists'
+  minutes: 10
+  steps: [in-memory, cap, by-customer]
+- phase: Repeats, and a clear that stays
+  minutes: 10
+  steps: [count-once, clear, safe-clear]
+probes:
+- step: fade
+  first: She viewed a kettle eight times a month ago, and a tent three times this week. Which comes first, and what's your score?
+  push:
+  - What would happen on day 31 if you counted the last 30 days?
+  good: Gives each view a weight that shrinks smoothly with age and adds them up. Knows a fixed window works at a cost, since a product drops out overnight. Can work the case by hand. With a half-life of {{fade_days}}, the tent wins.
+- step: running-score
+  first: A regular shopper has {{views_kept}} on file. What does each page read?
+  push:
+  - Is what you save still exact?
+  good: Saves one score per product with the time it was true. On a view, shrinks it for the time passed and adds 1. Says why it's exact, since every view shrinks by the same share.
+- step: one-date
+  first: Your saved scores were true at different times. How does a page sort them?
+  push:
+  - When does the order of two products change?
+  - What would you save so that nothing needs an update while she's away?
+  good: Sees the order only changes on a view, since all scores shrink by the same share. Saves a value that never needs shrinking, such as the date on which one view would be worth the same, or a score measured against a fixed start. If the scores grow, says when they run out and how to move the start. A nightly job that shrinks everything works, but rewrites every row for no change in order.
+- step: own-request
+  first: The product page is one shared copy. Where does her strip come from?
+  push:
+  - How does your service know whose list to send?
+  - What does she see when the list service is down?
+  good: Loads the strip in its own request after the page. Takes the customer from the session, never from the address, and marks the answer as not to be stored. Gives up after about {{list_timeout}}, and the page just has no strip.
+- step: after-page
+  first: How do you find out that a page was viewed?
+  push:
+  - The table is down for a minute. What happens to the page, and to the views?
+  - How long until the view changes the strip, on a slow day?
+  good: The browser reports it in the background. Views go on a log and workers apply them, so nothing waits and an outage only delays them. Adds up the path at a slow moment, about {{fresh_slow}}, inside {{fresh_target}}.
+- step: in-memory
+  first: '{{peak_views}} each change one customer''s list. Where do you keep the lists?'
+  push:
+  - What happens to a cached copy of her list on her next page?
+  - The server with the lists restarts. What's lost?
+  good: One database takes about {{db_writes}}, and a cache doesn't help since nearly every page changes the list. Keeps the lists in memory, in order. One server takes about {{store_ops}} read or changed, and the peak is {{peak_ops}}. Recovers from a daily copy plus {{log_days}} of the log. A split table is also a fair answer if they price it.
+- step: cap
+  first: How long can one customer's list get?
+  push:
+  - Which product do you drop, and could you regret it?
+  good: Keeps about {{cap}} and drops the earliest rank date, or the lowest score. Explains why keeping only ten hurts a new product. Lets a whole list go {{keep_days}} after the last view.
+- step: by-customer
+  first: How much memory do all the lists take, and how do you split them?
+  push:
+  - One tent goes viral. What gets busy?
+  - One of those servers dies. What do its shoppers see?
+  good: Works out about {{lists_bytes}} if every list is full, and splits by customer so a page asks one server. A popular product makes no server hot. A second copy takes over after about {{takeover_s}}. Until then there's no strip for them, and views wait.
+- step: count-once
+  first: A worker applies a view and dies before noting it. What happens next?
+  push:
+  - What about a page she reloads five times?
+  good: The view is read again, so applying it has to be safe to do twice. Compares its time with the last look counted for that product, in the same step that changes the list. The same check handles reloads within {{repeat_gap}}.
+- step: clear
+  first: She clears her list while one of her views is still on its way to it. What does she see a few seconds later?
+  push:
+  - What if the view reaches your servers after the clear does?
+  good: Sees that a plain delete lets the late view bring the product back. Leaves the time of the clear with the list and checks every view against it, in one step. Covers reports still on the way and clocks that differ, for example with a margin of {{clear_margin}}.
+- step: safe-clear
+  first: When exactly do you tell her "Cleared"?
+  push:
+  - What if the server with her list dies right after that?
+  - You rebuild a server from last night's copy. Is her old list on it?
+  good: Saves the clear on disk first, waits until both copies of the list have it, and retries until done. A rebuilt server applies all saved clears before it serves. Says why a clear gets more care than a view.
+- step: change-half-life
+  first: Marketing wants views to fade half as fast. What do you do with the saved lists?
+  good: Turns each date back into today's score, and that into a date under the new half-life, one customer at a time. The order holds on the day of the change.
+- step: workers-behind
+  first: The workers stop for {{stop_min}} at the peak. What do shoppers see, and how long until it's right?
+  good: Pages and strips still work, but miss the latest looks. Catch-up time depends on spare speed. With {{worker_room}} against {{peak_views}}, about {{catch_up_min}}.
+- step: guests
+  first: Someone browses for a while, then signs in. What happens to what they looked at?
+  good: A guest list under a random browser id, often on another server. Joins it once, adding the scores of a product in both lists, and leaves out what was looked at before her last clear. Asks first on a shared device.
+wrong_roads:
+- says: Count views per product, all time
+  exposes: Last month's favourite stays on top. The shop asked for lately.
+  shows: three-orders@simple
+- says: A nightly job that shrinks every score
+  exposes: It works, but rewrites every row of every customer, and no two products swap places.
+  shows: never-swap
+- says: Build the strip into the shared page
+  exposes: The next shopper sees her list.
+  shows: shared-page@copy
+- says: Put a cache in front of the table
+  exposes: Nearly every page changes the list, so the copy is old by the next page, and every write still reaches the table.
+  shows: read-then-change
+- says: Split the lists by product
+  exposes: One page has to ask every server, and a popular product swamps one of them.
+- says: Delete the list when she clears it, and nothing more
+  exposes: A view still on its way puts a product back a second later.
+  shows: late-ring@comes-back
+levels:
+  mid: Scores views so that old ones count less, loads the strip in its own request, and records views in the background. Keeps the lists in memory and splits them by customer once the numbers are on the board.
+  senior: Saves one score per product and shows it's exact, then finds a value that never needs updating. Sees that a cache doesn't help here. Caps each list and says what is lost. Makes a repeated view harmless, and spots that a late view can undo a clear.
+  staff: Treats a view and a clear as two different kinds of write, and says what each may lose. Follows the clear through a dead server, a rebuilt one, clocks that differ and other readers of the views. Adds up the path from view to strip at a slow moment, and names what they'd watch.
+rubric:
+- dimension: requirements
+  strong: Asks what often and lately mean, how fresh the list must be, whether a view may be lost, and what a clear promises.
+  weak: Starts on a store without asking how often and lately should mix.
+  level:
+    mid: Asks about often against lately, and how fresh the list must be.
+    senior: Also asks whether a view may be lost, and whether pages are shared.
+    staff: Pins down what "cleared" promises, and sees it's stricter than anything about a view.
+- dimension: estimation
+  strong: Uses three sizes where they decide something. The views at the peak against one database, one shopper's rows, and all the lists against one server's memory.
+  weak: Lists many sizes up front, and none of them changes the design.
+  level:
+    mid: Compares the peak with what one database writes.
+    senior: Sizes all the lists, and gets the number of servers from memory rather than speed.
+    staff: Adds up the freshness path at a slow moment, and the time to catch up after a stop.
+- dimension: architecture
+  strong: The strip on its own request, views through a log to workers, lists in memory split by customer, and a separate, safer way for a clear.
+  weak: The page saves the view and builds the list before it answers.
+  level:
+    mid: Separates the strip and the view from the page.
+    senior: Splits lists and views by customer, with a second copy and a way to rebuild.
+    staff: Gives the clear its own path, and ties it to every way a list can come back.
+- dimension: deepDive
+  strong: Explains why the order can't change without a view, and works a case by hand. Shows a late view undoing a clear, and stops it in one step.
+  weak: Names a formula or a product without a case that shows it works.
+  level:
+    mid: Works the weights for a small case.
+    senior: Argues that one saved value per product is enough, and why it never needs an update.
+    staff: Finds the cases left over, such as a report that arrives very late, and says what happens then.
+- dimension: tradeoffs
+  strong: Says what each choice costs. Lost single views, memory against disk, a strip that trails by seconds, a slower clear.
+  weak: Calls every choice the best, with no cost.
+  level:
+    mid: Names the cost of views applied later.
+    senior: Compares a sorted list in memory with a split table, and picks with a reason.
+    staff: Says when they'd choose differently, for example with a half-life that changes often.
+- dimension: communication
+  strong: Starts from a few products and whole days, and moves on when something breaks.
+  weak: Draws the final system first, and explains it part by part.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads, and says what breaks before each change.
+    staff: Keeps time, and goes to the clear without being pushed.
+notes: >-
+  Never hand over a fix. If they're stuck, ask a smaller question about the case. Spend real time on the ranking, since many
+  candidates name a formula and can't work it on three products. If they keep a score with its time and shrink a short list when it's
+  read, that works at a cost. Ask what it costs on each view and each page, and accept a priced answer. A score measured against a
+  fixed start date is the same idea as a date, and just as good, though its numbers grow without end unless they keep the logarithm.
+  A nightly shrinking job also works, so don't call it wrong. Ask what it changes. Two ideas for the clear both fail on their own,
+  deleting twice and deleting from the log. Don't say what the note is before they do. Ask where the late view is at the moment of the
+  tap. Sending the clear through the log works at a cost, so ask how long she waits. Don't let the last phase go. Most candidates
+  treat a clear like any other write, and the best part of this question is seeing that it isn't. Judge by what they reached alone,
+  and keep to the phase minutes.
