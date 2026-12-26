@@ -1,27 +1,33 @@
 ## Pattern
 
-Basic statistics: a sorted copy gives the median, a single pass over equal neighbours gives the mode, and a common factor puts each fraction in lowest terms.
+Sort a copy, then walk over it once. The middle gives the median, and each run of equal values gives a count.
 
 ## Key insight
 
-After sorting, the middle is one lookup and equal values sit next to each other, so every statistic comes from one pass. Each fraction must be reduced by the greatest common divisor of its top and bottom, and the tie rule picks the smallest tied value.
+The median already needs a sorted copy. In that copy equal values stand side by side, so one walk counts every value. Smaller values come first, so on a tie the best so far is already the right one.
 
 ## Questions that lead there
 
-1. How would you find the middle of a list that is not in order yet?
-2. When the count is even, which values make up the median, and how would you write their average as a fraction?
-3. How can you tell two values are equal, and where do equal values end up after sorting?
-4. If two values appear equally often, which one does the statement want?
-5. What do the top and bottom of a fraction have in common, and how could you remove it?
+1. Show `question`. What do you need to know about the list for each of the three answers?
+2. The sum is 30 and there are 6 values. Is 30/6 in lowest terms? Show `reduce`, then go through its stages.
+3. Why is one division enough when you use the largest number that goes into both?
+4. Where is the middle of a list that is not in order? Show `middle`, then step through it.
+5. What changes when the number of values is odd?
+6. How would you find the mode with no cleverness at all? Show `every-pass`, then step through it.
+7. What do we read again and again there? How many reads is that for 100,000 values?
+8. Look at the sorted copy again. Where are the copies of one value? Show `runs`, then step through it.
+9. Two runs have the same length. Why is it right to leave the best alone?
+10. What if we picked the tied value that comes first in the given list? Show `first-seen`, then step through it.
 
 ## Traps
 
-- **Skipping the reduction.** Ask whether 6/2 and 3/1 are the same answer under the statement. Let them run `reduce-trap`.
-- **Taking one middle value for an even count.** Ask what the median of 1 and 2 should be. Let them run `even-median-trap`.
-- **Taking the first value to reach the top count.** Ask which of the tied values the statement wants. Let them run `first-seen-trap`.
+- **Leaving a fraction as it comes.** Ask whether 6/2 is in lowest terms. Let them run `reduce-trap`.
+- **Taking one middle value for an even count.** Ask what lies halfway between 1 and 2. Let them run `even-median-trap`.
+- **Giving a tie to the first value in the given list.** Ask which tied value the statement wants. Let them run `first-seen-trap`.
+- **Giving a tie to the later run.** This happens when the best changes on an equal length too. Let them run `tie-modes`.
 
 ## Prerequisites
 
-- Sorting a list and reading its middle.
-- Counting equal items in one pass.
-- Greatest common divisor by repeated remainders.
+- Sorting a list and reading a value by its place.
+- A single walk over a list, keeping the best so far.
+- Writing a fraction in lowest terms, and the greatest common divisor.

@@ -18,8 +18,9 @@ def mean_median_mode(nums: list[int]) -> list[int]:
         j = i
         while j < n and s[j] == s[i]:
             j += 1
-        if j - i > best_count:
-            best_count = j - i
+        count = j - i
+        if count > best_count:
+            best_count = count
             best_mode = s[i]
         i = j
     return [total // g, n // g, med_p, med_q, best_mode]

@@ -24,8 +24,9 @@ function meanMedianMode(nums) {
     while (i < n) {
         let j = i;
         while (j < n && s[j] === s[i]) j++;
-        if (j - i > bestCount) {
-            bestCount = j - i;
+        const count = j - i;
+        if (count > bestCount) {
+            bestCount = count;
             bestMode = s[i];
         }
         i = j;
