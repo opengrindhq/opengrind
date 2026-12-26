@@ -1,10 +1,12 @@
-You are given a list `downloads` with the memory size of each document download, and a list `games` with the memory size of each game. The machine has `capacity` memory.
+A machine has `capacity` memory. You are given a list `downloads` with the memory size of each download, and a list `games` with the memory size of each game.
 
-Every entry is its own item, identified by its position, so two entries with the same size are two different items.
+Every entry is its own item, so two entries with the same size are two different items. The lists can come in any order.
 
-A choice is one of three shapes: one download alone, one game alone, or one download together with one game. The total of a choice is the sum of the memory used by its items. A choice is valid when its total is at most `capacity`.
+A choice is one of three shapes: one download alone, one game alone, or one download together with one game. Its total is the sum of the sizes of its items. A choice is valid when its total is at most `capacity`.
 
-Find the largest total of any valid choice. Return how many valid choices reach exactly that total. If no item fits on its own, return 0.
+<figure data-figure="question"></figure>
+
+Find the largest total of any valid choice. Return how many valid choices reach exactly that total. If no item fits, even alone, return 0.
 
 ## Constraints
 

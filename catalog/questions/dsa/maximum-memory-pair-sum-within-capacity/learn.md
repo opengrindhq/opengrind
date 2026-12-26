@@ -1,27 +1,32 @@
 ## Pattern
 
-A sweep over two sorted lists, then one count of the choices that tie at the best total.
+Sort two lists, sweep them once with a pointer in each, then count the choices that reach the best total with a table of sizes.
 
 ## Key insight
 
-With the downloads in order, the best game that still fits only moves toward smaller games. So one index can walk the games once. That pass finds the best total, and a second pass counts how many choices reach it.
+Each download needs only the largest game that still fits. Take the downloads from smallest to largest, and a game too big for one is too big for every later one. So the pointer in the games only moves down, and one sweep finds the best total.
 
 ## Questions that lead there
 
-1. Write the brute force for one download and every game. How many checks is that at the limits?
-2. For one download, which game fits best? How does that change as the download gets bigger?
-3. If you sort the downloads, what happens to the largest fitting game as you move through them?
-4. Once you know the best total, how do you find every choice that reaches it?
-5. Can a lone item ever compete with a pair? Where does it fit into the search?
+1. Show `question`. What are the three shapes a choice can have?
+2. How would you find the best total with no cleverness? Show `every-choice`, then step through it.
+3. How many pairs is that with 100,000 downloads and 100,000 games?
+4. Take one download. Which game would you want with it, and why never a smaller one?
+5. A game is too big for this download. Could a larger download use it?
+6. So in what order would you take the downloads? Show `sweep`, then step through it.
+7. Why does the sweep begin with a best that is not 0?
+8. Now you know the best total. What size of game does one download need to reach it?
+9. How can you know at once how many games have that size? Show `drop-and-count`, then step through it.
+10. What if we never looked at an item alone? Show `pairs-only`, and step through it.
 
 ## Traps
 
-- **Dropping the lone items.** Ask whether one item alone can ever be the best choice. Let them run `single-beats-pairs`.
-- **Counting distinct sizes.** Ask whether two entries of the same size are one item. Let them run `duplicate-pairs-trap`.
-- **Forgetting ties with a lone item.** Ask whether a single item can reach the same total as a pair. Let them run `single-ties-pair`.
-- **No item fits.** Ask what the answer is when no choice is valid. Let them run `nothing-fits`.
+- **Trying pairs only.** Ask whether one item alone can ever be the best choice. Let them run `single-beats-pairs`.
+- **Counting each size once.** Ask whether two items of the same size are one item. Let them run `duplicate-pairs-trap`.
+- **Leaving items alone out of the count.** Ask whether one item can reach the same total as a pair. Let them run `single-ties-pair`.
+- **Forgetting to sort the games.** Ask why the pointer can start on the last game. Let them run `example-1`.
 
 ## Prerequisites
 
-- Sorting a list and scanning it in order.
-- Counting with a map or dictionary.
+- Sorting a list and going through it in order.
+- Counting how often each value occurs with a hash map.

@@ -15,13 +15,17 @@ public:
         int j = (int)g.size() - 1;
         for (long long x : d) {
             while (j >= 0 && x + g[j] > capacity) j--;
-            if (j >= 0) best = max(best, x + g[j]);
+            if (j >= 0) {
+                long long total = x + g[j];
+                best = max(best, total);
+            }
         }
         unordered_map<long long, long long> counts;
         for (long long y : g) counts[y]++;
         long long count = 0;
         for (long long x : d) {
-            auto it = counts.find(best - x);
+            long long need = best - x;
+            auto it = counts.find(need);
             if (it != counts.end()) count += it->second;
             if (x == best) count++;
         }
