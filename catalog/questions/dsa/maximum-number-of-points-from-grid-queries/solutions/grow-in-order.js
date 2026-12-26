@@ -8,7 +8,7 @@ function maxPoints(grid, queries) {
     const order = queries.map((_, i) => i).sort((a, b) => queries[a] - queries[b]);
     const answer = new Array(queries.length).fill(0);
     const seen = Array.from({length: rows}, () => new Array(cols).fill(false));
-    // A binary min-heap of [value, row, col] entries, smallest value on top.
+    // The edge is a binary min-heap of [value, row, col] entries, with the lowest value in front.
     const edge = [];
     const push = (item) => {
         edge.push(item);

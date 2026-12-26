@@ -16,10 +16,11 @@ class Solution {
         int collected = 0;
         for (int i : order) {
             while (!edge.isEmpty() && edge.peek()[0] < queries[i]) {
-                int[] cur = edge.poll();
+                int[] cell = edge.poll();
+                int r = cell[1], c = cell[2];
                 collected++;
                 for (int k = 0; k < 4; k++) {
-                    int nr = cur[1] + dr[k], nc = cur[2] + dc[k];
+                    int nr = r + dr[k], nc = c + dc[k];
                     if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !seen[nr][nc]) {
                         seen[nr][nc] = true;
                         edge.add(new int[]{grid[nr][nc], nr, nc});

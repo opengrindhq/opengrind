@@ -24,10 +24,10 @@ public:
         int collected = 0;
         for (int i : order) {
             while (!edge.empty() && get<0>(edge.top()) < queries[i]) {
-                Cell cur = edge.top();
+                Cell cell = edge.top();
                 edge.pop();
                 collected++;
-                int r = get<1>(cur), c = get<2>(cur);
+                int r = get<1>(cell), c = get<2>(cell);
                 for (int k = 0; k < 4; k++) {
                     int nr = r + dr[k], nc = c + dc[k];
                     if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !seen[nr][nc]) {
