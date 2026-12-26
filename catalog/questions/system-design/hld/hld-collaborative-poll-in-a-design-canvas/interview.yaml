@@ -1,0 +1,180 @@
+# The interviewer's notes for a poll in a design canvas, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a poll inside a shared design canvas. A designer asks a question about a frame, and everyone who has the file open votes on it without leaving the canvas. How would you build it, so that everyone sees the right count, live?
+clarifications:
+- ask: What does the canvas already do for us?
+  answer: One file server holds each open file. It puts every edit in order, saves it with a number that goes up by one, and sends it to everyone in the file over an open connection. If two people set the same thing, the last one wins. It also keeps a history, so a file can be put back as it was on Monday.
+- ask: If a file is put back to an older state, do the votes go back too?
+  answer: No. The drawing goes back. A vote is something a person said, so it stays.
+- ask: Who can create a poll, and who can vote?
+  answer: Anyone who can edit the file may ask. Anyone signed in who can open it may vote, even if they can only view.
+- ask: Can people change their vote?
+  answer: Yes, until the poll is closed. The last choice they made counts.
+- ask: How many people are in a file?
+  answer: Up to {{people_per_file}}, all voting at once.
+  shows: question@ask
+- ask: How many polls are live at the same time?
+  answer: At the busiest moment, about {{live_files}} have one.
+- ask: How quickly should a vote show up?
+  answer: On every screen within {{promise}}.
+- ask: What happens if the frame is deleted?
+  answer: Stop taking votes, but keep the ones we have. If the frame comes back, so does the poll.
+- ask: Are votes secret?
+  answer: Not for now. You can come back to it.
+- ask: Can one poll be about several objects?
+  answer: Yes, a frame or a set of objects.
+path:
+- phase: 'Scope: the canvas, who votes, what must last'
+  minutes: 6
+  steps: []
+- phase: A first poll, and where votes live
+  minutes: 9
+  steps: [in-the-file, vote-rows]
+- phase: 'One person, one vote: repeats and late taps'
+  minutes: 9
+  steps: [one-row-each, newest-tap]
+- phase: 'Every screen right: pushing, counting, crashes'
+  minutes: 12
+  steps: [live-push, whole-result, take-turns, last-result]
+- phase: The frame moves, goes and comes back
+  minutes: 9
+  steps: [pin-by-id, frame-deleted]
+probes:
+- step: in-the-file
+  first: What's the simplest poll you could build on this canvas, and where does it go wrong?
+  push:
+  - Two people vote for the same choice in the same instant. What does the count say?
+  good: Starts with a counter as an object in the file, and sees that two apps which read 4 and both set 5 lose a vote, because the canvas keeps only the last value set.
+- step: vote-rows
+  first: So where would you keep the votes?
+  push:
+  - Could they stay in the file, if each person had their own entry?
+  - Somebody puts the file back to how it was on Monday. What happens to your poll?
+  - When exactly do you tell a voter that the vote is saved?
+  good: Keeps one row for each vote in a store outside the file, and counts rows. Gives the entry-per-voter design its due (right counts, live, nothing new to run, though people who can only view would need a way to write their own entry) and rejects it only because votes must stay when the file goes back. One database is enough at {{vote_rate}} against {{db_votes}}. Says "saved" only once a second copy has the vote.
+- step: one-row-each
+  first: A voter's connection drops before the reply comes back. What does the app do, and what does your store hold?
+  push:
+  - What if both copies arrive at the same instant?
+  - What if the same person votes from a laptop as well?
+  good: The app sends again until it hears back. The database allows one row for each poll and person, so repeats and a second device land on the same row. Doesn't rely on looking first and then adding. Takes the person from the sign-in.
+- step: newest-tap
+  first: Somebody votes Round, changes to Square, and the Round message turns up last. What's stored?
+  push:
+  - Could you use the time on the message?
+  - What if the second vote comes from a device that hasn't caught up?
+  good: Numbers each person's taps, and changes the row only for a higher number, checked and changed in one statement. A device that is behind is refused, is told what is stored, and wins with its next tap. The reply says what the row holds, since two devices can use the same number. A vote taken back leaves its row.
+- step: live-push
+  first: How do the other people in the file see the vote?
+  push:
+  - Compare the cost while people are voting with the cost once they've stopped.
+  - How do you find the right connections?
+  good: Sends results through the file server's open connections, and finds the server in the canvas's own list. Sees that asking once a second costs about the same in the voting minute ({{ask_rate}} against {{push_rate}}), and that the saving comes when the poll is quiet. Keeps the count itself out of the file.
+- step: whole-result
+  first: One person's wifi drops for five seconds during the vote. What's on their screen afterwards?
+  push:
+  - What exactly is in each message?
+  good: Each message holds the full counts and a number that goes up, and a screen shows only a higher one. Repeats, old messages and missed ones then all come right. The file server hands the newest to anyone who reconnects.
+- step: take-turns
+  first: Two votes on the same poll are being saved at the same moment. Walk me through both, line by line.
+  push:
+  - How long does the last voter wait if everyone taps at once?
+  good: Sees that two counts can each miss the other's row. Locks the poll's row before writing and counting, so the second one waits and counts both. Works out about {{turn_wait}} for a full file, at {{turn_ms}} a turn. If asked about someone who keeps switching, limits how many taps one person may send in a few seconds.
+- step: last-result
+  first: Your server saves a vote and then loses power. It was the last vote of the day. What do people see?
+  push:
+  - What if the part that sends the news stops halfway?
+  - What if nobody has the file open just then?
+  - One of the canvas's servers is slow today. Who notices?
+  good: Saves a note in the same transaction as the vote, and a worker sends from the notes until it's answered. Sending twice is harmless, since messages carry the whole result and its number. Sends to many files at once and gives up on an answer after {{relay_wait}}, so a slow file server delays only its own files. A file server registers on the list before it reads, so no vote falls between.
+- step: pin-by-id
+  first: The designer drags the frame somewhere else. What changes in your system?
+  push:
+  - And if she makes a copy of the frame?
+  good: Nothing changes on the server. The poll keeps the object's id, and each app draws the poll beside the object it's already drawing. A copy has a new id and no poll.
+- step: frame-deleted
+  first: She deletes the frame during the vote, then presses undo two seconds later. Take me through it.
+  push:
+  - A voter's reply was lost just before the delete, and the app tries again. What is that person told?
+  - What if your service hears about the undo before the delete?
+  good: Pauses the poll and keeps the votes. A pause takes the same lock as a vote. A tap the row already holds is answered with what the row holds, and only a new one is refused. The edit number decides, so a late delete is dropped. A file server checks its polls' objects whenever it opens a file.
+- step: closing
+  first: The designer closes the poll while votes are still arriving. What's the final count?
+  good: Closing takes the same lock as a vote, so each vote is in or out. A repeat of a saved tap is still told what is stored. The close goes to every screen the way a vote does. The closed result never changes, even if the frame goes.
+- step: outages
+  first: The server holding this file dies in the middle of the vote. What do people notice?
+  push:
+  - Could a vote be missed while another server takes over the file?
+  good: The canvas opens the file on another server, and the apps reconnect after random waits. The new server puts itself on the list first, then reads the polls, so any vote is either in what it reads or sent to it. Until it's up, new taps wait as "saving", and the apps try again after longer and longer random waits.
+- step: big-poll
+  first: Now it's a poll for the whole company, {{big_poll_people}} at once. What gives?
+  push:
+  - The part that works out the result dies halfway. Which votes are missing afterwards?
+  good: One at a time, the last voter waits {{big_poll_wait}}. Takes the count out of the vote. Saving side by side takes {{big_save}}, and a worker counts twice a second. Each vote leaves a recount note only that worker reads, or the relay could delete it uncounted. In one transaction the worker locks, counts, raises the number, writes the relay's note and deletes what it read, so a second one can carry on. Voters open the same file, so its file server shows them the result. Pausing and closing wait for votes in progress.
+- step: secret-votes
+  first: The team wants the result hidden until you've voted. Where do you hide it?
+  good: Not in the app, since the numbers would already have reached it. The file server sends the counts only to people who have voted, and just the number of votes to the rest.
+wrong_roads:
+- says: Keep a counter in the file and let the canvas sync it
+  exposes: Two people who read 4 and both set 5 lose a vote.
+  shows: lost-vote
+- says: Look for the person's vote, and add one if there isn't any
+  exposes: Two copies that arrive together both find nothing, and both add a row.
+- says: Give every message an id and drop repeats
+  exposes: It stops repeats, but a second device sends a new id, so the person votes twice.
+- says: Send "plus one" to every screen
+  exposes: Someone who misses one stays one behind for good, and someone who gets it twice is one ahead.
+  shows: missed-one@plus-one
+- says: Save the vote, then tell the file server
+  exposes: A crash between the two loses the last result, and no later vote comes to mend it.
+  shows: crash-after-save@no-note
+- says: Delete the poll with its frame
+  exposes: Undo brings back the frame, and the votes are gone.
+levels:
+  mid: Keeps votes as rows with one for each poll and person, so repeats and two people at once count right. Sends results through the canvas's open connection. Ties the poll to the frame's id. Finds the late tap and the missed message once shown a case.
+  senior: Finds the late tap, the missed message and the two counts at once without being told, and fixes each. Numbers taps and results, locks before counting, and saves a note with the vote. Pauses the poll when the frame goes, and keeps the votes.
+  staff: 'Weighs keeping votes in the file fairly, and names the requirement that decides it. Sees one rule behind the fixes: say what is true now, with a number that only goes up. Covers a tap sent again after a pause, a file server that opens a file during a vote, and what each failure looks like to people. Knows which part gives way first as a poll grows.'
+rubric:
+- dimension: requirements
+  strong: Asks what the canvas already gives, whether votes can change, who may vote, and what happens to votes when the file goes back or the frame is deleted.
+  weak: Starts drawing boxes, and never asks what the canvas does or whether a vote can change.
+  level:
+    mid: Asks how many people vote and whether they can change their vote.
+    senior: Also asks who may vote and what happens when the frame is deleted.
+    staff: Asks what happens to the votes when the file is put back, and uses the answer to decide where votes live.
+- dimension: estimation
+  strong: "Sees that a file is small and says size decides little. Does two sums where they matter: votes against one database, and one turn at a time against the promise."
+  weak: Splits the votes over many machines for a load one database takes.
+  level:
+    mid: Compares votes a second with what one database saves.
+    senior: Works out the wait when a whole file votes in the same instant.
+    staff: Compares asking with pushing in a busy minute and in a quiet one, and says which decides.
+- dimension: architecture
+  strong: A poll service with its own database, a relay that sends from saved notes, and the canvas's file server to reach every screen. The count stays out of the file.
+  weak: A counter in the file, or a second set of live connections with no reason given.
+  level:
+    mid: Reaches a service, a store of votes and a push to the screens.
+    senior: Reuses the file server's connections, and separates saving a vote from sending the news.
+    staff: Has the file server report deletes and check its polls when it opens a file.
+- dimension: deepDive
+  strong: Walks two votes line by line, finds the wrong count, and fixes it with a lock taken before counting. Does the same for a late tap and for a crash after saving.
+  weak: Says "use a transaction" or "make it safe to retry" without showing a case it fixes.
+  level:
+    mid: Shows why one row for each person makes repeats safe.
+    senior: Shows why both counts can say 5, and why the lock must come first.
+    staff: Finds the tap that was saved but whose reply was lost before a pause, and answers it correctly.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a service to run, live results lost and won back, votes that queue on one poll, a short gap before a pause lands.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of taking votes out of the file once asked.
+    senior: Names the queue on one poll, and when it would hurt.
+    staff: Says when they'd choose the entry-per-voter design in the file after all.
+- dimension: communication
+  strong: Tells each problem as a small case with a count that comes out wrong, then fixes it.
+  weak: Lists patterns by name, and can't say which wrong count each one prevents.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads with what breaks before each change.
+    staff: Ties the fixes together, and steers toward the hardest open case.
+notes: "Never hand over a fix. When a candidate is stuck, give them a smaller case: two people, one tap each, and ask for the count. Don't describe a mechanism; the good answers above are for judging, not for saying. Two roads work here. A candidate who keeps one entry for each voter in the file has right counts and live results for free. Don't call it wrong. Ask what happens when the file goes back to Monday, since the votes must stay. A candidate who adds to a saved total inside the vote's transaction can also be right; ask how a changed vote works. If someone uses times to order taps, ask about two devices whose clocks disagree. Small sizes are the point: if they split databases, ask how many votes a second there are. Give the sizes when asked: up to {{people_per_file}} in a file, {{live_files}} with a live poll, about {{db_votes}} for one database, about {{turn_ms}} for one vote's turn. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so every phase gets asked."
