@@ -1,0 +1,225 @@
+# The numbers of this story. Each one shows only where it decides something; the outline names which step shows
+# which. Every value under given is an assumption about Maya's shop, or a limit we chose.
+given:
+  - id: servers
+    label: Servers that run Checkout
+    value: 40
+    unit: servers
+  - id: server_rate
+    label: Requests one Checkout server gets
+    value: 10
+    unit: requests a second
+  - id: threads
+    label: Requests one Checkout server can work on at once
+    value: 16
+    unit: threads
+  - id: delay_s
+    label: How much slower Maya makes each call to Recommendations
+    value: 2
+    unit: seconds
+  - id: promise_s
+    label: How soon a run must stop on its own once customers are badly hurt
+    value: 30
+    unit: seconds
+  - id: normal_failed
+    label: Checkout requests that fail on an ordinary day
+    value: 1
+    unit: '%'
+  - id: round_min
+    label: How long one round of a run lasts
+    value: 10
+    unit: minutes
+  - id: ask_s
+    label: How often an agent in a run asks to go on
+    value: 2
+    unit: seconds
+  - id: yes_s
+    label: How long a yes lasts
+    value: 10
+    unit: seconds
+  - id: hang_s
+    label: How long an agent may be silent before it's restarted
+    value: 5
+    unit: seconds
+  - id: confirm_s
+    label: Wait after a last yes, with no word that the fault is gone, before we act
+    value: 30
+    unit: seconds
+  - id: ceiling
+    label: Most Checkout servers the owner lets us slow at once
+    value: 4
+    unit: servers
+  - id: look_s
+    label: How often the halt checker looks at the counts
+    value: 2
+    unit: seconds
+  - id: report_s
+    label: How old a server's counts may be when the checker reads them
+    value: 5
+    unit: seconds
+  - id: halt_limit
+    label: Share of all Checkout requests that may fail before a run stops
+    value: 2
+    unit: '%'
+  - id: gap_limit
+    label: How much more the slowed servers may fail than the others
+    value: 5
+    unit: points
+  - id: gap_window_s
+    label: How far back the checker compares the two groups
+    value: 30
+    unit: seconds
+  - id: fleet
+    label: Servers in the whole company that run an agent
+    value: 10000
+    unit: servers
+  - id: idle_ask_s
+    label: How often an agent with no work asks for some
+    value: 10
+    unit: seconds
+
+sums:
+  - id: checkout_rate
+    label: Requests that reach Checkout
+    formula: servers * server_rate
+    unit: requests a second
+    how: '{{servers}} times {{server_rate}} each'
+  - id: stays_true
+    label: Share of orders that must go through, by Maya's plan
+    formula: 100 - halt_limit
+    unit: '%'
+    aside: true
+    how: 'all of them, less the {{halt_limit}} that may fail'
+  - id: served_rate
+    label: What a slowed server can finish, if it waits for every reply
+    formula: threads / delay_s
+    unit: requests a second
+    how: '{{threads}}, each held for about {{delay_s}} by one request'
+  - id: refused_share
+    label: Share of its requests a slowed server then turns away
+    formula: 100 - 100 * served_rate / server_rate
+    unit: '%'
+    how: '{{server_rate}} arrive and it finishes {{served_rate}}; the rest find no free thread'
+  - id: lost_all_minute
+    label: Failed requests in a minute with every server slowed
+    formula: checkout_rate * 60 * refused_share / 100
+    unit: failed requests
+    how: '{{checkout_rate}} for sixty seconds, times {{refused_share}}'
+  - id: lost_one_minute
+    label: Failed requests in a minute with one server slowed
+    formula: server_rate * 60 * refused_share / 100
+    unit: failed requests
+    how: '{{server_rate}} for sixty seconds, times {{refused_share}}'
+  - id: target_failed
+    label: Share of its requests that fails on the slowed server
+    formula: refused_share + (100 - refused_share) * normal_failed / 100
+    unit: '%'
+    how: the share it turns away, plus the usual {{normal_failed}} of those it takes
+  - id: overall_failed
+    label: Share that fails over all of Checkout, with one server slowed
+    formula: round(10 * ((servers - 1) * normal_failed + target_failed) / servers) / 10
+    unit: '%'
+    how: 'one server at {{target_failed}} and all the others at {{normal_failed}}, averaged'
+  - id: full_at_s
+    label: When the slowed server's threads are all waiting
+    formula: threads / server_rate
+    unit: seconds
+    aside: true
+    how: '{{threads}}, taken by {{server_rate}}'
+  - id: extra_needed
+    label: Extra failures that pass the gap limit on one server
+    formula: gap_limit / 100 * server_rate * gap_window_s
+    unit: failed requests
+    aside: true
+    how: 'the limit of {{gap_limit}}, as a share of the requests one server gets in {{gap_window_s}}'
+  - id: gap_seen_s
+    label: When those failures have happened
+    formula: full_at_s + extra_needed / (server_rate * (target_failed - normal_failed) / 100)
+    unit: seconds
+    aside: true
+    how: the threads fill, then about two extra requests fail each second until there are {{extra_needed}}
+  - id: halted_s
+    label: When the checker has seen them and stopped the run, at the latest
+    formula: gap_seen_s + report_s + look_s
+    unit: seconds
+    aside: true
+    how: 'that moment, plus counts up to {{report_s}} old, plus up to {{look_s}} until the next look'
+  - id: gone_s
+    label: When the delay is gone from a server we can reach
+    formula: halted_s + ask_s
+    unit: seconds
+    aside: true
+    how: the stop, plus up to {{ask_s}} until the agent's next question
+  - id: gone_cut_off_s
+    label: When the delay is gone from a server that is cut off
+    formula: halted_s + yes_s
+    unit: seconds
+    aside: true
+    how: the stop, plus a last yes that may have {{yes_s}} left
+  - id: auto_stop_s
+    label: From the delay starting to the delay gone, by the gap rule
+    formula: round(gone_s)
+    unit: seconds
+    how: threads fill, failures add up, the counts arrive, the checker looks, the agent asks
+  - id: cut_off_stop_s
+    label: The same, on a server that is cut off as the run stops
+    formula: round(gone_cut_off_s)
+    unit: seconds
+    how: the same, but the last yes has to run out in place of the agent asking
+  - id: mild_stop_s
+    label: From harm to the delay gone, if the gap is only just over the limit
+    formula: gap_window_s + report_s + look_s + ask_s
+    unit: seconds
+    how: 'the whole {{gap_window_s}} fills, then the counts arrive, the checker looks, the agent asks'
+  - id: mild_cut_off_s
+    label: The same, on a server that is cut off as the run stops
+    formula: gap_window_s + report_s + look_s + yes_s
+    unit: seconds
+    aside: true
+    how: the same, but the last yes has to run out in place of the agent asking
+  - id: shoppers_hurt
+    label: Shoppers turned away before the first run was stopped
+    formula: round((gone_s - full_at_s) * server_rate * refused_share / 100)
+    unit: shoppers
+    how: 'about two a second, from the moment the threads are full until the delay is gone'
+  - id: others
+    label: Checkout servers left alone in the first round
+    formula: servers - 1
+    unit: servers
+    aside: true
+    how: all of them but one
+  - id: window_usual
+    label: Failures one server has in the window on an ordinary day
+    formula: server_rate * gap_window_s * normal_failed / 100
+    unit: failed requests
+    aside: true
+    how: '{{server_rate}} for {{gap_window_s}}, times {{normal_failed}}'
+  - id: window_limit
+    label: Failures in the window that stop the run
+    formula: window_usual + extra_needed
+    unit: failed requests
+    aside: true
+    how: the usual {{window_usual}}, plus {{extra_needed}}
+  - id: window_maya
+    label: Failures in a full window of Maya's first run, had it gone on
+    formula: round(server_rate * gap_window_s * target_failed / 100)
+    unit: failed requests
+    aside: true
+    how: '{{server_rate}} for {{gap_window_s}}, times {{target_failed}}'
+  - id: round_requests
+    label: Requests one server gets in a whole round
+    formula: server_rate * round_min * 60
+    unit: requests
+    aside: true
+    how: '{{server_rate}} for {{round_min}}'
+  - id: round_gap
+    label: Gap over a whole round that ends the run
+    formula: round(1000 * 3 * sqrt(round_requests * normal_failed / 100) / round_requests) / 10
+    unit: points
+    aside: true
+    how: 'three times the usual wobble in the count of failures, as a share of {{round_requests}}'
+  - id: idle_asks
+    label: Questions from agents with no work
+    formula: fleet / idle_ask_s
+    unit: questions a second
+    how: '{{fleet}}, each asking every {{idle_ask_s}}'
