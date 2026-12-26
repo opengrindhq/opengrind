@@ -1,5 +1,5 @@
 def reduction_operations(nums: list[int]) -> int:
-    # Each value must step down through every distinct value below it, one level at a time.
+    # A number makes one move for each different value below it, and that count is its level.
     ordered = sorted(nums)
     level = 0
     moves = 0

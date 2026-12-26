@@ -4,7 +4,7 @@
  */
 function reductionOperations(nums) {
     const ordered = [...nums].sort((a, b) => a - b);
-    // Each value must step down through every distinct value below it, one level at a time.
+    // A number makes one move for each different value below it, and that count is its level.
     let level = 0;
     let moves = 0;
     for (let i = 1; i < ordered.length; i++) {
