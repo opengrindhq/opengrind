@@ -1,7 +1,7 @@
 def can_split(s: str) -> bool:
-    seen = {}
+    counts = {}
     for ch in s:
-        seen[ch] = seen.get(ch, 0) + 1
-        if seen[ch] >= 3:
+        counts[ch] = counts.get(ch, 0) + 1
+        if counts[ch] >= 3:
             return True
     return False
