@@ -1,3 +1,8 @@
 def to_lower_case(s: str) -> str:
-    # Wrong on purpose: sets the 32 bit on every character, which also changes symbols that are not letters.
-    return "".join(chr(ord(ch) | 32) for ch in s)
+    # Wrong on purpose: turns on 32 in every code, which also changes characters that are not letters.
+    out = []
+    for ch in s:
+        code = ord(ch)
+        small = code | 32
+        out.append(chr(small))
+    return "".join(out)
