@@ -11,7 +11,9 @@ public:
             g = gcdOf(g, v);
             biggest = max(biggest, (long long)v);
         }
-        long long moves = biggest / g - (long long)values.size();
+        // The finished set is every multiple of g up to the largest value; each move adds one of them.
+        long long finished = biggest / g;
+        long long moves = finished - (long long)values.size();
         return moves % 2 == 1 ? "Alice" : "Bob";
     }
 

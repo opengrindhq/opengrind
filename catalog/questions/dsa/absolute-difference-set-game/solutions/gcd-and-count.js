@@ -9,6 +9,8 @@ function setGameWinner(values) {
         g = gcd(g, v);
         biggest = Math.max(biggest, v);
     }
-    const moves = biggest / g - values.length;
+    // The finished set is every multiple of g up to the largest value; each move adds one of them.
+    const finished = biggest / g;
+    const moves = finished - values.length;
     return moves % 2 === 1 ? "Alice" : "Bob";
 }
