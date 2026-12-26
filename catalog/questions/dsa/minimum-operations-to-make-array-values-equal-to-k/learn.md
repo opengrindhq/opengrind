@@ -1,25 +1,30 @@
 ## Pattern
 
-Distinct elements counting and greedy threshold reduction.
+A set of the different values above a bound, counted without carrying the operations out.
 
 ## Key insight
 
-The valid threshold condition forces any operation to target all occurrences of the current maximum value and drop them to the next highest value (or `k`). Operations can only decrease numbers, so if any value is less than `k`, reaching `k` is impossible. Otherwise, each unique value strictly above `k` takes exactly one operation to be eliminated.
+The entries above an allowed `h` all hold the largest value, so one operation removes at most one different value above `k`. Going to the next value down, or to `k`, removes exactly one. So the answer is how many different values are above `k`. If any entry is below `k`, the answer is -1, because operations never raise an entry.
 
 ## Questions that lead there
 
-1. Can an operation ever increase the value of any number in the array?
-2. What does the requirement that all numbers greater than h are equal say about which numbers can be changed?
-3. In each operation, what is the best choice of h to minimize the total number of operations?
-4. How many distinct values strictly greater than k must be eliminated?
+1. Show `question`. Can an operation ever raise an entry? What does that say about an entry below k?
+2. Show `pick-h`, then go to its second stage. Why is h = 5 not allowed?
+3. If h is allowed, which value do all the entries above it hold?
+4. Go to the third stage. h = 7 is allowed, so what did it gain? Which h would do better?
+5. Show `one-at-a-time`, then go through its stages. How many of the different values does each operation cross out?
+6. Could any operation cross out two? Why is 3 never crossed out?
+7. Do you need to lower anything to know the number of operations? What would you keep instead?
+8. Show `below-k`, then step through it. Why can the code stop at the 1?
 
 ## Traps
 
-- **Ignoring impossible cases.** Operations can only reduce values; if any element is strictly less than k, reaching k is impossible and the answer is -1; counting only the larger values fails `has-smaller-element`.
-- **Counting k as a required operation.** When k is already present in the array, it does not need to be reduced; counting all distinct elements instead of only those strictly greater than k fails `already-all-k`.
-- **Duplicate elements.** Multiple copies of the same maximum value are reduced simultaneously in a single step, tested by `multiple-duplicates-valid`.
+- **Forgetting the entries below k.** Ask: "How would a 1 ever become a 2?" Let them run `has-smaller-element`, where the answer is -1.
+- **Counting k itself.** Ask: "How many operations does an entry already at k need?" Let them run `already-all-k`, where the answer is 0.
+- **Counting entries, not values.** Ask: "If two entries are equal, do they need an operation each?" Let them run `multiple-duplicates-valid`, where the answer is 2, not 4.
+- **Expecting k to be in the array.** Counting every different value and taking one off for k goes wrong when no entry is k. Let them run `all-elements-greater-no-k`, where the answer is 3, not 2.
 
 ## Prerequisites
 
-- Hash sets and frequency tracking.
-- Greedy simplification by analyzing invariants.
+- Using a set to keep each value once.
+- Reading an array one entry at a time.
