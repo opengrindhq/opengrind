@@ -1,11 +1,40 @@
-## Find the front part, then the back part after it
+## Two searches, left to right
 
-Cut `p` at its star. The text before the star is the front part, and the text after it is the back part. A match in `s` is a stretch that begins with the front part, then has any characters, then ends with the back part. The back part must come after the front part finishes, so the two cannot share letters.
+The star can stand for anything, so there seem to be endless strings to look for. But the other letters of the pattern are fixed. The star only cuts them into a front part and a back part.
 
-Look for the front part first, at its earliest place in `s`. Starting as early as possible leaves the most room for the back part, so if any match exists, the earliest one finds it. Then search for the back part only from the point where the front part ends.
+The plain way is to try every substring of `s`. It matches if it begins with the front part, ends with the back part, and is long enough to hold both. A text of 50 letters has 1,275 substrings, and each one's two ends are compared with the two parts. That is O(n² · m) time, where `n` is the length of `s` and `m` the length of `p`.
 
-If the front part is not in `s` at all, the answer is false. An empty front part or an empty back part always matches, which the search handles without a special case.
+Most of that work repeats. If the front part sits at one place, we only need to know whether the back part comes anywhere after it. That is a single search. The code calls the two parts `head` and `tail`.
 
-Take `s = "sunshine"` and `p = "sh*ne"`. The front part `sh` first appears at position 3. Searching for `ne` from position 5 finds it at position 6, so the answer is true. The star stands for `i`, and the matched substring is `shine`.
+The picture below walks this on the first example. Watch where the second search begins.
 
-Each search is a plain scan of `s`, so the time is O(n * m), where `n` is the length of `s` and `m` the length of the parts. With both lengths at most 50 this is quick, and the extra space is the two parts of the pattern.
+<figure data-figure="place-both"></figure>
+
+### Why the first copy is enough
+
+The front part may appear in `s` several times. We could try each copy, but only the first one matters.
+
+All copies have the same length, so the first one to begin is also the first to end. Whatever comes after a later copy also comes after the first. The picture below compares two copies on a small text of its own.
+
+<figure data-figure="first-copy"></figure>
+
+So if any match exists, there is one that uses the first copy. And if the back part doesn't come after the first copy, no other copy can help, so the answer is `false`.
+
+### Empty parts and missing parts
+
+- **An empty part.** With `b*`, nothing comes after the star. A search for an empty string succeeds at once, so the code needs no special case. The pattern `*` alone matches every text.
+- **A missing front part.** Then the answer is `false`, and the code must stop there. On `s = "xyz"`, `p = "w*"`, a second search would look for an empty back part, find it, and wrongly say `true`.
+
+### Two ideas that fail
+
+The second search must begin after the front part ends, not where it begins. The next picture walks the wrong version on `s = "aba"`, `p = "ab*ba"`.
+
+<figure data-figure="shared-letter"></figure>
+
+The other wrong idea asks `s` to begin with the front part and end with the back part. The question only asks for a match somewhere inside `s`.
+
+<figure data-figure="whole-string"></figure>
+
+### Cost
+
+Each search tries at most `n` places and compares at most `m` letters at each, so the time is O(n · m). Trying every substring took about `n` times as long. With 50 letters both are instant, so the real gain here is shorter code with less to get wrong. The two parts are copied out of `p`, which takes O(m) space.
