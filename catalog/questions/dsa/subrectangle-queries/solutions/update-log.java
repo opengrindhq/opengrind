@@ -14,7 +14,8 @@ class SubrectangleQueries {
     public int getValue(int row, int col) {
         for (int i = updates.size() - 1; i >= 0; i--) {
             int[] u = updates.get(i);
-            if (u[0] <= row && row <= u[2] && u[1] <= col && col <= u[3]) return u[4];
+            int r1 = u[0], c1 = u[1], r2 = u[2], c2 = u[3], value = u[4];
+            if (r1 <= row && row <= r2 && c1 <= col && col <= c2) return value;
         }
         return start[row][col];
     }

@@ -11,8 +11,8 @@ public:
 
     int getValue(int row, int col) {
         for (int i = (int)updates.size() - 1; i >= 0; i--) {
-            const Update& u = updates[i];
-            if (u.r1 <= row && row <= u.r2 && u.c1 <= col && col <= u.c2) return u.value;
+            const auto& [r1, c1, r2, c2, value] = updates[i];
+            if (r1 <= row && row <= r2 && c1 <= col && col <= c2) return value;
         }
         return start[row][col];
     }
