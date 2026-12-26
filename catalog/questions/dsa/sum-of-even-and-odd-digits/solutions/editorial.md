@@ -1,18 +1,39 @@
 ## Split digit by digit
 
-The parity of a digit depends only on its value. So you don't need the whole number at once: you can take the digits one at a time and sort each into the even or odd total.
+Telling even from odd is easy for one digit. The work is in getting each digit out of `n`, once, and in knowing when to stop.
 
-Take the last digit with the remainder of division by 10. Test it with `digit % 2`: if it is 0, add it to the even sum, otherwise add it to the odd sum. Then drop that digit with integer division by 10. Stop when nothing is left. Zero is handled the same way: it adds 0 to the even sum.
+The simplest way turns `n` into text. Read each character as a digit, and add it to the even sum or the odd sum. That is one step for each digit, and `n` has at most ten. It is a good answer already. It only stores the digits a second time, as text.
 
-On the first example, `n = 4827`:
+Arithmetic can read the digits without the text. The last digit is `n % 10`, and dividing by 10, without the fraction, takes it off. This saves only the small piece of memory the text used. The number of steps stays the same.
 
-| Step | Digit | Parity | Even sum | Odd sum | n left |
-|---|---|---|---|---|---|
-| 1 | 7 | odd | 0 | 7 | 482 |
-| 2 | 2 | even | 2 | 7 | 48 |
-| 3 | 8 | even | 10 | 7 | 4 |
-| 4 | 4 | even | 14 | 7 | 0 |
+So each pass does three things. It reads the last digit, adds it to the sum that fits its value, and takes it off `n`. When `n` is 0, no digit is left.
 
-The answer is `[14, 7]`.
+The picture below runs this on 4827. Watch `n` lose one digit in every row, while just one of the two sums takes it in.
 
-An integer up to `10^9` has at most ten digits, so the loop runs at most ten times: `O(log n)` time for the digit count, `O(1)` space. Converting the number to a string also works, and is just as fast at this size.
+<figure data-figure="one-by-one"></figure>
+
+### Why it's correct
+
+Each pass takes exactly one digit off `n`, and the loop ends only when none is left. So no digit is skipped, and none is added twice. The test `digit % 2` looks only at the digit's value, so the digit joins the right sum. The digits come out from right to left, but the order of adding never changes a sum.
+
+A digit can be 0 while `n` is not. The loop tests what is left of `n`, never the digit, so it goes on past a zero. The next picture shows this on 50301.
+
+<figure data-figure="zero-goes-on"></figure>
+
+When `n` is a single digit, one pass is enough. For `n = 0`, that pass adds 0 to the even sum, and the answer is `[0, 0]`. The code tests `n` at the end of a pass. Testing `n > 0` at the start works too, because both sums already hold 0.
+
+### The mistakes to avoid
+
+**Stopping one digit early.** It is tempting to loop while `n > 10`, then add what is left as the last digit. That works until exactly 10 is left. The picture below runs it on 10.
+
+<figure data-figure="ten-left"></figure>
+
+The same thing happens to any number of two or more digits that starts with 1 and then 0, such as 1000000. Taking digits off the end always brings it down to 10.
+
+**Going by the place of a digit.** The even digits are the ones with an even value, not the ones in even places. On 357, going by place puts two odd digits in the even sum, as the picture below shows.
+
+<figure data-figure="value-not-place"></figure>
+
+### Cost
+
+Each pass divides `n` by 10, so there is one pass for each digit: O(log n) time. The largest `n`, one billion, has ten digits, so that is at most ten passes. We keep one digit and two sums, so it is O(1) space.
