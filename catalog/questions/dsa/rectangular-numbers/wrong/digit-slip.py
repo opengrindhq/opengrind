@@ -5,7 +5,7 @@ def build_pattern(n: int) -> list[list[int]]:
     for i in range(size):
         text = ""
         for j in range(size):
-            ring = min(i, j, size - 1 - i, size - 1 - j)
-            text += str(n - ring)
+            steps = min(i, j, size - 1 - i, size - 1 - j)
+            text += str(n - steps)
         grid.append([int(c) for c in text])
     return grid

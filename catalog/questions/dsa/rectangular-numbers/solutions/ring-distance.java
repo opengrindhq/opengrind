@@ -4,8 +4,8 @@ class Solution {
         int[][] grid = new int[size][size];
         for (int i = 0; i < size; i++) {
             for (int j = 0; j < size; j++) {
-                int ring = Math.min(Math.min(i, j), Math.min(size - 1 - i, size - 1 - j));
-                grid[i][j] = n - ring;
+                int steps = Math.min(Math.min(i, j), Math.min(size - 1 - i, size - 1 - j));
+                grid[i][j] = n - steps;
             }
         }
         return grid;
