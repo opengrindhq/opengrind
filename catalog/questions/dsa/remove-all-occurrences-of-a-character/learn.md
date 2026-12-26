@@ -1,25 +1,30 @@
 ## Pattern
 
-One pass over a string that keeps some characters and drops others.
+Filtering: one pass over a string that keeps the characters passing a test, in order.
 
 ## Key insight
 
-Each character can be judged on its own: it is either the one to remove or it isn't. Keep the ones you want, in order, and the job is done in one walk.
+Each character can be decided on its own, by comparing it with `x`. So one pass is enough, and every copy of `x` gets the same answer.
 
 ## Questions that lead there
 
-1. What must happen to the second copy of x, and to the third?
-2. If you could look at one character at a time, what question would you ask about it?
-3. What do you need to remember between characters?
-4. Once you know which characters to keep, how do you get them out in order?
+1. Show `question`. What should come back? How many characters have to go?
+2. How would you do it with no cleverness at all, one copy at a time?
+3. After one copy is cut out, which characters have to move? What if a million characters are all `x`?
+4. To decide about one character, what do you need to know about the characters around it?
+5. So what one question can you ask at each position, and what happens for each answer? Show `one-pass`, then step through it.
+6. Look at the crosses. Why can no copy slip past?
+7. Why are the characters in `kept` still in the right order?
+8. What if the loop stopped asking after one copy? Show `first-only`, then step through it, and stop when the first red box appears.
+9. What comes back when `s` is empty, or when every character is `x`?
 
 ## Traps
 
-- **Removing only the first copy.** Ask what happens to the second copy. Let them run `repeated-char`.
-- **Dropping the last character.** Ask what the loop covers on its final step. Let them run `no-occurrence`.
-- **Ignoring case.** Ask whether a capital A is the same character as a lowercase a. Let them run `case-sensitive`.
+- **Removing only the first copy.** Ask: "What happens to the second copy?" Let them run `repeated-char`.
+- **Losing the last character.** Ask: "Which character does your loop look at last?" Let them run `no-occurrence`.
+- **Ignoring case.** Ask: "Is a capital A the same character as a small a?" Let them run `case-sensitive`.
 
 ## Prerequisites
 
 - Looping over the characters of a string.
-- Building output one piece at a time.
+- Adding a character to the end of a list or a string.

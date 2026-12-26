@@ -1,27 +1,45 @@
-## One pass, keep what you want
+## One pass over the characters
 
-Go through `s` from left to right. Each character either equals `x`, so it is skipped, or it doesn't, so it is kept. Collect the kept characters in order and return them. Every copy of `x` is handled the same way, so none is missed, and the input is never changed.
+Removing one character is easy. The hard part is removing every copy, wherever it sits, without losing anything else.
 
-On the first example, `s = hello world` with `x = o`:
+Start with the most direct way. Find the first copy of `x` and cut it out. Then search again from the front, until no copy is left.
 
-| Index | Character | Decision | Result so far |
-|---|---|---|---|
-| 0 | h | keep | h |
-| 1 | e | keep | he |
-| 2 | l | keep | hel |
-| 3 | l | keep | hell |
-| 4 | o | skip | hell |
-| 5 | space | keep | hell (with a trailing space) |
-| 6 | w | keep | hell w |
-| 7 | o | skip | hell w |
-| 8 | r | keep | hell wr |
-| 9 | l | keep | hell wrl |
-| 10 | d | keep | hell wrld |
+This gives the right answer, but each cut is slow. The search covers everything before the copy. Closing the gap then moves everything after it. So one cut costs a pass over the whole string.
 
-The result is `hell wrld`. Note the space is kept, because only `x` is removed.
+With many copies that adds up. A million characters that are all `x` need a million cuts, and about 500 billion moves. In the worst case this is O(n²) time.
 
-The loop reads each character once, so the time is O(n). The output can be as long as the input, so the extra space is O(n). Most languages can't change a string in place, so building a new one is the normal way.
+The extra passes are wasted, because the characters don't depend on each other. **To decide about one character, we only compare it with `x`.** What came before it doesn't matter, and neither does what comes after. So one pass is enough.
 
-## Why the wrong ideas fail
+Go through `s` once. When a character isn't `x`, add it to the end of `kept`. When it is, leave it out.
 
-Stopping at the first copy only removes one `o`. Stopping one character early drops the last letter even when it isn't `x`. Both look right on many small inputs, which is why they are worth checking against the tests.
+The picture below runs this on `s = "banana"` with `x = "a"`. Watch the three crosses. Each `a` gets the same question, and `kept` does not grow at any of them.
+
+<figure data-figure="one-pass"></figure>
+
+Going through a sequence once and keeping only what passes a test is called filtering.
+
+### Why it's correct
+
+Every character is compared with `x` exactly once. A copy of `x` never gets into `kept`, and every other character always does. New characters go on the end, so they stay in the order of `s`.
+
+Three cases need no code of their own:
+
+- When `x` is not in `s`, every character stays and the answer equals `s`.
+- When `s` holds nothing but `x`, or is empty, the answer is an empty string.
+- A space is compared like any other character. `A` and `a` are different characters, so removing one leaves the other.
+
+### Two near misses
+
+The first one stops asking after it has left out one copy. The picture below runs it on the same string. Watch each later `a` turn red.
+
+<figure data-figure="first-only"></figure>
+
+It returns `bnana` instead of `bnn`. The test `repeated-char` catches it. A library call can do the same: in JavaScript, `replace` with a string changes only the first match, while `replaceAll` changes them all.
+
+The second one ends the loop one character early. The last character is then lost, even when it should stay. On `s = "hello"` with `x = "x"` it returns `hell`. The test `no-occurrence` catches that.
+
+### Cost
+
+Each character is compared once and added at most once, so the time is O(n). No loop can do better, since every character has to be looked at.
+
+`kept` can grow as long as `s`, so the space is O(n). The Python code collects the characters in a list and joins them at the end. The other languages add straight to a string or a string builder.

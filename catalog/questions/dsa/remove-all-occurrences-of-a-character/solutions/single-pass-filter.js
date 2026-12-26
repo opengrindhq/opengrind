@@ -1,7 +1,7 @@
 function removeAllOccurrences(s, x) {
-    let out = '';
-    for (const c of s) {
-        if (c !== x) out += c;
+    let kept = '';
+    for (const ch of s) {
+        if (ch !== x) kept += ch;
     }
-    return out;
+    return kept;
 }

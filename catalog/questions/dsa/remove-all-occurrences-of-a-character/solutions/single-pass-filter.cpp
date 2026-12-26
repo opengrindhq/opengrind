@@ -4,10 +4,10 @@ using namespace std;
 class Solution {
 public:
     string removeAllOccurrences(string s, char x) {
-        string out;
-        for (char c : s) {
-            if (c != x) out += c;
+        string kept;
+        for (char ch : s) {
+            if (ch != x) kept += ch;
         }
-        return out;
+        return kept;
     }
 };
