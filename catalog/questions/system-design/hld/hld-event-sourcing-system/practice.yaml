@@ -1,0 +1,154 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design an event store for a bank. It keeps every change to every account, in strict order for each account, and never loses one it said yes to. Other services build read views from it, and can rebuild them while payments go on. Old history moves to cheaper storage, and an auditor can check any past day. Payday brings {{peak_appends}}.
+plan:
+- part: 'Scope: what needs an order, what may be lost'
+  minutes: 5
+- part: A first design, with two writers and a lost reply
+  minutes: 10
+- part: Copies, and a payday's load
+  minutes: 10
+- part: Long accounts, views and rebuilding them
+  minutes: 12
+- part: Old events, a past day, and proof
+  minutes: 8
+checkpoints:
+- id: earlier-day
+  case: Ines's events are opened, deposited 100, withdrew 30 on 2 March, deposited 20 on 3 March. What was her balance at the end of 2 March?
+  passes: Your design replays her events and stops after event 3, which gives 70.
+  steps: [every-change]
+  hints:
+  - A balance row holds only today's number.
+  - What if you kept each change, in order?
+  - Replay the events from 0, and stop at the last one of 2 March.
+- id: same-balance
+  case: A card payment of 60 and a rent of 50 both read a balance of 90. Do both go through?
+  passes: No. The first becomes event 5. The second named version 4, so it's refused, reads again, and is declined at 30.
+  steps: [next-event]
+  hints:
+  - Both were decided on the same version of the account.
+  - The store can compare the version a payment was decided on with the last one.
+  - Append only if the version hasn't moved, in one atomic step.
+- id: sent-twice
+  case: Event 5 is saved, and the reply is lost. The terminal sends the 60 again. What does the shop see?
+  passes: '"Paid", once. The store finds the payment''s id on event 5 and returns that result.'
+  steps: [lost-reply]
+  hints:
+  - The second try reads the newest version, so the version check lets it in.
+  - What could be the same in both tries?
+  - Save an id with the event, and look for it before the version check.
+- id: leader-dies
+  case: The leader says "paid", and its machine dies a moment later. Is the payment still there?
+  passes: Yes. Two of three machines had it on disk before the answer, and the new leader is one that has it.
+  steps: [copies]
+  hints:
+  - When did your design say "paid"?
+  - How many copies must have the event, so that any one can go?
+  - Answer only once two of three have it on disk.
+- id: stale-copy
+  case: The service reads Ines's account from a copy that is one event behind. Can it approve a payment it shouldn't?
+  passes: No. A copy gives out only events that two copies have, so it's old but never wrong. The append names an old version, and is refused.
+  steps: [copies, next-event]
+  hints:
+  - Could that copy hold an event that was never accepted?
+  - What will the append say it was decided on?
+  - Give out only accepted events. Then a stale read is just an old version, and the version check refuses it.
+- id: payday
+  case: '{{peak_appends}} arrive. Which machine checks the version of Ines''s next event?'
+  passes: One leader, always the same one for her account, because events are split by account.
+  steps: [partitions]
+  hints:
+  - One group of machines can't take them all.
+  - The version check has to see all of her events.
+  - Hash the account's id to pick a partition, and keep each partition on one group.
+- id: busy-shop
+  case: A bakery's account has {{shop_events}}. How many does your design read before its next payment?
+  passes: The latest snapshot, and about {{snapshot_every}} at most after it.
+  steps: [long-account]
+  hints:
+  - The old events never change.
+  - You could save the balance now and then, with the version it had reached.
+  - Read the latest snapshot, then only the events after it.
+- id: hung-worker
+  case: A view worker reads position 812, hangs, and is replaced. Then it wakes up and saves 812 too. Is Ines's 60 counted twice?
+  passes: No. Its transaction needs the saved position to be 811 still. It's 812 now, so everything is undone.
+  steps: [views]
+  hints:
+  - What is saved together with the total?
+  - The worker knows which position it started from.
+  - Save only if the saved position is still the one you read.
+- id: own-bill
+  case: Ines pays a bill in her app and opens her payments at once. The view is a second behind. What does she see?
+  passes: Her payment. The app passes its position along, and reads her own stream if the view isn't there within half a second.
+  steps: [views]
+  hints:
+  - How could the app tell that the view is behind?
+  - The payment got a position when it was saved.
+  - Compare that position with how far the view has read, and fall back to her stream.
+- id: wrong-total
+  case: The Dockside total has been wrong for months, because of a bug. What do managers see while you fix it?
+  passes: The old total, marked as wrong, until a new view has caught up and been checked. Then all readers switch at once.
+  steps: [rebuild]
+  hints:
+  - The events are right, so the view can be made again.
+  - Don't empty the table that people are reading.
+  - Fill a second view beside it from the first event, compare, then switch.
+- id: half-archived
+  case: The job that moves old events to files dies halfway through a day. What is lost?
+  passes: Nothing. The group still has the events, and drops them only once the file is checked and listed.
+  steps: [archive]
+  hints:
+  - Where are the events at that moment?
+  - What has to be true before the group drops its copy?
+  - Copy, read back, list in a catalog, and only then drop.
+- id: late-cash
+  case: Cash handed in on 4 March is recorded on 6 March. What do you tell the auditor about the end of 5 March?
+  passes: '30 is what the bank knew. 75 is what had happened. Your design can give both.'
+  steps: [given-day]
+  hints:
+  - There are two questions hiding in this one.
+  - One time isn't enough for this event.
+  - Keep when it happened and when it was recorded, and replay by either.
+- id: edited-event
+  case: An administrator changes event 6 on every copy and in the files, and fixes every hash after it. Does the auditor find out?
+  passes: Yes. The day's digest he works out no longer matches the one his firm was sent that night.
+  steps: [proof]
+  hints:
+  - Three copies that agree prove nothing here.
+  - Link each event to the one before, so one change moves everything after it.
+  - Give the last link to someone outside the bank every night.
+- id: half-transfer
+  case: 40 leaves Ines's account, and the worker crashes before it reaches Theo's. What happens to the money?
+  passes: The worker restarts, finds the "sent" event, and appends "received". If it had already done so, the transfer's id stops a second one.
+  steps: [transfer]
+  hints:
+  - Two accounts can be on two partitions, so there are two appends.
+  - What tells the worker there is something left to do?
+  - Drive the second append from the first event, with the transfer's own id.
+self_check:
+  mid:
+  - I kept events that are never edited, and got balances by replaying them.
+  - I checked the version and wrote the event in one atomic step.
+  - I kept a view with a worker that follows the events.
+  - I saved a balance now and then for long accounts.
+  senior:
+  - I found that a resent payment passes the version check, and caught it by its id.
+  - I said when "paid" is safe to say, and why a stale read is safe too.
+  - I split by account, so one leader still checks each stream.
+  - I saved a view's position with its totals, and rebuilt a view beside the old one.
+  - I said what must hold before an old event is dropped.
+  staff:
+  - I handled a worker that wakes up late, and a clock that runs slow.
+  - I separated what we knew from what had happened.
+  - I kept a rebuild from slowing payments, and said how long it takes.
+  - I said what the proof does and doesn't show.
+  - I said when event sourcing isn't worth its cost.
+variants:
+- id: stock-counts
+  title: Stock counts in a warehouse
+  change: Events now record boxes arriving, leaving and being recounted. What does a recount event mean when it disagrees with the replay?
+- id: two-regions
+  title: Two regions
+  change: The bank must survive the loss of a whole region of data centres. What happens to the time an append takes, and what would you give up?
+- id: many-kinds
+  title: Fifty teams, fifty kinds of event
+  change: Other teams start to store their own records here. How do you stop one team's busy day from slowing the bank's payments?

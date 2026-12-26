@@ -1,0 +1,188 @@
+# The interviewer's notes for the event store, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design an event store for a bank. It keeps every change to every account, in order, and other services build what people see from that history. An auditor must be able to ask what an account looked like on any past day. Where would you start?
+clarifications:
+- ask: What needs a strict order?
+  answer: The events of one account. Between two different accounts, no order is promised.
+- ask: May we ever lose an event?
+  answer: Never one we said yes to. One data centre may go down at any time. If we can't save safely, refuse the payment.
+- ask: Who decides whether a payment is allowed?
+  answer: The service that owns the accounts. The store keeps events for it, and for others such as stock counts, without knowing their rules.
+- ask: How fresh must the read views be?
+  answer: A second or so behind is fine. But people must see their own payment at once.
+- ask: How many events do we get?
+  answer: About {{events_day}} a day. Payday's peak is ten times the average, so {{peak_appends}}.
+  shows: question
+- ask: How big is an event?
+  answer: About {{event_bytes}}.
+- ask: How much can one database save?
+  answer: One set of machines can safely save about {{group_appends}}. Plan to run it at half of that.
+- ask: How long do we keep the history?
+  answer: Seven years at least, with every event. Anything older than a few months is rarely read.
+- ask: What does the auditor ask for?
+  answer: What an account looked like at the end of a given day, what we knew then, and proof that nobody has changed it since.
+- ask: How quickly must a payment be decided?
+  answer: In well under a second, even on an account with a long history.
+- ask: Do we move the money through other banks?
+  answer: No. We record what the accounts service decides.
+path:
+- phase: 'What we''re building: order, loss, who decides, the auditor'
+  minutes: 5
+  steps: []
+- phase: 'A first design: events, two writers, a lost reply'
+  minutes: 10
+  steps: [every-change, next-event, lost-reply]
+- phase: 'Safe and big enough: copies, and payday'
+  minutes: 10
+  steps: [copies, partitions]
+- phase: 'Reading: long accounts, views, rebuilding'
+  minutes: 12
+  steps: [long-account, views, rebuild]
+- phase: 'Years later: old events, a past day, proof'
+  minutes: 8
+  steps: [archive, given-day, proof]
+probes:
+- step: every-change
+  first: A customer's balance is 75, and she asks why a payment of 50 was declined yesterday. What does your store hold that can answer her?
+  push:
+  - How do you get her balance as it was at the end of 2 March?
+  - An event turns out to be wrong. What do you do?
+  good: Keeps every change as an event that is never edited, replays to get a balance, and stops earlier for an earlier day. Puts a wrong event right with one that reverses it.
+- step: next-event
+  first: Two payments read the same balance at the same moment. What happens in your design?
+  push:
+  - What exactly does the store compare, and when?
+  - What does the losing payment do next?
+  good: The append names the version it was decided on, and the store checks and writes in one atomic step. The loser reads again and decides again, and a refusal is recorded as an event too. After a few tries it answers "busy".
+- step: lost-reply
+  first: The payment is saved, but the shop never hears back and sends it again. Walk me through it.
+  push:
+  - The second try reads a fresh balance first. Does your check still catch it?
+  - What does the customer see if the first try was declined?
+  good: 'Sees that the version check doesn''t help, because the second try reads the new version. Saves the payment''s id with the event, looks for it before the version check, and returns the first result, paid or declined.'
+- step: copies
+  first: When exactly do you answer "paid"?
+  push:
+  - The leading machine is cut off for ten seconds, then comes back. What can it do?
+  - The service reads from a copy that is behind. Can it approve a payment it shouldn't?
+  good: 'Once two of three machines have the event on disk. The old leader can''t get a second copy, so it accepts nothing. A copy gives out only events that two copies have, so a stale read is an old version, never a wrong one, and the append is refused. The pause while a new leader is chosen is some seconds.'
+- step: partitions
+  first: Payday comes, with {{peak_appends}}. What gives way first?
+  push:
+  - You add machines in the middle of the year. How does an account's history move while payments go on?
+  good: One leader does. Splits by a hash of the account, so one leader still checks each stream, and gets {{groups}} at half load. Moves whole slices by copying, following, a short pause and a switch, after which the old owner refuses appends.
+- step: long-account
+  first: A busy shop has {{shop_events}} in a year. What happens on its next payment?
+  push:
+  - The code that works out a balance changes. What about what you saved?
+  good: Replaying takes {{shop_replay_s}}, too long for one payment. Saves the balance with its version now and then, and reads only the events after it. New ones are made in the background before new code takes over, and the events stay.
+- step: views
+  first: A branch manager wants the total held at her branch. Where does that number come from?
+  push:
+  - The worker that keeps it dies halfway, or only hangs and wakes up later. Is the total still right?
+  - A customer pays, opens the app, and doesn't see the payment. What do you do?
+  good: 'A table kept by a worker that follows the events. The total and the position are saved in one transaction, only if the saved position is still the one it read. For her own payment, the app passes the position along and falls back to her stream after half a second.'
+- step: rebuild
+  first: That total has been wrong for months, because of a bug. How do you fix it?
+  push:
+  - What do people see while you fix it?
+  - What does reading the whole history do to the machines that take payments?
+  good: Builds a new view beside the old one from the first event, compares, then switches readers at once. Shares the work out by partition and caps it, so it takes about {{rebuild_capped}} on the followers. Never replays a worker that sends emails or adds events.
+- step: archive
+  first: Seven years on, what is on each machine, and is that all right?
+  push:
+  - The job that moves old events dies halfway. What is lost?
+  - An account has been quiet for three years, and then a payment comes in. What does your store read?
+  good: 'Sees {{history_per_machine}} a machine and a slow refill. Copies closed days to files in cheap storage, reads them back, lists them, and only then drops. Keeps each account''s last version and a saved balance on the group.'
+- step: given-day
+  first: Cash handed in on 4 March was recorded on 6 March. What was the balance at the end of 5 March?
+  push:
+  - Which of those explains the declined rent?
+  - A server's clock is a few minutes slow. Can it add an event to a day you've already reported?
+  good: 'Gives both answers, 30 and 75, and says what each means. Keeps when it happened and when it was recorded. The recorded time never runs backwards, and once a day is closed, every later event gets the next day or later.'
+- step: proof
+  first: An administrator edits an old event on every copy. Would anyone find out?
+  push:
+  - He can also recompute anything you store beside the events. What then?
+  - What does your proof not show?
+  good: Links each event to the one before with a hash, and hands a digest to someone outside the bank each night, who notices when one is missing. Says that it doesn't prove an event was true, and that an edit before the digest goes out wouldn't show.
+- step: hot-account
+  first: One seller's account takes {{hot_rate}} during a sale. What happens to your check?
+  good: Most tries would fail, because about {{owner_batch}} arrive while one is being saved. One owner takes that account's payments in turn and appends several together. If it dies, another takes over after a timeout, and the version check stops a late one.
+- step: transfer
+  first: Money moves between two accounts on different machines, and the second write fails. Now what?
+  good: 'Two appends: sent, then received, made by a worker that follows the events. The transfer''s id makes a repeat harmless. If the second is declined, an event gives the money back. Meanwhile it shows as on its way.'
+- step: event-shape
+  first: Card payments start to carry a currency. You have years of events without one. What do you do?
+  push:
+  - Why not go back and fill in the old events?
+  - A field changes its meaning, and old code still reads it. Now what?
+  good: 'Leaves stored events alone, because they are the record and the proof covers them. Each event says which shape it has. A new field is simply added. For a changed meaning, a small function turns the old shape into the new one as it''s read, and saved balances are made again.'
+- step: personal-data
+  first: A customer asks you to erase their name and address, and your events are never edited. What do you do?
+  good: Keeps those details encrypted with a key for each person, and deletes the key. Any proof still fits, because it covers the encrypted text. Cleans views and saved balances too.
+wrong_roads:
+- says: Keep the balance, and write an audit line beside it
+  exposes: Code that forgets the audit line goes unnoticed, because only the balance is used. It's fine for many systems, if both go in one transaction. Ask how views would be rebuilt from it.
+- says: Read the balance once more just before writing
+  exposes: The other payment can land between that read and the write.
+  shows: two-payments@both-read
+- says: Say yes once the first machine has the event, and copy it later
+  exposes: If that machine dies in between, a payment we said yes to is gone.
+- says: Send each event to whichever machine is free
+  exposes: No machine then knows an account's last version, so none can check it.
+- says: Empty the view and fill it again
+  exposes: People see totals that are far too low until it has caught up.
+  shows: two-views@old
+- says: Keep only a saved balance for old years, and delete the events
+  exposes: It says how much, never why. The auditor needs the events.
+- says: Put a log such as Kafka in the middle and append straight to it
+  exposes: It keeps order, but it can't refuse an append because the account has moved on. Two payments that read the same balance both go in.
+levels:
+  mid: Keeps append-only events and replays them for a balance. Checks the version on append, keeps a view with a worker, and saves a balance now and then for long accounts. Reaches the resent payment and the split by account with a push.
+  senior: Finds the lost reply without being told, and says why a stale read is safe, and what a copy may give out. Saves a view's position with its totals, rebuilds beside the old view, and says what must hold before an old event is dropped.
+  staff: 'Separates what we knew from what had happened. Handles a worker that wakes up late, a slow clock and the cost of a rebuild on the machines that take payments. Says what the proof does and doesn''t show, and when event sourcing isn''t worth it.'
+rubric:
+- dimension: requirements
+  strong: Asks what needs an order, what may be lost, who decides on a payment, how fresh the views must be, and what the auditor wants.
+  weak: Starts drawing, and assumes one order for the whole bank.
+  level:
+    mid: Asks about order and loss.
+    senior: Also asks who decides on a payment, and whether people must see their own change at once.
+    staff: Also asks whether the auditor wants what was known then, or what had happened by then.
+- dimension: estimation
+  strong: Does each sum where it decides something, such as payday against one group, the disk after seven years, or the length of a rebuild.
+  weak: Opens with arithmetic that decides nothing, or never sizes the history.
+  level:
+    mid: Compares payday's peak with what one group can save.
+    senior: Sizes seven years on one machine, and one worker's rebuild.
+    staff: Sees that a rebuild at full speed asks more of the followers than their disks give.
+- dimension: architecture
+  strong: 'A store that checks versions, groups of three copies split by account, views kept by workers, and files for old events, each tied to a need.'
+  weak: One table of balances with a queue beside it, and no way to say which is right.
+  level:
+    mid: Reaches a store, a worker and a view, with help on the split.
+    senior: Splits by account unprompted, and keeps deciding apart from reading.
+    staff: Adds the archive, the audit path and the nightly digest, and says who owns each.
+- dimension: deepDive
+  strong: Takes the append through a clash, a lost reply and a dead leader, and names the one atomic step each time.
+  weak: Says "a transaction" without saying what is compared, or relies on nothing going wrong.
+  level:
+    mid: Explains the version check and what the loser does.
+    senior: Finds the resent payment and the view's saved position alone.
+    staff: Finds the worker that wakes up late, and the clock that could reopen a closed day.
+- dimension: tradeoffs
+  strong: 'Names what each choice costs: views that lag, a retry on a clash, milliseconds for a second copy, slow reads of old events.'
+  weak: Presents events as free, or as right for everything.
+  level:
+    mid: Says that views run behind.
+    senior: Weighs a lock against a version check, and two copies against three.
+    staff: Says when a balance with an audit table would be enough.
+- dimension: communication
+  strong: Uses one account and a few events to show each problem before fixing it.
+  weak: Lists parts and patterns without a case that needs them.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with what goes wrong, then the fix.
+    staff: Keeps time, and steers to the hardest open question.
+notes: 'Listen for the difference between the two checks. The version check stops two payments that read the same balance. It does not stop a payment sent twice, because the second try reads the new version. Many candidates think one covers the other; give them the lost reply and let them find it. Never name a mechanism for them: ask what the store compares, or what happens if the job dies here. A lock on the account is a fair answer if they say what happens when its holder dies. Saving the balance with each append is also fair for a single number. Don''t accept "exactly once" without the position saved with the totals. If time is short, skip the deep dives and keep the past day and the proof: they are half of what the bank asked for. Judge by what the candidate reached alone; a step reached after a nudge counts a level lower.'

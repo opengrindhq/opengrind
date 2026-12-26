@@ -1,0 +1,187 @@
+# The event store's numbers. Each one shows only where it decides something; the outline
+# names which step shows which. All of the given values are assumptions.
+given:
+  - id: events_day
+    label: Events in a normal day
+    value: 100000000
+    unit: events
+  - id: payday_factor
+    label: How much busier payday's peak is than a normal day's average
+    value: 10
+    unit: times
+  - id: group_appends
+    label: Appends a second one group can safely save
+    value: 5000
+    unit: appends a second
+  - id: plan_share
+    label: How full we plan to run a group at the peak
+    value: 50
+    unit: '%'
+  - id: event_bytes
+    label: Size of one event
+    value: 500
+    unit: bytes
+  - id: years_kept
+    label: How long every event is kept
+    value: 7
+    unit: years
+  - id: hot_days
+    label: How long an event stays on its group
+    value: 90
+    unit: days
+  - id: disk_read
+    label: How fast one machine reads or fills its disk
+    value: 200
+    unit: MB a second
+  - id: cap_share
+    label: Share of a follower's reading that a rebuild may use
+    value: 25
+    unit: '%'
+  - id: shop_day
+    label: Events a day on one busy shop's account
+    value: 2000
+    unit: events
+  - id: replay_rate
+    label: Events a second read and added up when one account is loaded
+    value: 100000
+    unit: events a second
+  - id: snapshot_every
+    label: Events between two snapshots of an account
+    value: 100
+    unit: events
+  - id: worker_rate
+    label: Events a second one view worker applies
+    value: 20000
+    unit: events a second
+  - id: partitions
+    label: Partitions the accounts are split over
+    value: 256
+    unit: partitions
+  - id: follower_count
+    label: Followers in each group
+    value: 2
+    unit: followers
+  - id: hash_bytes
+    label: Size of one hash
+    value: 32
+    unit: bytes
+  - id: append_ms
+    label: Time to decide on one payment and save it
+    value: 10
+    unit: ms
+  - id: hot_rate
+    label: Payments a second on one very busy account
+    value: 300
+    unit: payments a second
+
+sums:
+  - id: peak_appends
+    label: Appends a second at payday's peak
+    formula: events_day * payday_factor / DAY
+    unit: appends a second
+    how: '{{events_day}} spread over a day, then {{payday_factor}} that for payday.'
+  - id: groups
+    label: Groups for payday's peak
+    formula: ceil(peak_appends / (group_appends * plan_share / 100))
+    unit: groups
+    how: '{{peak_appends}}, shared out so that no group runs above {{plan_share}} of what it can save, rounded up.'
+  - id: all_groups
+    label: Appends a second all the groups can save together
+    formula: groups * group_appends
+    unit: appends a second
+    how: '{{groups}}, at {{group_appends}} each.'
+  - id: history_events
+    label: Events in the whole history
+    formula: events_day * 365 * years_kept
+    unit: events
+    how: '{{events_day}} every day for {{years_kept}}.'
+  - id: history_per_machine
+    label: What one machine holds if it keeps the whole history
+    formula: history_events * event_bytes / groups
+    unit: bytes
+    how: '{{history_events}} at {{event_bytes}} each, over {{groups}}. Each machine in a group holds all of its group''s data.'
+  - id: recent_per_machine
+    label: What one machine holds if it keeps only the recent days
+    formula: events_day * hot_days * event_bytes / groups
+    unit: bytes
+    how: 'The same sum, for {{hot_days}} in place of {{years_kept}}.'
+  - id: refill_hours
+    label: Time to fill a replacement machine with the whole history
+    formula: history_per_machine / (disk_read * MB) / HOUR
+    unit: hours
+    how: '{{history_per_machine}} copied at {{disk_read}}.'
+  - id: refill_recent_hours
+    label: Time to fill a replacement machine with the recent days
+    formula: recent_per_machine / (disk_read * MB) / HOUR
+    unit: hours
+    how: '{{recent_per_machine}} copied at {{disk_read}}.'
+  - id: shop_events
+    label: Events in a year on the busy shop's account
+    formula: shop_day * 365
+    unit: events
+    how: '{{shop_day}} a day for a year.'
+  - id: shop_replay_s
+    label: Time to replay the shop's year
+    formula: shop_events / replay_rate
+    unit: seconds
+    how: '{{shop_events}}, at {{replay_rate}}.'
+  - id: gap_replay_ms
+    label: Time to replay the events between two snapshots
+    formula: snapshot_every / replay_rate * 1000
+    unit: ms
+    how: '{{snapshot_every}}, at {{replay_rate}}.'
+  - id: rebuild_one
+    label: Time for one worker to rebuild a view from the whole history
+    formula: history_events / worker_rate / DAY
+    unit: days
+    how: '{{history_events}}, at {{worker_rate}}.'
+  - id: rebuild_full
+    label: Time with a worker for each partition, all at full speed
+    formula: round(history_events / (worker_rate * partitions) / HOUR)
+    unit: hours
+    how: 'The same work, shared by one worker for each of {{partitions}}, to the nearest hour.'
+  - id: follower_load
+    label: What each follower must read for that
+    formula: worker_rate * partitions * event_bytes / (groups * follower_count) / MB
+    unit: MB a second
+    how: 'All the workers'' reading, at {{event_bytes}} an event, over the {{follower_count}} of each of {{groups}}.'
+  - id: rebuild_cap
+    label: What a rebuild may read from each follower
+    formula: disk_read * cap_share / 100
+    unit: MB a second
+    how: '{{cap_share}} of the {{disk_read}} one machine can read.'
+  - id: rebuild_capped
+    label: Time to rebuild a view under that cap
+    formula: round(history_events * event_bytes / (groups * follower_count * rebuild_cap * MB) / DAY)
+    unit: days
+    how: 'The whole history, with every follower giving {{rebuild_cap}}, to the nearest day.'
+  - id: rebuild_files
+    label: Time to rebuild with the old events read from files
+    formula: 'round((history_events - events_day * hot_days) / (worker_rate * partitions) / HOUR + recent_per_machine / (follower_count * rebuild_cap * MB) / HOUR)'
+    unit: hours
+    how: 'The old events at the workers'' full speed, then the last {{hot_days}} from the followers under the cap.'
+  - id: owner_batch
+    label: Payments that arrive while one append is on its way
+    formula: hot_rate * append_ms / 1000
+    unit: payments
+    how: '{{hot_rate}}, for {{append_ms}}.'
+  - id: partition_day
+    label: Events in one partition in a day
+    formula: events_day / partitions
+    unit: events
+    how: '{{events_day}} over {{partitions}}.'
+  - id: masked_bytes
+    label: Content hashes for one partition's day
+    formula: partition_day * hash_bytes
+    unit: bytes
+    how: '{{partition_day}}, with {{hash_bytes}} for each.'
+  - id: masked_year
+    label: Content hashes for a year of one partition's days
+    formula: masked_bytes * 365
+    unit: bytes
+    how: '{{masked_bytes}} a day, for an account that has events every day of the year.'
+  - id: tree_steps
+    label: Hashes that prove one event with a tree
+    formula: ceil(log2(partition_day))
+    unit: hashes
+    how: 'Each level of the tree halves {{partition_day}}, until one is left.'
