@@ -1,5 +1,5 @@
 def minimum_subarray_length(nums, k):
-    # Wrong on purpose: never takes a number's bits back out when the left end moves past it.
+    # Wrong on purpose: never takes a dropped value's ones back out of the OR.
     best = -1
     left = 0
     current = 0

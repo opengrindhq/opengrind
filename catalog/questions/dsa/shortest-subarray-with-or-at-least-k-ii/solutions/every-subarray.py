@@ -9,6 +9,6 @@ def minimum_subarray_length(nums, k):
                 length = end - start + 1
                 if best == -1 or length < best:
                     best = length
-                # The OR only gains bits as the run grows, so this is the shortest run from this start.
+                # The OR never falls as the run grows, so this is the shortest good run from this start.
                 break
     return best
