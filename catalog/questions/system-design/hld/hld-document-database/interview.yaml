@@ -1,0 +1,214 @@
+# The interviewer's notes for Document Database, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a document database for a marketplace. It stores listings and user profiles, which are nested records of
+  different shapes. Apps look for them by any field, and change them from many servers at once. A change that was confirmed must never
+  be lost. How would you start?
+clarifications:
+- ask: Can apps query any field, even a nested one?
+  answer: Yes, nested fields and lists too. An app tells us which fields it queries often. Other queries still work, but may be slow.
+- ask: Must every document have the same fields?
+  answer: No. A kettle and a lamp have different ones, and an app can add a field at any time.
+- ask: How much data is there?
+  answer: '{{listings}}, about {{listing_bytes}} each.'
+  shows: question
+- ask: How busy is it?
+  answer: About {{peak_changes}} at peak, with about five reads for each. Most reads are by id. One server takes about
+    {{leader_changes}} with its reads beside them.
+- ask: What does "confirmed" promise?
+  answer: The change is still there if any one server is lost for good. If two of a document's three servers are down, refuse changes.
+- ask: May a read be a little old?
+  answer: Not a normal one. After a change is confirmed, the next read shows it. A long report may run a little behind, but it must
+    count each listing exactly once.
+- ask: Does one change ever cover two documents?
+  answer: Not for now. One document at a time.
+- ask: How fast must it recover when a server is lost?
+  answer: Within seconds, without a person.
+- ask: Is it in one region?
+  answer: Yes. Our servers sit in three data centres of one region. A trip between two of them and back takes about {{trip_ms}}.
+path:
+- phase: Scope, and what "confirmed" promises
+  minutes: 5
+  steps: []
+- phase: Storing and finding documents
+  minutes: 11
+  steps:
+  - whole-record
+  - id-tree
+  - field-index
+  - compound
+- phase: One change on one server
+  minutes: 11
+  steps:
+  - log-first
+  - two-changes
+  - versions
+- phase: Losing a server
+  minutes: 12
+  steps:
+  - copies
+  - majority
+  - new-leader
+- phase: More changes than one server takes
+  minutes: 6
+  steps:
+  - shards
+probes:
+- step: id-tree
+  first: How do you fetch one listing by its id, out of {{listings}}?
+  push:
+  - How many reads from disk does that cost?
+  good: Keeps the listings sorted by id in a tree of pages, a B-tree. Says the upper pages fit in memory, so a fetch costs about one read
+    from disk. The real tree has {{tree_levels}}, with {{inner_bytes}} of upper pages.
+- step: field-index
+  first: A shopper wants listings whose maker is in Porto. What does your database do?
+  push:
+  - A listing has a list of tags. What do you store for it?
+  - What about a listing with no maker?
+  good: Builds a second tree sorted by the field's value, whose entries hold ids. One entry for each item of a list. A missing field is
+    filed under "missing". Says each one makes changes dearer, so only named fields get one.
+- step: compound
+  first: The tag kitchen matches {{kitchen_listings}}. The shopper wants the cheapest {{result_page}}. How long does that take?
+  push:
+  - Which of the two fields comes first, and why?
+  good: Sees that fetching every match takes minutes, or millions of reads. Puts the tag and then the price in one index, so the first
+    entries are the answer. Can say why price first is worse, since only one listing in {{others_per_kitchen}} is a kitchen one.
+- step: log-first
+  first: A price changes, and the power goes halfway through saving it. What does a restart find?
+  push:
+  - How many places does one new price touch in your design?
+  - What if the power goes while you write that very first thing?
+  good: Counts the listing and its index entries. Writes one entry to a log and waits for the disk before it touches a page. Replays the
+    log from a checkpoint after a restart, and uses a checksum to spot a torn entry.
+- step: two-changes
+  first: Two app servers read the same listing. One changes the price, the other adds a tag. What can go wrong?
+  push:
+  - One kettle is left, and two shoppers buy it at the same moment. What does each see?
+  good: Sees that writing back whole copies loses a change. Sends the change itself, with a condition where it depends on what was read,
+    and checks and changes in one step inside the database.
+- step: versions
+  first: A report reads every kitchen listing for several minutes, while sellers change prices. What does it count?
+  push:
+  - Do the sellers wait for it?
+  - What does it cost you to do that?
+  good: Finds that a listing can be counted twice, or missed. Keeps old versions and reads as of one log entry, so nobody waits. Bounds
+    how long a query may run, so old versions can be cleared.
+- step: majority
+  first: The server that said "confirmed" dies a moment later. Is the change safe?
+  push:
+  - How long does a seller wait for that?
+  - What happens when a second server is lost?
+  good: Copies the log to two followers and confirms once two of three have the entry on disk, about {{confirm_ms}}. Hides the new
+    version from readers until then. Refuses changes when two servers are down.
+- step: new-leader
+  first: The server that takes the changes goes silent. What happens next?
+  push:
+  - One of the other two is missing a confirmed change. How do you keep it from taking over?
+  - What if the first server was only cut off, and still thinks it's in charge?
+  good: Two votes of three, one vote per number, saved to disk. A server refuses a log older than its own, comparing the last entry's leader
+    number first and its entry number on a tie. The old leader can confirm nothing, since nobody takes its entries. Changes wait a little over
+    {{silence}}.
+- step: shards
+  first: Changes grow to {{peak_changes}}. What now?
+  push:
+  - What happens to a query by tag?
+  - How do you pick where a listing goes?
+  - One group can't answer for a while. What does a shopper searching by tag see?
+  good: Says followers don't help. Splits by a hash of the id, about {{shards}} with room to spare, each with its own log and its own
+    indexes. Says a query on a field now asks every one, and the slowest sets the wait. When one can't answer, stops waiting after about
+    {{query_wait}} and shows the page marked incomplete. Fetches by id in the silent group fail until it has a leader again.
+- step: leader-change
+  first: An app sends "take one from stock", and gets no answer. What should it do?
+  good: Sends it again with the same change id. The id is in the log entry, so any new leader knows the change already happened.
+- step: index-build
+  first: The app wants a new index on a field, on a busy database. How do you add it?
+  good: Reads the listings as of one moment, while live changes also go into the new index. A value taken out leaves a marker, so the
+    build can't put an old price back. Uses the index only once it's complete on every server group. Runs slowly, so changes don't wait.
+- step: comeback
+  first: A bad script deletes a thousand listings. What do you do?
+  good: Knows the copies repeat the deletes. Restores a daily backup on spare servers, replays the log to just before the script, and
+    copies back the deleted listings whose ids are still absent.
+- step: two-listings
+  first: Two user profiles must never share an email. Can you promise that?
+  good: Sees that the two profiles may be in different places, where neither sees the other. Keeps a second collection whose id is the
+    email, added only if absent, and naming the profile it's for. When an app dies between the two writes, a later sign-up first makes
+    sure the first profile was never saved and can't be saved late, and only then takes the email.
+wrong_roads:
+- says: Fetch every match and sort them
+  exposes: The tag matches millions of listings, to show one page.
+  shows: two-part@one-field
+- says: Update the listing, then each index, and repair after a crash
+  exposes: Nothing says which listings were half done, so every restart reads everything.
+  shows: power-cut@pages-first
+- says: Read the whole listing, edit it, and write it back
+  exposes: The second writer puts back the old price.
+  shows: two-writers@whole-copies
+- says: Confirm as soon as the first server has it
+  exposes: That server can die before anyone copied the change. The seller was told it was safe.
+  shows: three-logs@copies
+- says: Let the first follower that notices take over
+  exposes: It may be the one that lacks the confirmed change.
+- says: Add more copies to take more changes
+  exposes: Each copy takes every change, and one server still orders them all.
+levels:
+  mid: Stores each document whole, finds it by id in a sorted tree, and adds an index for a field. Writes a log before the pages, and keeps
+    three copies with one leader. With a push, waits for two of three before confirming.
+  senior: Picks one index for the filter and the sort, and says why in that order. Counts the places one change touches, and lets one log
+    entry decide. Finds the lost update and the listing counted twice. Explains why two of three survive any one loss, and why a
+    follower with an older log can't win. Splits by a hash of the id, and names what that costs a query.
+  staff: Shows why a confirmed change survives every change of leader, and what a cut-off leader can and can't do for reads. Covers retries
+    with a change id, building an index while changes carry on, adding servers, and a bad script that every copy repeats. Weighs indexes
+    kept beside the listings against indexes split by value.
+rubric:
+- dimension: requirements
+  strong: Asks what "confirmed" promises, how old a read may be, which fields are queried and whether a change covers two documents.
+  weak: Draws servers without asking what may be lost or how old a read may be.
+  level:
+    mid: Asks about the size, the load and which fields are queried.
+    senior: Asks what "confirmed" promises, and what to do when two servers are down.
+    staff: Also asks what a long report may see, and what recovery without a person means in seconds.
+- dimension: estimation
+  strong: Works each sum where it decides something, such as a full read, fetching every match, the wait for a second copy and the
+    changes one leader takes.
+  weak: Opens with long arithmetic that decides nothing, or never asks what one server takes.
+  level:
+    mid: Shows that reading everything takes minutes.
+    senior: Sizes the fetches for a popular tag, and the number of parts with room to spare.
+    staff: Adds the wait for a second data centre, and the time to copy a lost server's data.
+- dimension: architecture
+  strong: Whole records in a sorted tree, indexes that fit the queries, a log written first, three servers with one leader, and groups
+    split by a hash of the id.
+  weak: One box called "the database" with replicas beside it, and no account of what a change does inside.
+  level:
+    mid: Reaches a tree, an index, a log and three copies.
+    senior: Uses the same log for crashes and for copies, unprompted.
+    staff: Keeps each change in one log after the split, and says why the indexes stay with their listings.
+- dimension: deepDive
+  strong: Walks one change through a power cut, a second writer, a long query and a lost leader, and shows it survives each.
+  weak: Names a well-known method without saying why a confirmed change can't be lost.
+  level:
+    mid: Explains how a restart uses the log.
+    senior: Explains why a server without the confirmed change can't win a vote.
+    staff: Handles a cut-off leader that still answers reads, and a retry of a change that landed.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: dearer changes for each index, room for old versions, a trip for each confirm, and every part
+    asked for a query on a field.'
+  weak: Presents every choice as free.
+  level:
+    mid: Says that each index makes changes dearer.
+    senior: Weighs waiting for one, two or three servers.
+    staff: Compares both ways to split an index, and says when they'd choose the other.
+- dimension: communication
+  strong: Follows one change through the design, and names what goes wrong before each fix.
+  weak: Lists parts and product names, and can't say what each one is for.
+  level:
+    mid: Explains each part when asked.
+    senior: Uses one example throughout, and says what breaks before each change.
+    staff: Keeps time across the phases, and steers toward the hardest open failure.
+notes: 'Never hand over a fix. When a candidate is stuck, ask about the failure again with real values, such as a kettle at 40 whose
+  new price is 35. Don''t name a mechanism; the good answers above are for judging, not for saying. The heart of this question is one change
+  that touches many places and then many servers. Save time for the lost leader. A candidate who says "Raft" early should be asked to walk
+  through one change and one vote. If a candidate picks the server with the longest log, that isn''t enough: a cut-off server can have a long tail
+  that nobody confirmed. If a candidate prefers sorted files merged in the background to a tree of pages, that''s fine when they say what
+  it costs reads. Confirming on one server and confirming on all three both miss what was asked: the first can lose a confirmed change,
+  the second stops when one server is down. Judge by what the candidate reached alone: a step reached only after a nudge counts a level
+  lower. Keep to the phase minutes, and move on when a phase runs out.'

@@ -1,0 +1,681 @@
+# Document Database: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# The thread: one price change has to land in five places, then on three servers, and
+# still count as one event. The event is one entry in a log. Steps 1 to 4 make the five
+# places; steps 5 to 11 run the same change again, each time with one more thing going wrong.
+#
+# For numbers.yaml. Assumed: listings 1,000,000,000; listing_bytes 1 KB; disk_scan_rate 2 GB a
+# second; listings_per_page 10 and children_per_page 500, on 16 KB pages; disk_read 0.1 ms;
+# kitchen_listings 2,000,000; result_page 20; peak_changes 40,000 a second; reads_per_change 5;
+# leader_changes 10,000 a second, with those reads beside them; room 50%; copies 3; silence 5 s; query_wait 2 s;
+# query_limit 30 minutes; slices 1,024. Worked out: data_bytes 1 TB; scan_time 500 s; tree_levels 4; inner_bytes about
+# 3.2 GB; kitchen_time 200 s; price_walk_time 1 s; page_time 2 ms; shards 8; servers 24.
+outline: 1
+question: hld-document-database
+
+hard: >-
+  One small change is really many. A new price has to reach the listing, its entry in
+  every index, the disk, and the copies on other servers. A crash can stop it after any
+  of those. Another server may be changing the same listing, and a long query may be
+  reading it. Yet the change must look like one event that happened or didn't, and
+  once confirmed it must outlive the server that took it.
+
+way_in:
+  main: follow-one-thing
+  also: [break-every-step, grow-by-requirement]
+  why: >-
+    The question is a promise about one change, so we follow one change. Mira cuts the
+    price of a kettle from 40 to 35. The first four steps store the kettle and make it
+    quick to find, and each adds a place where that price is kept. By step 4, one new
+    price touches five places. Then we run the same change again and again, and break it
+    a new way each time: the power goes, a second server writes, a long query is reading,
+    the disk dies, the leader dies. One idea answers most of them: the change is a single
+    entry in a log. The entry makes it whole on one server, and copying the entry makes
+    it safe on three. A reader who starts from replication or from a list of parts never
+    sees why the parts belong together.
+
+example:
+  story: >-
+    Mira sells homeware on a marketplace. One of her listings is Kettle, at price 40, with the
+    tags kitchen and copper, and a maker, Fern, in Porto. On sale morning she cuts the
+    price to 35. Theo, on the marketplace's staff, adds the tag sale to Kettle in the same second.
+    A pricing report is reading every kitchen listing at the time. Then the server that took
+    Mira's change dies. We follow her change from the click to the point where nothing
+    can undo it.
+  small: >-
+    Kettle is at version 7 with price 40. Mira's change lands first, and makes it version 8 with price 35. In the
+    log it is entry 412. Theo's tag comes next, as version 9. From step 7 on we replay Mira's
+    change alone, as the newest entry. Three servers, North, East and West, hold copies. North
+    and East have entry 412. West stops at 411.
+  values:
+    seller: Mira
+    staff: Theo
+    listing: Kettle
+    listing_id: 638
+    other_listing: Lamp
+    price_before: 40
+    price_after: 35
+    tags: [kitchen, copper]
+    maker_city: Porto
+    version_before: 7
+    version_after: 8
+    log_entry: 412
+    servers: [North, East, West]
+
+scope:
+  asks:
+    - you: Can apps query any field, even one inside another?
+      them: Yes, nested fields and lists too. An app tells us which fields it queries often. Other queries still work, but may be slow.
+    - you: Must every document have the same fields?
+      them: No. A kettle and a lamp have different ones, and an app can add a field at any time.
+    - you: How much data is there, and how busy is it?
+      them: '{{listings}}, about {{listing_bytes}} each. At peak, {{peak_changes}}, with about five reads for each. Most reads are by id.'
+    - you: What does "confirmed" promise?
+      them: The change is still there if any one server is lost for good. If two of a document's three servers are down, refuse changes rather than risk one.
+    - you: May a read be a little old?
+      them: Not a normal one. After a change is confirmed, the next read shows it. A long report may run a little behind, but it must count each listing exactly once.
+    - you: Does one change ever cover two documents?
+      them: Not for now. One document at a time.
+  must:
+    - Store documents of any shape, and fetch one by its id.
+    - Find documents by any field, including nested ones and lists.
+    - Land each change to a document whole or not at all, with many servers writing.
+    - Never lose a confirmed change when a server is lost.
+  well:
+    - '{{listings}}, {{data_bytes}} in all, and {{peak_changes}} at peak.'
+    - A page of results in well under a second, when the query has an index.
+    - After a server is lost, changes flow again within seconds, without a person.
+  not_now:
+    - Changes that cover two documents at once. A deep dive says how.
+    - Searching inside long text, ranked by how well it matches.
+    - Copies in other regions of the world. Our three servers sit in three data centres of one region.
+
+numbers_that_matter:
+  - n: data_bytes
+    decides: No query may read it all, so everything is found through an index.
+  - n: peak_changes
+    decides: How many leaders share the changes, once we know what one can take.
+
+steps:
+  - id: whole-record
+    title: Store a listing of any shape
+    reason:
+      kind: requirement
+      says: 'Kettle has a maker with a name and a city, and a list of tags. Lamp has a bulb instead. Both must be saved and read back.'
+    idea: >-
+      One server, one file. Each listing is written whole, as one record, with its nested
+      parts inside it. The record carries its own field names and types, so Kettle and Lamp
+      needn't match, and a new field needs no change anywhere else. One read brings back everything the
+      page shows.
+    moves: [simplest-design, options-with-verdicts]
+    options:
+      - try: 'One table for listings, one for makers, one for tags'
+        verdict: 'works at a cost'
+        why: 'one page needs rows from every table, and each new kind of field needs a new column or table'
+      - try: 'Write the listing whole, as one record'
+        verdict: 'our pick'
+    cost: >-
+      Field names are repeated in every record. A maker's name is copied into each of the maker's
+      listings, so renaming the maker means changing them all.
+    leaves_open: To find Kettle, the server reads the file from the start.
+    numbers: []
+    term: flexible-schema
+    pictures: [map:whole-record, shapes]
+    ask: Kettle has a maker and tags. Lamp has a bulb. How would you save both, so that one read brings a listing back?
+    wrong:
+      - says: 'One table with a column for every field any listing might have'
+        breaks: 'every new kind of product needs a new column, and a list of tags fits in none'
+      - says: 'Split each listing over several tables'
+        works_at_a_cost: 'showing one listing gathers rows from all of them'
+    exit: Why can Kettle and Lamp sit in the same file with different fields?
+
+  - id: id-tree
+    title: Find one listing by its id
+    reason:
+      kind: number
+      n: scan_time
+      says: 'Reading the whole file to find Kettle takes {{scan_time}}.'
+    idea: >-
+      Keep the listings sorted by id, in a B-tree: fixed-size pages, where each upper page
+      says which page below holds which range of ids. The bottom pages, the leaves, hold the listings themselves.
+      Finding Kettle is a walk from the top page down, {{tree_levels}} levels.
+      The upper pages come to {{inner_bytes}}, which stays in memory, so the walk costs one read from disk.
+      A new listing goes into its page; a full page splits in two.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'A hash table from id to place in the file'
+        verdict: 'works at a cost'
+        why: 'one id is quick, but there is no order, so it can never answer a range'
+      - try: 'Sorted files that are merged in the background'
+        verdict: 'works at a cost'
+        why: 'changes are cheaper, but a read may look in several files. It suits a load that is mostly writes, and ours is mostly reads'
+      - try: 'A B-tree'
+        verdict: 'our pick'
+    cost: A change now lands on one exact page, somewhere on the disk, not at the end of a file.
+    leaves_open: It finds a listing only if you know its id. Nobody shopping for a kettle does.
+    numbers: [scan_time, tree_levels, inner_bytes]
+    term: b-tree
+    pictures: [map:id-tree, id-walk]
+    ask: Reading the whole file takes {{scan_time}}. How do we get to Kettle without reading the rest?
+    wrong:
+      - says: 'Keep all the listings in memory'
+        breaks: 'memory costs far more than disk, and something must still find Kettle among them'
+      - says: 'A hash table from id to place'
+        works_at_a_cost: 'quick for one id, but it keeps no order, so it can''t answer a range'
+    exit: Why does finding one listing among a billion cost only one read from disk?
+
+  - id: field-index
+    title: Find listings by a field inside them
+    reason:
+      kind: requirement
+      says: 'A shopper asks for listings whose maker is in Porto. The tree is sorted by id, so it can''t help, and the server is back to reading everything.'
+    idea: >-
+      Build a second B-tree for the field, sorted by its value. Each entry is a value and
+      the id of a listing that has it: Porto, Kettle. The field is named by its path,
+      maker.city, so it can sit at any depth. A list gives one entry per item, so
+      Kettle is in the tags index twice, under kitchen and under copper. A query walks to
+      Porto, reads the ids beside each other, and fetches each listing by id. The app names
+      the fields it queries often, and each gets an index. A query on any other field still works,
+      by reading everything.
+    moves: [tiny-example]
+    worked: >-
+      Kettle gives the maker.city index one entry, Porto. It gives the tags index two,
+      copper and kitchen. Lamp has no maker, so the maker.city index files it under "missing".
+      A query for Porto touches only the entries under Porto.
+    cost: Every index is one more place to update when a listing changes, and one more tree on disk.
+    leaves_open: Each match is one more fetch. That's fine for a few matches. How about millions?
+    numbers: []
+    term: secondary-index
+    pictures: [map:field-index, field-entries]
+    ask: A shopper wants listings whose maker is in Porto. What would let the server find them without reading them all?
+    wrong:
+      - says: 'Sort the listings by city instead of id'
+        breaks: 'they can be sorted one way only, so finding one by id, or by tag, reads everything again'
+      - says: 'Index every field of every listing'
+        works_at_a_cost: 'each change then updates dozens of trees, most of them never queried'
+    exit: What does the tags index hold for Kettle, and what does a query do with it?
+
+  - id: compound
+    title: Answer a two-part query in one walk
+    reason:
+      kind: number
+      n: kitchen_time
+      says: 'A shopper wants the cheapest kitchen listings, 20 to a page. The tags index gives {{kitchen_listings}}. Fetching each to learn its price, one after another, takes {{kitchen_time}}.'
+    idea: >-
+      One index on two fields together: the tag first, then the price. Its entries are sorted
+      by tag, and inside each tag by price. The query walks to the start of kitchen, reads
+      the next 20 entries, which are already the cheapest, and stops. Then it fetches just
+      those 20, in {{page_time}}. The order of the fields matters: first the one the query fixes to a value, then the one it sorts by. This
+      index also answers a query on the tag alone, so it replaces the tags index.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Use the tags index, fetch every match, then sort'
+        verdict: breaks
+        why: 'millions of fetches to show 20 listings'
+      - try: 'Walk an index on price from the cheapest, and skip what isn''t kitchen'
+        verdict: 'works at a cost'
+        why: 'about one listing in {{others_per_kitchen}} is a kitchen one, so filling a page takes thousands of fetches, and a rare tag takes far more'
+      - try: 'One index on tag, then price'
+        verdict: 'our pick'
+    cost: >-
+      One index for each common shape of query, not one for each field. And Kettle's price is now
+      written in the listing and under each of its tags.
+    leaves_open: >-
+      When Mira cuts the price, Kettle's listing changes, two entries at 40 must go, and two at
+      35 must come. That's five places, on up to five pages.
+    numbers: [kitchen_listings, kitchen_time, page_time, others_per_kitchen]
+    term: compound-index
+    pictures: ['two-part:one-field', 'two-part:both-fields', map:compound]
+    ask: The tags index finds {{kitchen_listings}}, and the shopper wants the 20 cheapest. How do we avoid fetching them all?
+    wrong:
+      - says: 'An index on price as well, and combine the two'
+        works_at_a_cost: 'one gives millions of ids by tag, the other every listing in price order, and they must still be matched up'
+      - says: 'Put the price first, then the tag'
+        works_at_a_cost: 'about one entry in {{others_per_kitchen}} is a kitchen one, so the walk passes thousands of others to fill a page, and a rare tag far more'
+    exit: Why does the tag come before the price in this index?
+
+  - id: log-first
+    title: Land a change all at once
+    reason:
+      kind: example
+      says: 'Mira''s new price is on its way to five places. The listing is written, and the power goes. The listing says 35, and the indexes still say 40.'
+    idea: >-
+      Write the change down once before touching any page. The server adds one entry to
+      the end of a log: Kettle, version 8, price 35. It waits until the entry is safely on
+      disk, and only then says "confirmed". The five places are changed in memory, and
+      their pages reach the disk later. After a crash, the server goes back to its last
+      checkpoint, a complete set of pages saved together, and applies every log entry after
+      it. The entry alone decides. If it is whole on disk, all five places get the change. If the
+      power went halfway through the entry, its checksum is wrong, and none do.
+    moves: [wrong-answer-failing, numbered-flow]
+    options:
+      - try: 'Write the listing first, then the indexes, and repair after a crash'
+        verdict: breaks
+        why: 'nothing says which listings were half done, so every restart compares every listing with every index'
+      - try: 'Write one log entry first, then the pages'
+        verdict: 'our pick'
+    cost: >-
+      Each change is written twice, once to the log and later to its pages. And it waits for the disk
+      before it is confirmed; changes that arrive together share that wait.
+    leaves_open: That's one change, alone. Theo is changing Kettle in the same second.
+    numbers: []
+    term: write-ahead-log
+    pictures: [five-places, 'power-cut:pages-first', 'power-cut:log-entry', map:log-first]
+    ask: The power can go after any of the five writes. What could the server do first, so that a restart always ends with all five or none?
+    wrong:
+      - says: 'Write the five pages very quickly, one after another'
+        breaks: 'a power cut needs no longer than the gap between two of them'
+      - says: 'Copy the whole database before each change'
+        breaks: 'that copies every listing there is, for one price'
+    exit: The power goes just after "confirmed", before any page is written. How does the price still end up as 35?
+
+  - id: two-changes
+    title: Let two servers change one listing
+    reason:
+      kind: example
+      says: 'Mira''s app server and Theo''s both read Kettle at version 7. Hers writes back price 35. His writes back his whole copy with the tag sale added, and it still says 40. The new price is gone.'
+    idea: >-
+      Send what should happen, and let the database do it in one step. Mira's app says "set price to 35".
+      Theo's says "add the tag sale". The database applies them one at a time, each to the newest
+      version, so both survive. Some changes hang on what the app read. Two shoppers both see
+      one kettle left, and both send "take one". So the app sends its condition too: "take one, only
+      if there is one left". The database checks and changes in one step, with nothing in between. The
+      second shopper's condition fails, nothing is written, and the app reads again and decides again.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Lock Kettle while an app reads it, edits it and writes it back'
+        verdict: 'works at a cost'
+        why: 'an app that stalls holds up everyone else until the lock times out'
+      - try: 'Send the change and its condition, checked inside the database'
+        verdict: 'our pick'
+    cost: An app whose condition fails must read and try again. On a listing that many people change at once, some try several times.
+    leaves_open: Two writers are safe. A report that reads for a minute while they write is not.
+    numbers: []
+    term: compare-and-set
+    pictures: ['two-writers:whole-copies', 'two-writers:sent-changes', last-kettle, map:two-changes]
+    ask: Both servers read version 7, and each writes back its own full copy. Whose change is lost, and how would you stop it?
+    wrong:
+      - says: 'The log from step 5 already protects them'
+        breaks: 'each write lands whole, and the second still puts the old price back'
+      - says: 'The app reads Kettle again just before it writes'
+        breaks: 'the other write can still land between that read and this write'
+    exit: Why must the check and the change happen in one step inside the database?
+
+  - id: versions
+    title: Let a long query read while listings change
+    reason:
+      kind: example
+      says: 'A report walks the kitchen listings from the dearest down. It reads Kettle at 40. Mira''s change moves Kettle to 35. The report walks on, and meets Kettle again.'
+    idea: >-
+      Don't overwrite. A change adds a new version of Kettle and of its index entries, and
+      the old ones stay for a while. Each version is marked with the number of its log entry.
+      A query notes the newest confirmed entry when it starts, and skips anything
+      later. The report sees Kettle once, at 40, and every other listing as it was at that same
+      moment. Nobody waits: readers don't stop writers, and writers don't stop readers.
+      Once no running query needs an old version, it's cleared away.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Stop all changes while a report reads'
+        verdict: breaks
+        why: 'every seller waits until the report ends'
+      - try: 'Keep old versions until no query needs them'
+        verdict: 'our pick'
+    cost: >-
+      Old versions take room, and one forgotten query keeps them all. So a query has a time limit of
+      {{query_limit}}, well above a full read, and one that passes it is stopped with an error. A report
+      that needs longer reads in parts, by ranges of id.
+    leaves_open: The change is whole and visible all at once. It's also on one disk.
+    numbers: [query_limit]
+    term: mvcc
+    pictures: ['long-query:one-version', 'long-query:old-version', map:versions]
+    ask: The report has read Kettle at 40, and then the price drops to 35, further along its path. What should the report see?
+    wrong:
+      - says: 'Lock each listing as the report reads it'
+        works_at_a_cost: 'locks held until the report ends make every seller it has passed wait'
+      - says: 'Let the report drop any id it has already seen'
+        breaks: 'it fixes the double, but a listing that moves the other way is never seen at all'
+    exit: Mira's change lands while the report is running. Why does the report count Kettle exactly once?
+
+  - id: copies
+    title: Keep the listings on three servers
+    reason:
+      kind: requirement
+      says: 'North''s disk fails for good. The log and the pages were both on it.'
+    idea: >-
+      Keep three servers, each in its own data centre: North, East and West. North is the
+      leader and takes every change. The other two, the followers, copy its log and apply the same
+      entries in the same order. The same entries in the same order give the same listings
+      and the same indexes. We already write every change as one entry, so
+      there is nothing new to send. Two servers would survive this failure; the third is for the next
+      step. The library inside the app knows all three addresses and finds the leader.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Let the app write to all three servers itself'
+        verdict: breaks
+        why: 'two apps'' changes can arrive in a different order on each server, and then the copies disagree'
+      - try: 'One leader orders the changes, and the others copy its log'
+        verdict: 'our pick'
+    cost: Three times the disks. And every change still goes through one server.
+    leaves_open: North confirms as soon as its own disk has the entry. The followers copy it a moment later.
+    numbers: []
+    term: log-replication
+    pictures: [map:copies, 'three-logs:copies']
+    ask: We want the same listings on three servers. What should North send to the other two?
+    wrong:
+      - says: 'Its changed pages'
+        works_at_a_cost: 'one price is up to five whole pages, against one short entry, and the pages must still arrive in order'
+      - says: 'A backup every night'
+        breaks: 'a disk that fails at noon takes the whole morning''s changes with it'
+    exit: Why do the followers end up with the same listings and indexes as the leader?
+
+  - id: majority
+    title: Confirm only what two servers hold
+    reason:
+      kind: example
+      says: 'North has entry 412 on its disk and tells Mira "confirmed". It dies before East or West has copied it. Kettle is back at 40, on every server left.'
+    idea: >-
+      Wait before saying "confirmed". North writes the entry and sends it to both followers
+      at once. It confirms when two of the three have it on disk: itself and whichever follower
+      answers first. Now any one server can be lost, and the entry is still on another.
+      The leader also shows the new version to readers only at that point, so nobody
+      reads a price that might vanish. If two servers are down, there is no pair, so changes are refused.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Confirm when the leader has it'
+        verdict: breaks
+        why: 'a confirmed change can exist on one disk only'
+      - try: 'Wait for all three'
+        verdict: 'works at a cost'
+        why: 'one server that is slow or down stops every change'
+      - try: 'Wait for two of three'
+        verdict: 'our pick'
+    cost: Every change waits for a trip to another data centre and back, about {{confirm_ms}} in all. The slowest of the three doesn't hold it up.
+    leaves_open: East has entry 412. West doesn't. When North dies, which of them takes over?
+    numbers: [confirm_ms]
+    term: quorum
+    pictures: ['three-logs:majority', confirm-wait, map:majority]
+    ask: North said "confirmed" and died before anyone copied the entry. When would it have been safe to say it?
+    wrong:
+      - says: 'Once the entry has been sent to both followers'
+        breaks: 'sent isn''t received, and a message can be lost along with North'
+      - says: 'Once all three have it'
+        works_at_a_cost: 'one server down, and nobody can change anything'
+    exit: Why two of three, and neither one nor all three?
+
+  - id: new-leader
+    title: Replace a leader and keep every change
+    reason:
+      kind: example
+      says: 'North goes silent. East has Mira''s entry 412, and West stops at 411. If West takes over, a confirmed change is lost.'
+    idea: >-
+      Let the servers vote. The leader sends a short signal many times a second. A follower that hears
+      nothing for {{silence}} asks to lead, under a number one higher than the last leader's. Two votes of
+      three make a leader. Each server gives one vote per number, and saves it to disk before it answers, so
+      two servers can't both win a number. Every log entry carries the number of the leader that wrote it. A server
+      votes no if its own log is newer than the asker's: the last entry with the higher leader number is newer, and on a tie, the
+      higher entry number. Mira's change is on two servers, and a winner needs two votes, so at least one
+      voter has it and refuses anyone without it. A server that has voted for a higher number ignores the
+      older leader. So if North was only cut off, it can confirm nothing.
+    moves: [tiny-example, numbered-flow, options-with-verdicts]
+    options:
+      - try: 'Whichever follower notices first takes over'
+        verdict: breaks
+        why: 'it may be West, and both may notice at once and both lead'
+      - try: 'An engineer picks'
+        verdict: 'works at a cost'
+        why: 'no change lands until someone is awake and has compared the logs'
+      - try: 'Two of three vote, and refuse an older log'
+        verdict: 'our pick'
+    worked: >-
+      North, leader number 4, wrote 412 and East copied it. North goes silent. West asks to be
+      number 5. Both logs end with an entry from leader 4, but West's is 411 and East's is 412. So East says no, and
+      West's own vote isn't enough. East asks to be number 6, and West says yes.
+      East leads, sends West entry 412, and carries on. North comes back, hears number
+      6, and becomes a follower. Any entry that only North had was never
+      confirmed, and North drops it.
+    cost: >-
+      From the silence to the new leader is usually a little over {{silence}}, and saves wait until then. A save
+      that got no answer is sent again with the same change id, so it counts once. And before it answers
+      reads, a leader checks that two of three still follow it. A deep dive has both.
+    leaves_open: Nothing is lost now. But one leader still takes every change.
+    numbers: [silence]
+    term: leader-election
+    pictures: [map:new-leader, 'three-logs:new-leader', vote]
+    ask: East has entry 412 and West doesn't. Neither can ask North. How do we make sure West never takes over?
+    wrong:
+      - says: 'Ask North which one is up to date'
+        breaks: 'North is the server that has gone'
+      - says: 'Take over the moment one signal is missed'
+        breaks: 'a short pause then costs an election each time, and changes stop for nothing'
+    exit: Why can't a server without Mira's confirmed change win the vote?
+
+  - id: shards
+    title: Take more changes than one leader can
+    reason:
+      kind: number
+      n: peak_changes
+      against: leader_changes
+      says: 'At peak we get {{peak_changes}}. One leader takes about {{leader_changes}}, and followers don''t help, because every change goes through the leader.'
+    idea: >-
+      Split the listings into {{shards}} shards. Each shard is its own group of three
+      servers, with its own leader, log and votes. A hash of the listing's id picks its shard, so ids
+      spread evenly. A router looks the shard up in a small map and
+      passes the request on. Each shard indexes only its own listings. So Kettle, its index
+      entries and its log entry stay on one shard, and a change is still one entry in one
+      log. That is why everything we built still holds. A fetch by id goes to one shard. A query by
+      tag asks every shard for its 20 cheapest, and the router keeps the best 20.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Split by ranges of id'
+        verdict: 'works at a cost'
+        why: 'ids made in order all land on the last shard, so its leader takes every new listing'
+      - try: 'Spread each index over the shards by value'
+        verdict: 'works at a cost'
+        why: 'a tag query asks one shard, but a price change now lands in several logs, and must land in all or none'
+      - try: 'Split by a hash of the id, with each shard indexing its own'
+        verdict: 'our pick'
+    why_enough: >-
+      Each leader runs at half of what it can take at peak. The other half is for a burst,
+      a returning server catching up, and a new leader that hasn't yet got the busiest listings in memory.
+    cost: >-
+      A query on a field is work for every shard, so more shards don't make those queries cheaper, and the slowest
+      shard sets the wait. Each shard also reads as of its own moment. A report still counts each listing once, but
+      it no longer shows all of them at one single moment. When a shard can't answer, the router waits {{query_wait}}, then
+      marks the shopper's page incomplete, and gives a report an error. And there are {{servers}} servers to run.
+    leaves_open: Nothing. This is the final design.
+    numbers: [peak_changes, leader_changes, shards, servers]
+    term: shard
+    pictures: [change-load, map:shards, every-shard]
+    ask: We get {{peak_changes}} and one leader takes {{leader_changes}}. How do we share the changes out, and still keep each one whole?
+    wrong:
+      - says: 'Add more followers'
+        breaks: 'each one copies every change, and the leader still takes them all'
+      - says: 'Let all three servers take changes'
+        breaks: 'each entry still has to reach two of the three, so every server still does nearly all the work, and nobody orders two changes to Kettle'
+    exit: Why does each shard index only its own listings?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-change
+      title: One price change, end to end
+      lines:
+        - 'Mira''s app sends the change to a router: set Kettle''s price to 35, only if it is still 40.'
+        - The router hashes the id, finds Kettle's shard in its map, and passes the change to that shard's leader.
+        - The leader checks the price, and adds one entry to its log.
+        - It sends the entry to East while it writes its own to disk.
+        - It sends the same entry to West at the same time.
+        - East has it on disk first, and says so. Once it and the leader both have it, that is two of three.
+        - The leader shows version 8 to readers, in the listing and its indexes together, and confirms.
+        - The router passes that on, and Mira sees the word.
+        - Later, each server saves its changed pages in a checkpoint.
+    - id: flow-query
+      title: The cheapest kitchen listings
+      lines:
+        - A shopper's app asks a router for the 20 cheapest kitchen listings.
+        - The router asks every shard's leader.
+        - Each leader notes its newest confirmed version, and walks its tag and price index from the start of kitchen.
+        - Each fetches its first 20 listings by id and sends them back.
+        - The router merges the answers by price, keeps the best 20, and replies.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: checkpoints
+    title: 'Checkpoints, and a page torn in half'
+    covers: 'why a checkpoint writes pages to new places and then switches one pointer, why it holds only confirmed changes, how often it runs against how long a restart replays, trimming the log, and changes that share one disk wait'
+    pictures: [checkpoint]
+  - id: messy-fields
+    title: 'Fields that are missing, mixed or lists'
+    covers: 'the compact form a record has on disk, where a missing field goes, one order across numbers and text, two lists in one index multiplying the entries, two conditions on one item of a list, and the size limit on a document'
+  - id: which-index
+    title: 'Choosing an index for a query'
+    covers: 'how the database estimates or tries each candidate, why reading everything can beat an index when most listings match, an index that holds all the fields asked for, and finding slow queries'
+  - id: index-build
+    title: 'Adding an index while listings change'
+    covers: 'reading the listings as of one version while live changes also go into the new index, a marker where a change takes out a value the build has not reached yet, using it for queries only once it is complete, and holding the build back so changes keep their speed'
+    pictures: [index-build]
+  - id: leader-change
+    title: 'Reads and retries when the leader changes'
+    covers: 'a cut-off leader that still answers reads, checking with a majority or holding a lease, reading from a follower and what may be stale, a refusal based on an unconfirmed version, and a change id for a retried "take one from stock"'
+    pictures: [cut-off]
+  - id: comeback
+    title: 'A server comes back, or a script deletes everything'
+    covers: 'dropping unconfirmed entries, catching up from the log, a full copy when the log has been trimmed and how long that takes, replacing a server that lost its disk one change of the group at a time, random waits before asking for votes, the first entry a new leader writes, and a daily backup with the log since, for a bad change that every copy repeats'
+  - id: shard-key
+    title: 'Choosing how to split, and adding shards'
+    covers: 'a hash of the seller to keep a seller''s queries on one shard and what one huge seller does, {{slices}} slices so a new shard takes whole slices, moving a slice while it changes, and one very busy listing'
+    pictures: [slices]
+  - id: two-listings
+    title: 'One change that covers two listings'
+    covers: 'keeping what changes together in one document, one log entry for two listings on the same shard, two-phase commit across shards, go or abort and what waits if a server stops in the middle, and keeping an email unique among user profiles even when a sign-up dies halfway'
+
+pictures:
+  - id: question
+    shows: 'Apps saving, changing and querying listings, and a server that fails'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [whole-record, id-tree, field-index, compound, log-first, two-changes, versions, copies, majority, new-leader, shards]
+    note: 'the file becomes the listings tree at id-tree; East and West are one box each, with their own log and trees; compound, two-changes, versions and majority change words only; shards adds the router and its map'
+  - id: shapes
+    shows: 'Kettle and Lamp, each whole in one record, with their own fields'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: whole-record
+  - id: id-walk
+    shows: 'The walk down a small tree of pages to Kettle'
+    kind: 'tree, step-through'
+    look: sketch
+    where: id-tree
+  - id: field-entries
+    shows: 'Kettle beside the entries it gives two indexes'
+    kind: 'hand-made drawing with arrows'
+    look: sketch
+    where: field-index
+  - id: two-part
+    shows: 'The cheapest kitchen listings: from an index on one field, then on two'
+    kind: 'strips of sorted entries, two stages'
+    look: sketch
+    where: compound
+    stages: [one-field, both-fields]
+  - id: five-places
+    shows: 'Where one new price has to be written'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: log-first
+  - id: power-cut
+    shows: 'The power goes during a change, with pages written first and with the log written first'
+    kind: 'step-through, two stages'
+    look: sketch
+    where: log-first
+    stages: [pages-first, log-entry]
+  - id: two-writers
+    shows: 'Mira''s and Theo''s servers change Kettle in the same second'
+    kind: 'strips of the listing after each write, two stages'
+    look: sketch
+    where: two-changes
+    stages: [whole-copies, sent-changes]
+  - id: last-kettle
+    shows: 'Two shoppers and the last kettle in stock'
+    kind: sequence
+    look: clean
+    where: two-changes
+  - id: long-query
+    shows: 'A report walking down the kitchen prices while Kettle moves'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: versions
+    stages: [one-version, old-version]
+  - id: three-logs
+    shows: 'The logs of North, East and West, entry by entry'
+    kind: 'three strips of log entries, a stage per step'
+    look: sketch
+    where: [copies, majority, new-leader]
+    stages: [copies, majority, new-leader]
+  - id: confirm-wait
+    shows: 'One change in time: each server''s disk, and when Mira hears back'
+    kind: 'bands on a time axis'
+    look: clean
+    where: majority
+  - id: vote
+    shows: 'West asks for votes, then East does'
+    kind: 'sequence, step-through'
+    look: clean
+    where: new-leader
+  - id: change-load
+    shows: 'Changes a second at peak against what one leader takes, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: shards
+  - id: every-shard
+    shows: 'A fetch by id goes to one shard, a query by tag to all of them'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: shards
+  - id: flow-change
+    shows: 'One price change, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-query
+    shows: 'The cheapest kitchen listings, from every shard'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What each server of a shard keeps, and what the routers keep'
+    kind: tables
+    look: clean
+    where: final
+  - id: checkpoint
+    shows: 'New pages written beside the old, then one pointer switched'
+    kind: 'hand-made drawing, step-through'
+    look: sketch
+    where: 'go deeper'
+  - id: index-build
+    shows: 'A new index filled from old listings and live changes'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: cut-off
+    shows: 'A cut-off leader and the new one, each asked for Kettle''s price'
+    kind: sequence
+    look: clean
+    where: 'go deeper'
+  - id: slices
+    shows: 'Slices of ids moving to a new shard'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
