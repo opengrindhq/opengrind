@@ -1,5 +1,5 @@
 def most_booked_room(events: list[str]) -> str:
-    # Wrong on purpose: tallies releases as well as bookings.
+    # Wrong on purpose: counts releases as well as bookings.
     counts = {}
     for event in events:
         room = event[1:]

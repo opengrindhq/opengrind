@@ -3,7 +3,8 @@ class Solution {
         HashMap<String, Integer> counts = new HashMap<>();
         for (String event : events) {
             if (event.charAt(0) == '+') {
-                counts.merge(event.substring(1), 1, Integer::sum);
+                String room = event.substring(1);
+                counts.merge(room, 1, Integer::sum);
             }
         }
         String best = null;

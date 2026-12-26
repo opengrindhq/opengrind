@@ -1,5 +1,5 @@
 def most_booked_room(events: list[str]) -> str:
-    # Wrong on purpose: keeps the first room that reaches the top tally, ignoring id order on ties.
+    # Wrong on purpose: keeps the first room with the highest count, ignoring the ids on a tie.
     counts = {}
     for event in events:
         if event[0] == '+':
