@@ -1,0 +1,248 @@
+# The interviewer's notes for Buy Now Pay Later, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a buy now, pay later service. A shopper at checkout is approved within seconds, and pays the price
+  in four parts over six weeks. The shop gets its money up front. How would you build it?
+clarifications:
+- ask: When are the four payments?
+  answer: The first at checkout, then one every two weeks. The last is six weeks after the purchase.
+  shows: question@ask
+- ask: Who pays for the service?
+  answer: The shop, a fee of {{fee_pct}} of the price. Shoppers pay no interest and no fees.
+- ask: When does the shop get its money?
+  answer: The next morning, the full price less the fee. If the shopper stops paying later, that's our loss, not the
+    shop's.
+- ask: How fast must we answer at checkout?
+  answer: Within {{approve_budget_s}}, even when an outside check is slow.
+- ask: What does a return do to a plan?
+  answer: It lowers what the shopper still owes. Anything beyond that goes back to her card. The shop gives back its
+    share, and we give back ours of the fee.
+- ask: How many purchases are there?
+  answer: '{{purchases_day}} on a normal day, and {{sale_purchases}} on a big sale day. The busiest hour of a sale day is
+    about {{peak_factor}} its average.'
+- ask: Do we move the card money ourselves?
+  answer: No. A card processor charges cards, and a bank sends our transfers.
+- ask: What can the card processor do?
+  answer: Charge a saved card, refund, and look up a past charge by an id of ours. If you need it to do anything else, ask me
+    then.
+- ask: What do we know about a new shopper?
+  answer: Only what they type and their card. You may ask a credit bureau, but one call in a hundred to it takes
+    {{bureau_slow_s}}.
+- ask: How much can one database take?
+  answer: Plan on about {{db_txn}}.
+path:
+- phase: Scope, and who carries the risk
+  minutes: 5
+  steps: []
+- phase: 'A first plan, and who gets a yes'
+  minutes: 10
+  steps:
+  - four-payments
+  - score
+  - in-seconds
+- phase: 'Checkout: two tabs and a lost page'
+  minutes: 8
+  steps:
+  - one-limit
+  - confirm
+- phase: 'The books, and collecting on the day'
+  minutes: 12
+  steps:
+  - ledger
+  - due-day
+  - charge-once
+- phase: Missed payments and returns
+  minutes: 10
+  steps:
+  - missed
+  - refund
+  - refund-mid-charge
+probes:
+- step: score
+  first: A shopper buys for 120.00, pays 30.00, and never pays again. What did that cost us, and what does it say about who
+    to approve?
+  push:
+  - How many good plans make up for that one?
+  - Where would you draw the line, and what would move it?
+  good: Works out 84.00 lost (114.00 to the shop, less 30.00) against 6.00 earned, so 14 good plans for one bad one. Draws
+    the line near one bad plan in fifteen, and says that assumes a stop right after payment 1 with nothing recovered. Later
+    stops raise it, and card costs lower it.
+- step: in-seconds
+  first: The credit bureau has been silent for two seconds. The shopper is watching a spinner. What happens?
+  push:
+  - Do you treat a shopper you know the same as one you don't?
+  - What if it's the card processor that doesn't answer?
+  good: Gives each outside call its own limit inside the 5 seconds, about 1.5 for the bureau and 3 for the card. Without the
+    bureau, scores a known shopper on past plans with a lower limit, and refuses a new one politely. Treats a silent card
+    call as a no for the shopper, and looks it up later in case it went through.
+- step: one-limit
+  first: A shopper may owe at most 150.00. He taps Agree for 120.00 in two shops in the same second. What do your servers
+    do?
+  push:
+  - Show me the read and the write. What can happen between them?
+  - What if he taps twice in the same shop?
+  good: Sees that reading then writing lets both pass. Checks and takes the limit in one step in the database, so the second
+    changes nothing. Keeps one row per checkout id, so a double tap gets the first answer.
+- step: confirm
+  first: She agreed, and then her page never loaded. The shop has no order. What has happened to her money?
+  push:
+  - Who tells the shop?
+  - What if the shop never answers?
+  good: Sets the money aside on her card and takes it only once the shop's server confirms. Tells the shop from our own
+    server, not her browser. Lets both holds go after a set time, about 30 minutes, and lets only one of confirm and expiry
+    win. A declined card, or a crash between the limit and the card, gives the limit back too. If asked, the processor can set
+    money aside on a card for some days.
+- step: ledger
+  first: A shop asks why yesterday's payout was the amount it was. Show me how you'd answer.
+  push:
+  - What exactly do you write when a purchase is confirmed?
+  - How would you notice a bug in your books?
+  good: 'Writes entries that add up to zero and never edits them. For the sale: she owes 120.00 more, the shop is owed 114.00
+    more, 6.00 is earned. Saves them with the plan in one transaction. Checks them each night against the payments still to
+    collect.'
+- step: due-day
+  first: Two weeks after a big sale, how many payments fall due, and how do you get through them?
+  push:
+  - The processor is down for two hours that morning. Who gets marked late?
+  - What sets how fast you go?
+  good: Counts {{echo_due}}, one from the sale and two from normal days, and sees that one at a time takes weeks. Splits
+    finding from charging, with many workers under a rate agreed with the processor, about {{collect_rate}} over
+    {{collect_hours}}. Marks nobody late unless a bank said no. Sees that a charge with no answer may have gone
+    through, so it isn't simply sent afresh.
+- step: charge-once
+  first: You send a charge and hear nothing back. What do you do next?
+  push:
+  - Two of your workers both hear "yes" for the same payment. What do your records say?
+  - It's two days later, and you still don't know. Now what?
+  good: Saves a name for the try before the call and repeats the call with it. Saves the answer only if that try is still
+    open, together with the entries and the limit. Does the same after an error or a "too fast". Knows the processor remembers a key for about {{key_keep_hours}}, and
+    looks the charge up after that.
+- step: missed
+  first: His second payment is declined. Walk me through the next two months.
+  push:
+  - He pays by the link you sent while a try on his card is running. What happens?
+  - How do you know how late he is after three more tries?
+  good: Freezes his limit, sends a message, and tries a few more times over two weeks with a new key each. Keeps the day due
+    apart from the next day to try. The link takes the payment the same way a worker does, so only one can charge. Writes off what's left at about {{writeoff_days}}, as entries, and keeps
+    him frozen after that.
+- step: refund
+  first: She returns 40.00 of goods after two of four payments. Who gets what?
+  push:
+  - What does the shop give back, when it was paid weeks ago?
+  - The shop sends the same return twice. What happens?
+  good: 'Takes 40.00 off the last payments first: 30.00 and then 10.00. The shop gives back 38.00 from its next payout, and
+    we give back 2.00. Adds entries and edits none. Gives 40.00 of her limit back, and counts a return id once.'
+- step: refund-mid-charge
+  first: That return arrives while her third payment is out for charging. What does she end up paying?
+  push:
+  - What if that charge is declined?
+  - Would you hold a lock while you wait for the processor?
+  - The charge went through, and your server dies before the 10.00 is sent back. Who sends it?
+  good: Fixes the amount once a payment is being charged. Clears payment 4, and saves 10.00 to settle when the answer comes.
+    Gives 10.00 back if it went through, or charges 20.00 next time if not. Saves the refund it owes, with
+    its own key, in the same transaction as the yes, so a crash can't lose it. She pays 80.00 either way. Locks the plan only
+    for the short database change.
+- step: score-learning
+  first: You refuse some people. How do you find out whether you were right?
+  good: Knows a refused shopper has no plan to learn from. Approves a small random share with low limits, and watches missed
+    second payments as the early sign.
+- step: fake-shoppers
+  first: One person opens ten accounts. Does your limit hold?
+  good: No. Links accounts by device, card and address, starts new ones low, and treats this as a separate check from the
+    score.
+- step: match-books
+  first: Your books add up to zero. Does that prove they're right?
+  good: No, only that they agree with themselves. Compares them each day with the processor's file, key by key, and fixes
+    differences with new entries.
+- step: morning-payouts
+  first: The payout job dies halfway through the morning. Which shops get paid twice?
+  good: None. One payout row per shop per day, saved with its entries before the bank is called, with its id sent as the
+    transfer's key.
+- step: shop-owes-us
+  first: A shop has more returns than sales this week. What do you pay it?
+  good: Nothing. The balance carries over until new sales fill it, and a new shop has part of each payout held back.
+- step: one-store
+  first: Your database fails over in the middle of a sale. What does a shopper see, and what might you have forgotten?
+  good: A short, polite no at checkout, while charges wait. Nothing is forgotten, because the standby has each commit before
+    we answer.
+wrong_roads:
+- says: Approve anyone whose card works for the first payment
+  exposes: One who stops after it costs 84.00, and a good plan earns 6.00.
+  shows: question@ask
+- says: Read what he owes, check the limit, then save the plan
+  exposes: Two checkouts at once both read zero, and both pass.
+- says: Charge the card as soon as she agrees
+  exposes: If the page never loads, she has paid and the shop has no order.
+- says: Treat a charge with no answer as failed, and charge again
+  exposes: The first one may have gone through, so she pays twice.
+- says: Send the next try with the same key after the bank said no
+  exposes: The processor repeats its first answer and never asks the bank again.
+- says: Change the plan's price and delete the old records when goods come back
+  exposes: The shop was already paid on the old ones, and nothing explains that payout.
+- says: Set the payment to 20.00 while its charge for 30.00 is out
+  exposes: She pays 10.00 too much, and the records say she didn't.
+  shows: collision@meet
+levels:
+  mid: Stores a plan with four payments, each with its own amount and day. Sees that we carry the loss, and scores shoppers
+    before saying yes. Collects with a scheduler and workers. Handles a repeated charge once pushed, and takes a return off
+    what's still owed.
+  senior: Works out 84.00 against 6.00 and draws the line from it. Takes the limit in one step, and holds the card until the
+    shop confirms. Names each charge before sending it, and saves its answer once. Records every event as entries that add
+    up to zero.
+  staff: Settles a return that lands on a charge in flight, with the same total whichever way it ends. Keeps lateness apart
+    from tries, and never blames a shopper for our outage. Says how the score learns from people we refuse, how the books
+    are matched with the processor's, and what happens when a shop owes us.
+rubric:
+- dimension: requirements
+  strong: Asks when the shop is paid, who carries the loss, how fast the answer must be, and what a return does.
+  weak: Starts drawing boxes without asking who loses the money when a shopper stops paying.
+  level:
+    mid: Asks for the payment dates and when the shop is paid.
+    senior: Asks who carries the loss, and sees that this is a loan.
+    staff: Also asks what a return does to the fee and the shop's payout before designing.
+- dimension: estimation
+  strong: 'Does the two sums that decide something: the cost of a bad plan against a good one, and the payments due two weeks
+    after a sale.'
+  weak: Sizes storage and servers at length, and never works out what a bad plan costs.
+  level:
+    mid: Works out our money out after the first payment, once asked.
+    senior: Turns it into a line for approvals, and says what it assumes.
+    staff: Also sees a sale day come back three times, and checks that one database still copes.
+- dimension: architecture
+  strong: A plan service, a score with a time limit, one database for plans, limits and books, a scheduler with workers, and
+    a payout job.
+  weak: Charges inside the request, with no record of what's still owed and to whom.
+  level:
+    mid: Reaches a service, a database, and a scheduled job that charges.
+    senior: Splits finding from charging, and adds the shop's confirm and expiring holds.
+    staff: Keeps limits, plans and books in one transaction, and says how that survives a split.
+- dimension: deepDive
+  strong: Names each charge before the call, saves its answer only while the try is open, and settles a return that lands in
+    the middle.
+  weak: Says "retry it" without saying why the retry is safe.
+  level:
+    mid: Sees that a repeated charge can take the money twice.
+    senior: Makes the repeat safe on both sides, at the processor and in our own records.
+    staff: Works through both endings of a return during a charge, to the cent, limit included.
+- dimension: tradeoffs
+  strong: 'Names what each choice costs: good shoppers refused when the bureau is down, a hold that lingers, a payment that
+    sits unknown.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of a time limit once asked.
+    senior: Weighs a refusal against a loss, with the 84.00 and the 6.00.
+    staff: Names a cost for every choice unasked, and says who feels it.
+- dimension: communication
+  strong: Follows one purchase through, and says where it goes wrong before fixing it.
+  weak: Lists parts, and can't say what one purchase does to them.
+  level:
+    mid: Explains each part when asked.
+    senior: Uses one purchase with real amounts throughout.
+    staff: Keeps the amounts consistent to the end, and steers toward the hardest open case.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what one purchase of 120.00 does to our own money, or what
+  happens if the answer never comes. Listen for who carries the loss: many candidates design four charges and never notice
+  that this is a loan. Any honest line for approvals is fine if it comes from the amounts; ask what it assumes. Locking the
+  shopper''s row is as good as a one-step update. Making a return wait for the charge is a fair answer; ask what the shop is
+  told when no answer comes for hours. Two ideas for a lost answer both fail: charging again, and marking it so nobody
+  touches it. Push on the return during a charge only once charging once is solid. Work every case with the same amounts,
+  and check the total with the candidate. Judge by what the candidate reached alone: a step reached only after a nudge
+  counts a level lower. Keep to the phase minutes, and move on when a phase runs out.'
