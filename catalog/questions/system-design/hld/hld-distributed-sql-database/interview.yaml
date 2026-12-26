@@ -1,0 +1,222 @@
+# The interviewer's notes for Distributed SQL Database, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a SQL database that runs in several regions of the world. Banks and shops keep balances and orders in
+  it, and one payment may move money from a customer in Frankfurt to a shop in Tokyo. How would you build it?
+clarifications:
+- ask: What do the customers keep in it?
+  answer: Accounts, payments, orders and stock, in ordinary SQL tables. One change may touch rows on different continents.
+- ask: Where are the users, and where can we run?
+  answer: Europe, America and Asia. You have one region in each, Frankfurt, Virginia and Tokyo.
+- ask: What must we survive?
+  answer: Any one machine, and any one whole region. A payment we confirmed must still be there afterwards.
+- ask: If a region is cut off from the others, may it keep taking payments?
+  answer: No. Better to refuse a payment than to have two sides disagree about a balance.
+- ask: How fast do reads have to be?
+  answer: A customer at home sees their own newest balance within {{local_read_ms}}. Reports may be a few seconds old, if they
+    add up.
+- ask: How fast do payments have to be?
+  answer: Most are between people in one region, and should feel quick. One between continents may take up to {{cross_limit_s}}.
+- ask: How much is written?
+  answer: About {{peak_writes}} change at peak, over the whole world. Plan about {{server_writes}} on one server.
+  shows: question
+- ask: How far apart are the regions?
+  answer: There and back, with a save to disk, it's about {{trip_eu_us_ms}} from Frankfurt to Virginia, {{trip_us_asia_ms}} from
+    Virginia to Tokyo, and {{trip_eu_asia_ms}} from Frankfurt to Tokyo.
+- ask: How long may payments stop when a region is lost?
+  answer: At most {{allowed_pause_s}}.
+- ask: Do we need analytics over years of history?
+  answer: Not here. A separate store can be fed from this one.
+path:
+- phase: Scope, and the numbers that matter
+  minutes: 5
+  steps: []
+- phase: 'A first design: one server, locks, a divided table'
+  minutes: 6
+  steps:
+  - one-server
+  - one-waits
+  - ranges
+- phase: Copies in three regions, and who leads
+  minutes: 10
+  steps:
+  - three-regions
+  - home-leader
+- phase: One payment on two continents
+  minutes: 12
+  steps:
+  - two-ranges
+  - saved-decision
+- phase: Reports, clocks and reads nearby
+  minutes: 8
+  steps:
+  - versions
+  - clocks
+  - near-copy
+- phase: A region is cut off
+  minutes: 4
+  steps:
+  - region-lost
+probes:
+- step: one-waits
+  first: A customer with 100 pays 20 and 90 at the same moment. What happens in your design?
+  push:
+  - When exactly is the row protected, and until when?
+  - What if one query reads a whole day of payments, and somebody adds one meanwhile?
+  good: Locks the row at the read and holds it until commit, or checks at commit that nothing read has changed. The second payment
+    then sees 80 and is refused. Protects gaps as well as rows, so the result is as if the payments ran one after the other.
+- step: ranges
+  first: One server saves about {{server_writes}}. We need {{peak_writes}}. How do you divide the accounts table?
+  push:
+  - A query asks for a run of neighbouring accounts. How many servers does it reach?
+  - How does anyone find the row after it has moved?
+  good: Cuts the sorted table into runs of neighbouring rows, about {{region_servers}} at least in each region. Keeps a directory that
+    is itself copied, and lets an old server say that a range has moved. Knows a hash spreads evenly but scatters neighbours.
+- step: three-regions
+  first: We told a customer "paid", and a second later all of Frankfurt went dark. Where is her payment?
+  push:
+  - Why not wait for every region?
+  - Who decides which copy takes over, and how does it know it's complete?
+  good: Saved on two of three copies in different regions before the answer, about {{trip_eu_us_ms}} from Frankfurt. A copy can win only
+    if its log isn't behind the voter's, so the winner has every confirmed entry.
+- step: home-leader
+  first: A customer in Frankfurt opens her app. Which copy answers, and how does it know its answer is the newest?
+  push:
+  - What if that server was replaced a second ago and hasn't heard?
+  good: The range is led from her region, and the other copies have agreed not to choose another leader for {{lease_s}}. So the leader
+    answers alone, and stops when that time ends. The price is a pause of about that long when a leader dies.
+- step: two-ranges
+  first: The payer's row is led from Frankfurt and the shop's from Tokyo. Walk me through one payment.
+  push:
+  - Tokyo refuses at the last moment. What does the payer see?
+  - What does a side give up when it says yes?
+  good: Locks both rows, asks both sides to promise, and commits only if both did. A side that has promised can't back out by itself.
+    Knows a payment inside one range needs only one log entry.
+- step: saved-decision
+  first: Both sides have said yes, and the server running the payment dies. What happens to the two rows?
+  push:
+  - Who can answer the payer's app now?
+  - And if the machine that saves the outcome dies too?
+  good: The outcome is saved in the log of one of the two ranges, which has copies in three regions, so any new leader has it. The other
+    side asks there, and until it hears, a look at the shop's newest balance waits. With nothing saved after {{undecided_wait_s}}, that range writes "cancelled". The first entry is the only one.
+- step: saved-decision
+  first: How long does that payment take, trip by trip?
+  good: 'About {{transfer_ms}}: {{trip_eu_asia_ms}} to read and lock, the same to ask Tokyo and hear back, {{trip_us_asia_ms}} while Tokyo
+    saves its promise, and {{trip_eu_us_ms}} for the outcome. Inside {{cross_limit_s}}. Two European ranges take {{home_payment_ms}}.'
+- step: versions
+  first: An auditor adds up every balance while payments run. How do you make the total right?
+  push:
+  - Does anyone wait for the auditor?
+  - How long do you keep what you need for that?
+  good: Keeps old values with the time each was committed, and reads every row as of one time, without locks. Both sides of a payment carry
+    one time. Cleans up a value some hours after a newer one replaced it, and a longer report starts again.
+- step: clocks
+  first: You compare times written by servers on three continents. One of their clocks is three seconds fast. What goes wrong?
+  push:
+  - Suppose each clock can tell you how wrong it may be. What would you do with that?
+  - What does a customer notice of it?
+  good: Sees that a later change can get an earlier time. Takes the latest time it could be, and waits until that has passed before it answers,
+    about {{clock_wait_ms}} here, beside the save. Or uses one source of times, and says what the extra trip costs.
+- step: near-copy
+  first: Tokyo has a copy of every row, a little behind. When may the auditor read it?
+  push:
+  - How does the copy know what it's missing?
+  good: Reads as of a time the leader has closed, after which it gives no payment that time or an earlier one. The answer is about
+    {{closed_lag_s}} old. A copy that hasn't got there passes the read on.
+- step: region-lost
+  first: Frankfurt is cut off from the world, but its servers are still running. Who takes the next payment from a customer there?
+  push:
+  - From which second on?
+  - What do the servers in Frankfurt say to people who can still reach them?
+  good: Virginia, once Frankfurt's time as leader must have run out, about {{pause_s}} in all. Frankfurt refuses payments and won't call a
+    balance the newest, since it can't reach a second copy. Says what is slower until Europe is back.
+    If asked about every range needing a leader at once, copies wait a random moment before asking for votes, and apps wait longer after each try.
+- step: busy-shop
+  first: One shop gets thousands of payments a second. What happens to its balance row?
+  good: One row takes about {{shop_rate}} from Europe, since each payment holds it for {{transfer_ms}}. Adds a row for each payment, and
+    folds the new rows into the balance now and then, locking only the rows it has listed. Past {{server_writes}}, about one server's worth,
+    spreads the shop's rows with a letter in front of the key.
+- step: waiting-circle
+  first: Two payments each hold the row the other one needs. Who gives way?
+  good: The older one wins and the younger starts again, keeping its age. One that has promised is never cancelled, and isn't waiting for anyone.
+- step: five-copies
+  first: Why three copies, and not five?
+  good: Five let another copy at home lead when one server dies, at the cost of five saves. Each range keeps two at its own home, two in one
+    other region and one in the last. In three regions they still don't cover a lost
+    region plus a dead server. New copies are made after a few minutes of silence. Copies are no backup against a wrong delete.
+- step: lost-answer
+  first: The payment went through, but the answer never reached the phone. What does the app do?
+  good: Sends the payment again with the same id. The id was saved in the same transaction, so the second try finds it and changes nothing.
+    Ids are dropped after about a week, long after the app has stopped trying.
+wrong_roads:
+- says: One database for each region, with changes copied to the others in the background
+  exposes: A lost region takes its last confirmed payments with it. And a payment between two regions has no single moment when it happens.
+- says: Every region takes writes, and they are merged later
+  exposes: A customer can spend the same money in two places, and no merge brings it back.
+- says: Commit on one side, then on the other
+  exposes: The second side may refuse, and everyone can see the money missing until it's put back.
+  shows: two-sides
+- says: A side that has promised cancels by itself after a while
+  exposes: The other side may already have committed.
+  shows: silent-server
+- says: Read whichever copy is nearest
+  exposes: It may be a payment behind, and nothing tells it so.
+- says: Trust the time on each server
+  exposes: A later change can carry an earlier time, and nothing notices.
+  shows: two-clocks
+levels:
+  mid: Puts both changes in one transaction, locks rows, and cuts the table into ranges. Keeps copies in three regions, and waits for two of
+    three. Reaches two-phase commit with a little help, and sees that a dead server in the middle is a problem.
+  senior: Leads each range from its customers' region, and says how a leader knows it still leads. Saves the decision in a range's log unprompted,
+    and walks through each crash. Adds up the trips of one payment. Reads reports as of one time, and refuses on the cut-off side.
+  staff: Explains why times from different servers can't be trusted, and orders them with a known error and a wait, or says what a simpler way
+    gives up. Closes a time so that near copies can answer. Covers a busy row, deadlock, five copies and capacity with a region gone.
+rubric:
+- dimension: requirements
+  strong: Asks which regions, what must be survived, how old a read may be, and whether a cut-off region may go on alone.
+  weak: Starts drawing copies without asking what may be lost or how old a read may be.
+  level:
+    mid: Asks what must survive and how fast reads are.
+    senior: Separates the newest balance from a report that may be a little old.
+    staff: Asks what a cut-off region should do, and builds the design on the answer.
+- dimension: estimation
+  strong: Uses the trips between regions to decide what each step may wait for, and adds up one payment.
+  weak: Works out storage at length, and never says what a trip across an ocean costs.
+  level:
+    mid: Shows that one server can't save every change.
+    senior: Adds up the trips of a payment between continents, and compares them with the limit.
+    staff: Also sizes for a lost region, and works out what one busy row can take.
+- dimension: architecture
+  strong: Sorted ranges with a copy in three regions, a leader at home, SQL servers that keep nothing that must last, and a decision in a
+    range's log.
+  weak: One main database with read copies, and no answer for a payment that touches two parts.
+  level:
+    mid: Reaches ranges, three copies and two of three.
+    senior: Places leaders near their customers, and uses the copied log for the decision.
+    staff: Adds times, closed times and the directory's own copies, each tied to a need.
+- dimension: deepDive
+  strong: Crashes every step of a payment, and says who decides and what each side may do.
+  weak: Names two-phase commit, and can't say what happens when the server running it dies.
+  level:
+    mid: Sees that both rows stay locked when that server dies.
+    senior: Says where the decision is saved, and what is written when there is none.
+    staff: Also shows why a later payment always gets a later time.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: an ocean trip for a safe save, a pause for a lease, a few seconds of age for a near read.'
+  weak: Promises everything at once, everywhere, for free.
+  level:
+    mid: Names the cost of waiting for a second region.
+    senior: Weighs locks against checking at commit, and three copies against five.
+    staff: Says when one ordinary database is the better answer.
+- dimension: communication
+  strong: Follows one payment, and says where it gets stuck before naming the fix.
+  weak: Lists famous parts, and can't say why each is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with the problem each part solves.
+    staff: Keeps time, and spends it on the payment between two continents.
+notes: 'Follow one payment through the design, and push hardest on the server that dies after both sides said yes. Don''t name any mechanism
+  first. If the candidate says "Raft" or "two-phase commit", ask what it does here, step by step. Two ideas both fail: a side that cancels by
+  itself, and a second server that takes over with nothing saved to read. Locks and checking at commit are both fine if the cost is said. A
+  single source of times is a fair answer to the clock question too, if they say it costs an extra trip and must survive losing its region.
+  Special clocks aren''t needed for a senior answer; seeing the problem is. If asked who runs the copies, each range has its own group of three. Judge by
+  what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so that the lost region gets asked.'
