@@ -1,5 +1,5 @@
 def modify_string(s: str) -> str:
-    # Wrong on purpose: only a and b are ever tried, so a mark between a and b has no legal letter.
+    # Wrong on purpose: only a and b are ever tried, so a mark between a and b has no letter left.
     chars = list(s)
     for i, ch in enumerate(chars):
         if ch != "?":
