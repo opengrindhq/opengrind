@@ -1,7 +1,8 @@
 function separateDigits(nums) {
     const answer = [];
     for (const x of nums) {
-        for (const c of String(x)) {
+        const text = String(x);
+        for (const c of text) {
             answer.push(Number(c));
         }
     }

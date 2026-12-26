@@ -2,7 +2,8 @@ class Solution {
     public int[] separateDigits(int[] nums) {
         List<Integer> answer = new ArrayList<>();
         for (int x : nums) {
-            for (char c : String.valueOf(x).toCharArray()) {
+            String text = String.valueOf(x);
+            for (char c : text.toCharArray()) {
                 answer.add(c - '0');
             }
         }
