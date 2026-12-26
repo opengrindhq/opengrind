@@ -4,7 +4,7 @@
  * @return {string}
  */
 function getSmallestString(n, k) {
-    // Every letter is at least 'a', worth 1, so only the points beyond that are free to place.
+    // Every letter is at least 'a', worth 1, so only k - n points are spare.
     const letters = new Array(n).fill("a");
     let spare = k - n;
     for (let i = n - 1; i >= 0; i--) {
