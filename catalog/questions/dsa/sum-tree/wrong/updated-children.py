@@ -1,5 +1,5 @@
 def sum_tree(root):
-    # Wrong on purpose: each parent reads its children after they were already changed.
+    # Wrong on purpose: each parent reads its children after they have been written over.
     def fix(node):
         if node is None:
             return
@@ -7,7 +7,8 @@ def sum_tree(root):
         fix(node.right)
         left = node.left.val if node.left is not None else 0
         right = node.right.val if node.right is not None else 0
-        node.val = left + right
+        total = left + right
+        node.val = total
 
     def preorder(node, out):
         if node is None:

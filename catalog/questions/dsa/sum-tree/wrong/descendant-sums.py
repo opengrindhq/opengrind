@@ -1,5 +1,5 @@
 def sum_tree(root):
-    # Wrong on purpose: each node gets the sum of its whole left and right subtrees, not only its immediate children.
+    # Wrong on purpose: each node gets everything below it, not only its two children.
     def below_sum(node):
         if node is None:
             return 0
@@ -8,7 +8,10 @@ def sum_tree(root):
     def fix(node):
         if node is None:
             return
-        node.val = below_sum(node.left) + below_sum(node.right)
+        left = below_sum(node.left)
+        right = below_sum(node.right)
+        total = left + right
+        node.val = total
         fix(node.left)
         fix(node.right)
 
