@@ -1,0 +1,175 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a SQL database that runs in Frankfurt, Virginia and Tokyo. Banks and shops keep balances and orders in it, and one payment
+  may change rows on two continents. A confirmed payment is never lost or half done, even when a whole region goes dark. At peak,
+  {{peak_writes}} change.
+plan:
+- part: 'Scope: what must survive, and how old a read may be'
+  minutes: 5
+- part: One server, locks, and a divided table
+  minutes: 6
+- part: Copies in three regions, and who leads
+  minutes: 10
+- part: One payment on two continents
+  minutes: 12
+- part: Reports, clocks and reads nearby
+  minutes: 8
+- part: A region is cut off
+  minutes: 4
+checkpoints:
+- id: crash-halfway
+  case: The server crashes after Priya's row is written and before Kenji's. What are the two balances after a restart?
+  passes: 100 and 50. The log has no commit for this payment, so all of it is dropped.
+  steps:
+  - one-server
+  hints:
+  - What does the server write down before it answers?
+  - One word in the log can decide for both rows.
+  - Log the changes, then "committed". After a crash, drop any payment without that word.
+- id: twice-at-once
+  case: Priya has 100. A payment of 20 and her rent of 90 start at the same moment. What happens to each?
+  passes: One goes first and leaves its new balance. The other then sees it, and is refused if the money isn't there.
+  steps:
+  - one-waits
+  hints:
+  - When does each payment read the balance?
+  - The second one must not read until the first has finished.
+  - Lock the row at the read, and hold the lock until commit.
+- id: find-the-row
+  case: Priya's rows have just moved to another server. A query for her balance arrives at the old one. What happens?
+  passes: The old server says the rows have moved, and the SQL server looks up the new place and asks again.
+  steps:
+  - ranges
+  hints:
+  - Who knows where each part of the table is?
+  - What's remembered may be out of date. Who notices?
+  - Keep a directory, remember its answers, and look again when a server says "not here".
+- id: paid-then-dark
+  case: Priya's screen says "paid". A second later, all of Frankfurt goes dark. Where is her payment?
+  passes: On disk in at least one other region, since two of three copies had it before she was told.
+  steps:
+  - three-regions
+  hints:
+  - What did you wait for before you answered?
+  - One copy is too few, and waiting for all three stops everything when one is out.
+  - Save it on two of three copies in different regions, then answer.
+- id: quick-look
+  case: Priya opens her app in Frankfurt. Does her newest balance arrive within {{local_read_ms}}?
+  passes: Yes, on a normal day. Her range is led from Frankfurt, and the leader may answer alone while its lease holds.
+  steps:
+  - home-leader
+  hints:
+  - Which copy always has the newest value, and where is it?
+  - The leader must also know that it still leads, without asking across an ocean.
+  - Lead her range from her region, with a lease from the other copies.
+- id: tokyo-refuses
+  case: Priya pays Kenji, and his account was closed this morning. Does anyone ever see her at 80?
+  passes: No. Tokyo refuses to promise, so both sides cancel and nothing was committed.
+  steps:
+  - two-ranges
+  hints:
+  - When do you first learn that Tokyo says no?
+  - Ask before anyone does something that can't be undone.
+  - Have both sides promise first. Commit both, or cancel both.
+- id: silent-coordinator
+  case: Both sides have said yes. The server running the payment dies, and never comes back. When are the two rows free again?
+  passes: As soon as Priya's range has saved the decision and told Tokyo. Neither needs the dead server.
+  steps:
+  - saved-decision
+  hints:
+  - Where is the decision, if not in that server's memory?
+  - One of the two ranges already has a log with three copies.
+  - Let Priya's range collect the promises and save the decision in its log.
+- id: nobody-decided
+  case: Priya's leader dies before it saves any decision, and Kenji's row is locked. What frees it, and does Kenji get the 20?
+  passes: A new leader finds no decision, writes "cancelled" after {{undecided_wait_s}}, and tells Tokyo. He doesn't get the 20, and Priya
+    still has 100.
+  steps:
+  - saved-decision
+  hints:
+  - Can Tokyo cancel by itself? Why not?
+  - Whoever leads Priya's range now can still write the first decision.
+  - With no decision after a set time, write "cancelled" in the log. A late "commit" is then refused.
+- id: right-total
+  case: Mina reads Kenji's balance, the payment commits, and then she reads Priya's. What's her total?
+  passes: 150. She reads both as of one time, before the payment, and nobody waited for her.
+  steps:
+  - versions
+  hints:
+  - Her two reads happen at different moments. What could they share?
+  - The old balance has to be somewhere.
+  - Keep old values with their times, and read every row as of one time.
+- id: fast-clock
+  case: The server that stamps the payment has a clock ahead of the others. Kenji ships the lamp after Priya sees "paid". Which has the later time?
+  passes: The shipping, while every clock is within the error it claims. "Paid" is held back until the payment's time has passed for certain.
+  steps:
+  - clocks
+  hints:
+  - What must be true about the payment's time by the moment she sees "paid"?
+  - A clock with a known error tells you the latest time it could be.
+  - Write that latest time, wait until it has surely passed, and only then answer.
+- id: near-read
+  case: Tokyo's copy of Priya's range is two seconds behind. Can Mina's report use it, and still be right?
+  passes: Yes, as of a time the leader has closed and the copy has reached. The report is about {{closed_lag_s}} old.
+  steps:
+  - near-copy
+  hints:
+  - The copy is complete up to some moment. Which one?
+  - The leader can say that nothing more will come at or before a time.
+  - Read every row as of a closed time. A copy that isn't there yet passes the read on.
+- id: two-sides-alive
+  case: Frankfurt is cut off, but its servers run. Priya can reach it from her laptop, and Virginia from her phone. Can she spend her 80 twice?
+  passes: No. Frankfurt can't reach a second copy, so it refuses. Virginia takes payments once Frankfurt's lease has ended.
+  steps:
+  - region-lost
+  hints:
+  - How many copies must save a payment?
+  - Only one side can have two of the three.
+  - The side with two copies waits out the old lease, then leads. The other side refuses.
+- id: viral-shop
+  case: Thousands of people in Europe pay Kenji's shop every second. How many go through?
+  passes: All of them, up to the {{server_writes}} one server saves, and more if the rows are spread. Each payment adds its own row and a small job
+    adds them up. One balance row would take about {{shop_rate}}.
+  steps:
+  - busy-shop
+  hints:
+  - How long does one payment hold his balance row?
+  - New rows don't wait for each other.
+  - Write a row for each payment. A job locks only the rows it has listed, and folds them into the balance. Past one server's rate, put a
+    letter in front of the key.
+- id: sent-twice
+  case: The payment commits, but Priya's phone never hears. The app sends it again. How often does she pay?
+  passes: Once. Both tries carry the same id, saved in the same transaction as the payment, so the second finds it.
+  steps:
+  - lost-answer
+  - saved-decision
+  hints:
+  - How could the database know that it's the same payment?
+  - The app can pick an id before it first sends.
+  - Save the id in the same transaction. A second try with that id changes nothing.
+self_check:
+  mid:
+  - I put both changes in one transaction, and locked rows at the read.
+  - I cut the table into ranges, and said how a row is found.
+  - I waited for two of three copies, in different regions, before saying "paid".
+  - I asked both sides to promise before either committed.
+  senior:
+  - I led each range from its customers' region, with a lease.
+  - I saved the decision in a range's log, and walked through each crash.
+  - I added up the trips of one payment between continents.
+  - I read reports as of one time, without locks.
+  - I made the cut-off region refuse, and said how long payments stop.
+  staff:
+  - I said what goes wrong with ordinary clocks, and how I'd order payments.
+  - I let near copies answer as of a closed time.
+  - I left room for a lost region's work, and said what is slower meanwhile.
+  - I handled a busy row, two payments in a circle, and a payment sent twice.
+variants:
+- id: stay-in-europe
+  title: Rows that may not leave Europe
+  change: A new law says European accounts must be stored only in Europe. Where do the copies go, and which failures can you still survive?
+- id: one-region
+  title: Everyone in one country
+  change: All users live in one country, and one region is enough. Which parts of your design can go, and which must stay?
+- id: write-anywhere
+  title: A basket that never says no
+  change: Shopping baskets must take changes even when a region is cut off. What would you give up for them, and how do you put two baskets together?

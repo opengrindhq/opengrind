@@ -1,0 +1,383 @@
+# Sam's lesson for Distributed SQL Database: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-server
+  frame: Priya, in Frankfurt, pays Kenji 20 dollars for a lamp. His shop is in Tokyo. She has 100 and he has 50, so
+    it should end at 80 and 70. Let's start with one ordinary database on one server.
+  ask: The server may crash between taking 20 from Priya and giving it to Kenji. What makes that safe?
+  answers:
+    right:
+    - Put both changes in one transaction, with a log on disk. After a crash, what was committed is done and the rest is dropped.
+    - Write the changes and a commit to a log on disk before answering, then read the log after a restart.
+    wrong:
+    - says: Take the 20 first, and add it to Kenji in a second change
+      breaks: A crash between the two leaves Priya at 80 and Kenji at 50, and 20 dollars are gone.
+    - says: After a restart, look at the balances and repair them
+      breaks: 80 and 50 look like any other balances. Nothing in them says a payment was cut short.
+    - says: Keep a second copy on another server
+      breaks: Not for this problem. The copy could be half done in the same way. We'll need copies soon, for another reason.
+  hint: What could the server write down before it answers, so that it knows after a restart how far it got?
+  beats:
+  - say: There's one table, accounts. An account number begins with its customer's home region. So Priya is eu-417, and Kenji
+      is asia-208.
+    board: two-rows@before
+  - say: 'The payment is one transaction: several reads and writes that happen all together, or not at all.'
+    board: map@one-server
+    note: 'transaction: all, or nothing'
+  - say: The server keeps a log on disk, a list that only grows at its end. It writes the changes there, and then the word
+      committed. Only then does it answer.
+    board: two-rows@after
+  - say: After a crash, it reads the log. A payment whose committed is there is done in full. Any other is dropped in full.
+    note: one log entry decides
+  - say: It costs a few milliseconds for the disk. One thing is still open. Priya can pay from two screens at once.
+  term: transaction
+- step: one-waits
+  frame: Priya's phone pays Kenji 20. At the same moment, her rent of 90 goes out. Both read 100, and both see enough.
+    The bank pays out 110 for a customer who had 100.
+  ask: Two payments of Priya's read her 100 at the same moment. How do we stop both from spending it?
+  answers:
+    right:
+    - Lock her row at the read, and keep the lock until the payment commits. The second one waits, then reads 80.
+    - Take no lock, but check at commit that nothing it read has changed, and start again if it has.
+    wrong:
+    - says: Lock the row only while writing it
+      breaks: Both have already read 100 by then. The second still writes a balance worked out from an old value.
+      shows: two-payments
+    - says: Check for a negative balance once a night
+      breaks: The money has left by then.
+    - says: Let the last write win
+      breaks: Then the other payment's change to the balance disappears, though its money went out.
+  hint: Look at when each one read the balance. What should the second one have had to do before reading?
+  beats:
+  - say: Here are the two. Both read 100. One writes 80, the other writes 10, and whichever is last wins.
+    board: two-payments
+  - say: So a transaction locks each row it reads or writes. A lock is a mark that makes others wait. It keeps every lock
+      until it commits or is cancelled.
+    note: lock at the read, keep to the end
+  - say: The lamp's payment locks Priya's row first, and the rent waits. When it gets the row it reads 80, not 100, and is refused.
+    board: with-a-lock
+  - say: It locks the gaps too, the places where a new row would go. If it asked for all of Priya's payments today, nobody can add a new one until it's done.
+  - say: 'Now the result is the same as if they had run one after the other. A database that promises this is serializable.'
+    board: map@one-waits
+    note: 'serializable: as if one after another'
+  - say: Checking at commit instead is a fair choice too. Quiet rows never wait. But a busy row does the same work again and
+      again, so we lock.
+  - say: A plain look at a balance changes nothing. It takes no lock, and gets the last committed value. There's
+      one exception, and it comes with payments on two servers.
+  - say: Can two payments wait for each other in a circle? Yes. The older one wins and the younger starts again. The page has that
+      under Go deeper.
+  term: serializable
+- step: ranges
+  frame: One server still saves every change in the world. At peak that's {{peak_writes}}. We plan {{server_writes}} on each
+    server, half of what it can take.
+  ask: One server can't save every change. How would you divide the accounts table among many?
+  answers:
+    right:
+    - Keep the table sorted by account number, cut it into runs of neighbouring rows, and spread those over servers.
+    - Split it by a hash of the account number, and accept that a query over a run of accounts asks every server.
+    wrong:
+    - says: Buy a bigger server
+      breaks: We'd need {{region_servers}} worth of work in one machine, and it would still be one thing to lose.
+      shows: write-load@gap
+    - says: Give each continent its own database
+      breaks: Then Priya in one can't pay Kenji in the other with one change. That payment is the whole point.
+    - says: Add copies that only serve reads
+      breaks: Every copy still has to save every change. It's the saves that don't fit.
+  hint: Picture the table sorted by account number, like a long paper list. How would you hand it out to many people?
+  beats:
+  - say: Here are the two to scale. We need {{region_servers}} just for the saves.
+    board: write-load@many
+  - say: Keep the table sorted by account number, and cut it into ranges. A range is a run of neighbouring rows.
+    board: cut-ranges@cut
+    note: 'range: a run of neighbours'
+  - say: Each range lives on one range server, with its rows, its log and its locks. A server holds many ranges.
+  - say: 'Cutting a sorted table this way is range sharding. A range that passes {{range_bytes}} is cut in two, so each one can
+      be copied to another server in seconds.'
+    note: range sharding
+  - say: How do we find Priya's row? A small directory lists every range and its server. SQL servers stand in front. They turn
+      a query into reads and writes of rows, and remember where ranges are.
+    board: map@ranges
+  - say: If a range has moved, its old server says so, and the SQL server looks it up again.
+  - say: A hash would spread rows more evenly, but it scatters neighbours. Then a query over a run of accounts asks every server.
+  - say: Priya's row and Kenji's are now on different servers. For two steps we follow only hers. We join them again soon.
+  term: range-sharding
+- step: three-regions
+  frame: Now the worst day. The whole Frankfurt region goes dark, a second after Priya's screen says paid. Her payment must
+    still be there.
+  ask: What has to be true before we tell her "paid"?
+  answers:
+    right:
+    - The change is saved in at least one more region. Keep three copies, and wait until two of the three have it.
+    - A majority of the copies, in different regions, have it on disk.
+    wrong:
+    - says: Copy every change to the other regions in the background
+      breaks: The changes not copied yet are lost with the region, and Priya was told they were done.
+    - says: Wait until all three regions have it
+      breaks: One region out then stops every payment in the world.
+    - says: Keep three copies in three buildings of one region
+      breaks: That survives a dead building. It doesn't survive a lost region.
+  hint: If you wait for nobody, you lose payments. If you wait for everybody, one lost region stops you. What's between?
+  beats:
+  - say: Keep three copies of each range, in Frankfurt, Virginia and Tokyo. One copy is the leader. It takes every change, adds
+      it to the range's log, and sends the entry to the others.
+    board: map@three-regions
+  - say: When two of the three have the entry on disk, counting the leader, the change is final. Nobody waits for the third.
+    board: log-copies@three-regions
+    note: two of three have it, so it's final
+  - say: If the leader dies, the two left choose a new one. Two of three saved the entry, so only one can have missed it. And a copy never votes for
+      one whose log is behind its own. So the new leader has it.
+  - say: Several copies agreeing on one order of changes, though some may be down, is consensus. Raft is a well-known method.
+    note: consensus, such as Raft
+  - say: The directory is kept the same way, as a range with a copy in every region. So losing a region doesn't lose it.
+  - say: The cost is the ocean. A range led from Frankfurt waits {{trip_eu_us_ms}} on every change, and everything is stored three times.
+  term: consensus
+- step: home-leader
+  frame: A group may choose any copy as leader. Priya's happens to be led from Tokyo. She opens her app in Frankfurt, and each
+    look at her balance takes {{trip_eu_asia_ms}}. We promised {{local_read_ms}}.
+  ask: Every range has a copy in Frankfurt. Can that copy just show Priya her balance?
+  answers:
+    right:
+    - Only if it's the leader, and knows it still is. So lead her range from Frankfurt, and give the leader a lease.
+    - No, it may be behind. Move the leader to her region instead.
+    wrong:
+    - says: Yes, every copy has the data
+      breaks: A copy that isn't the leader may be a payment behind, and nothing tells it so. She could see 80, then 100.
+    - says: Put every leader in one region, so there's one place to ask
+      breaks: Customers of the other two regions then cross an ocean for every look.
+      shows: read-wait@abroad
+    - says: Ask two of the three copies on every read
+      breaks: That's always right, but the second copy is an ocean away. It takes {{trip_eu_us_ms}}, over our {{local_read_ms}}.
+      shows: read-wait@home
+  hint: Which copy always has the newest value? And where would you like that one to be?
+  beats:
+  - say: The leader always has the newest value. So lead each range from the region its customers live in.
+    board: map@home-leader
+    note: lead from home
+  - say: Account numbers begin with the home region. So we also cut the table where the region changes. Now a range holds only
+      European accounts, or only Asian ones.
+  - say: One danger is left. A leader that's been cut off might not know it's been replaced. Asking another copy each time would
+      cross the ocean again.
+    board: read-wait@home
+  - say: 'So the others promise in advance not to choose another leader for {{lease_s}}. That promise is a leader lease. While
+      it holds, the leader answers alone.'
+    note: 'leader lease: nobody else leads until it ends'
+  - say: It renews the lease long before it ends. And it counts from when it asked, a little before the others count. So it stops first.
+  - say: The cost comes when a leader dies. Nobody replaces it until the lease ends, so its ranges pause for up to {{lease_s}}
+      and a little more.
+  term: leader-lease
+- step: two-ranges
+  frame: Back to the payment. Frankfurt takes 20 from Priya and commits. Then it asks Tokyo to add 20 to Kenji. Tokyo says no,
+    because his account was closed this morning. Priya is at 80, and nobody got the 20.
+  ask: Priya's row is led from Frankfurt, Kenji's from Tokyo. How do both change, or neither?
+  answers:
+    right:
+    - Ask both to get ready and promise first. Commit both only if both said yes, or else cancel both.
+    - Two-phase commit, with the server that runs the payment in charge.
+    wrong:
+    - says: Send the commit to both at the same moment
+      breaks: One may refuse, or be down, after the other has already committed.
+      shows: two-sides
+    - says: Put both rows in one range
+      breaks: Anyone can pay anyone. So every row would end up in that one range.
+    - says: Give Priya her 20 back if Tokyo refuses
+      breaks: Until then, anyone can see that the money is missing. We were told that must not happen.
+  hint: What could you ask each side, before either one does anything it can't take back?
+  beats:
+  - say: Ask both before either commits. First, the SQL server reads and locks both rows.
+    board: two-sides
+  - say: Then, phase one. It asks each range to get ready. The range checks its locks and the change, saves a promise on two of its
+      three copies, and says yes.
+    board: asked-first
+    note: '1: promise   2: commit, or cancel'
+  - say: Phase two. If both said yes, it tells both to commit. If one said no, or didn't answer in time, it tells both to cancel.
+  - say: This is two-phase commit. The yes is a real promise. After it, a range can't back out by itself.
+    board: map@two-ranges
+    note: two-phase commit
+  - say: Neither row is freed until its range hears the outcome. A payment inside one range needs none of this, since one log entry does it.
+  - say: The cost is more trips across the ocean, with both rows locked. And one more thing. The decision is only in the SQL server's memory.
+  term: two-phase-commit
+- step: saved-decision
+  frame: Here's the hard case. Both ranges have promised, and the SQL server running the payment dies. Neither range can commit, and
+    neither can cancel. Both rows stay locked, and Priya's screen spins.
+  ask: Both ranges have promised, and the server that decides dies. Where should the decision have been?
+  answers:
+    right:
+    - In the log of one of the two ranges, which is already kept in three regions. Whoever leads that range can always say.
+    - Somewhere that survives any server, such as Priya's range, so the other range can ask.
+    wrong:
+    - says: Each range cancels by itself after a while
+      breaks: The other range may already have been told to commit. Then the 20 is added on one side only.
+      shows: silent-server
+    - says: Save it on the SQL server's own disk
+      breaks: Both rows stay locked until that one machine comes back, which may be never.
+    - says: Run a second SQL server that takes over
+      breaks: The new one doesn't know what the dead one decided, or whom it told. It needs a saved decision to read.
+  hint: Which part of our design already survives a dead server, and even a lost region?
+  beats:
+  - say: 'A range that has promised and heard nothing is in doubt. It doesn''t know how the payment ended.'
+    board: silent-server
+    note: 'in doubt: promised, heard nothing'
+  - say: So save the decision in the log of Priya's range, which is led near her. Tokyo's promise now goes straight to her leader, not
+      through the SQL server. When both are in, it writes committed.
+    board: saved-in-log
+  - say: Once two of three copies have that entry, the payment has happened. Only then does anyone hear about it.
+    board: map@saved-decision
+    note: paid = one log entry
+  - say: Now the SQL server dies after both promises. Nothing changes. Priya's leader has both, writes committed, and tells Tokyo.
+  - say: Say Priya's leader dies after writing it. The new leader has the same log. Tokyo asks her range, and gets the answer.
+  - say: Say it dies before writing anything. After {{undecided_wait_s}}, the new leader writes cancelled, and Priya still has 100.
+      The first decision in the log is the only one.
+  - say: Priya's app asks any other SQL server. Each payment has its own id, saved beside her account in the same transaction. If it's
+      there, she paid. If not, the app sends it again with the same id.
+  - say: What does it cost? Two trips to Tokyo and back, {{trip_us_asia_ms}} while Tokyo saves its promise, and {{trip_eu_us_ms}}
+      for the decision. That's {{transfer_ms}}, inside our {{cross_limit_s}}.
+    board: payment-time
+  - say: Tokyo is in doubt for {{doubt_ms}} of that. Priya may already see "paid" while Tokyo hasn't heard, so the old 50 may be wrong.
+      That's the exception I promised. A look at Kenji's newest balance waits for the decision.
+  term: in-doubt
+- step: versions
+  frame: The payment is safe now. Next, a report. Mina, the bank's auditor in Tokyo, adds up every balance. If she locks
+    every row, no payment can run until she's done. So she reads without locks.
+  ask: Mina's report reads millions of rows while payments run. How can its total be right without stopping them?
+  answers:
+    right:
+    - Keep old values with their times, and read every row as of one moment.
+    - Read from one consistent picture of the past, not the newest value of each row.
+    wrong:
+    - says: Read the newest value of every row
+      breaks: A payment that commits between two of her reads is counted on one side only. She gets 130, not 150.
+      shows: mina-total@newest
+    - says: Lock all the rows first
+      breaks: Every payment in the bank then waits until her report ends.
+    - says: Run it at night, when nobody pays
+      breaks: With three continents, it's always daytime somewhere.
+  hint: Her trouble is that the two reads happen at different moments. What if both could be about the same moment?
+  beats:
+  - say: She reads Kenji's 50 at 12:00:01. The payment commits at 12:00:02. She reads Priya's 80 at 12:00:03. That's 130, but
+      the bank holds 150.
+    board: mina-total@newest
+  - say: So stop writing over rows. Keep each old value, with the time its payment committed. Both sides of a payment carry the same time.
+    board: row-versions@values
+    note: keep old values, with times
+  - say: Her report picks one time, 12:00:01. From every row it takes the newest value that isn't later than that.
+    board: row-versions@asof
+  - say: That's 50 and 100. The total is 150, and no payment waited for her.
+    board: mina-total@one-time
+  - say: This is multi-version concurrency control, or MVCC. Payments still lock the rows they change, as before.
+    board: map@versions
+    note: MVCC
+  - say: Old values take disk, so a clean-up drops each one {{version_keep_h}} after a newer one replaced it. The newest always stays. And if a row is in doubt when she reaches it,
+      her read waits for the decision.
+  term: mvcc
+- step: clocks
+  frame: It all rests on the times. Say the server that stamps Priya's payment has a clock three seconds fast. She pays at 12:00:02, and
+    it writes 12:00:05. At 12:00:04, Kenji marks the lamp shipped, on a server whose clock is right.
+  ask: Two servers stamp two payments, and their clocks differ. How can the later one always get the later time?
+  answers:
+    right:
+    - Know how wrong the clock can be, take the latest time it could be, and wait until that has passed before saying paid.
+    - Hand out times from one place, and accept that most regions cross an ocean once more for each one.
+    wrong:
+    - says: Set all the clocks from the same time server
+      breaks: They drift, and the message that sets them takes an unknown time to arrive. Some error always stays.
+      shows: two-clocks@as-stamped
+    - says: Use the time on the customer's phone
+      breaks: Phones are wrong by more than our servers, and nobody can say by how much.
+    - says: Let the second server ask the first one for its last time
+      breaks: It can't know which server to ask. The payment and the shipping share no row, only Kenji's eyes on a screen.
+  hint: You can't make a clock perfect. But suppose it told you how far off it could be. What would you wait for?
+  beats:
+  - say: Here's the trouble. The two times run in the wrong order. A report as of 12:00:04 shows a lamp shipped and not paid for.
+    board: two-clocks@as-stamped
+  - say: So we want a clock that knows how wrong it can be. Take it slowly, with clocks that may be one second off.
+  - say: The leader's clock reads 12:00:01. So the true time is between 12:00:00 and 12:00:02. It writes the latest of those, 12:00:02.
+    board: true-time@stamps
+    note: write the latest it could be
+  - say: Then it waits until its clock reads just past 12:00:03. Now the true time is past 12:00:02 for certain. Only then does it say paid.
+    board: true-time@waits
+  - say: Kenji acts after that. His server takes the latest time it could be, too. So his time is later, while
+      every clock is within the error it claims.
+    board: two-clocks@waited
+  - say: This pause is commit wait. Our time servers keep every clock within {{clock_error_ms}}, so it's about {{clock_wait_ms}}.
+      It runs beside the save in Virginia, so it hardly costs anything.
+    board: clock-wait
+    note: 'commit wait: wait until it''s true'
+  - say: Priya's payment has two leaders and one time. So each promise carries a time, and her leader picks one no earlier than either.
+  - say: One more rule. A leader never gives a payment a time at or before one it has already answered a read for. So nothing slips into
+      a past that Mina has added up.
+    board: map@clocks
+  term: commit-wait
+- step: near-copy
+  frame: Mina is in Tokyo. Every batch of European rows takes her {{trip_eu_asia_ms}}, and her report competes with payments on
+    the leaders. Yet Tokyo has a copy of every row.
+  ask: Tokyo has a copy of Priya's range, perhaps a little behind. When can Mina safely read it?
+  answers:
+    right:
+    - When she asks for a time in the past that the copy knows it has everything up to.
+    - Once the leader has said that nothing more will come at or before that time, and the copy has seen it.
+    wrong:
+    - says: When the copy is usually less than a second behind
+      breaks: She can't check "usually". One late copy is enough to break her total.
+    - says: Never, only the leader is right
+      breaks: That's safe, but each batch crosses the ocean, and her report slows the payments down.
+    - says: Read whatever each copy has now
+      breaks: Two copies can be behind by different amounts. One shows the payment and the other doesn't.
+  hint: A copy that's behind is still complete up to some moment. How could it learn which moment?
+  beats:
+  - say: 'Each leader keeps closing the recent past. At 12:00:06, the one in Frankfurt writes in its log: 12:00:03 is closed.'
+    board: near-copy@closed
+    note: 'closed: nothing more at or before it'
+  - say: From then on, it gives no payment and no promise a time of 12:00:03 or earlier. When Tokyo's copy reaches that line, it has
+      everything up to there.
+  - say: Mina asks for all balances as of 12:00:03. Tokyo's copy holds 80 for Priya. Kenji's range, led in Tokyo, holds 70. She
+      gets 150 without leaving the region.
+    board: near-copy@asks
+  - say: A read like this, from a copy that isn't the leader, is a follower read. Payments never use it, since they need the newest value.
+    board: map@near-copy
+    note: follower read
+  - say: The cost is age. The answer is about {{closed_lag_s}} old. And a copy that hasn't reached her time waits a moment, then passes
+      the read to the leader.
+  term: follower-read
+- step: region-lost
+  frame: Last one. At 12:10, Frankfurt is cut off from the world. Priya's range is led from there. Her money must be safe, and she
+    must be able to pay.
+  ask: Frankfurt is cut off, but its servers may still be running. Who may take Priya's next payment, and from when?
+  answers:
+    right:
+    - Virginia and Tokyo, once Frankfurt's lease must have run out. Frankfurt itself has to refuse.
+    - The side with two of the three copies, after the old leader's lease ends.
+    wrong:
+    - says: Both sides carry on, and we merge the payments later
+      breaks: She can spend the same 80 on each side, and no merge brings the money back.
+    - says: Virginia takes over at once
+      breaks: The old leader's lease may still hold. Frankfurt could show 80 after Virginia has taken a payment.
+      shows: outage-line@cut
+    - says: Everyone waits until Frankfurt is back
+      breaks: We were given {{allowed_pause_s}}. Frankfurt may be gone for hours.
+  hint: What did the other two copies promise Frankfurt, and when does that promise end?
+  beats:
+  - say: Virginia and Tokyo stop hearing from Frankfurt. It may be dead, or only out of reach. So they wait until its lease must have run out.
+    board: outage-line@cut
+  - say: Then they choose a leader. A copy never votes for one that's behind it, so nothing confirmed is lost. European ranges prefer Virginia.
+    board: log-copies@region-lost
+  - say: The new leader finishes the payments it finds in doubt. Priya's app asks a router, a small service outside our regions, which
+      region to use. It says Virginia. She sees 80, and can pay.
+    board: map@region-lost
+  - say: Another copy taking over like this is failover. European payments stop for about {{pause_s}}, inside our {{allowed_pause_s}}.
+    board: outage-line@over
+    note: failover
+  - say: And Frankfurt? Its leader can no longer renew the lease, or reach a second copy. So it refuses payments, and won't call any balance the newest.
+    note: better to refuse than to disagree
+  - say: Until Europe is back, her balance comes from Virginia, about {{trip_eu_us_ms}} away. Each change waits {{trip_us_asia_ms}}
+      for Tokyo. Then the leaders move home.
+  term: failover
+recap:
+- say: Here's the whole system. We followed one payment, and freed it each time it got stuck.
+  board: map
+- say: A log entry makes it whole. Locks keep others out. Ranges spread the work, and two of three copies keep it safe.
+- say: Two continents gave us two promises first, and a decision saved in a range's log. That entry is what says Priya paid.
+  board: flow-pay
+- say: Reports gave us old values, times we can trust, and a copy near the reader.
+  board: flow-report
+- say: And when a region is cut off, the other two wait out the lease and carry on. The cut-off one refuses.
+- say: If you remember one thing, make it this. A payment has happened when one entry is saved in two regions, and never before.
