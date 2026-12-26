@@ -9,6 +9,9 @@ public:
             int m = n / k;
             return k * m * (m + 1) / 2;
         };
-        return part(3) + part(5) + part(7) - part(15) - part(21) - part(35) + part(105);
+        int singles = part(3) + part(5) + part(7);
+        int pairs = part(15) + part(21) + part(35);  // numbers that two of the divisors share
+        int triple = part(105);  // numbers that all three share
+        return singles - pairs + triple;
     }
 };
