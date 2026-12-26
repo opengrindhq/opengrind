@@ -3,12 +3,14 @@
  * @return {number}
  */
 function minOperations(nums) {
-    const count = new Map();
-    for (const x of nums) count.set(x, (count.get(x) || 0) + 1);
+    const counts = new Map();
+    for (const value of nums) counts.set(value, (counts.get(value) || 0) + 1);
     let total = 0;
-    for (const c of count.values()) {
-        if (c === 1) return -1;
-        total += Math.floor((c + 2) / 3);
+    for (const count of counts.values()) {
+        if (count === 1) return -1;
+        // A third of the copies, rounded up: triples, and pairs for what is left over.
+        const moves = Math.floor((count + 2) / 3);
+        total += moves;
     }
     return total;
 }

@@ -1,27 +1,35 @@
 ## Pattern
 
-Count how often each value appears, then work out the cheapest way to clear each count.
+Counting how many copies each value has, then finding the fewest moves for each count on its own.
 
 ## Key insight
 
-Values don't interact. A value with `c` copies needs at least `ceil(c / 3)` moves, because one move takes at most three copies. Triples plus a pair or two reach that bound: a leftover of two copies is one pair, and a leftover of one copy is fixed by swapping one triple for two pairs (four copies = two pairs). So a single copy is the only count that can't be cleared.
+A move takes equal values only, so different values never affect each other. A move takes at most three copies, so a count needs at least a third of itself, rounded up, in moves. Any count of two or more can meet that number: use triples, one pair if two copies are left over, or two pairs in place of one triple if one copy is left over. A single copy can never go, so it makes the answer `-1`.
 
 ## Questions that lead there
 
-1. Does the position of an entry matter, or only how many copies of each value there are?
-2. For one value with five copies, what is the fewest moves? Which mix of pairs and triples gets there?
-3. Why can't a single move take more than three copies?
-4. What does a count of four cost? Six? Seven?
-5. Is there any count that can never be cleared?
-6. How would you total the cost over all the values?
+1. Show `question`. Can one move take a 6 and an 8 together? So what do the 8s have to do with the 6s?
+2. What do you need to know about the 6s: where they stand, or how many there are?
+3. How would you find that number for every value, in the simplest way? Show `recount`, then step through it.
+4. Stop at the step with four copies. What goes wrong if you take a triple? What works?
+5. Five copies: what is the fewest moves? Why not fewer?
+6. Try six and seven copies. Is there any count that can never be cleared?
+7. What does `recount` read again and again? How could one walk measure every value? Show `runs`, then step through it.
+8. The last run has no new value after it. How does the walk close it?
+9. Do you need the order at all? What could hold the counts after one pass?
+10. How many rows do a value's copies fill, three to a row, and why can't any split use fewer moves? Show `thirds`, then step through it.
+11. How do you write that rounding with whole-number division?
+12. Would one move for each copy left over give the same total? Show `one-each`, then step through it.
 
 ## Traps
 
-- **Pairs first.** Ask what happens to three copies of one value. Let them run `triple`.
-- **Pairs counted as two moves.** Ask how many entries one pair removal takes out. Let them run `two-equal`.
-- **Forgetting the single copy.** Ask what happens when a value appears only once. Let them run `two-distinct`.
+- **One move for each copy left over.** Two copies left over go together as one pair. Let them run `two-equal`, then step through the picture of the shortcut.
+- **Pairs first.** Three copies are one triple, not a pair and a single copy. Let them run `triple`.
+- **Missing the single copy.** Rounding up gives one move for one copy, but no move can take it. Let them run `two-distinct`.
+- **Leaving the last run open.** In the sorted copy, the last run ends with the list. Ask what closes it. Let them run `two-equal`.
 
 ## Prerequisites
 
-- Building a table from values to counts in one pass.
-- Ceiling division, and why three copies per move is the most a move can take.
+- Counting with a hash map.
+- Sorting, and walking runs of equal values.
+- Whole-number division, and rounding it up.
