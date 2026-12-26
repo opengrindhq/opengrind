@@ -1,28 +1,35 @@
 ## Pattern
 
-Count arrangements by how many positions they leave unfixed, then add up a short range of cases.
+Combinatorics: sort what you count by a small number, here how many positions are unfixed. Count each size as a choice times an order, then add up the few sizes.
 
 ## Key insight
 
-With `k` at least `n - 4`, only at most four positions can fail to hold their own index. For each count `m` of unfixed positions, choose them in `C(n, m)` ways and count the arrangements of those positions where none sits on its own index. Those counts are `1`, `0`, `1`, `2`, `9` for `m` from 0 to 4, so the answer is a short sum.
+`k` is at least `n - 4`, so at most four positions are unfixed. For `m` unfixed positions there are `C(n, m)` ways to choose which ones. Their own numbers must then go back so that none is fixed. Call the number of ways the no-fixed orders: 1, 0, 1, 2 and 9 for `m` from 0 to 4, whatever `n` is. The answer is the sum of choices times no-fixed orders.
 
 ## Questions that lead there
 
-1. Listing every permutation is the obvious start. How many are there when `n` is near 10^15?
-2. What does `k` at least `n - 4` say about how many positions can be unfixed?
-3. If you first choose which positions are unfixed, what is left to count?
-4. For `m` unfixed positions, how many arrangements leave none of them in place? Try `m` = 2 by hand.
-5. Which values of `m` can actually occur for a given `n` and `k`?
-6. Why do the divisions by factorials need modular inverses here?
+1. Show `question`. Why does the third permutation not count? Why does the second one count when `k` is 3?
+2. How would you count with no cleverness at all? How many permutations would that check for `n = 12`?
+3. If at least `k` positions are fixed, how many can be unfixed? What is the most that can ever be?
+4. Show `by-unfixed`. Can exactly one position be unfixed? Guess, then step on.
+5. Two positions are unfixed. What must their numbers do? Step on: how many pairs are there?
+6. Could one permutation be counted under two different sets of unfixed positions?
+7. Show `no-fixed-orders`. With three positions, how many orders are there, and how many leave some position fixed? Step on to check.
+8. Work out the green number for four positions before the last step shows it.
+9. Show `table-sum` and step through it. Which entries does the sum really read? What happens when `n` is 10^15?
+10. Write out `10! ÷ 7!`. What cancels?
+11. Show `short-sum` and step through it. How many numbers are multiplied at most, and does that depend on `n`?
+12. The product is reduced modulo 1000000007. Can you still divide it by 6? What do you do instead?
 
 ## Traps
 
-- **Reading at least as exactly.** Ask whether the identity counts when there are six positions and k is four. Let them run `exact-only-trap`.
-- **Dropping the boundary.** Ask whether a permutation with exactly k fixed points should count, especially when every position is fixed. Let them run `four-four`.
-- **Stopping the sum early.** Ask how many positions can be unfixed when k is n minus 4. Let them run `ten-six`.
+- **Counting exactly k fixed points.** Ask: "Does the permutation with all six fixed count when k is 4?" Let them run `exact-only-trap`.
+- **Returning 0 when k = n.** Ask: "How many permutations fix every position?" Let them run `four-four`.
+- **Stopping at three unfixed positions.** Ask: "How many can be unfixed when k is n - 4?" Let them run `ten-six`.
+- **Dividing the reduced product by m!.** Ask: "Does 6 still divide the product after you took the remainder?" Let them run `full-big`.
 
 ## Prerequisites
 
-- Binomial coefficients and how to count choices.
-- Modular arithmetic, including modular inverses computed with a power.
-- Permutations with no fixed points, at least for small sizes.
+- `C(n, m)`, the number of ways to choose `m` things from `n`.
+- Factorials, and the number of orders of a few things.
+- What a remainder is, and dividing under a prime modulus with a modular inverse.

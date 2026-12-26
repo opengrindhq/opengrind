@@ -1,23 +1,56 @@
-## Count by the set of unfixed positions
-
-Split the permutations by which positions do not hold their own index. If `m` positions are unfixed, the other `n - m` positions are fixed. There are `C(n, m)` ways to pick the `m` unfixed positions. The values in those positions must be arranged so that none of them lands on its own index. Call that count `D(m)`: it is 1 for `m` = 0, 0 for `m` = 1, 1 for `m` = 2, 2 for `m` = 3 and 9 for `m` = 4. Each permutation is counted exactly once, under its own set of unfixed positions. So the answer is the sum of `C(n, m)` times `D(m)` for every `m` from 0 to `n - k`.
-
 ## Factorial table
 
-Build every factorial from 0 up to `n`, and read each `C(n, m)` from the table. This is correct for small `n`, but it needs `n + 1` entries, so the time and space are O(n). With `n` as large as `10^15` it cannot finish.
+There are too many permutations to look at. Trying them all means `n!` of them, and `n` reads to check each one. That already takes too long at `n = 12`, and `n` goes up to 10^15.
+
+But `k` is close to `n`. At least `k` fixed positions means at most `n - k` unfixed ones, and that is never more than 4. So sort the permutations by which positions are unfixed.
+
+The picture below does this for the first example. Watch what the unfixed positions can hold.
+
+<figure data-figure="by-unfixed"></figure>
+
+For `m` unfixed positions there are two separate choices:
+
+- **Which positions they are.** That is `C(n, m)` sets, the number of ways to choose `m` things from `n`, also called a binomial coefficient.
+- **How their own numbers go back so that none is fixed.** Call these the no-fixed orders of `m` positions. They depend on `m` only, not on `n`.
+
+The answer is the sum of `C(n, m)` × the no-fixed orders of `m`, for `m` from 0 to `n - k`.
+
+The next picture finds the no-fixed orders by the same split. Watch each green number come from the ones above it.
+
+<figure data-figure="no-fixed-orders"></figure>
+
+These orders are called derangements. The code keeps the five counts, 1, 0, 1, 2 and 9, in a short list.
+
+What is left is `C(n, m)`, which is `n! ÷ (m! × (n - m)!)`. The plain way is to build every factorial up to `n` first. The picture runs that on the second example.
+
+<figure data-figure="table-sum"></figure>
+
+The sum is right here, but the table needs O(n) time and O(n) space, and no loop gets through 10^15 entries. The table also breaks once `n` reaches 1000000007: from there every entry has remainder 0.
 
 ## Falling factorial sum
 
-Since `k` is at least `n - 4`, `m` never goes above 4. So there are at most five terms. `C(n, m)` is the product of `m` falling terms, from `n` down to `n - m + 1`, divided by `m!`. Reduce each factor mod 1000000007, multiply by the modular inverse of `m!`, and weight by the table of `D` values. Each term is constant work, so the whole thing is O(1) time and O(1) space.
+Most of that table cancels. `n! ÷ (n - m)!` is just the first `m` numbers counting down from `n`: `n × (n - 1) × …`. That product is called a falling factorial. With `m` at most 4, that is at most four numbers, however large `n` is.
 
-## Walkthrough
+The picture below adds up all five terms for `n = 10` and `k = 6`. Watch the blue numbers.
 
-Take `n = 5` and `k = 3`. Then `n - k` is 2, so `m` runs over 0, 1 and 2.
+<figure data-figure="short-sum"></figure>
 
-| m | C(5, m) | D(m) | term |
-|---|---|---|---|
-| `0` | `1` | `1` | `1` |
-| `1` | `5` | `0` | `0` |
-| `2` | `10` | `1` | `10` |
+### Why it is correct
 
-The total is `11`. For `m` = 2, the two unfixed positions must swap, which is the one valid arrangement, and the other three positions hold their own index.
+A permutation has exactly one set of unfixed positions. So it is counted in one term, once. The terms cover every size from 0 to `n - k`, which is every permutation with at least `k` fixed points.
+
+### Dividing under the modulus
+
+The product is reduced modulo 1000000007 as it grows, so `m!` may no longer divide it. For `n = 10^15` and `m = 3` the reduced product is 987012200, and dividing that by 6 leaves 2 over. Whole-number division then returns 590080192 for `k = n - 4`, not 881746870.
+
+So multiply by the modular inverse instead: the number that gives 1 when multiplied by `m!`, modulo 1000000007. As that modulus is prime, the inverse is `m!` raised to the power 1000000005.
+
+### Three slips
+
+- **Counting exactly `k` fixed points.** That keeps the last term only. For `n = 6` and `k = 4` it gives 15, not 16: the permutation with all six fixed is lost.
+- **Stopping at 3 unfixed positions.** For `n = 10` and `k = 6` it gives 286, not 2176.
+- **Returning 0 when `k = n`.** One permutation fixes every position, so the answer is 1.
+
+### Cost
+
+There are at most five terms, each with at most four factors and one inverse of about 30 squarings. None of that grows with `n`, so the time is O(1). A few numbers are kept, so the space is O(1).

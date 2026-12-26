@@ -2,16 +2,20 @@ class Solution {
 public:
     int countAtLeastFixed(long long n, long long k) {
         const long long MOD = 1000000007LL;
+        // derangements[m]: the orders of m unfixed positions that leave none of them fixed.
         const long long derangements[5] = {1, 0, 1, 2, 9};
+        long long most = n - k;  // at least k fixed means at most this many unfixed
         long long total = 0;
-        for (long long m = 0; m <= n - k; m++) {
+        for (long long m = 0; m <= most; m++) {
             long long falling = 1, fact = 1;
             for (long long i = 0; i < m; i++) {
                 falling = falling * ((n - i) % MOD) % MOD;
                 fact *= i + 1;
             }
             long long choose = falling * modPow(fact % MOD, MOD - 2, MOD) % MOD;
-            total = (total + choose * derangements[m]) % MOD;
+            long long orders = derangements[m];
+            long long term = choose * orders;
+            total = (total + term) % MOD;
         }
         return (int)total;
     }
