@@ -1,5 +1,5 @@
 def reverse_alternate_k(head: ListNode, k: int) -> ListNode:
-    # Wrong on purpose: every block of k nodes is reversed, none is skipped.
+    # Wrong on purpose: every block of k nodes is reversed, none is left alone.
     dummy = ListNode(0, head)
     tail = dummy
     node = head

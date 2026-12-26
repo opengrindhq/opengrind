@@ -1,5 +1,5 @@
 def reverse_alternate_k(head: ListNode, k: int) -> ListNode:
-    # Wrong on purpose: a short final block is left as it is, even when it should be reversed.
+    # Wrong on purpose: a short last block is left alone, even when it is its turn to be reversed.
     dummy = ListNode(0, head)
     tail = dummy
     node = head
