@@ -1,0 +1,652 @@
+# Distributed linked list: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture
+# is an id in figures.yaml (map:<step> is the growing map's stage for that step; <figure>:<group> is a
+# staged figure shown up to that group).
+outline: 1
+question: hld-distributed-linked-list
+
+hard: >-
+  An item's position is a moving target: one add near the top changes the position of everything after it.
+  And links from item to item cross machines, so an add touches two of them and a walk visits one item at a
+  time. The list must still have one exact order when two people add at the same spot, and a walk must carry
+  on when the machine it is reading from dies.
+
+way_in:
+  main: grow-by-pressure
+  also: [two-people-one-thing, one-hard-idea]
+  why: >-
+    The name suggests an answer: items that point at the next one, spread over machines. So the story starts
+    there, on one machine, and lets two people add at the same spot. One song vanishes. That failure gives the
+    idea the whole design rests on: an item carries its own place, a key that never moves, and "next" is
+    whatever key comes next. Everything after is pressure on that sorted list. It outgrows a machine, two
+    servers pick the same key, a machine dies, a walk is cut off, someone asks for the five-billionth item,
+    and everyone adds at the end. The same two adds, after Cedar, are followed from step 1 to step 4, so the
+    reader sees one conflict lost, then tied, then settled. The machinery is met only when the small list
+    needs it.
+
+example:
+  story: >-
+    Endless is one shared playlist, open to everyone. It holds billions of songs in one order. Maya and Ravi
+    both add a song right after Cedar, at the same moment. Wen walks down the list, hearing one song after
+    another, and the machine she is reading from dies on the way. Later she jumps to a position far down the
+    list. At New Year, thousands of people add to the end every second.
+  small: >-
+    Six songs with their keys: Amber 10, Birch 20, Cedar 30, Dune 40, Elm 50, Fir 60. Chunk 1 owns every key
+    below 40, chunk 2 owns 40 up to 70. Ravi adds Reed and Maya adds Maple, both after Cedar. Ravi's reaches
+    the leader first and gets 35, then Maya's gets 32. The order is Cedar, Maple, Reed, Dune. Later, Lark is
+    added after Amber, at 15. Chunk 3 holds Ginger 70, Holly 80, Iris 90, Juniper 100. Chunk 4 holds five more.
+    Keys are small whole numbers in the pictures; real ones are short strings of bytes.
+  values:
+    adders: [Maya, Ravi]
+    walker: Wen
+    list: Endless
+    spot: Cedar
+    maya_song: Maple
+    ravi_song: Reed
+    cursor: 32
+
+scope:
+  asks:
+    - you: What does an add look like?
+      them: Someone picks a song they can see and adds theirs right after it. Or they add to the very end.
+    - you: If two people add after the same song at once, who comes first?
+      them: Either is fine. But both songs stay, and everyone sees the same order from then on.
+    - you: What should a walk see if the list changes under it?
+      them: Every song that was there the whole time, once, and in order. Songs added behind the walker can be missed.
+    - you: People also jump to a position. Must that be exact while others are adding?
+      them: It may be about a second behind the latest edits. The order itself may never be wrong.
+    - you: What may a lost machine cost?
+      them: No saved edit. A walk may pause for a few seconds, but it never starts again from the top.
+    - you: Is it one huge list, or many small ones?
+      them: One huge one. Assume it doesn't fit on one machine.
+  must:
+    - Add a song right after another, or at the end, and remove one.
+    - Walk the list in order, from any song.
+    - Jump to a position, such as the five-billionth song.
+  well:
+    - '{{list_items}} in one exact order, the same for everyone.'
+    - 'Up to {{edit_rate}}, of which {{end_adds}} at the end on a busy night.'
+    - 'No saved edit lost when one machine dies, and walks carry on within {{failover_s}}.'
+  not_now:
+    - Moving a song in one step. For now it's a remove and an add; Go deeper comes back to it.
+    - Editing offline and merging later.
+    - Playing the audio. We store the list, not the sound.
+
+numbers_that_matter:
+  - n: list_bytes
+    decides: More than one machine holds, so the list must be divided (step 3).
+  - n: edit_rate
+    decides: Too many edits for all of them to change one shared total, so counts must lag a little (step 8).
+  - n: end_adds
+    decides: All of these land on one spot, so dividing the list can't spread them (step 10).
+
+steps:
+  - id: links
+    title: Link each song to the next
+    reason:
+      kind: requirement
+      says: 'People add songs anywhere, remove them, and walk through them in order.'
+    idea: >-
+      One table on one machine, with one row a song. Each row stores the id of the song that comes next. A walk
+      starts at the first song and follows the links. To add Maple after Cedar, Maple's row points at Dune,
+      then Cedar's row points at Maple. No other song changes, however long the list is. That's the reason to
+      prefer links to numbered rows, where one add near the top renumbers everything after it.
+    moves: [simplest-design, options-with-verdicts]
+    options:
+      - try: 'Number the rows 1, 2, 3 and so on'
+        verdict: breaks
+        why: 'an add near the top renumbers billions of rows'
+      - try: 'Each song points at the next'
+        verdict: 'our pick'
+        why: 'for now: an add changes its own row and one neighbour'
+    cost: An add writes two rows, and a walk needs a separate lookup for every song.
+    leaves_open: An add reads its neighbour's link and then changes it. What if two people do that at once?
+    numbers: []
+    term: pointer
+    pictures: [map:links, 'same-spot:links']
+    ask: What's the simplest way to store songs so that one can be added in the middle without touching all the others?
+    wrong:
+      - says: 'Give every row its position number'
+        breaks: 'an add near the top renumbers every row after it'
+    exit: Which two rows change when Maple is added after Cedar?
+
+  - id: own-place
+    title: Give each song a place of its own
+    reason:
+      kind: example
+      says: >-
+        Maya and Ravi both read "Cedar points at Dune". Ravi points Cedar at Reed. Then Maya points Cedar at
+        Maple. Reed is still in the table, but nothing points at it. It has vanished from the list.
+    idea: >-
+      A lock on Cedar's row would save Reed. But links would still cost two writes an add and one lookup a song on
+      a walk, and once songs live on different machines, one add changes two of them. So stop storing links. Each
+      song gets a sort key: its own place in the order, with gaps left between keys. Cedar is 30 and Dune is 40,
+      so a song between them gets 35. An add writes one new row and changes no other, so it can't undo someone
+      else's. The next song is simply the next key, and one read gives many songs in a row. Between two different
+      keys there is always room: real keys are strings of bytes that can grow longer, as 30.5 fits between 30
+      and 31. A song keeps its key for as long as it stays, except in the rare rewrite (Go deeper), which leaves
+      a note from the old key. A row is its key and its own entry id, made by the app that adds it. The same
+      song can be added twice, so a song's id wouldn't do.
+    moves: [wrong-answer-failing, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Lock Cedar while adding after it'
+        verdict: 'works at a cost'
+        why: 'no song is lost, but each add still writes two rows and a walk still follows one link at a time'
+      - try: 'A key for each song, with gaps'
+        verdict: 'our pick'
+        why: 'one row written an add, many songs a read, and no link that crosses machines'
+    worked: >-
+      Amber 10, Birch 20, Cedar 30, Dune 40, Elm 50, Fir 60. Ravi's add sees 30 and 40 and picks 35 for Reed.
+      Maya's add, at the same moment, sees the same two and picks 35 for Maple. A row is its key and its own entry id, so two rows can both say
+      35. Both are saved, and neither song is lost.
+    cost: Many adds at one spot make the keys there longer. Go deeper shows how short a good choice keeps them.
+    leaves_open: >-
+      Reed and Maple are both 35. Which comes first? Hold on to that: step 4 settles it, once we know who
+      hands out the keys.
+    numbers: []
+    term: fractional-index
+    pictures: [map:own-place, 'same-spot:lost', 'same-spot:own-place']
+    ask: Maya and Ravi each change Cedar's link, and one song vanishes. How could an add avoid changing any row but its own?
+    wrong:
+      - says: 'Lock Cedar while adding after it'
+        works_at_a_cost: 'no song is lost, but each add still writes two rows and a walk still follows one link at a time'
+      - says: 'Order songs by the time they were added'
+        breaks: 'Maple belongs after Cedar, not after the newest song'
+    exit: Why can't one add undo another once each song has its own key?
+
+  - id: chunks
+    title: Divide the list into chunks
+    reason:
+      kind: number
+      n: list_bytes
+      against: machine_bytes
+      says: 'The list is several times what one machine holds.'
+    idea: >-
+      Cut the list into chunks of neighbouring songs, about {{chunk_bytes}} each, and spread the chunks over
+      many machines. A chunk owns a range of keys: chunk 1 owns everything below 40, chunk 2 owns 40 up to 70.
+      A small directory says which machine holds which range. The list servers keep a copy of it in memory.
+      Chunks don't point at each other: the next chunk is the one whose range starts where this one ends.
+      So an add always touches one chunk. Even after Cedar, the last song of chunk 1, any key below 40
+      belongs to chunk 1.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Spread songs by a hash of their id'
+        verdict: breaks
+        why: 'the next song could be on any machine, so each step of a walk asks all of them'
+      - try: 'Chunks that link to the next chunk'
+        verdict: 'works at a cost'
+        why: 'far fewer links than songs, but cutting or joining a chunk changes two chunks together, and the ranges already say which comes next'
+      - try: 'One long range on each machine'
+        verdict: 'works at a cost'
+        why: 'neighbours stay together, but a full or busy machine can only hand over a huge piece'
+      - try: 'Many small ranges, placed by a directory'
+        verdict: 'our pick'
+        why: 'neighbours stay together, and a full or busy machine hands over one small chunk'
+    cost: >-
+      Every request must first find its chunk. The directory lists about {{chunks}}, small enough to
+      keep in memory, and it's asked again only when a copy of it turns out to be old.
+    leaves_open: >-
+      Several list servers now handle adds. Two of them can still look at Cedar 30 and Dune 40 and both
+      choose 35.
+    numbers: [list_bytes, machine_bytes, chunk_bytes, chunks]
+    term: range-partitioning
+    pictures: [map:chunks, list-size, chunk-ranges]
+    ask: The list is {{list_bytes}} and a machine holds {{machine_bytes}}. Which songs should go on the same machine?
+    wrong:
+      - says: 'Spread songs evenly by a hash of their id'
+        breaks: 'neighbours scatter, so each step of a walk asks every machine for the next key'
+      - says: 'Buy a bigger machine'
+        works_at_a_cost: 'it holds the list for a while, but one machine takes every edit and every walk, and its death stops all of them'
+    exit: Why does an add after Cedar, the last song in chunk 1, touch only chunk 1?
+
+  - id: one-at-a-time
+    title: Settle two adds at the same spot
+    reason:
+      kind: example
+      says: 'Reed and Maple both have key 35. Their order is a tie, and no key fits between two equal keys.'
+    idea: >-
+      Give each chunk one leader, the only one that may change it. A list server no longer picks a key. It
+      sends "add Maple after Cedar, 30" to the leader of the chunk that owns 30. The leader takes edits one at
+      a time, picks the key itself, and gives each edit the chunk's next version number. Whichever add it
+      takes first is in the list when it takes the second. Clocks play no part. Removes go the same way, by key and entry id. And if Cedar was just removed, "after 30" is still a clear place.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Break ties by whose clock is earlier'
+        verdict: breaks
+        why: 'the tie has an order, but nothing can ever be added between two equal keys'
+      - try: 'Put the entry''s id at the end of its key'
+        verdict: 'works at a cost'
+        why: 'no tie and no leader, but ids decide the order, not who came first. Copies (step 5) and the cut (step 9) need one writer a chunk anyway, to put its log in order'
+      - try: 'Send the chunk''s version, and refuse the add if it has changed'
+        verdict: 'works at a cost'
+        why: 'an edit anywhere among a chunk''s thousands of songs refuses her add, and she must try again'
+      - try: 'One leader takes the edits in turn'
+        verdict: 'our pick'
+        why: 'one order for every edit of the chunk: first come, first placed'
+    worked: >-
+      Ravi's add arrives first. The leader sees 30 and then the end of its range, 40, and gives Reed 35. That's
+      version 7. Then it takes Maya's. After 30 now comes 35, so Maple gets 32. That's version 8. Everyone
+      reads Cedar, Maple, Reed, Dune. Had Maya's come first, the order would be Cedar, Reed, Maple. Either is
+      right; there is only ever one.
+    cost: >-
+      All edits of a chunk pass through one machine. If Maya's song must sit directly between Cedar and
+      Dune or not at all, her add says so, and the leader refuses it once Reed is there.
+    leaves_open: The leader's machine holds the only copy of its chunks.
+    numbers: []
+    term: leader
+    pictures: [map:one-at-a-time, 'same-spot:one-at-a-time']
+    ask: Two servers both chose 35. Who should choose the keys, so that two adds after Cedar always end up in one clear order?
+    wrong:
+      - says: 'Keep both at 35 and let the earlier clock win'
+        breaks: 'nothing can ever be added between two songs with the same key'
+      - says: 'Add a unique id to the end of each key, so there is never a tie'
+        works_at_a_cost: 'it settles the order, by whose id is smaller, not by who came first; and the copies and the cut still need one writer a chunk'
+      - says: 'Refuse any add if the chunk has changed since the person looked'
+        works_at_a_cost: 'an edit far from Cedar, in the same chunk, refuses her add too'
+    exit: Ravi's add reaches the leader first. Which keys do Reed and Maple get, and why?
+
+  - id: copies
+    title: Keep edits when a machine dies
+    reason:
+      kind: example
+      says: >-
+        Maya's app says Maple is saved. A second later the machine with chunk 1 dies. Maple is gone, and so are
+        all the other songs there.
+    idea: >-
+      Keep each chunk on three machines: the leader and two followers. The leader writes each edit to a log,
+      an ordered list of changes, and sends it to both. Once two of the three have it on disk, the edit is saved and Maya gets her
+      answer. If the leader dies, the other two notice and vote, and one that has every saved edit takes over.
+      Any two of three share a machine with the two that saved an edit, so the vote can't miss it. Each new
+      leader gets a higher number, and followers refuse writes from a lower one, so a leader that was only
+      paused can't add to the old order. If Maya's answer is lost, her app sends the add again with the same
+      entry id, and the leader knows it has it (Go deeper).
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Answer first, copy a moment later'
+        verdict: 'works at a cost'
+        why: 'faster, but the last edits before a crash are lost after people were told they were saved'
+      - try: 'Wait for all three copies'
+        verdict: 'works at a cost'
+        why: 'one slow or dead machine stops every edit to its chunks'
+      - try: 'Wait for two of three'
+        verdict: 'our pick'
+    cost: >-
+      Three times the disk, {{stored_bytes}} on {{machines}}, and an edit waits for a round trip to another machine. If two of a chunk's three
+      machines die together, that chunk takes no edits or walks until one is back; the rest of the list
+      carries on.
+    leaves_open: >-
+      The songs survive, and a new leader is ready within {{failover_s}}. But Wen was halfway through chunk 1.
+      How does she carry on?
+    numbers: [failover_s, stored_bytes, machines]
+    term: quorum
+    pictures: [map:copies, save-and-vote]
+    ask: Maya was told Maple is saved, then the leader's machine died. When is it safe to tell her?
+    wrong:
+      - says: 'As soon as the leader has it on disk'
+        breaks: 'the disk is on the machine that died'
+      - says: 'When all three copies have it'
+        works_at_a_cost: 'one slow or dead machine stops every edit to its chunks'
+    exit: Why can't the new leader be missing an edit that Maya was told is saved?
+
+  - id: walk
+    title: Keep a walk going
+    reason:
+      kind: example
+      says: >-
+        Wen has read four songs, up to Maple. The machine she was reading from dies. Meanwhile someone adds
+        Lark near the top. She asks for the fifth song, and gets Maple again.
+    idea: >-
+      Wen's app keeps the key of the last song it read, a cursor. It asks for "the songs after 32", never for
+      "the fifth song". Lark, at 15, changes nothing: after 32 comes Reed. No machine holds anything about her
+      walk, so when the leader dies the list server asks the new leader the same question. When a chunk has no
+      more, it answers with where its range ends, 40, and the walk goes on in the chunk that starts there. The
+      cursor works even if Maple is removed, because 32 is still a place.
+    moves: [wrong-answer-failing, numbered-flow]
+    options:
+      - try: 'Ask for page 2, page 3 and so on, by position'
+        verdict: breaks
+        why: 'an add or remove behind her shifts every page, so she repeats or skips songs'
+      - try: 'The server remembers each walker''s place'
+        verdict: 'works at a cost'
+        why: 'one place to save for every walker, at every page, or it dies with the machine'
+      - try: 'The app keeps the key of the last song'
+        verdict: 'our pick'
+    why_enough: >-
+      A song keeps its key and the walk only moves to higher ones. So a song that stays in the list for the whole
+      walk is read once, in order. A song that is removed and added elsewhere counts as a new one. In the rare
+      rewrite of keys, a note leads from the old key to the new (Go deeper). She reads from the current leader,
+      which checks it still is one (Go deeper), so the answer has every saved edit.
+    cost: >-
+      A walk isn't one frozen moment. Lark was added behind her, so she misses it. During a change of leader
+      her next page waits up to {{failover_s}}.
+    leaves_open: She can go on from any song she knows. But she can't yet jump to a position.
+    numbers: [failover_s]
+    term: cursor
+    pictures: [map:walk, walk-on]
+    ask: Wen has read up to Maple when the machine dies, and a song is added near the top. What should her app ask the new leader for?
+    wrong:
+      - says: 'The next page, by number'
+        breaks: 'Lark moved every later song down by one, so she hears Maple twice'
+      - says: 'Copy her place to the followers too'
+        works_at_a_cost: 'it survives, but each page of each walk becomes a write to three machines'
+    exit: What does Wen's app send after reading Maple, and why does Lark not matter?
+
+  - id: positions
+    title: Jump to a position
+    reason:
+      kind: requirement
+      says: 'Wen types "go to song 12". Keys say which song comes before which, but not how many come before.'
+    idea: >-
+      Count songs, not keys. Keep the number of songs in each chunk, then the total of each group of chunks, about a hundred to a
+      group, and so on up to one total: an order-statistic tree, or count tree. To find a position, start at the top, skip whole
+      groups while they are too small, and go down into the one that holds it. The chunk's leader then finds
+      the song inside, with counts of its own in memory, one for every {{block_songs}}, as a chunk holds about {{chunk_songs}}. The answer is a song and its key, and from there Wen walks with her cursor.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Read from the top and count'
+        verdict: breaks
+        why: 'the middle song is {{jump_read_hours}} of reading away'
+      - try: 'Add up the chunks'' counts, one by one'
+        verdict: 'works at a cost'
+        why: 'no totals to keep right, and fine for a few jumps; at {{jump_rate}} it is up to {{flat_adds}}, and it grows with the list'
+      - try: 'A tree of counts'
+        verdict: 'our pick'
+        why: 'at most {{tree_adds}} for the same jumps, and a longer list hardly changes it. The price is totals to keep right'
+    worked: >-
+      Chunks 1 to 4 hold 6, 3, 4 and 5 songs. The first two make 9, the last two 9. For song 12, skip the first
+      group: 3 more to go. Chunk 3 has 4, so it's in there: Ginger, Holly, Iris. Song 12 is Iris, key 90.
+    cost: One more thing to keep right. Every add and remove changes a count, and every total above it.
+    leaves_open: The top total counts the whole list. So every edit, anywhere, wants to change that one number.
+    numbers: [jump_read_hours, chunk_songs, block_songs, block_counts, chunks, jump_rate, flat_adds, tree_adds]
+    term: order-statistic-tree
+    pictures: [map:positions, 'count-tree:positions']
+    ask: Keys give the order, not the count. What could we store to find song 12 without reading the first eleven?
+    wrong:
+      - says: 'Store each song''s position beside its key'
+        breaks: 'one add near the top changes the position of every song after it, the problem step 1 avoided'
+      - says: 'Read from the top and count'
+        breaks: 'the middle song is {{jump_read_hours}} of reading away'
+    exit: Chunks hold 6, 3, 4 and 5 songs. How do we find song 12 without reading the first two chunks?
+
+  - id: late-counts
+    title: Keep the counts without slowing edits
+    reason:
+      kind: number
+      n: edit_rate
+      against: total_rate
+      says: >-
+        If each edit changed the top total in the same step as its chunk, edits would queue for that one number.
+        It could take far fewer than we get.
+    idea: >-
+      Let the counts run about a second behind. An edit touches only its chunk. Once a second, each machine sends
+      the tree one message with the current count of every chunk it leads that changed, each with the chunk's
+      version. That is {{machines}} sending one message a second each, not one message an edit, nor one a chunk:
+      the edits land on so many chunks that one each would be nearly as many again. The tree updates its totals in
+      memory. A count is the whole count, not "plus one", so a repeated one does no harm and an older version is
+      ignored. A leader sends a count again until the tree says it has that version, and a new leader sends the counts of every
+      chunk it takes over, so a lost message or a lost leader only makes a count late. This is safe because of one rule: positions are for finding, keys are for editing. No add or remove
+      ever names a position, so a late count can't put a song in the wrong place.
+    moves: [breaking-number, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Change the chunk and every total together'
+        verdict: breaks
+        why: 'exact, but every edit in the list waits for the same top number. A change held on two machines at once can''t be grouped away cheaply, and nobody asked for exact'
+      - try: 'Ask every chunk for its count at each jump'
+        verdict: 'works at a cost'
+        why: 'fresh, but one jump asks up to {{chunks}}'
+      - try: 'Send counts once a second'
+        verdict: 'our pick'
+    worked: >-
+      Someone adds Moss after Elm, in chunk 2, which now has 4. For up to a second the tree still says 3. Wen jumps
+      to song 12 and gets Iris, which is now song 13. She removes the song she sees, and the remove names
+      Iris and key 90. The right song goes.
+    cost: >-
+      While people edit, a jump can miss by about as many songs as were added or removed before it in the last
+      second or so. Once edits stop and the last counts have arrived, it's exact. If the tree is down, jumps wait, and edits and walks carry on; a new one
+      is filled by asking the leaders for their counts.
+    leaves_open: Chunks keep growing as people add. Nothing divides one that is full.
+    numbers: [edit_rate, total_rate, chunks, machines]
+    term: eventual-consistency
+    pictures: [map:late-counts, one-total, 'count-tree:late-counts']
+    ask: Every edit changes the top total. We get {{edit_rate}}, and one shared total takes about {{total_rate}}. What gives?
+    wrong:
+      - says: 'Update the total in the same step as the chunk'
+        breaks: 'every edit in the list then waits for one number'
+      - says: 'Remove by position, since the tree finds it'
+        breaks: 'the counts can be a second old, so position 12 may now be another song'
+    exit: The tree is a second old and Wen removes a song she jumped to. Why does the right song go?
+
+  - id: divide-live
+    title: Divide a full chunk while it is in use
+    reason:
+      kind: example
+      says: >-
+        Chunk 1 now holds six songs, the most our small chunks may; a real one is cut at {{split_bytes}}. More
+        songs arrive, Wen's cursor points into it, and we can't stop either to cut it in two.
+    idea: >-
+      Make the cut one edit like any other. The leader writes a single line in the chunk's log: from this
+      version on, chunk 1 ends at 30, and a new chunk 5 owns 30 up to 40. The three machines reach that line in
+      the same order, so each cuts at the same moment in the chunk's history. No songs are sent anywhere. Every
+      key belongs to exactly one chunk before and after. The change is atomic: it happens whole, or not at all.
+      A chunk manager, a small service that keeps the directory right, learns of it a moment later. Each machine repeats its ranges every
+      second, so a lost message does no harm.
+    moves: [numbered-flow, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Copy the second half to a new chunk, then delete it from the old'
+        verdict: breaks
+        why: 'an add that lands between the copy and the delete is lost'
+      - try: 'Stop edits to the chunk while it is copied'
+        verdict: 'works at a cost'
+        why: 'correct, but everyone at that spot waits for {{chunk_bytes}} to move'
+      - try: 'One line in the log'
+        verdict: 'our pick'
+    worked: >-
+      Wen asks for the songs after 32. Her list server still has the old directory and asks chunk 1. Chunk 1 now ends
+      at 30, so it refuses, and says chunk 5 took the rest. The server corrects its copy and asks chunk 5, which
+      gives her Reed. The cursor didn't change. The count tree swaps one count of 6 for two of 3, in one update.
+    cost: >-
+      Both halves start on the same three machines, so the cut alone gives nobody more room. The chunk manager
+      moves one half later (Go deeper).
+    leaves_open: This spreads edits that land in different places. What if they all land in the same place?
+    numbers: [split_bytes, chunk_bytes]
+    term: atomic
+    pictures: [map:divide-live, live-cut]
+    ask: Chunk 1 is full, and people are still adding to it and walking through it. How do we cut it in two without losing an add?
+    wrong:
+      - says: 'Copy half to a new chunk, then delete it from the old one'
+        breaks: 'an add that lands between the copy and the delete is lost'
+      - says: 'Update the directory first, then cut'
+        breaks: 'for a moment the directory sends adds to a chunk that doesn''t exist yet'
+    exit: A list server still has the old directory after the cut. What happens to a request for the songs after 32?
+
+  - id: busy-end
+    title: Take thousands of adds at the end
+    reason:
+      kind: number
+      n: end_adds
+      against: round_rate
+      says: >-
+        At New Year everyone adds to the end. All of it lands in the last chunk. Saving one add at a time, its
+        leader is far too slow.
+    idea: >-
+      Cutting the chunk doesn't help: every add still goes to the half with the end in it. So save many adds in
+      one go. While one save is on its way to the followers, the leader lines up the adds that arrive. The next save
+      carries them all, as one write to the log. That's group commit. Each add still gets its own key, in the order it
+      reached the leader, and its own answer once its group is saved. On the busy night a group is about
+      {{group_size}}. The busier it gets, the bigger the groups.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Several end chunks, each add to any of them'
+        verdict: breaks
+        why: 'a later add can land before an earlier one that was already saved'
+      - try: 'Start the next save before the last one finishes'
+        verdict: 'works at a cost'
+        why: 'faster, but still a message and a disk write for every add'
+      - try: 'Save all the waiting adds together'
+        verdict: 'our pick'
+    cost: >-
+      An add may wait for the save before it, a few thousandths of a second. And one spot still has a ceiling: what one
+      leader can write and send. Past that, one exact order at that spot must be given up. The last chunk fills in seconds, so it's cut at its very end, and an empty chunk takes the new adds. Every few minutes the chunk manager moves that empty chunk, so the same three disks don't fill.
+    leaves_open: Nothing the question asked for. This is the final design.
+    numbers: [end_adds, save_ms, round_rate, group_size]
+    term: group-commit
+    pictures: [map:busy-end, save-groups]
+    ask: Everyone adds at the end, {{end_adds}}, and the leader can finish {{round_rate}}. Would cutting the last chunk in two help?
+    wrong:
+      - says: 'Yes, two chunks take twice the adds'
+        breaks: 'only one half has the end in it, so it still gets every add'
+      - says: 'Send adds to several end chunks at random'
+        breaks: 'a song added after another was saved can land before it'
+    exit: Why does saving adds in groups help at the end of the list, when cutting the chunk doesn't?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-add
+      title: One add, end to end
+      lines:
+        - Maya picks Fir and adds Pine after it. Her app sends Pine, "after 60" and a new entry id to a list server.
+        - The list server looks up 60 in its copy of the directory. It's in chunk 2.
+        - Chunk 2's leader takes the add in its turn. The range ends at 70, so Pine gets key 65.
+        - It writes the add to the log with the others waiting, and sends the group to both followers.
+        - The first follower to have it on disk says so. With the leader's own, that's two of three.
+        - The leader tells the list server, and Maya's app gets the answer, with key 65.
+        - Within about a second, the leader sends chunk 2's new count to the count tree.
+    - id: flow-walk
+      title: A jump, then a walk
+      lines:
+        - Wen jumps to song 5. The list server asks the count tree.
+        - Chunk 1 has 3 songs, so the tree skips it and answers chunk 5, second song.
+        - Chunk 5's leader answers Maple, key 32.
+        - Her app asks for the songs after 32, and gets Reed and the end of the range, 40.
+        - The directory says chunk 2 starts at 40, and its leader gives Dune, Elm and the rest.
+        - The list server puts them together, and the app gets one page in order.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: key-length
+    title: 'How long can a key get?'
+    covers: 'halving the gap costs a bit an add; small steps from the neighbour keep a run of adds short; the worst case, adds between the last two; a length limit, and rewriting a chunk''s keys; every key travels with a rewrite number, and a note of the old keys in order leads to the new, also for a song already removed'
+    pictures: [key-growth]
+  - id: same-add-twice
+    title: 'The same add, sent twice'
+    covers: 'the answer is lost and the app sends again; the entry id saved in the same log line as the add, kept for {{id_keep_s}} and its size, going with the place the add named at a cut, and carried to the new leader; a repeat gets the first answer; a repeated remove'
+    pictures: [add-twice]
+  - id: paused-leader
+    title: 'A paused leader that comes back'
+    covers: 'its writes are refused by leader number; its reads need a lease, a promise not to elect anyone else for a few seconds, timed on elapsed time with a margin, or a check with a follower; why the lease is part of the pause a walk sees'
+    pictures: [lease]
+  - id: replace-machine
+    title: 'Replacing a machine, and moving chunks'
+    covers: 'who notices and when it is called dead; signs of life, log writes and votes shared by thousands of chunks on a machine; copying from many machines to many, in {{rebuild_min}}, with a limit on speed; retries with random waits; moving a chunk after a cut, and joining two small ones; the directory on three machines, the chunk manager''s spare, and what works when either is down'
+    pictures: [rebuild]
+  - id: frozen-walk
+    title: 'A walk over one frozen moment'
+    covers: 'for an export or an audit: old versions kept for a few hours, one timestamp service that orders edits across chunks, every chunk read as of that time; it also gives an exact position; what it costs in disk and in waiting'
+  - id: busy-top
+    title: 'Everyone starts at the top'
+    covers: 'thousands of new walkers read the first chunk; reading from followers that have reached the version the leader last confirmed, short caches of a page tied to that version, and why a lagging follower could skip a song'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'moving a song as one change across two chunks, and what a walk can see; a database that already divides by key range; many small lists, with the list id at the front of the key; lists merged after offline edits; links with locks across machines; walking backwards'
+
+pictures:
+  - id: question
+    shows: 'Endless: two adds after Cedar, and Wen walking down the list'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [links, own-place, chunks, one-at-a-time, copies, walk, positions, late-counts, divide-live, busy-end]
+    note: 'links: app, list server, one table. own-place: the table note turns to keys. chunks: table out, directory and chunk machines in. one-at-a-time: leaders. copies: followers. walk: the walker, "after 32". positions: count tree. late-counts: arrow leader to tree, once a second. divide-live: chunk manager. busy-end: groups on the arrow to followers'
+  - id: same-spot
+    shows: 'Reed and Maple added after Cedar: with links, with keys, with a leader'
+    kind: 'linked songs, then a number line of keys, three stages'
+    look: sketch
+    where: [links, own-place, one-at-a-time]
+    stages: [links, lost, own-place, one-at-a-time]
+    note: 'links shows one add working; lost shows both adds and the song nothing points at; own-place puts the songs on a key line with two at 35; one-at-a-time gives 35, then 32'
+  - id: list-size
+    shows: 'The whole list against one machine, to scale'
+    kind: 'bars'
+    look: clean
+    where: chunks
+  - id: chunk-ranges
+    shows: 'Six songs in two chunks, the key range each owns, and the directory'
+    kind: 'key line cut into ranges, with a small table'
+    look: sketch
+    where: chunks
+  - id: save-and-vote
+    shows: 'Maple saved on two of three, then the leader dies and a follower takes over'
+    kind: 'sequence, animated'
+    look: sketch
+    where: copies
+  - id: walk-on
+    shows: 'Wen after Maple: by position, and by key, as Lark is added'
+    kind: 'two strips side by side, step-through'
+    look: sketch
+    where: walk
+  - id: count-tree
+    shows: 'Song 12 found by counts, then again before a new count arrives'
+    kind: 'tree, two stages'
+    look: sketch
+    where: [positions, late-counts]
+    stages: [positions, late-counts]
+  - id: one-total
+    shows: 'Edits a second against what one shared total takes, to scale'
+    kind: 'bars'
+    look: clean
+    where: late-counts
+  - id: live-cut
+    shows: 'One line in the log cuts chunk 1 at 30, then Wen asks the old owner'
+    kind: 'log strip above two ranges, step-through'
+    look: sketch
+    where: divide-live
+  - id: save-groups
+    shows: 'Saves one after another: one add each, then a group each'
+    kind: 'timeline, two rows'
+    look: clean
+    where: busy-end
+  - id: flow-add
+    shows: 'One add, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-walk
+    shows: 'A jump, then a walk'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: songs, log, directory, counts, cursor'
+    kind: tables
+    look: clean
+    where: final
+  - id: key-growth
+    shows: 'Key length as adds pile up at one spot, by how the key is picked'
+    kind: chart
+    look: clean
+    where: 'go deeper'
+  - id: add-twice
+    shows: 'An add whose answer is lost, sent again with the same entry id'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: lease
+    shows: 'The old leader''s lease ending before the new leader starts'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: rebuild
+    shows: 'A dead machine''s chunks copied again from many machines to many'
+    kind: 'staged picture'
+    look: sketch
+    where: 'go deeper'
