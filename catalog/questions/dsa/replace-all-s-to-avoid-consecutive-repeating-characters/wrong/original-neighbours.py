@@ -1,5 +1,5 @@
 def modify_string(s: str) -> str:
-    # Wrong on purpose: neighbours are read from the original string, so filled marks are not seen.
+    # Wrong on purpose: neighbours are read from the given string, so filled marks are not seen.
     out = list(s)
     for i, ch in enumerate(s):
         if ch != "?":
