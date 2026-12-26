@@ -1,5 +1,5 @@
 def min_removals(arr: list[int], k: int) -> int:
-    # Wrong on purpose: treats neighbours in the original order as the only possible runs.
+    # Wrong on purpose: only tries runs of neighbours in the order given.
     n = len(arr)
     best = 0
     for left in range(n):
@@ -9,5 +9,6 @@ def min_removals(arr: list[int], k: int) -> int:
             high = max(high, arr[right])
             if high - low > k:
                 break
-            best = max(best, right - left + 1)
+            kept = right - left + 1
+            best = max(best, kept)
     return n - best

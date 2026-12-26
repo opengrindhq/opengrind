@@ -6,10 +6,12 @@ class Solution {
         int best = 0;
         int right = 0;
         for (int left = 0; left < n; left++) {
+            // right is one past the last value at most k above values[left].
             while (right < n && (long) values[right] - values[left] <= k) {
                 right++;
             }
-            best = Math.max(best, right - left);
+            int kept = right - left;
+            best = Math.max(best, kept);
         }
         return n - best;
     }

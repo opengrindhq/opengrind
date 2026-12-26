@@ -4,8 +4,9 @@ def min_removals(arr: list[int], k: int) -> int:
     best = 0
     right = 0
     for left in range(n):
-        # right is one past the last value that still fits with values[left].
+        # right is one past the last value at most k above values[left].
         while right < n and values[right] - values[left] <= k:
             right += 1
-        best = max(best, right - left)
+        kept = right - left
+        best = max(best, kept)
     return n - best
