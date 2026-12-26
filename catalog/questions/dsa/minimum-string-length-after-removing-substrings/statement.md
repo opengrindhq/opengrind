@@ -1,8 +1,10 @@
-You are given a string `s` made only of uppercase English letters.
+You are given a string `s` of uppercase English letters.
 
-In one move, you may delete one occurrence of the pair "AB" or one occurrence of the pair "CD". The two letters of a pair must sit next to each other. Once a pair is deleted, the letters on either side of it become neighbours, so a new pair can appear.
+In one move, you may remove one "AB" or one "CD" from the string. The two letters must be side by side, in that order. The gap then closes, so the letters on its two sides now touch and can form a new pair.
 
-Return the smallest length the string can reach after any number of moves.
+Return the smallest length the string can reach after any number of moves. It can be 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
