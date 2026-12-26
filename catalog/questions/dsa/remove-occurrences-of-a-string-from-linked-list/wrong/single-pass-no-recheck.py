@@ -1,21 +1,21 @@
 def remove_occurrences(head, pattern):
-    # Wrong on purpose: one right-to-left pass that never rechecks letters joined by a removal.
-    vals = []
+    # Wrong on purpose: compares only letters that were neighbours in the original list.
+    letters = []
     node = head
     while node is not None:
-        vals.append(node.val)
+        letters.append(node.val)
         node = node.next
     k = len(pattern)
     target = list(pattern)
     kept = []
-    i = len(vals) - 1
+    i = len(letters) - 1
     while i >= 0:
-        if i - k + 1 >= 0 and vals[i - k + 1:i + 1] == target:
+        if i - k + 1 >= 0 and letters[i - k + 1:i + 1] == target:
             i -= k
         else:
-            kept.append(vals[i])
+            kept.append(letters[i])
             i -= 1
     result = None
-    for ch in kept:
-        result = ListNode(ch, result)
+    for letter in kept:
+        result = ListNode(letter, result)
     return result

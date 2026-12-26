@@ -1,21 +1,21 @@
 def remove_occurrences(head, pattern):
-    vals = []
+    letters = []
     node = head
     while node is not None:
-        vals.append(node.val)
+        letters.append(node.val)
         node = node.next
     k = len(pattern)
     target = list(pattern)
     while True:
         found = -1
-        for i in range(len(vals) - k, -1, -1):
-            if vals[i:i + k] == target:
+        for i in range(len(letters) - k, -1, -1):
+            if letters[i:i + k] == target:
                 found = i
                 break
         if found < 0:
             break
-        del vals[found:found + k]
+        del letters[found:found + k]
     result = None
-    for ch in reversed(vals):
-        result = ListNode(ch, result)
+    for letter in reversed(letters):
+        result = ListNode(letter, result)
     return result

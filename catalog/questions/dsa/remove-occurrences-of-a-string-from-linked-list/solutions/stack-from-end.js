@@ -6,19 +6,18 @@ function removeOccurrences(head, pattern) {
     const k = pattern.length;
     const kept = [];
     for (let i = letters.length - 1; i >= 0; i--) {
-        kept.push(letters[i]);
-        const n = kept.length;
-        if (n >= k) {
-            let match = true;
-            for (let j = 0; j < k && match; j++) {
-                if (kept[n - 1 - j] !== pattern[j]) match = false;
-            }
-            if (match) kept.length = n - k;
+        const letter = letters[i];
+        kept.push(letter);
+        // The newest k letters (or all, if fewer), newest first, so they read in list order.
+        const start = Math.max(0, kept.length - k);
+        const top = kept.slice(start).reverse();
+        if (top.length === k && top.every((value, j) => value === pattern[j])) {
+            kept.length = start;
         }
     }
     let result = null;
-    for (const c of kept) {
-        result = new ListNode(c, result);
+    for (const letter of kept) {
+        result = new ListNode(letter, result);
     }
     return result;
 }

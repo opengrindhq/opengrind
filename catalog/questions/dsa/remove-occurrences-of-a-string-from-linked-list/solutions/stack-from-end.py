@@ -1,16 +1,18 @@
 def remove_occurrences(head, pattern):
-    vals = []
+    letters = []
     node = head
     while node is not None:
-        vals.append(node.val)
+        letters.append(node.val)
         node = node.next
     k = len(pattern)
     kept = []
-    for v in reversed(vals):
-        kept.append(v)
-        if len(kept) >= k and kept[-k:][::-1] == pattern:
+    for letter in reversed(letters):
+        kept.append(letter)
+        # The newest k letters (or all, if fewer), newest first, so they read in list order.
+        top = kept[-k:][::-1]
+        if top == pattern:
             del kept[-k:]
     result = None
-    for v in kept:
-        result = ListNode(v, result)
+    for letter in kept:
+        result = ListNode(letter, result)
     return result
