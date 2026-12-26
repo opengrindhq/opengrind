@@ -1,0 +1,258 @@
+# The interviewer's notes for the daily puzzle, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the backend of a daily word puzzle. One new puzzle goes live each day, at the same moment
+  for everyone. Players guess, see how close they were, and keep a streak, and there's a leaderboard. How would
+  you build it?
+clarifications:
+- ask: What is the puzzle, exactly?
+  answer: A clue and a hidden five-letter word, with six guesses. After each guess, every letter turns green for
+    the right place, yellow for another place, or grey for not in the word.
+- ask: Does it go live at one moment, or at each player's midnight?
+  answer: One moment, 00:00 UTC. The app shows a countdown, and many people wait for it.
+- ask: How many players are there?
+  answer: '{{players_a_day}}. About {{waiting_apps}} are open and waiting at midnight.'
+  shows: question
+- ask: How many guesses arrive at the peak?
+  answer: About {{peak_guesses}} in the first minutes. Up to {{late_opens}} come on top, from people who open the
+    app just after midnight.
+- ask: What should a player see if they switch devices mid-game?
+  answer: The same game, with the guesses they've used. A guess whose colours they saw is never lost.
+- ask: What makes a streak?
+  answer: Puzzles solved in a row. Miss one or fail one, and it's back to zero.
+- ask: How is the leaderboard ranked?
+  answer: Fewest guesses first, and ties go to whoever solved it first. Show the top 100, and how many players needed
+    one guess, two, and so on.
+- ask: How fresh must the board be?
+  answer: Some seconds behind is fine. The final board must be exact.
+- ask: How quickly should the puzzle and the colours appear?
+  answer: The puzzle within about a second of midnight, and colours in well under a second on a normal launch.
+- ask: What can one server and one database take?
+  answer: Say a server handles {{server_rate}}, and a database saves {{db_writes}}.
+- ask: Does everyone have an account?
+  answer: Assume yes. Guests can come later.
+path:
+- phase: 'Scope: the moment, devices, streaks, the board'
+  minutes: 5
+  steps: []
+- phase: 'A first design: the clock, the check, the saved game'
+  minutes: 8
+  steps:
+  - same-puzzle
+  - check-guess
+  - save-game
+- phase: Repeats, streaks and midnight
+  minutes: 10
+  steps:
+  - one-guess-once
+  - streak
+  - past-midnight
+- phase: 'The launch: the puzzle out, the guesses in'
+  minutes: 12
+  steps:
+  - launch-second
+  - split-by-player
+  - second-copy
+- phase: The board, being ready, and too many players
+  minutes: 10
+  steps:
+  - board
+  - ready-early
+  - overload
+probes:
+- step: same-puzzle
+  first: How does a phone find out which puzzle is today's?
+  push:
+  - Somebody sets their phone a day ahead. What do they see?
+  - What has to run at midnight for the change to happen?
+  good: The server picks by its own clock in UTC, from each puzzle's start time, and refuses anything early. Nothing has
+    to run at midnight. Never sends the answer with the clue.
+- step: check-guess
+  first: Where does a guess get checked?
+  push:
+  - What would someone learn by reading everything your app downloads?
+  - When would you choose the other way?
+  good: On the server, so the answer never reaches the phone and scores mean something. Says it costs a trip for
+    every guess, and that a game with no leaderboard could check in the app.
+- step: save-game
+  first: Maya guesses once on her phone, then opens her laptop. Walk me through what happens.
+  push:
+  - Your server crashes in the middle of handling a guess. What has she seen, and what do you have?
+  good: Keeps one row per player and puzzle with the words guessed. Saves the guess before sending its colours, so
+    any colours she saw belong to a saved guess.
+- step: one-guess-once
+  first: The phone sends a guess and gets no reply, so it sends it again. What does your system do?
+  push:
+  - Two devices send different words at the same moment. Who wins?
+  - Is there any gap between your check and your save?
+  good: Each guess carries its number, and the save happens only if exactly that many words came before and the game
+    isn't over, in one statement. A repeat gets the same colours. A device that lost gets the saved game back, and
+    its guess isn't used up.
+- step: streak
+  first: Omar has a streak of 12 and doesn't open the app for a day. How does it become zero?
+  push:
+  - What does your answer cost at midnight?
+  - The server crashes just after a winning guess is saved. What about the streak?
+  good: Saves the streak and the last puzzle solved, and works out whether it stands when it's read. Saves the winning
+    guess and the streak together. A nightly reset also works, at the cost of a pass over every player.
+- step: past-midnight
+  first: Maya starts at 23:55 and sends a guess at 00:03. What happens?
+  push:
+  - What does her streak read at 00:03?
+  - She has two puzzles open. She solves the newer one first. What is her streak now?
+  good: The guess names the puzzle it's for, and that puzzle stays open {{late_window}} longer for games already begun. A
+    streak ends when a puzzle closes unsolved. Games finished out of order count back over her own games, from the newest one
+    she finished.
+- step: launch-second
+  first: '{{waiting_apps}} hit zero on the countdown together. What happens in the next second?'
+  push:
+  - Your copies were made a moment before midnight. What do they hold?
+  - How does the app know what to ask for, and when?
+  good: One server would need {{alone_s}}. Serves the puzzle as one small file, named by its number, from copies near the
+    players, with one request a city reaching us. The app learns the number and the wait when it opens. The server
+    still refuses the file early.
+- step: split-by-player
+  first: Now the guesses arrive, {{peak_guesses}}. What gives way first?
+  push:
+  - How do you choose which database a guess goes to?
+  - Does your answer about repeated guesses still work?
+  good: Compares the peak with one server and one database, and counts the opens as well as the guesses. Adds servers behind a load balancer, and splits the games by
+    player, about {{shards}} databases with room to spare. One player's games and streak stay in one place, so the
+    earlier guarantees hold.
+- step: second-copy
+  first: One of your databases loses its disk two minutes after launch. What is lost?
+  push:
+  - What does your fix add to every guess?
+  - What if the second machine is the one that dies?
+  good: Nothing, because each save waits for a second machine in another building before its colours go out. Names the
+    cost, a little time on each guess, and says that after a few seconds without the second machine it goes on
+    with one copy and pages someone. Knows that a second death before a new copy is filled loses guesses, and that
+    this also holds just after a switch.
+- step: board
+  first: How does everyone see the top 100 a few seconds after it changes?
+  push:
+  - Why not keep it live, in a sorted set in memory?
+  - Could your way miss someone who belongs in the top 100?
+  - What makes the last board of the day exact?
+  good: A worker asks each database for its best 100 and seven counts every {{board_every}}, merges them into one file and
+    hands out copies. Each player is in one database, so nobody is missed. A last count after the puzzle closes reads
+    the main copies, once no save can still be on its way. A second worker takes over when the first one's claim on
+    the job runs out, after {{claim_s}}. A sorted set works too, if they say what keeps it right and how it's rebuilt.
+- step: ready-early
+  first: You're quiet at 23:59 and at your peak a minute later. How do the servers keep up?
+  push:
+  - A new server takes {{start_minutes}} to start. Does your plan still work?
+  - What if the plan itself fails to run?
+  good: Adds servers by the clock before midnight, loads the puzzle on each, and lets one take traffic only when ready.
+    Checks at 23:50 and pages someone if any is short. Knows the databases can't grow and shrink each night.
+- step: overload
+  first: A TV show mentions you, and twice as many players come. What happens?
+  push:
+  - What does a player see?
+  - What stops all those apps coming back at the same moment?
+  good: Refuses at once what doesn't fit, and the app sends the same guess after a random wait. It's safe because a
+    repeat counts once. Each guess waits roughly {{surprise_wait}} more while people keep arriving, so the speed promise is broken that night, and
+    they say so. Keeps the guesses let through under what the databases can save.
+- step: shard-dies
+  first: Who decides that a database is dead, and what if they're wrong?
+  good: A watcher made of several machines that vote. The new copy gets a higher number, and anything the old one sends
+    with a lower number is refused. Limits how many guesses wait for one database, so other players go on.
+- step: our-outage
+  first: You're down from 23:00 to 02:00. What do you tell people about their streaks?
+  push:
+  - Now the whole part of the world where you run goes dark. What do players lose?
+  good: Moves the puzzle's closing time, so it hasn't closed unsolved and no streak ends. Prefers that to repairing
+    streaks afterwards. Runs in one region, with a copy a few seconds behind in another. Moving over loses the last
+    few seconds of guesses, so they wait out a short outage, and a person decides.
+- step: bad-puzzle
+  first: The puzzle has been live for ten minutes, and you find a mistake. What now?
+  good: A typo in the clue goes out as a new file name. A wrong answer isn't changed under people in mid-game. The
+    puzzle is called off, and the streak rule steps over it, for those who failed it, those who play it later and
+    those who never do. There's no board for that day.
+- step: cheating
+  first: How would you keep the leaderboard honest?
+  good: Knows the server can't see a second account that learned the answer. Looks for patterns, holds odd wins off the
+    top 100, and has a person look at them.
+wrong_roads:
+- says: Let the phone's date choose the puzzle
+  exposes: Two phones show different dates at one moment, and anyone can set theirs ahead.
+  shows: two-dates@phones
+- says: Send the answer to the app so it can check guesses
+  exposes: Anyone can read the answer and claim a one-guess win.
+  shows: answer-leak@in-app
+- says: Show the colours, then save in the background
+  exposes: A crash gives the player the colours and the guess back.
+- says: Hold guesses in memory and write them out later
+  exposes: A machine that dies takes guesses whose colours were already shown.
+- says: Split the games by puzzle or by date
+  exposes: Everyone plays today's puzzle, so one database gets every guess.
+  shows: split@by-puzzle
+- says: Let servers add themselves when load rises
+  exposes: The peak is there in a minute, and a server takes {{start_minutes}}.
+  shows: warm-up@by-load
+- says: Put the extra guesses in a queue
+  exposes: Apps give up and send again, so the queue fills with guesses nobody waits for.
+  shows: too-many@storm
+levels:
+  mid: Checks guesses on the server, saves each game so another device can carry on, and picks the puzzle by the server's
+    clock. Hands out the puzzle from copies near the players, and splits the games by player once pushed.
+  senior: Makes a repeated guess count once without being asked, and saves before showing the colours. Judges a streak
+    when it's read, and lets a late game finish. Splits by player and says why the earlier guarantees still hold.
+    Adds servers before midnight, by the clock.
+  staff: Sorts each piece into what's the same for everyone and what belongs to one player. Keeps every guess on two
+    machines and names the cost. Says what a player sees when too many come, and why sending again is safe. Handles
+    an outage of our own, two puzzles open at once, and a live puzzle with a mistake.
+rubric:
+- dimension: requirements
+  strong: Asks whether midnight is one moment, what happens across devices, what ends a streak, and how fresh and how
+    exact the board must be.
+  weak: Starts drawing servers, and never asks about midnight, devices or streaks.
+  level:
+    mid: Asks about the launch time and switching devices once the opening is given.
+    senior: Also asks what ends a streak, and how exact the board must be.
+    staff: Also asks what happens to a game that runs past midnight, before designing.
+- dimension: estimation
+  strong: Sets the waiting apps against one server and the guesses against one database, and lets each sum decide something.
+  weak: Works out storage for years, and never compares the peak with one machine.
+  level:
+    mid: Sees that the peak is far above the day's average.
+    senior: Sizes the servers and the databases for the peak, with room to spare.
+    staff: Works out what a player waits on a night with twice the players, and what limits adding servers.
+- dimension: architecture
+  strong: Copies of one numbered file for the puzzle, any server for any guess, games split by player on two machines
+    each, and one board built every few seconds.
+  weak: Every open of the app and every look at the board goes to one database.
+  level:
+    mid: Reaches servers, a saved game and copies of the puzzle, with help on splitting the games.
+    senior: Splits by player unprompted, and keeps a second copy of every save.
+    staff: Adds the early check of the servers, the final count, and a limit on what each server takes on.
+- dimension: deepDive
+  strong: Shows that a guess counts once under a repeat, two devices and a crash, and that a streak stays right across
+    midnight.
+  weak: Says "we'll make it safe to retry" and can't say what is checked, or where.
+  level:
+    mid: Handles a repeated guess once shown a case.
+    senior: Makes the check and the save one step, and handles two devices alone.
+    staff: Handles two puzzles open at once, and a database that wakes up after being replaced.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a trip for each guess, a wait for the second machine, an older board, idle
+    databases all day.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of checking on the server once asked.
+    senior: Weighs a live board against one that's a few seconds old, and picks one.
+    staff: Says when they'd choose differently, such as checking in the app with no leaderboard.
+- dimension: communication
+  strong: Follows one player through the design, then opens it to everyone, naming what breaks each time.
+  weak: Lists parts, and can't say what a player sees when one fails.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, and says what each change fixes.
+    staff: Keeps time across the phases, and says what the player sees at every failure.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what the player sees, or what is saved at that moment. Don''t
+  describe a mechanism or give its sizes; the good answers above are for judging, not for saying. Most candidates run
+  to the launch at once. Let them, but come back to the repeated guess, since turning players away only works once a
+  repeat is safe. Two ideas both fail for the save: showing colours first, and holding guesses in memory. A crash loses
+  a guess in both. A sorted set for the board is a fair choice if they say what keeps it right after a lost update.
+  Splitting by region instead of by player is weak: ask what happens to a player who travels, and to a busy region.
+  Resetting streaks at midnight works at a cost, so don''t call it wrong. Judge by what the candidate reached alone: a
+  step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out.'
