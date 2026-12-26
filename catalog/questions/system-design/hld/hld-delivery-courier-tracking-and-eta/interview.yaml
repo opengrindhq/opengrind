@@ -1,0 +1,237 @@
+# The interviewer's notes for courier tracking, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the tracking behind a delivery app. A customer sees a map with their courier on it, and a
+  time the order will arrive. Couriers' phones report where they are. How would you build it?
+clarifications:
+- ask: Do we choose the courier, or the order of the stops?
+  answer: No. A system called dispatch does. It tells us each courier's stops in order, and tells us again when
+    they change.
+- ask: Can one courier carry several orders?
+  answer: Yes, often two. Each customer sees only their own order.
+- ask: When does tracking start and stop?
+  answer: From pickup until the order is delivered.
+- ask: How many couriers, and how often do they report?
+  answer: Assume {{couriers}} at dinner. Each phone reports every {{report_s}}.
+  shows: question@ask
+- ask: How many customers are watching at once?
+  answer: Assume {{orders_each}} for each courier, and {{open_share}} of them with the app open.
+- ask: How fresh must the map be?
+  answer: '{{fresh_s}} from the phone sending a position to an open screen showing it.'
+- ask: How exact must the arrival time be?
+  answer: Within a couple of minutes. A time that keeps changing is worse than one that's a minute off.
+- ask: Do we work out routes ourselves?
+  answer: No. A routing service gives a route and its time, with live traffic. It lets us ask for {{routing_rate}}.
+- ask: Is there live traffic by road?
+  answer: Yes. A feed gives the time of each road, once a minute.
+- ask: Do we keep where couriers have been?
+  answer: Yes, for {{keep_days}}. Support needs it when an order goes missing.
+path:
+- phase: Scope, and the two rates
+  minutes: 5
+  steps: []
+- phase: 'A first design: the dot, the time, a whole city'
+  minutes: 9
+  steps:
+  - one-table
+  - arrival
+  - newest-in-memory
+- phase: 'The time: routes, a jam, a steady screen'
+  minutes: 11
+  steps:
+  - keep-route
+  - jam
+  - calm
+- phase: From a report to the screen
+  minutes: 9
+  steps:
+  - log
+  - push
+- phase: 'Silence: the phone, the old points, ourselves'
+  minutes: 11
+  steps:
+  - quiet
+  - catch-up
+  - our-silence
+probes:
+- step: one-table
+  first: A customer opens the app. What does it ask for, and what comes back?
+  push:
+  - How do you stop a stranger from following a courier?
+  good: The app asks about an order, never a courier. The server checks whose order it is and that it's on its way,
+    then returns the courier's newest position.
+- step: arrival
+  first: What goes into the arrival time?
+  push:
+  - The courier has somebody else's order to drop first. What changes?
+  - The map shows him stopping at another customer's door. Is that all right?
+  good: Adds every drive and every stop before this door, and shows a clock time. Notices the live dot gives away
+    another customer's door, and hides or blurs it there, or says plainly that they accept it.
+- step: newest-in-memory
+  first: Where do you write the positions?
+  push:
+  - How long is each one worth keeping?
+  - What if two reports from one phone arrive in the wrong order?
+  good: Works out {{report_rate}} against about {{db_writes}} for one database. Keeps only the newest position of
+    each courier in memory. Loses at most a few seconds when that store's machine dies. Refuses an older report,
+    checked and written in one step.
+- step: keep-route
+  first: How often do you ask for a route?
+  push:
+  - He sits at a red light for a minute. What does your time do?
+  - A phone's position is off by the width of a street. Which road is he on?
+  good: Sees that a route per report is {{each_route}} against {{routing_rate}}. Keeps the route, moves the courier
+    along it, and asks again only when he leaves it, his stops change or it gets old. That comes to about {{kept_routes}}.
+- step: jam
+  first: A lorry blocks a bridge that many of your routes cross. When does the customer's time change?
+  push:
+  - How do you find the couriers it touches?
+  good: Keeps the times of the roads apart from the routes, so one changed row corrects every sum on the next report,
+    and nobody has to be found. Also asks for a better route when the kept one has grown much slower.
+- step: calm
+  first: Your estimate moves by a minute with every report. What does the customer see?
+  push:
+  - When does real news get through?
+  good: Keeps the shown time apart from the estimate. Moves it only for a change that is large, about {{show_change_min}},
+    and lasts, about {{settle_s}}. Says that real news waits that long.
+- step: log
+  first: The routing service slows to several seconds an answer. What happens to the dots?
+  push:
+  - Say you stop waiting for it. What if the server dies with that work in hand?
+  - Can two of your servers work on the same courier at once?
+  good: Sees that reports wait behind routing. Splits taking a report from using it, with saved reports in between,
+    split by courier, so one worker handles each courier in order. A second reader keeps the trail. Calling routing
+    in the background alone is a partial answer.
+- step: push
+  first: How does a move reach the customer's screen in time?
+  push:
+  - Most orders have nobody watching. What do you do for them?
+  - She opens the app just as he moves. Could she miss that move?
+  good: 'Holds a connection for each open screen, and publishes each move to a channel per order, which costs next
+    to nothing when nobody has joined. Sends the whole screen with a version. Joins before reading the current screen.
+    Adds up the path: about {{path_ms}}.'
+- step: quiet
+  first: A courier's reports stop. What does the customer see after a minute, and after five?
+  push:
+  - What starts that change, if nothing is arriving?
+  - Whose clock measures the silence?
+  good: Holds the dot and marks it as old. Keeps the time for a few minutes on the assumption that he follows his
+    route, then says it isn't sure, then brings in a person. A regular check starts it, on the servers' own clock.
+- step: catch-up
+  first: His signal comes back with two minutes of saved positions. What happens on the map?
+  push:
+  - How do you know which position is newest?
+  - A batch gets sent twice. What does the trail hold?
+  good: Sends the newest first. The phone numbers each point; the dot moves only for a higher number, and the trail
+    takes them all, one of each. Knows that arrival order and the phone's clock can both mislead.
+- step: our-silence
+  first: All of your own workers were down for {{outage_min}}, and they're back. What do they do first?
+  push:
+  - What would the customers be told if they did nothing special?
+  - Every kept route is out of date now. What happens to the routing service?
+  good: Reads everything that waited before judging any silence, about {{catch_up_s}}. Sends no old positions to
+    the screens. Asks for fresh routes at a steady pace, open screens first, since all of them take {{all_routes_s}}
+    of the whole limit.
+- step: something-stops
+  first: One worker freezes, another takes its couriers, and then the first one wakes up. What goes wrong?
+  push:
+  - The store comes back empty. Do the open apps accept the new screens?
+  - One courier's phone died just before that. Who notices?
+  good: Gives each takeover a higher number, and refuses writes with a lower one. Puts that number first in each
+    screen's version and keeps it outside the store, so an emptied store can't send open apps backwards. Fills
+    an emptied store from the orders and the saved reports, so a courier who is quiet just then isn't forgotten.
+- step: many-quiet
+  first: Three hundred couriers in one district go quiet in the same minute. What do you do?
+  good: Compares the share going quiet with a normal minute, by district and phone network, and raises one alert
+    to engineers, not hundreds of calls to support.
+- step: check-times
+  first: How would you know if your arrival times are any good?
+  good: Compares each shown time with the real arrival, grouped by how far ahead it was said. Treats late as worse
+    than early, and tries changes on past trips.
+- step: routing-stops
+  first: The routing service is down for ten minutes. What does the customer see?
+  good: Kept routes go on working with the shared road times. Only a courier who leaves his route gets a rough time,
+    marked as rough. Routes are asked for at a steady pace when it returns.
+wrong_roads:
+- says: Show the time to drive straight to the customer
+  exposes: The courier has another stop first, so it's wrong by the whole detour.
+  shows: legs
+- says: Ask for a new route on every report
+  exposes: It takes {{each_route}}, and the service allows {{routing_rate}}.
+  shows: route-load
+- says: Count the time down by the clock
+  exposes: At a red light the courier stands still, and the time goes on falling.
+- says: Show every new estimate as it comes
+  exposes: The time flickers every few seconds, and the customer stops believing it.
+  shows: two-times@estimate
+- says: Move the dot along the route while he's quiet
+  exposes: If he has stopped, the customer goes to the door for a dot that was made up.
+- says: Draw the saved positions in the order they arrive
+  exposes: The dot jumps back and drives the same road twice.
+  shows: backlog@by-arrival
+- says: After an outage, call every courier with an old report lost
+  exposes: The outage was ours. The reports are waiting to be read.
+  shows: back-again@behind
+levels:
+  mid: Shows a dot and a time that includes the other stops. Keeps the newest positions in memory once the rate
+    is clear. Stops asking for a route on every report, with a nudge. Sends moves to open screens, and marks a quiet
+    courier's dot as old.
+  senior: Keeps the route and the road times apart, and says what a red light and a jam each do to the sum. Steadies
+    the shown time. Puts saved reports, split by courier, between taking and using them. Treats the dot and the
+    time differently in silence, and takes late points by number.
+  staff: Tells a courier's silence from the system's own, and plans the recovery so that it doesn't flood the routing
+    service or replay old positions. Covers a worker that wakes after it was replaced and a store that comes back
+    empty. Says how the times would be checked, and when a whole district is quiet.
+rubric:
+- dimension: requirements
+  strong: Asks who picks the stops, how fresh the map is, how exact the time is, and whether a courier carries several
+    orders.
+  weak: Designs a moving dot, and never asks what the time is made of.
+  level:
+    mid: Asks about freshness and size.
+    senior: Asks how exact the time must be and whether it may keep changing.
+    staff: Also asks what the customer should see when nothing is known.
+- dimension: estimation
+  strong: Finds the two rates that break something, writes and routes, and compares each with its limit.
+  weak: Works out storage and bandwidth that decide nothing.
+  level:
+    mid: Compares reports a second with one database.
+    senior: Compares routes a second with the service's limit, unprompted.
+    staff: Also sizes the catch-up after an outage, and the burst of routes behind it.
+- dimension: architecture
+  strong: Location servers, saved reports split by courier, workers, an entry per courier in memory, a channel per
+    order, and trail files.
+  weak: One server that takes a report, waits for a route and writes to a database.
+  level:
+    mid: Reaches a store in memory and pushes moves to open screens.
+    senior: Splits taking a report from using it, with one worker per courier.
+    staff: Explains what each part loses when it stops, and where that comes back from.
+- dimension: deepDive
+  strong: Explains the arrival time as a sum over road times, and what silence means at each length.
+  weak: Says the routing service or a map will handle it.
+  level:
+    mid: Adds the other stops to the time.
+    senior: Handles a jam without new routes, and steadies the shown time.
+    staff: Separates our own outage from the courier's, step by step.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: an older route, news that waits, a time that may be wrong for a few minutes.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of pushing once asked.
+    senior: Weighs asking against pushing, and says when asking is fine.
+    staff: Picks the silence limits by what each one gets wrong.
+- dimension: communication
+  strong: Follows one trip, and says what the customer's screen shows at each point.
+  weak: Lists parts, and can't say what the customer would see.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with what goes wrong before each change.
+    staff: Keeps time, and steers to silence before the clock runs out.
+notes: 'Keep asking what the customer''s screen says. It''s the quickest way to find a gap. Never hand over a fix:
+  when a candidate is stuck, ask about one moment of one trip, such as a red light or a tunnel. Most candidates
+  spend too long on the dot and leave the time as a call to a routing service, so move them to the time early. Calling
+  routing in the background is a good first answer; accept it, then ask what happens to that work when a server
+  dies. If they drop or skip old reports after an outage, ask about a courier whose last report was among them.
+  Asking once a second is not wrong at this size, only wasteful; let a candidate defend it with numbers. Both moving
+  the dot on and calling the courier offline at once fail, so don''t say either could work. Judge by what the candidate
+  reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so that silence
+  gets its time.'

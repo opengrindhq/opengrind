@@ -1,0 +1,776 @@
+# Delivery Courier Tracking and ETA: the story's spine, written before any other file, from the question alone.
+# Every other file names these step ids. A number is an id in numbers.yaml; a picture is an id in figures.yaml
+# (map:<step> is the growing map's stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# Values numbers.yaml should start from (all assumptions, said as assumptions):
+#   couriers 60,000 on the road at dinner; report_s 4; so report_rate 15,000 a second.
+#   orders_each 1.5, open_share 1 in 4; so open_screens 22,500. Even one route per watched report could be 5,625 a second, over the limit.
+#   ask_every_s 1; so poll_rate 22,500 a second, and empty_asks 3 in 4 (one report every 4 asks).
+#   db_writes 10,000 a second; store_ops 100,000 a second for one in-memory node; routing_rate 2,000 routes a second.
+#   route_age_min 3, detour_min 5; so kept_routes = 60,000/180 + 60,000/300, about 533 a second.
+#   worse_by_min 2; show_change_min 2; settle_s 20; quiet_after_s 20; lost_after_min 3; help_after_min 5.
+#   phone_keeps_h 2; saved_points = 2 minutes / 4 seconds = 30.
+#   workers 12, so 5,000 couriers and 1,250 reports a second each; worker_rate 5,000 reports a second.
+#   Step 11: outage_min 4. 4 min x 1,250 a second = 300,000 waiting, cleared at 5,000 - 1,250 = 3,750 a second:
+#   catch_up_s 80. Go deeper, one worker stopping: notice_s 10, then 12,500 waiting, cleared by a worker that
+#   already has its own 1,250 a second, at 5,000 - 2,500 = 2,500 a second: 5 more, so takeover_s 15.
+#   Catching up with a read and a write for each report: 2 x 12 x 5,000 = 120,000 a second, over store_ops, so batches.
+#   An empty store: the last 8 minutes of the log (reread_min) are 600,000 reports a worker, at 3,750 a second: reread_s 160.
+#   After an outage every kept route is too old: 60,000 / 2,000 = 30 seconds of the whole routing limit, all_routes_s.
+#   The trail: 25,000 couriers on the road on average over a day (avg_couriers, an assumption), 100 bytes a point, 30 days.
+#   fresh_s 2 (a position reaches an open screen within 2 seconds); path_ms, the path's hops summed at a slow percentile.
+#
+# The running example, minute by minute (the same in the pages, pictures and rooms):
+#   18:38 Ravi leaves Basil Kitchen with Ben's bag and Mina's. His points are numbered from 0, one every 4 seconds.
+#   18:40 Mina opens the app. 4 min to Ben, 3 at his door, 5 to Mina: 18:52.
+#   18:44 Ravi reaches Ben's door.
+#   18:45 A lorry breaks down on Mill Bridge, on the way from Ben to Mina: 1 minute becomes 4, so 18:55.
+#         A new route by the harbour road takes 7 minutes from Ben's door: 18:54. The screen changes once, at 18:45:24.
+#   18:47 Ravi leaves Ben's door.
+#   18:49 He enters a stretch of the harbour road with no mobile signal. Last point through: 165.
+#   18:51:04 Signal returns. Point 196 gets through first, then the saved points 166 to 195.
+#   18:54 Ravi is at Mina's door.
+#   Step 11 is another night: at 19:10 a bad release stops every tracking worker; at 19:14 they are back.
+outline: 1
+question: hld-delivery-courier-tracking-and-eta
+
+hard: >-
+  Moving a dot is the easy part. The arrival time is a promise, and it must stay
+  true as roads jam and stops change, without a new route for every report and
+  without jumping about on the screen. And when a courier goes quiet, nothing
+  arrives to tell us. The screen must still say something true, whether he lost
+  signal, his phone died, or our own system stopped.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-pressure]
+  why: >-
+    Everyone has watched this screen: a dot, a time, and a wait. So we follow
+    one courier for 16 minutes, and look at one customer's screen the whole way.
+    Every step starts where that screen would be wrong or late, so its reason
+    can be seen without knowing any system design. The story has four parts. The
+    first three steps put the dot and the time on the screen. The next three
+    make the time cheap, current and calm. Two more carry it to the screen fast.
+    The last three deal with silence. The trip causes its own trouble: a jam
+    changes the route, and the new route runs through a stretch with no signal.
+    The sizes are modest, and we say so. Only two rates break anything, the
+    writes and the routes. The puzzle shown in the question, a dot that has
+    stopped moving, is paid off in steps 9 and 11.
+
+example:
+  story: >-
+    Mina orders noodles from Basil Kitchen. Ravi leaves at 18:38 with two bags:
+    Ben's, which he drops off first, and Mina's. We follow the dot and the time on
+    Mina's screen until he is at her door at 18:54. On the way a lorry breaks down
+    on Mill Bridge, Ravi is sent round by the harbour road, and there his phone has
+    no mobile signal for two minutes.
+  small: >-
+    Mina's screen at 18:50. It says 18:54, and the dot has not moved for a minute.
+    Three things could be true. Ravi is at a red light. Ravi is driving, and his
+    phone has no signal. Or Ravi is fine, and our own system has stopped. All three
+    look the same to Mina. What should her screen say, and is 18:54 still right?
+    The question shows this as a problem to keep in mind. Step 9 answers what to
+    say, and step 11 how we know it isn't us.
+  values:
+    customer: Mina
+    courier: Ravi
+    first_stop: Ben
+    restaurant: Basil Kitchen
+    bridge: Mill Bridge
+    no_signal: the harbour road
+    leaves: '18:38'
+    first_time: '18:52'
+    jam_time: '18:55'
+    new_time: '18:54'
+
+scope:
+  asks:
+    - you: Do we choose the courier and the order of the stops?
+      them: No. Another system, dispatch, does. It tells us each courier's stops, and tells us again when they change.
+    - you: When does tracking start and stop for a customer?
+      them: From pickup until their order is delivered. One courier may carry several orders.
+    - you: How fresh must the map be?
+      them: '{{fresh_s}} from the phone sending a position to an open screen showing it.'
+    - you: How exact must the arrival time be?
+      them: Within a couple of minutes is fine. A time that keeps changing is worse than one that is a minute off.
+    - you: Do we work out driving routes ourselves?
+      them: No. A routing service gives a route and its time, with live traffic. It has a limit on how many we may ask for.
+    - you: Do we keep where a courier has been?
+      them: Yes, for 30 days. Support needs it when an order goes missing.
+  must:
+    - Show a customer their own courier on a live map, from pickup to the door.
+    - Show an arrival time that follows the road, the traffic and the courier's other stops.
+    - Say something true when the courier's phone goes quiet, and recover when it comes back.
+    - Keep each courier's trail for 30 days, for support.
+  well:
+    - '{{couriers}} on the road at dinner, each reporting every {{report_s}}.'
+    - 'A new position on an open screen within {{fresh_s}}.'
+    - The arrival time changes only when there is news worth telling.
+  not_now:
+    - Choosing couriers, and ordering their stops.
+    - The time before pickup, while the food is cooked. Go deeper has it.
+    - Building the map or the routing service.
+    - Refunds and lost orders.
+
+numbers_that_matter:
+  - n: report_rate
+    decides: Where positions are written. It is more than one database takes, and each one is out of date in seconds.
+  - n: routing_rate
+    decides: Whether every report can have its own route. It can't.
+  - n: open_screens
+    decides: How a move reaches a customer. Most orders have nobody looking at them.
+
+steps:
+  - id: one-table
+    title: Show Mina where Ravi is
+    reason:
+      kind: requirement
+      says: Mina opens the app and wants to see the courier carrying her order on a map.
+    idea: >-
+      Ravi's phone sends its position to a server every {{report_s}}. The server
+      writes it over the old one in Ravi's row of a couriers table. An orders table
+      says which courier carries which order. Mina's app asks "where is my order?"
+      every few seconds. The server checks that the order is hers and is on its
+      way, finds the courier, and returns the position. Asking again and again
+      like this is called polling.
+    moves: [simplest-design, numbered-flow]
+    cost: Mina's dot is as old as Ravi's last report, plus the wait until her app next asks.
+    leaves_open: A dot isn't an answer yet. Mina wants to know when to go to the door. And each write covers the last, so the trail support needs isn't kept until step 7.
+    numbers: [report_s]
+    term: polling
+    pictures: [map:one-table, one-look]
+    ask: What is the least we can build that shows Mina where Ravi is?
+    wrong:
+      - says: 'Let the app ask for any courier by id'
+        breaks: 'anyone could follow any courier, all day, by trying ids'
+      - says: 'Have Ravi''s phone send straight to Mina''s phone'
+        breaks: 'her phone is often asleep, and Ravi''s phone would need to reach every customer he carries for'
+    exit: Why does Mina's app ask about her order, and not about Ravi?
+
+  - id: arrival
+    title: Tell Mina when Ravi will arrive
+    reason:
+      kind: example
+      says: 'At 18:40 Ravi is 6 minutes'' drive from Mina''s door. But he has Ben''s bag too, and Ben is first.'
+    idea: >-
+      An arrival time, or ETA, is the time now plus everything Ravi still has to
+      do before he is at the door. That is each drive left, plus the time spent at
+      each stop before Mina's. Dispatch gives us his stops in order. On each
+      report the server asks the routing service for a route through them, with a
+      time for each drive. It adds the usual time at a door, taken from past
+      deliveries to that kind of building. It saves the arrival time with the
+      order. We store a clock time, 18:52, and not "12 minutes".
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      At 18:40: 4 minutes to Ben, 3 at Ben's door, 5 on to Mina. That is 12
+      minutes, so 18:52. Straight to Mina would be 6 minutes, so 18:46, which is
+      wrong by 6. Mina's screen also says "one stop before yours", so a dot that
+      heads the wrong way makes sense to her. But a live dot would lead her to
+      Ben's door and wait there for 3 minutes. So her dot stops a couple of
+      streets short of any other customer's door, and her screen says "delivering
+      another order". It moves again once Ravi has left.
+    cost: One call to the routing service for every report. And Mina can still tell roughly which part of town the other order went to.
+    leaves_open: The map and the time both have a first answer. Now a whole city's couriers use it, and every report means a write and a route.
+    numbers: []
+    term: eta
+    pictures: [map:arrival, legs]
+    ask: Ravi is 6 minutes' drive from Mina's door. Is 6 minutes the right thing to show?
+    wrong:
+      - says: 'Distance to her door over his average speed'
+        breaks: 'it ignores Ben''s stop, and a river or a one-way street makes the straight line meaningless'
+      - says: 'The time to drive straight to Mina'
+        breaks: 'Ravi goes to Ben first, so 18:46 is wrong by 6 minutes'
+    exit: What three things add up to Mina's arrival time?
+
+  - id: newest-in-memory
+    title: Take a report from every courier
+    reason:
+      kind: number
+      n: report_rate
+      against: db_writes
+      says: 'At dinner, reports come at {{report_rate}}. One database takes about {{db_writes}}, and the orders need it too.'
+    idea: >-
+      A position is worth keeping for {{report_s}}, until the next one replaces it.
+      So keep only the newest one for each courier, in an in-memory store, such as
+      Redis. Ravi has one entry: his position, his stops, and the arrival time of
+      each order he carries. Each report writes over the last one. The store does
+      it in one step, and only if the phone took the new position later. One node
+      takes about {{store_ops}}, so a single node has room, with a second as a
+      copy. The orders stay in the database. We now run several location servers,
+      and any of them can take any report, because none of them keeps anything
+      itself.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Split the couriers table over several databases'
+        verdict: 'works at a cost'
+        why: 'it holds the rate, by writing safely to disk a value that is thrown away seconds later'
+      - try: 'Have the phones report half as often'
+        verdict: 'works at a cost'
+        why: 'it only just fits, and every dot is twice as old'
+      - try: 'Keep the newest position of each courier in memory'
+        verdict: 'our pick'
+    cost: >-
+      The copy runs a moment behind, so if the node dies the last positions are
+      lost. The next report puts each one back within {{report_s}}.
+    leaves_open: The writes fit. But each report still asks for a route, and the trail still isn't kept.
+    numbers: [report_rate, db_writes, store_ops, report_s]
+    term: in-memory-store
+    pictures: [map:newest-in-memory, write-load, one-entry]
+    ask: 'Reports come at {{report_rate}}, more than one database takes. How long is each one worth keeping?'
+    wrong:
+      - says: 'A bigger database'
+        works_at_a_cost: 'it may hold tonight''s rate, but it still saves to disk what is out of date seconds later'
+    exit: Why is it fine to lose Ravi's newest position when the store's node dies?
+
+  - id: keep-route
+    title: Stop asking for a route on every report
+    reason:
+      kind: number
+      n: each_route
+      against: routing_rate
+      says: 'A route for each report is {{each_route}}. The routing service gives us {{routing_rate}}.'
+    idea: >-
+      Ravi's route rarely changes. What changes is how far along it he is. So keep
+      the route in his entry, as a list of road segments, the pieces of road
+      between junctions, each with its time. On each report, place him on the
+      nearest segment that fits his route and his last position. That is map
+      matching. Then add up the segments still ahead. Ask for a new route only
+      when he has left the old one, his stops have changed, or the route is
+      {{route_age_min}} old.
+    moves: [breaking-number, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Route once, then count down the clock'
+        verdict: breaks
+        why: 'at a red light Ravi stands still and the time left keeps falling'
+      - try: 'Route only the orders somebody is watching'
+        verdict: breaks
+        why: 'still more than we may ask for, and an unwatched order running late would alert nobody'
+      - try: 'Keep the route, and move Ravi along it'
+        verdict: 'our pick'
+    worked: >-
+      At 18:41 Ravi has driven 1 of the 4 minutes to Ben. Ahead of him are 3
+      minutes, Ben's 3, and 5 more: 11 minutes, so still 18:52. If he had sat at a
+      red light since 18:40, 12 minutes would still be ahead, so 18:53. A clock
+      counting down would have said 18:52 either way.
+    why_enough: >-
+      One refresh every {{route_age_min}} for each courier, plus one detour every 5
+      minutes, comes to {{kept_routes}}. That is about a quarter of what we may ask
+      for, which leaves room for a jam that sends many couriers new ways at once.
+    cost: The route can be up to {{route_age_min}} old, so a better way may be missed for that long. GPS wobble near a junction can look like leaving the route, so it takes two reports in a row to count. And placing him means reading his entry, working, and writing it back, so two servers holding two of his reports can undo each other. Step 7 ends that.
+    leaves_open: The kept route also keeps its times. If the road ahead jams, Ravi's sum doesn't notice until the route is refreshed.
+    numbers: [each_route, routing_rate, route_age_min, watched_routes, kept_routes]
+    term: map-matching
+    pictures: [map:keep-route, route-load, 'along-route:leaves-it']
+    ask: 'We may ask for {{routing_rate}}, and reports come at {{report_rate}}. What about Ravi''s route really changes between two reports?'
+    wrong:
+      - says: 'Take a minute off for every minute that passes'
+        breaks: 'at a red light Ravi stands still and the time left keeps falling'
+      - says: 'Only route the orders someone is watching'
+        breaks: 'that is still more than we may ask for, and nobody hears about an unwatched order running late'
+    exit: Name the three things that make us ask for a new route.
+
+  - id: jam
+    title: Notice a jam on the road ahead
+    reason:
+      kind: example
+      says: 'Ravi is at Ben''s door when a lorry breaks down on Mill Bridge, on his way to Mina. From 18:45, crossing takes 4 minutes and not 1. Her screen still says 18:52.'
+    idea: >-
+      Keep the segments in the route, but not their times. The times go in one
+      shared table, segment by segment, that a traffic feed refreshes every
+      minute. Every location server holds a copy in memory. Each report adds up the
+      segments ahead with the times as they are now, so one changed row corrects
+      every courier who has that bridge ahead. No new route is needed for that.
+      When the kept route has grown {{worse_by_min}} slower than when we got it, we
+      also ask for a new one, in case there is a better way.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Ask for every route again each minute'
+        verdict: 'works at a cost'
+        why: 'it takes half of what we may ask for, nearly all of it for roads that didn''t change'
+      - try: 'Look up which couriers have the bridge ahead, and route those again'
+        verdict: 'works at a cost'
+        why: 'it needs a second index, from segment to couriers, kept right as each one moves'
+      - try: 'Keep the times apart from the routes, and add them up on each report'
+        verdict: 'our pick'
+    worked: >-
+      At 18:45 Ravi has 2 minutes left at Ben's door and 5 of driving: 18:52. The
+      bridge row goes from 1 minute to 4. His next report adds up 2 and 8: 18:55.
+      That is 3 minutes worse, so we ask for a new route. It goes by the harbour
+      road, 7 minutes. 2 and 7 make 18:54.
+    cost: A jam is up to a minute old before we see it. A big one sends many couriers for new routes at once, so some of them must wait their turn.
+    leaves_open: The time is right, and it is restless. In a few seconds it went 18:52, 18:55, 18:54.
+    numbers: [worse_by_min, route_age_min]
+    term: null
+    pictures: [map:jam, 'bridge:new-route']
+    ask: 'A lorry blocks Mill Bridge, and hundreds of kept routes cross it. How do they all find out?'
+    wrong:
+      - says: 'Wait for each route to be refreshed'
+        breaks: 'for up to {{route_age_min}} we show a time we could know is wrong'
+      - says: 'Ask for all those routes again'
+        works_at_a_cost: 'a second index from road to couriers, and a burst of routes for the ones a new time alone would fix'
+    exit: Why does one changed row correct every courier with the bridge ahead?
+
+  - id: calm
+    title: Keep the time on the screen calm
+    reason:
+      kind: example
+      says: '18:52, 18:55, 18:54, all within seconds. Then, with the new route in, the sums wander between 18:53 and 18:55. Each is honest. On Mina''s screen the time flickers, and she stops believing it.'
+    idea: >-
+      Keep two times for each order: the estimate, worked out on every report, and
+      the time shown. The shown time moves only when the estimate has been
+      {{show_change_min}} or more away from it for {{settle_s}} without a break.
+      Then it moves to the estimate. Two limits, one on size and one on time, so
+      that a value doesn't flip back and forth, is called hysteresis. The shown
+      time is compared with the estimate, never with the last estimate, so a slow
+      drift can't slip by. It never shows a time already past: then it takes the
+      estimate at once. The shown time changes rarely, so it is saved with the
+      order in the database too.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Average the last few estimates'
+        verdict: 'works at a cost'
+        why: 'it still changes often, only by less, and it is slow to admit a real jam'
+      - try: 'Never change the first time we showed'
+        verdict: breaks
+        why: 'after the jam it is a promise we know is false'
+      - try: 'Change it only for a change that is large and lasts'
+        verdict: 'our pick'
+    worked: >-
+      18:52 is shown. At 18:45:04 the estimate jumps to 18:55, then 18:54 with the
+      new route. It stays at least {{show_change_min}} away, so at 18:45:24 the
+      screen changes once, to 18:54. The later estimates are all within a minute
+      of 18:54, so nothing changes again.
+    cost: The time shown can sit a minute or so from our best estimate, and real news waits {{settle_s}}.
+    leaves_open: The number is good. But Mina's app still has to ask for it, and it can wait behind something slow.
+    numbers: [show_change_min, settle_s]
+    term: hysteresis
+    pictures: [map:calm, 'two-times:shown']
+    ask: The estimate wobbles by a minute with every report. What should Mina's screen do?
+    wrong:
+      - says: 'Show every new estimate, since it is the most accurate'
+        breaks: 'the time flickers every few seconds and she stops believing it'
+      - says: 'Average the last few'
+        works_at_a_cost: 'it still changes often, and it is slow to admit a real jam'
+    exit: What two things must be true before the time on the screen changes?
+
+  - id: log
+    title: Take a report without waiting for the rest
+    reason:
+      kind: example
+      says: 'At dinner the routing service slows to seconds. Location servers wait for it, new reports wait behind them, and every dot in the city freezes. Calling routing in the background frees the dots, but leaves three gaps: waiting work dies with its server, two servers can change Ravi''s entry at once, and nobody keeps the trail.'
+    idea: >-
+      Taking a report and using it become two jobs. The location server only checks
+      who sent the report and adds it to a log, a saved list read in order, such as
+      Kafka. Then it answers the phone. The log is the one idea, and it closes all
+      three gaps. The work is on disk before it is done, so it outlives any server.
+      The log is split by courier, so one tracking worker reads all of Ravi's
+      reports, in order, and nobody else changes his entry. And a second reader,
+      the trail writer, saves every point to files for 30 days, at its own speed.
+      Changes to his stops go on the same log, and the worker saves them in his
+      entry and with the orders. Workers still ask for routes in the
+      background, and use the old route until the answer comes.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Add location servers'
+        verdict: breaks
+        why: 'when routing slows for everyone, the new ones wait too'
+      - try: 'Put a short time limit on the routing call'
+        verdict: 'works at a cost'
+        why: 'the dots move again, but each report still waits out the limit, and a slow answer is thrown away'
+      - try: 'Call routing in the background, and don''t wait'
+        verdict: 'works at a cost'
+        why: 'the dots move, but the waiting work dies with its server, two servers can still change one entry at once, and the trail still isn''t kept'
+      - try: 'Write each report to a log, and let each job read it'
+        verdict: 'our pick'
+    cost: One more system to run, and a short extra hop before a report is used. A worker that stops leaves its couriers' dots still until another takes over. Everything it needs is in their entries and the log, so none of it is lost; Go deeper has the takeover.
+    leaves_open: Ravi's worker now knows the moment he moves. Mina's app finds out when it next asks.
+    numbers: []
+    term: log
+    pictures: [map:log, 'slow-route:log']
+    ask: The routing service slows down and every dot in the city freezes. Why, and how do we stop it?
+    wrong:
+      - says: 'Add more location servers'
+        breaks: 'when routing slows for everyone, the new ones wait too'
+      - says: 'Call routing in the background and don''t wait for it'
+        works_at_a_cost: 'the dots move again, but waiting work dies with its server, and two servers can still change Ravi''s entry at once'
+      - says: 'Let any worker take any report'
+        breaks: 'two of Ravi''s reports can be handled at once, and the older one can finish last'
+    exit: Why must all of Ravi's reports go to the same worker?
+
+  - id: push
+    title: Send each move only to who is watching
+    reason:
+      kind: number
+      n: poll_rate
+      says: 'To show a move within {{fresh_s}}, each open app must ask about once a second. That is {{poll_rate}}, and three answers in four are "nothing new", since Ravi reports every {{report_s}}.'
+    idea: >-
+      Mina's app opens one connection to a view server and keeps it. The view server
+      checks the order is hers, once, and joins that order's channel. When Ravi
+      moves, his worker publishes to the channel of each order he carries: this is
+      pub/sub, where a sender names a channel and whoever joined it gets the
+      message. If nobody joined, it is dropped. Each message is the whole screen:
+      the dot, the shown time, the stops before hers, and a version number that only
+      ever goes up. So the next message mends a lost one. On
+      opening, the view server joins the channel first, then reads the current
+      screen from the store, and keeps whichever has the higher version.
+    moves: [breaking-number, options-with-verdicts, real-message]
+    options:
+      - try: 'Keep asking, once a second'
+        verdict: 'works at a cost'
+        why: 'servers could take it, but most of the work finds nothing new, and each ask checks again whose order it is'
+      - try: 'Send every report to every view server'
+        verdict: 'works at a cost'
+        why: 'each server reads the whole city to keep the few its own screens need, and adding servers doesn''t help'
+      - try: 'One channel for each order, joined only while its screen is open'
+        verdict: 'our pick'
+    why_enough: >-
+      Add up every hop from Ravi's phone to Mina's screen, each at a slow moment,
+      the slowest one in a hundred. That comes to {{path_ms}}, inside the
+      {{fresh_s}} we were given.
+    cost: >-
+      View servers hold a connection for each of the {{open_screens}}. When one stops,
+      its apps must connect again, each after a short random wait. An app that is closed
+      has no connection, so on each change of the shown time the worker also hands it
+      to the phone notification service. An app that is open ignores that.
+    leaves_open: All of this runs when a report arrives. At 18:49, Ravi's reports stop.
+    numbers: [poll_rate, fresh_s, report_s, open_screens, path_ms]
+    term: pub-sub
+    pictures: [map:push, asks, channels]
+    ask: Ravi moves every few seconds. How does Mina's screen find out within a second or two, and who else needs to know?
+    wrong:
+      - says: 'Ask more often'
+        works_at_a_cost: 'most answers say nothing new, and each one checks again whose order it is'
+      - says: 'Send every courier''s position to every app and let it pick'
+        breaks: 'every phone gets the whole city, and every customer can see every courier'
+    exit: What happens to Ravi's update when neither Ben nor Mina has the app open?
+
+  - id: quiet
+    title: Say something true when Ravi goes quiet
+    reason:
+      kind: example
+      says: 'The problem from the question. At 18:49 Ravi enters a stretch of the harbour road with no signal. Nothing arrives, so nothing runs. The dot sits still and says nothing about why.'
+    idea: >-
+      Treat the dot and the time apart. The dot is a fact, so it stays where Ravi
+      was last seen. After {{quiet_after_s}} with no news the app itself marks it
+      "last seen 18:49". The time is a forecast, and it already assumed he would
+      keep driving. So for {{lost_after_min}} his worker moves an assumed place
+      along his route at the usual speed, and adds up the road ahead of it as
+      before. A new jam still counts, and 18:54 stands. This is dead reckoning. The
+      assumed place is never shown. After that we stop guessing, and the screen
+      says "18:54 or later". After {{help_after_min}} a person at support tries to
+      reach him, and tells Mina. Nothing arrives to start any of this, so each
+      worker checks once a second how long each of its couriers has been quiet. It
+      counts from the time our log stamped on his last report, by our own servers'
+      clock and never the phone's.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Move the dot along the route as if he were seen'
+        verdict: breaks
+        why: 'if he has stopped, Mina goes to the door for a dot we made up'
+      - try: 'Add a minute to the time for every quiet minute'
+        verdict: breaks
+        why: 'he is most likely driving, so a short gap in signal looks like a delay'
+      - try: 'Hold the dot, keep the time for a while, then say we don''t know'
+        verdict: 'our pick'
+    worked: >-
+      Ravi: last seen 18:49, back at 18:51:04. The time never changed, and it was
+      right. Ana, another courier, was last seen at 18:49 too, and her phone has
+      died. Her customer saw the same screen until 18:52, then "or later", and at
+      18:54 support stepped in. For the first minutes nobody could tell the two
+      apart, and the screen claimed nothing it didn't know.
+    cost: For up to {{lost_after_min}} we show a time that may be wrong. Shorter limits would call every lift and basement a lost courier.
+    leaves_open: Ravi's signal comes back, and his phone has two minutes of driving to tell us about.
+    numbers: [quiet_after_s, lost_after_min, help_after_min]
+    term: dead-reckoning
+    pictures: [map:quiet, quiet-limits, 'quiet-screen:lost']
+    ask: Ravi's reports stopped 30 seconds ago. What should happen to the dot, and what should happen to the time?
+    wrong:
+      - says: 'Say he is offline at once'
+        breaks: 'gaps of a minute are normal, so customers would be alarmed many times a night for nothing'
+      - says: 'Keep moving the dot along the route'
+        breaks: 'if he has stopped, Mina goes to the door for a dot we made up'
+    exit: Why does the time stay at 18:54 while the dot is marked as old?
+
+  - id: catch-up
+    title: Take the missed points without going back
+    reason:
+      kind: example
+      says: 'At 18:51:04 Ravi has signal again. Without the missed points his trail has a hole. With them, sent after the newest one, the dot jumps back two minutes and drives the harbour road again.'
+    idea: >-
+      The phone gives every point a sequence number, one higher each time, and keeps
+      each point until we answer that the log has it. When signal returns, it sends
+      the newest point first, then the saved ones in batches. The worker compares
+      numbers: it moves the dot only for a number higher than the one in Ravi's
+      entry. The trail writer takes every point, and files them by number. If an
+      answer is lost and a batch comes twice, the same number means the same point,
+      so the trail keeps one.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Point 165 was the last through, at 18:49. The phone saved points 166 to 195.
+      At 18:51:04 it sends 196, and the dot moves there. Then 166 to 195 arrive, all
+      {{saved_points}} lower than 196. The dot stays, and the trail has no hole.
+      Ravi is where the route said he would be, so the shown time stays 18:54.
+    cost: The phone keeps up to {{phone_keeps_h}} of points, so a longer gap loses its oldest ones. The count must survive the app restarting, so it is saved on the phone. A phone that lost its count asks us for the next one.
+    leaves_open: So far, silence has meant Ravi's phone. It can also mean us.
+    numbers: [saved_points, phone_keeps_h]
+    term: sequence-number
+    pictures: ['backlog:by-number', map:catch-up]
+    ask: The phone sends its newest point, then two minutes of old ones. What should the dot do, and what should the trail do?
+    wrong:
+      - says: 'Draw each point as it arrives'
+        breaks: 'the dot jumps back to 18:49 and drives the harbour road again'
+      - says: 'Throw the old points away'
+        breaks: 'support''s trail has a two-minute hole just where the courier went quiet'
+      - says: 'Compare the time each point reached us'
+        breaks: 'the old points reached us last, so they look newest'
+    exit: Why is the time a point arrives the wrong way to tell which is newest?
+
+  - id: our-silence
+    title: Tell Ravi's silence from our own
+    reason:
+      kind: example
+      says: 'Another night, at 19:10, a bad release stops every tracking worker. At 19:14 they are back. The last report they handled from each courier is {{outage_min}} old, so by step 9''s rule all {{couriers}} are lost at once.'
+    idea: >-
+      The reports never stopped. They are waiting in the log. So "I have nothing
+      new from Ravi" means something only to a worker that has read everything. How
+      much of the log a reader still has to read is its lag. Before a worker calls
+      anyone lost, it checks its lag. While it is more than {{behind_s}} behind,
+      it only brings each entry up to the newest report. It judges nobody, asks for
+      no routes and sends no screens. It reads in big batches and writes each entry once per
+      batch, since a read and a write for every report would be {{catch_up_ops}}. Once it
+      has caught up, it starts judging silence by the log's stamps, publishes each
+      order's screen once, and asks for fresh routes at a steady pace, open screens
+      first. Now the three reasons from the
+      question can be told apart. At a red light, reports still come, from the same
+      place. With no signal, the worker has caught up and there is nothing from
+      Ravi. If our workers stopped, the worker is behind.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      At 19:14 the workers start again, {{outage_min}} behind. They need
+      {{catch_up_s}} to read what waited. Ravi's last report in the log is seconds
+      old, so his dot moves once, to where he is, and nobody is alarmed. Leo, another
+      courier, has a phone that died at 19:09. Once the log is read, his last report
+      is still from 19:09. So only his customer is told "or later", and only he goes
+      to support.
+    cost: >-
+      Every kept route is now too old. Fresh ones for all {{couriers}} take
+      {{all_routes_s}} of everything we may ask for. Until his turn comes, a courier
+      keeps his old route with the times as they are now. While a worker is
+      behind, a courier who really is lost goes unnoticed a little longer. The screens stay still too: each app marks its dot as last seen at
+      19:10, and after {{lost_after_min}} with no message it says the time may be
+      out of date. And lag only shows trouble after the log. If reports can't reach
+      the log at all, many couriers go quiet together; Go deeper has that check.
+    leaves_open: Nothing the question asked for. This is the final design.
+    numbers: [outage_min, couriers, behind_s, catch_up_ops, catch_up_s, all_routes_s, lost_after_min]
+    term: consumer-lag
+    pictures: [map:our-silence, 'back-again:caught-up', who-is-quiet]
+    ask: 'Every tracking worker stops for {{outage_min}}, then starts again. What stops them from telling every customer that the courier is lost?'
+    wrong:
+      - says: 'Wait longer before calling anyone lost'
+        breaks: 'the next outage can be longer than any wait, and every night a customer whose courier really is lost hears later'
+      - says: 'Start again from the newest reports and skip the rest'
+        works_at_a_cost: 'the dots are right at once, but a courier whose last report was skipped looks quiet for longer than he was'
+    exit: What must a worker check before it calls a courier lost, and why?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-report
+      title: One report, on its way to Mina's screen
+      lines:
+        - Ravi's phone gives its position the next number, and sends it. The location server checks it is his phone, adds the point to the log, and answers. The phone drops its saved copy.
+        - Ravi's worker reads the point. Its number is higher than the one in his entry, so it counts.
+        - The worker places him on his route, and adds up the segments ahead with the times as they are now.
+        - It compares the estimate with the shown time, and saves the entry. If the shown time changed, it saves that with the order too, and hands it to the phone notification service.
+        - It publishes the new screen on Mina's channel, and on Ben's while his bag is still on board.
+        - Mina's view server sends the screen down her open connection.
+    - id: flow-open
+      title: Mina opens the app
+      lines:
+        - Mina's app connects to a view server and names her order.
+        - The view server asks the orders database if the order is hers and on its way.
+        - It joins the order's channel, and holds what arrives.
+        - It reads her order's screen from Ravi's entry in the store, and sends the newest one it has.
+        - From then on it passes on every screen with a higher version, until the order is delivered or she closes the app.
+  stored: stores      # with the trail's size, trail_bytes, and how support finds one order's trail: files by day, courier and hour
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: no-fix
+    title: When the phone doesn't know where it is
+    covers: 'tunnels and tall buildings, where the phone has no position to save, unlike the harbour road; dropping a point with a poor accuracy or an impossible speed; and why a phone that says "I''m here but I can''t place myself" is not quiet'
+    pictures: [bad-points]
+  - id: check-times
+    title: Are our arrival times any good?
+    covers: 'comparing each shown time with the real arrival, grouped by how far ahead it was said; why late is worse than early; correcting door times for each kind of building; showing a range when the spread is wide; trying a change on past trips first'
+    pictures: [how-wrong]
+  - id: before-pickup
+    title: Before Ravi picks up
+    covers: 'the order leaves at the later of two moments, food ready and courier there; adding the usual wait at that kitchen; why the map stays hidden until pickup'
+  - id: parcels
+    title: A van with a hundred parcels
+    covers: 'small errors at each stop add up, so stop 80 gets a window and not a minute; the window narrows as stops are done; the live map opens only for the last few stops, which also hides the other addresses'
+    pictures: [van-window]
+  - id: routing-stops
+    title: The routing service stops
+    covers: 'kept routes go on working with the shared times, and if the feed stops too, with the usual times for that hour; a courier who leaves his route gets a rough time marked "about"; routes asked for again at a steady pace when it returns'
+  - id: something-stops
+    title: A worker stops, or the store comes back empty
+    covers: 'another worker takes over after {{notice_s}}, {{takeover_s}} in all; an old worker is refused by takeover number, which comes first in each screen''s version and is kept with the log; an empty store is filled for every live order, from the orders database and the last {{reread_min}} of the log, in {{reread_s}}, before judging anyone; the channels stop, and view servers rejoin and read the store'
+    pictures: [takeover]
+  - id: many-quiet
+    title: A whole district goes quiet
+    covers: 'a phone network fails, or reports can''t reach our log; comparing the share of couriers who went quiet in the last minute with a normal minute, by district and phone network; one alert to our engineers and not thousands to support; the flood of saved points afterwards, sent in batches after a random wait, newest points first'
+    pictures: [quiet-share]
+  - id: other-ways
+    title: Other ways, and ten times the couriers
+    covers: 'polling as a fair choice for a small service; reporting less often while standing still, to save battery, and telling us so; a channel for each courier and what it would give away; splitting everything by city so one city''s trouble stays there'
+
+pictures:
+  - id: question
+    shows: 'Couriers'' phones, an unknown, and what a customer sees: a dot and a time'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: still-dot
+    shows: 'Mina''s screen at 18:50, a dot that has not moved for a minute, and three possible reasons'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-table, arrival, newest-in-memory, jam, log, push, quiet]
+    note: 'keep-route, calm, catch-up and our-silence add no box, so they show the stage before, with words changed through given. The couriers table leaves at newest-in-memory. At log the tracking workers and the trail files arrive, and the routing service and segment times move to the workers. Polling leaves at push. quiet adds support. The final design is the last stage.'
+  - id: one-look
+    shows: 'Ravi''s phone writes a row, Mina''s app asks and reads it'
+    kind: 'numbered flow'
+    look: sketch
+    where: one-table
+  - id: legs
+    shows: 'Two bags, three stretches of time: the drive to Ben, his door, the drive to Mina'
+    kind: 'hand-made drawing on a time strip'
+    look: sketch
+    where: arrival
+  - id: write-load
+    shows: 'Reports a second against what one database takes and what one in-memory node takes'
+    kind: 'bar chart to scale'
+    look: clean
+    where: newest-in-memory
+  - id: one-entry
+    shows: 'Ravi''s one entry, written over by three reports in a row'
+    kind: 'hand-made drawing, in stages'
+    look: sketch
+    where: newest-in-memory
+  - id: route-load
+    shows: 'Routes a second: one per report, the limit, and with routes kept'
+    kind: 'bar chart to scale'
+    look: clean
+    where: keep-route
+  - id: along-route
+    shows: 'Ravi on his route with the minutes ahead, then off it'
+    kind: 'hand-made street drawing, in stages'
+    look: sketch
+    where: keep-route
+    stages: [on-route, leaves-it]
+  - id: bridge
+    shows: 'The segments ahead of Ravi, the shared times, and the sum: before the lorry, after it, and by the harbour road'
+    kind: 'hand-made drawing with a small table, in stages'
+    look: sketch
+    where: jam
+    stages: [before, lorry, new-route]
+  - id: two-times
+    shows: 'The estimate at each report, then the time shown, from the lorry to the harbour road'
+    kind: 'hand-made step chart on a time axis, in stages'
+    look: sketch
+    where: calm
+    stages: [estimate, shown]
+  - id: slow-route
+    shows: 'Reports waiting behind a slow routing call, then flowing past it through the log'
+    kind: 'hand-made drawing, in stages'
+    look: sketch
+    where: log
+    stages: [waiting, log]
+  - id: asks
+    shows: 'Four asks from Mina''s app for each report from Ravi'
+    kind: 'timeline'
+    look: clean
+    where: push
+  - id: channels
+    shows: 'One report published to Ben''s channel, which nobody has joined, and to Mina''s, which her view server has'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: push
+  - id: quiet-limits
+    shows: 'What the dot and the time say, by how long the courier has been quiet'
+    kind: 'bands on a time axis'
+    look: clean
+    where: quiet
+  - id: quiet-screen
+    shows: 'The customer''s screen just before the gap, soon after it starts, and once we stop guessing'
+    kind: 'hand-made screens, in stages'
+    look: sketch
+    where: quiet
+    stages: [seen, last-seen, lost]
+  - id: backlog
+    shows: 'The newest point then the saved ones: the dot drawn by arrival, then by number'
+    kind: 'hand-made drawing, in stages'
+    look: sketch
+    where: catch-up
+    stages: [by-arrival, by-number]
+  - id: back-again
+    shows: 'The workers start again behind the log: what looks quiet at 19:14, then once they have caught up'
+    kind: 'hand-made drawing of the log, in stages'
+    look: sketch
+    where: our-silence
+    stages: [behind, caught-up]
+  - id: who-is-quiet
+    shows: 'A red light, no signal, our own outage: what the worker sees for each, and what the screen says'
+    kind: 'hand-made drawing, three small cases'
+    look: sketch
+    where: our-silence
+  - id: flow-report
+    shows: 'One report, on its way to Mina''s screen'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-open
+    shows: 'Mina opens the app'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What is stored where, and for how long'
+    kind: tables
+    look: clean
+    where: final
+  - id: takeover
+    shows: 'A worker stops, another takes its couriers, and the old one is refused when it wakes'
+    kind: 'sequence'
+    look: sketch
+    where: 'go deeper'
+  - id: bad-points
+    shows: 'A run of positions with one impossible jump'
+    kind: 'hand-made street drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: how-wrong
+    shows: 'Minutes late or early against how far ahead the time was said, made-up sample trips marked as such'
+    kind: chart
+    look: clean
+    where: 'go deeper'
+  - id: van-window
+    shows: 'The arrival window for one stop, narrowing as the van works through the stops before it'
+    kind: 'bands on a time axis'
+    look: clean
+    where: 'go deeper'
+  - id: quiet-share
+    shows: 'The share of couriers going quiet each minute, on a normal evening and when a network fails'
+    kind: chart
+    look: clean
+    where: 'go deeper'
