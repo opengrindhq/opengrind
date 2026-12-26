@@ -7,7 +7,8 @@ public:
     bool isPossibleToSplit(vector<int>& nums) {
         unordered_map<int, int> counts;
         for (int value : nums) {
-            if (++counts[value] > 2) {
+            int copies = ++counts[value];
+            if (copies > 2) {
                 return false;
             }
         }
