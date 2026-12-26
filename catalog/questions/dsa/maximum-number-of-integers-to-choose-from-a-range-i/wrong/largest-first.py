@@ -1,5 +1,5 @@
 def max_count(banned: list[int], n: int, max_sum: int) -> int:
-    # Wrong on purpose: takes the largest available numbers first.
+    # Wrong on purpose: picks the largest allowed numbers first.
     blocked = set(banned)
     total, count = 0, 0
     for x in range(n, 0, -1):

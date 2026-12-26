@@ -5,7 +5,11 @@ You have a list `banned` of whole numbers, and two whole numbers `n` and `max_su
 - No number you pick appears in `banned`.
 - The numbers you pick add up to no more than `max_sum`.
 
-Return the largest count of numbers you can pick.
+Return the largest count of numbers you can pick. If you can't pick any, return 0.
+
+The list `banned` can be in any order. It can hold repeats, and numbers larger than `n`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

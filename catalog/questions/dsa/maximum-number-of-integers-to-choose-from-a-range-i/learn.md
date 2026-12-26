@@ -1,27 +1,32 @@
 ## Pattern
 
-Take the smallest available values first, and stop at the first one that breaks the limit.
+Greedy choice on numbers already in order: pick the lowest allowed number each time, and stop at the first one that does not fit. A hash set answers "is it banned?".
 
 ## Key insight
 
-For a fixed count, the smallest available numbers give the smallest total. So the best answer is the longest run of the smallest available numbers whose total fits. Once one number does not fit, no larger number can fit either.
+The k lowest allowed numbers have the smallest total of any k allowed numbers. If even they pass `max_sum`, no group of k fits.
 
 ## Questions that lead there
 
-1. If there were no banned numbers, which numbers would you pick to get as many as possible under the limit?
-2. What changes when some of those numbers are banned?
-3. Suppose the next number would push the total over the limit. Could a bigger number later still fit?
-4. So what can you say about everything after the first number that does not fit?
-5. How can you check whether a number is banned without scanning the whole list each time?
-6. What is the total work for n numbers and m banned values?
+1. Show `question`. Does picking 6 add more to the count than picking 1?
+2. What if you pick from the top down? Show `largest-first`, then step through it. Where did the cells go?
+3. If you could pick only one number, which one leaves the most room? What about two numbers?
+4. Show `lowest-first`, then step through it. What does a banned number do to the walk?
+5. At the last step, 6 does not fit. If `n` were 7, could 7 fit?
+6. Three numbers are picked. Why can no group of four fit?
+7. How does the code know that a number is banned? Show `list-check`, then step through it. How many comparisons does one number need?
+8. How many is that for 10,000 numbers and 10,000 banned entries?
+9. What could answer "is x banned?" without searching the list? Show `set-check`, then step through it. What changed, and what stayed the same?
 
 ## Traps
 
-- **Choosing the largest numbers first.** Ask: "Does a big number leave room for more small ones?" Let them run `largest-first-trap`.
-- **Stopping at the first banned number.** Ask: "Does a banned number stop the walk, or just remove itself?" Let them run `gap-trap`.
+- **Picking the largest numbers first.** Ask: "What does one large number leave room for?" Let them run `largest-first-trap`.
+- **Stopping at a banned number.** Ask: "Does a banned number end the walk, or only remove itself?" Let them run `gap-trap`.
+- **Turning away an exact fit.** Ask: "Is a total equal to `max_sum` allowed?" Let them run `exact-fit`.
+- **Walking past n.** Ask: "What ends the walk when `max_sum` is huge?" Let them run `example-3`.
 
 ## Prerequisites
 
-- Sets for fast membership tests.
-- A single loop with a running total.
-- Recognising when a sorted sequence means later values are all too big.
+- A loop with a running total.
+- Hash sets, for asking whether a value is there.
+- Saying why a greedy step is safe, at least informally.
