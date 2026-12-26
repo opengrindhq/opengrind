@@ -1,0 +1,232 @@
+# The interviewer's notes for Fleet Software Rollout, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: >-
+  A company runs hundreds of thousands of devices, ticket kiosks and delivery vans. They connect badly, and some
+  are off for weeks. We have a new version of their software, and it has to reach all of them without ever leaving
+  one unusable. How would you build that?
+clarifications:
+- ask: How many devices are there, and are they all the same?
+  answer: 'Assume {{fleet}}, in a handful of hardware models. Each model has its own package.'
+  shows: question@ask
+- ask: How are they connected?
+  answer: Mostly by mobile networks. About {{online_share}} are online at some point on a normal day. A van is online while it's
+    driven, about {{van_drive}} at a time, at about {{van_link}}.
+- ask: Can we call a device from outside?
+  answer: No. The mobile networks don't let calls in.
+- ask: What's in an update?
+  answer: The device's whole software, about {{package_size}}, not one app. It reaches us built and tested.
+- ask: How often do we release?
+  answer: Every few weeks. A normal release may take days to reach everyone. A security fix should move faster.
+- ask: When may a device restart?
+  answer: Only when nobody is using it. A kiosk between sales, a van when it's parked. With an update to
+    start, a van's computer and modem can stay on for {{park_time}} after it parks.
+- ask: What happens today when a device won't start?
+  answer: Someone drives to it. An update must not be the cause of that.
+- ask: How much disk does a device have?
+  answer: Enough for two whole versions, with room to spare.
+- ask: Can the hardware help?
+  answer: Yes. There's a timer that can restart the device, and a little protected storage for keys.
+- ask: What do the devices know about their own health?
+  answer: They can count failed card sales and crashes, and tell when the screen, the card reader or the network doesn't work.
+- ask: Do we need to send other commands to devices?
+  answer: Not now. Only new versions.
+path:
+- phase: Scope, and who can help a device
+  minutes: 5
+  steps: []
+- phase: 'Getting the package there'
+  minutes: 9
+  steps:
+  - ask
+  - chunks
+  - signed
+- phase: Installing it, and a version that hangs
+  minutes: 10
+  steps:
+  - two-slots
+  - trial
+- phase: 'The whole fleet: who gets it first, and who decides'
+  minutes: 12
+  steps:
+  - whole-fleet
+  - few-first
+  - gate
+  - quiet
+- phase: Taking it back, and a van that slept
+  minutes: 9
+  steps:
+  - undo
+  - long-offline
+probes:
+- step: ask
+  first: The new version is ready. How does a device find out?
+  push:
+  - A van has been off for three days. Does your way need anything special for it?
+  - What load does that put on your servers?
+  good: Has the device call us, because the networks block calls in and an absent device misses its turn. Works out {{check_ins}}
+    at {{check_in_every}}, and says that one database takes it. An open connection is fine too, if they see that a returning
+    device must still ask.
+- step: chunks
+  first: A van is online for {{van_drive}} at a time. Does it ever get the package?
+  push:
+  - A few bytes arrive damaged. What does that cost you?
+  good: Sees that {{package_size}} at {{van_link}} takes {{download_time}}. Cuts it into pieces with a hash each, keeps what has
+    arrived, and serves the pieces from copies near the devices. A damaged piece is fetched again, alone.
+- step: signed
+  first: Somebody gets write access to the place where your packages sit. What can they do?
+  push:
+  - Where does the device get what it needs to check that?
+  - A kiosk is handed a van's package by mistake. Then what?
+  good: Signs the list of hashes with a key kept apart from the storage. Devices hold only the public half, from the factory. The
+    signed list also names the version and the model, so the wrong one is refused.
+- step: two-slots
+  first: The plug is pulled in the middle of an install. What happens when the power returns?
+  push:
+  - How long is the kiosk out of service on a good day?
+  - The power goes at the very moment you switch. Now what?
+  good: Writes the new version into a second full slot while the old one runs. Switches with one small write that is either old or
+    new. Out of service for one restart, about {{restart_time}}.
+- step: trial
+  first: The new version is complete, and freezes a few seconds after it starts. Walk me through what happens next.
+  push:
+  - The screen is frozen, but the rest of the software still runs. Do you notice?
+  - A perfectly good version starts during a network outage. What does your design do?
+  good: Something outside the new version decides, by a hardware timer and a count of tries. A van that's soon switched off gets fewer tries than a kiosk. The new version must prove itself by its
+    screen, its card reader and reaching our server. Goes back without us. Accepts that a good version sometimes goes back, and
+    retries it later.
+- step: whole-fleet
+  first: The person running the release opens a page. What's on it?
+  push:
+  - The number stops moving at 92%. What should they think?
+  good: One row per device, updated by its own check-in. Counts split into on the version, on the way and not seen for {{away_after}},
+    adding up to the fleet. Doesn't add a stream for {{check_ins}}.
+- step: few-first
+  first: Who gets the new version on the first day?
+  push:
+  - How do you choose those devices?
+  - The same device asks twice. Can it get two different answers?
+  good: About {{first_share}}, then wider in steps with a wait. Chosen by a hash of the device and the version, inside each model, so the
+    group is like the fleet, stays the same, and isn't always the same devices. Not the office, and not whoever asks first.
+- step: gate
+  first: On the first day, 46 devices with the new version report failed card sales. Do you go on?
+  push:
+  - It's a public holiday. Does that change your answer?
+  - Who makes the decision at three in the morning?
+  good: Says that 46 means nothing alone, and compares with devices still on the old version at the same time, picked so that they
+    could have installed it too. A job applies a rule written beforehand, to the whole group and to each hardware model alone. If it can't tell, it doesn't go on.
+- step: quiet
+  first: The reports from both versions look the same. Are you ready to go on?
+  push:
+  - What would a device with a dead modem have told you?
+  - Some devices are switched off every night. How do you keep them out of it?
+  good: Counts the devices that installed the new version and haven't been heard from for about {{quiet_after}}, and compares that with
+    the old version. Starts from the devices that said they were starting it, so one that never came back is counted. Treats a gap as a reason to stop. Says that this takes hours to see, and that a device going silent late in its day is found only by a second look. Finding it unprompted is a strong sign.
+- step: undo
+  first: You've decided the version is bad. Get every device off it.
+  push:
+  - One of them has lost its connection. How does it hear you?
+  - A site loses its network for two days, for its own reasons. What happens there?
+  good: Goes back to the old slot with one restart, about {{undo_time}} for a device that can hear us. For one that can't, a rule on the device goes back after about {{no_contact}} without contact, only while the version is new, and once. The choice is made outside the new version, which may be broken. Counts time switched on.
+    Says that a site without network goes back for nothing, and accepts it.
+- step: long-offline
+  first: A van had the bad version downloaded and ready when it was switched off. Five weeks later it wakes. What happens?
+  push:
+  - What do you store on the server for a device that's away?
+  - Three versions went out meanwhile. Which does it install?
+  good: Restarts only on a fresh answer. The server works out the version to run now, and keeps no queue of orders. The van goes straight
+    to the newest one that's open to it, because a package is the whole software.
+- step: saved-data
+  first: The new version changed how sales are saved on the device. Then you go back. What does the old version find?
+  good: Has the new version write the old form beside the new one for a release, and drops it later. Names the oldest version each
+    package can follow, for devices that skip some.
+- step: gate-size
+  first: Your first group is {{first_group}}. What's the smallest problem it can show you?
+  good: Knows that two equal groups differ by chance, here by about {{chance_first_devices}} of {{group_installed}}. Sets the margin above
+    that, relies on the later, bigger groups for small faults, and treats a rare model on its own.
+- step: keys
+  first: The key that signs your packages has been stolen. What now?
+  good: Devices carry a second public key from the factory. The next package is signed with that one and removes the first. Only the spare can change the keys, so the thief can't remove it. Knows that a van
+    that was off still trusts the stolen key until it asks us.
+- step: our-side
+  first: Your update server is down for a day and a half. What do {{fleet}} do?
+  good: They get no answer, and nothing changes at once. Notices that a trial can't pass meanwhile, and that the device's own go-back rule could fire everywhere, and stops it, for instance with a signed
+    file kept elsewhere. Spreads the check-ins afterwards.
+- step: urgent
+  first: There's a security hole, and days are too long. What do you change?
+  good: Shortens the waits, keeps the first group, and says which faults the shorter wait can no longer show. Gives busy devices a deadline
+    to restart.
+wrong_roads:
+- says: Push the new version from our server to each device
+  exposes: Mobile networks block calls from outside, and a device that's off misses its turn.
+  shows: call-or-ask@call
+- says: Write the new version over the old one, and keep a backup file
+  exposes: After a power cut, nothing on the device can start, and nothing can read the backup.
+  shows: slots@one-slot
+- says: Let the server decide when a device must go back
+  exposes: The version that needs undoing may be the one that cut the device off.
+- says: Stop when more than a fixed number of devices fail
+  exposes: A holiday or a card network outage goes over it on any version.
+- says: Watch the crash and failure reports, and go on when they look normal
+  exposes: The devices with the worst fault send no report. If they add a comparison with the old version, ask what that still can't show.
+- says: Keep a queue of commands for each device
+  exposes: A van that was away works through old orders, and the first one starts the withdrawn version.
+levels:
+  mid: Has devices ask for their version, downloads in pieces that survive a cut link, and signs the package once pushed. Keeps the old version
+    on the disk, and goes back when the new one doesn't start. Rolls out in a few steps, and shows progress.
+  senior: Puts the decision to go back outside the new version, with a timer and a count of tries. Picks the first group so that it's like the
+    fleet, and compares it with devices on the old version at the same time. Accounts for every device, seen or not. Restarts only on a fresh answer.
+  staff: Sees unprompted that the worst fault sends no report, and counts the quiet devices on both versions. Gives a cut-off device its own way
+    back, and finds what could set it off by mistake, such as an outage of ours. Says how small a fault the first group can show, and covers saved
+    data and stolen keys.
+rubric:
+- dimension: requirements
+  strong: Asks who can visit a device, when it may restart, how it's connected and for how long at a time, and how fast a release must be.
+  weak: Treats the devices like servers that are always on and can be reached.
+  level:
+    mid: Asks how many devices there are and how they connect.
+    senior: Asks when a device may restart, and what a failed one costs today.
+    staff: Also asks what the hardware offers, and what a device can know about its own health.
+- dimension: estimation
+  strong: Does the three sums that decide something. The check-ins against one database, the download against a drive, and the size of the first group.
+  weak: Sizes servers that have almost nothing to do, and never notices that a van can't finish a download.
+  level:
+    mid: Works out the check-ins a second when asked.
+    senior: Shows that one drive is too short for the package, and changes the download.
+    staff: Says how many devices the first group really gives, and what that can and can't show.
+- dimension: architecture
+  strong: A device that asks, signed pieces from copies nearby, two slots with a trial, a row per device, and a rule that opens or stops each group.
+  weak: A server that sends commands to devices, and keeps a queue for the absent ones.
+  level:
+    mid: Reaches asking, a download that goes on, and an old version kept on the disk.
+    senior: Adds the trial, the groups and a comparison with the old version, and keeps the servers small.
+    staff: Has the server work out what each device should run now, so stopping, going back and long absences are one mechanism.
+- dimension: deepDive
+  strong: Walks one install through a power cut, a frozen screen and a lost connection, and says at each point what the device runs.
+  weak: Says that the device goes back, without saying who decides or how.
+  level:
+    mid: Handles the power cut, and a version that never starts.
+    senior: Handles a frozen screen that hides behind running software, and a trial that fails for no fault of the version.
+    staff: Handles a fault that shows after hours and cuts the device off, from the first count to the last kiosk back.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: disk for two versions, days for a release, good versions that sometimes go back, a day of waiting before
+    silence means something.'
+  weak: Presents every safety as free, or wants every one of them at any price.
+  level:
+    mid: Names the cost of two slots once asked.
+    senior: Weighs a longer wait against a slower release, and picks.
+    staff: Explains why a mistaken return is cheap and a missed one is dear, and sets every rule by that.
+- dimension: communication
+  strong: Follows one device through the update, and names what breaks before fixing it.
+  weak: Lists parts, and leaves the interviewer to work out what a device does with them.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads with the device, and says early that the servers are the easy part.
+    staff: Moves between one device and the whole fleet without losing the listener, and keeps time for the hard decision.
+notes: >-
+  Never hand over a fix. When a candidate is stuck, ask what the device can still do at that moment, or what the person running the release can
+  see. The good answers above are for judging, not for saying. Many candidates spend too long on servers. Let them do the sum, then move to the
+  device. Listen for who decides to go back. Our server and the new version itself both fail, so don't accept either as the only way. The turn of
+  the interview is the second question about reports. Give the candidate the equal counts, and wait. Don't say that devices are missing. If they
+  find it only after the push about a modem, count it a level lower. A small rescue system in place of two full slots is a fair choice. Ask how
+  long the kiosk is out of service. Waiting longer before the next group is also fair, but it doesn't show devices that can't report. Keep to the
+  phase minutes, so that every phase gets asked.
