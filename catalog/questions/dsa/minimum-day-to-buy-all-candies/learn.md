@@ -1,26 +1,31 @@
 ## Pattern
 
-Search over the answer day, with a greedy check that asks whether the coins that arrive by that day can pay for every candy.
+Check one target day by filling its coins with sale candies, then binary search over the days, because a day that works means every later day works too.
 
 ## Key insight
 
-A candy at the normal price costs 2 and can wait until the target day, so the only timing that matters is for sale candies. A sale candy bought on day d uses one of the coins that arrived by day d. Filling coins from the latest one backward is safe, because a sale that works for a later coin also works for an earlier one. A day that works makes every later day work too, so the first working day can be found by halving the range.
+Each candy bought at the sale price saves one coin, so with K candies day X needs at least 2K − X sale candies. A sale candy is paid with one coin that arrived by its sale day. Filling the coins from the last one back fits the most of them: at the earliest coin left free, every candy that could use it or a later coin already has one, and every earlier coin is taken. Waiting a day needs one sale candy fewer and never makes fewer fit, so one check settles a whole side of the range.
 
 ## Questions that lead there
 
-1. If every candy cost 2, what day would you need? What does a sale save you?
-2. A sale only applies on its own day. What does that say about when a sale candy must be paid?
-3. How many coins are there on day 1? How many sale candies can you pay for that day?
-4. Pick one target day. Which sale days up to it can you use, and how many coins arrive by each one?
-5. Why does filling the latest coin first lose nothing?
-6. If one day works, does a later day work too? What does that let you do?
+1. Show `question`. If every candy cost 2 coins, on which day could you buy them all? What does one sale candy save?
+2. On a target day X, how many coins have arrived? So how many sale candies do you need?
+3. A candy costs 1 coin only on its sale day. Which coins can pay for it?
+4. Which coins would you give out first? Show `fill-coins`, then step through it.
+5. Why did coins 6 and 7 stay free, and could any other way have fitted more?
+6. With that check, what is the simplest way to find the earliest day? Show `each-day`, then step through it.
+7. The answer can be 20 million. If one day works, what do you know about the next one? Show `one-split`.
+8. So what does one check in the middle tell you? Show `halve-days`, then step through it.
+9. When a day works, why does `hi` stay on it and not move past it?
+10. What if you counted every candy of a kind as a sale candy? Show `early-sale`, then step through it.
 
 ## Traps
 
-- **Counting every sale candy as cheap.** Ask whether one coin on day 1 can buy many candies. Let them run `count-all-trap`.
-- **Treating one offer as one candy.** Ask how many candies one all-day sale can cover. Let them run `one-sale-per-offer-trap`.
+- **Counting every candy of a kind as a sale candy.** Ask: "On day 1 you have one coin. How many candies can you buy that day?" Let them run `count-all-trap`.
+- **Counting one candy per offer.** Ask: "A sale runs all day. How many candies can one offer cover?" Let them run `one-sale-per-offer-trap`.
+- **Using a sale after the target day.** Ask: "The sale is on day 10. Can it help you finish by day 4?" Let them run `one-late-offer`.
 
 ## Prerequisites
 
 - Binary search over a range of answers.
-- Greedy reasoning about which choice can be made now without losing later.
+- Greedy choices: taking the choice that leaves the most room for the rest.
