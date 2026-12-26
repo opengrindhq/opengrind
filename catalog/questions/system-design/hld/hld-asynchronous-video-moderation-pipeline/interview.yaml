@@ -1,0 +1,245 @@
+# The interviewer's notes for video moderation, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Creators upload videos to our app, and each one has to be checked against our rules before the public can see
+  it. Some are published, some are removed, and some need a person to look. How would you design everything between the
+  upload and that result?
+clarifications:
+- ask: May anyone see a video before it's judged?
+  answer: Only its creator. Everyone else sees it after it's published.
+- ask: How many videos do we get?
+  answer: About {{uploads_per_day}}, and in the evening twice the average rate.
+  shows: question
+- ask: How long are they?
+  answer: '{{avg_video_min}} on average. The longest we accept is {{long_hours}}.'
+- ask: How soon should the checks finish?
+  answer: Within {{decide_target_min}} for nearly every video, long ones too.
+- ask: How long does a check take?
+  answer: For each minute of video, one machine needs about {{picture_s}} for the pictures and {{sound_s}} to turn the
+    sound into words. Looking for copies takes {{copy_s}}, and so does checking the words.
+- ask: Do we build the models?
+  answer: No. Each is a program that takes a piece of video and gives back a score from 0 to 1 for each rule.
+- ask: How many people review, and how fast?
+  answer: '{{moderators}}, each reviewing for {{review_hours}} a day, about {{review_min}} a video. Their shifts follow
+    the uploads.'
+- ask: How often are the checks unsure?
+  answer: Assume about {{held_share}} of videos.
+- ask: How long may a creator wait for a person?
+  answer: No more than {{wait_target_h}} because of someone else's uploads.
+- ask: Can we remove a video after it's published?
+  answer: Yes. Viewers can report it. Once we remove it, no new request for it may succeed {{gone_min}} later.
+- ask: Can a creator replace a video?
+  answer: Yes, at any time, even while it's being checked.
+- ask: Do we handle live streams?
+  answer: Not today.
+path:
+- phase: Scope, and the sizes that matter
+  minutes: 5
+  steps: []
+- phase: 'A first design: hidden until judged, answer first, ordered checks'
+  minutes: 8
+  steps:
+  - one-check
+  - answer-first
+  - chain
+- phase: Lost work, repeated work and a six-hour video
+  minutes: 12
+  steps:
+  - never-lost
+  - long-video
+- phase: Unsure scores, a bad file and a broken check
+  minutes: 10
+  steps:
+  - unsure
+  - bad-file
+  - check-down
+- phase: Taking down, who is next, and old verdicts
+  minutes: 10
+  steps:
+  - take-down
+  - who-next
+  - stale
+probes:
+- step: one-check
+  first: A video has just been uploaded and no check has run. What stops a viewer from opening it?
+  good: The state starts as checking, and links are given out only when it says published. Hidden is the default, so a
+    missing result can't show anything.
+- step: answer-first
+  first: Someone uploads a six-hour video. What does their phone wait for?
+  push:
+  - What must be saved before you say it's uploaded?
+  - Does the file itself go through your server?
+  good: One check takes {{long_pictures_min}}, so the phone waits only until the file and its row are saved. The check is a
+    job for workers. The phone sends the file straight to the object store over a link the server hands out.
+- step: chain
+  first: One check looks at pictures, one reads what was said, and one looks for copies. What runs when?
+  push:
+  - Who starts the next one?
+  - How do you know the last one is done?
+  good: The copy check first, since it's cheap and can end everything. Then pictures and sound side by side, and the words
+    after the sound. A count on the video's row falls with each finished job, and the one that takes it to zero starts the
+    decision.
+- step: never-lost
+  first: Your upload server saves the video and then dies. What happens to that video?
+  push:
+  - And if a machine freezes in the middle of a check, then wakes up?
+  - Can your count of finished checks ever go down twice?
+  good: Jobs are rows, saved in one transaction with the video or with the result before them. A loop every {{sweep_s}}
+    sends what wasn't sent, and what a dead worker held for {{lease_s}} without renewing. A late result is refused by its
+    try number, in the same update that lowers the count.
+- step: long-video
+  first: We promised {{decide_target_min}}, for six hours of video too. How?
+  push:
+  - One minute is terrible and the rest is fine. What's the video's score?
+  - What do all those jobs do to everyone else's videos?
+  good: Cuts it by time into {{long_pieces}} of {{piece_s}}, checked side by side, and takes the highest score. Runs each
+    piece a little into the next. Limits one creator to {{creator_cap}} out at a time, with a count raised in one
+    update, and lets the next one out in the transaction that ends a job. Reaches about {{long_total_min}}.
+- step: unsure
+  first: A cooking video scores 0.62 for weapons. Now what?
+  push:
+  - How do you decide how many videos people get?
+  - What does the person see when the video is six hours long?
+  good: Two cutoffs, with a person for what's between. The team's size sets how wide the middle can be, since
+    {{held_per_day}} held a day fits {{moderators}}, and reviewing every video needs {{all_review_people}}. The person sees
+    every doubtful piece, not only the highest.
+- step: bad-file
+  first: One file crashes your check every time. What happens to it?
+  push:
+  - Could somebody do that on purpose?
+  - When exactly do you count a try?
+  good: Stops after {{max_tries}} and holds the video for a person. A missing score never counts as a good one. The try is
+    counted when the job is taken, because the worker dies before it can report. Against files made to crash it, each check runs
+    in its own process, so the machine survives, and that creator gets a lower limit.
+- step: check-down
+  first: One of your checks is down for an hour, in the evening. Walk me through it.
+  push:
+  - How do you tell that from a few bad files?
+  - What does a creator see during that hour?
+  good: 'Holding them all is {{outage_videos}} against {{review_capacity}}. Notices when most of a check''s jobs fail, at
+    least {{min_failures}} from different creators, counting ones that hang for {{timeout_s}}, which is longer than the
+    longest job. Pauses that check, and refuses its jobs when a worker tries to take one, so those already on the queue use up
+    no tries either. Tests it now and then, and lets it back slowly. Creators see that checks are late.'
+- step: take-down
+  first: A moderator removes a public video. When can nobody start watching it any more?
+  push:
+  - Someone copied the link an hour ago. Does it work?
+  good: Links end after {{link_min}}, and the server that gives them out may remember a state for {{state_cache_min}}. So it's
+    {{gone_min}}. The app fetches a few seconds at a time and each fetch is checked. A delete message to the CDN goes out
+    too, but isn't relied on.
+- step: who-next
+  first: 'Four videos wait, and one moderator is free. Tell me which goes first and why.'
+  push:
+  - A shop uploads {{barn_clips}} and every one is held. What happens to the next creator?
+  - Could the hidden ones wait for ever?
+  good: Reported public videos first, since viewers are being hurt now. Then hidden ones, one from each creator in turn. The
+    score doesn't set the order. Public ones are usually only {{live_reviews_day}}, so there's time left for the rest. In a wave of
+    reports, one request in three still goes to a hidden video.
+- step: stale
+  first: A creator replaces the file while a moderator is watching the old one. She approves it. What happens?
+  push:
+  - Is there a moment between your comparing and your saving?
+  good: The verdict names the version and the state it saw, and one update compares and saves. The new file is a new version
+    and goes through every check. The replaced version leaves the review line in the same transaction, and its jobs are cancelled.
+- step: whose-jobs
+  first: That shop's clips reach your machines before they reach your people. What do they do there?
+  good: First come, first served, they'd take every worker {{barn_checks_min}}. With {{creator_cap}} out for one creator at a
+    time, others are taken almost at once, and the shop is done in about {{barn_capped_min}}. After a pause, new uploads go
+    first and the old ones wait on a second queue for spare workers, about {{backlog_min}}.
+- step: pick-cutoffs
+  first: How do you choose your two cutoffs, and how would you know what got through?
+  good: Sets them for each rule on labelled videos, weighing misses, wrong removals and review time. Reviews a random sample of
+    published videos every day, large enough to find rare ones, and watches each check's share of high scores.
+- step: false-reports
+  first: A crowd reports a video they simply don't like. What happens?
+  good: Reports open a review and never hide anything. A version already cleared isn't opened again for the same rule. Reporters
+    count for more when they've been right before, and linked accounts share one turn.
+- step: ten-times
+  first: Uploads grow ten times. What breaks first?
+  good: 'The people: {{tenfold_need}} arrive in an evening hour, and the team can do {{evening_reviews}}. Somebody who owns the
+    rules must choose longer waits or fewer held videos. Then the database, split by creator, at about {{tenfold_writes}}.'
+wrong_roads:
+- says: Run the checks while the upload request stays open
+  exposes: A six-hour video needs {{long_pictures_min}} for its pictures, and a dropped phone loses the work.
+- says: Rely on the queue alone to redeliver lost work
+  exposes: It can't redeliver a job it never got. The upload server can die between saving the video and sending the job.
+  shows: lost-job@gap
+- says: Average the scores of a long video's pieces
+  exposes: One bad minute in six hours disappears.
+- says: Publish when a check gives no answer, or skip it while it's down
+  exposes: A file that crashes the check, or an hour's outage, becomes a way past it.
+- says: Hold every video for a person while a check is down
+  exposes: That's {{outage_videos}} for a team that can do {{review_capacity}}.
+  shows: bad-hour
+- says: Order the review work by highest score
+  exposes: A hidden video hurts no viewer while it waits. A public one is being watched, whatever it scored.
+  shows: waiting@lineup
+- says: Order the review work by who came first
+  exposes: One shop's {{barn_clips}} keep everyone after it waiting for {{barn_wait_h}}.
+  shows: noor-wait
+- says: Read the version again just before saving the verdict
+  exposes: The file can be replaced between the read and the save.
+levels:
+  mid: Keeps videos hidden until judged, answers the phone before the checks, and runs them from a queue in a sensible order.
+    Retries a failed job a few times, and sends unsure videos to people. Finds the lost job and the shop's flood once asked.
+  senior: Finds the gap between saving and queueing alone, and makes repeated jobs harmless. Cuts long videos up and takes the
+    highest score. Never lets a missing score publish, and tells a bad file from a broken check. Puts reported public videos
+    first and gives creators turns, with a verdict that names its version.
+  staff: 'Sees early that machines are easy to add and people aren''t, and sizes the held share, an outage and a flood against the
+    team''s day. Adds up the whole time a removed video can still be fetched. Covers choosing and checking the cutoffs, catching
+    up after an outage, false reports, and who decides what gives when the review line grows.'
+rubric:
+- dimension: requirements
+  strong: Asks who may see a video before it's judged, how soon, how many moderators there are, how long a creator may wait, and
+    whether a public video can be taken down.
+  weak: Starts with boxes, and never asks what an unchecked video may do.
+  level:
+    mid: Asks how many videos, how long they are and how soon.
+    senior: Also asks about the review team, and what happens to a wrong decision.
+    staff: Sets what wins when two goals clash, such as late over unchecked, and says who agrees to that.
+- dimension: estimation
+  strong: Works out one long video's check, the workers for the evening, and what the review team can do in a day, each where it
+    decides something.
+  weak: Sizes storage and bandwidth at length, and never the people.
+  level:
+    mid: Shows that a six-hour video can't be checked while a phone waits.
+    senior: Compares an hour's outage with a day of the team's reviews.
+    staff: Finds that the review team is the limit, and how it moves with the held share and with growth.
+- dimension: architecture
+  strong: An upload path that answers first, jobs kept as rows with a queue for nudges, workers, a sweeper, a monitor, a review
+    table, and links that end.
+  weak: One service that runs every check in the upload request, or a queue as the only record of the work.
+  level:
+    mid: Reaches a queue, workers, an object store and a state in the database.
+    senior: Adds jobs saved with their results, a loop that finds lost work, and a review line that isn't a plain queue.
+    staff: Ties each part to a fault or a promise, and can say what happens when each one stops.
+- dimension: deepDive
+  strong: Walks one video through a crash, a frozen worker, a file that kills the check and a verdict on an old version, and
+    names the one update that keeps each safe.
+  weak: Says retries and exactly once, without saying what happens to a repeat.
+  level:
+    mid: Explains retries, and what happens after the last one, when asked.
+    senior: Shows why a repeated job can't lower the count twice, and when a try is counted.
+    staff: Also handles the check that hangs, the check that scores everything low, and the slow return after an outage.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: late videos for an outage, moderators'' time for a wider middle, link requests all day for a
+    quick removal, a long wait for one shop.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names a cost when asked.
+    senior: Weighs wrong removals against misses, and turns against first come.
+    staff: Says when they'd choose differently, and what they'd need to know first.
+- dimension: communication
+  strong: Follows one video through the system, and says what goes wrong before each fix.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads, naming each fault before fixing it.
+    staff: Keeps time across the phases, and steers to the people's work, where the hard choices are.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what the database shows after the crash, or who is hurt while a video
+  waits. The good answers above are for judging, not for saying. Two places separate levels. First, lost work: many say the queue
+  redelivers it. Ask about the upload server that dies before it sends anything. Second, the review line: most pick the highest
+  score. Ask who is watching that video right now. A candidate who sends each job from the row''s own transaction log instead of a
+  loop is fine, if they can say who notices when that stops. A candidate who takes the bad piece alone to a person, and not the
+  whole video, is fine too. If they order hidden videos by score within a creator''s turn, accept it, since the turns still protect
+  everyone else. Blocking an upload limit isn''t wrong, only unfair to an honest shop. Judge by what they reached alone: a step
+  reached only after a nudge counts a level lower. Keep to the phase minutes, so the review line gets its time.'
