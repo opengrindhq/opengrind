@@ -28,8 +28,9 @@ public:
         while (i < s.size()) {
             size_t j = i;
             while (j < s.size() && s[j] == s[i]) j++;
-            if ((long long)(j - i) > bestCount) {
-                bestCount = (long long)(j - i);
+            long long count = (long long)(j - i);
+            if (count > bestCount) {
+                bestCount = count;
                 bestMode = s[i];
             }
             i = j;
