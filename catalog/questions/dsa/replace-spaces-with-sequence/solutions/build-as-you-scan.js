@@ -1,7 +1,7 @@
 function replaceSpaces(text) {
-    const pieces = [];
+    const out = [];
     for (const ch of text) {
-        pieces.push(ch === ' ' ? '@40' : ch);
+        out.push(ch === ' ' ? '@40' : ch);
     }
-    return pieces.join('');
+    return out.join('');
 }
