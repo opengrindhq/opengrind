@@ -1,17 +1,35 @@
-## Add the two children and compare with the top node
+## Read three values, compare once
 
-The tree has exactly three nodes, so there is nothing to search. Read the top node's value. Add the left child's value and the right child's value. Then check whether the two are equal.
+The tree always has three nodes, so there is nothing to search for. The hard part is answering exactly what was asked. Both children count, and the test is equal, not at least.
 
-Negative values need no special care. Addition works the same for them, so `-4` and `4` are handled by the same rule.
+There is no slower way worth writing first. Every correct answer has to read all three numbers, because changing any one of them can change the answer. So the simplest way is already the fastest, and nothing needs saving.
 
-Walk through the example `[7, 3, 4]`:
+Add the left child and the right child to get the total. Then ask whether the top node holds the same number. The picture below does this for the first example.
 
-| Step | Value |
-|---|---|
-| Top node | 7 |
-| Left plus right | 3 + 4 = 7 |
-| Equal? | yes, so the answer is `true` |
+<figure data-figure="add-and-compare"></figure>
 
-The work is one addition and one comparison, whatever the values are. So the time is O(1), and the space is O(1).
+Numbers can be negative, and the same steps still work. In the second example, watch why a left child that is already too big doesn't settle the answer.
 
-Two near misses fail. Comparing with only one child ignores half the sum. Asking whether the top node is at least the sum says yes too often, because a bigger top node is not an equal one.
+<figure data-figure="negative-child"></figure>
+
+### Why it is correct
+
+The code follows the question word for word: add the two children, then return whether the top node equals the total. There are no other nodes to forget. No number needs a rule of its own either. A child that holds 0 adds nothing, and a negative child takes something away.
+
+### Two checks that look right
+
+**The left child only.** This check compares the top node with the left child and stops. The picture shows it on `[6, 3, 3]`, where the right child is the missing half.
+
+<figure data-figure="left-short"></figure>
+
+It fails the other way too. For `[11, 11, 11]` it returns `true`, because the top node equals the left child. The total is 22, so the answer is `false`.
+
+**At least instead of equal.** This check adds both children, then asks whether the top node is at least the total. It never misses a match, so it is easy to trust. The picture shows a miss that it lets through, `[9, 3, 1]`.
+
+<figure data-figure="bigger-top"></figure>
+
+It returns `true` for every top node that is too big. Only a top node smaller than the total makes it return `false`.
+
+### Cost
+
+The code reads three numbers, adds once and compares once, whatever the numbers are. That is O(1) time. It stores nothing that grows, so it uses O(1) space.
