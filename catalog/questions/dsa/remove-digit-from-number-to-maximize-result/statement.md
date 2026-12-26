@@ -1,12 +1,14 @@
-You are given a number written as a string `number`, and one digit `digit`. Remove exactly one place where `digit` appears in `number`. The digit appears at least once.
+You are given a number written as a string `number`, and one digit `digit`. The digit appears at least once in `number`, and may appear many times.
 
-Write down the digits that are left, in their original order. Every choice leaves the same number of digits, so the best choice is the one that leaves the largest number.
+Remove exactly one copy of `digit`. The digits that are left keep their order.
 
-Return the remaining digits as a string.
+<figure data-figure="question"></figure>
+
+Choose the copy whose removal leaves the largest number. Return the digits that are left as a string.
 
 ## Constraints
 
 - `2 <= number.length <= 100`
-- `number` contains only the digits `1` to `9`.
+- `number` contains only the digits `0` to `9`, and does not start with `0`.
 - `digit` is one of the digits `1` to `9`.
-- `digit` occurs at least once in `number`.
+- `digit` appears at least once in `number`.
