@@ -1,25 +1,28 @@
 ## Pattern
 
-Change one character at a time, based on its code.
+One pass over a string, where each character is changed or copied by looking at its code.
 
 ## Key insight
 
-In the character codes, every capital letter has the same gap below its small-letter partner. Only the capitals fall in that range, so a fixed shift changes exactly the letters that need it.
+Codes 65 to 90 belong to the capital letters and to nothing else. Each small letter's code is 32 more than its capital's. So one check and one addition change every capital, and leave everything else alone.
 
 ## Questions that lead there
 
-1. Which characters must change, and which must not?
-2. Where do the codes of the capital letters start and stop?
-3. What is the code of a small letter compared with its capital?
-4. If you add that same gap to every character in the capital range, what else changes?
-5. Check the first and last capital letter, and the characters just outside the range.
+1. Show `question`. Which characters changed, and which stayed?
+2. You could write out all 26 pairs of letters. How many might you look through for one character?
+3. A computer stores each character as a number, its code. Show `two-lines`, one line at a time. Where do the capital letters start and stop?
+4. Compare the code of `a` with the code of `A`, then `z` with `Z`. What do you notice?
+5. Why does the same addition work for all 26 letters?
+6. Show `edges` and step through it. Before each step, ask: "Changed or copied?"
+7. The code of a digit is below 65. What does the check do with it?
 
 ## Traps
 
-- **Missing the last capital.** Ask whether your range includes the final letter. Let them run `boundaries`.
-- **Changing everything with one bit.** Ask what happens to a symbol next to the letters. Let them run `boundaries`.
+- **Stopping before Z.** Ask: "Does your range include the last capital letter?" Let them run `boundaries`.
+- **Turning on 32 in every character.** Ask: "What does your change do to a character that is not a letter?" Let them run `boundaries`, then show the picture of it going wrong, every-code.
+- **Adding 32 to digits or punctuation.** Ask: "What should happen to a 0?" Let them run `digit-zero`.
 
 ## Prerequisites
 
-- Strings as sequences of characters.
-- Character codes, at least for the letters.
+- Reading a string one character at a time.
+- Turning a character into its code, and a code back into a character.
