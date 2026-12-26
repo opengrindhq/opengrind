@@ -1,26 +1,30 @@
 ## Pattern
 
-Count the letters first, then read the digits in an order where each count is taken away from the ones that share its letters.
+A frequency count, then solving by elimination. Count how many of each letter there are, then settle one digit at a time, in an order where only one unknown is left each time.
 
 ## Key insight
 
-Some letters belong to only one digit word. The letter z is only in zero, w only in two, u only in four, x only in six and g only in eight. Those five counts can be read straight away. Each of the other digit words shares a letter with one of them, so that shared count has to come out before the rest can be read.
+A letter settles a digit once every other word that has the letter is settled. Only zero has a z, so the z's settle zero at once. Two, four, six and eight each have such a letter too: w, u, x and g. After those five, the o's that zero, two and four don't use can only belong to one. Three, five, seven and nine follow in the same way.
 
 ## Questions that lead there
 
-1. Which digit words have a letter that none of the other words use?
-2. If you count the letter o, what does that count include?
-3. Which digits can you read with no help from the others?
-4. Once you know zero, two and four, what is left of the count for o?
-5. Once you know eight, which count still includes the letter h from eight?
-6. Can you get all ten counts from the five letters you read first and the totals that are left?
+1. Show `question`. If you had these letters on paper tiles, how would you try to rebuild the words?
+2. Show `took-one`, then step through it. All the letters of one were there. Why was it wrong to take it?
+3. Does it matter where in the string a letter sits? So what is worth writing down?
+4. A string has one z. What do you know for sure? Which other digits have a letter like that?
+5. Show `settle`, then step through the first five steps. Ask for each count before it appears.
+6. Now look at o. Which words have it, and which of those are settled already?
+7. The second example has two o's. How many are explained, and what is left for one?
+8. Which digits need another digit settled first? Why must five come before nine?
+9. Step through the rest of `settle`. What do you do with the ten counts at the end?
 
 ## Traps
 
-- **Reading a count straight from its letter.** The o in zero, two and four must come out before one is read. Let them run `trap-zeros-scrambled`.
-- **Taking the digit words in order from zero to nine.** An early word can use the letters a later word needs. Let them run `trap-noentwi`.
+- **Settling a digit straight from a letter that other words have.** Ask where each o comes from when there are three zeros. Let them run `trap-zeros-scrambled`.
+- **Taking whole words in order from zero.** Finding all the letters of a word doesn't prove the word was written. Let them run `trap-noentwi`.
+- **Settling nine too early.** Its letter i is also in five, six and eight, so all three come first. Let them run `typical-all-digits`.
 
 ## Prerequisites
 
-- Counting items in a hash table or a fixed array of counters.
-- Solving a small chain of equations by taking known values away from totals.
+- Counting items with a hash map or a fixed-size list.
+- Finding one unknown in a sum when the other parts are known.

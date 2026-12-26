@@ -1,21 +1,23 @@
+// The letter that settles each digit, from zero to nine.
+const LETTER = 'zowhufxsgi';
+// The other digits whose words use that same letter.
+const OTHERS = [[], [0, 2, 4], [], [8], [], [4], [], [6], [], [5, 6, 8]];
+// Every digit comes after its OTHERS, so their counts are known when it needs them.
+const ORDER = [0, 2, 4, 6, 8, 1, 3, 5, 7, 9];
+
 function originalDigits(s) {
-    const c = new Array(26).fill(0);
-    for (const ch of s) c[ch.charCodeAt(0) - 97]++;
-    const letter = (x) => c[x.charCodeAt(0) - 97];
-    const cnt = new Array(10).fill(0);
-    // Zero, two, four, six and eight each have a letter that no other digit word uses.
-    cnt[0] = letter('z');
-    cnt[2] = letter('w');
-    cnt[4] = letter('u');
-    cnt[6] = letter('x');
-    cnt[8] = letter('g');
-    // The rest share letters with those words, so the shared letters come out first.
-    cnt[1] = letter('o') - cnt[0] - cnt[2] - cnt[4];
-    cnt[3] = letter('h') - cnt[8];
-    cnt[5] = letter('f') - cnt[4];
-    cnt[7] = letter('s') - cnt[6];
-    cnt[9] = letter('i') - cnt[5] - cnt[6] - cnt[8];
+    const letters = new Array(26).fill(0);
+    for (const ch of s) letters[ch.charCodeAt(0) - 97]++;
+    const count = new Array(10).fill(0);
+    for (const digit of ORDER) {
+        const letter = LETTER[digit];
+        const others = OTHERS[digit];
+        const total = letters[letter.charCodeAt(0) - 97];
+        let taken = 0; // how many of this letter the other words use
+        for (const other of others) taken += count[other];
+        count[digit] = total - taken;
+    }
     let out = '';
-    for (let d = 0; d < 10; d++) out += String(d).repeat(cnt[d]);
+    for (let digit = 0; digit < 10; digit++) out += String(digit).repeat(count[digit]);
     return out;
 }

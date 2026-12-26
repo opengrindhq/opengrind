@@ -1,19 +1,22 @@
 from collections import Counter
 
+# The letter that settles each digit, from zero to nine.
+LETTER = "zowhufxsgi"
+# The other digits whose words use that same letter.
+OTHERS = [[], [0, 2, 4], [], [8], [], [4], [], [6], [], [5, 6, 8]]
+# Every digit comes after its OTHERS, so their counts are known when it needs them.
+ORDER = [0, 2, 4, 6, 8, 1, 3, 5, 7, 9]
+
 
 def original_digits(s: str) -> str:
-    c = Counter(s)
+    letters = Counter(s)
     count = [0] * 10
-    # Zero, two, four, six and eight each have a letter that no other digit word uses.
-    count[0] = c["z"]
-    count[2] = c["w"]
-    count[4] = c["u"]
-    count[6] = c["x"]
-    count[8] = c["g"]
-    # The rest share letters with those words, so the shared letters come out before reading them.
-    count[1] = c["o"] - count[0] - count[2] - count[4]
-    count[3] = c["h"] - count[8]
-    count[5] = c["f"] - count[4]
-    count[7] = c["s"] - count[6]
-    count[9] = c["i"] - count[5] - count[6] - count[8]
-    return "".join(str(d) * count[d] for d in range(10))
+    for digit in ORDER:
+        letter = LETTER[digit]
+        others = OTHERS[digit]
+        total = letters[letter]
+        taken = 0  # how many of this letter the other words use
+        for other in others:
+            taken += count[other]
+        count[digit] = total - taken
+    return "".join(str(digit) * count[digit] for digit in range(10))
