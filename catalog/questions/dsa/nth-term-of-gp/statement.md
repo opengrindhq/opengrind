@@ -1,6 +1,8 @@
-You are given three integers `n`, `a` and `r`. A geometric progression starts with `a`, and each next term is the previous term times `r`. So the terms are `a`, `a * r`, `a * r^2`, and so on.
+You are given three integers `n`, `a` and `r`. A geometric progression is a list of numbers that starts with `a`. Each later term is the term before it times the ratio `r`.
 
-Return the `n`th term, where the first term is term 1. Give the answer modulo `10^9 + 7`.
+Return term `n`, where term 1 is `a` itself. The term can be very large, so return it modulo `10^9 + 7`: the remainder after dividing it by `10^9 + 7`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
