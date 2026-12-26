@@ -1,26 +1,31 @@
 ## Pattern
 
-Counting occurrences to answer a yes or no question, with an early exit as soon as the count is enough.
+Counting the copies of each letter in one pass, and stopping as soon as one count is high enough.
 
 ## Key insight
 
-The piece that sits inside the other two must show up three separate times in the string: once as itself, once inside one of the other pieces, and once inside the third piece. A single letter is always enough to carry that, so the question reduces to whether any letter shows up that often.
+A piece that sits inside both others puts its letters in all three pieces, so any one of them has three copies. Three copies are also enough: cut just before and just after the second one, and that single letter is the middle piece.
 
 ## Questions that lead there
 
-1. Write the brute force for three pieces. How many cuts are there for 100,000 letters?
-2. Which piece is the hardest to fit inside two others? Start with the middle piece.
-3. Could that middle piece be a single letter? What happens to its copies then?
-4. How many copies of that letter do you need: two, or more?
-5. If a letter appears three times, where can you cut?
-6. So what property of the whole string decides the answer?
+1. Show `question`. Which piece is inside both of the others? Could it have been the front or the middle?
+2. How would you decide with no cleverness at all? Show `every-split`, then step through it.
+3. How many cuts is that for 100,000 letters?
+4. Take any cut that works, and one letter of the shared piece. Which pieces hold that letter?
+5. What if a letter has only two copies? Show `two-copies`, then step through it. Why does every line have a cross at every step?
+6. Now a letter has three copies. Where would you cut? Which copy becomes a piece of its own?
+7. So what is enough to know about each letter?
+8. Show `count-copies`, then step through it. When can we stop reading?
+9. Must the copies sit side by side? Show `side-by-side`, then step through it.
+10. What does the code return for a string of two letters, and does it need a special case?
 
 ## Traps
 
-- **Two copies are enough.** Ask: where would the shared piece's letter sit on its other side? Let them run `abab-pairs`.
-- **The copies must touch.** Ask whether the three copies of a letter need to be next to each other. Let them run `abaca-spread`.
+- **Two copies are enough.** Ask: "Which piece goes without the letter?" Let them run `abab-pairs`.
+- **The copies must touch.** Ask: "What happens to the letters between the copies?" Let them run `abaca-spread`.
 
 ## Prerequisites
 
-- Reading a string one character at a time.
-- Substring checks, and how a cut splits a string into three pieces.
+- Reading a string one letter at a time.
+- What a substring is.
+- Keeping a count for each letter, in an array or a hash map.
