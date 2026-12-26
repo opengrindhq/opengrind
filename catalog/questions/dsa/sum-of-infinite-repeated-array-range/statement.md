@@ -1,6 +1,10 @@
-You are given an array `nums` of length `n`. Picture the array repeated forever, one copy after another, so the infinite array starts `nums[0]`, `nums[1]`, ..., `nums[n-1]`, then the same values again, and so on. Positions in the infinite array start at 1.
+You are given an array `nums` of `n` integers. Repeat it forever to get an infinite array: `nums[0]`, `nums[1]`, ..., `nums[n - 1]`, then the same values again, and so on. Positions in the infinite array start at 1, so position 1 holds `nums[0]`.
 
-You are also given queries. Each query is a pair `[L, R]`. For it, return the sum of the infinite array from position `L` to position `R`, both included. Reduce each answer modulo `1000000007`, and return the answers in the same order as the queries.
+You are also given a list of queries. Each query is a pair `[L, R]`. Its answer is the sum of the infinite array from position `L` to position `R`, both included, modulo `1000000007`.
+
+<figure data-figure="question"></figure>
+
+Return the answers in the same order as the queries.
 
 ## Constraints
 
