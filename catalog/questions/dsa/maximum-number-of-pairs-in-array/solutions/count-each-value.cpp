@@ -4,14 +4,15 @@ using namespace std;
 class Solution {
 public:
     vector<int> numberOfPairs(vector<int>& nums) {
-        vector<int> count(101, 0);
+        vector<int> counts(101, 0);
         for (int value : nums) {
-            count[value]++;
+            int count = counts[value] + 1;
+            counts[value] = count;
         }
         int pairs = 0, leftover = 0;
-        for (int c : count) {
-            pairs += c / 2;
-            leftover += c % 2;
+        for (int count : counts) {
+            pairs += count / 2;
+            leftover += count % 2;
         }
         return {pairs, leftover};
     }

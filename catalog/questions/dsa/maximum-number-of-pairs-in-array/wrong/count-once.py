@@ -1,5 +1,5 @@
 def number_of_pairs(nums: list[int]) -> list[int]:
-    # Wrong on purpose: a value with any number of copies gives at most one pair.
+    # Wrong on purpose: a value that repeats is counted as one pair, however many copies it has.
     counts: dict[int, int] = {}
     for value in nums:
         counts[value] = counts.get(value, 0) + 1
