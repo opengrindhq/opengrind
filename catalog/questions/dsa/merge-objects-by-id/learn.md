@@ -1,27 +1,31 @@
 ## Pattern
 
-Group records by a key, then combine each group. Here the key is the id, the groups have at most two members, and the result is written out in id order.
+Group items with a hash map, using a key that is the same for every item that belongs together. Here the key is the id, a group has at most two objects, and the groups are written out in id order.
 
 ## Key insight
 
-Keep a hash map from id to that object's keys and values. Put the first list in, then copy each object of the second list into the entry for its id. Writing the second list last makes its values win without any comparing. Then sort the ids as numbers and write each object in the fixed key order.
+Two objects are partners exactly when their ids match, so the id says where an object goes. Keep one row of keys and values for each id, in a hash map from id to row. Give the first list its rows, then copy each object of the second list into the row for its id. The second list is copied last, so its values stay. Then sort the ids as numbers and write each row out.
 
 ## Questions that lead there
 
-1. Before any merging, how do you turn one string into an id and a set of keys and values?
-2. For one object of the second list, how would you find its partner in the first list? How much work is that for every object?
-3. With `10^5` objects in each list, how many comparisons does that search make in the worst case?
-4. What would let you go from an id straight to what you have stored for it?
-5. When both objects have the same key, which one should you write in last, so the right value is left?
-6. Once everything is stored by id, what is left to do before you write the answer?
+1. Show `question`. Which objects of the two lists belong together, and what happens to the others?
+2. How do you turn one string into an id and a set of keys and values?
+3. How would you find an object's partner with no cleverness at all? Show `partner-search`, then step through it.
+4. What did id 1 cost, though it has no partner? With `10^5` objects in each list, how many comparisons is that in all?
+5. What do two partners share that no other object has?
+6. So where could you store an object, so that its partner finds it with no search?
+7. Show `shared-rows`, then step through it. When id 2 comes the second time, which values stay, and why?
+8. The rows stand in the order the ids were met. What is left to do before you write the answer?
+9. Show `text-order`, then step through it. Why does 10 land before 2?
+10. Two sorted lists can be merged by walking them together. Show `unsorted-walk`, then step through it. What goes wrong here?
 
 ## Traps
 
-- **First list wins.** The candidate copies the first object over the second. Ask: "On a key both have, whose value is left when you are done?" Run `second-overrides`.
-- **Replacing the whole object.** The candidate keeps the second object and drops the first. Ask what happens to a key only the first object has. Run `extra-keys-first`.
-- **Skipping a zero.** The candidate falls back to the first value when the second one looks false. Ask what the code does when the second value is zero. Run `overwrite-zero`.
-- **Sorting ids as text.** The candidate sorts by the id as it is written. Ask how 10 compares to 2 as words. Run `text-order-ids`.
-- **Assuming sorted input.** The candidate walks both lists with one index each. Ask whether the task promises any order. Run `unsorted-input`.
+- **First list wins.** The learner copies the first object over the second. Ask: "On a key both have, whose value is left when you are done?" Run `second-overrides`.
+- **Replacing the whole row.** The learner stores the second object and drops the first. Ask what happens to a key only the first object has. Run `extra-keys-first`.
+- **Skipping a zero.** The learner falls back to the first value when the second one reads as false. Ask what the code does when the second value is 0. Run `overwrite-zero`.
+- **Sorting ids as text.** The learner sorts by the id as it is written. Ask how 10 compares to 2 as words. Run `text-order-ids`.
+- **Trusting the order of the lists.** The learner walks both lists together, one position in each. Ask whether the task promises any order. Run `unsorted-input`.
 
 ## Prerequisites
 

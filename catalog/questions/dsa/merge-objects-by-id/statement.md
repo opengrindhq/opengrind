@@ -6,6 +6,8 @@ Merge the two lists by `id` and return the result as one list of strings:
 - Two objects with the same `id` become one object. It has every key either of them has. When both have a key, the value from `second` wins, whatever it is, `0` and negative values included.
 - The result is sorted by `id` in ascending numeric order.
 
+<figure data-figure="question"></figure>
+
 Every object, in the input and the output, is written as `{"key": value, "key": value}`: keys in double quotes, a colon and one space before each value, and a comma and one space between entries. In the input the keys may come in any order. In the output, `id` comes first and the other keys follow in ascending alphabetical order, where a key comes before any longer key that starts with it (`i` before `ic`). An object holding only its id is written `{"id": 7}`.
 
 ## Constraints

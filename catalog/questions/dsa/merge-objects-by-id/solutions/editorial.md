@@ -1,24 +1,51 @@
-Both approaches start the same way. Each string is split into its entries on `", "`, and each entry into a key and a value on `": "`. Writing an object back is the reverse: `id` first, then the other keys in sorted order.
+Merging two objects is easy. The hard part is finding which two belong together, because the lists come in any order.
+
+Both approaches read and write the same way. Drop the braces of a string, split it on `", "`, and split each entry on `": "` into a key and a value. To write an object back, put `id` first, then its other keys in alphabetical order.
 
 ## Scan the other list for each id
 
-For each object of the first list, look through the second list for the same id. If you find it, copy its keys in, so its values win, and mark it used. Then add every unused object of the second list, sort all objects by id and write them out.
+Call two objects with the same id partners. For each object of `first`, read through `second` until its partner turns up. Copy the partner's keys over it, so the values from `second` win. At the end, add the objects of `second` that were never matched, and sort everything by id.
 
-It is correct, because every pair with a shared id is found and merged, and every other object is kept. But each search can read the whole second list: `O(n * m + (n + m) log(n + m))` time and `O(n + m)` space, for `n` and `m` objects. That is too slow for the largest inputs.
+The picture below walks the first example.
+
+<figure data-figure="partner-search"></figure>
+
+It is correct, because every object of `first` is checked against all of `second` until it finds its partner. But an object without a partner costs a read of the whole list. With 100,000 objects in each list and no shared ids, that is 10 billion comparisons.
+
+For `n` and `m` objects it takes `O(n * m + (n + m) log(n + m))` time and `O(n + m)` space.
 
 ## Collect by id, then sort
 
-Keep a hash map from id to that object's keys and values. Put every object of the first list in. For each object of the second list, copy its keys into the entry for its id, making a new entry if there is none. Its values are written last, so they win on every shared key, whatever they are. Keys only one side has are kept, which gives the union.
+An id appears at most once in each list. So two objects are partners exactly when they carry the same id, and the id itself can say where an object goes.
 
-Then sort the ids as numbers, not as text, and write each object out. Each object is read and stored once, and the sort dominates: `O((n + m) log(n + m))` time and `O(n + m)` space, with at most 10 keys per object.
+Keep one row of keys and values for each id. A structure that goes straight from a name, such as an id, to what is stored for it is called a hash map. Here it goes from an id to its row.
 
-On the first example, `first` holds ids 1 and 2, and `second` holds ids 2 and 3:
+1. Give each object of `first` a row.
+2. Copy each object of `second` into the row for its id. If there is none, start one.
+3. Sort the ids as numbers and write each row out.
 
-| Step | Object read | Map after the step |
-|---|---|---|
-| 1 | first, id 1 | 1: a 5 |
-| 2 | first, id 2 | 1: a 5; 2: b 3 |
-| 3 | second, id 2 | 1: a 5; 2: b 7, c 1 |
-| 4 | second, id 3 | 1: a 5; 2: b 7, c 1; 3: a 4 |
+Watch id 2 below: its second object goes straight to the right row.
 
-In step 3, `b` changes from 3 to 7 because the second list wins, and `c` is added. Sorting the ids gives 1, 2, 3, so the answer is `{"id": 1, "a": 5}`, `{"id": 2, "b": 7, "c": 1}` and `{"id": 3, "a": 4}`.
+<figure data-figure="shared-rows"></figure>
+
+### Why it is correct
+
+Both objects with one id always reach the same row, and no other object does. Copying keys in never removes one, so the row ends with every key either object had. `second` is copied last, so its value stays on every shared key.
+
+### Traps
+
+**Trusting the order of the lists.** Two sorted lists can be merged by walking them together, one position in each. These lists are not sorted. The picture below runs that walk on ids 5, 1 and 1, 5.
+
+<figure data-figure="unsorted-walk"></figure>
+
+**Sorting ids as text.** The rows can be right and the order still wrong, as on ids 2, 10 and 1.
+
+<figure data-figure="text-order"></figure>
+
+**Treating 0 as missing.** Code such as `new or old` drops a `0` from `second`, because `0` reads as false. If `a` is 5 in `first` and 0 in `second`, the answer is 0.
+
+**Replacing the whole row.** Storing the second object in place of the first loses the keys only the first had. In the third example, `{"id": 7}` in `second` must leave `x` in place.
+
+### Cost
+
+Each object is read once and goes to its row in constant time on average. An object has at most 10 keys, so copying and writing one takes constant time too. Sorting up to `n + m` ids costs the most: `O((n + m) log(n + m))` time in all. The rows take `O(n + m)` space.
