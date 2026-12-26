@@ -1,11 +1,12 @@
 function stringWithoutAaaOrBbb(a, b) {
     const out = [];
     while (a > 0 || b > 0) {
-        let pick = a >= b ? 'a' : 'b';
+        const bigger = a >= b ? 'a' : 'b'; // level piles: a goes first
+        let pick = bigger;
         const n = out.length;
-        // Two of the same letter already at the end: the next one must be the other letter.
-        if (n >= 2 && out[n - 1] === pick && out[n - 2] === pick) {
-            pick = pick === 'a' ? 'b' : 'a';
+        // The last two letters are both this one: it waits, and the other letter goes in.
+        if (n >= 2 && out[n - 1] === bigger && out[n - 2] === bigger) {
+            pick = bigger === 'a' ? 'b' : 'a';
         }
         if (pick === 'a') {
             a--;

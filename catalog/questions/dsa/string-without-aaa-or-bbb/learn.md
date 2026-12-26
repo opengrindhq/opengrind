@@ -1,25 +1,30 @@
 ## Pattern
 
-Build the answer one letter at a time, and let a simple rule choose each letter.
+A greedy choice at each step: use the bigger pile, and make it wait only when its letter is already there twice in a row.
 
 ## Key insight
 
-Always take from the bigger pile. The rule only fails when the last two letters already match that bigger letter. Then the other letter goes in. On valid counts the other pile still has a letter at that moment, so the rule never gets stuck.
+Only the last two letters can block the next one. While one pile is ahead, the other letter goes in only after a full pair, so the lead closes two for one. When the bigger pile has to wait, a valid input still has a copy of the other letter to split the pair.
 
 ## Questions that lead there
 
-1. Take a equal to 4 and b equal to 2, and write the letters one at a time. What happens if you always take a?
-2. When the bigger pile is in use, what do the last two letters tell you?
-3. Once the bigger letter has been forced to switch, which pile is bigger now?
-4. What does taking from the bigger pile do to the gap between the two piles?
-5. What must be true about the two piles at the start for the rule to finish?
+1. Show `question`. Which of the two letters will be harder to use up, and why?
+2. What if we use the bigger pile every time? Show `bigger-only`, then step through it. What did this rule never look at?
+3. How far back in the string do you need to look before placing the next letter?
+4. When the bigger pile has to wait, what goes in? Show `look-back`, then step through it. How long does the pile wait?
+5. Why compare the piles at all? Could the letters just take turns? Show `one-each`, then step through it. What happens to b's lead?
+6. How many b's does our rule place for each a while b is ahead? Show `two-for-one`, then step through it and watch the lead.
+7. The rule would be stuck if b had to wait and no a was left. Show `no-place-left`, then step through it. How many b's would there have to be?
+8. Why can't a valid input have that many?
 
 ## Traps
 
-- **Ignoring the last two letters.** Ask: "What does the string look like once the bigger pile is used in a row?" Let them run `ignored-run-trap`.
-- **Alternating, then dumping the rest.** Ask: "What is left at the end, and how is it laid out?" Let them run `alternate-trap`.
+- **Never looking at the last two letters.** Ask what the third letter is when a has 4 copies and b has 2. Let them run `ignored-run-trap`.
+- **Taking turns, then adding the rest.** Ask how far b is ahead after each turn. Let them run `alternate-trap`.
+- **Looking at the last letter only.** Ask whether two in a row are allowed. Let them run `example-2`.
 
 ## Prerequisites
 
-- Greedy choices: a local rule that is safe at every step.
-- Building a string one character at a time while looking back at the last two.
+- Keeping a count for each letter.
+- Building a string by adding letters at the end.
+- Looking at the last two letters of a string.
