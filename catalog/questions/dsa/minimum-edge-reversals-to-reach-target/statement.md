@@ -2,6 +2,10 @@ You are given a directed graph with `n` nodes, numbered from `0` to `n - 1`, and
 
 You may reverse any edge. To reverse the edge from `x` to `y`, remove it and add an edge from `y` to `x` in its place. Each reversal counts as one operation. Edges you don't reverse stay as they are.
 
+The first example is drawn below.
+
+<figure data-figure="question"></figure>
+
 Return the minimum number of reversals needed so that at least one directed path runs from `start` to `target`. If no number of reversals can make that happen, return `-1`.
 
 ## Constraints
