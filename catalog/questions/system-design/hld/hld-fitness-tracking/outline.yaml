@@ -1,0 +1,829 @@
+# Fitness Tracking: the story's spine, written before any other file, from the question alone.
+# Every other file names these step ids. A number is an id in numbers.yaml; a picture is an id in figures.yaml
+# (map:<step> is the growing map's stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# The thesis, in a line: keep the points she recorded, and work out everything else from them, as often as needed.
+#
+# Values numbers.yaml should start from (all assumptions, said as assumptions):
+#   runs_day 10 million runs and rides a day; run_min 60 on average; one point a second, so run_points 3,600.
+#   peak_factor 5 (Sunday morning). point_rate = 10M x 3,600 / 86,400 x 5, about 2.1 million a second at peak.
+#   db_writes 10,000 a second for one database; db_reads 50,000 lookups a second for one database.
+#   piece_min 5, so 12 pieces an hour's run; piece_rate about 6,900 a second at peak. point_bytes 20, so a piece is
+#   6 KB, a run 72 KB (small: size is NOT why we cut it), and day_bytes 720 GB a day.
+#   finish_rate = 10M / 86,400 x 5, about 580 a second at peak. One database takes a few writes for each.
+#   ready_s 30: results on her history within 30 seconds of the last piece, 99 times in 100. Sum the path at a slow
+#   percentile, path_s: Finish checked, the wait in the queue, the work, the write. Workers sized for the Sunday peak plus spares:
+#   work_s 0.2 a run, so about 116 busy at peak; run about twice that.
+#   feed_runs 20 on a page, so feed_points = 20 x 3,600 = 72,000; line_points about 150 for an hour's short line.
+#   friends_each 50; feed_opens_day 100 million; at the same peak about 5,800 opens a second, so
+#   feed_lookups = 5,800 x 50, about 290,000 a second, against db_reads. Ready lists cost 580 x 50, about 29,000 small
+#   adds a second, and each open reads his list, his friends and 20 cards: store_load, about 156,000 a second in all. A zone
+#   number for each card (step 11) makes it zone_load, about 272,000, over store_nodes in-memory machines (store_ops 100,000 each, half used). Never say one machine holds them.
+#   pull_load: the same page from a cached list for each friend, about 411,000 a second.
+#   person_rows 2,000: a keen runner's ten years of runs. Small enough to add up on every visit.
+#   line_m 5: how far the short line may be from the road she ran.
+#   zone_m 400 (radius, and the smallest she may pick); shift_m 300 (the most the centre moves), so the door is always 100 m or more inside the edge.
+#   give_up_h 24. noise_m 10 (the noise rule's circle), max_speed_ms 12 for a run (a ride has its own).
+#
+# The running example (the same in the pages, pictures and rooms):
+#   Sunday. 7:00 Esme taps Start at her front door. Pieces 1 to 6 are five minutes each; piece 7 is 7:30 to 7:32.
+#   7:05 Piece 1 is sent and saved. 7:08 to 7:22 the woods, with no mobile signal. Satellites still reach the phone,
+#        so it records all along. Pieces 2, 3 and 4 wait on the phone.
+#   7:22 Signal. 2, 3 and 4 are sent. 4 is saved, and the reply is lost. 7:23 the phone sends 4 again.
+#   7:28 to 7:29 a red light: a minute standing still. 7:32 home. She taps Finish.
+#   Truth: 6.0 km in 32 minutes, 31 of them moving, so 5:10 a kilometre. Piece 4 saved under two names would draw and count five minutes twice.
+#   Her fastest 5 km inside the run: 25:40, from 0.4 km to 5.4 km, so the red light at 5.4 km is outside it.
+#   Her other 5 km bests this year: March 26:10, and May 14:30, when she forgot to stop recording and drove home.
+#   What friends get: 5.2 km. In step 11 the circle hides 0.4 km at each end (friends see 0.4 to 5.6 km). In step 12 the
+#        moved circle hides 0.3 km at the start and 0.5 km at the end (0.3 to 5.5 km), so it's still 5.2 km. She leaves by
+#        one street and comes back by another. Both times the fastest 5 km lies inside the part they see.
+#   The May drive went through town, slower than max_speed_ms, so the speed rule of step 6 didn't drop it.
+#   The final flows use Wednesday's run: 30 minutes, 6 pieces, signal all the way, nothing goes wrong.
+outline: 1
+question: hld-fitness-tracking
+
+hard: >-
+  A run is recorded where nothing can be relied on: no signal, a flat battery,
+  replies that never come back. It must still end up on her history exactly once.
+  Then everything people care about, the distance, the records, the year's total,
+  is worked out from shaky points, and must stay right when a run arrives late,
+  is deleted, or our own sums were wrong. And nearly every run starts and ends at
+  the one address she doesn't want on a map.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-pressure, one-hard-idea]
+  why: >-
+    A run has a start, a middle and an end, so the design can have them too. We
+    follow Esme's Sunday run from her front door to her friend's phone, and stop
+    wherever it gets stuck. The trouble comes from the run itself, so a newcomer
+    sees each reason without knowing any system design. The story has three parts.
+    First, get her points to us whole and once: woods, a lost reply, a silence that
+    could mean anything. Then turn points into a distance, a line and a record. Here
+    one idea does most of the work: the points are kept as they came, and all else
+    is worked out from them again whenever it's needed. Last, show a friend the run.
+    That part holds the hard idea, slowly: a circle that hides home also points
+    at it. The question opens with that puzzle, and step 12 solves it. Only three
+    numbers break anything: the points, the points on a page of runs, and the
+    lookups behind it.
+
+example:
+  story: >-
+    On Sunday at 7:00 Esme taps Start at her front door. She runs through
+    woods with no mobile signal, waits a minute at a red light, and is home at
+    7:32, 6.0 km later. We follow the run from her phone to her history, where a
+    5 km record waits to be beaten, and on to the feed of her friend Joel. Joel
+    may see the run. He shouldn't learn where Esme lives.
+  small: >-
+    The puzzle. To hide her home, the app removes every part of a route within
+    400 metres of Esme's front door. Joel opens three of her runs. Each line begins
+    in the middle of a street: one to the north, one to the east, one to the
+    south-west. He has never been told an address. What can he work out? All
+    three beginnings are 400 metres from the same door, so they lie on one circle,
+    and its centre is her home. The question shows only the three lines.
+    Step 12 shows the circle, and fixes it.
+  values:
+    runner: Esme
+    friend: Joel
+    starts: '7:00'
+    no_signal: 'the woods, 7:08 to 7:22'
+    red_light: '7:28 to 7:29'
+    finishes: '7:32'
+    pieces: 7
+    lost_reply: 'piece 4'
+    distance: '6.0 km'
+    best_today: '25:40'
+    best_march: '26:10'
+    best_may: '14:30, partly by car'
+    friends_see: '5.2 km'
+
+scope:
+  asks:
+    - you: Must a run be recorded with no mobile signal at all?
+      them: Yes, from Start to Finish. It may reach us hours later.
+    - you: What may we lose if the phone breaks during a run?
+      them: A few minutes are fine. A whole run isn't, unless it had no signal all along.
+    - you: How soon must a finished run be on her history?
+      them: 'Within {{ready_s}} of its last part reaching us. Her phone shows its own numbers until then.'
+    - you: Which records do we keep?
+      them: The fastest time over a few set distances, such as 5 km, anywhere inside a run.
+    - you: Can people delete runs, or add old ones?
+      them: Yes, both. Totals and records must then be what the remaining runs say.
+    - you: Who sees a run?
+      them: Friends, both sides having agreed. Up to a few hundred each. And friends must not learn where home is.
+  must:
+    - Record a run or a ride with no signal, and upload it in pieces.
+    - Count each finished run exactly once.
+    - Show the route on a map, with distance and pace.
+    - Keep history, totals and personal records right when a run is late, changed or deleted.
+    - Show friends the run without showing them home.
+  well:
+    - '{{runs_day}}, an hour long on average, and most of them on weekend mornings.'
+    - 'A finished run on her history within {{ready_s}} of its last part arriving.'
+    - Lose at most a few minutes of a run when a phone with signal breaks.
+  not_now:
+    - Following a friend live during a run. Go deeper has it.
+    - Leaderboards for one stretch of road.
+    - Drawing the map's streets. A map service does that, and we draw the line on top.
+    - Catching people who cheat.
+
+numbers_that_matter:
+  - n: point_rate
+    decides: Whether a point can be a row in a database. It can't.
+  - n: finish_rate
+    decides: Where one row for each run can live. One ordinary database takes these writes, for now.
+  - n: feed_lookups
+    decides: Whether a friend's feed can be put together each time it's opened.
+
+steps:
+  - id: record
+    title: Record a run with no signal
+    reason:
+      kind: requirement
+      says: >-
+        Esme wants her route on a map. From 7:08 to 7:22 she is in the woods, and
+        her phone can't reach us at all.
+    idea: >-
+      The phone finds its place by listening to satellites, which needs no
+      mobile signal. So the phone does the recording. Each second it writes
+      one point, a time and a place, to its own storage, and it doesn't wait for
+      us. When she taps Finish, it sends the whole list. Our server saves the
+      points in a table, a row each, and draws a line through them.
+    moves: [simplest-design, wrong-answer-failing]
+    cost: >-
+      Until Finish, the only copy of the run is on a phone in a runner's pocket.
+      The points survive a closed app or a restart, because they are in storage and not
+      only in memory. They don't survive a broken phone.
+    leaves_open: >-
+      If the phone breaks at 7:31, the whole run is gone. And if the one big
+      upload fails halfway, it starts again.
+    numbers: []
+    term: offline-first
+    pictures: [map:record, woods]
+    ask: Esme's phone has no signal for fourteen minutes. Who should record the run, the phone or our server?
+    wrong:
+      - says: 'The phone sends each point to the server as it goes'
+        breaks: 'fourteen minutes of the route are never sent, and the line cuts straight across the woods'
+      - says: 'Keep the points in the app''s memory until Finish'
+        breaks: 'phones close apps to save battery, and the points go with the app'
+    exit: Why can the phone keep recording where it has no mobile signal, and where do the points go?
+
+  - id: pieces
+    title: Send the run in pieces
+    reason:
+      kind: example
+      says: >-
+        A cyclist four hours into a ride drops her phone in a river. Nothing had been
+        sent yet, so four hours are gone.
+    idea: >-
+      Send the run while it happens. Every {{piece_min}} the phone closes a
+      piece of the recording, gives it the next number, and sends it. With no
+      signal the pieces wait in line on the phone, and go when signal returns.
+      Esme's run is seven pieces: six of five minutes, and a last one of
+      two. Size is not the reason: an hour's run is smaller than one photo.
+      The reason is to have a second copy early.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Send everything at Finish'
+        verdict: breaks
+        why: 'a phone that breaks takes the whole run with it'
+      - try: 'Send every point as it happens'
+        verdict: 'works at a cost'
+        why: 'the phone''s radio never sleeps, and the radio is what empties the battery'
+      - try: 'Send a piece every few minutes'
+        verdict: 'our pick'
+    cost: >-
+      A broken phone loses the open piece, up to {{piece_min}}, and any pieces
+      still waiting for signal. In the woods that can be more than one.
+    leaves_open: Our server still unpacks each piece and saves every point as a row. On a Sunday morning, everybody is running.
+    numbers: [piece_min]
+    term: chunked-upload
+    pictures: [map:pieces, pieces-line]
+    ask: How do we lose only minutes when a phone breaks, without emptying its battery?
+    wrong:
+      - says: 'Send every point as soon as it is recorded'
+        works_at_a_cost: 'the radio never sleeps, so a long ride can outlast the battery'
+      - says: 'Try the whole upload again if it fails'
+        breaks: 'there is nothing left to send again once the phone is broken'
+    exit: If a run is smaller than a photo, why cut it into pieces?
+
+  - id: files
+    title: Store billions of points
+    reason:
+      kind: number
+      n: point_rate
+      against: db_writes
+      says: 'A row for each point is hundreds of times what one database can write.'
+    idea: >-
+      Look at how points are read. Nobody ever asks for one point. We always
+      want a whole run, in order. So a point needn't be a row. Save each
+      piece as one small file in object storage, such as S3: a store that
+      keeps whole files under a name, cheaply, on several machines. The database keeps
+      one row for each run: whose it is, when it started, and how it stands. Only a run's first
+      message writes that row. Later pieces look it up.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'A row for each point, over hundreds of databases'
+        verdict: 'works at a cost'
+        why: 'hundreds of machines, to look up single points nobody asks for'
+      - try: 'A row for each piece, its points packed inside'
+        verdict: 'works at a cost'
+        why: '{{piece_rate}} is most of what one database writes, and {{day_bytes}} of points a day fills it up'
+      - try: 'A file for each piece, and a row for each run'
+        verdict: 'our pick'
+    cost: >-
+      We can't ask the database about points, such as "who ran past this
+      bridge?". And object storage charges for each file written, {{files_day}} a day, so shorter
+      pieces would cost more.
+    leaves_open: The pieces have a home. But the phone doesn't always know that one got there.
+    numbers: [point_rate, db_writes, piece_rate, db_reads, day_bytes, files_day]
+    term: object-storage
+    pictures: [point-load, map:files]
+    ask: On a Sunday morning we get {{point_rate}}, and one database writes about {{db_writes}}. Where do the points go?
+    wrong:
+      - says: 'Split the points over many databases'
+        works_at_a_cost: 'hundreds of machines, for single points nobody asks for'
+      - says: 'Keep fewer points, one every ten seconds'
+        works_at_a_cost: 'still far over one database, and the line cuts every corner'
+    exit: What about the way points are read lets us keep them in files?
+
+  - id: once
+    title: Count a repeated piece once
+    reason:
+      kind: example
+      says: >-
+        At 7:22 the phone sends piece 4. We save it, but signal drops before our
+        reply gets back. To the phone that looks like a failure, so at 7:23 it sends
+        piece 4 again. If the server gives each arrival a new name, five minutes of the run
+        are now saved as two pieces. Reading the pieces one after another goes over that
+        stretch twice.
+    idea: >-
+      The phone names things before it sends them. At Start it makes up a
+      long random run id, which needs no signal. A piece's name is that run id
+      and its number. The upload server saves the piece under that name, for the person
+      who is signed in, with one conditional write: create this file only if the name is
+      free, checked and done in one step. If it is taken, nothing changes, and the server answers "saved" again. So the phone may send anything as often as it
+      likes. The run's row is made the same way, under the run id, by whichever message
+      comes first. So there can be only one row.
+    moves: [tiny-example, wrong-answer-failing]
+    cost: >-
+      The phone must keep the run id and the numbers with the points, through a
+      restart. And the id says "same recording", not "same run": a watch that
+      recorded the run too has its own id. Go deeper has that case.
+    leaves_open: Every piece we have, we have once. We still can't say whether we have them all.
+    numbers: []
+    term: idempotency-key
+    pictures: [resend, map:once]
+    ask: Piece 4 was saved, but the phone never heard so. What stops the second copy from counting?
+    wrong:
+      - says: 'The server gives each piece an id when it arrives'
+        breaks: 'the second copy arrives as something new and gets a second id'
+      - says: 'The phone sends each piece only once'
+        breaks: 'when a piece really is lost, five minutes of the route are gone'
+      - says: 'Compare the points and drop a piece that looks the same'
+        works_at_a_cost: 'it needs a search through the run each time, to learn what a name says at once'
+    exit: Who makes up the run id, when, and why does that matter in the woods?
+
+  - id: whole
+    title: Know when the run is over
+    reason:
+      kind: example
+      says: >-
+        It is 7:15. We hold piece 1 and have heard nothing for ten minutes. Is this a
+        five-minute run that ended, or a runner in the woods? From here, both look
+        the same.
+    idea: >-
+      Silence never ends a run. Only the phone knows it's over, so the phone
+      says so, and says how much there is: "Finish, seven pieces". The upload server
+      lists the files it holds under that run id and compares. If one is missing, it
+      names it, and the phone sends it and says Finish again. When all seven are there, one
+      change to the run's row marks it whole. A second Finish finds it
+      already whole and gets the same answer. Until the phone hears "whole", it
+      deletes nothing.
+    moves: [wrong-answer-failing, numbered-flow]
+    worked: >-
+      At 7:32 Esme taps Finish. The phone sends piece 7 and "Finish, seven
+      pieces" side by side, and Finish gets there first. The server finds 1 to 6 and answers
+      "send 7". Piece 7 lands. The phone says Finish again. The server counts
+      seven, marks the run whole, and says so.
+    cost: >-
+      A run whose phone never says Finish stays open. After {{give_up_h}} of
+      silence we close it with the pieces we have, and Esme sees which part is missing.
+      Closed isn't locked. A piece that comes later is still saved, and the run is worked out
+      again. So the phone can still finish, and then clear its copy.
+    leaves_open: We now hold every point of the run, once. They don't yet say how far she ran.
+    numbers: [give_up_h]
+    term: manifest
+    pictures: [silence, finish-check, map:whole]
+    ask: The server has piece 1 and ten minutes of silence. How does it know whether the run is over?
+    wrong:
+      - says: 'End the run after ten quiet minutes'
+        breaks: 'Esme is still in the woods, and one run becomes two'
+      - says: 'End the run when Finish arrives, whatever we hold'
+        breaks: 'Finish can overtake piece 7, and the run is saved two minutes short'
+    exit: Why does Finish carry the number of pieces?
+
+  - id: distance
+    title: Work out how far she ran
+    reason:
+      kind: example
+      says: >-
+        At the red light Esme stands still for a minute. Her points don't. Each is
+        a few metres off, in a new direction each second. Add up the hops and she runs
+        well over a hundred metres without taking a step.
+    idea: >-
+      Clean the points before adding. Two rules do most of it. A point that
+      would need a speed no runner has is dropped. And small moves don't count:
+      stay with the last counted point until a new one is more than {{noise_m}}
+      away, then add that one straight hop. While no hop is added for a
+      while, she is standing, so the same rule gives us moving time. A separate program, the
+      stats worker, does this when a run is whole, so the upload server is free for phones. Pace is moving time over distance.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Standing at the light, five points along the street read 0, 4, 1, 5 and 2
+      metres. Adding the hops gives 4 + 3 + 4 + 3 = 14 metres. With the rule, none is
+      more than ten metres from 0, so nothing is added. Then the light turns green,
+      a point reads 12, and 12 metres are added. One wild point lands 80 metres away
+      across the river, a second later. No runner does that, so it is dropped.
+    cost: >-
+      It is an estimate. Straight hops cut tight corners, so a twisty path reads
+      a little short, and slow drift can still slip past the rule. The result can also differ
+      slightly from what the phone showed during the run.
+    leaves_open: The rule will get better. What happens to the runs we have already measured?
+    numbers: [noise_m]
+    term: gps-drift
+    pictures: [red-light, map:distance]
+    ask: Esme stood still for a minute, and her points kept jumping a few metres. How do we stop that from adding distance?
+    wrong:
+      - says: 'Add up the hops between all the points'
+        breaks: 'a minute at a red light adds well over a hundred metres'
+      - says: 'Use fewer points, one every ten seconds'
+        works_at_a_cost: 'less false distance at the light, but every bend is cut too'
+      - says: 'Drop points where the speed is zero'
+        breaks: 'the points keep jumping, so a speed worked out from them is rarely zero'
+    exit: Why does adding up every hop make a run too long?
+
+  - id: rework
+    title: Work everything out again
+    reason:
+      kind: example
+      says: >-
+        The worker measuring Esme's run stops halfway. And a month later we
+        find a better noise rule, so every distance we ever saved is a little wrong.
+    idea: >-
+      Keep two kinds of data apart. The points are what happened, and we never
+      change them. The distance, the pace and the rest are only worked out from
+      them, so we can throw those away and work them out again. On a Sunday, {{finish_rate}} at {{work_s}} of work each keep {{busy_workers}} busy,
+      so runs must sometimes wait. A whole run goes on a queue, a line of jobs waiting for a free worker. The worker reads all the points and
+      writes all the results to the run's row in one change, over any older
+      ones. Doing it twice leaves the same row as doing it once. The results carry a label
+      of version numbers: which points and which rule they came from. The row keeps the newest
+      of each number.
+    moves: [one-hard-idea, numbered-flow]
+    worked: >-
+      The change that raises a number, or marks a run whole or closed, puts the run on a to-do list
+      in the database, and saving results with the newest numbers takes it off. Every minute a check reads that
+      list, never the whole table, and puts those runs on the queue. The same check closes runs after a day of silence. If a worker stops, the queue hands its run to another after a minute, and this check is a second net. A better rule gets a new version, and old runs join the list a batch at a time, on a slow line
+      of their own. A version only ever goes up, and a write is refused if any part of its label is older than the row's. What
+      Esme typed, such as a title, is not a result, so no worker writes it. Even at a slow
+      moment the path adds up to {{path_s}}: Finish checked, the wait in line, the work and the
+      write. That is inside {{ready_s}}. A run whose worker stops can miss it.
+    cost: >-
+      We must keep every point for as long as the run exists, though people seldom
+      look at them again. And a person can see an old distance change slightly.
+    leaves_open: One run is now right, and stays right. It still takes thousands of points to draw it.
+    numbers: [finish_rate, work_s, busy_workers, path_s, ready_s]
+    term: derived-data
+    pictures: [points-and-results, map:rework]
+    ask: A worker can stop halfway, and next month's rule may be better than today's. How do we make both harmless?
+    wrong:
+      - says: 'Save the distance and delete the points'
+        breaks: 'a wrong distance can never be put right'
+      - says: 'Let the worker save each result as it goes'
+        breaks: 'when it stops halfway, the row has a new distance beside an old pace'
+      - says: 'Trust the phone''s own distance'
+        works_at_a_cost: 'every phone and every app version measures differently, and an old one can''t be fixed'
+    exit: Which data do we never change, and what does that let us do?
+
+  - id: line
+    title: Draw the route with few points
+    reason:
+      kind: number
+      n: feed_points
+      says: >-
+        Esme's list of past runs shows {{feed_runs}} to a page. That is this many points
+        sent to a phone, to draw lines a few centimetres wide.
+    idea: >-
+      On a straight road, the points in the middle add nothing to the drawing.
+      So keep the points where the route bends, and drop those the line passes
+      within {{line_m}} of anyway. The stats worker does it once and saves this short line
+      with the other results. An hour's run needs about {{line_points}}. The
+      page draws short lines. Pace goes on top as colour, a stretch at a time.
+    moves: [breaking-number, tiny-example]
+    worked: >-
+      Draw one straight line from the first point to the last. Find the point
+      farthest from it. If it is within {{line_m}}, one line is enough. If not, keep that
+      point, and do the same with each half. Six points round one street corner
+      become three: the start, the corner and the end.
+    cost: >-
+      The short line is for looking at. Distance and records still come from
+      the full points, or every bend would shorten the run. And when Esme zooms far in, her
+      own app asks for a finer line.
+    leaves_open: Esme can open one run. She also wants the year, and to know whether Sunday was a record.
+    numbers: [feed_runs, feed_points, line_m, line_points]
+    term: line-simplification
+    pictures: [short-line]
+    ask: 'A page of Esme''s past runs is {{feed_points}}. Which of them does the drawing need?'
+    wrong:
+      - says: 'Keep every tenth point'
+        works_at_a_cost: 'it keeps points on straight roads, and can miss the corner'
+      - says: 'Send all the points and let the phone sort it out'
+        breaks: 'the phone downloads thousands of points for each line, over a mobile network'
+    exit: Which points does the short line keep, and what must never be worked out from it?
+
+  - id: history
+    title: Keep totals and records true
+    reason:
+      kind: example
+      says: >-
+        In May, Esme forgot to tap Finish and drove home. Her 5 km record has said
+        14:30 ever since. Sunday's 25:40 doesn't beat it. She deletes the May run.
+        What is her record now?
+    idea: >-
+      Don't store a record or a total. Each run's row already holds what that
+      run did: its distance, and its own fastest 5 km. The record is the smallest of those
+      times over the runs she still has. The year is the sum of their distances. An index, a
+      sorted list the database keeps beside the table, finds one person's rows at once. Even a keen
+      runner has about {{person_rows}}, so asking each time is cheap. Delete a run,
+      add an old one, or measure one again, and the next look is right.
+    moves: [tiny-example, real-sql, wrong-answer-failing]
+    worked: >-
+      Three rows: March 26:10, May 14:30, Sunday 25:40. The smallest is May's
+      14:30. Delete May, and the smallest of the two left is Sunday's 25:40. A single
+      stored number could not have told us. On Sunday 25:40 lost to 14:30, so it
+      was never written down.
+    cost: >-
+      Every visit adds up a few hundred or thousand small rows. The worker must also
+      find the fastest 5 km inside each run, once, when it measures it.
+    leaves_open: Esme's own history is done. Joel hasn't seen any of it.
+    numbers: [person_rows]
+    term: index
+    pictures: [three-bests, map:history]
+    ask: Esme deletes the May run that held her record. How do we know what her record is now?
+    wrong:
+      - says: 'Store the record, and replace it when a run is faster'
+        breaks: 'once May is deleted, nothing says which run was next'
+      - says: 'Keep a year''s total, and add each finished run to it'
+        breaks: 'a run that is measured twice is added twice'
+      - says: 'Undo the run''s part of the total when it is deleted'
+        works_at_a_cost: 'every late, repeated or measured-again run needs its own undo, and one slip stays for good'
+    exit: Why can deleting one run never leave a wrong record behind?
+
+  - id: feed
+    title: Show friends the run
+    reason:
+      kind: number
+      n: feed_lookups
+      against: db_reads
+      says: >-
+        Joel's feed shows his friends' newest runs. Looking up every friend each
+        time anyone opens a feed is more than one database can answer.
+    idea: >-
+      Do the work when a run is ready, which is rare, and not when a feed is
+      opened, which is often. The feed store, an in-memory store such as Redis, holds three things:
+      each person's ready list of run ids, their friends, and a small card for each recent run:
+      her name, the distance and the short line. When Esme's results are saved, a feed worker writes
+      the card and adds the run's id to each friend's list. An open is one read of
+      Joel's list, one of his friends, and one for each card. That is {{store_load}} in all, so the store
+      is split over several machines. The list holds only ids, so adding one twice changes nothing.
+      A run stays on the to-do list until the feed worker is done too. Whether Joel may see a run is checked
+      when he looks. A delete marks the row and then its card, and an unfriending changes both
+      people's friends in the store, so his next look leaves the run out.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Look up every friend''s runs when the feed is opened'
+        verdict: 'works at a cost'
+        why: 'no lists to keep, but the same lookups are done again at every open, over several databases'
+      - try: 'Keep each person''s own newest runs in memory, and ask every friend''s when the feed is opened'
+        verdict: 'works at a cost'
+        why: 'nothing is copied, but an open reads a list for each friend and waits for the slowest: {{pull_load}} in all'
+      - try: 'Put a full copy of the run in every friend''s list'
+        verdict: breaks
+        why: 'when Esme deletes the run, dozens of copies live on'
+      - try: 'Put the run''s id in every friend''s list, and look up the cards'
+        verdict: 'our pick'
+    cost: >-
+      It is a trade: a small write for each friend at each run, for one list read at
+      each open. It suits friends who number in the hundreds. Someone with a million followers is in
+      Go deeper. The store is only ever a copy: if it is lost, it is built again from the database, and
+      until then feeds look short.
+    leaves_open: Joel now sees Esme's run, with a line that starts at her front door.
+    numbers: [feed_lookups, db_reads, store_load, pull_load]
+    term: fan-out-on-write
+    pictures: [feed-fan-out, map:feed]
+    ask: Feeds are opened far more often than runs are finished. When should we put Joel's feed together?
+    wrong:
+      - says: 'When Joel opens it, by asking for each friend''s newest runs'
+        works_at_a_cost: '{{feed_lookups}} at peak, so several databases do the same lookups over and over'
+      - says: 'Copy the whole run into every friend''s feed'
+        breaks: 'a deleted run lives on in every copy'
+    exit: Why does Joel's list hold ids and not runs?
+
+  - id: hide-home
+    title: Cut home out of what friends get
+    reason:
+      kind: example
+      says: >-
+        Nearly all of Esme's runs start and end at the same spot. Joel doesn't need
+        an address. The line ends at her door.
+    idea: >-
+      Esme marks a privacy zone, a circle of {{zone_m}} round her home. Before anything
+      is made for friends, the stats worker takes out every point inside it. That
+      leaves a second, shorter set of points: the friends' copy. Everything Joel sees comes from
+      that copy alone: the line, the distance, the pace, the start time. It is cut on our side,
+      so the hidden part never reaches his phone. A run that passes home halfway keeps a gap
+      there, neither drawn nor added. Setting or changing the zone gives it a new version number, and the
+      label of step 7 now carries that too. The same change puts all her runs on the to-do list, to be cut again. The feed store
+      keeps each person's newest zone number, set before we say the zone is saved. At each open, the app server leaves out
+      the map of any card with a lower number. For now, the circle's
+      centre is her door.
+    moves: [wrong-answer-failing, know-first]
+    worked: >-
+      Esme's page says 6.0 km. Joel's says 5.2 km, because the circle hides 0.4 km
+      at each end. If his page said 6.0 beside a line of 5.2, he would know how
+      much street is hidden. Her record still shows, because the whole fastest 5 km lies
+      in the part he can see. If it didn't, his page wouldn't mention it.
+    cost: >-
+      Two sets of results for each run, and friends see a shorter run than she
+      ran. A zone number looked up for each card takes the feed store to {{zone_load}}. No friend sees a map until she has set the zone or said she doesn't want one, so her
+      first run can't give her away.
+    leaves_open: The door is hidden. Remember the puzzle from the start, though. The edge of the circle can be seen.
+    numbers: [zone_m, zone_load]
+    term: privacy-zone
+    pictures: [friends-copy, map:hide-home]
+    ask: Joel may see the run but not where it starts. Where do we take the hidden part out?
+    wrong:
+      - says: 'Let Joel''s app leave that part off the map'
+        breaks: 'the full route still reaches his phone, and anyone who looks inside the reply can read it'
+      - says: 'Cut the first and last few hundred metres of each run'
+        breaks: 'a run that passes her door halfway still draws a line past it'
+      - says: 'Hide the line and still show the full distance'
+        breaks: 'the difference tells him how much street is hidden'
+    exit: Why does Joel's page say 5.2 km when Esme ran 6.0?
+
+  - id: off-centre
+    title: Stop the circle from pointing home
+    reason:
+      kind: example
+      says: >-
+        The puzzle. Three runs leave by three streets, and each line begins
+        exactly {{zone_m}} from Esme's door. Three points are enough to draw the circle
+        they lie on. Its centre is her home.
+    idea: >-
+      Move the circle. When Esme sets the zone, we pick a random spot up to
+      {{shift_m}} from her door and use it as the centre. The door is still well inside, as long as nobody may pick a zone
+      smaller than {{zone_m}}. Joel can still find
+      the circle and its centre. But the centre is now just a spot in the
+      neighbourhood, and her door could be anywhere around it. We pick once and
+      keep the spot, secret, for every run. Moving the centre is a zone change, so every old run
+      is cut again.
+    moves: [one-hard-idea, options-with-verdicts]
+    options:
+      - try: 'A bigger circle round the door'
+        verdict: breaks
+        why: 'its centre is still the door'
+      - try: 'A new random circle for each run'
+        verdict: breaks
+        why: 'the places where her lines begin scatter around her door, so with enough runs their middle is close to it'
+      - try: 'One random circle, picked once and kept'
+        verdict: 'our pick'
+    cost: >-
+      It hides a door, not a neighbourhood. Joel can still tell that she lives within
+      {{shift_m}} of that centre. In a town that is hundreds of homes. On a country road it may be
+      one, so there the circle must be much bigger.
+    leaves_open: Nothing for this run. This is the final design. What a very patient friend could still learn is in Go deeper.
+    numbers: [zone_m, shift_m]
+    term: null
+    pictures: ['circle:joined', 'circle:moved']
+    ask: Three of Esme's lines begin on the edge of the same circle. How do we keep its centre from being her home?
+    wrong:
+      - says: 'Make the circle bigger'
+        breaks: 'a bigger circle has the same centre'
+      - says: 'Move the circle a different way for each run'
+        breaks: 'the places where her lines begin scatter around her door, so with enough runs their middle is close to it'
+      - says: 'Let her draw the circle where she likes'
+        works_at_a_cost: 'most people put their own home in the middle'
+    exit: Why must the random spot be picked once and never again?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-upload
+      title: Wednesday's run, from Start to whole
+      lines:
+        - Esme taps Start. The phone makes up a run id and writes a point to its own storage every second.
+        - Every {{piece_min}} the phone closes a piece and sends it, named by the run id and its number.
+        - The upload server saves the piece as a file and answers "saved". The first message to arrive also makes the run's row.
+        - Esme taps Finish. The phone sends "Finish, six pieces".
+        - The upload server lists the run's files, counts six, and marks the row whole.
+        - It puts the run on the queue.
+        - It answers "whole", and only now may the phone delete its copy.
+    - id: flow-results
+      title: From whole to history and feeds
+      lines:
+        - A free stats worker takes the run from the queue.
+        - The worker reads all the pieces and cleans the points.
+        - It works out Esme's distance, pace, fastest 5 km and short line.
+        - It cuts out the points in her privacy zone, and works out the friends' results from what is left.
+        - It writes both sets of results to the run's row in one change, labelled with the points, the rule and the zone they came from.
+        - The feed worker writes the run's card and adds its id to each friend's list, unless the card there has a newer label. Then it takes the run off the to-do list.
+
+    - id: flow-open
+      title: Esme opens her year, and Joel his feed
+      lines:
+        - Esme's app asks the app server for her year.
+        - The app server adds up her rows in the runs table, and finds the smallest 5 km time among them.
+        - Joel's app asks the app server for his feed.
+        - The app server reads Joel's list of run ids and his friends from the feed store.
+        - It fetches a card for each run and its owner's zone number, and drops any that are deleted or whose owner is no longer a friend.
+        - It sends the rest. A card with a lower zone number than its owner's goes without its map.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: best-window
+    title: 'The fastest 5 km inside a longer run'
+    covers: 'a window that slides along the cleaned points in one pass, the time between two points at its ends, why the clock keeps running at a red light, and why a gap drawn as a straight line can not make a false record'
+    pictures: [sliding-best]
+  - id: never-finished
+    title: 'When Finish never comes'
+    covers: 'a phone that dies at 7:28, the minute check closing it with the pieces we hold after a day without a new file, the dashed line across the gap, and a missing piece that turns up later: new points, a new label, and the run is worked out again'
+    pictures: [gap]
+  - id: worker-stops
+    title: 'A worker hangs, and a rule for every old run'
+    covers: 'how long a worker may hold a run before another takes it, a slow one that wakes up and writes late, a run set aside after five tries, workers for a Sunday peak with some to spare, and measuring years of runs again without making today''s wait'
+    pictures: [two-workers]
+  - id: two-devices
+    title: 'A watch and a phone record the same run'
+    covers: 'two run ids for one run, spotting them by the same hours and the same route, counting one and keeping both, only one in feeds, what happens when the counted one is deleted, asking her rather than deleting, and a file added twice by hand'
+    pictures: [watch-and-phone]
+  - id: delete-run
+    title: 'Delete a run, and mean it'
+    covers: 'a mark on the row first, so every read leaves it out at once; a marker in place of the card so a slow reader can not put it back; a late piece that must not bring the run back; then the files and copies, and what is written again after a switch to a spare'
+    pictures: [delete-order]
+  - id: still-learn
+    title: 'What a patient friend can still work out'
+    covers: 'moving or resizing the circle, the smallest zone allowed, a new home, streets that leave only a few ways out, a running partner with no zone of their own, and showing no map at all while old runs are being cut again'
+    pictures: [two-circles]
+  - id: live
+    title: 'Let a friend follow live'
+    covers: 'pieces are too slow for this, so the phone also sends its newest place every few seconds on a path that may lose some; who may watch, the privacy zone applied first, no dot before she has chosen one, battery, and what the watcher sees when signal goes'
+    pictures: [live-path]
+  - id: growth
+    title: 'Ten times the runs'
+    covers: 'the runs table outgrowing one database within a year or two, splitting it by person, joining a run''s small files into one, moving old points to cheaper storage, spreading the lists and cards over machines, a person with a million followers, and what to watch'
+
+pictures:
+  - id: question
+    shows: 'Esme''s run from her front door, through woods with no signal, to Joel''s phone'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [record, pieces, files, distance, rework, history, feed, hide-home]
+    note: 'pieces waiting on the phone come at pieces; the points table leaves at files, for piece files and a runs table; the stats worker comes at distance, the queue and the check that runs every minute at rework, the app server at history, the feed worker and feed store at feed, the zones and friends'' results at hide-home; once, whole, line and off-centre show the stage before'
+  - id: circle
+    shows: 'Three lines that begin in the middle of a street, the circle through their ends, then the circle moved'
+    kind: 'hand-made map, three stages'
+    look: sketch
+    where: [question, off-centre]
+    stages: [lines, joined, moved]
+    note: 'the lines stage gives no hint of a circle or a door; it is the puzzle in the question'
+  - id: woods
+    shows: 'The run along time: satellites heard all the way, mobile signal missing in the woods'
+    kind: 'bands on a time axis'
+    look: clean
+    where: record
+  - id: pieces-line
+    shows: 'Seven pieces along the run, and when each reaches us'
+    kind: 'bands on a time axis'
+    look: clean
+    where: pieces
+  - id: point-load
+    shows: 'Points a second against what one database writes, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: files
+  - id: resend
+    shows: 'Piece 4 sent, its reply lost, and sent again: with new ids, then with a name'
+    kind: 'messages in order, two stages'
+    look: sketch
+    where: once
+    stages: [new-ids, phone-names]
+  - id: silence
+    shows: 'A short run that ended and a runner in the woods, as the server sees them at 7:15'
+    kind: 'side-by-side drawing'
+    look: sketch
+    where: whole
+  - id: finish-check
+    shows: 'Finish names seven pieces, and six are there'
+    kind: 'strip of numbered pieces, two stages'
+    look: sketch
+    where: whole
+    stages: [asked, all-there]
+  - id: red-light
+    shows: 'A minute of points at the red light: every hop added, then the ten-metre circle'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: distance
+    stages: [hops, still]
+  - id: points-and-results
+    shows: 'Points that never change, and the results made from them, made again under a new rule'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: rework
+    stages: [first, again]
+  - id: short-line
+    shows: 'Points round a street corner, down to the three that draw it'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: line
+  - id: three-bests
+    shows: 'Three runs with their own fastest 5 km, before and after May is deleted'
+    kind: 'cards in a row, two stages'
+    look: sketch
+    where: history
+    stages: [before, after]
+  - id: feed-fan-out
+    shows: 'One finished run, its id added to each friend''s list, and Joel''s one read'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: feed
+    stages: [finished, opened]
+  - id: friends-copy
+    shows: 'Esme''s line and Joel''s line of the same run, with the distance under each'
+    kind: 'side-by-side map'
+    look: sketch
+    where: hide-home
+  - id: flow-upload
+    shows: 'Wednesday''s run, from Start to whole'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-results
+    shows: 'From a whole run to history and feeds'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-open
+    shows: 'Esme opens her year, and Joel his feed'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where, and which of it can be made again'
+    kind: tables
+    look: clean
+    where: final
+  - id: sliding-best
+    shows: 'A 5 km window sliding along the run, with its time at three places'
+    kind: 'bands on a distance axis'
+    look: clean
+    where: 'go deeper'
+  - id: gap
+    shows: 'A route with a missing piece as a dashed line, then the piece filled in'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: two-workers
+    shows: 'A slow worker''s late write turned away by the label on the row'
+    kind: 'messages in order'
+    look: sketch
+    where: 'go deeper'
+  - id: watch-and-phone
+    shows: 'Two recordings of the same hours, and the one that counts'
+    kind: 'bands on a time axis'
+    look: clean
+    where: 'go deeper'
+  - id: delete-order
+    shows: 'What a delete does first, next and last'
+    kind: 'messages in order'
+    look: sketch
+    where: 'go deeper'
+  - id: two-circles
+    shows: 'An old circle and a new one, and the smaller patch where they overlap'
+    kind: 'hand-made map'
+    look: sketch
+    where: 'go deeper'
+  - id: live-path
+    shows: 'Two paths from the phone: pieces to keep, and the newest place to show'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'

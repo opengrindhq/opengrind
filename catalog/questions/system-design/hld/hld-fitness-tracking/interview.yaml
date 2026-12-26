@@ -1,0 +1,238 @@
+# The interviewer's notes for Fitness Tracking, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: >-
+  Let's design a fitness app. People record runs and rides on their phones, see the route on a map, and keep a history with
+  totals and personal records. Friends can see their runs. How would you get a run from a phone to a friend's screen?
+clarifications:
+  - ask: Does recording have to work with no signal?
+    answer: Yes, from Start to Finish. The run may reach us hours later.
+  - ask: What may we lose if a phone breaks in the middle of a run?
+    answer: A few minutes are fine. A whole run isn't, unless the phone had no signal all along.
+  - ask: How soon must a finished run be on the person's history?
+    answer: "Within {{ready_s}} of its last part reaching us, 99 times in 100. The phone shows its own numbers until then."
+  - ask: How many runs are there?
+    answer: "{{runs_day}} a day, an hour long on average. Sunday morning is {{peak_factor}} as busy as the average hour."
+    shows: question
+  - ask: How often does a phone take its position?
+    answer: Once a second.
+  - ask: Which personal records do we keep?
+    answer: The fastest time over a few set distances, such as 5 km, anywhere inside a run.
+  - ask: Can people delete runs, or add old ones?
+    answer: Yes, both. Totals and records must then match the runs that are left.
+  - ask: Who can see a run?
+    answer: Friends, once both sides have agreed. Up to a few hundred each, about {{friends_each}} on average.
+  - ask: How much can one database do?
+    answer: "Say {{db_writes}}, or {{db_reads}}."
+  - ask: How often are feeds opened?
+    answer: "{{feed_opens_day}} a day, with the same Sunday peak."
+  - ask: What must friends not learn?
+    answer: Where the runner lives. Anything else about the run is fine.
+  - ask: Do friends follow a run live?
+    answer: Not in the first version. We may come back to it.
+path:
+  - phase: Scope, and what a run is
+    minutes: 5
+    steps: []
+  - phase: 'Getting a run to us, whole and once'
+    minutes: 12
+    steps: [record, pieces, files, once, whole]
+  - phase: 'From points to a distance, a line and a record'
+    minutes: 13
+    steps: [distance, rework, line, history]
+  - phase: A friend's feed
+    minutes: 6
+    steps: [feed]
+  - phase: Keeping home out of it
+    minutes: 9
+    steps: [hide-home, off-centre]
+probes:
+  - step: pieces
+    first: A phone breaks four hours into a ride. What do we still have?
+    push:
+      - Why not send every second, then?
+      - What if those four hours were in the mountains, with no signal?
+    good: >-
+      Sends numbered parts every few minutes, so only the open one and any waiting for signal are lost. Says the reason is an
+      early second copy, not size, and that sending each second drains the battery. With no signal at all, the whole ride is lost, as agreed.
+  - step: files
+    first: Where do all those positions live?
+    push:
+      - What does one database do with that on a Sunday morning?
+      - Who ever asks for a single position?
+      - What does your choice cost, with this many runs a day?
+    good: >-
+      Works out {{point_rate}} against {{db_writes}}. Sees that a run is always read whole, so keeps each part as a file and one
+      row for each run in a database. Says you can no longer ask the database about positions, and that storage charges for each
+      file written, about {{files_day}} a day. Later parts only look the row up, so they add no writes.
+  - step: once
+    first: We saved a part of the run, but the phone never heard our answer. What happens next?
+    push:
+      - Both copies arrive at the same moment, on two servers. Now what?
+      - Where does that id live if the phone restarts?
+    good: >-
+      The phone names each part before sending it, from a run id made at Start and a number. The server creates the file only if
+      the name is free, in one request. The id is stored with the points, so it survives a restart.
+  - step: whole
+    first: We've heard nothing from a phone for ten minutes. Is the run over?
+    push:
+      - The end-of-run message arrives before the last part. What do you do?
+      - And if that message never comes?
+    good: >-
+      Silence decides nothing. The phone says Finish with a count, and the server compares it with the files it holds and asks for what
+      is missing. A regular check closes the run after {{give_up_h}} without a new file, and still
+      takes parts that come later.
+  - step: distance
+    first: She waits a minute at a red light. How far did she run in that minute?
+    push:
+      - What does your method do to a twisty path?
+    good: >-
+      Sees that each position is a few metres off, so adding every hop gives well over a hundred metres. Leaves out moves smaller than
+      the error and jumps no runner could make. Admits the result is an estimate that reads a little short on tight corners.
+  - step: rework
+    first: Next month you improve how you measure distance. What happens to last year's runs?
+    push:
+      - The program that measures a run dies halfway. What does the runner see?
+      - Two of them measure the same run, and the slow one writes last. Whose result stays?
+      - How do you find the old results among billions of rows?
+    good: >-
+      Keeps the positions unchanged, and works everything else out again. Results are written in one change with version numbers, and a write
+      with an older number is refused. A regular check reads a short list of runs that need work, never the whole table. A run that fails every time is set aside. A run whose worker died may miss the {{ready_s}}.
+  - step: line
+    first: "A page shows {{feed_runs}} with a small map each. What do you send to the phone?"
+    push:
+      - Could you work out the distance from what you send?
+    good: >-
+      Keeps the positions where the route bends, about {{line_points}} for an hour, worked out once and saved. Never measures distance
+      from them, because every bend would shorten the run.
+  - step: history
+    first: Someone deletes the run that held their 5 km record. What's their record now?
+    push:
+      - And their total for the year?
+      - Isn't that slow to work out each time?
+    good: >-
+      Stores no record and no total. Each run's row has its own fastest 5 km, and the record is the smallest among the runs that are left. One person
+      has about {{person_rows}} at most, so asking each time is cheap.
+  - step: feed
+    first: A friend opens their feed. What does the server do?
+    push:
+      - The runner deletes the run a second before. What does the friend see?
+      - What if someone has a million followers?
+    good: >-
+      Compares {{feed_lookups}} with what one database answers. Fills a ready list of ids when a run is done, or gathers friends' lists from memory, and
+      says what each costs. Checks permission and deletion at read time. Treats very large followings by reading that person's list at open.
+  - step: hide-home
+    first: The runner starts at her front door every day. What does a friend's phone receive?
+    push:
+      - The page shows her full distance beside the shorter line. Is that a problem?
+      - She sets this up today. What about last year's runs?
+    good: >-
+      Cuts points near home on the server, and works out everything friends see from what is left. Leaves a gap when a run passes home halfway. Gives the
+      hidden area a version number, cuts old runs again, and compares numbers when the feed is read, so no map from an older cut is shown.
+  - step: off-centre
+    first: "Say you remove everything within {{zone_m}} of her door. A friend has seen thirty of her runs. What can he work out?"
+    push:
+      - What if the hidden area were bigger?
+      - Would a different one for each run help?
+    good: >-
+      Sees that the beginnings lie on one circle with her door at its centre. Moves the centre to a random spot, once, and keeps it secret. Explains that
+      a new spot for each run gives the door away over many runs. Doesn't let anyone
+      pick an area smaller than {{zone_m}}, or the door could end up outside. Knows he still learns the neighbourhood, within {{shift_m}}.
+  - step: two-devices
+    first: Her watch and her phone both recorded Sunday's run. What does her year say?
+    good: >-
+      Two ids, so no name can catch it. Compares runs by the same hours and a close route, counts one, keeps both, and lets her correct it.
+      If she deletes the one that counted, the other counts instead.
+  - step: delete-run
+    first: She deletes a run. List every place it could still be.
+    good: >-
+      Marks the row first, then puts a marker in place of the card so a slow writer can't bring it back, then deletes the files. A late part from the phone is
+      refused because the mark on the row stays.
+  - step: live
+    first: Now a friend wants to follow a run while it happens. What changes?
+    good: >-
+      Sends the newest place every few seconds on a separate path that may lose some. Applies the hidden area before passing it on, and
+      shows no dot until she has chosen one or said she doesn't want it. When signal
+      goes, shows the last place and its time. The history still comes from the saved parts.
+wrong_roads:
+  - says: Send each position to the server as it is recorded
+    exposes: In fourteen minutes without signal nothing arrives, and with signal the radio drains the battery.
+    shows: woods
+  - says: Save every position as a database row
+    exposes: "{{point_rate}} against {{db_writes}}, for positions nobody reads one at a time."
+    shows: point-load
+  - says: End the run after some quiet minutes
+    exposes: A runner in the woods becomes two runs.
+    shows: silence
+  - says: Add up every hop between positions
+    exposes: Standing at a light for a minute adds well over a hundred metres.
+    shows: red-light@hops
+  - says: Store the record, and replace it when a run is faster
+    exposes: When the run that held it is deleted, nothing says which one was next.
+    shows: three-bests@before
+  - says: Let the friend's app hide the start of the line
+    exposes: The full route still reached the friend's phone.
+  - says: Hide a circle around the front door
+    exposes: Three beginnings are enough to draw the circle and find its centre.
+    shows: circle@lines
+levels:
+  mid: >-
+    Records on the phone and uploads in parts, with ids that make a repeat harmless. Keeps positions in files and a row for each run. Cleans the positions
+    before adding, and cuts home out on the server. Gets to a record asked from the rows, and a feed filled in advance, with a push.
+  senior: >-
+    Has the phone say Finish with a count, without being asked. Separates what was recorded from what was worked out, so any result can be made again.
+    Puts numbers on the feed and names both designs. Works out everything friends see from the cut copy, and finds what the circle gives away.
+  staff: >-
+    Gives results a version, and refuses older writes in every store. Moves the circle's centre once, and argues why once. Treats a changed zone as work on
+    old runs, with no stale map served meanwhile. Covers a hung worker, deletes that stay deleted, a run recorded twice, and what to watch.
+rubric:
+  - dimension: requirements
+    strong: Asks about recording without signal, what may be lost, how soon results must show, deletes, and what friends must not learn.
+    weak: Starts drawing servers, and treats recording as something that always has signal.
+    level:
+      mid: Asks about signal and who sees a run.
+      senior: Also asks what may be lost, and whether runs can be deleted or added late.
+      staff: Asks what exactly friends must not learn, before designing the sharing.
+  - dimension: estimation
+    strong: "Does each sum where it decides something: positions against one database, positions on a page of runs, lookups behind a feed."
+    weak: Opens with long arithmetic, or sizes storage and decides nothing from it.
+    level:
+      mid: Compares positions a second with what one database writes.
+      senior: Works out the lookups behind a feed, and uses them to choose.
+      staff: Adds up the path to her history against {{ready_s}}, and sizes workers for Sunday.
+  - dimension: architecture
+    strong: Phone storage, numbered parts, files and a row for each run, workers behind a line of jobs, records asked from rows, ready lists, and a separate copy for friends.
+    weak: One table of positions, and pages that compute everything from it.
+    level:
+      mid: Reaches files, rows and a worker, with some help.
+      senior: Keeps recorded and worked-out data apart, and says what that allows.
+      staff: Shows how one set of version numbers covers new points, new rules and new zones.
+  - dimension: deepDive
+    strong: Takes one part to the end, such as the repeat that lands at the same moment, or why the hidden circle points at home.
+    weak: Names a technique without a case it survives.
+    level:
+      mid: Handles a repeated part once shown the case.
+      senior: Finds the Finish that overtakes the last part, or the circle's centre, alone.
+      staff: Shows why a new random centre for each run fails, and what a second centre gives away.
+  - dimension: tradeoffs
+    strong: "Says what each choice costs: battery against loss, small writes against slow opens, a shorter run for friends."
+    weak: Presents every choice as free.
+    level:
+      mid: Names a cost once asked.
+      senior: Weighs filling lists against gathering them, with numbers.
+      staff: Says when they'd choose the other one, and what would tell them.
+  - dimension: communication
+    strong: Follows one run from the door to the friend's phone, and says what goes wrong before fixing it.
+    weak: Lists components, and can't say what happens to one run.
+    level:
+      mid: Explains each part when asked.
+      senior: Leads through one run in order.
+      staff: Keeps time, and steers to the parts with the most risk.
+notes: >-
+  Never hand over a fix. When a candidate is stuck, ask a smaller question about one run, such as what the phone knows at 7:23. Don't
+  describe a mechanism; the good answers above are for judging, not for saying. Two parts separate candidates. First, whether they see that
+  the positions are the only thing worth protecting, and all else can be worked out again. Second, the hidden circle. Most people stop at
+  removing points near home. Let them, then ask what thirty runs show. If they offer a new random circle for each run, ask what the friend
+  has after a year. For the feed, either filling lists or gathering them from memory is fine if they give the cost; asking the
+  database at every open needs several databases, so ask what it buys. Ending a run on a timer and storing a single record both
+  fail, so don't say either could work. Judge by what the candidate reached alone. Keep to the phase minutes, and make sure home gets its
+  nine.
