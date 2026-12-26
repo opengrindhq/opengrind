@@ -1,5 +1,5 @@
 def minimum_difference(nums: list[int], k: int) -> int:
-    # Wrong on purpose: only considers adjacent differences (nums[i+1] - nums[i]) even when k > 2.
+    # Wrong on purpose: only measures the gap between two neighbours, even when k > 2.
     if k <= 1:
         return 0
     nums.sort()

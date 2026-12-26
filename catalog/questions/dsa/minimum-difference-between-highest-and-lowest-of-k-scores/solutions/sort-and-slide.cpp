@@ -9,7 +9,9 @@ public:
         sort(nums.begin(), nums.end());
         int best = nums[k - 1] - nums[0];
         for (int i = 1; i + k - 1 < (int)nums.size(); i++) {
-            best = min(best, nums[i + k - 1] - nums[i]);
+            int end = i + k - 1;
+            int spread = nums[end] - nums[i];
+            best = min(best, spread);
         }
         return best;
     }
