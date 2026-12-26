@@ -12,7 +12,8 @@ def can_merge(trees):
             node = stack.pop()
             total += 1
             if node.left is None and node.right is None and node is not t and node.val in root_of:
-                attachments.append((node, root_of[node.val]))
+                match = root_of[node.val]
+                attachments.append((node, match))
                 attached[node.val] = attached.get(node.val, 0) + 1
             for child in (node.left, node.right):
                 if child is not None:

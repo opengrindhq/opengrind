@@ -15,8 +15,9 @@ class Solution {
                 TreeNode node = stack.pop();
                 total++;
                 if (node.left == null && node.right == null && node != trees[i] && rootOf.containsKey(node.val)) {
+                    int match = rootOf.get(node.val);
                     leaves.add(node);
-                    targets.add(rootOf.get(node.val));
+                    targets.add(match);
                     attached.merge(node.val, 1, Integer::sum);
                 }
                 if (node.left != null) stack.push(node.left);

@@ -17,8 +17,9 @@ function canMerge(trees) {
             const node = stack.pop();
             total++;
             if (!node.left && !node.right && node !== t && rootOf.has(node.val)) {
+                const match = rootOf.get(node.val);
                 leaves.push(node);
-                targets.push(rootOf.get(node.val));
+                targets.push(match);
                 attached.set(node.val, (attached.get(node.val) || 0) + 1);
             }
             if (node.left) stack.push(node.left);
