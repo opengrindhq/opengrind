@@ -1,0 +1,365 @@
+# Sam's lesson for the graph database: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-database
+  frame: "We're building a database for a bank's fraud team. Here's the case we'll follow. Dana is a suspect. Money went from her account Ash to Birch, to Cedar, and this morning to Elm. Omar owns Elm, and now he wants a payout from Fir, his other account."
+  ask: What's the simplest way to store people, accounts and links so that we can follow a chain?
+  answers:
+    right:
+    - Two tables, one for people and accounts and one for links, and follow the links from row to row.
+    - An ordinary database with a row per link, and an index on each end.
+    wrong:
+    - says: Keep a list of all the chains between accounts
+      breaks: One new link can create a huge number of chains, and each would have to be written.
+    - says: Store only who was paid, on the payer's row
+      breaks: Finding who paid Elm then means reading every row.
+    - says: Use a ready-made graph database
+      breaks: That names the thing we're designing. It would still have to answer how it stores a link and finds a node's links, so let's work that out.
+  hint: A chain is just links end to end. What would one row have to say?
+  beats:
+  - say: Here are the people and accounts. Before the money leaves, the bank asks if Fir is joined to Dana by a chain of links.
+    board: chain
+  - say: 'Use two tables. One row for each person or account, and we''ll call either one a node. And one row for each link, with its two ends.'
+    board: tables
+  - say: To follow a chain, read Dana's links, then the links of whatever they reach, and so on. That's a traversal, or a walk for short. Each round is a hop.
+    note: 'traversal: follow links, hop by hop'
+  - say: An index, which is a sorted copy for quick lookup, finds all the links of one node.
+    board: map@one-database
+  - say: This small design gives us four promises for free. A link is one row, so both its ends agree. And the database refuses a link to a missing row.
+    board: promises@one-database
+  - say: A walk can run as one transaction, a group of reads the database treats as one. With the right setting, they all see the data as it was when the walk began. And once the database has said a link is saved, every later walk finds it. That's what we'll mean by confirmed.
+    note: 'confirmed: the database said it''s saved'
+  - say: Remember those four. We're about to lose all of them.
+  term: traversal
+- step: spread
+  frame: Now the size. One machine reads about {{server_lists}}, and at peak we get {{check_rate}}. That leaves {{lists_per_check}} for each check, and a chain of just three links can need hundreds.
+  ask: The graph is too much for one machine. How do we choose which machine holds what?
+  answers:
+    right:
+    - Hash each node's id to pick a machine, and keep its links with it.
+    - Split by node, with each node's list of links beside it, and store each link under both its ends.
+    wrong:
+    - says: Spread the links by the link's own id
+      breaks: The links of one account end up on every machine, so one hop asks all of them.
+    - says: Keep accounts that deal with each other on one machine
+      breaks: The groups change with every payment, so accounts must keep moving. It saves trips, and some systems do it, but it's a cost we don't need yet.
+    - says: Buy one very large machine
+      breaks: It leaves only {{lists_per_check}} for each check. Its disks could hold the graph. What runs out is reading.
+    - says: Make copies of the whole graph
+      breaks: Every machine would then need room for all of it, and every new link would be written on every one. Copies come later, for another reason.
+  hint: One hop asks for all the links of one account. Where should those links sit?
+  beats:
+  - say: Keep each node together with its own links. That list of a node's links is its adjacency list. Now one hop from a node is one read on one machine.
+    note: 'adjacency list: a node''s links, beside it'
+  - say: To pick the machine, hash the node's id. A hash turns it into a number that looks random, and the number picks. So each machine gets an even share, called a shard.
+    board: lists@placed
+  - say: The graph is {{graph_bytes}}. At {{shard_bytes}} a machine, that's {{shards}}.
+    board: map@spread
+  - say: A chain can reach a link from either end. So Cedar paid Elm is written twice, once in Cedar's list and once in Elm's.
+    board: lists@both
+  - say: 'That costs us two things. Nearly every hop now goes to another machine. And one link is two writes, on two machines.'
+  - say: And look at our promises. Each one relied on there being one machine. All four are gone.
+    board: promises@spread
+  - say: We'll win them back one at a time. But first, a walk has to be fast enough. So for the next two steps, pretend the graph holds still.
+  term: adjacency-list
+- step: by-hop
+  frame: An investigator asks for everything within four links of Dana. With {{avg_links}} on each list, that's about {{four_link_lists}} to read. One trip after another takes {{one_by_one_s}}.
+  ask: Reading the lists one after another takes seconds. Which reads don't have to wait for each other?
+  answers:
+    right:
+    - All the reads of one hop. Once you know the nodes in a hop, ask for all their lists together.
+    - Each round's lists can be read at the same time, so it's one round per hop.
+    wrong:
+    - says: Cache the lists near the app
+      breaks: The first walk around any suspect is still one trip per account, and most suspects are new.
+    - says: Let each shard pass the walk on to the next
+      breaks: Nobody holds what was already seen, and it's hard to know when the walk is over. It does save trips, so some systems pick it.
+  hint: We can't read Birch's list before Ash's, because Ash is how we found Birch. What about two accounts we found together?
+  beats:
+  - say: Put a query server between the people who ask and the shards. It runs the walk.
+    board: map@by-hop
+  - say: Here's Dana's walk. It starts with her own list, and finds Ash and one more.
+    board: frontier@hop-one
+  - say: The nodes we reached in the last hop are the frontier. We ask for all their lists together, one message to each shard.
+    board: frontier@hop-two
+    note: 'frontier: reached last, opened next'
+  - say: The third hop is one more round. And one link leads back to an account from the first hop. The query server drops any node it has already seen, or a loop would trap it.
+    board: frontier@hop-three
+  - say: So four links take four rounds, however many lists each round reads. That's {{four_rounds_ms}}, even at a slow moment.
+    board: rounds
+  - say: The cost is that a hop is as slow as its slowest shard. And the walk sits in the query server's memory. So a walk stops after {{walk_limit}}, and says so.
+    note: walk limit, and say when it's reached
+  term: frontier
+- step: both-ends
+  frame: Four links are fine. But a payout check asks about six. Each hop reaches about {{avg_links}} times more accounts, so from Dana that's about {{one_end_lists}}, for one payout.
+  ask: Six hops from Dana can reach millions of accounts, and we only want to know about Fir. What else could we do?
+  answers:
+    right:
+    - Walk from both ends, three hops each, and see if the two sides meet.
+    - Start from Fir as well, and look for an account that both walks reach.
+    wrong:
+    - says: Read the six hops from Dana faster, on more machines
+      breaks: It's still millions of reads for each payout, whichever machines do them.
+    - says: Only follow the newest few links of each account
+      breaks: The chain may use an older link, and we promised to miss none.
+  hint: We know one more thing than the investigator did. We know where the chain has to end.
+  beats:
+  - say: We know both ends. So walk three hops from Dana. That reaches Ash, Birch, and Cedar.
+    board: meet@from-dana
+  - say: And three hops from Fir. That reaches Omar, Elm, and Cedar.
+    board: meet@from-fir
+  - say: Both sides hold Cedar. So there's a chain, and joining the halves shows all six links. This is bidirectional search.
+    board: meet@together
+    note: 'bidirectional search: meet in the middle'
+  - say: Nothing slips through. Cut a chain of six in the middle, and that node is three links from each end.
+  - say: 'Now the cost. The last hops are the big ones, and neither side gets that far. Together they read about {{two_end_lists}}.'
+  - say: That sum takes {{avg_links}} on every list. A few busy accounts can make it thousands. So the walk limit still holds, and a check that reaches it says "can't say". Then the payout is held.
+    note: too big? "can't say", and hold the payout
+  - say: This only works because each link is in both lists. And we've left out one account with a huge list. We'll come back to it.
+  term: bidirectional-search
+- step: both-or-neither
+  frame: Now let the graph change again. Cedar pays Elm. The machine doing it writes the link under Cedar, and dies before it writes under Elm. Fir's walk reads Elm's list, finds nothing, and the payout leaves.
+  ask: One link is two writes on two machines, and a machine can die between them. When may we call the link confirmed?
+  answers:
+    right:
+    - Only when both halves are certain. Save both as pending, then make one decision.
+    - Two-phase commit, with the decision saved in one place.
+    wrong:
+    - says: Write one half now, and let a queue bring the other
+      breaks: The link is confirmed, and a walk that arrives through Elm can't see it yet.
+      shows: half-link@walk
+    - says: Undo the first half if the second fails
+      breaks: The machine that should undo it is the one that died.
+    - says: Write both halves, and confirm once both are in
+      breaks: If the writer dies in between, a walk from one end sees the link and a walk from the other doesn't, until someone sends it again. No confirmed link is lost, though, so it's a fair first try.
+  hint: What if a half could be saved without counting yet?
+  beats:
+  - say: Here's the failure. Cedar's list has the link, and Elm's doesn't.
+    board: half-link
+  - say: So a server we'll call a link writer asks both shards to save their half as pending. Pending means it's saved, but it doesn't count yet.
+    board: two-phase@halves
+  - say: When both have said yes, the writer writes one word on Cedar's shard. Done. That one write is the decision, and only now is the link confirmed. This is two-phase commit.
+    board: two-phase@decided
+    note: 'two-phase commit: save both, decide once'
+  - say: Now let the writer die. Whoever meets a pending half asks Cedar's shard. If nothing is there after a short wait, they write "cancelled". Whichever word comes first stands.
+    note: 'first word wins: done, or cancelled'
+  - say: The payments system never heard "confirmed", so it sends the link again. If it's already there, nothing changes.
+  - say: A pending half locks only its own entry, the link between Cedar and Elm. Other links to Elm go in as usual. At peak that's about {{shard_halves}} on each shard, so writers don't queue up.
+    board: map@both-or-neither
+  - say: The cost is two rounds of trips instead of one. The first promise is back.
+    board: promises@both-or-neither
+  term: two-phase-commit
+- step: no-dangling
+  frame: Suppose Elm was opened by mistake, and is being deleted just as Cedar pays it. The delete checks who links to Elm, and sees only its owner. The add checks that Elm exists, and it does. Then both go ahead.
+  ask: The add checks that Elm exists, and the delete checks who links to it. Both checks pass. How does Cedar still end up pointing to nothing?
+  answers:
+    right:
+    - Each looked before the other acted. They need to lock the same thing, so one goes first.
+    - Both checks were true when made, and stale when used. Take a lock on Elm before looking.
+    wrong:
+    - says: Check that Elm exists just before writing the link
+      breaks: Elm can be deleted between the check and the write.
+    - says: Let walks skip links to missing accounts, and clean up at night
+      breaks: The link still points to nothing until then, which we promised never happens.
+    - says: The pending half already locks it
+      breaks: That lock is on the link's own entry. The delete never saw that entry, so it never waits for it.
+  hint: Both checks were true. What changed between each check and what came after it?
+  beats:
+  - say: Here are the two, crossing. Each one looks before the other acts.
+    board: race
+  - say: So make them meet on one record, Elm's own. An add takes a shared lock. Many adds can hold it together. A delete needs it alone.
+    note: 'shared lock: adds share, a delete is alone'
+  - say: Say the add goes first. The delete waits. When it gets the lock, it looks again, finds Cedar's link, and removes it from both lists along with Elm.
+    board: in-turn
+  - say: If the delete goes first, the add finds no Elm, and is refused. Either way, nothing points to nothing.
+    board: promises@no-dangling
+  - say: The cost is that a delete waits, and must change every neighbour's list. A very busy account is marked as closing first, so it takes no new links. Then it's emptied in batches.
+  - say: Locks can get stuck. If two changes each wait for the other's lock, the one that started later gives up its locks and tries again.
+    note: 'stuck? the later one gives up'
+  - say: And if the writer dies while deleting? A delete is a two-phase commit too, and its word goes on Elm's shard. No word there, and it's cancelled, so Elm stays. Every {{sweep_s}}, each shard looks for changes nobody finished, and settles them.
+  - say: An account left as closing is the one exception. That's finished, not cancelled. Another writer carries on with the batches.
+  term: shared-lock
+- step: one-moment
+  frame: Every link is whole now. But a walk takes several hops, and the graph changes in between. Suppose, for this step only, that Omar was recorded as Elm's owner by mistake. Fir's walk reads Omar's list, and sees Elm. Then that link is removed, and Cedar pays Elm. The walk reads Elm's list, and sees Cedar.
+  ask: The walk read two true lists and reported a chain that never existed. What went wrong?
+  answers:
+    right:
+    - It read each list at a different moment. It should read them all as of one moment.
+    - The graph changed between the hops. Keep old versions, and read everything as of when the walk began.
+    wrong:
+    - says: Walk again, and trust an answer that comes out twice
+      breaks: Links keep changing, so both walks can mix moments, and twice the reading proves nothing.
+    - says: Lock every list until the walk ends
+      breaks: Payments would wait for investigators. The answer would be right, but the price is too high.
+  hint: Was there any single moment when Omar owned Elm and Cedar had paid it?
+  beats:
+  - say: Look at when each link was there. Omar's link with Elm ended before Cedar's began. The walk read one before, and one after.
+    board: ghost-chain@mixed
+  - say: So never overwrite. Each link keeps the moment it was added. When it's removed, it stays in the list, with the moment it was removed.
+    board: versions@stamps
+  - say: A walk picks one moment when it starts. At every hop, it counts only the links that were there at that moment.
+    board: ghost-chain@as-of
+  - say: This walk picks moment 115. Omar's link was removed at 117, so it still counts. Cedar's was added at 118, so it's left out. No false chain.
+    board: versions@counted
+  - say: That's multi-version concurrency control, or MVCC. Walks and payments no longer wait for each other, unless a walk meets a pending half.
+    board: promises@one-moment
+    note: 'MVCC: keep old versions, read one moment'
+  - say: The cost is space. A removed link stays for {{version_keep_min}}, then it's cleaned up. Each shard knows the oldest moment it can still answer for. A walk older than that is refused, and starts again.
+  term: mvcc
+- step: one-order
+  frame: One moment is easy to say on one machine. We have many, each with its own clock. The machine that confirms Cedar's payment runs a little fast, so it stamps the link slightly in the future.
+  ask: A link is confirmed, and a check starts a moment later on another machine. How can the check be sure that its moment comes after the link's?
+  answers:
+    right:
+    - Take both from one place. A single service hands out numbers that only go up.
+    - Use one counter for changes and walks, in place of clocks.
+    wrong:
+    - says: Set all the clocks from the same time server
+      breaks: They still differ by a little, and a check that starts right after a link can miss it.
+    - says: Have the check read whatever is newest at each hop
+      breaks: That mixes moments again, and finds chains that never existed.
+    - says: Wait until every clock must have passed that moment
+      breaks: Every change then waits, and every machine needs a clock whose error is known. It works, and it suits many regions far apart. We have one region, so there's a cheaper way.
+  hint: Two clocks can disagree. How many clocks can't?
+  beats:
+  - say: The link happens first, then the check. But by their clocks, the link looks later, so the check skips it.
+    board: clocks@two-clocks
+  - say: So use one counter. A small service hands out numbers that only go up. People call it a timestamp oracle.
+    board: map@one-order
+    note: 'timestamp oracle: numbers that only go up'
+  - say: Cedar's link takes its number once both halves are pending, and before anyone hears it's confirmed. It gets 118. Then the check starts, and gets 121.
+    board: clocks@one-counter
+  - say: So a link confirmed before the walk began always has the smaller number. The walk counts it.
+  - say: One trap. Elm's half may still be pending when the check reads it. The check must not skip it. It asks Cedar's shard, and waits for a decision.
+    note: never skip a pending half
+  - say: And it's sure to meet that half. Any link numbered below 121 had both halves saved before 121 was handed out.
+  - say: Can one service keep up? We need {{numbers_needed}}, and one server hands out {{number_rate}}. If it dies, a standby takes over. Nothing new starts for a few seconds, so payouts are held, and checked by themselves once it's back.
+  - say: And with that, all four promises are back.
+    board: promises@one-order
+  term: timestamp-oracle
+- step: three-copies
+  frame: But each shard is still one machine, and machines die. If Elm's does, {{shard_share}} of the graph goes with it, and so do links we had confirmed.
+  ask: Elm's machine dies, and confirmed links die with it. How many copies must save a link before we call it confirmed?
+  answers:
+    right:
+    - Two of three. Then any one can die, and one that's left still has the link.
+    - Keep three copies, and wait for a majority to save each change.
+    wrong:
+    - says: All three copies
+      breaks: One dead copy then stops every new link on that shard.
+    - says: One, and copy it to the others a moment later
+      breaks: The leader can die in that moment, and a link we had confirmed is gone.
+    - says: Take a backup every night
+      breaks: The links confirmed since the last backup are gone.
+  hint: We must survive losing any one copy, and we must not stop when one is down.
+  beats:
+  - say: Keep three copies of each shard, one in each of our three sites. A site is its own building with its own power.
+    board: map@three-copies
+  - say: One copy is the leader. It takes the writes, and puts them in a log, which is a numbered list of changes. The other two follow the log.
+  - say: A change counts once two of the three have saved it. That's a quorum, enough copies to go ahead. Here, change 57 is Cedar's half, and two copies have it.
+    board: copies@saved
+    note: 'quorum: two of three'
+  - say: Now the leader dies. After {{leader_wait_s}} without a word from it, the two left choose a new one, and only a copy with every counted change can win. So 57 is still there.
+    board: copies@taken-over
+  - say: A pending half is a change in the log too. So the new leader knows which links are open, and which accounts they lock.
+  - say: The cost is three times the machines, {{all_servers}} in all, and a trip to another site for each save. If two copies of a shard are down, its lists can't be read. A payout that needs them is held, and checked again once they're back.
+  term: quorum
+- step: any-copy
+  frame: At peak, checks read about {{check_lists}}. The leaders can give us {{leader_lists}}. And two machines in every three do no reading at all.
+  ask: Three copies share the reading, but one can be a moment behind. How can it answer without missing a link?
+  answers:
+    right:
+    - It asks its leader how far the log is counted, and waits until it has that much.
+    - Before it answers, it checks with the leader and catches up.
+    wrong:
+    - says: A moment behind is fine
+      breaks: Cedar paid Elm a moment ago, and that's the link that shows the chain.
+    - says: Pick the copy with the newest changes
+      breaks: The newest of the copies we asked can still be behind the leader, and nothing tells us.
+    - says: Read only from leaders, and add more shards
+      breaks: Checks alone would need {{leaders_needed}}, each with two copies that do no reading. It works, but we'd pay for machines that sit still.
+  hint: The copy can't tell by itself that it's behind. Who can tell it?
+  beats:
+  - say: Here's the gap, to scale. The leaders alone fall short. All the copies together have plenty.
+    board: read-load
+  - say: But this copy has 56 changes, and its leader has counted 57. The one it lacks is Cedar's half.
+    board: catch-up@asked
+  - say: So the copy asks its leader how far the log is counted. The leader says 57. The copy waits for it, and only then answers, with Cedar's half marked as pending. That's a follower read.
+    board: catch-up@waits
+    note: 'follower read: ask, catch up, answer'
+  - say: The leader sends one small number, and the copy does all the reading. One answer covers every walk that was already waiting when the copy asked.
+  - say: The leader first makes sure it still leads, by hearing from one other copy. An old leader might not know about the newest change.
+    board: map@any-copy
+  - say: With one site down, the copies left still read {{site_down_lists}}. That's enough for the checks, and about a quarter more. New links and investigators share that quarter, so checks go first.
+  - say: The cost is a short extra trip at each hop. And while a shard is choosing a leader, none of its copies can answer. Checks that need it are held for those seconds, then run again.
+  term: follower-read
+- step: stop-at-hub
+  frame: Now the account we left out. Priya has nothing to do with Dana. She wants a payout from her account, Willow, and Willow pays its power bill to Harbour Power. So does half the city, and so does Dana's Ash.
+  ask: Dana and Priya both pay the same power company. Should that block Priya's payout?
+  answers:
+    right:
+    - No. Stop at the power company, say so, and don't count a chain through it.
+    - No. Don't walk through accounts with a huge number of links, and tell the user where you stopped.
+    wrong:
+    - says: Yes, a chain is a chain
+      breaks: Half the city pays Harbour Power, so half the city would be blocked.
+      shows: everyone@through
+    - says: No, so quietly skip every big account
+      breaks: A thief can make an account busy and hide behind it, and the answer wouldn't say that anything was skipped.
+    - says: Split the long list over many machines
+      breaks: That makes the list quicker to read. The walk would still have to open every account on it, and everyone would still be joined to everyone.
+  hint: How many people are joined to Dana this way? What does the chain tell us then?
+  beats:
+  - say: There is a chain, three links long. And it tells us nothing, because half the city has one like it.
+    board: everyone@through
+  - say: It's slow too. The list has {{hub_links}}. Opening every account on it is {{hub_fleet_s}} of work for all our copies together.
+  - say: An account like this is a supernode, or a hub. A walk doesn't open a list with more than {{hub_limit}}. And two sides that meet at one don't count.
+    board: everyone@stopped
+    note: 'supernode: too many links to walk through'
+  - say: But never stop silently. The answer names every hub it stopped at.
+  - say: If our staff have marked it as a known business, the check goes on without it, and Priya gets her money. If nobody has marked it, a thief may have made it busy on purpose. So the answer is "can't say", and a person looks.
+    board: map@stop-at-hub
+    note: 'unknown hub: "can''t say", hold the payout'
+  - say: 'Why that limit? A walk may open {{walk_limit}} in all. One account at the hub limit uses half of that, so a check can still pass through one.'
+  - say: "A check that only ran out of time is different. It's held, and checked again by itself. If it runs out again, a person looks."
+  - say: The cost is that a real chain through a known business isn't blocked. We agreed to that at the start.
+  term: supernode
+- step: split-hub
+  frame: Walks stop at Harbour Power now. But an investigator may ask for the list itself. It sits on one shard, and one machine takes {{hub_read_s}} to read it. If it does nothing else meanwhile, every check that asks it is left waiting.
+  ask: One account's list keeps a machine busy for half a minute. How do we read it quickly, without dropping links or holding up checks?
+  answers:
+    right:
+    - Cut the list into parts on many shards, and read all the parts at once.
+    - Split it by the other account's id, and keep a note of where each part is.
+    - Read it in small pages so that checks can go in between, and split it so that it's still quick.
+    wrong:
+    - says: Add more copies of that shard
+      breaks: Each copy still reads the whole list alone, and is just as slow.
+    - says: Read only the newest links
+      breaks: The reader misses confirmed links and doesn't know it.
+  hint: Many machines, one long list. What can they do at the same time?
+  beats:
+  - say: Protect the checks first. The machine reads the list in pages of {{hub_limit}}, and checks go first between two pages. So a check waits {{page_ms}} for a page at most.
+    note: small pages, and checks go first
+  - say: But then the list gets only the time that checks leave. With {{hub_share}} of the machine, it takes {{hub_polite_s}}.
+  - say: So we need more machines on it. Once a list passes {{part_links}}, cut it into parts and spread them over the shards. Each part holds one range of account ids.
+    board: hub-parts@record
+  - say: Harbour Power's own record says where each part is. So when Willow pays, the writer looks there, and saves the half in the right part.
+    board: hub-parts@new-link
+  - say: To read it all, ask every part at once, still page by page. That takes about {{hub_parts_read_s}}. Every part is read as of the walk's one number, so together they are still one true list.
+    note: many parts, one number, one list
+  - say: The whole list is {{hub_bytes}}, too much for a query server to hold. So it passes each page on as it comes.
+  - say: And a small question stays small. Has Willow paid it? That's one part.
+  - say: The cost is that a new link to Harbour Power touches three shards. Its record, its part, and the other account.
+    board: map@split-hub
+recap:
+- say: Here's the whole system. One database kept four promises. We spread the graph, lost all four, and won them back.
+  board: map
+- say: Two-phase commit keeps both halves of a link together. A lock on the account stops links to nothing. Old versions give a walk one moment, and one counter puts everything in order.
+  board: promises
+- say: Here's Cedar's payment, end to end. Both halves pending, a number, one word that decides.
+  board: flow-add
+- say: And here's Omar's payout. One number, three hops from each side, and the two sides meet at Cedar. The payout is held.
+  board: flow-check
+- say: Copies answer once they've caught up. And a walk stops at Harbour Power and says so.
+- say: 'If you remember one thing, make it this: know what one machine gave you for free, because that''s the list of what you must build.'
