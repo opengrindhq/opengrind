@@ -1,27 +1,33 @@
 ## Pattern
 
-A queue can only be read from the front, so the first K elements have to be pulled out and put back in a different order. A last-in, first-out store does that reversal.
+A queue gives elements back in the order they arrived. To reverse some of them, pass them through a stack, which gives back the last one first.
 
 ## Key insight
 
-Take the first K elements off the front and keep them in the order they came out. Put them back in the opposite order, then add the rest of the queue after them. Each element moves only a fixed number of times.
+Set the whole group, the first K elements, aside on a stack before placing any of them. The last one taken is on top, so it goes in first. The rest never touches the stack, and goes in after the group in its old order.
 
 ## Questions that lead there
 
-1. Which elements change position, and which keep their order?
-2. If you take the first K off the front one at a time, what order do you get them in?
-3. What order do you need to add them back in, to make the group reversed?
-4. What should happen to the elements after position K?
-5. Where does each of them go once the group is back in the queue?
+1. Show `question`. Which elements changed places, and which kept their order?
+2. You read the first K from the front, one at a time. How could you build the reversed group in a new list as you go?
+3. Show `front-inserts`, then step through it. What do the red elements have in common, and how many are there at each step?
+4. How many shifts is that for four elements? And roughly how many for 100,000?
+5. Each element was placed too early. When do we first know which element belongs at the front?
+6. So we set the whole group aside first. In what order do we need it back?
+7. What gives back the last thing you put in? Show `set-aside`, and step until the taking stops. Which element is on top?
+8. Step through the second half. Why does the rest wait until the stack is empty?
+9. Suppose there is only the one queue, and no new one. Where does the group land? Show `rest-in-front`, then step through it.
+10. Which moves would finish that queue, and how many are there?
+11. How many times does each element move, in the group and in the rest? What does that say about the time?
 
 ## Traps
 
-- **Reversing the whole queue.** Ask what should happen to the elements after K. Let them run `k-zero`.
-- **Reversing one element too few.** Ask how many elements the group holds. Let them run `k-two-pair`.
-- **Putting the rest in front.** Ask which element should be at the front of the answer. Let them run `rest-first-trap`.
-- **Forgetting the rest.** Ask what happens to elements after position K when you build the answer. Let them run `rest-untouched`.
+- **Reversing the whole queue.** Ask what should happen to the elements after the first K. Let them run `k-zero`.
+- **Setting aside one too few.** Ask how many elements are on the stack when the taking stops. Let them run `k-two-pair`.
+- **Leaving the rest in front.** Ask which element should be at the front of the answer. Let them run `rest-first-trap`.
+- **Forgetting the rest.** Ask how long the answer should be. Let them run `rest-untouched`.
 
 ## Prerequisites
 
-- Queues: add to the back, remove from the front.
-- Stacks: last in, first out.
+- Queues: add to the back, take from the front.
+- Stacks: push onto the top, pop from the top.
