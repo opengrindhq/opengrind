@@ -1,0 +1,155 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the part of a payments database that keeps copies of every account in three zones. Any one server or zone can fail, and payments carry on
+  after {{allowed_pause_s}} at most. No payment is lost or made twice, and no screen shows a balance older than one already shown. At peak, {{peak_changes}}
+  arrive, across {{accounts}}.
+plan:
+- part: 'Scope: what fails, how long a gap, which reads may be old'
+  minutes: 5
+- part: One payment, from the app to a safe copy
+  minutes: 11
+- part: Reads, a silent primary, and payments sent twice
+  minutes: 14
+- part: A primary that was only cut off, and coming back
+  minutes: 10
+- part: Growing past one server
+  minutes: 5
+checkpoints:
+- id: power-cut
+  case: Tara's phone shows 70. One second later, the server loses power and restarts. What does she see?
+  passes: 70. The payment was on disk before her phone heard, and the server reads it back.
+  steps: [one-server]
+  hints:
+  - What was on disk when her phone heard 70?
+  - Order matters. Which comes first, the answer or the save?
+  - Add the payment to a log on disk, then answer. After a restart, read the log again.
+- id: delivered-twice
+  case: Tara pays 30, then 20. The message for the 30 reaches a copy again, last. Where does that copy end?
+  passes: At 50. It has already applied that entry number, so it changes nothing.
+  steps: [second-copy]
+  hints:
+  - Try it with "take 30", then with "the balance is 70".
+  - The copy must be able to tell an old message from a new one.
+  - Number the entries, apply them strictly in order, and ignore a number you already have.
+- id: dies-after-answer
+  case: The primary answers Tara, and its disk dies a millisecond later. Is her payment safe?
+  passes: Yes. A second zone had it on disk before she was told.
+  steps: [wait-for-copy]
+  hints:
+  - Who knew about the payment when she was told?
+  - The answer can wait a few milliseconds.
+  - Answer only when a second zone has saved the entry.
+- id: one-restart
+  case: One copy restarts for an update at the busiest moment. Do payments stop?
+  passes: No. A payment needs any two of three copies, and two are still up.
+  steps: [third-copy]
+  hints:
+  - How many copies does each payment wait for?
+  - Waiting for every copy means any restart stops you.
+  - Keep three copies, and wait for any two.
+- id: double-spend
+  case: Tara has 70. Two payments of 50 arrive at the same moment. Neither has reached a second copy yet. Can both succeed?
+  passes: No. The second is checked against every entry in the log, including the first one still on its way.
+  steps: [third-copy]
+  hints:
+  - What does the second payment's check look at?
+  - The balance on a screen leaves out payments still on their way.
+  - Show only confirmed entries, but check against every entry in the log.
+- id: two-devices
+  case: Tara's phone shows 70. Her laptop asks a copy that hasn't got her payment yet. What does it show?
+  passes: 70. A balance comes from the primary, never from a copy that may be behind.
+  steps: [read-balance]
+  hints:
+  - What does that copy think is true?
+  - The laptop never saw the payment, so it can't ask for it.
+  - Read balances from the primary. Let other copies serve only statements that say what time they're from.
+- id: both-take-over
+  case: The primary goes silent. Both other copies notice in the same instant. How many primaries do you have?
+  passes: At most one. Winning takes two votes of three, and each copy votes once in each election.
+  steps: [new-primary]
+  hints:
+  - What does a copy need before it may take over?
+  - Three servers can't give two copies two votes each.
+  - Number each election, let each copy vote once in it, save the vote, and require two of three.
+- id: behind-asks-first
+  case: One copy ends at entry 42, the other at 41. The one that's behind asks for votes first. What happens?
+  passes: It's refused, and the copy with entry 42 wins the next election. No confirmed payment is lost.
+  steps: [up-to-date, longer-log]
+  hints:
+  - Who gets to say no?
+  - The voter can compare the two logs.
+  - Refuse a log that's behind your own. Compare the last entry's election number first, then its position.
+- id: just-won
+  case: The new primary has entry 42, but never heard whether it was confirmed. A balance read arrives. What does it show?
+  passes: Nothing yet. It first confirms a blank entry of its own, which confirms everything before it.
+  steps: [up-to-date]
+  hints:
+  - Which two answers could be wrong here?
+  - Entry 42 on two copies isn't enough yet. A server whose last entry is from a later election could still overwrite it.
+  - Write one blank entry in the new election's number, and wait until a second copy has it. Then open.
+- id: taxi-twice
+  case: The app sends the taxi payment again, to a different server. Is Tara charged once?
+  passes: Yes. The app sends the same id, and the id travels in the payment's own log entry.
+  steps: [sent-twice, id-life]
+  hints:
+  - What stays the same between the two sends?
+  - The new primary must have the ids the old one had.
+  - Give each payment an id in the app, and store it inside the log entry.
+- id: cut-off-read
+  case: The old primary is cut off, and doesn't know it was replaced. Tara's laptop asks it for a balance. What does it say?
+  passes: No balance. It must first hear from another copy that it's still followed, and it can't.
+  steps: [old-balance, faster-reads]
+  hints:
+  - Which requests can it answer without help?
+  - Payments already need a second copy. What about reads?
+  - Before showing a balance, ask the others whether they still follow you, and wait for one yes.
+- id: same-number
+  case: The old primary sends its entry 44 to a copy that already has a different entry 44. What happens?
+  passes: The message is refused, because it carries an older election's number. The old primary steps back, and drops that entry.
+  steps: [old-entries]
+  hints:
+  - What does your copy say about a number it already has?
+  - '"I have it" would be wrong here. What else tells the two apart?'
+  - Put the election's number on every message and entry, and refuse older ones.
+- id: long-absence
+  case: One server is away for {{outage_hours}}, and another for three days. What does each one get when it returns?
+  passes: The first gets the entries after its last one. The second gets a snapshot, then the entries after that.
+  steps: [catch-up, replace-server]
+  hints:
+  - What does a server know about where it stopped?
+  - The log isn't kept for ever.
+  - Send the missed entries while the log still has them. Otherwise, send a copy made at a known entry, then the rest.
+- id: busy-evening
+  case: 'At peak, {{peak_changes}} arrive, and then one server dies. How many accounts notice?'
+  passes: About {{paused_pct}}, for a few seconds. Accounts are split into many small groups with primaries on every server.
+  steps: [many-groups]
+  hints:
+  - How many changes can one primary save?
+  - Payments must stay in order within an account, not across accounts.
+  - Split accounts into many shards, each with its own log and three copies, and spread the primaries.
+self_check:
+  mid:
+  - I asked what counts as a failure, and how long payments may pause.
+  - I sent numbered entries, and said what a repeat does.
+  - I answered the customer only when a second zone had the payment.
+  - I read balances from the primary.
+  senior:
+  - I explained why two of three copies is enough.
+  - I stopped a copy that's behind from taking over.
+  - I put the payment's id in its log entry.
+  - I found what a cut-off primary can still show.
+  - I brought a server back from its last entry, or from a snapshot.
+  staff:
+  - I said what a new primary does before it shows a balance.
+  - I refused an old primary's messages, and said why dropping its entries is safe.
+  - I compared asking a majority with trusting clocks.
+  - I left room for a lost zone, and covered a slow primary and a replaced server.
+variants:
+- id: two-failures
+  title: Survive two failures at once
+  change: Two zones may fail together, and payments must carry on. How many copies do you need, and what does each payment now wait for?
+- id: second-region
+  title: A copy in another region
+  change: The whole region may be lost. Choose between a long wait on every payment and losing the last few. What would you tell the business?
+- id: seat-counts
+  title: Seats, not money
+  change: Keep the number of free seats for each event instead of balances. Showing an old number is fine. Which steps can you drop?

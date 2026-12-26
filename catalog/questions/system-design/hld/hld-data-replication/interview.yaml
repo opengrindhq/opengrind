@@ -1,0 +1,222 @@
+# The interviewer's notes for Data Replication, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the part of a payments database that keeps copies of every account's balance, on servers in
+  different zones. One failure must not stop payments. And once a customer has seen a balance, no screen may ever
+  show an older one. Where would you start?
+clarifications:
+- ask: What counts as a single failure?
+  answer: One server, or one whole zone. A zone is a separate building with its own power and network. We have three,
+    in one region.
+  shows: question
+- ask: Can payments stop for a moment when something fails?
+  answer: Up to {{allowed_pause_s}}, for the accounts affected. Losing a payment, or making it twice, is never fine.
+- ask: What if two zones fail together?
+  answer: Then stop, rather than show a wrong balance.
+- ask: Can a customer see a slightly old balance?
+  answer: Never one older than somebody has already been shown, on any device. A statement of past payments may be a
+    little behind, if it says what time it's from.
+- ask: How busy is it?
+  answer: About {{peak_changes}} at peak, and {{mean_changes}} over a whole day. That's customers and shops together.
+- ask: How many accounts are there?
+  answer: About {{accounts}}, at roughly {{account_bytes}} each.
+- ask: How much can one server take?
+  answer: Say {{server_limit}} saved to disk, when many are saved together. Plan for less than that.
+- ask: How long is a trip between zones?
+  answer: About {{zone_trip_ms}} there and back, at a slow moment. Saving to disk is about {{save_ms}}, at a slow moment.
+- ask: Does a payment change the shop's account too?
+  answer: Yes, but start with the customer's. The shop's can follow a moment later, as long as it's never lost or
+    doubled.
+- ask: Do we need copies in another region?
+  answer: Not now. One region with three zones.
+path:
+- phase: Scope, and what a failure is
+  minutes: 5
+  steps: []
+- phase: 'A first design: a log, a copy, and when a payment is done'
+  minutes: 11
+  steps: [one-server, second-copy, wait-for-copy, third-copy]
+- phase: Reads, choosing a new primary, and payments sent twice
+  minutes: 14
+  steps: [read-balance, new-primary, up-to-date, sent-twice]
+- phase: The primary that was only cut off, and coming back
+  minutes: 10
+  steps: [old-balance, old-entries, catch-up]
+- phase: Growing past one server
+  minutes: 5
+  steps: [many-groups]
+probes:
+- step: second-copy
+  first: What exactly do you send to the other copy, and what if it arrives twice?
+  push:
+  - The first message is delivered again after the second. Where does your copy end up?
+  good: Sends numbered log entries, applied strictly in order. An entry the copy already has changes nothing, and a gap
+    is asked for. Saves the last applied number together with the balance.
+- step: wait-for-copy
+  first: At what moment do you tell the customer the payment is done?
+  push:
+  - The server that answered dies a millisecond later. What does the customer see next?
+  - What does that wait do to how many payments you can take?
+  good: Answers only when a second zone has the entry on disk, about {{confirm_ms}} at a slow moment, with both saves at the
+    same time. Sends later entries without waiting for earlier ones, and saves many together, so the wait doesn't
+    limit the rate.
+- step: third-copy
+  first: One of your copies restarts for an update. What happens to payments?
+  push:
+  - Why is that number of copies enough?
+  - Two payments for the same account arrive together. What is each one checked against?
+  good: Three copies, waiting for any two. Any two groups of two share a server, so one of the survivors has every confirmed
+    entry. Checks a payment against every entry in the log, but shows only confirmed ones.
+- step: read-balance
+  first: A balance read lands on a copy that's behind. What comes back?
+  push:
+  - The customer has two devices. Does your fix hold for the second one?
+  good: An old balance that looks fine. Sends every balance read to the primary, and lets the other copies serve statements
+    that say what time they're from. Sees that a device remembering what it saw doesn't help another device.
+- step: new-primary
+  first: The primary goes silent. What happens next, second by second?
+  push:
+  - Two copies want to take over at the same moment. What stops both?
+  - A copy votes, restarts, and is asked again. What does it say?
+  good: Waits about {{silence_s}} plus a random bit, then holds a numbered election. Two votes of three win, and each copy votes
+    once per election, with the vote on disk. About {{pause_s}} in all, inside the {{allowed_pause_s}} allowed even
+    with one tie and the apps' retry.
+- step: up-to-date
+  first: One copy has the last payment and the other doesn't. Which one may take over, and who enforces that?
+  push:
+  - The winner has an entry, but doesn't know whether it was confirmed. What does it show the customer?
+  - It copies that entry to a second server. Is the entry safe now?
+  good: A copy refuses to vote for a log that's behind its own, comparing the last entry's election number first and its
+    position second. The winner counts copies only for entries of its own election. An older entry on two copies can
+    still be overwritten by a server with a later last entry. So it first confirms a blank entry of its own, which confirms the older
+    ones below it, and only then shows balances and takes payments.
+- step: sent-twice
+  first: The customer's app never got an answer, so it sends the payment again. What happens?
+  push:
+  - The server that saw it first is gone. How does the new one know?
+  good: The app sends the same id each time, and the id is in the payment's own log entry, so it survives a change of primary. A
+    repeat gets the first answer. One still on its way is waited for.
+- step: old-balance
+  first: The old primary wasn't dead. It only lost its link to the others, and customers can still reach it. What can it do?
+  push:
+  - It can't finish a payment. What about a balance read?
+  - How fast is that read now?
+  good: It can't confirm a payment, but could show an old balance from memory. So a read first asks the others whether they still
+    follow this primary, and one yes is enough. One question covers every waiting read, about {{zone_trip_ms}}. A time limit is
+    faster, but trusts clocks.
+- step: old-entries
+  first: The link heals, and the old primary sends the entries it still holds. What does the other copy do with them?
+  push:
+  - The entry numbers match ones it already has. Is that a problem?
+  - What happens to the payments the old primary had taken?
+  good: Sees that matching numbers can hide two different payments. Every message carries its election number, and older ones are
+    refused. The old primary drops entries that differ, which is safe because none was confirmed, and apps send those again.
+- step: catch-up
+  first: A server was gone for {{outage_hours}}. How does it get back in step?
+  push:
+  - What if it was gone for a week?
+  - Who does the extra work, and does it slow payments?
+  good: It says where its log ends and gets the entries after it, about {{missed_bytes}} for all accounts against {{full_copy_bytes}} for
+    a full copy. Beyond the kept log, about {{log_hours}}, it gets a snapshot and then the entries after it. Making and sending one is
+    held to a set speed, since every payment now waits for the only other follower.
+- step: many-groups
+  first: You need {{peak_changes}} at peak. What do you change?
+  push:
+  - Do more copies help?
+  - A server dies at peak. How many customers notice?
+  - Next year you need more servers. How do you move work onto them?
+  good: Splits the accounts into many groups, each with its own log, primary and three copies, so an account's payments stay in order.
+    Spreads primaries over the servers, so one dead server pauses about {{paused_pct}} of accounts, and plans room for a lost zone.
+    Moves a group by adding a copy without a vote, letting it catch up, and swapping it in.
+- step: slow-primary
+  first: The primary's disk is failing. It still answers "I'm here", but every payment takes a second. What do you do?
+  good: The primary times its own saves, and hands over to a healthy follower when it stays slow. Watches confirm time, not only
+    whether the server answers.
+- step: replace-server
+  first: A server lost its disk. Can it come back and carry on under the same name?
+  good: No. It has forgotten its votes and what it saved, so it could vote twice. A new one copies everything first without a vote, then
+    joins, one change at a time.
+- step: shop-side
+  first: The shop's account is in a different group. How does the money get there?
+  good: The customer's entry also records what is owed. A worker takes only confirmed debts, and adds each to the shop's account under
+    an id of its own until that's confirmed, however late. Names the short gap, and says what closing it would cost.
+- step: other-ways
+  first: The business now wants a copy in another region. What do you tell them?
+  good: Waiting for it adds a long trip to every payment, often tens of milliseconds or more. Not waiting means the last payments are lost
+    if the region is. Asks which one the business prefers.
+wrong_roads:
+- says: Answer the customer, then copy the payment in the background
+  exposes: If the server dies in between, a payment the customer was told is done has vanished.
+  shows: lost-payment
+- says: Read balances from any copy to share the load
+  exposes: A copy that's behind shows an older balance than one already seen.
+  shows: two-screens@any-copy
+- says: A monitoring server promotes whichever copy answers first
+  exposes: It may pick the copy that lacks the last payment, and the monitor itself can be cut off.
+  shows: copies-left@left
+- says: Let every copy take payments, and merge later
+  exposes: Two copies can each let the customer spend the same money. No merge can undo a payment that was already made.
+- says: The old primary will notice that it's cut off, and stop
+  exposes: Until it does, it shows an old balance to anyone who asks.
+  shows: cut-off@alone
+levels:
+  mid: Sends numbered log entries to copies in other zones, and answers only when a second one has saved the payment. Reads balances from
+    the primary. Elects a new one by votes, and uses payment ids once asked about repeats.
+  senior: Explains why two of three is enough, and uses it for payments and for votes. Refuses to elect a copy that's behind. Puts the payment
+    id in the log entry. Finds the old balance a cut-off primary can show, and brings a server back from its last entry.
+  staff: 'Covers what a new primary doesn''t know, and why an older entry on two copies isn''t safe until one of its own is. Refuses the old primary''s messages by election
+    number, and says why dropping its entries is safe. Weighs asking a majority against trusting clocks. Handles a slow primary, a replaced
+    server, the shop''s side, and room for a lost zone.'
+rubric:
+- dimension: requirements
+  strong: Asks what one failure is, how long payments may pause, what two failures should do, and which reads may be old. Turns "never disagree"
+    into a rule about balances already shown.
+  weak: Starts drawing copies without asking what a failure is or what a customer may see.
+  level:
+    mid: Asks what fails, and how busy it gets.
+    senior: Asks how long a gap is allowed, and which reads may be old.
+    staff: Also settles what happens when two zones fail, and what the shop's side needs, before designing.
+- dimension: estimation
+  strong: Uses few sums, each to decide something. The wait for a second zone, the gap during a takeover, missed entries against a full copy, and
+    the peak against one server.
+  weak: Opens with long arithmetic, or claims the design is fast without adding up one payment's wait.
+  level:
+    mid: Compares the peak with what one server takes.
+    senior: Adds up the wait for a payment and the gap during a takeover.
+    staff: Weighs missed entries against a full copy, and sizes servers for a lost zone.
+- dimension: architecture
+  strong: One log per group of accounts, one primary, three copies in three zones, any two to go ahead, and elections on the same rule. Many small groups
+    share the servers.
+  weak: A main database with a standby copied later, and a script that switches over.
+  level:
+    mid: Reaches a primary, numbered entries and a wait for a second zone.
+    senior: Reaches three copies with any two, and elections that respect the log.
+    staff: Adds the split into groups, how a client finds the primary, and how servers are replaced.
+- dimension: deepDive
+  strong: Walks one payment through a crash at each point, and says what the customer sees. Shows why the winner has every confirmed entry, and what stops the
+    old primary.
+  weak: Says "use Raft", and can't say what happens to a payment that was half done.
+  level:
+    mid: Explains why a copy that's behind mustn't take over, once shown the case.
+    senior: Finds that case alone, and explains the overlap of any two groups of two.
+    staff: Finds the cut-off primary's read, the matching entry numbers, and what a new primary doesn't know.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a trip for each payment and each read, a pause when a primary dies, three writes for each change, and stopping when two
+    zones are gone.'
+  weak: Says the design is always available and always right.
+  level:
+    mid: Names the wait for the second zone.
+    senior: Weighs a shorter silence against replacing a healthy primary.
+    staff: Compares asking on every read with trusting clocks, and one region with two.
+- dimension: communication
+  strong: Follows one customer and one payment, breaks one thing at a time, and says what is on each server at that moment.
+  weak: Lists parts and product names, and loses track of who has what.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with a small example, and keeps the servers' state clear.
+    staff: Keeps time, and steers to the failures that matter most.
+notes: 'Never hand over a fix. When a candidate is stuck, give a small case instead: one copy has the payment, the other doesn''t, and the first server is silent. Ask what the
+  customer sees next. Many candidates name a known algorithm early. That''s fine, but ask them to walk one payment and one election through it by hand. Listen for reads: most
+  candidates make payments safe, and forget that a cut-off primary can still show an old balance. A time limit for reads is an acceptable answer if they say it trusts clocks,
+  and what a slow clock does. Two ideas fail, and must not be called workable: reading from any copy, and letting a device remember what it saw, since a second device never saw it.
+  Don''t describe a mechanism; the good answers above are for judging, not for saying. Judge by what the candidate reached alone: a step reached only after a nudge counts a level
+  lower. Keep to the phase minutes, and move on when a phase runs out.'

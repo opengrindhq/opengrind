@@ -1,0 +1,418 @@
+# Sam's lesson for Data Replication: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-server
+  frame: We're building the part of a payments database that keeps copies of every balance. We'll follow one
+    customer, Tara. She has 100, and she pays 30 for groceries. Let's start with a single server.
+  ask: One server holds Tara's balance. What must it do before it tells her phone 70?
+  answers:
+    right:
+    - Write the payment to disk first, then answer.
+    - Check that she has 30, add the payment to a list on disk, change the balance, then answer.
+    wrong:
+    - says: Change the balance in memory, answer, and save it a bit later
+      breaks: A power cut in between brings back 100, after her phone showed 70.
+    - says: Keep copies on other servers
+      breaks: That doesn't help with a restart yet. Even one server must not forget a payment when it
+        restarts. We'll add copies next.
+  hint: The power goes out one second after she sees 70. What must still be there when the server comes back?
+  beats:
+  - say: The server keeps a log. That's a numbered list of changes that only grows at the end. Beside it is
+      a table of balances, worked out from the log.
+    board: payment-log@before
+    note: 'log: a numbered list that only grows'
+  - say: For Tara's payment, it checks she has 30. It adds entry 42 to the log on disk. Then it changes her
+      balance, and only then answers.
+    board: payment-log@after
+  - say: It takes one payment at a time for each account. So the check and the entry are one step, and two
+      payments can't both spend the same 100.
+  - say: After a restart, it reads the log from the last entry its table had. It finds entry 42, and Tara
+      is at 70.
+  - say: The cost is a short wait for the disk. And if this server is lost, every balance goes with it.
+    board: map@one-server
+  term: log
+- step: second-copy
+  frame: Say Server A's disk dies. Every balance is gone. So we need a second copy, in another building.
+  ask: Server A must keep a copy up to date in another zone. The network can lose a message, or deliver it
+    twice. What should A send?
+  answers:
+    right:
+    - Numbered entries, applied strictly in order. An entry it already has is ignored.
+    - The log itself, entry by entry, with the numbers.
+    wrong:
+    - says: Each change, such as "take 30"
+      breaks: It's sent again when a reply is lost, and the copy takes 60.
+      shows: resent-change
+    - says: The new balance
+      breaks: An old message that arrives late puts back an old balance.
+      shows: resent-change
+    - says: Let both servers take payments
+      breaks: Each could let Tara spend the same 100. One of them has to decide the order.
+  hint: The copy gets the same message twice. How could it notice?
+  beats:
+  - say: 'Server A is the primary: the one copy that takes payments and decides their order. B is a follower.
+      It copies what A does.'
+    board: map@second-copy
+    note: 'primary: decides the order'
+  - say: Tara pays 30, then 20, and then the message about the 30 arrives again. If A sends changes, B ends at
+      20. If it sends balances, B ends at 70. Both are wrong.
+    board: resent-change@ends
+  - say: So A sends numbered entries. Say B's last is 42. When 43 comes, it saves it. If 42 comes again, it says
+      "I have it" and changes nothing, and if 44 comes first, it asks for 43.
+    note: next number only
+  - say: B also saves the number of its last applied entry together with the balance. So a crash halfway
+      can't apply one twice.
+  - say: For now, A answers Tara first, and sends the entry after. Keep an eye on that.
+  term: primary
+- step: wait-for-copy
+  frame: A tells Tara she has 70, then dies before entry 42 reaches B. Payments are pointed at B, and it says 100. A payment
+    she was told is done has vanished.
+  ask: What should A have waited for?
+  answers:
+    right:
+    - For B to have the entry on its disk, before telling Tara.
+    - Until both zones have saved it.
+    wrong:
+    - says: Send entries to B more often
+      breaks: There's still a moment when Tara has seen 70 and only A knows it.
+      shows: lost-payment
+    - says: Wait until B has received it, without waiting for its disk
+      breaks: If A's building is lost and B restarts at the same moment, the payment is gone. It saves a
+        few milliseconds, and we can afford them.
+  hint: When is it safe to let Tara see 70? Who has to know about the payment?
+  beats:
+  - say: Here's what went wrong. The phone heard 70, and nobody but A knew.
+    board: lost-payment
+  - say: So A writes the entry to its own disk, and sends it to B at the same time. It answers Tara only when
+      both have it on disk.
+    board: safe-payment
+  - say: 'That''s synchronous replication: the customer''s answer waits until another copy has saved the
+      change.'
+    note: 'synchronous: the answer waits'
+  - say: How long is that? The two saves overlap. So it's one trip to the other zone and back, and one save.
+      Even at a slow moment, {{confirm_ms}}.
+    board: payment-wait
+  - say: One at a time, that would allow only {{serial_rate}}. So A sends the next entry while the last is
+      still on its way. Many entries share one save and one message.
+    note: many on their way at once
+  - say: Now B restarts for an update. A waits for a reply that isn't coming, and payments stop.
+    board: map@wait-for-copy
+  term: synchronous-replication
+- step: third-copy
+  frame: One restart has halted every payment. We want to wait for a second copy, and still survive losing
+    one.
+  ask: How do we wait for safety, and still survive one failure?
+  answers:
+    right:
+    - Three copies, and wait for any two of them.
+    - Add a third zone, and go ahead once a majority has saved the entry.
+    wrong:
+    - says: Stop waiting for B while it's down
+      breaks: Then A is alone again. If it dies too, payments that customers saw are lost.
+    - says: Three copies, and wait for all of them
+      breaks: One restart anywhere stops every payment.
+  hint: You have three copies. How many can you afford not to hear from?
+  beats:
+  - say: Add Server C in zone C, and wait for any two of three. A counts itself, so the first of B and C to
+      answer is enough.
+    board: map@third-copy
+  - say: Once two copies have an entry, its primary counts it as confirmed. The two we wait for are a quorum, enough
+      copies to go ahead.
+    note: 'quorum: any two of three'
+  - say: Why is two enough? Entry 42 is on A and B. Lose any one server, and one of the two left still has
+      it. Any two groups of two, out of three, share a server.
+    board: any-two@left
+  - say: Entries are saved in order, with no gaps. So of any two copies, the one further along has every
+      confirmed entry. We'll use that again and again. After a change of primary, it needs one more rule, and
+      we'll get to it.
+    note: further along has them all
+  - say: One detail. The screen shows only confirmed entries. But A checks a new payment against every entry
+      in its log. Otherwise two payments on their way could both spend the same 70.
+  - say: Lose two copies, and the last one can't confirm anything. Payments stop, which is what we agreed.
+  term: quorum
+- step: read-balance
+  frame: A and B have entry 42, and C hasn't got it yet. That's normal now. Tara's phone shows 70, and then
+    she opens her laptop.
+  ask: Her laptop asks for her balance and reaches C, which hasn't got entry 42. What can C answer, and is
+    that all right?
+  answers:
+    right:
+    - It answers 100, which was true a moment ago. That's not all right, so balances should come from the
+      primary.
+    - C may only answer things that can be old, like a dated statement.
+    wrong:
+    - says: It's only a moment behind, so let it answer
+      breaks: Her phone already shows 70, and now the laptop says 100.
+      shows: two-screens@any-copy
+    - says: Let each device remember the last entry it saw
+      breaks: Her laptop never saw entry 42, so it can't ask for it.
+  hint: Is C's answer rubbish, or is it something that used to be true?
+  beats:
+  - say: C says 100. It was true a moment ago, and nothing about it looks wrong. That's the danger.
+    board: two-screens@any-copy
+  - say: How far a copy is behind is its replication lag. Often it's milliseconds. On a struggling copy, it
+      can be minutes.
+    note: 'replication lag: how far behind'
+  - say: So every balance comes from the primary. Tara sees 100 until entry 42 is confirmed, then 70, on
+      every screen.
+    board: two-screens@primary
+  - say: Followers can still serve statements of past payments, as long as they say "payments up to 9:00".
+    board: map@read-balance
+  - say: Balance reads are tiny, and later we'll spread them over many servers. But everything leans on
+      Server A now. And zone A has just gone silent.
+  term: replication-lag
+- step: new-primary
+  frame: Zone A is silent. Payments may stop for {{allowed_pause_s}} at most, so nobody can be woken up to fix
+    it. B and C could both take over.
+  ask: How do we end up with exactly one new primary, without asking A or a person?
+  answers:
+    right:
+    - B and C vote. Whoever gets two votes of three wins, and each server votes once per election.
+    - Hold an election, where a majority of the three must agree.
+    wrong:
+    - says: Whoever notices first takes over
+      breaks: Both can notice at the same moment, and then there are two primaries.
+    - says: A monitoring server picks one
+      breaks: That one server can be down or cut off itself, and then nobody picks.
+    - says: Pick the copy with the most entries
+      breaks: That's a good rule for who may win, and it comes next. But first, who decides, if B and C can't
+        be sure what the other is doing?
+  hint: Three servers, and one is silent. How could the other two make sure only one of them wins?
+  beats:
+  - say: The primary says "still here" many times a second. A follower that hears nothing for {{silence_s}},
+      and then waits a short random time, calls an election. It asks the others to vote for it.
+  - say: Each election has a number, one higher than the last. That's the epoch. A was primary in epoch 1,
+      so B asks for votes in epoch 2.
+    board: election@asks
+    note: 'epoch: the election''s number'
+  - say: A copy votes once in each epoch, and saves the vote to disk first, so a restart can't vote twice. The
+      winner needs two of three.
+  - say: Two winners would need two votes each. One of three servers would have to vote twice, and it can't.
+    board: election@late
+    note: one vote each, so one winner
+  - say: Add it up. The silence, the random wait, and getting ready come to about {{pause_s}}. If B and C tie,
+      each waits a new random time and asks again. With that, and the apps' retry, it's {{worst_gap_s}} at most.
+    board: silence
+  - say: Why not wait less? A short hiccup would replace a healthy primary. That's a gap in payments for nothing.
+    board: map@new-primary
+  term: epoch
+- step: up-to-date
+  frame: Here's the problem from the start. A is silent. B has entry 42, and C stops at 41. This time, C asks
+    for votes first.
+  ask: If B says yes, C is primary, and Tara is back at 100. How do we make sure her 70 survives?
+  answers:
+    right:
+    - B refuses, because C's log is behind its own.
+    - A copy only votes for someone whose log is at least as far along as its own.
+    wrong:
+    - says: Ask A which entries were confirmed
+      breaks: A is the one that's silent.
+    - says: Give C the vote, and let it copy entry 42 from B afterwards
+      breaks: Not so easily. The new primary decides the order, and C doesn't know that anything is missing.
+    - says: Let B show balances the moment it wins
+      breaks: B has entry 42, but may never have heard that it was confirmed. It could still show 100.
+  hint: B can see where C's log ends. What should it do with that?
+  beats:
+  - say: Here's the rule. A copy says no to anyone whose log is behind its own. Compare the last entries. A higher
+      epoch is ahead, and if they're equal, the higher number is.
+    note: epoch first, then number
+  - say: So B says no to C. C has one vote, its own, and has now spent it. So B asks in a new, higher epoch, and
+      C says yes. In our story B asked first, so it won in epoch 2.
+    board: copies-left@vote
+  - say: This always works. A winner needs two votes, and of any two copies, one has every confirmed entry.
+      It refuses anyone who lacks one.
+  - say: 'That''s consensus: a majority settling on one answer, even when some don''t reply. Raft and Paxos are
+      well-known ways.'
+    note: 'consensus: a majority settles it'
+  - say: But B isn't ready yet. A may have gone silent before telling it that 42 was confirmed. If B guesses
+      wrong, Tara could still see 100.
+    board: blank-entry@won
+  - say: So B first writes a blank entry, 43, in its own epoch, and sends it to C with whatever C lacks.
+    note: blank entry, new epoch
+  - say: A new primary counts copies only for entries of its own epoch. Having 42 on two copies isn't enough. A
+      cut-off server with an entry from a later epoch could still win, and overwrite it.
+    note: count only your own epoch
+  - say: When C has 43 too, 43 is confirmed, and 42 below it. Then B opens for business.
+    board: blank-entry@ready
+  term: consensus
+- step: sent-twice
+  frame: Tara was paying 20 for a taxi when A went silent. No answer came back. Her app can't know if she was
+    charged, so it sends the payment again, to B.
+  ask: How does B know whether to charge her?
+  answers:
+    right:
+    - The app gives the payment an id and sends the same one again. B checks whether it already has it.
+    - Keep each payment's id in the log with the payment.
+    wrong:
+    - says: The entry numbers already stop repeats
+      breaks: The second send would get a new number, so it looks like a new payment.
+    - says: Look for a payment of the same amount a moment ago
+      breaks: Two taxi rides at 20 are two real payments.
+    - says: Remember recent ids in the primary's memory
+      breaks: The primary that had them is the one that went silent.
+  hint: Only Tara's app knows it's the same payment. What could it send along?
+  beats:
+  - say: The app gives the payment an id before it first sends it. Here it's p-2, every time.
+  - say: 'That''s an idempotency key: it lets one payment arrive many times and count once.'
+    note: 'idempotency key: same id every time'
+  - say: The id goes inside the payment's own log entry. So whoever becomes primary has the ids of every confirmed
+      payment.
+  - say: Here, A had written the taxi as its own entry 43, and never got to send it. B has no p-2, so it runs the
+      payment as entry 44. Tara sees 50.
+    board: taxi-again@not-there
+  - say: Had A's entry reached B before the silence, B would find p-2, and answer 50 without charging again.
+      Either way, she pays once.
+    board: taxi-again@there
+  - say: Who sends again? The payment service, which sits between the apps and the servers. It waits {{try_next_s}},
+      then tries the next server with the same id.
+  - say: Each copy keeps {{id_hours}} of ids. Apps stop trying long before that.
+  term: idempotency-key
+- step: old-balance
+  frame: We've treated A as dead, but only its link to B and C is cut. Tara's phone shows 50, from B. Her
+    laptop reaches A, which still thinks it's the primary.
+  ask: A can't confirm a payment, since it can't reach a second copy. Can it still do harm?
+  answers:
+    right:
+    - Yes. It can answer a balance read from its own memory, and show 70 after 50.
+    - Its reads are old, because it doesn't know it was replaced.
+    wrong:
+    - says: No, it needs a second copy for everything
+      breaks: Only for payments. It answers a balance alone, from memory, and says 70.
+      shows: cut-off@alone
+    - says: It will notice it's cut off, and stop
+      breaks: A late message looks just like a cut at first. Until A gives up, it shows 70 to anyone who asks.
+    - says: Use a time limit, so A may only answer for a second or two
+      breaks: It can work, and it's faster. But it trusts the clocks. A server with a slow clock can still show
+        an old balance.
+  hint: What does A do on its own today, without asking anybody?
+  beats:
+  - say: Two servers acting as primary at once is called split-brain. Payments are safe from it. Reads aren't,
+      because A answers those alone.
+    board: cut-off@alone
+    note: 'split-brain: two primaries at once'
+  - say: So a read needs a majority too. Before it shows a balance, the primary asks "do you still follow me?" One
+      yes is enough. With itself, that's two of three.
+  - say: Cut off, A hears nothing, so it shows no balance. The laptop says "try again", until it reaches a zone
+      that can talk to B.
+    board: cut-off@asks
+    note: no yes, no balance
+  - say: One question covers every read that's waiting. So the cost is one trip, {{zone_trip_ms}} at a slow moment.
+  - say: After {{step_down_s}} without a yes, A stops acting as primary. That saves people a wait. But nothing
+      rests on it, because A's clock may be slow.
+    board: map@old-balance
+  term: split-brain
+- step: old-entries
+  frame: A still holds two entries nobody confirmed. 43 is Tara's taxi. 44 is from Nils, another customer, who
+    paid 15 just after the cut. Then A's link to C comes back for a moment.
+  ask: A sends C its entries 43 and 44. C already has a 43 and a 44, from B. What happens, and how could C tell
+    that A was replaced?
+  answers:
+    right:
+    - C would say "I have them", and A would think they're confirmed. Each message needs the primary's epoch,
+      so C can refuse an older one.
+    - Put the election's number on every message and entry, and refuse anything from an older election.
+    wrong:
+    - says: C sees it already has those numbers, so nothing happens
+      breaks: It answers "I have them". A counts two copies, and tells Nils he's paid. But C's 44 is Tara's taxi.
+      shows: two-logs@meet
+    - says: Compare the times on the entries
+      breaks: A's entry can be stamped later than B's. A time says when, not who was in charge.
+  hint: By step 2's rule, what does C answer when it gets a number it already has?
+  beats:
+  - say: Look at the numbers alone. C has a 44, so it says "I have it". A tells Nils he's paid. But C's 44 is
+      Tara's taxi, and B has never heard of Nils.
+    board: two-logs@meet
+  - say: So every message and every entry now carries its epoch. Each copy remembers the highest one it has seen,
+      on disk, and refuses anything older.
+    note: older epoch, refused
+  - say: C is in epoch 2, so it refuses A's message from epoch 1. Refusing an old primary by its number is called
+      fencing.
+    note: fencing
+    board: map@old-entries
+  - say: A learns it was replaced, and becomes a follower. Its log matches B's up to 42. It drops its own 43 and
+      44, and takes B's.
+    board: two-logs@level
+  - say: Is that safe? Yes. Neither was confirmed, so nobody was told they were done. Nils's app sends his payment
+      again, with the same id, and B runs it as entry 45.
+  term: fencing
+- step: catch-up
+  frame: A has just come level when its link fails again, for {{outage_hours}} this time. While it's away, only B
+    and C are working, and one more failure stops payments.
+  ask: A returns. What does it ask for, and how does it end up with each payment exactly once?
+  answers:
+    right:
+    - It says where its log ends, and gets every entry after that, in order.
+    - The missed entries, applied by number. A full copy only if the log no longer goes back that far.
+    wrong:
+    - says: Copy the whole database from B
+      breaks: It ends right, but it's several times more to send. And one more failure before it's done stops
+        payments.
+      shows: copy-sizes
+    - says: Take new payments now, and fill the gap later
+      breaks: With a gap, its balances are wrong, and it would vouch for entries it doesn't have.
+  hint: A knows the number of its last entry. What does B have, in order?
+  beats:
+  - say: A says its last entry is 44, from epoch 2. B sends everything after it, in order. A applies them by
+      number, so each counts once.
+    board: way-back@short
+  - say: A counts towards two of three only when it has no gap.
+  - say: Compare the two ways. For all the accounts together, A missed {{missed_bytes}}. A full copy is
+      {{full_copy_bytes}}.
+    board: copy-sizes
+  - say: The log can't be kept for ever. Each copy keeps the last {{log_hours}}. After that, the entries come close
+      to the size of a full copy.
+  - say: 'A server that was away for longer gets a snapshot: a copy of all balances and payment ids as they stood
+      at one entry. Then it takes the entries after that.'
+    board: way-back@long
+    note: 'snapshot: everything, as of one entry'
+  - say: Followers make one every hour, ahead of time, at a set speed. While A is away every payment waits for C,
+      so C mustn't be kept busy with copying.
+    board: map@catch-up
+  term: snapshot
+- step: many-groups
+  frame: One group of three survives any one failure. But at peak we take {{peak_changes}}, and we plan one server
+    for {{server_rate}}, half its limit.
+  ask: How do we grow, without letting one account's payments get out of order?
+  answers:
+    right:
+    - Split the accounts into many shares, each with its own log, its own primary and its own three copies.
+    - Shard by account, so all of one account's payments stay in one log.
+    wrong:
+    - says: Add more followers
+      breaks: Every copy writes every entry. More copies add work, and take none away.
+      shows: peak-load
+    - says: Let any copy take payments
+      breaks: Two copies could each let Tara spend the same 50.
+    - says: Buy a bigger server
+      breaks: It helps until the next busy season, and its failure still pauses every account.
+  hint: Tara's payments must stay in order. Do they have to be in order with everybody else's?
+  beats:
+  - say: Cut the accounts into {{shards}}. A shard is a share of the accounts, with its own log, its own primary,
+      and a copy in each zone.
+    note: 'shard: a share of the accounts'
+  - say: A hash turns an account's id into a number, and that picks the shard. So all of Tara's payments stay in
+      one log.
+  - say: Each zone has {{zone_servers}}. A server is the primary for some shards, and a follower for the rest.
+    board: spread@steady
+  - say: When a server dies, each of its shards holds its own election, so the work lands on many servers. About
+      {{paused_pct}} of accounts pause for a few seconds.
+    board: spread@one-dies
+  - say: The payment service keeps a small map of which servers hold which shard. If it asks the wrong copy, that
+      copy says who its primary is.
+    board: map@many-groups
+  - say: A returning server now holds only its share, so it has far less to fetch. The cost is that Tara's payment
+      and the shop's may be in two shards.
+  term: shard
+recap:
+- say: Here's the whole system. We started with one server and a numbered list, and broke one thing at a time.
+  board: map
+- say: A lost server gave us copies. A lost payment made us wait for a second zone. A restart made it any two of three.
+  board: flow-pay
+- say: A silent primary gave us elections. One vote each, so there's one winner. Nobody votes for a log that's behind,
+    so the winner has every confirmed payment.
+- say: The old primary might only be cut off. So a read asks a majority first, and anything from an older epoch is
+    refused.
+  board: flow-takeover
+- say: If you remember one thing, make it this. Any two groups of two, out of three, share a server. Payments, votes
+    and reads all rest on that.
+  board: any-two@left
