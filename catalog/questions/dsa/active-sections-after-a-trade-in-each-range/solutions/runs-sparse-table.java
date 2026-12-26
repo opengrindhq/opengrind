@@ -17,24 +17,24 @@ class Solution {
                 i++;
             }
         }
-        int runs = startList.size();
-        int[] starts = new int[runs], ends = new int[runs];
-        for (int k = 0; k < runs; k++) {
+        int count = startList.size();
+        int[] starts = new int[count], ends = new int[count];
+        for (int k = 0; k < count; k++) {
             starts[k] = startList.get(k);
             ends[k] = endList.get(k);
         }
-        int[] zl = new int[runs], zr = new int[runs];  // zeros beside each block in the whole string
-        for (int k = 0; k < runs; k++) {
+        int[] zl = new int[count], zr = new int[count];  // zeros on the left and right of each block, in the whole string
+        for (int k = 0; k < count; k++) {
             zl[k] = starts[k] - (k > 0 ? ends[k - 1] : -1) - 1;
-            zr[k] = (k + 1 < runs ? starts[k + 1] : n) - ends[k] - 1;
+            zr[k] = (k + 1 < count ? starts[k + 1] : n) - ends[k] - 1;
         }
         int levels = 1;
-        while ((1 << levels) <= runs) levels++;
+        while ((1 << levels) <= count) levels++;
         int[][] table = new int[levels][];
-        table[0] = new int[runs];
-        for (int k = 0; k < runs; k++) table[0][k] = zl[k] + zr[k];
+        table[0] = new int[count];
+        for (int k = 0; k < count; k++) table[0][k] = zl[k] + zr[k];
         for (int j = 1; j < levels; j++) {
-            int len = runs - (1 << j) + 1;
+            int len = count - (1 << j) + 1;
             table[j] = new int[len];
             for (int k = 0; k < len; k++) {
                 table[j][k] = Math.max(table[j - 1][k], table[j - 1][k + (1 << (j - 1))]);
@@ -48,10 +48,12 @@ class Solution {
             int kRight = firstAtLeast(ends, r) - 1;
             int gain = 0;
             if (kLeft <= kRight) {
-                // Only the two edge blocks can have zeros cut off by the query.
+                // Only the first and last blocks can have zeros cut off by the query.
                 int[] edges = {kLeft, kRight};
                 for (int k : edges) {
-                    gain = Math.max(gain, Math.min(zl[k], starts[k] - l) + Math.min(zr[k], r - ends[k]));
+                    int left = Math.min(zl[k], starts[k] - l);
+                    int right = Math.min(zr[k], r - ends[k]);
+                    gain = Math.max(gain, left + right);
                 }
                 if (kLeft + 1 <= kRight - 1) {
                     int lo = kLeft + 1, hi = kRight - 1;
