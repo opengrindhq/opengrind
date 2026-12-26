@@ -1,0 +1,205 @@
+# The interviewer's notes for Distributed Consensus, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a service that a company trusts for one kind of answer, such as which storage node holds a shard. It runs on a small group of machines.
+  Two programs may ask it for different answers in the same second. It must never accept both, and an answer it has given as final must survive machines failing.
+  How would you build it?
+clarifications:
+- ask: If the machines can't agree, do we wait or make a best guess?
+  answer: Wait. A wrong answer is worse than no answer.
+- ask: How many machines may fail at once?
+  answer: Two. One may be down for repairs when another breaks. Losing a whole zone must not stop us either.
+- ask: How many machines do we have?
+  answer: You decide. Tell me how many you'd run, and why.
+- ask: Can a machine lie, or only fail?
+  answer: Only fail. It may crash, restart, run slowly or be cut off, but it runs our code. What it saved on disk is there when it restarts.
+- ask: What is stored, and how much?
+  answer: Small records, such as which node holds a shard. {{records}} of about {{record_bytes}} each.
+- ask: How many changes and lookups arrive?
+  answer: '{{change_rate}} on average, and {{lookup_rate}} at peak.'
+  shows: question
+- ask: How much can one machine do?
+  answer: Assume one machine can get about {{save_rate}} saved on several machines, and answer about {{leader_reads}} from memory.
+- ask: May a lookup return an answer that has since been replaced?
+  answer: Not unless the caller says that an older answer is fine.
+- ask: How long may the service stop deciding when a machine dies?
+  answer: About 5 seconds.
+- ask: One region, or many?
+  answer: One region, with three zones close to each other.
+path:
+- phase: Scope, and how many machines may fail
+  minutes: 5
+  steps: []
+- phase: 'A first design: one order, kept on enough machines'
+  minutes: 8
+  steps:
+  - one-machine
+  - majority
+- phase: Choosing a leader, and shutting out an old one
+  minutes: 14
+  steps:
+  - vote
+  - timeout
+  - up-to-date
+  - old-leader
+- phase: Repair, unfinished entries and lookups
+  minutes: 10
+  steps:
+  - repair
+  - settle
+  - reads
+- phase: Cutting the log, and changing the group
+  minutes: 8
+  steps:
+  - snapshot
+  - membership
+probes:
+- step: one-machine
+  first: Two programs ask to move the same shard to different places, in the same second. What does each one hear?
+  push:
+  - What if the second program's clock is ahead?
+  good: Puts every request in one numbered list, and carries them out in that order. Each request says what must still be true, so the second changes nothing and is told where
+    the shard is. Doesn't rely on clocks.
+- step: majority
+  first: You've just told a caller that its move is final. Two machines stop, and you can't choose which. How do you know the answer survives?
+  push:
+  - Would a sixth machine help?
+  - What does a caller wait for when one machine is slow?
+  good: Runs five machines and answers after three have the entry on disk. Argues that any three share a machine with any other three. Knows that six still survive only two failures,
+    and that only the two fastest followers matter.
+- step: vote
+  first: The machine that orders the requests goes quiet. Who takes over?
+  push:
+  - Two machines both want to take over. Show me that both can't succeed.
+  - One of the voters restarts halfway through. Does that matter?
+  good: Three of all five votes win, one vote for each machine in a numbered election, saved on disk before the reply. Two winners would need a shared voter that voted twice. Counts against all
+    five, not against those alive.
+- step: timeout
+  first: How does a machine decide that it's time to take over?
+  push:
+  - What if your guess is wrong, and the old one was only slow?
+  - How long are we without decisions?
+  good: 'Regular messages from the leader, every {{heartbeat_ms}}, and a random wait of {{wait_min_s}} to {{wait_max_s}} before standing. A tie draws again, at most {{two_waits_s}} for two waits. A wrong guess costs time and never
+    a wrong answer.'
+- step: up-to-date
+  first: The first machine to ask for votes has missed the last final entry. What happens?
+  push:
+  - How does a voter find out?
+  - Is the longest list always the right one?
+  good: Voters refuse a candidate whose last entry has an earlier term, or the same term and a lower position. Says why at least one voter must have the entry. Compares terms before length.
+- step: old-leader
+  first: The old leader wasn't dead, only cut off, and it's still sending messages. Walk me through what each machine does with them.
+  push:
+  - One of its messages was delayed, and arrives after the network heals.
+  good: Each message carries its sender's term. A machine refuses one from a lower term than it has seen, and says the new term, so the old leader steps down. The smaller side can't get three saves meanwhile.
+- step: repair
+  first: After the split, two machines hold different entries at the same position. What do you do?
+  push:
+  - Someone's entry disappears. Did we break a promise?
+  good: The leader's list counts. It names the entry just before each one it sends, steps back on a no, and overwrites from the first entry that differs. The dropped entry was on two machines at most, and nobody was told it was final.
+- step: settle
+  first: A new leader finds an entry that its predecessor added, and can't tell whether the caller was told yes. What should it do?
+  push:
+  - It copies the entry until three machines have it. Is it final now?
+  - What should the caller do in the meantime?
+  good: Keeps it, adds a blank entry of its own term, and treats both as final once the blank one is on three machines. Knows that three copies of an older leader's entry aren't enough alone. The caller asks again, which is safe because
+    the request says what must still be true.
+- step: reads
+  first: Someone asks the leader where the shard is. Can it just answer?
+  push:
+  - It believes it leads. How could that be wrong?
+  - You have {{lookup_rate}}. What does each one cost?
+  good: Asks the others whether it still leads and needs three yeses, its own included, before it answers. One question covers every waiting lookup. Sees that saving each lookup in the log doesn't fit, {{lookup_rate}} against {{save_rate}}.
+- step: snapshot
+  first: This service has run for a year, and a machine comes back after a week. What do you send it?
+  push:
+  - What do you delete, and what must you keep?
+  - Changes keep arriving while you write the table to disk. What exactly is in the file?
+  good: 'Sends the saved table with its position and term, then the entries after it. Compares {{log_week_bytes}} of log with a table of {{table_bytes}}. Keeps the end of the log, about {{tail_minutes}} of changes, for machines that were away briefly. Freezes a view of the table at one position and writes that while changes go on, and saves the list of members with it.'
+- step: membership
+  first: One of the five machines is to be replaced for good, while the service runs. How?
+  push:
+  - Some machines hear of the change before others. Is that a problem?
+  - What if the one you replace is the leader?
+  good: Sees that three of the old five and three of the new five can miss each other. Adds one machine, then removes one, each as an entry in the log. Lets the new one copy everything before it counts. A leader that is to go hands over to an up-to-date follower first.
+- step: old-entries
+  first: Show me a run where three machines have an entry, and it still gets replaced.
+  good: M1 saves it on two machines and dies. M5 leads term 2, saves an entry only on itself, and dies. M1 leads term 3 and copies the old entry to a third machine. M5 then wins term 4, because its last entry has a later term, and overwrites
+    it. An entry of M1's own term on three machines would have stopped M5.
+- step: retries
+  first: The request is "add one to this counter", and the reply gets lost. What now?
+  good: Callers number their requests. The last number and answer for each caller are part of the table, so every machine has them, after a change of leader too.
+- step: rejoin
+  first: A machine is cut off for an hour, then comes back. Does it disturb a healthy group?
+  push:
+  - And what if the leader's own disk hangs, while the machine still sends messages?
+  good: Its climbing term would make the leader step down, so it first asks whether it could win, and the others say no while they hear a leader. A leader that can't get anything saved steps down by itself within about {{wait_max_s}}, and doesn't stand again while its disk is stuck.
+- step: old-owner
+  first: The service says Oak. But Fir was only cut off, and customers still write to it. Is your job done?
+  good: No. Fir holds the shard for a limited time and stops by itself. The service first stops renewing it, since Fir may still reach the service, and the move waits for the last limit to pass. The move's position travels with each write, and Oak shows it to the disks before it serves, so they can refuse an older owner.
+wrong_roads:
+- says: Answer as soon as the leader has saved the entry, and copy it later
+  exposes: The leader can die in between, after the caller was told.
+- says: Let the machine with the lowest number that's alive lead
+  exposes: Machines disagree on who is alive when the network splits, so each side picks its own.
+- says: Count votes among the machines that are alive
+  exposes: Two machines cut off together would think they are the whole group.
+- says: Let the longest list win the election
+  exposes: An old leader can come back with many entries it never sent, and lack a final one made since.
+- says: Let any machine answer lookups from its own table
+  exposes: It may be behind or cut off, and can't tell.
+  shows: old-table@own
+- says: Give every machine the new member list one after the other
+  exposes: Three on the new list and three on the old one can share nobody, so two leaders can win. Stopping everything to change the list is safe, but it fails the ask not to stop.
+  shows: two-lists@swap
+levels:
+  mid: One log with a leader, entries saved on three of five machines before the answer, and an election by majority. Sees that a leader can be cut off rather than dead, once asked. Knows that lookups can be out of date.
+  senior: Explains why any two majorities share a machine, and uses that for saves and for votes. Refuses candidates that are behind and leaders with an old term. Repairs a log after a split, checks that the leader still leads before a lookup, and cuts the log behind
+    a snapshot.
+  staff: 'Shows why a new leader commits an entry of its own first, with the run that breaks without it. Changes the group one machine at a time, and says which overlap would be lost otherwise. Covers repeated requests, a lost disk, a leader that can''t commit, and stopping the
+    shard''s old owner.'
+rubric:
+- dimension: requirements
+  strong: Asks whether to wait or guess, how many machines may fail, whether they can lie, and whether a lookup may be out of date.
+  weak: Starts to draw machines without asking what must never happen.
+  level:
+    mid: Asks how many machines may fail.
+    senior: Also asks whether to wait or guess, and whether lookups may be out of date.
+    staff: Also rules out machines that lie, and asks how long the service may stop deciding.
+- dimension: estimation
+  strong: 'Uses few numbers, each to decide something: five machines for two failures, lookups against what one leader can save, a week of log against the table.'
+  weak: Works out sizes that decide nothing, or never sees that the log must be cut.
+  level:
+    mid: Gets from two failures to five machines.
+    senior: Shows that lookups can't each be saved in the log.
+    staff: Sizes the log against the table, and the time that the kept end covers.
+- dimension: architecture
+  strong: One leader and its followers, each with a log and a table, votes with terms, a check on lookups, snapshots, and members changed through the log.
+  weak: A main machine and a copy, with a switch-over nobody can prove safe.
+  level:
+    mid: Reaches a leader, a log and three saves of five.
+    senior: Adds terms, the rule on who may lead, and the repair of logs.
+    staff: Adds the new leader's own first entry, snapshots with a tail, and safe changes of members.
+- dimension: deepDive
+  strong: For each rule, names the machine that two majorities share and what it refuses. Can trace one entry through a crash at any moment.
+  weak: Names a known protocol, but can't say what happens to an entry when the leader dies halfway.
+  level:
+    mid: Explains why three saves of five survive two failures.
+    senior: Explains why a leader always holds every final entry.
+    staff: Gives the run where three copies aren't enough, and what fixes it.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a wait for other disks, a pause after a leader dies, a smaller side that stops, a check for lookups.'
+  weak: Promises that the service always answers and is always right.
+  level:
+    mid: Knows that the service stops with three machines down.
+    senior: Weighs a short wait against needless elections, and a check against trusting clocks.
+    staff: Says what is given up when time and safety conflict, and when many groups are worth it.
+- dimension: communication
+  strong: Follows one entry through each failure, with named machines and positions.
+  weak: Lists rules with no failure behind them.
+  level:
+    mid: Draws the five machines, and says who has what.
+    senior: Breaks the own design first, then fixes it.
+    staff: States the one fact behind the rules early, and comes back to it each time.
+notes: 'Listen for what happens to one entry when the leader dies at the worst moment. Naming a known protocol is fine, but ask for the reason behind each rule. Never say how many machines must save an entry, and never call it more than half: let them count. If they save on all five,
+  ask what happens during repairs. If they count only the living, ask who decides which ones are alive. If they answer lookups from the leader''s table, ask how it could be wrong about leading. A design that trusts clocks for a short time is a valid choice if they say what
+  it depends on. So is a middle stage with both member lists in place of one change at a time. Save time for the last two phases, since most candidates spend it all on elections. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower.'
