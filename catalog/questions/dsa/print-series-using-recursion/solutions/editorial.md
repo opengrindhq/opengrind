@@ -1,9 +1,40 @@
 ## Walk down, then back up
 
-Think of the series as two halves. The first half steps down from N by K, one value at a time, and it ends at the first value that is zero or negative. The second half starts from that bottom value and steps up by K, ending when it reaches N.
+The arithmetic is easy. The hard part is that most values appear twice, and a value alone doesn't say which way to go next. In `8, 5, 2, -1, 2, 5, 8`, the first 2 is followed by −1 and the second by 5.
 
-One function can do both halves with a flag. It writes the current value. If it is going down and the value is still positive, it calls itself with the value minus K and the flag still set. If it is going down and the value is zero or negative, it calls itself with the value plus K and the flag turned off, because the climb has started. If it is going up and the value has passed N, it stops. Otherwise it writes the value and calls itself with the value plus K.
+With loops, we would write two: one that goes down and one that comes back up. Each value takes one step, so that costs O(n / k) time. It is already as fast as possible, because every value must be written. But the question forbids loops.
 
-Take N = 11 and K = 4. Start at 11 going down and write it. It is positive, so move to 7 and write it. Then 3, also positive, so write it. Then -1: write it, and since it is not positive, the climb starts from -1 + 4 = 3. Write 3, then 7, then 11. The next value, 15, is past N, so the walk stops. The output is 11, 7, 3, -1, 3, 7, 11.
+So let a function do the repeating. A function that calls itself is recursive. Each call writes one value, then hands the rest of the series to a new call. That saves no time. It replaces the loops.
 
-Each call writes one value. The output has 2 times ceil(N / K) + 1 values, so the time is O(N / K), and the output takes the same space. The calls also nest as deep as the output is long. For K = 1 that is about 6,000 levels, so the Python version raises the recursion limit first.
+The call must know its direction, so we pass a flag, `falling`, beside the value `x`:
+
+- **Going down** (`falling` is true): write `x`. If `x` is above zero, call again with `x - k`. Otherwise `x` is the bottom, so call again with `x + k` and `falling` set to false.
+- **Climbing** (`falling` is false): if `x` is past `n`, stop. Otherwise write `x` and call again with `x + k`.
+
+The picture below runs the smallest example, `n = 1` and `k = 1`. Watch each call hang under the one that made it, waiting for it to finish.
+
+<figure data-figure="nested-calls"></figure>
+
+The next picture runs the first example. Watch the flag at the two 2s: it is true at the first and false at the second.
+
+<figure data-figure="walk"></figure>
+
+### Why it's correct
+
+The descent always ends, because each call takes `k` away and `k` is at least 1. The first value that is zero or negative is written by the call that turns. The next call starts at `x + k`, so the bottom appears once.
+
+The climb adds back the same `k`, the same number of times. So it lands exactly on `n`, whether or not `k` divides `n`. The call after that is past `n` and writes nothing.
+
+### The trap at zero
+
+When `k` divides `n`, the bottom is exactly 0. It is tempting to turn only on a negative value. The picture below does that with `n = 6` and `k = 3`.
+
+<figure data-figure="past-zero"></figure>
+
+It returns `[6, 3, 0, -3, 0, 3, 6]`, but the answer is `[6, 3, 0, 3, 6]`. Zero is not positive, so the test must be `x <= 0`.
+
+### Cost
+
+The descent takes `n / k` steps, rounded up, and the climb takes as many again. With `n` itself, that is `2 × ceil(n / k) + 1` values, one per call, and one last call that writes nothing. So the time is O(n / k), and the list takes O(n / k) space.
+
+The calls take O(n / k) space too, because each waits for the next. With `n = 3000` and `k = 1`, 6,002 calls are open at once. Python stops at about 1,000 by default, so the Python code raises that limit first. The two loops would not need this extra memory.

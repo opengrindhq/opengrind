@@ -1,26 +1,30 @@
 ## Pattern
 
-Build the answer in two halves, one going down and one going back up, with a single function that carries a flag for which half it is in.
+Recursion that walks down and then back up: each call writes one value, and a flag tells the next call which way to go.
 
 ## Key insight
 
-Each step does one small job: write the current value, then hand the rest of the work to a smaller call. The flag tells that call which half it is in. The bottom value is the first value that is not positive. It is written once, on the way down, and the climb starts from it.
+The same value appears on the descent and on the climb, so the value alone can't say what comes next. The flag can. It changes once, at the first value that is zero or negative. The call that turns has already written that bottom, so it appears once.
 
 ## Questions that lead there
 
-1. Write the series by hand for N = 6 and K = 2. Which value ends the descent?
-2. What is the next value after the bottom, and how do you know the climb is over?
-3. If the work for one value is always the same, what does the rest of the work look like?
-4. How would a call tell whether it is going down or going up?
-5. What should a call do on the first value that is not positive?
+1. Show `question`. Write the series by hand for n = 6 and k = 2. Which value is the bottom?
+2. With loops, how many would you write, and what would each one do?
+3. Now no loops. If one call writes one value, what is left for the next call to do?
+4. Show `nested-calls`, then step through it. Why is each call still waiting when the last one runs?
+5. In 8, 5, 2, −1, 2, 5, 8, what comes after 2? What does a call need to know besides its value?
+6. Show `walk`, then step through it. At which call does the flag change, and can it ever change back?
+7. Why does the climb land exactly on n, even when k doesn't divide n?
+8. When k divides n, what is the bottom? Show `past-zero`, then step through it.
 
 ## Traps
 
-- **Running past the zero.** When K divides N, the bottom is exactly zero. Ask whether zero counts as positive. Let them run `divides-evenly`.
-- **Losing the bottom value.** Ask what the series should show when N equals K. Let them run `two-equal`.
-- **Stopping the climb early.** Ask what the last value of the climb must be. Let them run `two-steps`.
+- **Going down past zero.** Ask whether zero counts as positive. Let them run `divides-evenly`.
+- **Losing the bottom.** The call that turns must write its value first. Ask what the series is when n equals k. Let them run `two-equal`.
+- **Stopping the climb early.** The climb stops past n, not at n. Ask what the last value must be. Let them run `two-steps`.
+- **Too many open calls.** Python stops at about 1,000 by default. Ask how many calls are open when n is 3000 and k is 1. Let them run `longest-k1`.
 
 ## Prerequisites
 
-- Recursion with a base case, or a clear idea of what a function call does with its arguments.
-- Arithmetic with negative numbers.
+- Functions, and what a call does with its arguments.
+- Adding and subtracting with negative integers.

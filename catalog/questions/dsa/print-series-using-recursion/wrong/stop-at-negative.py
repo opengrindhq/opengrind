@@ -2,7 +2,7 @@ import sys
 
 
 def print_series(n: int, k: int) -> list[int]:
-    # Wrong on purpose: the descent only stops on a negative value, so a zero at the bottom is passed over.
+    # Wrong on purpose: the descent turns only on a value below zero, so it goes past a bottom of exactly zero.
     sys.setrecursionlimit(10000)
     out = []
 
