@@ -11,7 +11,7 @@ public:
         for (char c : s) {
             if (c == '1') total++;
         }
-        vector<int> starts, ends;  // the maximal blocks of ones, in order
+        vector<int> starts, ends;  // the blocks of ones, in order
         for (int i = 0; i < n;) {
             if (s[i] == '1') {
                 int j = i;
@@ -23,16 +23,16 @@ public:
                 i++;
             }
         }
-        int runs = starts.size();
-        vector<int> zl(runs), zr(runs);  // zeros beside each block in the whole string
-        for (int k = 0; k < runs; k++) {
+        int count = starts.size();
+        vector<int> zl(count), zr(count);  // zeros on the left and right of each block, in the whole string
+        for (int k = 0; k < count; k++) {
             zl[k] = starts[k] - (k > 0 ? ends[k - 1] : -1) - 1;
-            zr[k] = (k + 1 < runs ? starts[k + 1] : n) - ends[k] - 1;
+            zr[k] = (k + 1 < count ? starts[k + 1] : n) - ends[k] - 1;
         }
-        vector<vector<int>> table(1, vector<int>(runs));
-        for (int k = 0; k < runs; k++) table[0][k] = zl[k] + zr[k];
-        for (int span = 1; 2 * span <= runs; span *= 2) {
-            vector<int> cur(runs - 2 * span + 1);
+        vector<vector<int>> table(1, vector<int>(count));
+        for (int k = 0; k < count; k++) table[0][k] = zl[k] + zr[k];
+        for (int span = 1; 2 * span <= count; span *= 2) {
+            vector<int> cur(count - 2 * span + 1);
             for (int k = 0; k < (int)cur.size(); k++) {
                 cur[k] = max(table.back()[k], table.back()[k + span]);
             }
@@ -45,9 +45,11 @@ public:
             int kRight = int(lower_bound(ends.begin(), ends.end(), r) - ends.begin()) - 1;
             int gain = 0;
             if (kLeft <= kRight) {
-                // Only the two edge blocks can have zeros cut off by the query.
+                // Only the first and last blocks can have zeros cut off by the query.
                 for (int k : {kLeft, kRight}) {
-                    gain = max(gain, min(zl[k], starts[k] - l) + min(zr[k], r - ends[k]));
+                    int left = min(zl[k], starts[k] - l);
+                    int right = min(zr[k], r - ends[k]);
+                    gain = max(gain, left + right);
                 }
                 if (kLeft + 1 <= kRight - 1) {
                     int lo = kLeft + 1, hi = kRight - 1;

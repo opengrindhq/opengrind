@@ -9,7 +9,7 @@ function maxActiveSectionsAfterTrade(s, queries) {
     for (let i = 0; i < n; i++) {
         if (s[i] === "1") total++;
     }
-    const starts = [], ends = [];  // the maximal blocks of ones, in order
+    const starts = [], ends = [];  // the blocks of ones, in order
     for (let i = 0; i < n;) {
         if (s[i] === "1") {
             let j = i;
@@ -21,16 +21,16 @@ function maxActiveSectionsAfterTrade(s, queries) {
             i++;
         }
     }
-    const runs = starts.length;
-    const zl = new Array(runs), zr = new Array(runs);  // zeros beside each block in the whole string
-    for (let k = 0; k < runs; k++) {
+    const count = starts.length;
+    const zl = new Array(count), zr = new Array(count);  // zeros on the left and right of each block, in the whole string
+    for (let k = 0; k < count; k++) {
         zl[k] = starts[k] - (k > 0 ? ends[k - 1] : -1) - 1;
-        zr[k] = (k + 1 < runs ? starts[k + 1] : n) - ends[k] - 1;
+        zr[k] = (k + 1 < count ? starts[k + 1] : n) - ends[k] - 1;
     }
     const table = [zl.map((x, k) => x + zr[k])];
-    for (let span = 1; 2 * span <= runs; span *= 2) {
+    for (let span = 1; 2 * span <= count; span *= 2) {
         const prev = table[table.length - 1];
-        const cur = new Array(runs - 2 * span + 1);
+        const cur = new Array(count - 2 * span + 1);
         for (let k = 0; k < cur.length; k++) cur[k] = Math.max(prev[k], prev[k + span]);
         table.push(cur);
     }
@@ -38,8 +38,8 @@ function maxActiveSectionsAfterTrade(s, queries) {
         const level = 31 - Math.clz32(hi - lo + 1);
         return Math.max(table[level][lo], table[level][hi - (1 << level) + 1]);
     };
-    const firstAfter = (x) => {  // first index with starts > x
-        let lo = 0, hi = runs;
+    const firstAfter = (x) => {  // first block with starts > x
+        let lo = 0, hi = count;
         while (lo < hi) {
             const mid = (lo + hi) >> 1;
             if (starts[mid] <= x) lo = mid + 1;
@@ -47,8 +47,8 @@ function maxActiveSectionsAfterTrade(s, queries) {
         }
         return lo;
     };
-    const firstEndAtLeast = (x) => {  // first index with ends >= x
-        let lo = 0, hi = runs;
+    const firstEndAtLeast = (x) => {  // first block with ends >= x
+        let lo = 0, hi = count;
         while (lo < hi) {
             const mid = (lo + hi) >> 1;
             if (ends[mid] < x) lo = mid + 1;
@@ -61,9 +61,11 @@ function maxActiveSectionsAfterTrade(s, queries) {
         const kLeft = firstAfter(l);
         const kRight = firstEndAtLeast(r) - 1;
         if (kLeft <= kRight) {
-            // Only the two edge blocks can have zeros cut off by the query.
+            // Only the first and last blocks can have zeros cut off by the query.
             for (const k of new Set([kLeft, kRight])) {
-                gain = Math.max(gain, Math.min(zl[k], starts[k] - l) + Math.min(zr[k], r - ends[k]));
+                const left = Math.min(zl[k], starts[k] - l);
+                const right = Math.min(zr[k], r - ends[k]);
+                gain = Math.max(gain, left + right);
             }
             if (kLeft + 1 <= kRight - 1) gain = Math.max(gain, rangeMax(kLeft + 1, kRight - 1));
         }

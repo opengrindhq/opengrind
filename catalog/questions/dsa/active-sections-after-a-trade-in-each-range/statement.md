@@ -1,10 +1,15 @@
-Consider a binary string `s` with `n` characters. A `1` is an active section, and a `0` is an inactive one.
+Consider a binary string `s` with `n` characters. A `1` is an active section, and a `0` is an inactive one. A block is a run of equal characters that can't be made longer.
 
-A trade has two steps. First, pick a maximal block of `1`s that has a `0` on each side, and turn every `1` in it into `0`. Then pick a maximal block of `0`s that has a `1` on each side, and turn every `0` in it into `1`. A trade is optional, and at most one trade can be made for each query.
+You are given queries `[l, r]`, both ends included. Each query allows at most one trade inside `s[l..r]`. A trade has two steps:
 
-You are given queries `[l, r]`. For each query, the trade must lie inside `s[l..r]`. The query acts as if an outside `1` stood just before `s[l]` and just after `s[r]`, so a block of zeros touching an end of the query has a `1` beside it on that side. Those outside `1`s never change and are not counted.
+1. Pick a block of `1`s that has a `0` on each side, and turn every `1` in it into `0`.
+2. Then pick a block of `0`s that has a `1` on each side, and turn every `0` in it into `1`.
 
-For each query, return the number of `1`s in the whole string `s` after the best trade inside that query, or the current number if no trade helps. Return the answers in query order.
+Only the characters inside the query count for these blocks, with one addition. The query acts as if an outside `1` stood just before `s[l]` and just after `s[r]`. So a block of `0`s that touches an end of the query has a `1` on that side. A block of `1`s that touches an end has no `0` there. The outside `1`s never change and are not counted.
+
+For each query, return the number of `1`s in the whole string `s` after the best trade, or the current number if no trade helps. Every query starts again from the original `s`. Return the answers in query order.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

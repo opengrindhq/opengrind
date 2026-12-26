@@ -14,16 +14,16 @@ def max_active_sections_after_trade(s: str, queries: list[list[int]]) -> list[in
             i = j + 1
         else:
             i += 1
-    runs = len(starts)
-    gain_of = [0] * runs
-    for k in range(runs):
+    count = len(starts)
+    gain_of = [0] * count
+    for k in range(count):
         left = starts[k] - (ends[k - 1] if k > 0 else -1) - 1
-        right = (starts[k + 1] if k + 1 < runs else n) - ends[k] - 1
+        right = (starts[k + 1] if k + 1 < count else n) - ends[k] - 1
         gain_of[k] = left + right
     answers = []
     for l, r in queries:
         best = 0
-        for k in range(runs):
+        for k in range(count):
             if starts[k] > l and ends[k] < r:
                 best = max(best, gain_of[k])
         answers.append(total + best)
