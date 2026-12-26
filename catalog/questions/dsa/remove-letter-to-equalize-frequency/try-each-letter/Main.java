@@ -1,0 +1,1 @@
+public class Main{public static void main(String[] a){var in=new java.util.Scanner(System.in);var s=new Solution();while(in.hasNext())System.out.println(s.equalFrequency(in.next()));}}
