@@ -1,0 +1,161 @@
+# Data Replication's numbers. Each one shows only where it decides something; the outline names
+# which step shows which. All are assumptions stated for this question, or sums from them.
+given:
+  - id: zone_trip_ms
+    label: One trip to another zone and back, at the slowest 1 in 100
+    value: 2
+    unit: milliseconds
+  - id: save_ms
+    label: Saving to disk on one server, at the slowest 1 in 100
+    value: 5
+    unit: milliseconds
+  - id: silence_s
+    label: Silence before a copy asks to take over
+    value: 3
+    unit: seconds
+  - id: stagger_s
+    label: The random wait added to that, at most
+    value: 1
+    unit: seconds
+  - id: settle_s
+    label: The vote, and getting ready to take payments, at most
+    value: 1
+    unit: seconds
+  - id: allowed_pause_s
+    label: Longest gap in payments allowed when something fails
+    value: 10
+    unit: seconds
+  - id: try_next_s
+    label: How long the payment service waits before trying another server
+    value: 2
+    unit: seconds
+  - id: step_down_s
+    label: How long a cut-off server waits before it turns everyone away
+    value: 10
+    unit: seconds
+  - id: peak_changes
+    label: Balance changes a second at peak
+    value: 40000
+    unit: balance changes a second
+  - id: mean_changes
+    label: Balance changes a second over a whole day
+    value: 10000
+    unit: balance changes a second
+  - id: entry_bytes
+    label: One change, with its number, amount and payment id
+    value: 300
+    unit: bytes
+  - id: accounts
+    label: Accounts
+    value: 50000000
+    unit: accounts
+  - id: account_bytes
+    label: One account's balance and details
+    value: 500
+    unit: bytes
+  - id: id_hours
+    label: How long a payment's id is kept
+    value: 24
+    unit: hours
+  - id: id_bytes
+    label: One payment id with its answer
+    value: 60
+    unit: bytes
+  - id: outage_hours
+    label: How long Server A is away
+    value: 2
+    unit: hours
+  - id: log_hours
+    label: How far back each copy keeps its changes
+    value: 6
+    unit: hours
+  - id: server_limit
+    label: Balance changes a second one server can save
+    value: 10000
+    unit: balance changes a second
+  - id: planned_share
+    label: Share of that limit we plan to use
+    value: 50
+    unit: '%'
+  - id: shards
+    label: Shards, the shares the accounts are split into
+    value: 240
+    unit: shards
+  - id: peak_reads
+    label: Balance reads a second at peak
+    value: 80000
+    unit: balance reads a second
+
+sums:
+  - id: confirm_ms
+    label: What a payment waits for, until two zones have saved it
+    formula: 'max(save_ms, zone_trip_ms + save_ms)'
+    unit: milliseconds
+    how: 'Both zones save at once. The far one takes a trip and a save, {{zone_trip_ms}} and {{save_ms}}'
+  - id: serial_rate
+    label: Payments a second, if each waited for the one before
+    formula: 'floor(1000 / confirm_ms)'
+    unit: payments a second
+    how: 'A second, cut into waits of {{confirm_ms}}'
+  - id: pause_s
+    label: Gap in payments while another server takes over
+    formula: silence_s + stagger_s + settle_s
+    unit: seconds
+    how: '{{silence_s}} of silence, up to {{stagger_s}} of random wait, and up to {{settle_s}} to vote and get ready'
+  - id: worst_gap_s
+    label: The same gap with one tied vote, until the payment service finds the new primary
+    formula: pause_s + stagger_s + settle_s + try_next_s
+    unit: seconds
+    how: '{{pause_s}}, then up to {{stagger_s}} of new random wait, {{settle_s}} for a second vote, and {{try_next_s}} to give up on the silent server'
+  - id: missed_bytes
+    label: What a server misses while it is away
+    formula: mean_changes * outage_hours * HOUR * entry_bytes
+    unit: bytes
+    how: '{{mean_changes}}, for {{outage_hours}}, at {{entry_bytes}} each'
+  - id: full_copy_bytes
+    label: A full copy of the balances and the payment ids
+    formula: accounts * account_bytes + mean_changes * id_hours * HOUR * id_bytes
+    unit: bytes
+    how: '{{accounts}} at {{account_bytes}} each, and {{id_hours}} of payment ids at {{id_bytes}} each'
+  - id: log_bytes
+    label: The changes each copy keeps
+    formula: mean_changes * log_hours * HOUR * entry_bytes
+    unit: bytes
+    how: '{{mean_changes}}, for {{log_hours}}, at {{entry_bytes}} each'
+  - id: server_rate
+    label: Balance changes a second we plan for one server
+    formula: server_limit * planned_share / 100
+    unit: balance changes a second
+    how: '{{planned_share}} of the {{server_limit}} it could save'
+  - id: zone_servers
+    label: Servers in each zone
+    formula: 'ceil(peak_changes / server_rate)'
+    unit: servers
+    how: 'Every zone saves every change, so {{peak_changes}} at {{server_rate}} for each server'
+  - id: primaries_each
+    label: Shards each server takes payments for
+    formula: shards / (3 * zone_servers)
+    unit: shards
+    how: '{{shards}} over three zones of {{zone_servers}}'
+  - id: paused_pct
+    label: Accounts that pause when one server dies
+    formula: 100 / (3 * zone_servers)
+    unit: '%'
+    how: 'One server out of three zones of {{zone_servers}}'
+  - id: reads_each
+    label: Balance reads a second for each server at peak
+    formula: peak_reads / (3 * zone_servers)
+    unit: balance reads a second
+    how: '{{peak_reads}} over three zones of {{zone_servers}}'
+  - id: trip_out
+    label: The trip to the other zone, one way
+    formula: zone_trip_ms / 2
+    unit: milliseconds
+    aside: true
+    how: 'Half of {{zone_trip_ms}}'
+  - id: far_saved
+    label: When the other zone has saved the change
+    formula: trip_out + save_ms
+    unit: milliseconds
+    aside: true
+    how: '{{trip_out}} to get there, and {{save_ms}} to save'
