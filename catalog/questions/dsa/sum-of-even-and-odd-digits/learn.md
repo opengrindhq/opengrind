@@ -1,26 +1,30 @@
 ## Pattern
 
-One pass over the digits of a number, sorting each digit into one of two running totals.
+Reading the digits of a number one at a time from the right, and adding each one to the sum that fits its value.
 
 ## Key insight
 
-Whether a digit is even depends only on its value. Take the digits one at a time, starting from the right, and add each one to the even or the odd total. You never need to know where a digit sits.
+Whether a digit is even depends only on its own value. So each digit can be handled alone: read the last digit, add it to the even sum or the odd sum, take it off, and go on until `n` is 0.
 
 ## Questions that lead there
 
-1. How can you get the last digit of a number using arithmetic?
-2. How do you get rid of that digit so the next one becomes last?
-3. How do you tell from the digit itself whether it is even?
-4. When does the loop have to stop, and what happens to a number with one digit?
-5. Does the position of a digit change which total it goes into?
+1. Show `question`. Which of these digits are even, and which are odd?
+2. How would you do it with the number as text? How many digits do you read, and what do you store?
+3. Without text, how can you get the last digit of a number? How do you take it off?
+4. Once you have a digit, how do you choose its sum? Show `one-by-one`, then step through it.
+5. How do you know that no digit was skipped or added twice when the loop stops?
+6. What happens when the digit is 0 but more digits are left? Show `zero-goes-on`, then step through it.
+7. What if the loop runs only while `n` is greater than 10? Show `ten-left`, then step through it.
+8. Does the place of a digit change which sum it joins? Show `value-not-place`, then step through it.
+9. How many passes does the loop make for one billion?
 
 ## Traps
 
-- **Stopping one digit early.** Ask: what does your loop do when what is left of the number is exactly 10? Let them run `round-ten`.
-- **Placing instead of valuing.** Ask: does a digit's place decide its parity? Let them run `position-trap`.
-- **Zero digits.** Ask: does a zero digit change either total? Let them run `zeros-run`.
+- **Stopping one digit early.** Ask: "What does your loop do when exactly 10 is left?" Let them run `round-ten`, where the whole 10 joins the even sum.
+- **Going by the place of a digit.** Ask: "Does the place of a digit decide whether it is even?" Let them run `position-trap`, where every digit is odd.
+- **Stopping at a zero digit.** Ask: "Your digit is 0. Is n 0 too?" Let them run `example-2`, where the zeros are in the middle.
 
 ## Prerequisites
 
-- Integer division and remainders.
-- A simple loop that updates running totals.
+- Remainders, and division that drops the fraction.
+- A loop that keeps a running sum.
