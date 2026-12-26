@@ -1,0 +1,186 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the service a ticketing company runs its events on. Staff create events, open sales, change dates
+  and cancel. Buyers must never buy a ticket for a canceled event. A stadium show has {{tickets}}, and its sale
+  opens with {{opening_buys}}. Every place that shows an event must hear about each change.
+plan:
+- part: 'Scope: who wins a tie, where events are shown'
+  minutes: 5
+- part: The event, a sale, and the stages
+  minutes: 7
+- part: A cancel against a buy, and paying
+  minutes: 12
+- part: Two editors, old pages, and the history
+  minutes: 9
+- part: Telling every place, and refunds
+  minutes: 7
+- part: The opening of a big sale
+  minutes: 5
+checkpoints:
+- id: crash-in-sale
+  case: The service crashes halfway through Ines's sale of two tickets. Can an order exist while its tickets are still
+    for sale?
+  passes: No. The lower count and the new order are saved in one transaction, or not at all.
+  steps:
+  - one-row
+  hints:
+  - How many writes does one sale make?
+  - What if only one of them is saved?
+  - Put both writes in one transaction.
+- id: back-on-sale
+  case: Felix has a week-old page open, and picks "on sale" for an event that is canceled. What happens?
+  passes: The service refuses. Nothing leaves canceled, whatever the page shows.
+  steps:
+  - legal-moves
+  hints:
+  - Who should check it, the page or the service?
+  - Which moves out of canceled make sense?
+  - Keep a list of allowed moves, and check it in the service on every move.
+- id: tie
+  case: Leo's buy and Dana's cancel reach your database together. Name every way it can end.
+  passes: Two ways. Leo is first, and is refunded later. Or Dana is first, and his sale changes nothing.
+  steps:
+  - cancel-race
+  hints:
+  - What could land between your check and your save?
+  - Both of them should change the same row.
+  - Make the sale one update that works only if the stage is on sale.
+- id: last-two
+  case: Two buyers want the last two tickets at once. How many orders are there?
+  passes: One. The sale's update also checks that two are left, so the second one changes nothing.
+  steps:
+  - cancel-race
+  hints:
+  - It's the same shape as the cancel and the buy.
+  - What else can the sale's update check?
+  - Add "two are left" to the condition of the update.
+- id: bank-thinks
+  case: Leo's bank takes {{bank_s}} to answer, and Dana cancels meanwhile. Does Leo pay? Does Dana wait?
+  passes: Neither. No row is locked during the bank's answer. The sale then fails, and the money is released.
+  steps:
+  - slow-card
+  hints:
+  - What is locked while the bank thinks?
+  - A bank can set money aside without taking it.
+  - Set the money aside, run the sale, then take the money or release it.
+- id: two-forms
+  case: Dana moves the show to Saturday. Felix saves a form he opened before that, with Friday in it. What date
+    does the show have?
+  passes: Saturday. Felix's save is refused, he sees what changed, and saves again.
+  steps:
+  - two-staff
+  hints:
+  - How could a save say how old its form is?
+  - Give the event a number that goes up with each change.
+  - Save only if the version is still the one the form was opened at.
+- id: friday-page
+  case: Leo's page says Friday, and the show has moved to Saturday. He presses Buy. And what if only the doors
+    time had changed?
+  passes: After the move he's asked again. After a doors change his sale goes through.
+  steps:
+  - old-page
+  hints:
+  - What can the buy carry with it?
+  - Which changes matter to a buyer?
+  - Compare the page's version with the version of the last change of date or venue.
+- id: refund-rule
+  case: Ines bought at version 2. The date moved at version 3. May she have a refund? What about someone who bought
+    at version 4?
+  passes: Ines may, since 3 is newer than 2. The other may not, because they agreed to the new date.
+  steps:
+  - history
+  - one-refund
+  hints:
+  - What does the order remember?
+  - Which version did the date last change at?
+  - Allow it when the last change of date or venue is newer than the order's version.
+- id: crash-after-save
+  case: The server crashes right after Dana's new date is saved. Do the partners still hear about it?
+  passes: Yes. The message was saved with the change, and a worker sends it later.
+  steps:
+  - listings
+  hints:
+  - Where is the message while the server is down?
+  - Save it together with the change.
+  - Write it to a table in the same transaction, and have a worker send it.
+- id: late-message
+  case: A partner shows the event as canceled, at version 6. Version 5 arrives, saying on sale. What does its page
+    show?
+  passes: Canceled. It takes only a higher version, and it kept the canceled listing to compare with.
+  steps:
+  - old-news
+  hints:
+  - Which of the two messages is newer, and how can the partner tell?
+  - Put the version in each message.
+  - Take a message only if its version is higher, and never delete a canceled listing.
+- id: paid-once
+  case: A worker asks for Tom's refund, and dies before it marks his order. How often is Tom paid?
+  passes: Once. Another worker asks again with the same key, and the provider sees the repeat.
+  steps:
+  - refunds
+  hints:
+  - Can the next worker tell whether Tom was paid?
+  - Make it safe to ask twice.
+  - Send a key made from the order's id with each refund.
+- id: opening
+  case: One row takes {{row_sales}}. The sale opens with {{opening_buys}}. How long does the last buyer wait?
+  passes: With one row, {{one_row_wait}}. You either say that's fine, or split the count over enough rows.
+  steps:
+  - rush
+  hints:
+  - Which row does every sale change?
+  - More rows can be changed at the same time.
+  - Split the count, and give each row its share of the tickets.
+- id: cancel-in-rush
+  case: The count is split over {{count_rows}}, and Dana cancels in the first seconds of the sale. Can a sale slip
+    through?
+  passes: No. Each count row has its own open mark, and the cancel closes them all in one transaction.
+  steps:
+  - rush
+  hints:
+  - Where does a sale look to see if the show is on sale?
+  - A look at another row brings the old gap back.
+  - Put the open mark on every count row, and close them all together.
+- id: lost-cancel
+  case: The database machine dies a moment after Dana sees "canceled". Its copy takes over. Is the show on sale?
+  passes: No. The cancel counted as saved only once a second machine had it.
+  steps:
+  - failover
+  hints:
+  - When is a write copied to the second machine?
+  - What did Dana's screen promise?
+  - Confirm a write only once a second machine has it too.
+self_check:
+  mid:
+  - I listed the stages and the allowed moves, and checked them in the service.
+  - I saved the lower count and the order together.
+  - I kept every past version of an event.
+  - I sent changes to other places through a queue.
+  senior:
+  - I put the check inside the sale's write, and showed both ways a tie can end.
+  - I kept the bank out of the lock.
+  - I refused a save made from an old form, and a buy made from an old date.
+  - I saved each message with its change, and ignored late ones by version.
+  - I made each refund safe to ask for twice.
+  staff:
+  - I worked out what one row takes, and split the count with its rules.
+  - I added up how long a cancel waits during the rush.
+  - I followed a crash between the sale and the money.
+  - I covered a database that fails right after a cancel.
+  - I said what each choice costs.
+variants:
+- id: paused-sale
+  title: A pause before a cancel
+  change: Staff want a button that stops sales at once and can be undone, for a scare or a postponed show. What
+    does it change, and what does a buyer see?
+- id: price-change
+  title: A price that changes
+  change: Staff may change the price during the sale. An old page should not buy at the old price, but a new price
+    gives nobody a refund. What do you add?
+- id: other-size
+  title: A venue of another size
+  change: The show moves to a hall that holds fewer people than have bought tickets, or to one that holds more. What
+    happens to the count, and who hears what?
+- id: chosen-seats
+  title: Buyers choose seats
+  change: Every seat is different, and a buyer holds one while they pay. What replaces the count, and what does
+    a cancel have to close?
