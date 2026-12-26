@@ -41,13 +41,18 @@ def min_cost(arr: list[int], k: int) -> int:
     dp = [0] * n
     for j in range(1, n):
         i = j - 1
-        update(below, pos[i], dp[i] - arr[i])
-        update(above, pos[i], dp[i] + arr[i])
+        height = arr[i]
+        update(below, pos[i], dp[i] - height)
+        update(above, pos[i], dp[i] + height)
         if j - 1 - k >= 0:
             old = j - 1 - k
             update(below, pos[old], INF)
             update(above, pos[old], INF)
         hi = bisect_right(values, arr[j])
         lo = bisect_left(values, arr[j])
-        dp[j] = min(query(below, 0, hi) + arr[j], query(above, lo, n) - arr[j])
+        under = query(below, 0, hi)
+        over = query(above, lo, n)
+        up = under + arr[j]
+        down = over - arr[j]
+        dp[j] = min(up, down)
     return dp[n - 1]

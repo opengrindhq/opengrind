@@ -1,26 +1,56 @@
 ## Try every jump
 
-To reach index `j`, look at each index from `j - k` up to `j - 1`. Add the jump cost from there to the cheapest route to that index, and keep the smallest total. Fill in the costs from left to right; the last one is the answer. Each index scans up to `k` earlier ones, so this is O(n * k) time and O(n) space. That is fine for a small `k`, but with `n` and `k` both near 100,000 it does billions of steps.
+A cheap jump now can lead to an expensive one later. So how do you choose? Always taking the cheapest next jump goes wrong, as the picture below shows.
 
-## Split the window by height
+<figure data-figure="cheapest-next"></figure>
 
-For an earlier index `i`, the jump to `j` costs `arr[j] - arr[i]` when `arr[i]` is at most `arr[j]`, and `arr[i] - arr[j]` when it is taller. So each candidate splits into two cases:
+Instead, find the cost of every index: the least total to reach it. Index 0 costs 0. Any route to index `j` ends with one jump, from an index at most `k` back. So try each of those:
 
-- shorter or equal: `dp[i] - arr[i] + arr[j]`
-- taller: `dp[i] + arr[i] - arr[j]`
+`dp[j] = the smallest of dp[i] + |arr[j] - arr[i]|`
 
-Sort the indices by height once. The shorter-or-equal ones form a prefix of that order, and the taller ones form a suffix. Keep two segment trees over that order: one holds `dp[i] - arr[i]`, the other `dp[i] + arr[i]`. An index is stored while it is inside the window and cleared when it falls out. Each index then needs one prefix query and one suffix query, each O(log n). Total: O(n log n) time, O(n) space.
+Here `dp` holds the costs, and the last one is the answer. Building each answer from saved earlier ones is called dynamic programming.
 
-## Walkthrough
+<figure data-figure="fill"></figure>
 
-On `arr = [4, 9, 1, 7, 2]` with `k = 2`, the cheapest cost to reach each index is:
+It misses nothing. Jumps only go forward, so every cost we read is already final. And every index in reach is tried.
 
-| Index | Height | Cheapest cost | Came from |
-|---|---|---|---|
-| 0 | 4 | 0 | start |
-| 1 | 9 | 5 | index 0 |
-| 2 | 1 | 3 | index 0 |
-| 3 | 7 | 7 | index 1 (5 + 2) |
-| 4 | 2 | 4 | index 2 (3 + 1) |
+In this example the longer jump won each time, but that is luck. On heights 0, 9, 1, 20, 2 with `k = 3`, the best route uses jumps of 2. Trying only jumps of 1 and `k` returns 16 instead of 2.
 
-Index 2 is cheaper reached straight from index 0 (cost 3) than through index 1 (cost 13). The answer is 4, from the route 0, 2, 4.
+Each index reads up to `k` costs. That is O(n · k) time and O(n) space. With 100,000 indices and `k` just as large, it is about 5 billion reads.
+
+## Split by height
+
+The slow part is finding the smallest total in reach. We can't keep one running minimum, because each total changes with the height we land on.
+
+**But whether a jump goes up or down, its total splits into a part from index `i` and a part from index `j`.** The first part never changes:
+
+- `arr[i]` is at most `arr[j]`: `(dp[i] - arr[i]) + arr[j]`
+- `arr[i]` is higher: `(dp[i] + arr[i]) - arr[j]`
+
+So each index keeps two numbers, its cost minus its height and its cost plus its height. Watch the second step, where two higher indices compete.
+
+<figure data-figure="split"></figure>
+
+### Each side is one block
+
+We still need the smallest number among the lower indices only, and among the higher ones only. Sort the indices by height once. Then the lower ones sit together on the left, and the higher ones on the right.
+
+<figure data-figure="blocks"></figure>
+
+Equal heights belong to both blocks. That is safe, because both sums then give the same total.
+
+### Reading a block quickly
+
+A block can hold thousands of numbers. So build a tree over the row, where each circle holds the smaller of the two numbers under it. This is a segment tree. We keep one for each row.
+
+<figure data-figure="tree"></figure>
+
+### Why nothing is missed
+
+Every index in reach is stored, and it sits in the block for its side. So it is compared with the right sum. An index out of reach is removed, so it can't win.
+
+Both rules matter. Forget to remove old indices, and the first example returns 2 instead of 4. It jumps from index 0 to index 4, which is too far. Read a whole row instead of its block, and a jump can seem to cost less than nothing.
+
+### Cost
+
+Sorting takes O(n log n). Each index then stores two numbers, removes two and reads two blocks. Each of those touches at most a few circles on each level, 17 levels for 100,000 indices. That is O(n log n) time, whatever `k` is, and O(n) space. For a very small `k`, the first approach does less work.

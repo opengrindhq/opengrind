@@ -1,5 +1,5 @@
 def min_cost(arr: list[int], k: int) -> int:
-    # Wrong on purpose: only jumps of exactly one step or exactly k steps are allowed.
+    # Wrong on purpose: only jumps of exactly one index or exactly k indices are allowed.
     n = len(arr)
     INF = float('inf')
     dp = [INF] * n
