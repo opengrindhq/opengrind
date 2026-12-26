@@ -1,7 +1,7 @@
 import java.util.*;
 
 /**
- * A hidden array of numbers. query takes four different indices of a 0/1 array: 4 if the values are all
+ * A hidden array of numbers. query takes four increasing indices of a 0/1 array: 4 if the values are all
  * equal, 2 if three are, 0 if two and two. compareSub compares the sums of l..r and x..y (inclusive,
  * equally long): 1, 0 or -1.
  */
@@ -34,7 +34,7 @@ class ArrayReader {
 
     public int query(int a, int b, int c, int d) {
         count("query");
-        if (new HashSet<>(Arrays.asList(a, b, c, d)).size() != 4) throw new IllegalArgumentException("query needs four different indices");
+        if (!(a < b && b < c && c < d)) throw new IllegalArgumentException("query needs four different indices in increasing order");
         int ones = at(a) + at(b) + at(c) + at(d);
         return ones == 0 || ones == 4 ? 4 : ones == 2 ? 0 : 2;
     }

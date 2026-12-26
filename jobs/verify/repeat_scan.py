@@ -119,7 +119,8 @@ def main():
             failures.update(tally)
             if i % 500 == 0:
                 print(f"  {i}/{len(tasks)} questions run, {time.time() - started:.0f}s", flush=True)
-        cands = sorted({tuple(sorted((a, b))) for a, bs in edges.items() for b in bs if a in edges.get(b, ())})
+        settled = repeat.apart("dsa")
+        cands = sorted({tuple(sorted((a, b))) for a, bs in edges.items() for b in bs if a in edges.get(b, ()) and frozenset((a, b)) not in settled})
         print(f"  runs that did not give an answer: {dict(failures) or 'none'}", flush=True)
         print(f"  {len(cands)} pairs where each passes the other's first examples; checking in full", flush=True)
         verdicts = list(pool.imap_unordered(confirm, cands))
@@ -133,7 +134,8 @@ def main():
     sqlids = sorted(p.name for p in (CAT / "questions/sql").iterdir())
     loaded = {i: repeat.load_sql(i) for i in sqlids}
     s_started = time.time()
-    sql_pairs = [(a, b) for a, b in itertools.combinations(sqlids, 2) if repeat.table_maps(loaded[a], loaded[b])]
+    settled = repeat.apart("sql")
+    sql_pairs = [(a, b) for a, b in itertools.combinations(sqlids, 2) if frozenset((a, b)) not in settled and repeat.table_maps(loaded[a], loaded[b])]
     sql_found = [(a, b) for a, b in sql_pairs if repeat.same_sql(loaded[a], loaded[b])[0] == "same"]
     print(f"SQL scan: {time.time() - s_started:.0f}s, {len(sql_pairs)} pairs share table shapes, {len(sql_found)} the same")
     out = {"seconds": round(time.time() - started), "dsa_shape_pairs": sum(len(g) * (len(g) - 1) // 2 for g in gs), "dsa": [{"a": a, "b": b, "a_title": title("dsa", a), "b_title": title("dsa", b)} for a, b in found],

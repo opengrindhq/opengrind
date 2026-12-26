@@ -38,6 +38,14 @@ def narrow_updates(rng):
     return {'calls': calls, 'inputs': inputs}
 
 
+def past_two_to_the_53(rng):
+    # The answers fit in 2^53, but the sums kept on the way pass it, so plain doubles come out one off.
+    n = 100_000
+    calls = ['ProgressionArray'] + ['update'] * 99_999 + ['range_sum']
+    inputs = [[[0] * n]] + [[50_000, n, 999_999]] * 99_999 + [[1, n]]
+    return {'calls': calls, 'inputs': inputs}
+
+
 def max_values(rng):
     # Every cell at the limit, and whole-row updates at the largest value.
     n = 100_000

@@ -6,7 +6,8 @@ class ProgressionArray {
             this.prefix[i + 1] = this.prefix[i] + arr[i];
         }
         this.constantSum = new Array(this.n + 2).fill(0);
-        this.constantAway = new Array(this.n + 2).fill(0);
+        // These sums can pass 2^53, where a plain number stops being exact, so they are BigInt.
+        this.constantAway = new BigInt64Array(this.n + 2);
         this.positionSum = new Array(this.n + 2).fill(0);
         this.positionAway = new Array(this.n + 2).fill(0);
     }
@@ -19,7 +20,7 @@ class ProgressionArray {
     }
 
     _query(tree, i) {
-        let s = 0;
+        let s = tree[0]; // always zero, of the kind this tree holds
         for (; i > 0; i -= i & -i) {
             s += tree[i];
         }
@@ -28,7 +29,7 @@ class ProgressionArray {
 
     _point(j, da, db) {
         this._add(this.constantSum, j, da);
-        this._add(this.constantAway, j, j * da);
+        this._add(this.constantAway, j, BigInt(j * da));
         this._add(this.positionSum, j, db);
         this._add(this.positionAway, j, (j * (j - 1) / 2) * db);
     }
@@ -47,7 +48,7 @@ class ProgressionArray {
         const cAway = this._query(this.constantAway, x);
         const pSum = this._query(this.positionSum, x);
         const pAway = this._query(this.positionAway, x);
-        const constantPart = cells * cSum - cAway;
+        const constantPart = Number(BigInt(cells) * BigInt(cSum) - cAway);
         const positionPart = t * pSum - pAway;
         const total = this.prefix[x] + constantPart + positionPart;
         return total;

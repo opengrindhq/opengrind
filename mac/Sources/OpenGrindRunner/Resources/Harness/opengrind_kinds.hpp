@@ -801,7 +801,7 @@ struct opengrind::Conv<ArrayReader> {
     static Json to(const ArrayReader& r);
 };
 
-// A hidden array of numbers. query takes four different indices of a 0/1 array: 4 if the values are all
+// A hidden array of numbers. query takes four increasing indices of a 0/1 array: 4 if the values are all
 // equal, 2 if three are, 0 if two and two. compareSub compares the sums of l..r and x..y (inclusive,
 // equally long): 1, 0 or -1.
 class ArrayReader {
@@ -809,7 +809,7 @@ public:
     int length() const { return static_cast<int>(state_->values.size()); }
     int query(int a, int b, int c, int d) const {
         state_->calls.count("query");
-        if (std::set<int>{a, b, c, d}.size() != 4) throw std::invalid_argument("query needs four different indices");
+        if (!(a < b && b < c && c < d)) throw std::invalid_argument("query needs four different indices in increasing order");
         int ones = at(a) + at(b) + at(c) + at(d);
         return ones == 0 || ones == 4 ? 4 : ones == 2 ? 0 : 2;
     }

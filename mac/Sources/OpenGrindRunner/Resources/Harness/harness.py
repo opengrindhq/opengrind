@@ -372,10 +372,10 @@ class ArrayReader:
         return self._values[i]
 
     def query(self, a, b, c, d):
-        """Four distinct indices of a 0/1 array: 4 if the values are all equal, 2 if three are, 0 if two and two."""
+        """Four increasing indices of a 0/1 array: 4 if the values are all equal, 2 if three are, 0 if two and two."""
         self._calls.count("query")
-        if len({a, b, c, d}) != 4:
-            raise ValueError("query needs four different indices")
+        if not a < b < c < d:
+            raise ValueError("query needs four different indices in increasing order")
         ones = sum(self._at(i) for i in (a, b, c, d))
         return 4 if ones in (0, 4) else 2 if ones in (1, 3) else 0
 
