@@ -7,19 +7,23 @@ def multiply_lists(first: ListNode, second: ListNode) -> ListNode:
         b.append(second.val)
         second = second.next
     n, m = len(a), len(b)
-    cells = [0] * (n + m)
+    columns = [0] * (n + m)
     for i in range(n):
         for j in range(m):
-            cells[(n - 1 - i) + (m - 1 - j)] += a[i] * b[j]
+            p, q = n - 1 - i, m - 1 - j
+            place = p + q
+            product = a[i] * b[j]
+            columns[place] += product
+    digits = [0] * (n + m)
     carry = 0
-    for place in range(max(n, m)):
-        total = cells[place] + carry
-        cells[place] = total % 10
+    for k in range(max(n, m)):
+        total = columns[k] + carry
+        digits[k] = total % 10
         carry = total // 10
     top = max(n, m) - 1
-    while top > 0 and cells[top] == 0:
+    while top > 0 and digits[top] == 0:
         top -= 1
     head = None
-    for place in range(top + 1):
-        head = ListNode(cells[place], head)
+    for k in range(top + 1):
+        head = ListNode(digits[k], head)
     return head
