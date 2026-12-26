@@ -1,17 +1,50 @@
 ## Scan the array for each query
 
-For one query, walk all of `arr` and add up every value that is at most the query. Do that for each query. This is correct, and it is easy to write. But with 100,000 values and 100,000 queries it does about 10 billion checks: O(n*q) time, O(1) extra space.
+The values that count can be anywhere in `arr`, and which ones count changes with each query. So the plain way is to look at every value again for every query, and add up the ones that are at most the query.
 
-## Sort once, keep running totals, search per query
+The picture below does this for the values 4, 1 and 9. Watch each row start again from the first value.
 
-The values at most a query form a front part of the sorted list. So sort a copy of `arr`, then build running totals: total `k` is the sum of the first `k` sorted values.
+<figure data-figure="every-value"></figure>
 
-For each query, find how many sorted values are at most it. That count is the first index whose value is greater than the query, and a binary search finds it in O(log n). The answer is the running total at that count.
+It is correct because every value is compared with every query. A value that is too large tells us nothing about the next one, so the scan can't stop early.
 
-On the first example, `arr = [4, -2, 7, 0, 7]`, the sorted values are -2, 0, 4, 7, 7. The running totals are 0, -2, -2, 2, 9, 16.
+That is O(n · q) time for `n` values and `q` queries, and O(1) extra space. With 100,000 of each, it is 10 billion looks, which is too slow.
 
-Query 0: two values are at most 0, so the answer is the total at 2, which is -2.
-Query 7: all five values qualify, so the answer is the total at 5, which is 16.
-Query -5: no value qualifies, so the answer is the total at 0, which is 0.
+## Sort once, add up once
 
-Sorting costs O(n log n). Each query costs O(log n). Total time is O(n log n + q log n), and the running totals take O(n) space. Answers keep the query order because each one is written in the order its query was read.
+What would tell us something about the next value? Order. The picture below shows the values as given and sorted, one query at a time. Watch where the green values sit.
+
+<figure data-figure="front-part"></figure>
+
+In sorted order, the values that count are always one front part. When a value is too large, every value after it is at least as large. So each answer is the sum of the first `k` values, for some `k`.
+
+There are only `n + 1` front parts, from no values to all of them. Work out all their sums once, before looking at any query. These running totals are called prefix sums.
+
+<figure data-figure="front-totals"></figure>
+
+Now a query only has to find its `k`, the number of values that are at most the query. Test the middle value.
+
+- If it is at most the query, it counts, and so does everything before it.
+- If it is greater, it doesn't count, and neither does anything after it.
+
+Either way, about half of the possible answers for `k` are gone. Repeating this until one is left is called binary search.
+
+<figure data-figure="search"></figure>
+
+### Why it's correct
+
+The first `lo` values always count, and no value from index `hi` on does. Each look keeps both true and brings `lo` and `hi` closer. When they meet, exactly `lo` values count, and box `lo` holds their sum. For the query -5 they meet at 0, so the answer is 0.
+
+### Four traps
+
+**Equal values.** At most includes equal, so the test is `<=`. On `equal-run-trap`, the values 1, 3, 3, 3 with query 3 give 10. Using `<` leaves out all three 3s and returns 1.
+
+**The order of the answers.** Sort the values, never the queries. On `query-order-trap`, answering sorted queries returns 1, 5, 14 instead of 14, 1, 5.
+
+**Stopping early without sorting.** On `unsorted-mix` the first value is 5 and the first query is -1. Stopping at 5 returns 0, but -1 and -7 come later and add up to -8.
+
+**Large sums.** A sum can reach 10^14. Keep the totals in 64-bit integers, or `full-max` fails in C++ and Java.
+
+### Cost
+
+Sorting takes O(n log n) time, and the running totals take O(n). Each query takes O(log n), at most 17 looks for 100,000 values. The total is O((n + q) log n) time. The sorted copy and the running totals take O(n) space.
