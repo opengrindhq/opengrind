@@ -4,7 +4,8 @@ def minimum_difference(nums: list[int], k: int) -> int:
     nums.sort()
     best = nums[k - 1] - nums[0]
     for i in range(1, len(nums) - k + 1):
-        diff = nums[i + k - 1] - nums[i]
-        if diff < best:
-            best = diff
+        end = i + k - 1
+        spread = nums[end] - nums[i]
+        if spread < best:
+            best = spread
     return best

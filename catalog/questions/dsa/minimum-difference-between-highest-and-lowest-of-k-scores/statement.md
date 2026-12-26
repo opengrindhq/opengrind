@@ -1,8 +1,10 @@
-You are given a list of test scores `nums` and a positive integer `k`.
+You are given a list of test scores `nums` and an integer `k`.
 
-Select any `k` scores from `nums` (that is, `k` different positions; equal scores at different positions count separately) so that the spread between the highest score and the lowest score in that subset is as small as possible.
+Choose any `k` scores from the list. They can come from any positions, and equal scores at different positions count as separate scores.
 
-Return that minimum possible score difference.
+The spread of your choice is its highest score minus its lowest score. Return the smallest possible spread. When `k` is 1, the spread is 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

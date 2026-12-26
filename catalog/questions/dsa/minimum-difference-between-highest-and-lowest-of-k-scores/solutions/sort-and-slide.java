@@ -6,9 +6,10 @@ class Solution {
         Arrays.sort(nums);
         int best = nums[k - 1] - nums[0];
         for (int i = 1; i + k - 1 < nums.length; i++) {
-            int diff = nums[i + k - 1] - nums[i];
-            if (diff < best) {
-                best = diff;
+            int end = i + k - 1;
+            int spread = nums[end] - nums[i];
+            if (spread < best) {
+                best = spread;
             }
         }
         return best;
