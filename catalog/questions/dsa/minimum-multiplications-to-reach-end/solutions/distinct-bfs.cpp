@@ -7,7 +7,7 @@ class Solution {
 public:
     int minMultiplications(vector<int>& arr, int start, int end) {
         if (start == end) return 0;
-        set<int> distinct(arr.begin(), arr.end());
+        set<int> multipliers(arr.begin(), arr.end());
         vector<int> dist(100000, -1);
         dist[start] = 0;
         queue<int> q;
@@ -15,7 +15,7 @@ public:
         while (!q.empty()) {
             int value = q.front();
             q.pop();
-            for (int m : distinct) {
+            for (int m : multipliers) {
                 int nxt = (int)((long long)value * m % 100000);
                 if (dist[nxt] == -1) {
                     dist[nxt] = dist[value] + 1;

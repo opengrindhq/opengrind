@@ -2,7 +2,7 @@ from collections import deque
 
 
 def min_multiplications(arr: list[int], start: int, end: int) -> int:
-    # Wrong on purpose: wraps values with 10000 instead of 100000.
+    # Wrong on purpose: takes the remainder after dividing by 10000, not 100000.
     if start == end:
         return 0
     multipliers = sorted(set(arr))
