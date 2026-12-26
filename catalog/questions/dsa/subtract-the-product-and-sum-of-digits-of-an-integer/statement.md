@@ -1,4 +1,8 @@
-For a whole number `n`, look at its decimal digits. Compute two values from them: the result of multiplying all the digits together, and the result of adding all the digits together. Output the first value minus the second.
+You are given a whole number `n`. Multiply all of its digits together to get the product. Add all of its digits together to get the sum. Return the product minus the sum.
+
+<figure data-figure="question"></figure>
+
+A digit that appears more than once is used each time it appears. The result can be negative.
 
 ## Constraints
 

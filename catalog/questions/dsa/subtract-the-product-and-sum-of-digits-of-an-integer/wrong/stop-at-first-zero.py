@@ -1,5 +1,5 @@
 def subtract_product_and_sum(n: int) -> int:
-    # Wrong on purpose: quits at the first zero digit, so the digits to its left never reach the sum.
+    # Wrong on purpose: stops at the first 0, so the digits before it in the number never reach the sum.
     product, total = 1, 0
     while n > 0:
         digit = n % 10
