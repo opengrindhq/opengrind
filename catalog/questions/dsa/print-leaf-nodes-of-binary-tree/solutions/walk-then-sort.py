@@ -3,7 +3,7 @@ from collections import deque
 
 def print_leaf_nodes(tree: list[int]) -> list[int]:
     n = len(tree)
-    # Each queued entry is (value, column, depth). Parents take the next two list entries as children.
+    # Each waiting node is (value, column, depth). Parents take the next two list entries as children.
     queue = deque([(tree[0], 0, 0)])
     leaves = []
     pos = 1
@@ -19,4 +19,7 @@ def print_leaf_nodes(tree: list[int]) -> list[int]:
         if right != -1:
             queue.append((right, col + 1, depth + 1))
     leaves.sort()
-    return [value for col, depth, value in leaves]
+    result = []
+    for leaf in leaves:
+        result.append(leaf[2])
+    return result

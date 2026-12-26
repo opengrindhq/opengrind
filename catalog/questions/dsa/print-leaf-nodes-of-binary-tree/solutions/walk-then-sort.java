@@ -1,7 +1,7 @@
 class Solution {
     public int[] printLeafNodes(int[] tree) {
         int n = tree.length;
-        // Each queued entry is {column, depth, value}. Parents take the next two entries as children.
+        // Each waiting node is {column, depth, value}. Parents take the next two entries as children.
         ArrayDeque<int[]> queue = new ArrayDeque<>();
         queue.add(new int[]{0, 0, tree[0]});
         List<int[]> leaves = new ArrayList<>();

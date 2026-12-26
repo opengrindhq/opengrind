@@ -8,7 +8,7 @@ class Solution {
 public:
     vector<int> printLeafNodes(vector<int>& tree) {
         int n = tree.size();
-        // Each queued entry is {column, depth, value}. Parents take the next two entries as children.
+        // Each waiting node is {column, depth, value}. Parents take the next two entries as children.
         queue<array<int, 3>> q;
         q.push({0, 0, tree[0]});
         vector<array<int, 3>> leaves;

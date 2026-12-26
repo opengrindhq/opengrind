@@ -1,6 +1,6 @@
 function printLeafNodes(tree) {
     const n = tree.length;
-    // Each queued entry is [column, depth, value]. Parents take the next two entries as children.
+    // Each waiting node is [column, depth, value]. Parents take the next two entries as children.
     const queue = [[0, 0, tree[0]]];
     let head = 0;
     const leaves = [];
@@ -15,5 +15,7 @@ function printLeafNodes(tree) {
         if (right !== -1) queue.push([col + 1, depth + 1, right]);
     }
     leaves.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
-    return leaves.map(leaf => leaf[2]);
+    const result = [];
+    for (const leaf of leaves) result.push(leaf[2]);
+    return result;
 }
