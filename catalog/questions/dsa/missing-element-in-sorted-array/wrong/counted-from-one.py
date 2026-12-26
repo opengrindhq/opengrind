@@ -3,8 +3,11 @@ def missing_element(nums: list[int], k: int) -> int:
     lo, hi = 0, len(nums)
     while lo < hi:
         mid = (lo + hi) // 2
-        if nums[mid] - (mid + 1) >= k:
+        value = nums[mid]
+        missing = value - (mid + 1)
+        if missing >= k:
             hi = mid
         else:
             lo = mid + 1
-    return k + lo
+    answer = k + lo
+    return answer
