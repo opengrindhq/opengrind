@@ -1,8 +1,10 @@
-You have an array `nums`. In one step you may remove its first three elements. If fewer than three remain, that step removes all of them.
+You have an array `nums`. One step removes its first three elements. If fewer than three are left, the step removes all of them.
 
-You repeat such steps as many times as you like. The goal is that the elements left in the array are all different from each other. An empty array counts as having all different elements.
+Take as many steps as you like, or none. The goal is that no value appears twice among the elements left. An empty array meets the goal.
 
-Return the fewest steps needed to reach that goal.
+Return the fewest steps that reach it. The picture shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
