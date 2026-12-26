@@ -6,21 +6,21 @@ using namespace std;
 class Solution {
 public:
     long long maximumTotalDamage(vector<int>& power) {
-        map<long long, long long> weight;
-        for (int p : power) weight[p] += p;
-        vector<long long> values;
-        vector<long long> totals;
-        for (auto it = weight.begin(); it != weight.end(); ++it) {
-            values.push_back(it->first);
-            totals.push_back(it->second);
-        }
+        map<int, long long> groupTotal;
+        for (int p : power) groupTotal[p] += p;
+        vector<int> values;
+        for (auto& entry : groupTotal) values.push_back(entry.first);
         int d = values.size();
-        // best[i]: best total using only the first i distinct damages.
-        vector<long long> best(d + 1, 0);
-        for (int idx = 0; idx < d; idx++) {
-            // Only damages at most values[idx] - 3 can be cast together with values[idx].
-            int j = upper_bound(values.begin(), values.begin() + idx, values[idx] - 3) - values.begin();
-            best[idx + 1] = max(best[idx], best[j] + totals[idx]);
+        vector<long long> best(d + 1, 0);  // best[i]: best total using only the first i different damages
+        for (int i = 1; i <= d; i++) {
+            int v = values[i - 1];
+            int limit = v - 3;  // an earlier damage up to here fits with v
+            // How many earlier damages fit.
+            int j = upper_bound(values.begin(), values.begin() + i - 1, limit) - values.begin();
+            long long group = groupTotal[v];
+            long long cast = best[j] + group;
+            long long skip = best[i - 1];
+            best[i] = max(skip, cast);
         }
         return best[d];
     }

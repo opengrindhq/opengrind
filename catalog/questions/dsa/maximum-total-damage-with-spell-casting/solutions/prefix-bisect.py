@@ -3,13 +3,16 @@ from collections import Counter
 
 
 def maximum_total_damage(power):
-    weight = Counter()
+    group_total = Counter()
     for p in power:
-        weight[p] += p
-    values = sorted(weight)
-    best = [0] * (len(values) + 1)  # best[i]: best total using only the first i distinct damages
+        group_total[p] += p
+    values = sorted(group_total)
+    best = [0] * (len(values) + 1)  # best[i]: best total using only the first i different damages
     for i, v in enumerate(values, 1):
-        # Only damages at most v - 3 can be cast together with v.
-        j = bisect_right(values, v - 3, 0, i - 1)
-        best[i] = max(best[i - 1], best[j] + weight[v])
+        limit = v - 3  # an earlier damage up to here fits with v
+        j = bisect_right(values, limit, 0, i - 1)  # how many earlier damages fit
+        group = group_total[v]
+        cast = best[j] + group
+        skip = best[i - 1]
+        best[i] = max(skip, cast)
     return best[-1]

@@ -3,13 +3,17 @@ from collections import Counter
 
 
 def maximum_total_damage(power):
-    # Wrong on purpose: only damages one step apart are treated as clashing.
-    weight = Counter()
+    # Wrong on purpose: only damages one apart are treated as clashing.
+    group_total = Counter()
     for p in power:
-        weight[p] += p
-    values = sorted(weight)
+        group_total[p] += p
+    values = sorted(group_total)
     best = [0] * (len(values) + 1)
     for i, v in enumerate(values, 1):
-        j = bisect_right(values, v - 2, 0, i - 1)
-        best[i] = max(best[i - 1], best[j] + weight[v])
+        limit = v - 2
+        j = bisect_right(values, limit, 0, i - 1)
+        group = group_total[v]
+        cast = best[j] + group
+        skip = best[i - 1]
+        best[i] = max(skip, cast)
     return best[-1]
