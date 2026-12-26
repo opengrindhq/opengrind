@@ -1,0 +1,229 @@
+# The interviewer's notes for Global Image Server, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a service that hosts photos for people all over the world. They upload pictures, and others look at
+  them on every kind of screen. It has to keep working when a whole region goes down. How would you start?
+clarifications:
+- ask: How many uploads and views are there?
+  answer: About {{uploads_day}} and {{views_day}} a day. At peak, {{peak_uploads}} and {{peak_views}}.
+  shows: question
+- ask: How big is a photo?
+  answer: About {{original_bytes}} as it leaves the phone. Screens run from small thumbnails to wide desktop pages.
+- ask: What does "saved" promise the person uploading?
+  answer: That the photo survives losing any one region, whenever it happens. If that isn't true yet, don't say "saved".
+- ask: What does losing a region look like?
+  answer: Every server and disk of ours in one part of the world goes dark at once, perhaps for hours. We run three regions,
+    in Europe, America and Asia.
+- ask: How fast must a picture arrive?
+  answer: In tens of milliseconds when someone nearby has already looked at it, and in under a second when nobody has.
+- ask: What may people notice during an outage?
+  answer: The first pictures may be slow, or a little soft. They may not be missing or wrong, and people must still be able to
+    upload.
+- ask: Can someone change a photo after uploading it?
+  answer: An edit is a new photo with a new address. The old one can be deleted.
+- ask: How far apart are the regions?
+  answer: About {{region_rtt}} there and back. Tokyo to Europe and back is {{far_rtt}}.
+- ask: How long does it take to make one size of a photo?
+  answer: At most {{resize_slow}}, for all but the slowest 1%.
+- ask: Are photos private?
+  answer: Not now. Anyone with the address can see one.
+path:
+- phase: 'Scope: what "saved" promises, how fast, what an outage is'
+  minutes: 5
+  steps: []
+- phase: 'A first design: two stores, widths that fit, sizes made in time'
+  minutes: 9
+  steps:
+  - store-one
+  - right-size
+  - on-ask
+  - head-start
+- phase: Far-away viewers, and a rush for one picture
+  minutes: 9
+  steps:
+  - nearby
+  - one-make
+- phase: Uploads that survive a region
+  minutes: 12
+  steps:
+  - two-regions
+  - safe-record
+  - send-again
+- phase: Views while a region is dark
+  minutes: 10
+  steps:
+  - dark-region
+  - two-sizes
+  - closest-size
+probes:
+- step: store-one
+  first: Walk me through one upload. What gets written, and in what order?
+  push:
+  - What if the server crashes between the two writes?
+  good: Keeps the bytes in a file store and a small record in a database. Writes the bytes, then the record, then answers, so
+    no record points at missing bytes.
+- step: on-ask
+  first: When do you make the smaller pictures?
+  push:
+  - How many of those files does anyone open?
+  - Which of a photo's files could you afford to lose?
+  good: Compares making all {{sizes_each}} ahead ({{made_ahead_day}}) with making those asked for ({{asked_day}}, at about {{asked_each}} of each
+    photo). Says any size can be made again from the original, and the original can't. Making all of them in the background
+    is accepted if its waste is named.
+- step: nearby
+  first: Someone in Tokyo opens a photo stored in Europe. How long do they wait?
+  push:
+  - How long may a copy near them be kept?
+  good: Counts about three round trips on a new connection, {{far_first}}, against {{near_first}} from a site in the city. Keeps copies for
+    a year, because an address never changes what it stands for. Knows a delete must then reach every city.
+- step: one-make
+  first: A news site puts a photo on its front page at a width nobody has asked for. What happens in the first second?
+  push:
+  - 'Your nearest copies are in {{edge_sites}}. How many of them ask you?'
+  - What if the machine doing the work dies?
+  - And the one holding everybody back?
+  good: Sees that {{rush_makes}} arrive while the file is being made. Lets one request through in each city, then one in front of the
+    resizers. Gives the wait a limit, and lets one more request try. If the machine where the cities meet dies, they move to the next one, for
+    perhaps one more resize.
+- step: two-regions
+  first: The phone says "saved". One second later that region goes dark. Where is the photo?
+  push:
+  - What does your answer add to an upload?
+  - One region is down already. Can people still upload?
+  good: Has the whole photo on disk in two regions before answering, and any two of three will do. Says it adds about one round trip,
+    {{region_rtt}}, to an upload that takes {{upload_send}}, and doubles what is stored of the originals.
+- step: safe-record
+  first: Another region has the photo's bytes. Can it show the photo?
+  push:
+  - What happens to a write when the machine in charge of it is in the region that failed?
+  - Does one machine take every one of these writes?
+  good: Needs the record there too, before "saved". Writes it to two of three regions, so the two that are left always include one that
+    has it. Accepts about {{elect_s}} without writes while a new leader is chosen. Splits records by photo id as they grow.
+- step: send-again
+  first: The phone sent a photo and heard nothing back. What does it do?
+  push:
+  - What if it was saved, and only the answer got lost?
+  - Two tries arrive at the same moment, in two regions. What then?
+  good: The phone picks an id before the first try, and sends again with it. The record is added only if the id is new, checked and
+    written as one step. A used id with another checksum is refused.
+- step: dark-region
+  first: A city asks for a picture it doesn't have, and the region it asks is dark. What does it do?
+  push:
+  - How long does it wait before giving up, and why that long?
+  - How busy is each region on a normal day?
+  good: Every region can serve every photo. The city asks the next region after about {{failover_s}}, longer than a healthy region ever takes
+    to answer. Each region runs with room to take half of the load, not a third.
+- step: two-sizes
+  first: The dark region had made millions of smaller pictures. What do the other two do about them?
+  push:
+  - Would you copy anything besides the originals, all year round?
+  good: Works out that each region is asked to make far more than it can, {{rush_bare}} against {{resize_capacity}}. Keeps the few common widths in
+    a second region, and says what that costs. Copying all of them, or running more resizers, is accepted if its cost is named.
+- step: closest-size
+  first: The resizers can't keep up. What does someone see?
+  push:
+  - How long may anyone keep that answer?
+  - What if their browser can't read the file you have?
+  good: Limits the work, and sends the closest width already made, in a kind of file the browser can read. Lets every cache, the browser
+    too, keep it for only about {{stand_in_s}}, so the exact one replaces it. Puts requests with nothing to send first, such as a browser that
+    reads only JPEG when every size made so far is WebP.
+- step: take-down
+  first: Someone deletes a photo that is copied in {{edge_sites}}. What happens?
+  push:
+  - A smaller picture was still being made when the delete came. Can it come back?
+  good: Marks the record deleted in two regions, then clears every copy and asks again until each is confirmed. A resizer answers its viewer,
+    then checks the record before it saves, and the copies are cleared a second time.
+- step: europe-back
+  first: The region comes back after five hours. When do you send people to it?
+  push:
+  - What if it never lost power, and only lost touch with the other two?
+  good: Not until its records have caught up, deletes included. Then a share of its viewers at a time, because it has none of their pictures
+    ready. A region that was only cut off can't say "saved", and stops serving after about a minute, because it would show deleted photos.
+- step: just-saved
+  first: Someone uploads a photo and sends the address to a friend far away, who is told there's no such photo. How?
+  good: The friend's region is a moment behind. Before it says "not found" it asks the leader, and that answer is only kept for seconds.
+- step: how-sure
+  first: What could still lose a photo?
+  good: Disks that change bytes, found by reading files back. Our own faulty delete, softened by holding the bytes for some days. Two regions
+    lost for good.
+wrong_roads:
+- says: Copy photos to a second region in the background
+  exposes: At peak, a copy {{copy_lag}} behind loses up to {{lost_photos}} that people were told are saved, if they all land in the dark region.
+  shows: storm-later
+- says: Rely on the file store's own copies
+  exposes: They are all in one region, and go dark together.
+- says: Wait for all three regions before "saved"
+  exposes: With one region dark, nobody can upload.
+- says: Keep only the bytes in a second region
+  exposes: Nobody there knows whose photo it is, or that it exists.
+  shows: records-kept@europe-only
+- says: Make a size on every view and never store it
+  exposes: A photo opened a million times is resized a million times.
+- says: Send the original when no smaller picture is ready
+  exposes: It is {{original_bytes}}, and it can show where the photo was taken.
+- says: Let requests for new sizes wait in line during the outage
+  exposes: The line grows faster than it empties, and soon nobody in it is served in time.
+  shows: resize-rush
+levels:
+  mid: Keeps photos in a file store with a small record beside each, and serves a few fixed widths. Puts copies near viewers. Sees,
+    once pushed, that a copy made in the background can lose a photo called saved, and waits for a second region.
+  senior: Separates what can be made again from what can't, and uses that to decide what is copied. Has bytes and record in two
+    regions before "saved", without a push. Makes sending again safe with an id from the phone, sends one request through in a rush,
+    and has every region able to serve every photo.
+  staff: Works out what the other regions must do during an outage, in requests and in pictures to make, and what spare room costs. Keeps a
+    few sizes twice, and sends the closest when the rest can't be made in time. Covers the region's return, deletes that race with
+    work under way, and what could still lose a photo.
+rubric:
+- dimension: requirements
+  strong: Asks what "saved" promises, what losing a region means, and what people may notice while one is dark.
+  weak: Designs storage and resizing, and never asks what "saved" must survive.
+  level:
+    mid: Asks about sizes, speed and scale.
+    senior: Asks what "saved" promises, and separates it from how fast a picture must arrive.
+    staff: Also settles what may be worse during an outage, before designing for it.
+- dimension: estimation
+  strong: 'Uses each number to decide something: photos lost by a late copy, pictures made ahead against those opened, requests and resizes with a
+    region dark.'
+  weak: Multiplies views and storage for minutes, and decides nothing with the result.
+  level:
+    mid: Compares the original with what a phone needs.
+    senior: Turns a copy's delay into a number of lost photos.
+    staff: Sizes each region for the day another is dark, resizing included.
+- dimension: architecture
+  strong: Two stores with different care, copies near viewers, one layer where all cities meet, and three regions that can each do every job.
+  weak: One region with a backup that nobody uses until it is needed.
+  level:
+    mid: Reaches a file store, a database, resizers and copies near viewers.
+    senior: Adds the second region to the upload path, for bytes and record both.
+    staff: Has every region serve daily, so an outage uses nothing new.
+- dimension: deepDive
+  strong: Traces one upload through a failure at every point, and shows that it is saved once, or that the phone still has it.
+  weak: Says "we replicate" without saying when, or what the phone has been told by then.
+  level:
+    mid: Finds the lost photo once shown the one-second case.
+    senior: Orders bytes, record and answer, and explains why two of three regions is enough.
+    staff: Also handles late writers, a delete that races with a resize, and a returning region.
+- dimension: tradeoffs
+  strong: 'Names a cost for each choice: a round trip and a second copy for safety, a first viewer''s wait for sizes made on ask, idle room for an
+    outage.'
+  weak: Copies everything everywhere, and calls it free.
+  level:
+    mid: Names the cost of a second copy once asked.
+    senior: Weighs making sizes ahead against making them on ask, with numbers.
+    staff: Says when they'd choose differently, such as making every size ahead for a smaller service.
+- dimension: communication
+  strong: Follows one photo from upload to view, and says what breaks before each new part.
+  weak: Draws every part at once, and can't say what any of them is for.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with one example, and keeps the two paths apart.
+    staff: Keeps time for the outage, and steers there first.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about one photo, such as where it is at 10:05:01.
+  Save time for the outage: most candidates spend too long on resizing. Two things to listen for. First, whether the record is as safe
+  as the bytes. Many copy the photo and forget the row that says it exists. Second, whether they treat sizes and originals differently. A
+  candidate who copies every size to every region is safe but wasteful, so ask what they''d keep if storage had to shrink. Making every
+  size in the background after "saved" is a fine answer if they say most files are never opened. A candidate who writes the record in the
+  background and rebuilds it from the files has a slow answer, not a wrong one: ask what people see meanwhile. If they pick a wait before
+  asking another region, any value works that is longer than their slowest healthy answer. A region''s resizers can make {{resize_capacity}}, and a
+  normal peak asks for {{region_resizes}}: give these if they ask. Of the requests that come over from a dark region, {{lost_share}} need a size
+  made. Judge by what the candidate reached alone. A step reached after a nudge
+  counts a level lower. Move on when a phase runs out.'
