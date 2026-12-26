@@ -1,5 +1,5 @@
 def prime_palindrome(n: int) -> int:
-    # Wrong on purpose: treats every even number as composite, so 2 is never returned.
+    # Wrong on purpose: says no even number is prime, so 2 is never returned.
     m = n
     while True:
         if is_prime(m) and str(m) == str(m)[::-1]:

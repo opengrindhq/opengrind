@@ -4,7 +4,7 @@ using namespace std;
 class Solution {
 public:
     int primePalindrome(int n) {
-        // Even-length palindromes are multiples of 11, so 11 is the only prime one.
+        // A palindrome with an even number of digits is a multiple of 11, so 11 is the only prime one.
         for (int prime : {2, 3, 5, 7, 11}) {
             if (prime >= n) {
                 return prime;
@@ -15,13 +15,13 @@ public:
             digits++;
         }
         while (true) {
-            int half = (digits + 1) / 2;
+            int size = (digits + 1) / 2;
             int low = 1;
-            for (int i = 1; i < half; i++) {
+            for (int i = 1; i < size; i++) {
                 low *= 10;
             }
-            for (int root = low; root < low * 10; root++) {
-                string text = to_string(root);
+            for (int half = low; half < low * 10; half++) {
+                string text = to_string(half);
                 string mirror = text.substr(0, text.size() - 1);
                 reverse(mirror.begin(), mirror.end());
                 long long candidate = stoll(text + mirror);

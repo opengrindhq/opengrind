@@ -3,7 +3,7 @@
  * @return {number}
  */
 function primePalindrome(n) {
-    // Even-length palindromes are multiples of 11, so 11 is the only prime one.
+    // A palindrome with an even number of digits is a multiple of 11, so 11 is the only prime one.
     for (const prime of [2, 3, 5, 7, 11]) {
         if (prime >= n) {
             return prime;
@@ -14,10 +14,10 @@ function primePalindrome(n) {
         digits++;
     }
     for (;;) {
-        const half = (digits + 1) >> 1;
-        const low = 10 ** (half - 1);
-        for (let root = low; root < low * 10; root++) {
-            const text = String(root);
+        const size = (digits + 1) >> 1;
+        const low = 10 ** (size - 1);
+        for (let half = low; half < low * 10; half++) {
+            const text = String(half);
             const mirror = text.slice(0, -1).split("").reverse().join("");
             const candidate = Number(text + mirror);
             if (candidate >= n && isPrime(candidate)) {

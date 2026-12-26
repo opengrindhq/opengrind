@@ -1,13 +1,14 @@
 def prime_palindrome(n: int) -> int:
-    # Wrong on purpose: jumps past every even digit count, so 11 is never found.
+    # Wrong on purpose: jumps past every even number of digits, so 11 is never found.
     digits = len(str(n))
     if digits % 2 == 0:
         digits += 1
     while True:
-        half = (digits + 1) // 2
-        for root in range(10 ** (half - 1), 10 ** half):
-            text = str(root)
-            candidate = int(text + text[-2::-1])
+        size = (digits + 1) // 2
+        for half in range(10 ** (size - 1), 10 ** size):
+            text = str(half)
+            mirror = text[-2::-1]
+            candidate = int(text + mirror)
             if candidate >= n and is_prime(candidate):
                 return candidate
         digits += 2
