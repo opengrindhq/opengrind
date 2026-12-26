@@ -1,0 +1,228 @@
+# The interviewer's notes for the storage gateway, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a gateway for a hospital. Its programs save and open files as if they were on a local disk, but the
+  bytes are kept in cloud storage far away. The connection to the cloud sometimes goes down for hours. How would you build
+  it?
+clarifications:
+- ask: What do the programs on site expect?
+  answer: An ordinary shared folder. They open, change and save files, and we can't change the programs.
+  shows: question@ask
+- ask: When does a program believe a file is saved?
+  answer: When its save call returns without an error. From then on, the file must not be lost.
+- ask: How long can the connection be down?
+  answer: "{{outage_hours}} has happened. Saving must go on all through it."
+- ask: Who else uses the files?
+  answer: A clinic across town reads them through its own gateway. Some programs in the cloud read them too, a little
+    behind. Only the hospital changes them.
+- ask: May the clinic see an old copy if it can't check?
+  answer: Never as if it were current. Refusing is better.
+- ask: What can fail at the hospital during an outage?
+  answer: Any one of our servers. If the whole building is lost during an outage, we accept losing what hadn't reached the
+    cloud.
+- ask: How much is saved, and how fast is the connection?
+  answer: On a busy day, about {{save_rate}} of saves, over a connection that sends {{send_rate}}.
+- ask: How much data is there, and how big are the disks on site?
+  answer: All the files come to {{files_total}}. A server on site has a disk of {{server_disk}}.
+- ask: How big is one file?
+  answer: Most are small, and there are about {{file_count}}. A scan is about {{scan_size}}, and people make small fixes to scans after saving them.
+- ask: How long does a program wait before it gives up on a save?
+  answer: About {{file_timeout_s}}. Then it shows an error.
+- ask: Does the order of changes matter to readers in the cloud?
+  answer: Yes. The day's list names scans, so they must never see the list without the scans it names.
+path:
+- phase: Scope, and what the two promises mean
+  minutes: 5
+  steps: []
+- phase: 'A first design, and saving with the connection down'
+  minutes: 7
+  steps:
+  - one-gateway
+  - journal
+- phase: Losing a server, and one that only seems lost
+  minutes: 13
+  steps:
+  - three-servers
+  - takeover
+- phase: 'Getting changes to the cloud, and the disk on site'
+  minutes: 10
+  steps:
+  - blocks
+  - publish
+  - keep-close
+- phase: 'The clinic, a long outage, and catching up'
+  minutes: 10
+  steps:
+  - clinic
+  - long-outage
+  - catch-up
+probes:
+- step: journal
+  first: The connection is down and someone presses Save. What do you do before you answer?
+  push:
+  - The power goes out one second after you answered. What's left?
+  - How does your background sender know where to go on after a restart?
+  good: Writes the save to a log on local disk, forces it out of memory onto the disk, and only then answers. Sends later, in
+    order, from a saved position. Sending one entry twice does no harm.
+- step: three-servers
+  first: Now that machine dies while the connection is still down. What happens to this morning's files?
+  push:
+  - How many machines have to have a save before you answer?
+  - Two of your machines are down. What does a program see?
+  good: Copies each save to other machines before answering, and waits for two of three on disk. With two machines down it
+    stops with an error rather than promise what it can't keep. A copy every few minutes loses the saves since the last one.
+- step: takeover
+  first: One machine can't reach the other two, but a user can still reach it. What does that user see?
+  push:
+  - How long is nobody answering, and does the user notice?
+  - Two machines offer to take over, and one has more entries in its log. Should that one always win?
+  - What are you assuming about the machines' clocks?
+  good: The cut-off machine's right to answer runs out by itself, counted from when it sent the last request that got a yes, so before the others may pick a new leader. The pause is about
+    {{takeover_s}}, inside the {{file_timeout_s}} a program waits. The clocks need the same speed, not the same time. The vote goes to
+    the log whose last entry comes from the newest leader, and only then to the longer one, since a cut-off leader can pile up entries
+    nobody else has. Asking a second machine on every open is also right, but slower.
+- step: blocks
+  first: Someone fixes a few letters in a file of {{scan_size}}. What crosses the connection?
+  push:
+  - Someone else is reading that file while you change it. What do they get?
+  good: Splits files into pieces that are never changed, with a list per file. Sends one new piece of about {{block_size}} and a
+    new list. A reader who started on the old list finishes the old version. The whole file would take {{scan_send_s}} of the
+    connection.
+- step: publish
+  first: You send many things at once. A cloud program opens the day's list, and it names a scan that isn't there. Why?
+  push:
+  - The answer to your last update got lost, and you try again. What happens?
+  - The cut-off machine from before can still reach the cloud. What can it do there?
+  good: Lets pieces land in any order, but makes entries visible strictly in the order they were saved, in one transaction that
+    checks the last entry shown. The cloud refuses a machine that was replaced as leader, by its number.
+- step: keep-close
+  first: The disk on site is nearly full. What do you delete?
+  push:
+  - A doctor opens a file from January during the outage. What happens?
+  good: Lets go of what was read longest ago, but only once the cloud has shown it to readers. Never touches a save the cloud
+    lacks. Keeps every name and list on site, about {{manifests_bytes}}. The January file gives an honest error unless its folder was pinned.
+- step: clinic
+  first: The clinic has a copy of a report from this morning. When may it show that copy?
+  push:
+  - The hospital's connection is down. What does the doctor at the clinic see?
+  - Couldn't the clinic check with the cloud instead?
+  good: Asks the hospital on every open, and gives an error if there's no answer. The cloud may be behind the hospital, so it
+    can't answer. Offers a separate folder of older, dated copies for people who can use them.
+- step: long-outage
+  first: The connection is down for two days. What happens on site?
+  push:
+  - What does the program see when there's no room left?
+  - Who finds out before that, and what can they do?
+  good: Sets room aside, {{journal_room}} or {{room_hours}} of busy saves, and warns early. When it's full, new saves get an
+    error, and nothing already saved is dropped. Knows that using the whole disk lasts {{whole_disk_days}} and costs the files in
+    use.
+- step: catch-up
+  first: The connection is back after {{outage_hours}}. How long until the cloud has everything?
+  push:
+  - The clinic wants a report saved half an hour before it came back. How long do they wait?
+  - What if it's a whole scan the cloud doesn't have yet?
+  - The building burns down now. How much is lost, and how would you know?
+  good: Works out {{backlog}} over the {{spare_rate}} left beside new saves, so {{catch_up_time}}. Sends what someone waits for
+    first, and still makes changes visible in order. A whole scan takes {{scan_send_s}}, more than a program waits, so its pieces go in
+    file order and each read waits only for its own. Watches the age of the oldest save the cloud hasn't shown.
+- step: server-returns
+  first: The machine that was cut off comes back after five hours. What must it do before it helps again?
+  push:
+  - What if someone gave it a new, empty disk?
+  good: Drops entries that never reached a second machine, copies what it missed (names and lists first, if the log no longer reaches back that far), and waits a few seconds before it votes. With
+    an empty disk it doesn't vote or count toward two until it has copied the log and the unsent saves.
+- step: file-locks
+  first: Two programs on site have the same file open, and one holds a lock on it. Now the machine they talk to dies. What happens to the
+    lock?
+  push:
+  - What if the computer that held the lock crashed as well?
+  good: The lock was stored on two machines before it was granted, like a save, so the next leader still knows it. It runs out unless the
+    program's computer renews it, and a new leader starts that time again. A save under a lock that has run out is refused. Without
+    locks, the last save wins.
+- step: old-blocks
+  first: When is it safe to delete an old piece of a file from the cloud?
+  good: When no version, shown or still waiting on site, needs it, and a grace period has passed. So the hospital's leader does the
+    deleting, since only it knows what's waiting. The grace period also covers mistakes and ransomware.
+    Using an old piece again cancels its delete. The gateway's own login can't delete anything for good.
+- step: two-sites-write
+  first: Next year the clinic wants to change files as well. What breaks?
+  good: During an outage there could be two newest versions. Gives each folder one home site that takes its saves, and moves a home
+    only after it has sent everything. Merging suits notes, not scans.
+wrong_roads:
+- says: Answer "saved" as soon as the save is in memory
+  exposes: A power cut loses files the program was told are safe.
+- says: Copy saves to a spare every few minutes
+  exposes: The saves since the last copy are lost with the first machine, during the outage.
+- says: Let each machine answer opens from its own copy
+  exposes: A cut-off machine goes on showing files that have since changed.
+- says: Show each file in the cloud as soon as it lands
+  exposes: The day's list shows before the scan it names.
+  shows: upload-order@as-they-land
+- says: Let the clinic trust its copy for a minute
+  exposes: For up to a minute, a changed report still looks current.
+  shows: two-copies
+- says: Delete the oldest files on site when the disk is full
+  exposes: The oldest may be a save that exists nowhere else.
+- says: Send everything in order after the outage
+  exposes: It's correct, but one small report waits {{report_wait}} behind a day of scans.
+levels:
+  mid: Answers from a journal on local disk, forced out before the answer, and sends to the cloud in the background. Adds more
+    servers once asked about losing one, and lets go only of files the cloud has.
+  senior: Waits for two of three servers without a push, and sees that a cut-off leader must stop by itself. Splits sending from
+    showing, so the cloud sees changes in order. Has the clinic ask the hospital or refuse, and sizes the pile and the time to
+    clear it.
+  staff: 'Shows why the old leader always stops before the new one starts, and what the clocks must do. Refuses a replaced leader in
+    every store it writes to. Covers a server that returns or comes back empty, safe deletes, and what a fire would lose.
+    Says which promise each cost buys.'
+rubric:
+- dimension: requirements
+  strong: Pins down what "saved" and "current" mean, how long an outage lasts, what may fail, and whether refusing beats an old copy.
+  weak: Treats it as a file upload service, and never asks what a program was promised.
+  level:
+    mid: Asks how long the connection may be down.
+    senior: Asks when a program believes a file is saved, and what the clinic may see when it can't check.
+    staff: Also asks what may fail at the same time as the connection, and gets a limit agreed for losing the building.
+- dimension: estimation
+  strong: Compares the saves with the connection, then sizes the pile after an outage and the time to clear it beside new saves.
+  weak: Never sizes the pile, or clears it at the connection's full speed while new saves keep coming.
+  level:
+    mid: Works out how much piles up during the outage, once asked.
+    senior: Takes new saves off the connection's speed before working out the time to catch up.
+    staff: Sizes the room set aside, says how many hours it buys, and what using the whole disk would cost.
+- dimension: architecture
+  strong: Three servers with a log each, one leader at a time, blocks and lists in the cloud, a catalog that shows entries in order,
+    and a clinic that asks the hospital.
+  weak: One box that uploads files and hopes the connection comes back.
+  level:
+    mid: Reaches a log on disk and a background sender.
+    senior: Adds the servers, the order of showing, and the rule for what may be let go.
+    staff: Ties each part to the failure it's there for, and leaves out what no failure needs.
+- dimension: deepDive
+  strong: Explains step by step why two servers can't both answer, and why a retry or a replaced leader can't change what readers see.
+  weak: Says "a leader is elected" without saying what the old one does meanwhile.
+  level:
+    mid: Sees that a cut-off server could show old files, once shown the case.
+    senior: Finds that case alone, and fixes it with a right to answer that runs out.
+    staff: Argues the timing from both clocks, and covers a server that comes back or was wiped.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a wait for a second server, a pause when a leader is lost, an error at the clinic, room that
+    sits empty.'
+  weak: Promises that files always save, always open and are always current.
+  level:
+    mid: Names the cost of answering before the cloud has the file.
+    senior: Says plainly that the clinic gives up access to stay right.
+    staff: Offers the other choice where a different customer would want it, such as a dated folder or a bigger room.
+- dimension: communication
+  strong: Follows one save through each failure, and says what the user sees every time.
+  weak: Lists parts, and leaves "it fails" as the end of the story.
+  level:
+    mid: Explains the normal save clearly.
+    senior: Leads with what breaks before each new part.
+    staff: Keeps the two promises in view, and says which one is at stake in each phase.
+notes: 'The sizes are small on purpose. If a candidate starts to split the load over many machines, ask what breaks at this size. The
+  round is about two promises. When they say "saved", ask what has happened on disk. When they say "a new leader takes over", ask what
+  the old one is doing, and give them the case of a machine that is cut off but can still be reached. Do not name the fix or its timing.
+  Both of these are fine: a right to answer that runs out, or checking with a second machine on every open. Both of these fail: a message
+  that tells the old one to stop, and letting the cloud choose while it cannot be reached. At the clinic, a timed promise from the
+  hospital also works, if they say that saves then wait for the clinic; a plain message does not. A candidate who refuses at the clinic
+  is right, because the customer said so. Keep ten minutes for the clinic and the long outage. Judge by what the candidate reached alone:
+  a step reached only after a nudge counts a level lower.'

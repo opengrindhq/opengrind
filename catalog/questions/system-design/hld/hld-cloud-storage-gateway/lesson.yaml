@@ -1,0 +1,372 @@
+# Sam's lesson for the storage gateway: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-gateway
+  frame: A hospital's programs save files to a shared folder. The bytes are really kept in the cloud, far away. We're
+    building what goes in between. Let's start with the simplest thing that works.
+  ask: The programs speak files, and the cloud speaks whole objects. What's the simplest thing to put between them?
+  answers:
+    right:
+    - One server on site that looks like a shared folder. A save becomes an upload, and an open becomes a download.
+    - A gateway that turns file calls into puts and gets, and answers "saved" only when the cloud has said yes.
+    wrong:
+    - says: Change the programs to call the cloud themselves
+      breaks: We can't change them. They came with the scanners.
+    - says: Copy the shared folder to the cloud every night
+      breaks: The clinic and the programs in the cloud would read yesterday's files as if they were today's.
+    - says: Save on a local disk first, and upload later
+      breaks: Not yet. Then the cloud would run behind, and we'd have to say what's safe and what isn't. Let's see first
+        what makes us do that.
+  hint: What do the programs already know how to use, without any change?
+  beats:
+  - say: The programs only know folders and files. The cloud keeps whole objects, each under a name.
+    board: two-languages@sides
+  - say: So put one server on site, the gateway. To the programs it's a shared folder, over a file-sharing protocol such
+      as NFS or SMB.
+    board: two-languages@between
+  - say: 'Behind it is object storage, such as S3: a store that takes a whole object under a name, and gives it back by
+      name.'
+    note: 'object storage: whole objects, by name'
+  - say: Nina takes scans at the hospital. She saves one called knee-scan. The gateway puts it in the cloud, and answers
+      "saved" only when the cloud says yes.
+  - say: 'That keeps two promises. "Saved" means it can''t be lost. "Here is your file" means it''s the newest one.'
+    note: 'two promises: saved, and newest'
+  - say: The cost is waiting. Every save and every open is a trip to the cloud and back, and only works while the link is
+      up. A knee scan takes {{scan_send_s}} to send, and Nina's program gives up after {{file_timeout_s}}. So a big scan can
+      fail even on a good day.
+    board: map@one-gateway
+  term: object-storage
+- step: journal
+  frame: On Monday at 9:00, a digger cuts the hospital's cable. At 9:05, Nina saves the knee scan. The put can't finish,
+    so her save fails, and so does every other save until 17:00.
+  ask: The link is down and Nina presses Save. What must be true before we may answer "saved"?
+  answers:
+    right:
+    - It must be on our own disk, really on it, so a power cut can't take it. Then send it later.
+    - Write it to a log on disk, force it out, answer, and upload in the background.
+    wrong:
+    - says: It's in the gateway's memory, so it's safe to answer
+      breaks: A power cut wipes the memory, and we already said yes.
+    - says: Tell the program to try again when the link is back
+      breaks: The hospital couldn't save anything for {{outage_hours}}.
+      shows: save-timeline@cloud-first
+    - says: Copy it to a second server before answering
+      breaks: Not enough by itself. If both only hold it in memory, one power cut takes both. First get it safely on one
+        disk. The second server comes next.
+  hint: The cloud is out of reach. Where else on site would the save survive a power cut?
+  beats:
+  - say: The cloud is out of reach. So the save has to be safe on the gateway's own disk.
+    board: save-timeline@cloud-first
+  - say: The gateway adds each save to the end of a journal, a file that only grows. Nina's scan is entry 41.
+    note: 'journal: a file that only grows'
+  - say: 'Writing a change down before acting on it is called a write-ahead log.'
+    note: write-ahead log
+  - say: Here's the detail that decides it. The system likes to keep new writes in memory and tell you they're done. So we
+      force the entry onto the disk itself, and only then answer.
+  - say: So Nina hears "saved" at 9:05, and the cloud gets the scan after 17:00.
+    board: save-timeline@journal
+  - say: A background worker, the uploader, reads the journal in order and sends when it can. It notes on disk the last
+      entry the cloud confirmed, so a restart goes on from there.
+    board: map@journal
+  - say: An open looks at the gateway's own copy first, so Nina reads back what she just saved.
+  - say: One warning. The cloud now runs behind, and the clinic reads the cloud. So the clinic can see an old file. We'll
+      fix that in step 8.
+  term: write-ahead-log
+- step: three-servers
+  frame: At 11:00 the link is still down, and the gateway itself dies. Two hours of scans that we called saved existed only
+    on its disk.
+  ask: The link is down, so the cloud can't help. How do we make a save survive the loss of this server?
+  answers:
+    right:
+    - Three servers on site, and answer "saved" once two of them have it on disk.
+    - Copy each save to other servers before answering, and wait for a majority.
+    wrong:
+    - says: Copy the journal to a spare every few minutes
+      breaks: The last few minutes of saves were called saved, and they're gone.
+    - says: Mirror the disk inside the server
+      breaks: The whole server can fail, and the mirror is inside it.
+    - says: Two servers, and wait for both
+      breaks: Saving stops when either one is down. Nothing is lost, but we were asked to keep saving when a server fails.
+  hint: How many copies do we need before we answer, if any one server may die right afterwards?
+  beats:
+  - say: The gateway becomes three servers, each with its own disk and its own journal. One is the leader. It takes every save and gives it
+      the next number.
+    board: copies@arrives
+  - say: The leader copies the entry to the other two. It answers "saved" once two of the three have it on disk, counting
+      itself.
+    board: copies@two
+    note: answer when two of three have it
+  - say: Now Server 1 dies. Whichever one server we lose, one of the two left has the entry. Here it's Server 2.
+    board: copies@dies
+  - say: 'Two of three is a quorum: enough servers that any two such groups share a member.'
+    note: 'quorum: two of three'
+  - say: Nobody may read a save before two servers have it. Otherwise someone could open a file that then vanishes.
+  - say: If two servers are down, saves and opens stop with an error. One server alone can't keep the promise, so it doesn't
+      make it.
+    board: map@three-servers
+  - say: It costs three times the disks. And a fire that takes all three still loses what wasn't sent. That's what we agreed
+      to accept.
+  term: quorum
+- step: takeover
+  frame: Suppose Server 1 isn't dead. Its cable to the other two came loose, but Nina's computer still reaches it. The other
+    two pick a new leader, which takes a new version of today's list. Server 1 still shows her the old one.
+  ask: Server 1 can't reach the other two, but Nina can still reach Server 1. How does it know to stop answering?
+  answers:
+    right:
+    - Its right to answer runs out by itself, unless another server keeps renewing it.
+    - Give the leader a lease. The others wait until it must have ended before they pick a new one.
+    wrong:
+    - says: The new leader tells it to stop
+      breaks: The cable between them is loose, so the message never arrives.
+    - says: It can't make a new save, so there's no harm
+      breaks: It still answers opens, with a list that has since changed.
+    - says: Let the cloud pick the leader
+      breaks: The link to the cloud is down too.
+    - says: Ask another server on every open
+      breaks: Slower than it needs to be. It's always right, but every open waits for a second server. A right that runs
+        out avoids that.
+  hint: Nobody can reach Server 1 to tell it. So what could it notice by itself?
+  beats:
+  - say: Nobody can tell it. So its right to answer has to run out by itself. That's a lease, a loan that ends unless it's
+      renewed.
+    note: 'lease: ends unless renewed'
+  - say: The leader asks the others about once a second. When one says yes, it may answer for {{lease_s}}, counted from when it
+      sent that request. A request that gets no yes adds nothing. So a cut-off leader still has to stop.
+    note: 'counts from a request that got a yes'
+  - say: A server that says yes makes a promise. For that same length of time, from when it heard the request, it won't vote for anyone else, or stand for
+      leader itself.
+    board: two-leaders@loan
+  - say: Server 1 counts from when it asked. Server 2 counts from when it heard, which is always later. So Server 1 always stops first.
+    board: two-leaders@next
+    note: the old leader stops first
+  - say: Each new leader takes a higher number than the last, and writes it on every entry. The servers refuse entries from a
+      lower one.
+  - say: A new leader needs two votes, and a server votes only for a journal at least as complete as its own. That means the
+      last entry has a higher leader number, or the same number and a longer journal.
+    note: 'more complete: leader number first, then length'
+  - say: Length alone would fool us. A cut-off leader can pile up entries that nobody else has. Going by the number first, the
+      winner has every save we called saved. And each vote, with its leader number, goes to disk before the reply, so a restart can't vote twice.
+  - say: The shared folder's address moves to the new leader. Nina's program sends its save again, and the call's id, kept in
+      the journal, catches a repeat.
+  - say: All that takes at most {{takeover_s}}. Her program waits {{file_timeout_s}} before it gives an error. So she sees a
+      slow save, not a failed one.
+    board: map@takeover
+  - say: We do trust the servers' clocks to run at nearly the same speed. So the leader ends its lease a little early.
+  term: lease
+- step: blocks
+  frame: The site is safe on its own now, so look at what we send. At 11:30, Nina fixes a misspelt name inside the knee
+    scan. It's a few letters in {{scan_size}}, and the whole scan joins the queue again. That's {{scan_send_s}} of the
+    link.
+  ask: Nina changes a few letters in a big file, and the cloud only takes whole objects. How do we avoid sending it all
+    again?
+  answers:
+    right:
+    - Cut the file into blocks, each its own object, and send only the block that changed.
+    - Keep a list of blocks per file. A change makes a new block and a new list.
+    wrong:
+    - says: Overwrite just those bytes in the cloud
+      breaks: Object storage can't change part of an object.
+    - says: Cut it into blocks, and overwrite the changed block under the same name
+      breaks: Someone reading the file midway gets half old and half new.
+    - says: Compress the scan
+      breaks: It shrinks the whole file a little. We'd still send all of it for a few letters.
+  hint: The cloud takes whole objects. Does one file have to be one object?
+  beats:
+  - say: Once is fine. But if every scan gets two small fixes, we'd send {{fixed_twice}} over a link that carries
+      {{send_rate}}. We'd fall behind on a normal day.
+  - say: So cut each file into blocks of {{block_size}}. Each block is its own object, with a new name, and it never changes.
+    board: scan-blocks@scan
+    note: a block never changes
+  - say: 'A small list says which blocks make up the file, in order. That list is the manifest.'
+    note: 'manifest: the file''s list of blocks'
+  - say: The name sits in the first block. Fixing it makes one new block, b1, and a new manifest, b1, a2, a3, a4.
+    board: scan-blocks@fix
+  - say: Only b1 is sent, in {{block_send_s}}. The journal entry holds the new manifest, so the change shows all at once.
+    board: map@blocks
+  - say: Someone still reading the old version keeps a1 to the end. Nothing changes under them.
+  - say: A few letters still cost a whole block, and old blocks such as a1 have to be deleted later. There's a safe way to do
+      that, under Go deeper.
+  term: manifest
+- step: publish
+  frame: A save is now many uploads, and to fill the link we send many at once. They finish in any order. Nina's knee scan
+    is entry 41, and the day's list that names it is entry 42. The list is tiny, so it lands first.
+  ask: The list lands before the scan it names. How do we upload side by side, and still never show the list first?
+  answers:
+    right:
+    - Let blocks land in any order, but show entries to readers only in journal order.
+    - Keep a catalog of what's visible, and move it forward only when everything before is in.
+    wrong:
+    - says: Upload one file at a time
+      breaks: The link sits idle between uploads, so the pile drains slowly. The order is right, but we can have both.
+    - says: Put a time on each file and let readers sort it out
+      breaks: The time doesn't tell a reader that an earlier file is still missing.
+      shows: upload-order@as-they-land
+  hint: Does landing in the cloud have to be the same moment as readers seeing it?
+  beats:
+  - say: If each file shows as it lands, a reader opens the list, and it names a scan that isn't there.
+    board: upload-order@as-they-land
+  - say: So split sending from showing. Blocks may land in any order, because nobody can find a block that no manifest names.
+    note: send in any order, show in one order
+  - say: The cloud keeps a catalog, a small database with each file's current manifest, and a counter for the last entry shown.
+      Cloud programs find every file through it.
+    board: map@publish
+  - say: The counter reads 40. The scan's last block isn't in, so neither file shows.
+    board: upload-order@in-order
+  - say: The last block lands. The uploader publishes 41 and 42 together, and the counter reads 42.
+    board: upload-order@last-block
+  - say: 'It''s one step: if the counter still reads 40, show both and set it to 42. That''s a conditional write.'
+    note: 'conditional write: only if it still reads 40'
+  - say: So if the reply is lost and we try again, it reads 42 by now, and nothing happens twice.
+    board: lost-reply
+  - say: We only publish what two servers hold. And each new leader writes its number in the catalog first, so an old leader
+      that can still reach the cloud is refused.
+  - say: The cost is that one huge file at the front holds back everything behind it.
+  term: conditional-write
+- step: keep-close
+  frame: Everything reaches the cloud in the end. But our own disks keep every file they've ever seen. All the files come to
+    {{files_total}}, and each server's disk holds {{server_disk}}.
+  ask: The disk is nearly full. Which blocks may we let go, and which must we never touch?
+  answers:
+    right:
+    - Let go of blocks unread for longest, but only ones the cloud has published. Never an unsent one.
+    - Anything the cloud already has can go. Anything it doesn't have must stay.
+    wrong:
+    - says: Let go of whatever was read longest ago
+      breaks: That may be this morning's scan, which hasn't been sent and exists nowhere else.
+      shows: let-go@disk
+    - says: Buy disks for all the files
+      breaks: It costs a lot for little. That's three full copies on site, of files that are mostly never opened again.
+      shows: disk-share
+  hint: For each block, ask what would happen if we deleted it right now.
+  beats:
+  - say: Here are all the files beside one server's disk, to scale. So we keep the blocks in use, and let go of the ones
+      unread for longest.
+    board: disk-share
+  - say: 'One rule comes first. A block that isn''t published yet is dirty: saved on site, but not yet safe in the cloud. It''s
+      never let go, however old it is.'
+    board: let-go@choice
+    note: 'dirty: never let go'
+  - say: Names and manifests always stay. Say there are {{file_count}}, most of them small. All of that comes to about
+      {{manifests_bytes}}, a small part of the disk. So folders open without the cloud.
+    board: map@keep-close
+  - say: When an open needs a block we let go, the leader asks the other two servers, then the cloud.
+  - say: It can't get an old version by mistake. The manifest names the exact block, and a block never changes.
+  - say: The cost comes at 12:00. A doctor wants a scan from January, it isn't on site, and the link is down. The open gives an
+      error. A folder that must always open can be pinned.
+  term: dirty-data
+- step: clinic
+  frame: Now the problem from the start. At 8:30, Omar opened a report at the clinic, "No fracture", and his gateway kept
+    it. At 16:30, the hospital changed it to "Small fracture". Its link is still down. At 16:45, he opens it again.
+  ask: Omar's gateway has a kept copy of the report. What must it find out before showing it?
+  answers:
+    right:
+    - Whether it's still the newest, and only the hospital knows. So ask the hospital, and refuse if there's no answer.
+    - Ask the site that owns the file, on every open.
+    wrong:
+    - says: Whether the cloud's catalog has a newer one
+      breaks: The hospital may have a save that isn't published yet. At 16:45 it does.
+    - says: How old the copy is, and a minute is fine
+      breaks: The report can change a second after it was kept.
+    - says: If the hospital can't be reached, show the kept copy
+      breaks: It reads "No fracture", and nothing on the screen says it's old.
+      shows: two-copies
+    - says: Have the hospital tell the clinic when a file changes
+      breaks: When the link is down, no message comes, and that looks the same as no change. A promise with a time limit would
+        work, but then every save at the hospital waits on the clinic.
+  hint: Who is the only one that knows the hospital's latest save?
+  beats:
+  - say: Here's the report at the hospital, and Omar's kept copy. His gateway can't tell from its own copy that it's old.
+    board: two-copies
+  - say: Only the hospital knows. So the clinic's gateway asks the hospital's leader which manifest is newest, on every open.
+    note: ask the hospital, every open
+  - say: To stay safe, neither site accepts calls from the internet. So both keep a connection open to a relay in the cloud, which passes messages
+      between them.
+    board: map@clinic
+  - say: At 8:30 the answer came, and Omar read the report. At 16:45 nobody answers, so he gets an error, not a guess.
+    board: clinic-open
+  - say: 'This is close-to-open consistency: when you open a file, you see every save that finished before you opened it.'
+    note: close-to-open
+  - say: Some people can work with an older copy. For them there's a second folder, read-only, with the time in its name.
+  - say: The cost is that when either link is down, the clinic can't use the live folder. We chose being right, because they told
+      us to.
+  - say: If a block Omar needs isn't in the cloud, the hospital has to send it first. Behind a day of unsent saves, that could
+      take hours. Hold on to that.
+  term: close-to-open
+- step: long-outage
+  frame: Let's go back to the hospital. {{outage_hours}} without the link piles up {{backlog}} that can't be let go. Kept
+    files already fill the disk, so each unsent save pushes one out. Nobody has decided how far that may go.
+  ask: The link has been down for hours and the disk is filling with unsent saves. What do we do when it's full?
+  answers:
+    right:
+    - Set room aside for unsent saves, warn people early, and refuse new saves when it's full.
+    - Give the program an honest error. Never drop something we called saved.
+    wrong:
+    - says: Drop the oldest unsent saves to make room
+      breaks: We called them saved, and no other copy exists.
+    - says: Keep saying yes and hope the link comes back
+      breaks: There's nowhere to put the save, so the yes is a lie.
+    - says: Let unsent saves take the whole disk
+      breaks: It pushes out the files in use, one by one, and they can't come back during the outage. Saving does last
+        {{whole_disk_days}} that way, so someone may choose it, but it should be a choice.
+  hint: Of dropping, pretending and refusing, which one tells the program the truth?
+  beats:
+  - say: Here's Monday's pile, up to {{backlog}} by 17:00.
+    board: pile@outage
+  - say: Each server sets {{journal_room}} aside for unsent blocks. That's {{room_hours}} at the busiest rate, or three outages
+      like Monday's.
+    board: disk-room@room
+    note: room for {{room_hours}} of saves
+  - say: Kept files never use that room, so the files in use still open all through the outage.
+  - say: People are warned when the link drops, and again when half the room is used. At that point, someone can make the room
+      bigger and give up kept files for it.
+    board: map@long-outage
+  - say: 'If it does fill, a save gets a "disk full" error. That''s back-pressure: making new work wait or fail when there''s no
+      room for it.'
+    note: 'back-pressure: refuse, don''t pretend'
+  - say: The program knows the save failed. Everything we called saved is untouched, and opens go on working.
+  term: back-pressure
+- step: catch-up
+  frame: At 17:00 the link is back. New saves keep coming, so only {{spare_rate}} of it is left for the pile. Clearing it
+    takes {{catch_up_time}}. At 17:05, Omar opens the report, and it was one of the last things saved.
+  ask: The pile takes hours to clear, and Omar wants a report that was saved near the end. What do we send first?
+  answers:
+    right:
+    - The block Omar is waiting for. Then go on with the pile, and still publish in order.
+    - Send waited-for blocks ahead of the queue. It's safe, because blocks may land in any order.
+    wrong:
+    - says: Everything in order, and he can wait his turn
+      breaks: He waits {{report_wait}} for one small report, though nothing would be wrong. We can do better.
+    - says: Publish the report early, before the entries ahead of it
+      breaks: Cloud readers would see a later save without the earlier ones.
+    - says: Compare every file with the cloud to find what's missing
+      breaks: It's slow work for something we know. The catalog's counter already says exactly where we stopped.
+  hint: Which rule can we bend here, the order we send in or the order we show in?
+  beats:
+  - say: The pile shrinks by {{spare_rate}}, and it's gone at 22:20.
+    board: pile@catch-up
+  - say: The uploader writes its leader's number in the catalog, reads the counter, 40, and goes on from entry 41.
+  - say: In the journal's order, Omar would wait {{report_wait}} for one small file.
+    board: send-first@in-order
+  - say: So his block jumps ahead. It goes out before the pile, and he reads "Small fracture".
+    board: send-first@jump
+    note: waited-for blocks go first
+  - say: That's safe because blocks may land in any order. The report's entry still waits its turn to be published.
+    board: map@catch-up
+  - say: A whole scan would take {{scan_send_s}} to send, and his program gives up after {{file_timeout_s}}. So the leader
+      answers once the first block has landed, and each read waits only for its own block.
+  - say: The pile takes no longer in total. The same bytes are sent once, in another order.
+  - say: 'Watch the age of the oldest save that isn''t published. That''s our recovery point: how much work we''d lose if the
+      building burned down now.'
+    note: 'recovery point: what a fire would lose'
+  term: recovery-point
+recap:
+- say: Here's the whole system. We started with a gateway that waited for the cloud, and broke it one piece at a time.
+  board: map
+- say: A cut cable gave us the journal. A dead server gave us three, and a cut-off leader gave us a lease that runs out.
+  board: flow-save
+- say: Big files gave us blocks and manifests. Uploads out of order gave us a catalog that shows entries in order.
+- say: The clinic asks the hospital on every open, and gets an error when nobody answers.
+  board: flow-open
+- say: A long outage gave us room set aside and honest errors. Then the link came back, and waited-for blocks went first.
+  board: flow-return
+- say: If you remember one thing, make it this. Say "saved" only when it's true, and say "newest" only when you know.
