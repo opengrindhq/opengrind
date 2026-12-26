@@ -1,25 +1,32 @@
 ## Pattern
 
-Searching a sorted array, once for each query.
+Binary search on a sorted array, once for each query: look at the middle, then rule out a whole side.
 
 ## Key insight
 
-Compare the query with the middle value. Because the array is sorted, that single comparison rules out one whole half. Repeating this on what remains finds the value, or shows it isn't there, in a few steps.
+If the middle value is below the query, everything before it is no bigger, so none of it can match. If it is above, everything after it is no smaller. So one look rules out the middle and a whole side, and at most half of the cells are left.
 
 ## Questions that lead there
 
-1. If you scan the whole array for each query, how many comparisons is that for 100,000 values and 10,000 queries?
-2. The values are in order. What does that tell you about where a query can sit?
-3. Take the middle value. If the query is larger, which side of it could hold the query?
-4. After one comparison, how much of the array is still left to check?
-5. How many comparisons does it take to shrink the array down to nothing?
+1. Show `question`. How would you answer one query with no cleverness at all?
+2. Show `scan`, then step through it. How many cells does each miss rule out?
+3. How many looks is that for 100,000 values and 10,000 queries?
+4. Show `one-look` up to the middle. The middle is too small. What do you know about the values before it?
+5. So what can you cross out after that one look? Now show the last part of `one-look`.
+6. What if the middle had been too big?
+7. What is left, and where would you look next? Show `middle-first`, then step through it.
+8. When can you be sure that the answer is 0?
+9. The value 5 appears twice. Does it matter which copy you find?
+10. What if the search leaves out the last cell? Show `one-short`, then step through it.
+11. How many looks does one query need now, for 100,000 values?
 
 ## Traps
 
-- **Stopping one element early.** Ask whether the last element is ever compared. Let them run `last-element-query`.
-- **Trusting the ends.** Lying between the smallest and largest value does not mean the array holds it. Let them run `gap-miss`.
+- **Starting one cell short.** Ask: "Does your search ever look at the last cell?" Let them run `last-element-query`.
+- **Keeping the middle.** Ask: "Two cells are left and the middle is the first one. If lo moves to mid, what changes?" Let them run `gap-miss`.
+- **Trusting the two ends.** Ask: "Is every value between the smallest and the largest in the array?" Let them run `gap-miss`.
 
 ## Prerequisites
 
-- Reading and writing loops with indices.
-- Comparing values to decide which side to keep.
+- Loops over an array by position.
+- Saying what is still true each time a loop starts again.

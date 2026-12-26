@@ -1,5 +1,5 @@
 def check_presence(arr: list[int], queries: list[int]) -> list[int]:
-    # Wrong on purpose: the upper bound stops one element early, so the last value is never compared.
+    # Wrong on purpose: hi starts one cell short, so the last cell is never looked at.
     out = []
     for x in queries:
         lo, hi = 0, len(arr) - 2
