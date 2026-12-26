@@ -4,7 +4,7 @@ function minimumLength(s) {
         count.set(ch, (count.get(ch) || 0) + 1);
     }
     let total = 0;
-    // An odd count keeps one copy, an even count keeps two.
+    // An odd count ends at one copy, an even count at two.
     for (const c of count.values()) {
         total += c % 2 === 1 ? 1 : 2;
     }
