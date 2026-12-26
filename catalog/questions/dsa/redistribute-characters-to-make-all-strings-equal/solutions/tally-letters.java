@@ -1,12 +1,13 @@
 class Solution {
     public boolean makeEqual(String[] words) {
-        int[] counts = new int[26];
-        for (String w : words) {
-            for (int i = 0; i < w.length(); i++) counts[w.charAt(i) - 'a']++;
-        }
         int n = words.length;
-        for (int c : counts) {
-            if (c % n != 0) return false;
+        int[] counts = new int[26];
+        for (String word : words) {
+            for (char letter : word.toCharArray()) counts[letter - 'a']++;
+        }
+        for (int count : counts) {
+            int leftOver = count % n; // copies left over after giving every word the same number
+            if (leftOver != 0) return false;
         }
         return true;
     }

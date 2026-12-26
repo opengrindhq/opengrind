@@ -1,8 +1,8 @@
 def make_equal(words: list[str]) -> bool:
-    # Wrong on purpose: checks that each letter has at least one copy per word, not an even split.
+    # Wrong on purpose: asks only for enough copies to give every word one, and ignores copies left over.
     n = len(words)
     counts: dict[str, int] = {}
-    for w in words:
-        for ch in w:
-            counts[ch] = counts.get(ch, 0) + 1
-    return all(c >= n for c in counts.values())
+    for word in words:
+        for letter in word:
+            counts[letter] = counts.get(letter, 0) + 1
+    return all(count >= n for count in counts.values())
