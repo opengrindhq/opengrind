@@ -1,0 +1,171 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a service that takes alerts from monitoring systems and delivers each one to every team's tool
+  that wants it, even when some tools are slow or down. A storm brings {{storm_alerts}} for {{storm_min}}, and
+  each goes to about {{consumers_each}}. A critical alert should reach a healthy tool within {{promise_s}}. Never
+  miss an alert, and keep repeats rare.
+plan:
+- part: 'Scope: who sends, who receives, how big a storm is'
+  minutes: 5
+- part: 'Take an alert in, and find who wants it'
+  minutes: 10
+- part: 'Deliver to each tool, with crashes and slow tools'
+  minutes: 15
+- part: 'Repeats, low limits and a storm nobody planned for'
+  minutes: 10
+- part: One failure of your own system
+  minutes: 5
+checkpoints:
+- id: crash-after-yes
+  case: You tell the monitor yes. One second later, the machine that said it dies. Where is the alert?
+  passes: On machines in at least two zones, stored before the yes, and another worker reads it.
+  steps:
+  - accept-first
+  hints:
+  - What does the monitor do once it hears yes?
+  - After the yes, only you hold the alert.
+  - Store it in two zones first, then say yes, and deliver it afterwards.
+- id: lost-yes
+  case: Your yes for the 03:02 alert is lost, so the monitor sends it again. How many times does Priya's phone ring?
+  passes: Once. Both copies get the same id, and the second finds a finished row.
+  steps:
+  - same-alert
+  hints:
+  - What is the same in both sends?
+  - The labels and the start time don't change.
+  - Make the id from the labels and the start time, and drop a copy whose first was finished.
+- id: fails-again
+  case: Checkout recovers at 03:09, and fails again at 03:40 with the same labels. Does Priya hear about it?
+  passes: Yes. The start time is part of the id, so it's a new alert.
+  steps:
+  - same-alert
+  hints:
+  - Would your design take this for a repeat?
+  - What differs between the two failures?
+  - Put the start time in the id.
+- id: many-filters
+  case: You hold {{saved_filters}}, and {{storm_alerts}} arrive. How many filters does each alert make you check?
+  passes: Only those filed under one of its labels, a handful.
+  steps:
+  - find-matches
+  hints:
+  - Most filters name a service that isn't this alert's.
+  - Think of the index at the back of a book.
+  - Keep a map from label to filters in memory, and look up only the alert's labels.
+- id: crash-halfway
+  case: You've called the Paging Tool but not Payments Chat when the machine dies. Who is called next?
+  passes: Only the ones still waiting. Each delivery has its own row, and the Paging Tool's says done.
+  steps:
+  - own-delivery
+  hints:
+  - What can the next machine read?
+  - One state for the whole alert can't say who was told.
+  - Keep a row for each consumer, with its own state.
+- id: two-of-three
+  case: A matcher adds two of an alert's three delivery rows, then dies. Do you end with three rows, two or five?
+  passes: Three. The next matcher uses the saved list, and adds only the row that's missing.
+  steps:
+  - own-delivery
+  hints:
+  - What does the next matcher read first?
+  - A row's id is the alert's id plus the consumer's.
+  - Save the list first, add rows only if absent, and mark the alert finished last.
+- id: hung-tool
+  case: In a storm, the Ticket Tool takes calls and never answers. When does Priya's phone ring?
+  passes: On time. The Ticket Tool can hold only its own {{consumer_cap}}, so the other lines keep moving.
+  steps:
+  - own-line
+  hints:
+  - How long does each stuck call stay open?
+  - What do the Ticket Tool and the Paging Tool share?
+  - Give each consumer its own line, and a limit on open calls.
+- id: failed-together
+  case: A thousand calls to one tool fail in the same second. When do they come back?
+  passes: Spread out, with a wait that doubles after each failure and a random shift.
+  steps:
+  - retry
+  hints:
+  - What if they all wait exactly one second?
+  - A short fault and a long one need different waits.
+  - Double the wait each time, and move each one by a random amount.
+- id: back-up
+  case: 'A tool comes back with {{ticket_backlog}} waiting, and at first takes {{cold_rate}}. How many calls do you open at once?'
+  passes: One, then more while calls succeed, and half as many as soon as they time out.
+  steps:
+  - ease-back
+  hints:
+  - How many of those waiting are due right now?
+  - It's the tool that was down, not each alert.
+  - Stop the whole line, test with one call, then raise the number open bit by bit.
+- id: rang-already
+  case: The Paging Tool rings Priya, but its answer never reaches you. You try again. Does her phone ring again?
+  passes: No. The retry carries the same id, and the Paging Tool remembers it.
+  steps:
+  - same-page
+  hints:
+  - Can you tell a lost call from a lost answer?
+  - Only the Paging Tool knows it rang.
+  - Send the delivery's id with every try, and have the consumer drop repeats.
+- id: slow-chat
+  case: 'Payments Chat allows {{chat_rate}}, and {{chat_storm}} match it. How far behind is it after the storm?'
+  passes: Seconds, not {{chat_backlog}}. Each call takes everything waiting, up to {{batch_max}}.
+  steps:
+  - batch
+  hints:
+  - You can't make more calls.
+  - Could one call carry more than one alert?
+  - Send at once when idle, and let alerts gather while the consumer is busy.
+- id: big-storm
+  case: '{{big_storm}} arrive, and you handle {{match_rate}}. A critical alert comes in the ninth minute. When does it arrive?'
+  passes: Within {{promise_s}}. Critical alerts have their own log, and go first in each consumer's line. If the storm began with losing one of your own zones, its work was taken over in about the first half minute, when a page could be that late.
+  steps:
+  - urgent-first
+  hints:
+  - How long is the wait for a new alert by then?
+  - Nothing may be lost, but not everything must be on time.
+  - Let the log hold the storm, and read critical alerts before the others.
+- id: end-first
+  case: An alert starts and ends while the Ticket Tool is down. What does the tool get when it's back?
+  passes: One item saying it began and ended, never the end before the start.
+  steps:
+  - alert-ends
+  hints:
+  - Both are waiting in the same line.
+  - The end can name the delivery of its start.
+  - Hold the end until the start is done, or send both as one item.
+- id: we-are-down
+  case: Your whole service stops at night. Who finds out, and how soon?
+  passes: A watcher outside your systems, within a few minutes, because the test alerts stopped.
+  steps:
+  - watch-us
+  hints:
+  - A stopped service looks like a quiet night.
+  - You can't rely on yourself to raise this alert.
+  - Send a test alert through the whole path every minute, to a watcher that pages when it stops.
+self_check:
+  mid:
+  - I stored an alert before saying yes to the monitor.
+  - I matched alerts to consumers with saved filters.
+  - I retried failed calls with waits that grow.
+  - I kept a row for each delivery.
+  senior:
+  - I made an alert's id from what doesn't change between sends.
+  - I counted the calls a hung consumer holds, and gave each consumer a limit.
+  - I stopped the line of a consumer that was down, and brought it back gently.
+  - I sent the same id with every try, and said who drops the repeat.
+  - I sent many alerts in one call when a consumer couldn't keep up.
+  staff:
+  - I worked out how late an alert is in a storm bigger than planned.
+  - I put critical alerts first in every place they could wait.
+  - I added up a critical alert's seconds, and said what breaks the promise.
+  - I covered a sender that freezes and wakes up.
+  - I said who alerts us when this service is down.
+variants:
+- id: grouped-pages
+  title: One page for many related alerts
+  change: A broken database makes forty services raise alerts within a minute. Send one page that covers them all. How do you know they belong together, and how long do you wait?
+- id: escalate
+  title: Nobody answers the page
+  change: If Priya doesn't respond within five minutes, tell the next person. Where do you keep who has been told, and what if the timer's machine dies?
+- id: past-alerts
+  title: Search past alerts
+  change: Let teams search the last year of alerts by label and time, and see who was told and when. What do you store, and where?

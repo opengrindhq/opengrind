@@ -1,0 +1,342 @@
+# Sam's lesson for the Alert Notification Service: one entry per outline step, in its order,
+# written ahead for speech. Numbers are {{id}} from numbers.yaml; a board is a figure,
+# figure@group, or map@step.
+steps:
+- step: one-loop
+  frame: Monitoring systems raise alerts, and teams' tools act on them. We're building the part in the
+    middle. At 03:02 the checkout monitor raises a critical alert, and three tools want it.
+  ask: What's the least we can build that takes one alert and tells every team that wants it?
+  answers:
+    right:
+    - One service and a database of filters. For each alert, find the filters that fit, and call each address.
+    - Teams save what they want and where to call. The service checks the alert against those, and calls each match.
+    wrong:
+    - says: Let the monitor call each team's tool itself
+      breaks: Every monitor must then know every team, and each builds its own retries. One service in the middle does that once.
+    - says: Send every alert to every tool, and let each one choose
+      breaks: The Paging Tool would ring Priya for other teams' problems.
+      shows: filters@fits
+    - says: Put a queue in the middle
+      breaks: A queue doesn't know who wants what. Someone still has to match the alert to the teams. A place to store alerts comes in the next step.
+  hint: Each tool wants only some alerts. What would it have to tell us, so we know which ones and where to send them?
+  beats:
+  - say: Here's the picture. Monitors raise alerts, and teams' tools want some of them. We'll call those tools consumers.
+    board: question
+  - say: Start with one service and one database. Each consumer saves a filter on the alert's labels, and the web address to call. A label is a name with a value, such as region west.
+    board: map@one-loop
+  - say: Together, the filter and the address are a subscription.
+    note: 'subscription: a filter and an address'
+  - say: Our alert says service checkout, severity critical, region west. Here are four filters.
+    board: filters@asks
+  - say: A filter fits when every label it asks for is on the alert. So it goes to the Paging Tool, the Ticket Tool and Payments Chat. The Search Desk asked for another service.
+    board: filters@fits
+  - say: The service calls each address in turn, then answers the monitor. On a quiet day, that's enough.
+  - say: But the monitor waits until the last call ends. The slowest consumer sets the pace for everyone.
+  term: subscription
+- step: accept-first
+  frame: One night the Ticket Tool hangs. The monitor gives up waiting and sends the alert again. We start the loop again, and Priya is rung again.
+  ask: When is it safe to tell the monitor yes?
+  answers:
+    right:
+    - Once the alert is stored safely on more than one machine, before calling anyone.
+    - As soon as we can't lose it. Write it to a log with copies, say yes, and deliver later.
+    wrong:
+    - says: After every consumer has it
+      breaks: One hung consumer keeps the monitor waiting, and it resends into the same hang.
+    - says: As soon as we receive it
+      breaks: The monitor stops sending, and a crash a second later loses the alert.
+      shows: safe-yes@yes-first
+    - says: Once it's saved in a database table
+      breaks: It's safe, but it's slow under load. The saves, the state changes, and workers asking what's new all share one machine's limit.
+  hint: What does the monitor need from us? That every team knows, or that the alert won't be lost?
+  beats:
+  - say: The monitor doesn't need every consumer to know. It needs to know we won't lose the alert. So split accepting from delivering.
+  - say: 'The front door is a set of servers that take alerts in. Each alert goes on a durable log, such as Kafka: a file that only grows, kept on several machines, that workers read in order.'
+    board: map@accept-first
+    note: 'durable log: stored first, read later'
+  - say: Ours keeps copies in three zones. A zone is a data centre, separate from the others. We say yes once two of them hold the alert, so losing any one zone loses nothing.
+  - say: Here's the same crash, with each order. Say yes first, and nobody holds the alert any more. Write first, and another worker can read it.
+    board: safe-yes@write-first
+  - say: One worker can't keep up with {{storm_alerts}}. So the log is split into parts, called partitions, and one worker reads each.
+    note: 'partition: one part of the log'
+  - say: A worker saves its place only when an alert's loop ends. If it dies, another starts from that place.
+  - say: So our yes means we have it, not that they know. If two zones are down, we refuse, and the monitor keeps the alert and tries again.
+  term: durable-log
+- step: same-alert
+  frame: We stored the 03:02 alert, but our yes got lost on the way back. So the monitor sends the alert again, and now the log holds it twice.
+  ask: How do we know it's the same alert?
+  answers:
+    right:
+    - Make an id from what doesn't change between the two sends, such as the labels and the start time, and keep the ids we've finished.
+    - Hash the labels and the start time. The same alert gets the same id, so a worker can drop the repeat.
+    wrong:
+    - says: Give each alert a new id when it arrives
+      breaks: The two copies get two ids, so they look like two alerts.
+    - says: Drop alerts with the same labels seen in the last hour
+      breaks: If checkout recovers and fails again at 03:40, that new alert is dropped.
+    - says: Drop any alert whose id already has a row
+      breaks: A worker may add the row and die before it calls anyone. Then the alert is never sent.
+  hint: The monitor sends the same labels and the same start time. What could you build from those?
+  beats:
+  - say: Give the same alert the same id. The front door makes it from the labels, the start time, and whether the alert is starting or over.
+  - say: It mixes them into a short code with a hash. The same input always gives the same code. An id like this is an idempotency key.
+    note: 'idempotency key: same thing, same id'
+  - say: The start time is there for a reason. If checkout fails again at 03:40, that's a new alert, and it must get through.
+  - say: The id also picks the partition. So both copies reach the same worker, one after the other. Two workers could each look, find nothing, and both call everyone.
+    board: lost-yes@caught
+  - say: The worker keeps a row for each id, in an alert store. If it finds a finished row, it drops the copy.
+    board: map@same-alert
+  - say: Finished is the word to check. An unfinished row means an earlier worker died partway, so the work is done again.
+    note: drop only if finished
+  - say: Rows are kept for thirty days, since a monitor that was cut off from us may send an old alert again days later.
+  term: idempotency-key
+- step: find-matches
+  frame: Every alert is still checked against all {{saved_filters}}. In a storm that's {{filter_checks}}.
+  ask: Only a handful of filters fit each alert. How do we find them without checking them all?
+  answers:
+    right:
+    - File the filters by label in memory, and look up only the labels this alert carries.
+    - An inverted index from label to filters, kept on every worker.
+    wrong:
+    - says: Read the filters from the database for each alert
+      breaks: That's thousands of full reads of the table every second.
+    - says: Keep them all in memory and check every one
+      breaks: The cost grows with every filter. It already keeps {{check_cores}} busy in a storm, and nearly every check says no.
+    - says: Cache the database query
+      breaks: Alerts differ in their labels, so the same query seldom comes twice.
+    - says: File each filter under all of its labels
+      breaks: The Paging Tool's filter is then found twice for one alert, so you must merge the matches. One list each is simpler.
+  hint: Think of the index at the back of a book. What would be the words, and what would be the pages?
+  beats:
+  - say: A processor core does perhaps {{core_checks}}. So checking everything keeps {{check_cores}} busy, and nearly every check says no.
+  - say: Look filters up by label. An inverted index works like the one at the back of a book. You look up a label, and it lists the filters that ask for it.
+    board: label-lists@filed
+    note: 'inverted index: label to filters'
+  - say: Each filter is filed once. Under its service if it names one, or else under another label.
+  - say: Our alert carries checkout, critical and west. Nothing is filed under critical, so it finds two lists, with four filters on them.
+    board: label-lists@looked-up
+  - say: The list says the service or region fits, so it checks only a filter's other labels. The Stock Team wants checkout in the east, so it's dropped. The Search Desk's filter is never touched.
+    board: label-lists@checked
+  - say: From here on, we call the workers matchers. Each keeps the index in memory, and the database sends it every change. A new filter works within seconds.
+    board: map@find-matches
+  - say: A filter like "service is not search" has no label to file it under. Those are checked for every alert, so we allow only a few.
+  term: inverted-index
+- step: own-delivery
+  frame: Now a crash halfway. The Paging Tool was called, the Ticket Tool hung, and the worker died. Payments Chat was never called.
+  ask: What must we have written down to finish without waking Priya again?
+  answers:
+    right:
+    - A row for each consumer, saying whether that one was told. Then only the waiting ones are sent.
+    - Treat it as three deliveries, each with its own state.
+    wrong:
+    - says: Run the loop again
+      breaks: Priya is woken again each time any other consumer fails.
+    - says: Remember on the alert how far down the list we got
+      breaks: Then Payments Chat must wait until the Ticket Tool answers.
+    - says: Mark the alert as sent when the loop ends
+      breaks: The loop didn't end, so it can't say who was called.
+    - says: Send it again, and let each consumer ignore repeats
+      breaks: A chat room can't spot a repeat, and a hung Ticket Tool still holds up Payments Chat. Hold on to that idea, though. We'll need it for one consumer's own retries.
+  hint: It's one alert, but how many separate things can succeed or fail?
+  beats:
+  - say: Here's where it stopped. One alert to three consumers is three deliveries, and each can fail alone.
+    board: three-rows@halfway
+  - say: So the matcher stops calling anyone. It adds one row per consumer to a delivery store. Turning one alert into many deliveries is called fan-out.
+    board: three-rows@rows
+    note: 'fan-out: one alert, many deliveries'
+  - say: 'The order matters. First it saves the list of consumers on the alert''s row. Then it adds the delivery rows. Only then does it mark the alert finished.'
+    note: list, rows, finished
+  - say: If a matcher dies after two of the three rows, the next one uses the saved list. The two rows are left alone, and the third is added.
+  - say: Once an alert is finished, nobody reads it again, so its rows mustn't be lost. Both stores count a write only once two zones hold it, which adds a few milliseconds.
+    note: two zones, then it counts
+  - say: Separate workers, called senders, pick up waiting rows, oldest first. The Paging Tool's row says done, so nobody calls it again.
+    board: three-rows@carry-on
+  - say: The cost is writing. A storm brings {{storm_deliveries}}, more than one database takes. So the store is split over several databases, by consumer.
+    board: map@own-delivery
+  term: fan-out
+- step: own-line
+  frame: A storm is on, and the Ticket Tool hangs. Each call to it waits until we give up. Soon Priya's page is stuck too.
+  ask: Why does Priya's page stop when the Ticket Tool hangs, and how do we prevent it?
+  answers:
+    right:
+    - The stuck calls take every sender. Give each consumer its own line and a limit on open calls.
+    - All consumers share the same senders. Cap how many calls one consumer can hold.
+    wrong:
+    - says: Add more senders
+      breaks: The stuck calls fill those as well, and the next hung consumer does it again.
+      shows: call-slots@shared
+    - says: Use a shorter timeout
+      breaks: A slow consumer that would have answered gets the alert again. And a few hung ones still fill the senders.
+    - says: Stop calling the Ticket Tool while it's down
+      breaks: Not on its own. Until we notice, its calls still take every sender. We'll add that soon, for when it stays down.
+  hint: The Ticket Tool wants a thousand alerts a second. If each call stays open for the full wait, how many are open?
+  beats:
+  - say: Work it out. The Ticket Tool wants one alert in five, a thousand a second. Each call stays open for {{call_timeout}}, so {{stuck_calls}} would be open before the first gives up.
+  - say: All our senders together can hold {{call_slots}}. So they're all stuck, and the Paging Tool's call never starts.
+    board: call-slots@shared
+  - say: Give each consumer its own line, and its own limit. One sender at a time looks after a line, and keeps at most {{consumer_cap}} open to that consumer.
+    board: call-slots@walls
+  - say: Now the Ticket Tool fills its own places, and only its line grows. Priya's phone rings.
+  - say: A wall like this is a bulkhead, after the walls that keep a leak in one part of a ship.
+    board: map@own-line
+    note: 'bulkhead: a limit for each consumer'
+  - say: The walls have a limit too. {{hung_to_fill}} hung at once would still fill every sender. Soon we'll free the calls of a consumer that's down.
+  term: bulkhead
+- step: retry
+  frame: The Ticket Tool restarts. For half a minute it answers every call with an error, and each of those alerts still has to reach it.
+  ask: The Ticket Tool answers with an error. When should we call it again?
+  answers:
+    right:
+    - After a wait that doubles each time, with some randomness.
+    - Soon at first, then less and less often, and not all at the same moment.
+    wrong:
+    - says: Right away
+      breaks: It's still restarting. A few quick tries are used up within a second.
+    - says: Every second until it works
+      breaks: Thousands of failed alerts come back every second, at a tool that's already struggling.
+    - says: Never. Tell the team it failed
+      breaks: A thirty-second restart would then lose every alert in it.
+  hint: The fault might last a second, or an hour. What pattern of waits suits both?
+  beats:
+  - say: The failed delivery stays in its line, with a time for its next try. The first wait is a second, then two, then four, up to {{retry_max_wait}}.
+  - say: Doubling the wait like this is exponential backoff. Here, five tries fail during the restart, and the sixth gets through.
+    board: waits@tries
+    note: 'exponential backoff: double each wait'
+  - say: Each wait is also moved by a random amount, called jitter. Otherwise alerts that failed together all come back together.
+    note: 'jitter: a random shift'
+  - say: The time is saved on the row. So a waiting retry holds no call open, and it survives a sender's restart.
+  - say: We can't try forever. After {{give_up_h}}, the row goes on a dead-letter list, a list of what we gave up on, and we tell the consumer's owner.
+    board: map@retry
+  - say: So our promise has an end, and we say so. An alert on that list waits until someone sends it again.
+  term: exponential-backoff
+- step: ease-back
+  frame: Now the Ticket Tool is down for a whole storm. {{ticket_backlog}} wait in its line. Then it restarts, and everything hits it at once.
+  ask: 'The Ticket Tool comes back with {{ticket_backlog}} waiting. How do we send them without knocking it over again?'
+  answers:
+    right:
+    - Stop the whole line while it's down, test with one call, then raise the number of calls slowly.
+    - A circuit breaker on the consumer, and a gentle ramp when it's back.
+    wrong:
+    - says: The waits double, so the tries are spread out
+      breaks: No wait is over {{retry_max_wait}}, so with this many waiting, thousands come due every second. It gets its full limit of calls the moment it's up.
+      shows: comeback@all-at-once
+    - says: Drop the old ones and start fresh
+      breaks: Those alerts never reach it, and we promised to keep trying.
+    - says: Keep a low limit for good
+      breaks: Then a healthy consumer falls behind in every storm.
+  hint: Is each delivery failing on its own, or is it one thing that's down?
+  beats:
+  - say: Its full limit of {{consumer_cap}} open means {{line_rate}}. Just after a restart, it takes about {{cold_rate}}. So it falls over again.
+    board: comeback@all-at-once
+  - say: The consumer is down, not each delivery. So control the whole line with one switch, a circuit breaker.
+    board: map@ease-back
+    note: 'circuit breaker: one switch per line'
+  - say: When more than half of the last twenty calls fail, the line stops, so no calls are wasted. Every ten seconds, the sender tries one delivery.
+  - say: When one gets through, the line starts with one call at a time. The limit doubles every ten seconds while calls succeed. That gives the tool about a minute to warm up.
+    board: comeback@gently
+    note: one, two, four, eight
+  - say: Here, calls start to time out at 128 open. So the limit halves, to {{ramp_back}}, then climbs by one every five seconds. It rises and falls around what the tool can take.
+  - say: At {{ramp_back}} open it gets {{back_rate}}. The storm is over and few new alerts come, so even at that limit the line is empty in about {{drain_min}}.
+  - say: If the storm were still on, the line would shrink only once calls finish faster than alerts arrive.
+  - say: A stopped line also holds critical alerts. So those go to the consumer's backup address too, if it gave one.
+  term: circuit-breaker
+- step: same-page
+  frame: We call the Paging Tool. It rings Priya, but its answer is lost on the way back. To us, the call timed out.
+  ask: Did Priya's phone ring? And what do we do now?
+  answers:
+    right:
+    - We can't know. So try again with the same id, and let the Paging Tool drop a repeat.
+    - Always retry, and send an id that never changes, so the other side can tell.
+    wrong:
+    - says: It didn't ring, so call again
+      breaks: It may have. A plain second call rings her again.
+      shows: lost-answer@rang
+    - says: Don't retry a call that timed out
+      breaks: If the call was what got lost, Priya sleeps through the outage.
+    - says: Mark the row done before calling
+      breaks: A sender that dies between the two leaves an alert marked done that was never sent.
+    - says: Use a queue that promises exactly once
+      breaks: That covers putting a message in and taking it out. The call to the Paging Tool comes after, so it isn't covered.
+  hint: The Paging Tool knows whether it rang. What could we send that lets it tell?
+  beats:
+  - say: A lost call and a lost answer look the same from here. So we always retry.
+    board: lost-answer@rang
+  - say: That's at-least-once delivery. We keep sending until we hear yes, so an alert may arrive twice.
+    note: 'at-least-once: until we hear yes'
+  - say: The repeat is stopped at the other end. Every try carries the delivery's id, which never changes. The Paging Tool knows this one, so it says yes and rings nobody.
+    board: lost-answer@again
+  - say: The same id covers a sender that died after calling, before it marked the row done.
+  - say: So we need the consumer's help. We ask it to remember ids for two days, longer than the {{give_up_h}} we keep trying.
+  - say: A chat room can't remember ids. It may now and then show an alert twice, and that's a cost we accept.
+  term: at-least-once
+- step: batch
+  frame: Every alert is still one call. Payments Chat allows {{chat_rate}}, and in the storm {{chat_storm}} match it.
+  ask: How does every alert still get to Payments Chat?
+  answers:
+    right:
+    - Put many alerts in one call. Send at once when it's idle, and let them gather while it's busy.
+    - Batch whatever is waiting into the next call.
+    wrong:
+    - says: Let the line grow, and it will catch up later
+      breaks: One call each would take {{chat_backlog}}, long after the incident is over.
+    - says: Post the first few and drop the rest
+      breaks: The alert that matters may be among the rest.
+    - says: Wait 30 seconds, then send what gathered
+      breaks: Then the first page of every incident is 30 seconds late.
+    - says: Call it faster
+      breaks: It refuses calls over its limit, and we retry them on top.
+  hint: You can't have more calls. What else could change?
+  beats:
+  - say: One call each, ten minutes of storm would take {{chat_backlog}} to post. So put many alerts in one call. That's batching.
+    note: 'batching: many alerts, one call'
+  - say: When a line is idle, an alert goes out at once. While the consumer is busy, new ones gather, and the next call takes everything waiting.
+    board: gather@calls
+  - say: So the first alert never waits for others, and calls get fuller only when they need to.
+  - say: One call takes up to {{batch_max}}. At one call a second, anything under {{chat_storm}} would fall behind.
+  - say: Each alert in a call keeps its own id. The consumer can say yes to some and no to others, and only those are retried.
+  - say: Payments Chat posts one message. How many alerts, the critical ones first, and a link to the full list.
+  term: batching
+- step: urgent-first
+  frame: One night a data centre loses power. It was one of our own three zones. {{big_storm}} arrive for ten minutes, and the matchers we have left handle {{match_rate}}.
+  ask: Alerts arrive far faster than our matchers can read them. What should give?
+  answers:
+    right:
+    - Let the log hold them all, and send critical alerts first.
+    - Lose nothing, but let the less urgent alerts wait.
+    wrong:
+    - says: Drop warnings until it passes
+      breaks: The log has room for them, and we promised to deliver every alert we accept.
+    - says: Add matchers when it starts
+      breaks: They take minutes to start, and the delivery store behind them can't grow that fast.
+    - says: Build everything for the worst storm
+      breaks: That's over three times the matchers and storage, nearly always idle. And a bigger storm still beats it.
+    - says: Put critical alerts first in each consumer's line
+      breaks: Not enough alone. The critical alert is still waiting in the log, before it reaches any line.
+  hint: Nothing may be lost. Does everything have to be on time?
+  beats:
+  - say: The front door does one small write per alert, so we build it and the log for this rate. The log keeps every alert. But by the end, a new one waits {{storm_wait}}.
+    board: storm@one-line
+  - say: So we choose what waits. Critical alerts go in a log of their own, and matchers empty that one first. That's a priority queue.
+    board: map@urgent-first
+    note: 'priority queue: most urgent first'
+  - say: In that storm {{big_critical}} are critical, well within what the matchers handle. So they never wait behind the backlog.
+    board: storm@critical-first
+  - say: The first half minute is worse. The other zones must take over the lost zone's lines, partitions and databases, and until then a page can be that late. After that, Priya is paged within {{promise_s}} again.
+    note: about half a minute to take over
+  - say: Each consumer's line sends its critical alerts first, too.
+  - say: Critical means something only while it's rare. So each team may send only so many a minute. The rest still arrive, through the ordinary log.
+  - say: Ordinary alerts have a limit for each team as well. Past it, the front door refuses, and that team's monitor holds them. So one broken monitor can't make every team wait.
+  - say: Now two copies of an alert can reach two matchers, one through each log. The first to save its list wins, and the other uses it. Both add the same delivery ids only if they aren't there. So each row exists once.
+  - say: The cost is that other alerts wait. And past what the front door can take, it refuses, and the monitors hold those alerts and send again.
+  term: priority-queue
+recap:
+- say: Here's the whole system. We followed one alert, and added a part wherever it got stuck.
+  board: map
+- say: Store the alert, then say yes. Give it an id that doesn't change. Find who wants it by label, and write a row for each of them.
+  board: flow-alert
+- say: A sender calls the consumer, with the delivery's id, and marks the row done. If the answer is lost, the same id stops a second ring.
+  board: flow-send
+- say: Each consumer has its own line and its own limit. When it goes down, the line stops, then starts with one call.
+  board: flow-down
+- say: A consumer with a low limit gets many alerts in one call. And in a storm we didn't plan for, the log holds everything and critical alerts go first.
+- say: 'If you remember one thing, make it this. One alert to three consumers is three deliveries, each with its own fate.'
