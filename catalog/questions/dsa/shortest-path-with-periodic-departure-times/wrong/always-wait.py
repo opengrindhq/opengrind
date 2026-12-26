@@ -7,7 +7,7 @@ def earliest_arrival(n: int, edges: list[list[int]], periods: list[int], src: in
     for u, v, w in edges:
         adj[u].append((v, w))
         adj[v].append((u, w))
-    inf = 1 << 62
+    inf = float("inf")
     best = [inf] * n
     best[src] = 0
     heap = [(0, src)]
@@ -20,7 +20,8 @@ def earliest_arrival(n: int, edges: list[list[int]], periods: list[int], src: in
         p = periods[u]
         leave = t if u == src else t + p - t % p
         for v, w in adj[u]:
-            if leave + w < best[v]:
-                best[v] = leave + w
-                heapq.heappush(heap, (leave + w, v))
+            arrive = leave + w
+            if arrive < best[v]:
+                best[v] = arrive
+                heapq.heappush(heap, (arrive, v))
     return -1

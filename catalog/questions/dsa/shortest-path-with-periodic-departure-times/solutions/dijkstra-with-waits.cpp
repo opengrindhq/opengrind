@@ -14,11 +14,11 @@ public:
         const long long inf = 1LL << 62;
         vector<long long> best(n, inf);
         best[src] = 0;
-        priority_queue<pair<long long, int>, vector<pair<long long, int>>, greater<pair<long long, int>>> pq;
-        pq.push({0, src});
-        while (!pq.empty()) {
-            auto top = pq.top();
-            pq.pop();
+        priority_queue<pair<long long, int>, vector<pair<long long, int>>, greater<pair<long long, int>>> heap;
+        heap.push({0, src});
+        while (!heap.empty()) {
+            auto top = heap.top();
+            heap.pop();
             long long t = top.first;
             int u = top.second;
             if (t > best[u]) continue;
@@ -26,10 +26,11 @@ public:
             long long p = periods[u];
             long long leave = (t + p - 1) / p * p;
             for (auto& nb : adj[u]) {
-                long long arrive = leave + nb.second;
-                if (arrive < best[nb.first]) {
-                    best[nb.first] = arrive;
-                    pq.push({arrive, nb.first});
+                int v = nb.first, w = nb.second;
+                long long arrive = leave + w;
+                if (arrive < best[v]) {
+                    best[v] = arrive;
+                    heap.push({arrive, v});
                 }
             }
         }

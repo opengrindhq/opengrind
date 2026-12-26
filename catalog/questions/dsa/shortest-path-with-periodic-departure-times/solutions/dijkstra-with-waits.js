@@ -44,9 +44,10 @@ function earliestArrival(n, edges, periods, src, des) {
         const p = periods[u];
         const leave = Math.ceil(t / p) * p;
         for (const [v, w] of adj[u]) {
-            if (leave + w < best[v]) {
-                best[v] = leave + w;
-                push([leave + w, v]);
+            const arrive = leave + w;
+            if (arrive < best[v]) {
+                best[v] = arrive;
+                push([arrive, v]);
             }
         }
     }
