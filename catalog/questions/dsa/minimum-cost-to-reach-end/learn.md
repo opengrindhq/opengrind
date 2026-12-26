@@ -1,28 +1,36 @@
 ## Pattern
 
-Dynamic programming over positions, where each position looks back over a sliding window of the last few positions.
+Dynamic programming where each answer needs the smallest of the last `k` answers plus a jump, sped up by splitting the absolute difference into two cases and keeping a tree of minimums for each.
 
 ## Key insight
 
-The cheapest cost to reach an index is the best over the indices within reach, plus that jump's cost. The jump's cost is a difference of heights, so it depends on which side of this height the earlier index sits. Split the window that way, and each side becomes a plain minimum over a block of heights.
+The cost of an index is the least total to reach it. A jump up costs this height minus the earlier one, and a jump down costs the earlier one minus this. So each total splits into a part that belongs to the earlier index and a part that belongs to this one. Keep cost − height and cost + height for each index. In height order, the lower indices are one block and the higher ones another, so each side needs one smallest number.
 
 ## Questions that lead there
 
-1. Which earlier indices can make a jump to this one?
-2. If you jump from a cheaper index, what does the final cost depend on besides that index's cost?
-3. Is the cheapest next jump always part of the cheapest route? Try a small case by hand.
-4. When a jump goes up in height, what is its cost in terms of the two heights? What about when it goes down?
-5. If you sort the heights once, which earlier indices form a block you can query all at once?
-6. As you move on, which indices leave the window, and how do you take them out?
+1. Show `question`. Which indices can you jump to from index 0? What does each jump cost?
+2. Why not always take the cheapest next jump? Show `cheapest-next`, then step through it.
+3. Which indices can the last jump onto index 4 start from? What would you need to know about each of them?
+4. Show `fill`, then step through it. Why is every cost already final when we read it?
+5. How many costs does this read for 100,000 indices when `k` is just as large?
+6. The earlier index is lower than this one. Write the total without the absolute value. Which part belongs to the earlier index alone?
+7. What changes when the earlier index is higher?
+8. Two higher indices are in reach. Do you need this height to say which one gives the smaller total? Show `split`, then step through it.
+9. How would you put the lower indices side by side? Show `blocks`, then step through it.
+10. What has to happen to an index that is more than `k` back?
+11. A block can hold thousands of numbers. How could you know its smallest without reading them all? Show `tree`, one stage at a time.
+12. One stored number changes. Which circles have to be worked out again?
 
 ## Traps
 
-- **Always taking the cheapest next jump.** Ask whether a cheap jump can leave you stuck with an expensive one later. Let them run `greedy-trap`.
-- **Forgetting that jumps can be short.** Ask which jump lengths are allowed. Let them run `skip-needed`.
-- **Zero costs.** Ask what a jump between two equal heights costs, and whether a route can be free. Let them run `all-zero`.
+- **Taking the cheapest next jump.** Ask: "Where does this jump leave you?" Let them run `greedy-trap`.
+- **Trying only jumps of 1 and k.** Ask: "Which lengths are allowed in between?" Let them run `skip-needed`.
+- **Keeping an index after it is out of reach.** Ask: "How far back is index 0 now?" Let them run `example-1`.
+- **Reading a whole row, not one block.** Ask: "What does cost − height give when the earlier index is higher?" Let them run `example-1`.
+- **Leaving equal heights out of both blocks.** Ask: "Which side does an equal height belong to?" Let them run `two-equal`.
 
 ## Prerequisites
 
-- One-dimensional dynamic programming.
-- Prefix and suffix minimums, and sorting indices by a key.
-- Segment trees, or a willingness to learn them.
+- Dynamic programming over a single list.
+- Sorting indices by a key.
+- What a segment tree gives you: the smallest number of any block, and the cost of changing one number.

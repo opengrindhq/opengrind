@@ -38,8 +38,9 @@ function minCost(arr, k) {
     const dp = new Array(n).fill(0);
     for (let j = 1; j < n; j++) {
         const i = j - 1;
-        update(below, pos[i], dp[i] - arr[i]);
-        update(above, pos[i], dp[i] + arr[i]);
+        const height = arr[i];
+        update(below, pos[i], dp[i] - height);
+        update(above, pos[i], dp[i] + height);
         if (j - 1 - k >= 0) {
             const old = j - 1 - k;
             update(below, pos[old], INF);
@@ -47,7 +48,11 @@ function minCost(arr, k) {
         }
         const hi = bound(arr[j], true);
         const lo = bound(arr[j], false);
-        dp[j] = Math.min(query(below, 0, hi) + arr[j], query(above, lo, n) - arr[j]);
+        const under = query(below, 0, hi);
+        const over = query(above, lo, n);
+        const up = under + arr[j];
+        const down = over - arr[j];
+        dp[j] = Math.min(up, down);
     }
     return dp[n - 1];
 }

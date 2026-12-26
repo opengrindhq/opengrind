@@ -1,8 +1,12 @@
-Picture a line of `n` posts, numbered from 0. Post `i` has a value `arr[i]`. You begin at post 0 and want to reach post `n - 1`.
+You are given a list `arr` of `n` heights, one for each index, and an integer `k`.
 
-Each hop goes strictly forward: from post `i` you may land on any post `j` where `i < j` and `j - i` is at most `k`. A hop from `i` to `j` costs the gap between their values, meaning the absolute value of `arr[j] - arr[i]`.
+You start at index 0. From index `i` you can jump forward to any index from `i + 1` to `i + k` that exists. A jump costs the absolute difference between the two heights.
 
-Find the smallest total cost of any sequence of hops that starts at post 0 and ends at post `n - 1`.
+Return the least total cost to reach index `n - 1`.
+
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

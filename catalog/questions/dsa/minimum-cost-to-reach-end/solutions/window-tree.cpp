@@ -37,8 +37,9 @@ public:
         };
         for (int j = 1; j < n; j++) {
             int i = j - 1;
-            update(below, pos[i], dp[i] - arr[i]);
-            update(above, pos[i], dp[i] + arr[i]);
+            int height = arr[i];
+            update(below, pos[i], dp[i] - height);
+            update(above, pos[i], dp[i] + height);
             if (j - 1 - k >= 0) {
                 int old = j - 1 - k;
                 update(below, pos[old], INF);
@@ -46,7 +47,11 @@ public:
             }
             int hi = upper_bound(values.begin(), values.end(), arr[j]) - values.begin();
             int lo = lower_bound(values.begin(), values.end(), arr[j]) - values.begin();
-            dp[j] = min(query(below, 0, hi) + arr[j], query(above, lo, n) - arr[j]);
+            long long under = query(below, 0, hi);
+            long long over = query(above, lo, n);
+            long long up = under + arr[j];
+            long long down = over - arr[j];
+            dp[j] = min(up, down);
         }
         return (int)dp[n - 1];
     }

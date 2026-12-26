@@ -20,8 +20,9 @@ class Solution {
         long[] dp = new long[n];
         for (int j = 1; j < n; j++) {
             int i = j - 1;
-            update(below, size, pos[i], dp[i] - arr[i]);
-            update(above, size, pos[i], dp[i] + arr[i]);
+            int height = arr[i];
+            update(below, size, pos[i], dp[i] - height);
+            update(above, size, pos[i], dp[i] + height);
             if (j - 1 - k >= 0) {
                 int old = j - 1 - k;
                 update(below, size, pos[old], inf);
@@ -29,7 +30,11 @@ class Solution {
             }
             int hi = upperBound(values, arr[j]);
             int lo = lowerBound(values, arr[j]);
-            dp[j] = Math.min(query(below, size, 0, hi) + arr[j], query(above, size, lo, n) - arr[j]);
+            long under = query(below, size, 0, hi);
+            long over = query(above, size, lo, n);
+            long up = under + arr[j];
+            long down = over - arr[j];
+            dp[j] = Math.min(up, down);
         }
         return (int) dp[n - 1];
     }
