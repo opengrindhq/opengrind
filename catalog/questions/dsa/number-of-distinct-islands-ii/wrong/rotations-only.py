@@ -1,5 +1,5 @@
 def count_distinct_islands(grid):
-    # Wrong on purpose: an island's four turns are compared, but its mirror image never is.
+    # Wrong on purpose: an island is named by the smallest key of its four turns, and it is never flipped.
     m, n = len(grid), len(grid[0])
     seen = [[False] * n for _ in range(m)]
     shapes = set()
@@ -25,5 +25,6 @@ def count_distinct_islands(grid):
                     key = tuple(sorted((p - lo_x, q - lo_y) for p, q in cells))
                     if best is None or key < best:
                         best = key
-                shapes.add(best)
+                name = str(best)
+                shapes.add(name)
     return len(shapes)
