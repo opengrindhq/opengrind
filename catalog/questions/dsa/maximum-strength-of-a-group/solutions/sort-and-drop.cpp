@@ -18,8 +18,8 @@ public:
                 hasZero = true;
             }
         }
-        sort(negatives.begin(), negatives.end());  // most negative first
-        // Leave out the negative closest to zero: it costs the least size.
+        sort(negatives.begin(), negatives.end());  // largest size first
+        // Leave out the smallest size: the product loses the least.
         if (negatives.size() % 2 == 1) negatives.pop_back();
         long long product = 1;
         bool chosenAny = false;
@@ -32,7 +32,7 @@ public:
             chosenAny = true;
         }
         if (!chosenAny) {
-            // Nothing positive and no pair of negatives: a zero beats any negative value.
+            // Nothing is kept: a zero beats a lone negative. With no zero, the list is that one score.
             if (hasZero) return 0;
             return *max_element(nums.begin(), nums.end());
         }

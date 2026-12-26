@@ -1,5 +1,5 @@
 def max_strength(nums: list[int]) -> int:
-    # Wrong on purpose: with an odd count of negatives, the most negative one is left out.
+    # Wrong on purpose: when the count of negatives is odd, the largest size is left out.
     positives = [x for x in nums if x > 0]
     negatives = sorted(x for x in nums if x < 0)
     if len(negatives) % 2 == 1:
