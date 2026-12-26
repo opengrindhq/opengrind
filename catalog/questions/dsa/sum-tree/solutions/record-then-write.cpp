@@ -15,14 +15,19 @@ public:
             if (node->left) todo.push(node->left);
             if (node->right) todo.push(node->right);
         }
+        // Read only: every child still holds its original value.
         vector<int> totals;
         for (TreeNode* node : nodes) {
-            int total = 0;
-            if (node->left) total += node->left->val;
-            if (node->right) total += node->right->val;
+            int left = node->left ? node->left->val : 0;
+            int right = node->right ? node->right->val : 0;
+            int total = left + right;
             totals.push_back(total);
         }
-        for (size_t i = 0; i < nodes.size(); i++) nodes[i]->val = totals[i];
+        // Every total is noted, so the original values can go.
+        for (size_t i = 0; i < nodes.size(); i++) {
+            int newValue = totals[i];
+            nodes[i]->val = newValue;
+        }
         vector<int> result;
         if (root) todo.push(root);
         while (!todo.empty()) {

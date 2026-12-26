@@ -9,15 +9,20 @@ class Solution {
             if (node.left != null) todo.push(node.left);
             if (node.right != null) todo.push(node.right);
         }
+        // Read only: every child still holds its original value.
         int[] totals = new int[nodes.size()];
         for (int i = 0; i < nodes.size(); i++) {
             TreeNode node = nodes.get(i);
-            int total = 0;
-            if (node.left != null) total += node.left.val;
-            if (node.right != null) total += node.right.val;
+            int left = node.left != null ? node.left.val : 0;
+            int right = node.right != null ? node.right.val : 0;
+            int total = left + right;
             totals[i] = total;
         }
-        for (int i = 0; i < nodes.size(); i++) nodes.get(i).val = totals[i];
+        // Every total is noted, so the original values can go.
+        for (int i = 0; i < nodes.size(); i++) {
+            int newValue = totals[i];
+            nodes.get(i).val = newValue;
+        }
         List<Integer> result = new ArrayList<>();
         if (root != null) todo.push(root);
         while (!todo.isEmpty()) {

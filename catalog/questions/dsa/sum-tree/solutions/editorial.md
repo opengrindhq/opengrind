@@ -1,11 +1,60 @@
-## Record, total, then write
+## Note every total, then write
 
-Each node's new value is the sum of its children's original values. So a total must be worked out while the children still hold their starting values. Writing a value too early can spoil the total of its parent.
+A node's new value needs its children's original values. But the children change too, so a value can be gone before its parent has read it.
 
-The approach uses four passes. First, walk the tree with a stack and list every node. Second, work out each node's total from its children and keep the totals in a separate list. Nothing has been written yet, so every child still has its original value. Third, write the totals into the nodes. Last, walk the tree again in preorder, with a stack, collecting the values.
+The plain way around this is to build a second tree. Fill it with the new values and leave the first one untouched. That is correct, and it takes O(n) time. But it makes a whole new tree, links and all, only to hold one new number per node.
 
-Walkthrough on the level-order list 1, 2, 3, 4, 5, which is the root 1 with children 2 and 3, and 2 with children 4 and 5. The totals are 5 for the root (2 + 3), 9 for the node holding 2 (4 + 5), and 0 for the leaves 3, 4 and 5. The updated tree has root 5, children 9 and 0, and the node 9 has children 0 and 0. Preorder gives 5, 9, 0, 0, 0.
+**So keep only those numbers.** Work out every node's total, the sum of its children, while the tree is untouched. Write the totals in afterwards. This is still O(n) time and O(n) space, like the second tree. It saves only the new nodes and links.
 
-Complexity: each node is visited a constant number of times, so time is O(n). The node list and the stack hold up to n entries, so space is O(n).
+It takes four passes:
 
-A recursive version is shorter, but it can exceed the call stack on a 10,000-node chain, which is why this version uses explicit stacks.
+1. **List.** Walk the tree with a stack, a pile where the last node put on comes off first. Put every node in a list. Any order will do.
+2. **Read.** For each node in the list, add up its children and note the total.
+3. **Write.** Put each total into its node.
+4. **Answer.** Walk the changed tree in preorder and list its values.
+
+The picture below shows the second pass on the first example. Watch the tree: its numbers never change.
+
+<figure data-figure="note-totals"></figure>
+
+Now nothing has to be read from a child again. The picture below writes the totals in.
+
+<figure data-figure="write-totals"></figure>
+
+### Listing in preorder
+
+The answer needs the node first, then its left side, then its right side. The stack gives back the last node put on it. So the right child goes on first and the left child on top of it. The picture below shows the order that comes out.
+
+<figure data-figure="list-preorder"></figure>
+
+Put the left child on first and the two sides come out swapped. `example-1` would then give 5, 0, 9, 0, 0.
+
+### Why it is correct
+
+Every total is noted before the first write, so it is made of original values. Every node is in the list once, so every node gets its own total. The order of the list never matters.
+
+### The traps
+
+The first trap is writing too early. The picture below finishes the children first and writes each node at once.
+
+<figure data-figure="write-too-early"></figure>
+
+This makes every node 0, in every tree. `chain-three` catches it.
+
+The danger is in the order. Going from the root down, a node can be written at once, because its children have not changed yet. Noting all the totals first means you never have to think about the order.
+
+The second trap is adding everything below a node, not only its children.
+
+<figure data-figure="count-too-deep"></figure>
+
+`grandchild-trap` catches this one.
+
+Two smaller slips: a leaf must become 0, not keep its value, and a missing child must be checked for before it is read. `example-3` has both.
+
+### Cost
+
+**Time** is O(n). Each pass handles each node once.
+
+**Space** is O(n), for the list of nodes, the totals and the stack.
+
+The tree can be a chain of 10,000 nodes. A recursive walk would then be 10,000 calls deep, which can overflow the call stack. The loops with a stack avoid that.
