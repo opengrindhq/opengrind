@@ -11,6 +11,10 @@ The empty list stands for "nothing": a later call has no result. A first call al
 
 Each wrapper keeps its own state: a new wrapper's first call runs the function, even if another wrapper has already run.
 
+The picture below shows the calls of the first example.
+
+<figure data-figure="question"></figure>
+
 The tests check only what each call returns. They can't see whether the function ran, but your wrapper must not run it again.
 
 ## Constraints
