@@ -1,5 +1,5 @@
 def is_valid(word: str) -> bool:
-    # Wrong on purpose: only recognises the vowels in lower case.
+    # Wrong on purpose: looks for the vowels in lower case only.
     if len(word) < 3:
         return False
     has_vowel = False
