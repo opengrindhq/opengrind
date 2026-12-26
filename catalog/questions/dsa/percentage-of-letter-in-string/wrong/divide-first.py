@@ -1,3 +1,9 @@
 def percentage_letter(s, letter):
-    # Wrong on purpose: the whole-number division runs before the multiply, so shares under 100 are lost.
-    return s.count(letter) // len(s) * 100
+    # Wrong on purpose: it divides before it multiplies, so every share below 1 is cut to 0.
+    matches = 0
+    for ch in s:
+        if ch == letter:
+            matches += 1
+    share = matches // len(s)
+    percentage = share * 100
+    return percentage

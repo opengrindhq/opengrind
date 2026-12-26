@@ -1,26 +1,30 @@
 ## Pattern
 
-Turn a count into a share of a total, then express that share in whole steps.
+Count the matches in one pass, then turn the count into a percentage with whole-number sums.
 
 ## Key insight
 
-The order of the arithmetic decides whether the answer survives. Scale the count before dividing, and keep every step in whole numbers.
+The order of the two sums decides the answer. Multiply the count by 100 first and divide by the length last. Then only the part below one percent is dropped, and that is the rounding down the question asks for.
 
 ## Questions that lead there
 
-1. What two numbers do you need, and where does each come from?
-2. If 3 out of 6 is one half, what should the answer be as a percentage?
-3. Which operation throws away a fraction, and when does it do so?
-4. If you divide first and then multiply, what happens to a share that is less than the whole?
-5. Can a decimal division ever be slightly off for a whole-number answer?
+1. Show `question`. Which two numbers do you need, and where does each come from?
+2. The answer is a whole percent, rounded down. How could you test whether 35 percent fits, without a fraction?
+3. Show `whole-percents`, then step through it. Why does every percent below 35 fit, and none above 36?
+4. How many whole 11s are there in 400? What does that save you?
+5. Show `walk`, then step through it. At which step is something dropped, and how much is it?
+6. What happens if you divide first? Show `divide-first`, then step through it. Where do the 3 matches go?
+7. Would keeping the decimal fix that? Show `decimals`, then step through it. Which box first goes wrong?
+8. What does your code give if the letter never appears?
 
 ## Traps
 
-- **Dividing first.** Ask: "If you divide 3 by 6 with whole numbers, what is left to multiply by 100?" Let them run `banana-trap`.
-- **Decimal rounding.** Ask: "Is 29 out of 50 exactly 58 percent after the division and the multiply?" Let them run `float-trap`.
+- **Dividing first.** Ask: "What is left after you divide 3 by 6 and keep only the whole part?" Let them run `banana-trap`.
+- **Keeping the share as a decimal.** Ask: "Can the computer store 0.58 exactly?" Let them run `float-trap`.
+- **Rounding to the nearest percent.** Ask: "2 of 3 characters match. Is the answer 66 or 67?" Let them run `two-of-three`.
 
 ## Prerequisites
 
-- Counting how often a character appears in a string.
-- Whole-number division and the remainder it leaves.
-- Percentages as a share of a total.
+- Looping over the characters of a string and keeping a count.
+- Integer division, and the part it drops.
+- What a percentage is.

@@ -2,8 +2,11 @@ class Solution {
     public int percentageLetter(String s, char letter) {
         int matches = 0;
         for (int i = 0; i < s.length(); i++) {
-            if (s.charAt(i) == letter) matches++;
+            char ch = s.charAt(i);
+            if (ch == letter) matches++;
         }
-        return matches * 100 / s.length();
+        int scaled = matches * 100;
+        int percentage = scaled / s.length();
+        return percentage;
     }
 }
