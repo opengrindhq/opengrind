@@ -3,7 +3,7 @@ class NQueues {
     private final int[] next;
     private final int[] head;
     private final int[] tail;
-    private int freeSlot;
+    private int free;
 
     public NQueues(int n, int s) {
         values = new int[s];
@@ -14,13 +14,13 @@ class NQueues {
         tail = new int[n];
         Arrays.fill(head, -1);
         Arrays.fill(tail, -1);
-        freeSlot = 0;
+        free = 0;
     }
 
     public boolean enqueue(int x, int m) {
-        if (freeSlot == -1) return false;
-        int slot = freeSlot;
-        freeSlot = next[slot];
+        if (free == -1) return false;
+        int slot = free;
+        free = next[slot];
         values[slot] = x;
         next[slot] = -1;
         if (tail[m] == -1) head[m] = slot;
@@ -35,8 +35,8 @@ class NQueues {
         int x = values[slot];
         head[m] = next[slot];
         if (head[m] == -1) tail[m] = -1;
-        next[slot] = freeSlot;
-        freeSlot = slot;
+        next[slot] = free;
+        free = slot;
         return x;
     }
 }

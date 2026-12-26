@@ -1,5 +1,5 @@
 class NQueues:
-    # Wrong on purpose: every queue gets a fixed share of the array and never borrows from the others.
+    # Wrong on purpose: every queue gets an equal part of the array and never uses the others' slots.
     def __init__(self, n: int, s: int):
         self.cap = s // n
         self.items = [[] for _ in range(n)]
