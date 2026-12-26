@@ -1,0 +1,186 @@
+# The interviewer's notes for Database Batch Auditing, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: "A shop's orders live in one database. Every night a load copies the day's changes into a second one, in the cloud, where the finance team adds them up. Design the nightly audit that tells our auditor what's wrong in the data, and why."
+clarifications:
+- ask: What counts as wrong?
+  answer: "Three things: a copy that differs from its source, a change nobody approved, and a row that breaks one of our rules."
+- ask: What counts as approved?
+  answer: "Changes made by our own apps are fine, since their code was reviewed. A change made by hand needs a ticket, a written request, that someone else approved."
+- ask: How long does the audit have?
+  answer: "The load ends around 02:00. Auditors want the report at 05:00, and finance starts at 06:00."
+- ask: How much data is there?
+  answer: "{{total_bytes}} of tables on each side."
+  shows: question
+- ask: How much changes in a day?
+  answer: "About {{changed_rows}}, over all the tables. Most belong to recent orders, and order ids are given out in order."
+- ask: Where are the two databases, and how fast is the link between them?
+  answer: "The source is in our own data centre, and the copy is in the cloud. The link can give the audit about {{link_rate}}."
+- ask: How fast can we read each side?
+  answer: "The disks on each side can give the audit about {{disk_rate}}."
+- ask: Must every old row be read again every night?
+  answer: "Everything that changed today, yes. Old rows that nobody touched can take up to two weeks."
+- ask: Can we change the load?
+  answer: "Its logic stays. You can choose where it reads from. It can write each night's copy as a new version, list what it wrote, and copy one piece again when asked."
+- ask: Does the shop stop taking orders at night?
+  answer: "No. Orders come in all night."
+- ask: Does the audit fix what it finds?
+  answer: "No, it reports. The load can copy a bad piece again, and people fix the rest."
+path:
+- phase: Scope, and what counts as wrong
+  minutes: 5
+  steps: []
+- phase: 'A first design: totals, order by order, one moment for both sides'
+  minutes: 8
+  steps: [compare-totals, compare-rows, same-moment]
+- phase: 'What to check: far-apart tables, approvals, rules'
+  minutes: 12
+  steps: [block-hashes, approvals, rules]
+- phase: 'The night: what to read, when finance reads, did it all run'
+  minutes: 12
+  steps: [read-changed, release, prove-finished]
+- phase: 'The morning: evidence, and a flood of findings'
+  minutes: 8
+  steps: [trace, group]
+probes:
+- step: compare-totals
+  first: What's the first check you'd run when the load ends?
+  push:
+  - The two totals are equal. What could still be wrong in the copy?
+  good: "Counts and totals on both sides, kept as finance's proof. Sees that two wrong amounts can cancel out, and that a total doesn't name the order."
+- step: compare-rows
+  first: One order is 20 too high and another is 20 too low. How do you find them?
+  push:
+  - Does your way also find an order that never reached the copy?
+  good: "Matches by order id and keeps orders found on only one side, so each order is the same, different, missing from the copy or only in the copy."
+- step: same-moment
+  first: The load copied midnight, and you compare at 02:00. What happens to an order placed at 00:40?
+  push:
+  - An old order was edited at 00:30. Does your answer cover it?
+  - Where does that picture of midnight physically live, and who pays for the reading?
+  good: "Loads from and compares with the same frozen source. Names a way that works at {{total_bytes}}: a standby copy on its own disks that stops applying changes at midnight, and catches up from a fixed time in the morning, whatever is still open. Later repairs are checked against a later night. Knows a full copy takes longer than the night, and that a picture on the live disks slows the shop."
+- step: block-hashes
+  first: The two databases are far apart. Can you bring the rows together to compare them?
+  push:
+  - One order is missing from the copy. What does that do to the pieces after it?
+  - How do you get from a piece that differs to the order that's wrong?
+  good: "Works out that sending every row takes {{ship_h}} against {{window_h}}. Hashes blocks beside each side, compares short lists, and asks for row hashes only where a block differs. Cuts by order id, so a missing order spoils one block."
+- step: approvals
+  first: An engineer edits an order's amount directly in the source before the load runs. Does your audit see it?
+  push:
+  - Which login did it, and how do you know?
+  - What if last night's check never finished?
+  good: "Sees that both sides agree, so no compare can find it. Reads the database's own log of changes, joins it to the access log by transaction, and looks for an approved ticket. Starts from the last night whose approval check finished, whatever it found, so nothing is skipped or reported twice."
+- step: rules
+  first: Auditors want a new check tomorrow, and there's no engineer free. What do they do?
+  push:
+  - The new check has a mistake in it and flags every order. Who sees that?
+  good: "A rule is a row with a table and a condition, tested by one program in the same pass that reads the rows. New rules run on trial for their author only, a second person makes them live, and each change is a new version."
+- step: read-changed
+  first: How long does it take to read everything, and does that fit?
+  push:
+  - How do you know what changed?
+  - What if that record of changes missed something?
+  good: "Works out {{full_read_h}} against {{window_h}}. Keeps the last result for each block, reads the blocks named by the change log or the load, treats a block the load wrote and the log doesn't name as a finding, and reads a share of the others so all are covered in {{recheck_nights}}. Says how long a silent mistake can last."
+- step: release
+  first: Finance opens the copy at 02:05. What does it see?
+  push:
+  - Which of your checks should finance wait for?
+  - The second try at copying is wrong too. What does finance see at 06:00?
+  good: "Tonight's copy is a new version behind a pointer, which moves only when every block changed since the live version matches the source. Rules and approvals don't hold it. Finance stays on yesterday's version, with its date, until the load is fixed or a person decides. A block that hasn't passed is checked again the next night, even if it doesn't change."
+- step: prove-finished
+  first: Your report has no findings this morning. How do you know that's good news?
+  push:
+  - The record of changes stalled at noon, so it names nothing. What does your report say?
+  - A worker you gave up on answers ten minutes later. What happens to its result?
+  good: "Writes the tasks first, from the list of tables, with fixed tasks for each table, so a missing list shows as not finished. Each live rule has a task too, and a block's task is about the compare only, so a broken rule doesn't hold finance. A dead worker's task passes to another after {{lease_min}}, and a late result from an old try is refused as it's saved."
+- step: trace
+  first: Three months later, someone asks why order B was flagged. What can the auditor show?
+  push:
+  - The order has changed twice since then. Does that matter?
+  good: "The finding itself holds what was expected and found, the check and its version, the load, and the login, time and ticket. Findings are only added to, access to them is limited and recorded, and they're deleted when the law allows."
+- step: group
+  first: A bug in the load makes {{flood_findings}} appear in one night. What does the auditor's screen show?
+  push:
+  - There's also one change nobody approved that night. Does she see it?
+  - When does a line on that screen go away?
+  good: "One case per cause, by check, column and load, with a count and examples. The odd finding has its own line. The blocks of open cases are read every night. A case closes when its orders pass a new check, or when an auditor accepts it with a reason and an end date."
+- step: same-text
+  first: The two databases write a time and an amount differently. What does that do to your compare?
+  good: "Agrees on one text for each kind of value before hashing, marks missing apart from empty, and applies any wanted conversion on the source's side."
+- step: block-size
+  first: What if order ids were random?
+  good: "Sees that a day's changes would touch nearly every block. Cuts by the day the order was created, or compares changed rows one by one, and watches the share of blocks touched."
+- step: who-ran-it
+  first: What if the engineer used the app's own login?
+  good: "Checks where the login connected from, compares the ticket's orders with the orders changed, and treats a gap in the log as a finding."
+- step: late-night
+  first: The load ends at 04:30. What do you do with {{late_window_min}}?
+  good: "Drops the slow round of untouched blocks first, and never tonight's changes or the approvals. The dropped blocks come first on the next nights. The report goes out on time and says what isn't finished."
+- step: check-the-audit
+  first: Who would notice if the audit itself were broken?
+  good: "Plants known mistakes every night and distrusts a report that misses them. A timer on another system calls a person if the audit never ran."
+wrong_roads:
+- says: Compare counts and totals, and call the night clean if they match
+  exposes: "Two amounts can be wrong by the same sum in opposite directions, and a wrong source matches its copy."
+  shows: catches@compare-totals
+- says: Send every row to one place and join there
+  exposes: "It takes {{ship_h}}, and the night has {{window_h}}."
+  shows: ship-time
+- says: Compare the copy with the live source
+  exposes: "Every order that changed after midnight is reported as wrong."
+  shows: moving-source@live
+- says: Trust the change log to say what to read, and nothing else
+  exposes: "A change the log missed is never found. Reading a share of the rest is what catches it."
+- says: Run the audit as a last step of the load
+  exposes: "One stuck check stops the load, and finance has no copy at all."
+- says: Report only what failed
+  exposes: "A check that never ran looks like one that passed."
+  shows: silent-reader@no-list
+levels:
+  mid: "Compares totals, then order by order, from one fixed moment. Reads the log of changes once asked about edits by hand, keeps rules in a table, and reads only what changed when shown that everything doesn't fit."
+  senior: "Says unasked that a matching copy proves nothing about the source. Hashes blocks cut by order id, with the sum that shows why. Reads a share of the untouched blocks as well, puts one check before finance, and separates clean from never ran."
+  staff: "Finds how a silent failure could look clean at every step: a stalled log, a dead planner, a late answer, a mistake hiding in a big case. Says what finance sees in each, what is dropped on a late night, how long a mistake can stay hidden, and who checks the audit."
+rubric:
+- dimension: requirements
+  strong: "Separates the three kinds of wrong, asks what approved means, and asks when the report is due and what finance needs first."
+  weak: "Takes the task as comparing two tables, and never asks about approval or the deadline."
+  level:
+    mid: Asks how long the night is and what counts as wrong.
+    senior: Asks what approved means, and whether old rows must be read every night.
+    staff: "Also asks what the load can be changed to do, and what finance should see on a bad night."
+- dimension: estimation
+  strong: "Works out sending every row, reading every row and reading tonight's share, each against the window, where it decides something."
+  weak: "Never checks whether the plan fits the night, or does sums that decide nothing."
+  level:
+    mid: Compares one full read with the window when asked.
+    senior: "Does both sums unasked, and shows what reading only the changes leaves free."
+    staff: "Names the assumption underneath, that a day's changes sit together, and says what happens if it fails."
+- dimension: architecture
+  strong: "A frozen source, readers beside each side, a compare of hashes, a log of changes with approvals, rules in a table, a pointer for finance and a task list."
+  weak: "One script that joins two live tables and sends a mail."
+  level:
+    mid: "Reaches a frozen source, a row compare and rules in a table."
+    senior: "Adds hashes by block, the approval check and the pointer, each for a reason."
+    staff: "Adds the task list and the evidence, and says which part each failure stops at."
+- dimension: deepDive
+  strong: "Explains why blocks are cut by id, why quiet blocks are read, and how a late result is refused."
+  weak: "Names hashing or a log without saying what they miss."
+  level:
+    mid: Sees why totals can match while rows are wrong.
+    senior: "Shows how one missing order spoils blocks cut by count, and how a missed change is still found."
+    staff: "Finds the gap that's left: a missed change inside a block that also has recorded ones."
+- dimension: tradeoffs
+  strong: "Says what each choice costs: a second copy of the source, two weeks for a quiet mistake, a report that says not finished."
+  weak: "Presents every check as free and every night as finished."
+  level:
+    mid: Names the cost of one choice when asked.
+    senior: "Weighs more disks against reading less, and picks one."
+    staff: "Says what is dropped first on a late night, and what they'd accept leaving unfound."
+- dimension: communication
+  strong: "Uses one small example throughout, and says what each check lets through before adding the next."
+  weak: "Lists tools, and can't say which mistake each one finds."
+  level:
+    mid: Explains each check when asked what it's for.
+    senior: "Leads the design by what the last check missed."
+    staff: "Keeps time, and steers toward the failures that look like good news."
+notes: "Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such as what both sides show for the edited order. The good answers above are for judging, not for saying. Listen for the edit by hand: most candidates build a fine compare and never notice that both sides agree. If they compare tonight's source with last night's, that shows a change and not who made it, so ask who. A candidate may take the frozen source from storage or from a standby. Either is fine if they say whose disks do the heavy reading. More disks can also make a full read fit; ask what they'd pay for all year. A per-row compare of only the changed rows is fine too, if old rows are still read now and then. A single random sample and a longer list of findings both fail, so neither is the answer to push toward. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Move on when a phase runs out, so every phase gets asked."
