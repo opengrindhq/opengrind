@@ -1,23 +1,55 @@
-## Join strings on a stack
+## Join finished pieces
 
-Read the expression left to right and keep a stack of finished prefix strings. A letter pushes itself. An operator pops two strings, the right one first, and pushes the operator followed by the left string and then the right string. The last string left is the answer.
+A letter reads the same in both forms. The work is in moving each operator in front of its two operands. An operand can be a long piece of its own: in `ab+c*`, the left operand of `*` is all of `ab+`.
 
-This is easy to check, but each join copies whole pieces, and a long chain copies the same letters again and again. The worst case is O(n^2) time with O(n) space.
+One operator is easy: `ab+` becomes `+ab`. After that, `+ab` is a finished piece, and a later operator can use it whole.
 
-## Link operators to operands, then print in prefix order
+So read the expression once, from left to right, and keep the finished pieces that still wait for an operator:
 
-Read the expression again from left to right, keeping a stack of positions instead of strings. A letter pushes its position. An operator pops two positions, the right operand first, and records them as its children. Then it pushes its own position. When one position is left, it is the root.
+1. A letter is a finished piece. It goes on top of a pile.
+2. An operator takes the two pieces on top. It writes itself, then the lower piece, then the top one.
+3. The joined piece goes on top.
 
-Prefix order is the operator first, then the whole left part, then the whole right part. So a walk that visits a node, then its left child, then its right child, prints the answer. Use an explicit stack for that walk, pushing the right child before the left one. Every position is handled a fixed number of times, so this is O(n) time and O(n) space.
+A pile where you add and take only at the top is called a stack. The picture below runs this on `ab+c*`. Watch `+ab`: it waits as one piece until `*` takes it.
 
-## Walkthrough on ab+c*
+<figure data-figure="join"></figure>
 
-Positions: 0 is a, 1 is b, 2 is +, 3 is c, 4 is *.
+### Why it is correct
 
-- The letters a and b push positions 0 and 1.
-- The plus at position 2 pops 1 as its right operand and 0 as its left. It pushes 2.
-- The letter c pushes position 3.
-- The star at position 4 pops 3 as its right operand and 2 as its left. It pushes 4, the root.
-- The walk starts at 4 and prints *. Then it goes into the left child, 2, which prints +, a and b. Last comes c.
+An operator comes right after its right operand, so that piece was finished last and is on top. The left operand ended just before the right one began, so it is directly below. Everything lower belongs to a later operator.
 
-The answer is *+abc, which is (a + b) times c written in prefix form.
+At the end, every operator has joined its two pieces. One piece is left, and it is the whole expression. A single letter is that piece from the start.
+
+### The trap
+
+The first piece you take off is the right operand. The picture below writes it first, on `ab-`.
+
+<figure data-figure="swapped"></figure>
+
+### Cost
+
+Every join copies both of its pieces into a new one. In `ab+c+d+`, the letter `a` is copied by every operator. With 99,999 characters in that shape, the joins copy about 2.5 billion characters. That is O(n²) time. Copying is fast, so it still finishes at this size, but twice the length means four times the work. The waiting pieces together never hold more than the characters read, so the space is O(n).
+
+## Link operators to operands, then write in prefix order
+
+The scan already knows everything we need: which two pieces belong to each operator. The copying is the only waste. So make no pieces. Note where each one ends.
+
+A piece is one letter, or it ends with its operator. So the position of its last character can stand for the whole piece. Now the stack holds positions. An operator takes two of them, notes them as its right and left operands, and leaves its own position. Watch position 2 below: it stands for all of `ab+`.
+
+<figure data-figure="link"></figure>
+
+Then write the answer from those links. Start at the last operator, which joins the whole expression. Prefix order is the operator, then its whole left operand, then its whole right operand. This order is called preorder.
+
+A second stack holds what is still to be written. After writing an operator, put its right operand on the stack first and its left one on top. In the picture below, watch `c`: it waits at the bottom until `+`, `a` and `b` are written.
+
+<figure data-figure="write"></figure>
+
+### Why it is correct
+
+The scan picks the same two operands as before, so the links are right. In the walk, the left operand is on top of the right one. Anything it adds goes on top too, so the right operand waits until the whole left piece is written.
+
+A function that calls itself for each operand also works on short input. If all the letters come first, the calls go about 50,000 deep. At their usual settings, some languages run out of room. The second stack avoids that.
+
+### Cost
+
+Each position is put on each stack once and taken off once, and each character is written once. That is O(n) time. The links and the two stacks take O(n) space.
