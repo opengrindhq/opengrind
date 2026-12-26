@@ -1,16 +1,18 @@
-Design a data structure that holds `N` stacks inside one array with `S` slots. The stacks are numbered 0 to N-1, and all of them share the same slots. A stack may grow into any free slot, including one that another stack has never used.
+Design a data structure that keeps `n` stacks inside one array of `s` slots. The stacks are numbered `0` to `n - 1`, and each slot holds one value. Any stack may use any free slot.
 
-Build a class named `NStacks`. Its constructor takes `n` and `s`, the number of stacks and the number of slots.
+Implement the class `NStacks`:
 
-Its methods are:
-- `push(x, m)` puts the value `x` on top of stack `m`. It returns true if the value was stored, and false if the array has no free slot.
-- `pop(m)` removes the top value of stack `m` and returns it. It returns -1 if stack `m` is empty.
+- `NStacks(n, s)` makes `n` empty stacks that share `s` free slots.
+- `push(x, m)` puts the value `x` on top of stack `m` and returns `true`. If no slot is free, it changes nothing and returns `false`.
+- `pop(m)` removes the top value of stack `m` and returns it. If stack `m` is empty, it returns `-1`. The slot that held the value is free again.
 
-The tests call the constructor once, then call `push` and `pop` in order, and compare every returned value with the expected one.
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= N <= S <= 1000`
-- `1 <= Q <= 10^5` (the number of calls after the constructor)
-- `1 <= X <= 10^5`
-- `0 <= M <= N - 1`
+- `1 <= n <= s <= 1000`
+- `1 <= x <= 10^5`
+- `0 <= m <= n - 1`
+- At least one and at most `10^5` calls are made to `push` and `pop`.

@@ -1,6 +1,6 @@
 class NStacks:
     def __init__(self, n: int, s: int):
-        # Each entry is None when empty, or (value, stack, push order).
+        # Each entry is None when free, or (value, stack, push order).
         self.slots = [None] * s
         self.order = 0
 
