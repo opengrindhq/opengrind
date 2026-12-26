@@ -1,0 +1,145 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a system that follows one request across dozens of services, so an engineer can see where the time went and what failed. At peak there are {{peak_requests}}, and
+  a usual request makes {{spans_per_request}}. Keep the slow and failing requests, and never slow a customer down noticeably.
+plan:
+- part: 'Scope: the delay allowed, what to keep, how big, old services'
+  minutes: 5
+- part: One request, recorded whole and without delay
+  minutes: 12
+- part: Which requests to keep
+  minutes: 10
+- part: Bringing a request's records together
+  minutes: 10
+- part: Search, an outage and a surge
+  minutes: 8
+checkpoints:
+- id: find-his-lines
+  case: Ravi's checkout touched five services, and thousands of other requests ran in the same second. Which records are his?
+  passes: The ones that carry his trace id, made at the first server and sent with every call.
+  steps: [trace-id]
+  hints:
+  - Can the time on each record tell you?
+  - Something must travel with the request.
+  - Make a random id at the first server, and put it on every call and every record.
+- id: slow-clock
+  case: Fraud's clock runs 100 ms behind, and Fraud was called twice. Does your drawing still show who called whom?
+  passes: Yes. Each span names its caller's span id, so both calls hang under Payment, whatever the clocks say.
+  steps: [parent-span, clocks]
+  hints:
+  - What goes wrong if you sort by start time?
+  - The caller knows something it could send along.
+  - Give each span an id, and save the caller's span id as the parent.
+- id: old-service
+  case: Payment is old and drops headers it doesn't know. Is Ravi's trace still in one piece?
+  passes: Yes. A few lines copy the header onto Payment's own calls, and a proxy beside it records its span and the calls it makes.
+  steps: [carry-context]
+  hints:
+  - What id does Fraud get when Payment calls it?
+  - A proxy alone can't match a call in to a call out.
+  - Have Payment copy the header from the call in to the calls out.
+- id: through-a-queue
+  case: Checkout puts a message on a queue, and Email picks it up later. Is Email's span in the same trace?
+  passes: Yes. The ids travel inside the message.
+  steps: [carry-context, trace-done]
+  hints:
+  - There's no call here, so there's no header.
+  - What does Email read?
+  - Write the trace id and the span id into the message itself.
+- id: store-hangs
+  case: The trace store hangs for ten minutes. What does a customer paying right now notice?
+  passes: Nothing. Spans go into a buffer of fixed size, and are dropped and counted when it's full.
+  steps: [never-wait, collector-lost]
+  hints:
+  - Does the customer's answer wait for any write?
+  - What stops the waiting spans from filling the service's memory?
+  - Answer first, keep spans in a fixed buffer, and drop and count what doesn't fit.
+- id: whole-or-none
+  case: You record 1 request in 100. Is every recorded trace whole?
+  passes: Yes. Every service makes the same choice for a request. A flag from the first server tells them, or they all hash the trace id against the same share.
+  steps: [head-choice]
+  hints:
+  - What if each service flipped its own coin?
+  - Every service must reach the same answer for the same request.
+  - Decide at the first server, and send the answer along with the ids.
+- id: the-slow-one
+  case: Ravi's checkout took 2,100 ms, and he sends you its code. Did you keep it?
+  passes: Yes. The choice is made when the request is over, and slow and failing traces are kept.
+  steps: [tail-choice]
+  hints:
+  - How likely is a blind pick to have kept it?
+  - When do you know that a request was slow?
+  - Record everything, hold each trace until it's over, then keep the slow, the failing and a few others.
+- id: one-place
+  case: Stock's machine and Fraud's machine each hold part of one trace. Do both parts reach the same collector?
+  passes: Yes. Each agent hashes the trace id, so both pick the same one without asking.
+  steps: [gather]
+  hints:
+  - What do the two parts have in common?
+  - Both senders have the same list of collectors.
+  - Hash the trace id to pick the collector.
+- id: four-minutes-late
+  case: Email's span arrives four minutes after the tap. What happens to it? And if that trace had been dropped?
+  passes: The collector remembers each decision for {{remember_time}}. It adds the span to a kept trace, and drops it for a dropped one unless the span failed.
+  steps: [trace-done, long-work]
+  hints:
+  - The collector decided long ago. What must it still know?
+  - An id it has never seen looks like a new trace.
+  - Remember what was decided for every trace id, dropped ones too.
+- id: no-code
+  case: Nobody sent a code. Which checkouts took over a second since 14:00, and how much does your system read to find them?
+  passes: One small row for each kept trace, filtered by time, route and length. The full trace is read only when it's opened.
+  steps: [search]
+  hints:
+  - What can the trace store find without an id?
+  - The search is about whole requests, not single spans.
+  - Write one summary for each kept trace to a store you can filter.
+- id: rare-refund
+  case: Every checkout is failing, and one refund fails for a reason of its own. Is the refund's trace kept?
+  passes: Yes. The limit is shared between routes and reasons, so the flood of checkouts can't take its place.
+  steps: [budget]
+  hints:
+  - How many failing checkouts arrive for each failing refund?
+  - Keeping the first to arrive lets the flood win.
+  - Limit what is kept each second, and share it between groups.
+- id: surprise-sale
+  case: A flash sale triples the traffic, and your collectors can take half of it. Are the traces you keep whole?
+  passes: Yes. The first server records fewer requests, so what does arrive is whole.
+  steps: [surge]
+  hints:
+  - What happens if the collectors drop whatever doesn't fit?
+  - Losing all of some requests is better than losing part of every one.
+  - Lower the share of requests recorded at the first server when the collectors near their limit.
+- id: dead-collector
+  case: One collector of many dies. How many other collectors' traces are cut?
+  passes: None. Only the dead collector's ids move, and they're shared out among the others.
+  steps: [collector-lost, gather]
+  hints:
+  - What does a plain hash do when the list gets shorter?
+  - Most ids should stay where they are.
+  - Use consistent hashing, and send every agent the new list.
+self_check:
+  mid:
+  - I made one id for each request, and every service passes it on.
+  - I joined the records into a tree by caller, not by clock.
+  - I sent the records in the background, with a limit on what waits.
+  - I chose which requests to record once, for the whole request.
+  senior:
+  - I moved the choice to the end, so slow and failing requests are kept.
+  - I sent every span of a trace to one collector, by its trace id.
+  - I said how long a collector waits, and what happens to late spans.
+  - I searched one small row for each trace, not every span.
+  staff:
+  - I kept the store alive in an outage without losing the rare failure.
+  - I cut whole requests at the door in a surge.
+  - I said what's lost when a collector or the store fails, and what customers see.
+  - I said what choosing at the end costs, and when choosing at the start is right.
+variants:
+- id: ten-services
+  title: A company with ten services
+  change: There are ten services and two hundred requests a second. Which parts of the design do you leave out, and which must stay?
+- id: keep-every-trace
+  title: Every trace of one customer
+  change: One large customer wants a trace of every request they make, for a week. What changes, and where?
+- id: phone-too
+  title: Start the trace on the phone
+  change: Record the time spent in the customer's app as well, from the tap to the picture on the screen. What can go wrong when the first span comes from a phone?
