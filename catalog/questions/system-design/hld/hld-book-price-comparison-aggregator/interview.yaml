@@ -1,0 +1,248 @@
+# The interviewer's notes, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a service that finds the cheapest copy of a book. A shopper types a title. We ask
+  hundreds of independent sellers what they charge, and show her the lowest total. How would you build
+  it?
+clarifications:
+- ask: What does cheapest mean?
+  answer: The total to get it delivered, so price plus shipping. New copies only, one country and one currency.
+- ask: How many sellers are there?
+  answer: About {{sellers}}, each with its own API.
+  shows: question
+- ask: How do the sellers behave?
+  answer: A healthy one takes about a second, and never more than {{healthy_max}}. About 9 in 10 answer
+    within two seconds. At any moment about 1 in 100 is down.
+- ask: How long will a shopper wait?
+  answer: 10 to 20 seconds for the finished answer. Sooner is better, and some sellers may be missing if
+    the page says so.
+- ask: How many searches do we get?
+  answer: '{{searches_peak}} at a normal peak, and twice that in the holiday weeks.'
+- ask: How often may we call a seller?
+  answer: Most allow {{seller_limit}}. Go over, and some block us for an hour.
+- ask: May we store a price and show it again?
+  answer: Yes, if the page says how old it is. Ten minutes old is fine.
+- ask: How often do people search for the same book?
+  answer: In a busy hour, about 7 searches in 10 are for an edition whose prices we fetched in the last
+    ten minutes.
+- ask: How many books are there?
+  answer: About {{catalogue_books}}.
+- ask: Do we sell the book ourselves?
+  answer: No. We send her to the seller's own page, and she pays there.
+path:
+- phase: Scope, and what the sellers allow
+  minutes: 5
+  steps: []
+- phase: One shape for every answer, and one exact book
+  minutes: 6
+  steps:
+  - one-shape
+  - right-book
+- phase: One search against the clock
+  minutes: 12
+  steps:
+  - all-at-once
+  - deadline
+  - as-they-arrive
+- phase: Sellers that fail
+  minutes: 8
+  steps:
+  - second-try
+  - seller-down
+- phase: Many shoppers at once
+  minutes: 9
+  steps:
+  - keep-prices
+  - take-turns
+- phase: The click
+  minutes: 5
+  steps:
+  - check-on-click
+probes:
+- step: one-shape
+  first: Two sellers send you prices. One is $8 and one is $11. Which do you show first?
+  push:
+  - A new seller joins next week. What has to change?
+  good: Asks about shipping before answering, and sorts by the total. Keeps each seller's format behind
+    its own piece of code, so a new seller changes nothing else. Says what happens when shipping is missing.
+- step: right-book
+  first: She typed only a title. What exactly do you ask the sellers for?
+  push:
+  - What does your choice hide from her?
+  good: Has her settle one edition from a catalogue first, and asks by ISBN. Knows that another printing
+    has another number, so it won't be in the list, and offers the other editions.
+- step: all-at-once
+  first: Walk me through one search, from her tap to the calls going out.
+  push:
+  - How many calls are waiting at your busiest moment, and what does each one hold on your servers?
+  - Your traffic doubles and one server dies. Still fine?
+  good: Asks every seller at once, since one by one takes {{one_by_one}}. Works out about {{open_calls}}
+    waiting at peak, and uses non-blocking calls. One server holds about {{server_open_calls}}, so {{search_servers}}
+    cover the holidays with one lost.
+- step: deadline
+  first: One seller takes the call and says nothing. What happens to her search?
+  push:
+  - Why that number of seconds, and not half of it, or double?
+  - What words does the page use then?
+  good: Closes the whole search at a fixed time, about {{search_close}}. Every healthy seller is in by {{healthy_max}},
+    and later brings almost nobody. The page says lowest of those that replied, and how many didn't.
+- step: as-they-arrive
+  first: What does she look at while she waits?
+  push:
+  - The server holding her search restarts. What does she see?
+  good: Sends each price to the page as it comes over one open reply, marked lowest so far. Keeps the rows
+    from jumping. After a restart the page sends the search again.
+- step: second-try
+  first: A call to a healthy seller goes missing. She's still waiting. What do you do?
+  push:
+  - How long do you give a seller before you decide the call is lost?
+  - When would you not ask again?
+  good: Gives each try its own limit, from that seller's recent answers and never over {{try_max}}, then
+    asks once more. Gives the second try the full {{try_max}}, or sees that a seller which has slowed
+    down would else be cut off for good. Shows that two full tries, {{dead_wait}}, fit in the search.
+- step: seller-down
+  first: One seller has been down for an hour. What does search number five thousand do about it?
+  push:
+  - How do you find out that it's back?
+  - What counts as a failure?
+  good: Skips a seller whose recent calls failed, and lets one call through now and then to test it. Counts
+    unreadable replies as failures, and "we don't sell it" as a good answer. May work out that {{stuck_share}}
+    of searches meet a seller that is down.
+- step: keep-prices
+  first: At peak you get {{searches_peak}}, and each one asks every seller. How do the sellers feel about
+    that?
+  push:
+  - Why not fetch all the prices ahead of time?
+  - What do you tell the shopper about a price you stored?
+  good: Sees that each seller gets more than its limit, and that more servers don't help. Keeps offers for
+    about ten minutes, which leaves {{calls_after_cache}}. Fetching ahead takes {{crawl_days}} a round. Shows
+    each price's age.
+- step: take-turns
+  first: It's the holidays, and searches double. Cedar blocks us for an hour if we go over. What stops us?
+  push:
+  - You have several servers. How does each know what the others sent?
+  - There's no room for a call to Cedar. What does this shopper see?
+  - Cedar answers "too many calls" all the same. What do your servers do for the next hour?
+  good: Counts calls in one shared place before sending them, with one atomic step. A call waits up to {{turn_wait}},
+    then goes without. The page shows an older price with its age, or "not checked", and never calls it
+    lowest. At least {{short_searches}} of searches miss Cedar's live price. After "too many calls", every
+    server stops calling Cedar until the block ends.
+- step: check-on-click
+  first: She clicks an $11 offer. The seller raised it three minutes ago. What happens next?
+  push:
+  - The seller doesn't answer. Is she stuck?
+  - The seller has just sold its last copy. What does she see?
+  - Can you promise her the price?
+  good: Asks that one seller again, past the stored copy, for at most {{recheck_wait}}. Shows a higher price, or that it's sold out, before she leaves. Lets her go on with a note when there's no answer. Knows the seller's checkout has
+    the last word.
+- step: too-cheap
+  first: You always show the lowest price first. What does that do to your mistakes?
+  good: Sees that sorting by lowest brings wrong low prices to the top. Compares the lowest with the rest,
+    holds back one far below them, and asks that seller again. Knows this misses a price that is only a
+    little too low, so checks a stored lowest price again too.
+- step: one-book-rush
+  first: A prize is announced, and thousands search for the winner in one minute. What happens?
+  good: Lets one search ask and the others share its answers, with a claim that runs out if its owner dies.
+    Refreshes a popular price just before it gets old.
+- step: price-files
+  first: Why don't the sellers just tell us when a price changes?
+  good: Some can, and that saves nearly all the calls to them. But messages get lost and most won't build
+    it, so stored prices still run out, and the click still checks.
+- step: many-slow
+  first: Half the sellers slow down at the same moment. What happens to your servers?
+  good: 'Shows that waiting calls about triple and still fit: the limits on calls started and on how long
+    each lasts hold them down. Caps the total, and suspects its own network when every seller seems down. Says how a server that gets no
+    searches finds out it is well again.'
+- step: seller-changes
+  first: A seller renames a field. Your code now reads every answer as "not sold here". Who notices?
+  good: Checks answers and not only errors. Asks about well-known books each hour, watches for a sudden
+    rise in "not sold", and can turn one seller off alone.
+- step: ask-likely-first
+  first: What changes with ten times as many sellers?
+  good: Asks the likeliest sellers first, by who had and won such books before. Leaves room for a few at
+    random, so a new seller gets a chance. The page says how many were asked.
+wrong_roads:
+- says: Ask the sellers one after another
+  exposes: '{{sellers}} at {{avg_answer}} each take {{one_by_one}}.'
+  shows: race@one-by-one
+- says: Wait until every seller has answered
+  exposes: A few are always down, so nearly every search would never end.
+- says: Sort by the price each seller sends
+  exposes: The lowest book price can carry the highest shipping.
+  shows: offers@offers
+- says: Copy every seller's prices each night, and search the copy
+  exposes: At {{seller_limit}}, one round of the catalogue takes {{crawl_days}}, so prices would be days
+    old.
+- says: Add servers to get past a seller's limit
+  exposes: The limit is on the seller's side, and it counts every server's calls.
+  shows: seller-load@every-search
+- says: Let each server count its own calls to a seller
+  exposes: Several servers, each under the limit, go over it together.
+  shows: bucket@apart
+- says: Send her straight to the seller on the click
+  exposes: The stored price may be minutes old, and she finds the higher one at the checkout.
+  shows: price-changes
+levels:
+  mid: Asks every seller at once and closes the search on time. Shows partial results that say who is missing.
+    Sorts by the total, stores prices for a few minutes, and checks the price on the click once asked.
+  senior: Without a push, tells the search's deadline from one try's timeout, and skips sellers that are
+    down. Sees that the sellers' limits are the real ceiling, and that the count must be shared between servers.
+    Says how old each price is.
+  staff: Splits the ten seconds and defends each part. Says what the page shows on every degraded path,
+    such as no room for a call, or a store that is down. Sees that the lowest price is the one most likely
+    to be wrong, and plans for a seller that changes its answers without failing.
+rubric:
+- dimension: requirements
+  strong: Asks what cheapest means, how long she waits, what the sellers allow, and how old a price may be.
+  weak: Starts drawing before asking whether shipping counts, or what a seller allows.
+  level:
+    mid: Asks about shipping and the wait once the opening is given.
+    senior: Asks how often we may call a seller, and how old a price may be.
+    staff: Also asks what happens when we go over a limit, and which claim the page may make.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: one by one against at once, calls at a seller against
+    its limit, the round time of a full copy.'
+  weak: Works out storage first, and never compares the calls with a seller's limit.
+  level:
+    mid: Sees that one after another takes minutes.
+    senior: Finds that each seller would get more calls than it allows, without being asked.
+    staff: Works out how many searches miss a seller in the holidays, and where the ten seconds go.
+- dimension: architecture
+  strong: Search servers with one piece of code per seller, a catalogue, a shared store of recent offers,
+    and one shared count of calls for each seller.
+  weak: One server that asks, waits for all, and answers once.
+  level:
+    mid: Reaches parallel calls, a closing time and a store of recent prices.
+    senior: Adds the shared count and the per-seller failure handling unprompted.
+    staff: Keeps every part's failure from stopping a search, and says what each part loses in a restart.
+- dimension: deepDive
+  strong: Keeps the search's closing time and one try's limit apart, and shows that the tries fit inside
+    it.
+  weak: Uses one number of seconds for everything.
+  level:
+    mid: Adds a second try when shown a lost call.
+    senior: Sets each seller's limit from its recent answers, and stops calling one that is down.
+    staff: Fits a wait for a turn and two tries into the search, and says why there's no third.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: truth for stored prices, a missing seller for staying under a limit,
+    a short wait for the check on the click.'
+  weak: Calls the result the cheapest, whoever answered.
+  level:
+    mid: Admits that a stored price can be old.
+    senior: Weighs a fresher price against the calls it takes.
+    staff: Names a cost for every choice unasked, and what the page says about it.
+- dimension: communication
+  strong: Follows one search from the tap to the click, and adds a part when something breaks.
+  weak: Lists patterns by name, and can't say which problem each one solves.
+  level:
+    mid: Explains a part when asked why it's there.
+    senior: Leads with what goes wrong before each fix.
+    staff: Keeps time across phases, and steers toward the sellers' limits, the hardest part.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about what the shopper
+  sees at that moment. Listen for two clocks: many candidates use one number of seconds for the whole search
+  and for each call. Ask what a second call would then have left. Don''t name any pattern first; let them
+  describe a switch that stops calls, or a shared count. More search servers and a count kept by each server
+  both fail against a seller''s limit, so never suggest that either could work. Splitting the limit evenly
+  between servers does work, at a cost: ask what a quiet server does with its share. A WebSocket or a page
+  that asks every second is fine for showing prices early, if they say what it costs. Push on the lowest price
+  being wrong only once the core works. A step reached only after a nudge counts a level lower. Keep to
+  the phase minutes, so every phase gets asked.'
