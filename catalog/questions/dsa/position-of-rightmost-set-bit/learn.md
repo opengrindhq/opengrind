@@ -1,28 +1,33 @@
 ## Pattern
 
-A single bit trick: find one set bit in a binary number and report where it sits.
+Bit manipulation: a number and its negative share exactly one set bit, the rightmost.
 
 ## Key insight
 
-Negating a number flips every bit above its rightmost set bit and leaves the bits below it at zero. So `n & -n` keeps only the rightmost set bit. Its bit length is the position you want.
+A computer makes `-n` by flipping every bit of `n` and adding 1. The carry turns the ones on the right back into zeros and stops at the rightmost set bit. So the bits to its left are opposite in `n` and `-n`, and those to its right are zeros in both. `n & -n` keeps only that bit, and its length in binary, the bit length, is the position.
 
 ## Questions that lead there
 
-1. Write 12 in binary. Which bit is the rightmost set one, and what are the bits to its right?
-2. How many steps would it take to check bits one at a time from the right?
-3. Negate a small number in binary, adding 1 to its complement. What happens to the bits above the rightmost set bit?
-4. What happens to the bits below it?
-5. What single operation would leave only that bit?
-6. How do you turn that single bit into a position?
+1. Show `question`. Where do we start counting positions, and which bit are we after?
+2. How would you find it by looking at one bit at a time? Show `scan`, then step through it.
+3. In `scan`, how do we know no set bit was shifted away?
+4. What if we looked at 16 positions and gave up? Show `too-short`, then step through it.
+5. Suppose we AND `n` with a second number and want only the rightmost set bit left. What must that number hold at each position?
+6. Show `survivor` and take the first step. What did flipping do to the purple bit, and to the zeros on its right?
+7. Take the second step. Where does the carry stop, and why there?
+8. Take the third step. Why can't a bit to the left of the purple one survive the AND?
+9. Take the last step. Why is the bit length of what is left the position?
+10. What if we took the bit length of `n` itself? Show `wrong-end`, then step through it.
 
 ## Traps
 
-- **Reading from the wrong end.** Ask which end of the binary string the count starts from. Let them run `five`.
-- **Stopping the scan too early.** Ask how far a set bit can sit from position 1 when the input is large. Let them run `bit-seventeen-trap`.
-- **Off-by-one in the count.** Ask what position the least significant bit has. Let them run `one`.
+- **Counting from the wrong end.** Ask which set bit the bit length of the number ends at. Let them run `five`.
+- **Giving up too early.** Ask how far left the rightmost set bit can be when the number is large. Let them run `bit-seventeen-trap`.
+- **Counting positions from 0.** Ask which position the last bit has. Let them run `one`.
+- **Clearing the bit instead of keeping it.** Ask what is left of 12 after an AND with 11. Let them run `example-1`.
 
 ## Prerequisites
 
-- Binary numbers and what a bit is.
-- Shifting bits and bitwise AND.
-- Two's complement, at least informally.
+- Binary numbers, and what a set bit is.
+- Shifting right, and bitwise AND.
+- Adding 1 in binary, with a carry.
