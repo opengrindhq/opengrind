@@ -1,8 +1,15 @@
-Consider a non-decreasing list `nums` holding `n` values that are never negative, together with a cap given as `maximumBit`. You will face `n` rounds in a row, and each round starts from whatever remains of the list.
+You are given a list `nums` of `n` non-negative integers in ascending order, where values may repeat, and an integer `maximumBit`.
 
-In each round, pick a value `k` that satisfies `0 <= k < 2^maximumBit`. The score is the bitwise exclusive-or of every value still in the list, combined with `k` by another exclusive-or. Choose `k` so the score is as large as possible; that `k` is the round's answer. Then discard the rightmost value of the list and begin the next round.
+There are `n` rounds. Each round is one query, and it works on the numbers still in the list:
 
-Report every round's answer, in the order the rounds happened.
+1. Pick an integer `k` with `0 <= k < 2^maximumBit`.
+2. The score is the bitwise XOR (exclusive or) of all the numbers still in the list and `k`.
+3. The answer for the round is the `k` that gives the largest score.
+4. Remove the last number from the list.
+
+<figure data-figure="question"></figure>
+
+Return the `n` answers, in the order of the rounds.
 
 ## Constraints
 

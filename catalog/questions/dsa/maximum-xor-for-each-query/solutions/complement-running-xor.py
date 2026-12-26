@@ -5,6 +5,7 @@ def get_maximum_xor(nums, maximum_bit):
         current ^= x
     answers = []
     for x in reversed(nums):
-        answers.append(current ^ mask)
+        best = current ^ mask
+        answers.append(best)
         current ^= x
     return answers
