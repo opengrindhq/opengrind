@@ -1,28 +1,34 @@
 ## Pattern
 
-Count pairs by the value of their gcd, then use a sieve and prefix sums so each value of n costs one pass.
+Group the pairs by their gcd, then count each group with a sieve and prefix sums.
 
 ## Key insight
 
-A pair with gcd d is just d times a pair of numbers that share no factor. For a larger number b, the count of smaller partners that share no factor with it is fixed, so the same table answers every block.
+Dividing a pair with gcd `d` by `d` gives a pair with gcd 1, up to `n // d`, and multiplying takes it back. So one table of how many pairs have gcd 1, up to every limit, counts every group.
 
 ## Questions that lead there
 
-1. Write out every pair for n = 4 and its gcd. What do most of them equal?
-2. How many pairs does brute force check when n is 5000?
-3. If two numbers both divide by d, what is their gcd? Could it be bigger than d?
-4. Once you divide a pair by its gcd, what do the two results have in common?
-5. For a fixed b, how many smaller numbers have no factor in common with it?
-6. Can you count those for every b once, and reuse them for each d?
+1. Show `question`. Which pairs are there for n = 4, and what are their gcds?
+2. Show `every-pair`, then step through it. How many gcds would this take for n = 5000?
+3. How many different values can a gcd take? What would you need to know about each value to add its pairs in one go?
+4. Show `divide-out` and step to the blue cells. What do you get when you halve both numbers of a blue pair? How large can they be?
+5. Both 4 and 8 are even. Why is that pair not blue? Now step to the end.
+6. So which pairs are the only ones we need to count? Up to which limits?
+7. Show `count-multiples` and step through it. What goes wrong when a pair counts for every d that divides both numbers?
+8. Show `partners`. How many smaller numbers have gcd 1 with 10? Why is a fifth of what is left still a multiple of 5?
+9. Show `sieve` and step to 4. How can the code tell that 4 is not prime, with no division test?
+10. Show `prefix-sums`. Why does counting each pair at its larger number never count it twice?
+11. Show `groups`. Before each step: which total will it look up, and why? From which d on is there nothing to add?
 
 ## Traps
 
-- **Stopping one number early.** Ask whether the largest number ever gets a partner. Let them run `two`.
-- **Counting every pair of multiples.** Ask what the gcd of 2 and 4 really is, and how many times the method adds that pair. Let them run `six`.
-- **Starting the sum at the number 1.** Ask whether the number 1 can be paired with itself, and what the first useful count index is. Let them run `one`.
+- **Counting every pair of multiples.** Ask how many times the pair 2 and 4 is added, and for which values of d. Let them run `six`.
+- **Starting the running total at the number 1.** Ask which smaller number 1 could be paired with. Let them run `one`.
+- **Returning 1 for every n up to 2.** Ask how many pairs there are when n is 1. Let them run `one`.
+- **Stopping one number early.** Ask whether the largest number is ever the larger one of a pair. Let them run `two`.
 
 ## Prerequisites
 
-- Euclid's method for the greatest common divisor.
-- Prefix sums over an array.
-- The idea of a sieve that fills a table for every number up to a limit.
+- What a greatest common divisor is, and Euclid's method for it.
+- What a prime is.
+- Prefix sums over a list.

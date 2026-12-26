@@ -14,7 +14,12 @@ public:
         vector<long long> prefix(n + 1, 0);
         for (int m = 2; m <= n; m++) prefix[m] = prefix[m - 1] + phi[m];
         long long total = 0;
-        for (int d = 1; d <= n; d++) total += (long long)d * prefix[n / d];
+        for (int d = 1; d <= n; d++) {
+            int size = n / d;
+            long long pairs = prefix[size];
+            long long adds = d * pairs;
+            total += adds;
+        }
         return (int)total;
     }
 };

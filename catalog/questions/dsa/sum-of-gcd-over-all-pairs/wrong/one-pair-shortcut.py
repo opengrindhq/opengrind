@@ -12,5 +12,8 @@ def sum_gcd(n: int) -> int:
         prefix[m] = prefix[m - 1] + phi[m]
     total = 0
     for d in range(1, n + 1):
-        total += d * prefix[n // d]
+        size = n // d
+        pairs = prefix[size]
+        adds = d * pairs
+        total += adds
     return total

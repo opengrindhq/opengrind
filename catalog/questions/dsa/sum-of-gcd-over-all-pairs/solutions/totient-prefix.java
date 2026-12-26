@@ -10,7 +10,12 @@ class Solution {
         long[] prefix = new long[n + 1];
         for (int m = 2; m <= n; m++) prefix[m] = prefix[m - 1] + phi[m];
         long total = 0;
-        for (int d = 1; d <= n; d++) total += (long) d * prefix[n / d];
+        for (int d = 1; d <= n; d++) {
+            int size = n / d;
+            long pairs = prefix[size];
+            long adds = d * pairs;
+            total += adds;
+        }
         return (int) total;
     }
 }

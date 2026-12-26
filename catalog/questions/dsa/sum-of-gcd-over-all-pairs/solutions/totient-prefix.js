@@ -9,6 +9,11 @@ function sumGcd(n) {
     const prefix = new Array(n + 1).fill(0);
     for (let m = 2; m <= n; m++) prefix[m] = prefix[m - 1] + phi[m];
     let total = 0;
-    for (let d = 1; d <= n; d++) total += d * prefix[Math.floor(n / d)];
+    for (let d = 1; d <= n; d++) {
+        const size = Math.floor(n / d);
+        const pairs = prefix[size];
+        const adds = d * pairs;
+        total += adds;
+    }
     return total;
 }
