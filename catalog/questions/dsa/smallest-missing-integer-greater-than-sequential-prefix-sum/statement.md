@@ -1,6 +1,10 @@
-You get a list `nums` of positive integers. Start at the first number and read to the right, and stop at the first number that is not exactly one more than the number before it. The numbers read this way form a stretch. The first number alone always counts as a stretch, even if nothing else follows it. Call the sum of that stretch `T`.
+You get a list `nums` of positive integers, in any order. Numbers can repeat.
 
-Return the smallest integer `x` that is at least `T` and does not appear in `nums`.
+The **stretch** starts at the first number. It goes on to the right while each number is exactly one more than the number before it, and it ends before the first number that isn't. The first number alone counts as a stretch.
+
+Let `T` be the sum of the stretch. Return the smallest integer that is at least `T` and does not appear anywhere in `nums`. The answer can be `T` itself.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
