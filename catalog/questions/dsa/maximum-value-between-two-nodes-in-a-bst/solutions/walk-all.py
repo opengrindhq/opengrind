@@ -6,8 +6,9 @@ def max_between(root, x, y):
         node = stack.pop()
         if node is None:
             continue
-        if low <= node.val <= high and (best is None or node.val > best):
-            best = node.val
+        value = node.val
+        if low <= value <= high and (best is None or value > best):
+            best = value
         stack.append(node.left)
         stack.append(node.right)
     return best

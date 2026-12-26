@@ -2,7 +2,7 @@ from collections import deque
 
 
 def max_between(root, x, y):
-    # Wrong on purpose: returns the first node in level order whose value is in range.
+    # Wrong on purpose: returns the first node in range, reading the tree row by row.
     low, high = min(x, y), max(x, y)
     queue = deque([root])
     while queue:
