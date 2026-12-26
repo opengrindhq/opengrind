@@ -1,0 +1,224 @@
+# The interviewer's notes for Data Versioning, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design versioning for a price table that several teams of analysts edit. Any past version must
+  come back exactly as it was. Two teams' edits have to be combined, and none may be lost without someone being
+  told. How would you build it?
+clarifications:
+- ask: How big is the table, and how much does a save change?
+  answer: '{{rows}}, about {{table_bytes}}. A save changes about {{rows_per_save}}.'
+  shows: question
+- ask: How many saves a day?
+  answer: 'About {{saves_per_day}}, over every team.'
+- ask: What does "exactly" mean for a past version?
+  answer: The same rows with the same values, however long ago. And a report must be able to say which version
+    it used.
+- ask: Does every row have a key that never changes?
+  answer: Yes, an item code.
+- ask: May the system settle a clash between two teams by itself?
+  answer: No. It shows both values, and a person decides.
+- ask: Do teams see each other's edits as they type?
+  answer: No. A team sees another's edits only when someone brings them in on purpose.
+- ask: How long does a team work before its edits go live?
+  answer: From a few minutes to two weeks.
+- ask: How fast must combining two teams' work be?
+  answer: Minutes are fine. If a person has to decide something, it may wait a day.
+- ask: Is it one table or many?
+  answer: Start with one. Later, several may need to change together.
+path:
+- phase: 'Scope: size, what exactly means, who settles a clash'
+  minutes: 5
+  steps: []
+- phase: 'A first design: one table, then a copy for each save'
+  minutes: 5
+  steps:
+  - one-table
+  - full-copy
+- phase: 'Making versions cheap and safe to share'
+  minutes: 12
+  steps:
+  - chunks
+  - hash-names
+  - hash-tree
+- phase: Who changed what, and teams working apart
+  minutes: 6
+  steps:
+  - commits
+  - branches
+- phase: Combining two teams' edits
+  minutes: 11
+  steps:
+  - three-way
+  - conflicts
+- phase: The merged table, and making it live
+  minutes: 6
+  steps:
+  - rules
+  - swap
+probes:
+- step: one-table
+  first: Mira and Tom both open the table, and both change the Lamp. Walk me through the two saves.
+  push:
+  - How would Mira find out?
+  good: Sees that the second save writes over the first with no warning. A version number on each row, checked
+    at the save, catches it. Says that this still destroys the old price, and gives nobody a place to prepare
+    edits.
+- step: chunks
+  first: What does one save write in your design?
+  push:
+  - A new item arrives near the top of the table. What does that save write?
+  - What does it cost to read a whole version back?
+  good: Shares unchanged pieces between versions, so a save writes about {{save_chunk_bytes}} of rows, not {{table_bytes}}.
+    Ends pieces by key and not by count, so a new item stays local. Replaying changes is a fair answer if the
+    cost of reading an old version is stated.
+- step: hash-names
+  first: Many versions share one stored piece. Someone changes it on disk. What happens?
+  push:
+  - What if the same script rewrites the checksum too?
+  good: Names each piece by a hash of its bytes, held in whatever points at it, and checks the hash at every
+    read. Knows this finds damage but doesn't repair it, so copies and a backup are still needed.
+- step: hash-tree
+  first: How do you find the rows that differ between two versions?
+  push:
+  - How much of the table do you read for that?
+  - And how big is the thing that lists a version's pieces?
+  good: 'Compares from the top down and skips any part with the same name on both sides, so the work follows the
+    size of the change. Sizes the flat list, {{list_bytes}}, and cuts it into a tree so a save writes about {{tree_save_bytes}}
+    in all.'
+- step: commits
+  first: Finance asks who raised a price two years ago, and why. What do you do?
+  push:
+  - How long does that take?
+  good: Each save has a record with the table's name, the save before it, who, when and why. Walks back comparing
+    one row, and adds an index from item to saves because there are {{commits_per_year}} a year. The index can
+    be rebuilt.
+- step: branches
+  first: Tom needs two weeks before his edits are seen. What do you store on the first day?
+  push:
+  - What happens to him if other teams keep saving in those two weeks?
+  good: A name that points at one saved version, so starting costs one row. Knows that a line left alone drifts,
+    and that bringing the live prices into it often keeps the last step small.
+- step: three-way
+  first: Two versions differ in the Rug and in the Shelf. Which side's value do you keep for each?
+  push:
+  - Can you tell from those two versions alone?
+  - What do you save, so the next time doesn't ask the same questions?
+  good: Finds the last version both sides share, and compares each side with it. A row moved by one side takes
+    that side. Records both parents on the result, so the next shared version is a later one.
+- step: conflicts
+  first: Both teams changed the Lamp, to different prices. What does the system do?
+  push:
+  - What do other people see while that waits?
+  - One team changed the price and the other changed the currency of the same row. Is that a clash?
+  good: Stops, saves the row with the old value, both new ones and who made them, and leaves the live version
+    alone until a person decides. Keeps the choice in the history. Picks whole rows or cells, and says what that
+    choice costs.
+- step: rules
+  first: No row was changed by both teams. Can the result still be wrong?
+  push:
+  - Where exactly do you run that test?
+  - The table has {{rows}}. What does each run read?
+  good: Gives a case across two rows, such as a set dearer than its parts. Runs written rules on the combined
+    version before it goes live, over the changed rows and those tied to them. Every change to the live version
+    takes the same way in, a small fix included.
+- step: swap
+  first: Your combined version took an hour to finish, and the live version has moved. Now what?
+  push:
+  - Two of these finish in the same second. What decides?
+  - Do Tom and Mira have to answer everything again?
+  good: Moves the live pointer only if it's still where the work began, as one database step. If it moved, combines
+    the new live version with the finished result, so people's answers are kept, and runs the checks again.
+- step: half-save
+  first: The service dies in the middle of a save. What does anyone see?
+  good: Nothing. Pieces are written first, then the record, then the pointer. A retry carries the save's id, so
+    a save that did finish isn't made twice.
+- step: whole-table
+  first: Someone raises every price by 3%. What does that cost you?
+  good: It writes every chunk, about one full copy, which is fine now and then. The real trouble is that every
+    row an open line of work has changed is now a clash. Settles those as a group with one recorded rule.
+- step: clean-up
+  first: A value must be erased by law, from every version. Can your design do it?
+  good: Sees that erasing it changes every later id. Keeps such data out of the table, or encrypts it with a key
+    for each person and destroys the key.
+- step: undo
+  first: A change that went live last week was wrong, and others have saved since. How do you take it back?
+  good: Adds a new save that puts the old values back, through the same checks. Doesn't move the pointer back,
+    since that would drop everyone else's work.
+wrong_roads:
+- says: Copy the whole table at every save
+  exposes: '{{saves_per_day}} of {{table_bytes}} each is {{copies_per_day}} a day, nearly all of it the same rows.'
+- says: Take the newer of the two values when versions are combined
+  exposes: The newer table also holds old values its team never touched, and those undo the other team's work.
+- says: Compare the two versions row by row and ask about each difference
+  exposes: Most differences were made by one side only, so people are asked about things that aren't clashes.
+- says: Lock the live version while a team combines its work
+  exposes: A person may take a day to decide, and every other team waits.
+- says: Run the rules on each team's version only
+  exposes: Both can pass, and the combined table still be wrong.
+levels:
+  mid: Keeps old versions instead of writing over them, and shares unchanged pieces once the daily cost is worked
+    out. Gives each team its own line of edits, and stops when both changed the same row. Reaches the shared
+    starting version with a hint.
+  senior: Names pieces by content without a push, and uses the tree to compare two versions quickly. Compares both
+    sides with the version they began from, and says why two tables aren't enough. Moves the live pointer in one
+    checked step, and keeps people's answers when it has to combine again.
+  staff: Finds the clash that no single row shows, and says what the rules read and what they miss. Covers a save
+    that dies halfway, a rise on every row, undoing a merge and erasing a value. Says when dated rows would be
+    the better answer.
+rubric:
+- dimension: requirements
+  strong: Asks how big the table and a save are, what "exactly" means, who settles a clash, and when teams see
+    each other's edits.
+  weak: Starts on storage, and never asks what happens when two teams change the same row.
+  level:
+    mid: Asks for the size and what counts as a past version.
+    senior: Asks who settles a clash, and whether the system may do it alone.
+    staff: Also asks how long teams work apart, and how a report names the version it used.
+- dimension: estimation
+  strong: Works out the daily cost of full copies, then what one save writes once pieces are shared, and compares
+    the list of pieces with the pieces.
+  weak: Says versions are cheap or dear with no sum, or opens with arithmetic that decides nothing.
+  level:
+    mid: Multiplies the table by the saves in a day.
+    senior: Sizes one save, and sees the list outweigh the changed rows.
+    staff: Gives the cost of a year of saves, and of a change to every row.
+- dimension: architecture
+  strong: A store of pieces that never change, a small database of saves and pointers, a worker that combines two
+    lines, and checks before the live pointer moves.
+  weak: One table with a history table beside it, and no answer for two lines of edits.
+  level:
+    mid: Reaches shared pieces and a record for each save.
+    senior: Adds separate lines as pointers, and a worker that combines them.
+    staff: Sends every change to the live version through the same checks and the same last step.
+- dimension: deepDive
+  strong: Shows on real rows why two versions aren't enough and the shared one settles it, then handles the row
+    both changed and the rule across rows.
+  weak: Says "and then we merge them" without saying how a row is decided.
+  level:
+    mid: Decides a row once shown the version both began from.
+    senior: Finds that version alone, and handles a delete against an edit.
+    staff: Explains a second combine after the live version moved, and two shared versions at once.
+- dimension: tradeoffs
+  strong: Weighs replaying changes, dated rows and shared pieces, and rows against cells for a clash, with what each
+    one costs.
+  weak: Presents one design as the only way.
+  level:
+    mid: Names one cost of shared pieces when asked.
+    senior: Says why whole rows ask too often, and picks them or cells for a reason.
+    staff: Says when a simpler design wins, such as one line of history with no teams apart.
+- dimension: communication
+  strong: Uses a few real rows from the start, and carries the same ones through each part.
+  weak: Talks in names of tools, with no example of a row.
+  level:
+    mid: Explains with an example when asked.
+    senior: Brings an example, and uses it to test the design.
+    staff: Keeps time for the combining step, and says what is left out.
+notes: 'Most candidates spend the round on storage and then say "we merge them". Leave time for that part, and
+  ask for one row at a time: the Rug, then the Lamp, then the Set. Use these values if you give a case. The start
+  has Lamp 40, Rug 60, Shelf 75, Chair 90, Desk 200, Set 260. The live version now has Lamp 44, Shelf 80, Set 280.
+  Tom has Lamp 36, Rug 50, Chair 70. A Set is a desk and a chair, and must cost less than the two apart. Don''t say
+  that there is a third version to look at; ask whether two are enough. A candidate who stores changes and replays
+  them is fine; ask what it takes to read an old version and to compare two. Rows with dates are fine for one line
+  of history; ask how Tom works for two weeks unseen. Whole rows and single cells both work for a clash; ask what
+  each one hides or asks too often. Naming a version control tool is not an answer: ask how it would decide the Rug.
+  Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the
+  phase minutes, and move on when a phase runs out.'
