@@ -1,27 +1,32 @@
 ## Pattern
 
-Use the ordering of a binary search tree to reason about values before you write any traversal.
+Reason about the range before walking the tree. When an end of the range is known to be in the data, it can settle the answer.
 
 ## Key insight
 
-Both X and Y are nodes in the tree, and everything in range is at most the bigger of them. So the answer is that bigger value, and the shape of the tree never matters.
+The range stops at the larger of the two values, `high`, so no node in range is larger. And `high` is itself a node of the tree. So `high` is the answer, and the tree is never read.
 
 ## Questions that lead there
 
-1. Which values count as between X and Y? Are they only the nodes on the path from X to Y?
-2. Is X or Y itself allowed as the answer?
-3. Which of the two is bigger? Is that node in range?
-4. Can any node in range be bigger than it?
-5. So what does a traversal add to the answer?
+1. Show `question`. Which nodes are in range? Do X and Y count?
+2. How would you find the largest one without any trick? Show `walk`, then step through it, and ask for the colour before each step.
+3. Why did the walk go on below 20, when 20 is out of range?
+4. Why is 22 not the answer?
+5. Could we stop at the first node in range? Show `first-found`, then step through it. What did it miss, and where was it?
+6. Show `ends` at its start. Where does the range start, and where does it stop?
+7. Step on. Which values are crossed out? Of the ones left, can any be larger than the end of the range?
+8. Is the end of the range only a limit, or is it a node? How do we know?
+9. So what did the walk add?
+10. Now suppose X and Y may be missing from the tree. Which of the two facts breaks?
 
 ## Traps
 
-- **Looking only at the whole tree.** Ask: does the largest node in the tree always fall between X and Y? Let them run `trap-leaves`.
-- **Taking the first node in range.** Ask whether the node found first is the biggest one in range. Let them run `trap-first-seen`.
-- **Forgetting that X and Y count.** Ask whether the endpoints are inside the range. Let them run `two-nodes`.
-- **Mixing up the order of X and Y.** Ask what happens when X is bigger than Y. Let them run `reversed-order`.
+- **Taking the largest value in the whole tree.** Ask: "Does your answer depend on X and Y at all?" Let them run `trap-leaves`.
+- **Taking the first node in range.** Ask whether a larger one can sit below it. Let them run `trap-first-seen`.
+- **Forgetting that X and Y count.** Ask which values are left if the ends don't count. Let them run `two-nodes`.
+- **Trusting that Y is the larger value.** Ask what happens when X is larger than Y. Let them run `reversed-order`.
 
 ## Prerequisites
 
-- The ordering rule of a binary search tree.
-- Tree traversal, in depth-first or level order.
+- Binary trees, and walking one with a stack.
+- What a range from `low` to `high` holds when both ends count.
