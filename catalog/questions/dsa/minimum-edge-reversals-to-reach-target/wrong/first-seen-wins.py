@@ -2,7 +2,7 @@ from collections import deque
 
 
 def min_reversals(n: int, edges: list[list[int]], start: int, target: int) -> int:
-    # Wrong on purpose: the cost found first for a node is kept, even if a cheaper route comes later.
+    # Wrong on purpose: the cost found first for a node is kept, even if a cheaper walk comes later.
     forward = [[] for _ in range(n)]
     backward = [[] for _ in range(n)]
     for u, v in edges:

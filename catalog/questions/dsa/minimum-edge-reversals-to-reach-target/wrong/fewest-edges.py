@@ -2,7 +2,7 @@ from collections import deque
 
 
 def min_reversals(n: int, edges: list[list[int]], start: int, target: int) -> int:
-    # Wrong on purpose: counts the edges on the shortest route, in either direction, as if each cost one.
+    # Wrong on purpose: counts the edges on the shortest walk, in either direction, as if each cost one.
     adj = [[] for _ in range(n)]
     for u, v in edges:
         adj[u].append(v)
