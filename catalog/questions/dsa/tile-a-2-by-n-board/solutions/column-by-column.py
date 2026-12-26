@@ -1,7 +1,10 @@
 def count_tilings(n):
     MOD = 10**9 + 7
-    # a and b are the counts for the two widths just before the current one, starting at widths 0 and 1.
-    a, b = 1, 1
-    for _ in range(n - 1):
-        a, b = b, (a + b) % MOD
-    return b
+    # The counts for the two widths before `width`. A board with no columns has one covering: no dominoes.
+    two_back, one_back = 1, 1
+    for width in range(2, n + 1):
+        # The last column is a vertical domino (one column fewer) or ends a horizontal pair (two fewer).
+        ways = (one_back + two_back) % MOD
+        two_back = one_back
+        one_back = ways
+    return one_back
