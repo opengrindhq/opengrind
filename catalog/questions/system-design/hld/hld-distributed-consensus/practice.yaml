@@ -1,0 +1,171 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a service on five machines that gives one answer to "where does this shard live?" Two controllers may ask for different moves in the same
+  second. No two answers may ever both be accepted, and an answer reported as final must survive any two machines failing. Lookups arrive at {{lookup_rate}}
+  at peak.
+plan:
+- part: 'Scope: wait or guess, how many failures, can machines lie'
+  minutes: 5
+- part: One order, kept on enough machines
+  minutes: 8
+- part: Choosing a leader, and shutting out an old one
+  minutes: 14
+- part: Repairing logs, unfinished entries and lookups
+  minutes: 10
+- part: Cutting the log, and swapping a machine
+  minutes: 8
+checkpoints:
+- id: same-second
+  case: Kit asks to move shard 7 from Fir to Oak, and Lou from Fir to Elm, in the same second. What does each one hear?
+  passes: One of them is first in the log and wins. The other is told that shard 7 has already moved, and where.
+  steps:
+  - one-machine
+  hints:
+  - Both can't win. What decides who was first?
+  - Give every request a position in one list, and carry them out in that order.
+  - Each request says what must still be true. The second finds shard 7 no longer on Fir, so it changes nothing.
+- id: two-die
+  case: Your service tells Kit "Oak", and any two machines die in the next second. Does Lou still hear Oak?
+  passes: Yes. Kit was told only after three of five had it on disk, and any three machines left include one of those.
+  steps:
+  - majority
+  hints:
+  - How many machines had it on disk before Kit was told?
+  - Try every pair of machines that could die.
+  - Save on three of five first. Any other three share a machine with them.
+- id: slow-disk
+  case: One of the four followers has a very slow disk. How long does each decision take now?
+  passes: About as long as before. The leader waits for the two fastest followers, and never for the slowest.
+  steps:
+  - majority
+  hints:
+  - Does every machine have to answer?
+  - Three saves are enough, and the leader is one of them.
+  - Answer once any two followers have saved it. The slow one catches up later.
+- id: two-candidates
+  case: M1 dies, and M2 and M5 both want to lead. Can both win?
+  passes: No. Winning takes three of five votes, and each machine votes once in an election and saves its vote first.
+  steps:
+  - vote
+  hints:
+  - What did you use to keep a decision safe?
+  - Two winners would need two groups of three voters.
+  - One vote each in a numbered election, saved on disk. The shared voter would have had to vote twice.
+- id: tie
+  case: M2 and M4 stand at the same moment and get two votes each. What happens next, and how long can it take?
+  passes: Both draw a new random wait, and the shorter one goes first. Two waits take at most {{two_waits_s}}.
+  steps:
+  - timeout
+  hints:
+  - Why did they tie in the first place?
+  - Make it unlikely that two machines stand at the same moment.
+  - Draw a random wait between {{wait_min_s}} and {{wait_max_s}}, and draw again after a tie.
+- id: behind
+  case: Kit's move is on M1, M2 and M3. M1 dies, and M5, which missed the move, asks for votes first. Does it win?
+  passes: No. M2 and M3 see that their own logs go further, and refuse. M5 gets two votes at most.
+  steps:
+  - up-to-date
+  hints:
+  - What would M5 do with position 6 if it led?
+  - A voter can compare the end of the candidate's log with its own.
+  - Refuse a candidate whose last entry has an earlier term, or the same term and a lower position.
+- id: back-from-split
+  case: M1 led, and was cut off with M5. The others elected M2. Now the network heals, and M1's old message about Elm reaches M3. What does M3 do?
+  passes: It refuses, because it has seen a later term. The refusal tells M1, which stops leading.
+  steps:
+  - old-leader
+  hints:
+  - What would happen if M3 saved it?
+  - M3 needs something in the message that shows it's from an old leader.
+  - Put the sender's term on every message, and refuse one that's lower than the highest you've seen.
+- id: different-logs
+  case: M1 comes back with Elm at position 6, and the leader has Oak there. What is at position 6 on M1 a second later?
+  passes: Oak. The leader steps back to the last entry they share. M1 drops what differs after it, and takes the leader's.
+  steps:
+  - repair
+  hints:
+  - Which log counts?
+  - Position 5 is the same in both. How would the leader find that out?
+  - Send the position and term of the entry before. On a no, go back one and try again.
+- id: no-answer
+  case: M1 saved Kit's move on itself and M2, then died without answering. M2 leads. Is shard 7 on Oak or on Fir?
+  passes: On Oak, once M2 has a blank entry of its own on three machines. Kit asks again, and is told that shard 7 is on Oak.
+  steps:
+  - settle
+  - old-entries
+  hints:
+  - Can M2 tell whether Kit was told yes?
+  - Dropping the move could break a promise. Keeping it can't.
+  - Keep it, add a blank entry in your own term, and get that onto three machines.
+- id: stale-lookup
+  case: M1 was replaced a moment ago and doesn't know it. Lou asks it where shard 7 is. What does Lou hear?
+  passes: Nothing wrong. M1 asks the others whether it still leads, doesn't get three yeses, and so doesn't answer.
+  steps:
+  - reads
+  hints:
+  - Can M1 tell from its own table that it's out of date?
+  - Someone who voted for the new leader could tell it.
+  - Ask a majority "am I still your leader?" before you answer. One question covers all waiting lookups.
+- id: week-away
+  case: M4 was away for a week, and the log grew by {{log_week_bytes}}. What do you send it?
+  passes: The saved table of {{table_bytes}}, with its position and term, and then the entries after that position.
+  steps:
+  - snapshot
+  hints:
+  - How big is the table that all those entries build?
+  - Send the table, but M4 must know where the log goes on from.
+  - Send a snapshot with its position and term, then the rest of the log. It must be the table as it stood at that one position, though changes went on while it was written.
+- id: swap-machine
+  case: M6 is to replace M5. Halfway through your change, can two leaders both win?
+  passes: No. M6 is added first and M5 removed after, each as an entry in the log, so any two majorities still share a machine.
+  steps:
+  - membership
+  hints:
+  - Which machines go by the old list, and which by the new one?
+  - Three of the old five and three of the new five can miss each other.
+  - Change by one machine at a time. Three of five and four of six always share one.
+- id: sent-twice
+  case: A caller sends "add one to this counter", hears nothing, and sends it again. What does the counter show?
+  passes: One more than before, not two. The table remembers each caller's last request number and its answer.
+  steps:
+  - retries
+  hints:
+  - This request has no "if" to stop a second copy.
+  - How could the service recognise a request it has already carried out?
+  - Number each caller's requests, and keep the last number and answer in the table, so every machine has them.
+- id: fir-wakes
+  case: Shard 7 is on Oak now. Fir was only cut off, and a customer's write reaches it. Is that write kept?
+  passes: No. The service stopped renewing Fir's right to shard 7, and waited it out before the move. And the disks have seen Oak's higher number, so they refuse Fir's.
+  steps:
+  - old-owner
+  hints:
+  - Has Fir heard that the shard moved?
+  - Fir must stop by itself, without hearing from anyone.
+  - Give Fir the shard for a limited time. Before the move, stop renewing it and wait out the last one. Send the move's position with each write, and let Oak show the disks its own before it serves.
+self_check:
+  mid:
+  - I asked whether to wait or guess, and how many machines may fail.
+  - I put every request in one log, in one order.
+  - I answered only once three of five had saved the entry.
+  - I elected a leader with a majority of votes.
+  senior:
+  - I said why any two majorities share a machine, and used it for votes too.
+  - I refused a candidate whose log was behind.
+  - I refused messages from an old leader, by term.
+  - I made a follower's log match the leader's after a split.
+  - I checked that the leader still leads before it answers a lookup.
+  staff:
+  - I said why a new leader commits an entry of its own first.
+  - I cut the log behind a snapshot, and kept a tail.
+  - I changed the group one machine at a time, and said why.
+  - I covered repeated requests, a lost disk and a leader that can't commit.
+  - I stopped the shard's old owner, not only the old leader.
+variants:
+- id: three-machines
+  title: Only three machines
+  change: You get three machines, not five. How many failures do you survive, and what does each decision wait for now?
+- id: far-regions
+  title: Three far-away regions
+  change: The machines are in three regions, and a message between them takes a tenth of a second. What gets slower, and where would you want the leader?
+- id: many-more-changes
+  title: Fifty times as many changes
+  change: Changes grow far beyond what one leader can get saved. How do you split the work, and which promise gets weaker?

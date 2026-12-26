@@ -1,0 +1,776 @@
+# Distributed consensus: the story's spine, written before any other file.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step). M1 to M5 are the service's own machines. Fir, Oak and Elm are
+# storage nodes. Kit and Lou are the two controllers that ask for decisions.
+#
+# The values meant for numbers.yaml, all stated assumptions:
+#   failures 2 machines; machines = 2 * failures + 1 (5 machines); quorum = floor(machines / 2) + 1 (3, no unit)
+#   heartbeat_ms 100 milliseconds; wait_min_s 1 second; wait_max_s 2 seconds; two_waits_s = 2 * wait_max_s
+#   records 2,000,000 records; record_bytes 500 (a log entry is about the size of its record)
+#   change_rate 500 changes a second, on average; lookup_rate 30,000 lookups a second, at peak
+#   save_rate 10,000 changes a second, what one leader gets saved on a majority, many to a disk write
+#   leader_reads 100,000 lookups a second, what one leader answers from memory
+#   tail_minutes = table_bytes / (change_rate * record_bytes) / 60 (about 67 minutes)
+#   log_week_bytes = change_rate * record_bytes * a week (about 151 GB); table_bytes = records * record_bytes (1 GB)
+#
+# Three runs of the same moment. Position 5 put shard 7 on Fir, and every machine has it.
+#   The crash run (steps 2 to 5): M1 leads term 1, Kit's move is position 6 on M1, M2 and M3, Kit was told, M1 dies.
+#   The split run (steps 6 and 7): the network splits before Kit asks. M1 and M5 hold Elm at 6 (term 1);
+#   M2, M3 and M4 hold Oak at 6 (term 2). The blank entry of step 8 is left out there, and step 8 says so.
+#   The early crash (step 8): M1 dies sooner. Only M1 and M2 have position 6, and Kit heard nothing.
+#   Step 10 goes on from step 8's log: Kit's move at 6 (term 1), a blank at 7 (term 2), other moves at 8 and 9.
+#   M4 was down from 6 on, and M5 from 8 on.
+outline: 1
+question: hld-distributed-consensus
+
+hard: >-
+  A machine that has gone quiet may be dead, slow or only cut off, and the others
+  can't tell which. So the group must go on without it, and must stay right if it
+  was alive all along. No machine sees the whole picture, yet a decision that was
+  once reported as final can never be replaced by another.
+
+way_in:
+  main: one-hard-idea
+  also: [break-every-step, two-people-one-thing]
+  why: >-
+    Consensus is usually taught as a list of rules to memorise. But one small fact is
+    behind nearly all of them: from five machines, any two groups of three share at
+    least one machine. A newcomer can check that with five coins. So step 2 builds
+    that fact alone, on one decision. After it, each step breaks the design with one
+    failure, and asks what the shared machine must do about it: keep the decision,
+    vote once, refuse a candidate that's behind, refuse an old leader, refuse an old
+    answer. The last step changes the group itself. That is the one time two groups
+    of three need not share a machine, and the reader can see why before we say it.
+    The same shard and the same two controllers run through every step, so only one
+    thing is new each time. Safety comes from counting, so numbers are few. They
+    decide only three things: how many machines, how lookups are answered, and why the
+    log can't be kept for ever.
+
+example:
+  story: >-
+    A company stores its customers' data in shards, which are slices of the data.
+    Each shard lives on one storage node. Shard 7 is on a node called Fir, and Fir
+    stops answering. Two controllers, Kit and Lou, are programs that watch the nodes.
+    Kit wants to move shard 7 to Oak. Lou wants to move it to Elm. If some services
+    hear Oak and others hear Elm, both nodes take customers' writes, and each has only
+    some of them. So Kit and Lou ask our service, and everyone goes by its answer. It
+    runs on five machines, M1 to M5. We follow shard 7 through every step.
+  small: >-
+    The service tells Kit "shard 7 is on Oak". A second later, two of its five machines
+    die, and nobody could have said which two. Then Lou asks. Lou must hear Oak. How
+    many of the five must have saved Oak before Kit was told? The question shows this
+    as a problem to keep in mind. Step 2 pays it off.
+  values:
+    shard: shard 7
+    storage_nodes: [Fir, Oak, Elm]
+    controllers: [Kit, Lou]
+    machines: [M1, M2, M3, M4, M5]
+    new_machine: M6
+    fir_position: 5
+    contested_position: 6
+    first_leader_number: 1
+    second_leader_number: 2
+    waits_seconds: {M2: 1.2, M4: 1.4, M3: 1.7, M5: 1.9}
+
+scope:
+  asks:
+    - you: If the machines can't agree, do we wait or make a best guess?
+      them: Wait. A wrong answer is worse than no answer. Everything else in the company trusts this service.
+    - you: How many machines may fail at once?
+      them: '{{failures}}. One may be down for repairs when another breaks. Losing a whole zone must not stop us either.'
+    - you: Can a machine lie, or only fail?
+      them: Only fail. It may crash, restart, run slowly or be cut off, but it runs our code. What it saved on disk is there when it restarts.
+    - you: What is stored, and how much of it?
+      them: 'Small records, such as which node holds a shard. {{records}}, with {{change_rate}} on average and {{lookup_rate}} at peak.'
+    - you: May a lookup return an answer that has since been replaced?
+      them: Not unless the caller says that an older answer is fine.
+    - you: One region, or many?
+      them: One region with three zones, which are separate buildings close to each other.
+  must:
+    - Put decisions in one order that every machine agrees on.
+    - Never accept two different answers to one question, even while the network is split.
+    - Keep every decision that was reported as final, whichever two machines fail.
+    - Answer a lookup with the latest decision.
+    - Bring back a machine that fell behind, and replace a machine for good, without stopping.
+  well:
+    - 'Decide again within about 5 seconds of losing the leader.'
+    - '{{records}} kept, {{change_rate}} on average and {{lookup_rate}} at peak.'
+    - Go on deciding with any two machines down, or with one whole zone down.
+  not_now:
+    - Machines that lie or are taken over. That needs a different kind of agreement, with more machines.
+    - One group stretched across far-away regions.
+    - Large data. This service holds small records. The customers' data lives elsewhere.
+
+numbers_that_matter:
+  - n: failures
+    decides: 'how many machines we run, and so how many must save each decision'
+  - n: lookup_rate
+    decides: 'that lookups can''t be written into the log the way changes are'
+  - n: change_rate
+    decides: 'that one leader is enough, and how fast the log grows, which is why it must be cut'
+
+steps:
+  - id: one-machine
+    title: Put both requests in one order
+    reason:
+      kind: example
+      says: >-
+        Kit asks to move shard 7 to Oak, and Lou asks to move it to Elm, in the same
+        second. Both can't happen, and every service must hear the same result.
+    idea: >-
+      One machine, M1, takes every request. It writes each one at the end of a list, and
+      gives it the next position. This list is the log: it only grows, and nothing in it
+      moves. Then M1 carries out the requests in that order on a table of where
+      each shard is, and answers. Each request says what must still be true: "if shard 7 is on Fir, move
+      it to Oak". So the first one in the log wins, and the second is told no. The request
+      is on disk before M1 answers. The table can always be rebuilt by reading the log
+      from the start, and it comes out the same each time.
+    worked: >-
+      Position 5 put shard 7 on Fir. Kit's request gets position 6: shard 7 is on Fir, so
+      it moves to Oak. Lou's gets position 7: "if shard 7 is on Fir, move it to Elm". It's
+      on Oak now, so nothing changes and Lou is told so. Read positions 5, 6 and 7
+      again on any machine, and shard 7 ends on Oak.
+    moves: [simplest-design, tiny-example]
+    cost: Every request waits for one machine and its disk.
+    leaves_open: If M1 stops, nobody can decide anything. If its disk dies, every decision is lost.
+    numbers: []
+    term: log
+    pictures: [map:one-machine, two-requests]
+    ask: Kit wants shard 7 on Oak, and Lou wants it on Elm. What's the simplest way to give everyone one answer?
+    wrong:
+      - says: 'Keep only a table, and let the last write win'
+        breaks: 'Kit is told Oak, and a moment later Lou''s write puts Elm over it, so the two act on different answers'
+      - says: 'Let the earlier time stamp win'
+        breaks: 'Kit''s and Lou''s clocks disagree, and a request with an earlier time can still arrive after we answered'
+    exit: Two machines each read the same log from the start. Why must their tables come out the same?
+
+  - id: majority
+    title: Keep a decision when machines die
+    reason:
+      kind: example
+      says: >-
+        M1 tells Kit "Oak", and its machine burns. The only copy of position 6 burns with
+        it. This is the problem from the start: how many must save it first?
+    idea: >-
+      Run {{machines}}, each with its own copy of the log. M1 is the leader: it still picks
+      the order, and sends each entry to the other four, the followers. It answers Kit once
+      {{quorum}} of the {{machines}} have the entry on disk, itself included. An entry the leader has just
+      added is committed once three have saved it: it is final. (Step 8 covers entries left by an earlier leader.) Three of five is a majority, also called a
+      quorum. Here is the fact the whole design stands on. Pick any three of five
+      machines, then pick three again. Three and three is six, and there are only five, so
+      the two picks share a machine. Whichever two machines die, the three left include
+      one that has Kit's move. Each machine carries out committed entries, in order, on its own table.
+    moves: [tiny-example, options-with-verdicts, one-hard-idea]
+    options:
+      - try: 'Answer once M1 alone has it, and copy it a moment later'
+        verdict: breaks
+        why: 'M1 can die in that moment, after Kit was told'
+      - try: 'Answer once all five have it'
+        verdict: breaks
+        why: 'nothing is lost, but one stopped machine stops every decision, and we must go on with two down'
+      - try: 'Answer once two of five have it'
+        verdict: breaks
+        why: 'those two may be the two that die'
+      - try: 'Answer once three of five have it'
+        verdict: 'our pick'
+    why_enough: >-
+      To lose {{failures}} and still have a majority, we need one more machine than twice
+      that: {{machines}}. A sixth would add nothing: four of six is the majority, so six
+      still survive only two failures. Two zones hold two machines and the third
+      holds one, so losing a zone leaves at least three. One leader is enough for the changes: we get {{change_rate}},
+      and one leader can get about {{save_rate}} saved, many to a disk write.
+    cost: >-
+      Each decision waits for a disk in another machine, though only for the two fastest
+      followers and never for the slowest. With three machines down, the service stops deciding.
+    leaves_open: The decision survives M1. But M1 was the one that picked the order. Who does that now?
+    numbers: [failures, machines, quorum, change_rate, save_rate]
+    term: committed
+    pictures: [map:majority, two-picks, third-save]
+    ask: Any two of the five may die right after we tell Kit "Oak". How many must have saved it first, and why that many?
+    wrong:
+      - says: 'All five, to be safe'
+        breaks: 'one machine down for repairs would stop every decision'
+      - says: 'Two, so there is always a spare copy'
+        breaks: 'those two can be the two that die'
+    exit: Kit's move is saved on M1, M2 and M3. Why does any group of three machines include one that has it?
+
+  - id: vote
+    title: Choose a new leader when M1 dies
+    reason:
+      kind: example
+      says: >-
+        M1 stops. M2 hears nothing and thinks it should lead. M5 hears nothing too, and
+        thinks the same. Two leaders would put two different requests at position 7.
+    idea: >-
+      Leading takes a majority too. A machine that wants to lead starts an election with a
+      number one higher than the last it knew. That number is the term. It votes for
+      itself, and asks the others. A machine gives one vote in a term, to the first that
+      asks, and saves the term and its vote on disk before it replies. {{quorum}} votes win.
+      Two winners in one term would need two groups of three voters. They'd share a
+      machine, and that machine would have voted twice. So each term has one leader at most.
+      It is three of all {{machines}}, not of those still alive, because no machine can
+      know which ones are alive.
+    worked: >-
+      M1 led term 1. M2 and M5 both stand in term 2. M2 votes for itself and M5 for
+      itself. M2's request reaches M3 and M4 first, so both vote for M2. M2 has three votes
+      and leads. M5 has one, hears from the new leader, and follows it.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'The living machine with the lowest number leads'
+        verdict: breaks
+        why: 'when the network splits, each side sees a different list of the living, and each has a lowest'
+      - try: 'An operator picks'
+        verdict: 'works at a cost'
+        why: 'we decide nothing until a person wakes up, and we promised seconds'
+      - try: 'Three of five votes, one vote each in a term'
+        verdict: 'our pick'
+    cost: >-
+      A vote is one more thing to save before a machine may reply. A machine that forgot
+      its vote in a restart could vote twice.
+    leaves_open: M2 won because its request arrived first. What if the votes are shared out evenly?
+    numbers: [quorum, machines]
+    term: election-term
+    pictures: [map:vote, ballots]
+    ask: M1 has gone quiet, and M2 and M5 both want to lead. How do the machines make sure that only one does?
+    wrong:
+      - says: 'M2 leads, because it has the lowest number left'
+        breaks: 'M3 may still hear M1 while M4 doesn''t, so they disagree on who is left'
+      - says: 'Three votes, counted among the machines that are alive'
+        breaks: 'cut off in a pair, two machines would call themselves the whole group and elect one of them'
+    exit: Why can't one term have two leaders?
+
+  - id: timeout
+    title: Stop two candidates from tying
+    reason:
+      kind: example
+      says: >-
+        M1 dies, and M2 and M4 stand at the same moment. M3 votes for M2, and M5 for M4. Two
+        votes each, and nobody has three. If both try again at the same moment, it can
+        happen again.
+    idea: >-
+      Make them wait for different times. The leader sends a short message every
+      {{heartbeat_ms}}, a heartbeat, even when there is nothing new. Each follower waits for a
+      random time between {{wait_min_s}} and {{wait_max_s}} since the last one. This is the
+      election timeout. The first to run out stands. A vote needs one trip and one save
+      at each voter, a few hundredths of a second, so it has usually won before the next wait ends.
+      After a tie, each candidate draws a new random wait.
+    why_enough: >-
+      {{wait_min_s}} is ten heartbeats, so a few late ones don't start an election. The longest
+      wait is {{wait_max_s}}. If the first try ties, a second wait makes {{two_waits_s}} in all.
+      That is almost always inside our 5 seconds, with time left for the votes. A third round could miss it, and that takes two ties in a row.
+    worked: >-
+      M1's last heartbeat arrives, and then nothing. M2 drew 1.2 seconds, M4 1.4, M3 1.7 and M5
+      1.9. At 1.2, M2 stands, and M3, M4 and M5 are still waiting. They vote for M2, and its
+      heartbeats start all three waits again.
+    moves: [wrong-answer-failing, tiny-example, deciding-number]
+    cost: >-
+      For a second or two after a leader dies, nothing is decided. A shorter wait
+      would notice sooner, but a slow disk could then start an election nobody needs. A wrong
+      guess costs only time. No answer ever depends on these waits being right.
+    leaves_open: The first wait to run out picks the candidate. That machine may have missed Kit's move.
+    numbers: [heartbeat_ms, wait_min_s, wait_max_s, two_waits_s]
+    term: election-timeout
+    pictures: [map:timeout, even-votes, four-waits]
+    ask: M2 and M4 stood at the same moment and got two votes each. How do we stop that from happening again and again?
+    wrong:
+      - says: 'Give each machine a fixed place in line'
+        works_at_a_cost: 'if the first in line is dead too, everyone waits for it before the next may try'
+      - says: 'Let two votes win when nobody gets three'
+        breaks: 'both candidates have two, so both would lead'
+    exit: What goes wrong if every follower waits for exactly the same time?
+
+  - id: up-to-date
+    title: Never elect a leader that missed a decision
+    reason:
+      kind: example
+      says: >-
+        Kit's move is saved on M1, M2 and M3, and Kit was told Oak. M1 dies. This time M5 drew the shortest
+        wait, and M5 never got position 6. If it leads, it will give position 6 to Lou.
+    idea: >-
+      A voter compares logs before it votes. The candidate sends the term and the position
+      of its last entry. The voter says no if its own log is further along. First compare the
+      terms of the two last entries: the later term is ahead. If they're the same, the longer
+      log is ahead. The shared machine does the work again. A committed entry is on three machines,
+      and a candidate needs three votes, so it must ask one that has the entry. Here every entry is from
+      term 1, so a voter that has position 6 is ahead of M5 and refuses. A candidate whose last entry has a later term can win,
+      but that entry came from a later leader, and the same rule made that leader hold every committed one.
+    worked: >-
+      M5's last entry is position 5, and M4's is too. M2's and M3's is position 6, all in term 1. M4 votes
+      for M5. M2 and M3 refuse. M5 has two votes and can't lead. Then M2's or M3's wait ends, and
+      that one can get every vote it asks for.
+    moves: [wrong-answer-failing, tiny-example]
+    cost: A machine that is behind may stand and lose, and the group waits for one more timeout.
+    leaves_open: So far M1 was dead. What if it was only cut off, and still thinks it leads?
+    numbers: []
+    term: up-to-date-log
+    pictures: [who-votes]
+    ask: M5 missed Kit's move, and its wait ends first. What should M2 and M3 say when it asks for their votes?
+    wrong:
+      - says: 'Yes, and M5 can copy the missing entries afterwards'
+        breaks: 'M5 doesn''t know it missed any, and gives position 6 to the next request'
+      - says: 'The longest log should win'
+        breaks: 'M1 can die with entries it never sent, and return with a longer log that lacks a decision made since'
+    exit: Why is there always a voter that stops M5?
+
+  - id: old-leader
+    title: Shut out a leader that was only cut off
+    reason:
+      kind: example
+      says: >-
+        Go back to the moment before Kit asked. This time the network splits. M1 and M5 are
+        on one side with Lou. M2, M3 and M4 are on the other with Kit, and elect M2 in term 2.
+        M1 is healthy, and still thinks it leads.
+    idea: >-
+      Every message carries its sender's term. Each machine keeps the highest term it has seen, and
+      refuses anything from a lower one. The refusal says the new term, and a leader that
+      hears of a higher term stops leading and follows. A vote is therefore also a promise: once
+      M3 has voted in term 2, it takes nothing more from term 1. M1 can't get a third save,
+      because any three machines include one that voted for M2.
+    worked: >-
+      Lou asks M1 for Elm. M1 puts it at position 6 and saves it on M1 and M5. That's two, so Lou gets no
+      answer. Kit asks M2 for Oak. M2 puts that at position 6 and saves it on M2, M3 and M4, and Kit is told
+      yes. Now the network heals, and M1's old message about Elm reaches M3. If M3 took it, Elm would have three
+      saves, and position 6 two answers. M3 has seen term 2, so it refuses.
+    moves: [wrong-answer-failing, tiny-example]
+    cost: >-
+      The smaller side of a split decides nothing until the network heals. Lou waits, or reaches
+      the other side.
+    leaves_open: M1 follows M2 now. But M1 and M5 still hold Elm at position 6.
+    numbers: []
+    term: split-brain
+    pictures: [map:old-leader, two-sides]
+    ask: M1 is cut off from most of the group, but Lou can still reach it. What stops M1 from giving Lou an answer?
+    wrong:
+      - says: 'M1 notices that it is cut off, and stops itself'
+        breaks: 'a message it sent before it noticed can still arrive later, and M1 can also pause and not notice at all'
+      - says: 'The new leader tells M1 to stop'
+        breaks: 'M2 can''t reach M1, which is why there was an election'
+    exit: What does M3 promise when it votes for M2, and what would go wrong if it forgot?
+
+  - id: repair
+    title: Make every log match the leader's
+    reason:
+      kind: example
+      says: >-
+        At position 6, M1 and M5 hold "Elm" from term 1. M2, M3 and M4 hold "Oak" from term 2. If M1
+        only adds what comes next, it keeps a different log for ever.
+    idea: >-
+      The leader's log is the one that counts. With each new entry, and with each heartbeat too, the leader sends the position
+      and term of the entry just before. A follower that doesn't hold that same entry says no.
+      The leader then goes back one entry and tries again, until the two logs agree. From there the
+      follower drops what differs and takes the leader's entries. If two logs hold the same
+      term at the same position, everything up to there is the same: one leader wrote both, and each entry was checked against the one before as it went in. A leader
+      never drops an entry of its own.
+    worked: >-
+      M2's next heartbeat to M1 says "after position 6 of term 2". M1's position 6 is from term 1, so it says no. M2
+      goes back: "after position 5 of term 1, here is 6: Oak". M1 has that 5. It drops Elm and takes Oak. Nothing promised
+      is lost, because Lou was never told yes.
+    moves: [tiny-example, numbered-flow]
+    cost: >-
+      A follower that is far behind needs many tries, so in practice it says which term it
+      disagrees on, and the leader skips that whole term at once.
+    leaves_open: Lou got no answer, and Elm was dropped. Could an entry with no answer also survive?
+    numbers: []
+    term: consistency-check
+    pictures: [step-back]
+    ask: M1 comes back with "Elm" at position 6, and the leader has "Oak" there. How do they notice, and whose entry goes?
+    wrong:
+      - says: 'Send M1 the whole log again'
+        works_at_a_cost: 'it ends right, but one wrong entry costs a copy of everything'
+      - says: 'Keep both, and add Oak after Elm'
+        breaks: 'then position 6 has two answers, and the tables come out different'
+    exit: Why may M1 throw away "Elm" without breaking a promise to anyone?
+
+  - id: settle
+    title: Finish what the old leader left
+    reason:
+      kind: example
+      says: >-
+        Run M1's death again, but earlier: only M2 got the move. M1 puts it at position 6, saves it on itself and M2, and dies. Kit hears nothing. M2 now
+        leads, and holds the move. Was it committed? M1 could have reached M3 as well, and told Kit
+        yes. M2 can't know.
+    idea: >-
+      M2 doesn't need to know. It keeps every entry it holds, and commits them itself. First it adds one blank
+      entry of its own term, and sends its log to the others. Once the blank entry is on three machines,
+      it is committed, and so is everything before it. A leader commits only by counting
+      entries of its own term. An older entry can sit on three machines and still be replaced, a case
+      we show in Go deeper. Kit got no answer, so Kit asks again. That's safe because the request
+      says "if shard 7 is on Fir": if the first one took effect, the second changes nothing.
+    worked: >-
+      M2 leads term 2 with Kit's move at position 6. It adds a blank entry at 7. M4 is down for repairs, but M3 and M5 take 6 and 7,
+      and that makes three. Shard 7 is on Oak. Kit asks again and is told: no change, it's on Oak. If M1 had died before
+      it reached M2, the move would be gone, and Kit's second request would make it. In steps 6 and 7 we left the blank entry out;
+      it would have taken position 6 there, and Oak 7. From now on it's always a new leader's first.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Drop it, since we can''t prove it was committed'
+        verdict: breaks
+        why: 'M1 may have told Kit yes before it died'
+      - try: 'Count its copies, and call it committed at three'
+        verdict: breaks
+        why: 'a machine that led a later term, and saved one entry only on itself, can still win and overwrite it'
+      - try: 'Keep it, and commit it behind a blank entry of our own term'
+        verdict: 'our pick'
+    cost: >-
+      A new leader spends one round of saves before it answers anyone. And a caller that hears nothing can't tell yes from
+      no: it must ask again.
+    leaves_open: Changes are now safe through every failure we listed. Lookups aren't, yet.
+    numbers: []
+    term: no-op-entry
+    pictures: [half-done]
+    ask: M2 leads, and holds a move that M1 may or may not have confirmed to Kit. Should M2 keep it or drop it?
+    wrong:
+      - says: 'Drop it, because Kit never got an answer'
+        breaks: 'M2 can''t know that: the answer may have left before M1 died'
+      - says: 'Ask the others how many have it'
+        breaks: 'the ones that have it may be the ones that are down'
+    exit: Kit got no answer. What two things may have happened to the move, and why is it safe to ask again?
+
+  - id: reads
+    title: Never answer a lookup from an old table
+    reason:
+      kind: example
+      says: >-
+        The network splits again, with M1 and M5 on one side. The others elect M2 and move shard 7 to Oak.
+        Lou asks M1 where shard 7 is. M1's own table says Fir, and M1 thinks it leads.
+    idea: >-
+      Before it answers, the leader asks the others "am I still your leader?" It needs {{quorum}} yeses, its own
+      included. If a new leader had been elected before the question, any three machines would include one that
+      voted for it, and that one says no. So three yeses mean that no other leader had committed anything
+      when the lookup came in. The leader notes how far the log was committed when the lookup came, waits for
+      the yeses, makes sure its table has reached that point, and answers. One question covers
+      every lookup waiting at that moment, so it costs little. A new leader does this only after its blank entry is committed,
+      because until then it doesn't know how far that is.
+    moves: [wrong-answer-failing, options-with-verdicts, breaking-number]
+    options:
+      - try: 'Any machine answers from its own table'
+        verdict: breaks
+        why: 'it may be behind, or cut off, and can''t tell'
+      - try: 'Put each lookup in the log, like a change'
+        verdict: breaks
+        why: '{{lookup_rate}} against the {{save_rate}} one leader can get saved'
+      - try: 'The leader answers with no question for as long as a time limit lasts'
+        verdict: 'works at a cost'
+        why: 'it is safe only while every machine''s clock runs at nearly the same speed'
+      - try: 'The leader asks a majority once for all waiting lookups'
+        verdict: 'our pick'
+    cost: >-
+      Each lookup waits for one trip to the other machines, and the leader answers them all: it can take about {{leader_reads}}
+      from memory, so {{lookup_rate}} fit. Past that, use the cheaper lookups or the many groups of Go deeper. A caller that can take an
+      older answer may ask any machine.
+    leaves_open: Every machine keeps every entry since the first day.
+    numbers: [quorum, lookup_rate, save_rate, leader_reads]
+    term: linearizable-read
+    pictures: [map:reads, old-table]
+    ask: Lou asks M1 where shard 7 is. M1 thinks it leads, and its table says Fir. What must M1 do before it answers?
+    wrong:
+      - says: 'Answer, since only the leader answers lookups'
+        breaks: 'M1 was replaced and doesn''t know it, so Lou hears Fir while Kit hears Oak'
+      - says: 'Write the lookup in the log first'
+        breaks: 'the answer would be right, but lookups arrive three times as fast as one leader can get entries saved'
+    exit: How does asking three machines tell a leader that it hasn't been replaced?
+
+  - id: snapshot
+    title: Cut the log, and still catch machines up
+    reason:
+      kind: number
+      n: log_week_bytes
+      against: table_bytes
+      says: >-
+        M4 was away for a week. The log grew by {{log_week_bytes}} in that time, and M4 would have to take
+        all of it to rebuild a table of {{table_bytes}}.
+    idea: >-
+      Save the table, and drop the old log behind it. Each machine now and then writes its whole table to disk, with the
+      position and term of the last entry in it. This is a snapshot. Only committed entries go in. Then the machine deletes
+      the oldest part of the log, and keeps a tail: the last {{table_bytes}} of it. A machine that restarts loads its snapshot and reads the
+      rest of the log. For a follower that needs entries the leader has already dropped, the leader sends the snapshot, then
+      the entries after it. The snapshot's position and term let the check from step 7 carry on from there.
+    worked: >-
+      With small numbers: M2's snapshot says "up to position 9, term 2: shard 7 is on Oak". Its log still holds a tail, 8 and 9, and then
+      10. M5 was away for a moment and its log ends at 7: it takes 8, 9 and 10. M4 comes back with its log ending at 5, and needs 6. M2
+      no longer has 6, so it sends the snapshot, then 10. M4 never sees 6 to 9, and its table is the same.
+    why_enough: >-
+      Take a snapshot when the log since the last one has grown as big as the table. Then the disk holds a few times the
+      table at most. The tail covers about {{tail_minutes}} of changes, so a machine that was away for less than that takes only the
+      entries it missed. One that was away longer gets the snapshot, which is less to send than the log it replaces.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Keep the whole log, and let M4 read it'
+        verdict: 'works at a cost'
+        why: '{{log_week_bytes}} a week, on every machine, nearly all of it about records that have changed since'
+      - try: 'Delete entries older than a day'
+        verdict: breaks
+        why: 'a shard that last moved a month ago would vanish from the table on the next restart'
+      - try: 'Save the table, then drop the old log behind it'
+        verdict: 'our pick'
+    cost: >-
+      Writing and sending a whole table is a burst of work. It goes in pieces, beside the heartbeats, so that it
+      doesn't hold them up and start an election. The pieces come from a view frozen at one position, while changes go on
+      in new copies of their records.
+    leaves_open: M4 and M5 are back. But M5 is old, and we want to retire it for good.
+    numbers: [log_week_bytes, table_bytes, tail_minutes]
+    term: snapshot
+    pictures: [map:snapshot, log-against-table, table-then-tail]
+    ask: M4 was away for a week. What's the least the leader can send to bring it up to date?
+    wrong:
+      - says: 'Every entry it missed'
+        works_at_a_cost: '{{log_week_bytes}} to rebuild a table of {{table_bytes}}, and the leader must keep it all'
+      - says: 'Only the table'
+        breaks: 'without its position and term, M4 can''t tell which entry comes next, or check that its log agrees'
+    exit: Why must a snapshot carry a position and a term?
+
+  - id: membership
+    title: Swap a machine, one change at a time
+    reason:
+      kind: example
+      says: >-
+        M6 takes M5's place. We change the list of members in a file on each machine. M1, M2 and M6 have the
+        new list, and M3, M4 and M5 still have the old one. Each three is a majority of its own list, and they
+        share no machine.
+    idea: >-
+      Every rule so far rests on two majorities sharing a machine. So never make a change that breaks that. Add one machine,
+      or remove one, never both at once. The old five need three and the new six need four. That's seven picks from six
+      machines, so they still share one. The member list is an entry in the log, and each machine goes by the
+      newest list in its log. A snapshot carries the newest list up to its position. The next change starts only when the last one is committed,
+      and a new leader changes nothing until its blank entry is committed. M6 first
+      copies the log without a vote, as a learner, so that it's ready to help when it counts.
+    worked: >-
+      M6 joins as a learner, and takes the snapshot and the rest of the log. The leader adds an entry: "the group is M1 to M6".
+      Four of the six save it. Then it adds "the group is M1, M2, M3, M4 and M6", and three of those five save it. M5 is switched
+      off. If M5 were dead already, we'd remove it first and then add M6. Then, if M6 turns out broken too, the group isn't
+      six with two of them down, where one more failure stops it. M6 goes in the one-machine zone, so losing a zone still leaves
+      four of six. If M5 leads, it hands over first.
+    moves: [wrong-answer-failing, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Give every machine the new list at the same moment'
+        verdict: breaks
+        why: 'there is no same moment: some machine always switches later'
+      - try: 'Stop all five, change the list, and start again'
+        verdict: 'works at a cost'
+        why: 'it is safe, but the whole company waits while we do it'
+      - try: 'One machine at a time, each change an entry in the log'
+        verdict: 'our pick'
+    cost: >-
+      A swap takes two changes, and between them four of six must save each decision. Someone has to ask for it: the
+      service doesn't remove a quiet machine by itself, because quiet isn't dead.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: learner
+    pictures: [map:membership, two-lists]
+    ask: M6 is to replace M5. What goes wrong if each machine simply gets the new list when we reach it?
+    wrong:
+      - says: 'Nothing, since both lists have five machines and need three'
+        breaks: 'M1, M2 and M6 can elect one leader while M3, M4 and M5 elect another'
+      - says: 'Add M6 with a vote while it''s still empty'
+        works_at_a_cost: 'four of six must save each decision, and M6 can''t help until it has caught up'
+    exit: Why is adding one machine safe, when swapping one for another in a single change isn't?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-move
+      title: Kit moves shard 7
+      lines:
+        - Kit sends "if shard 7 is on Fir, move it to Oak" to the leader. A follower that gets it says who leads.
+        - The leader adds it at the next position with its term, and saves it.
+        - It sends the entry to the followers, with the position and term of the entry before it.
+        - Each follower checks the leader's term and the entry before, saves the new one, and says so.
+        - At {{quorum}} saves, its own included, this entry of its own term is committed. The leader changes its table.
+        - It tells Kit yes.
+        - The next message tells the followers how far is committed, and they change their tables.
+    - id: flow-leader
+      title: The leader dies
+      lines:
+        - The heartbeats stop. After a random wait of up to {{wait_max_s}}, one follower stands in the next term.
+        - Each machine votes once in that term, and only for a log at least as far along as its own. It saves its vote first.
+        - With {{quorum}} votes, the follower leads. It saves a blank entry on a majority, which commits everything before it.
+        - It brings the other logs in line with its own.
+        - Callers that got no answer ask again.
+        - If the old leader was only cut off, the next machine it reaches refuses it, and it follows.
+    - id: flow-lookup
+      title: Lou looks up shard 7
+      lines:
+        - Lou asks the leader where shard 7 is.
+        - The leader notes how far the log is committed, and asks the others if it still leads.
+        - '{{quorum}} yeses, its own included, cover every lookup waiting.'
+        - It answers from its table, once the table has reached that point.
+        - If the yeses don't come, it doesn't answer, and Lou tries another machine.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: old-entries
+    title: 'Why three copies are sometimes not enough'
+    covers: >-
+      A traced run. M1 saves a move on M1 and M2 and dies. M5 leads term 2 with votes from M3 and M4, saves one entry on
+      itself and dies. M1 leads term 3 and copies its old move to M3, so three have it. M5 can still win with votes from
+      M2, M3 and M4, and replace it. The same run with M1's blank entry of term 3 on three machines, where M5 can't win
+    pictures: [replaced-entry]
+  - id: retries
+    title: 'When a request can''t be repeated safely'
+    covers: >-
+      "add one" has no condition to stop a repeat, and a late copy of a move can land after shard 7 is back on Fir. Each
+      caller numbers its requests, the table keeps the last number and answer for each caller, every machine keeps the
+      same ones because they come from the log, snapshots carry them, and when they may be dropped
+  - id: disk
+    title: 'What must be on disk, and a disk that is lost'
+    covers: >-
+      The term, the vote and the log are saved before any reply. The table and how far is committed can be worked out again. Saving many
+      entries in one disk write. A machine that comes back with an empty disk has forgotten its votes, so it
+      rejoins as a new member and never under its old name. A checksum on each entry
+  - id: rejoin
+    title: 'A machine that keeps calling elections'
+    covers: >-
+      A cut-off machine stands again and again, and its term climbs. When it's back, its high term makes a healthy leader step
+      down. Ask first whether an election could be won, without raising the term, and don't say yes while a leader is
+      heard. The same for a removed machine nobody told. A leader that can't commit steps down, cut off or with a stuck disk
+    pictures: [climbing-number]
+  - id: many-changes
+    title: 'Changing several machines at once'
+    covers: >-
+      A middle stage where each decision needs a majority of the old list and of the new one, what it buys and why it is
+      harder. Why a new leader commits its blank entry before it changes the list, shown on two
+      half-made changes. Three machines gone for good, and what a forced restart can lose
+  - id: cheap-reads
+    title: 'Answering more lookups'
+    covers: >-
+      A leader's lease and what it trusts the clocks with. A follower that asks the leader how far is committed, waits
+      and answers. Callers that keep a copy and are told of changes, each with its position, so that an older answer never replaces a newer one
+  - id: old-owner
+    title: 'When Fir wakes up'
+    covers: >-
+      The service says Oak, but Fir was only cut off and still takes customers' writes. One agreed answer doesn't stop a machine that
+      hasn't heard it. Fir holds shard 7 for a limited time and stops by itself. The service logs that it won't renew, and the move waits out the last
+      one. The position of the move is a rising number that Oak shows to the stores first, and they check it on every write
+  - id: other-ways
+    title: 'Other ways'
+    covers: >-
+      Three, five or seven machines. More changes than one leader can save: many groups, each with its own shards, and what is
+      lost between them. Raft, which this design follows, beside Paxos and ZooKeeper's Zab. Why no design can promise to always decide in
+      time, and why ours gives up time and never correctness
+
+pictures:
+  - id: question
+    shows: 'Kit and Lou ask, five machines must give one answer, services look it up'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: last-seconds
+    shows: 'Kit is told Oak, two of five machines die, then Lou asks'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: question
+    note: 'The dead two stay unnamed (question marks), since nobody can choose them. It must not show how many had saved Oak: that is step 2.'
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-machine, majority, vote, timeout, old-leader, reads, snapshot, membership]
+    note: 'one-machine: controllers, leader, log, table. majority: followers, with their logs. vote: term and vote. timeout and old-leader change words only (heartbeats, then a term on each message). reads: services. snapshot: snapshots. membership: the new machine, one copy, there only during a swap. The other steps show the stage before. No arrows both ways between two boxes.'
+  - id: two-requests
+    shows: 'Positions 5, 6 and 7 of the log, and the table after each'
+    kind: 'numbered log with the table under it, step-through'
+    look: sketch
+    where: one-machine
+  - id: two-picks
+    shows: 'Five machines, one ring round three, then a second ring round any three'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: majority
+    note: 'The picture of the whole story. Later pictures keep the five machines in the same places, and mark the shared machine the same way.'
+  - id: third-save
+    shows: 'M1 sends position 6, two followers save it, Kit is told, the slow two save later'
+    kind: 'sequence, animated'
+    look: sketch
+    where: majority
+  - id: ballots
+    shows: 'M2 and M5 ask for votes in term 2, and each machine''s one vote'
+    kind: 'hand-made drawing, step-through'
+    look: sketch
+    where: vote
+  - id: even-votes
+    shows: 'M1 is dead, and M2 and M4 have two votes each'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: timeout
+  - id: four-waits
+    shows: 'The last heartbeat, then four waits of different lengths on one time axis'
+    kind: 'bands on a time axis'
+    look: clean
+    where: timeout
+  - id: who-votes
+    shows: 'Four logs side by side, M5 asks for votes, and what each one says'
+    kind: 'log strips, then answers'
+    look: sketch
+    where: up-to-date
+  - id: two-sides
+    shows: 'M1, M5 and Lou on one side, the others and Kit on the other, then a late message to M3'
+    kind: 'hand-made drawing, step-through'
+    look: sketch
+    where: old-leader
+  - id: step-back
+    shows: 'M2''s log over M1''s: the check at 6, then at 5, then the repaired log'
+    kind: 'two log strips, step-through'
+    look: sketch
+    where: repair
+  - id: half-done
+    shows: 'Position 6 on M1 and M2 when M1 dies, then M2''s blank entry at 7'
+    kind: 'log strips, step-through'
+    look: sketch
+    where: settle
+  - id: old-table
+    shows: 'Lou asks M1 during a split: from its own table, then after asking the others'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: reads
+  - id: log-against-table
+    shows: 'A week of log beside the table, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: snapshot
+  - id: table-then-tail
+    shows: 'M5 takes the few entries it missed from the tail. M4''s log ends at 5, so it gets the snapshot up to 9, then 10'
+    kind: 'hand-made drawing, step-through'
+    look: sketch
+    where: snapshot
+  - id: two-lists
+    shows: 'Six machines: two threes with no shared machine, then three of five beside four of six'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: membership
+    note: 'Drawn like two-picks, so the missing shared machine is seen at once.'
+  - id: flow-move
+    shows: 'One move, from Kit''s request to the followers'' tables'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-leader
+    shows: 'The leader dies, and a follower takes over'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-lookup
+    shows: 'One lookup, with the question to the other machines'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What each machine keeps on disk, and what is only in memory'
+    kind: tables
+    look: clean
+    where: final
+  - id: replaced-entry
+    shows: 'Five logs over four terms: an old entry on three machines, then without it'
+    kind: 'log strips, step-through'
+    look: sketch
+    where: 'go deeper'
+  - id: climbing-number
+    shows: 'M5 alone, its term climbing, then back among the others'
+    kind: 'sequence'
+    look: sketch
+    where: 'go deeper'
