@@ -3,8 +3,10 @@ function minOperations(nums) {
   let prev = nums[0];
   for (let i = 1; i < nums.length; i++) {
     if (nums[i] <= prev) {
-      ops += prev + 1 - nums[i];
-      prev = prev + 1;
+      const raised = prev + 1;
+      const added = raised - nums[i];
+      ops += added;
+      prev = raised;
     } else {
       prev = nums[i];
     }
