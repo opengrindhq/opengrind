@@ -1,5 +1,5 @@
 def min_length_after_removals(nums: list[int]) -> int:
-    # Wrong on purpose: always pairs the front element with the first later element of a different value.
+    # Wrong on purpose: always removes the first number with the next one that differs from it.
     rest = list(nums)
     while True:
         for j in range(1, len(rest)):

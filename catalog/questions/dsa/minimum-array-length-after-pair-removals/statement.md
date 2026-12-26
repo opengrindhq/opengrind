@@ -1,6 +1,8 @@
-You get a list of whole numbers, sorted from smallest to largest. You may repeat this step any number of times: pick two elements whose values are different, and remove both of them. The elements that are left keep their order.
+You get a list of whole numbers, sorted from smallest to largest. The same number may appear more than once. You may repeat this step any number of times: pick two numbers in the list that are different from each other, and remove both of them.
 
-Return the fewest elements that can be left after you stop.
+Return the fewest numbers that can be left when you stop.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
