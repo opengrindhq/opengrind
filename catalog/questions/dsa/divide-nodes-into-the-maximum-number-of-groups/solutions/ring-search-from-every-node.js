@@ -4,16 +4,16 @@ function magnificentSets(n, edges) {
         adj[a].push(b);
         adj[b].push(a);
     }
-    // For each piece (keyed by its smallest node), the most groups any one starting node can give.
+    // For each piece (named by its smallest node), the most groups any one start gives.
     const best = new Array(n + 1).fill(0);
     for (let start = 1; start <= n; start++) {
         const dist = new Array(n + 1).fill(-1);
         const queue = [start];
         dist[start] = 0;
-        let smallest = start;
+        let piece = start;
         for (let i = 0; i < queue.length; i++) {
             const v = queue[i];
-            smallest = Math.min(smallest, v);
+            piece = Math.min(piece, v);
             for (const w of adj[v]) {
                 if (dist[w] === -1) {
                     dist[w] = dist[v] + 1;
@@ -24,7 +24,8 @@ function magnificentSets(n, edges) {
                 }
             }
         }
-        best[smallest] = Math.max(best[smallest], dist[queue[queue.length - 1]] + 1);
+        const groups = dist[queue[queue.length - 1]] + 1;
+        best[piece] = Math.max(best[piece], groups);
     }
     return best.reduce((x, y) => x + y, 0);
 }

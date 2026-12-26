@@ -1,5 +1,5 @@
 def magnificent_sets(n: int, edges: list[list[int]]) -> int:
-    # Wrong on purpose: searches in rings only from the first node of each piece.
+    # Wrong on purpose: searches outward only from the first node of each piece.
     adj = [[] for _ in range(n + 1)]
     for a, b in edges:
         adj[a].append(b)
@@ -21,5 +21,6 @@ def magnificent_sets(n: int, edges: list[list[int]]) -> int:
                     return -1
         for v in queue:
             seen[v] = True
-        total += dist[queue[-1]] + 1
+        groups = dist[queue[-1]] + 1
+        total += groups
     return total

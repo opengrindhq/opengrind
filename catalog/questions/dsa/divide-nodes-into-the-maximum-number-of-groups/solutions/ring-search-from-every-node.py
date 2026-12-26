@@ -3,7 +3,7 @@ def magnificent_sets(n: int, edges: list[list[int]]) -> int:
     for a, b in edges:
         adj[a].append(b)
         adj[b].append(a)
-    # For each piece (keyed by its smallest node), the most groups any one starting node can give.
+    # For each piece (named by its smallest node), the most groups any one start gives.
     best = {}
     for start in range(1, n + 1):
         dist = [-1] * (n + 1)
@@ -17,6 +17,7 @@ def magnificent_sets(n: int, edges: list[list[int]]) -> int:
                 elif dist[w] == dist[v]:
                     # An edge inside one ring closes an odd loop, so no split exists.
                     return -1
-        key = min(queue)
-        best[key] = max(best.get(key, 0), dist[queue[-1]] + 1)
+        piece = min(queue)
+        groups = dist[queue[-1]] + 1
+        best[piece] = max(best.get(piece, 0), groups)
     return sum(best.values())
