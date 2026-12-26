@@ -1,11 +1,13 @@
 def min_operations(nums: list[int]) -> int:
-    # Wrong on purpose: only a strictly smaller element is treated as out of order.
+    # Wrong on purpose: an element equal to the one before it is left alone.
     ops = 0
     prev = nums[0]
     for i in range(1, len(nums)):
         if nums[i] < prev:
-            ops += prev + 1 - nums[i]
-            prev = prev + 1
+            raised = prev + 1
+            added = raised - nums[i]
+            ops += added
+            prev = raised
         else:
             prev = nums[i]
     return ops

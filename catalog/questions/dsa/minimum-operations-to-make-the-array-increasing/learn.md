@@ -1,26 +1,31 @@
 ## Pattern
 
-One pass from left to right, fixing each element as cheaply as possible and carrying the fixed value forward.
+A greedy pass from left to right: end each element on the lowest value it can have, and remember that value for the next one.
 
 ## Key insight
 
-Elements can only go up, and each one has to beat the one before it. Raising an element as little as possible keeps the bar for the next element as low as possible, so the local choice never hurts the total.
+An operation only adds, and each element has to beat the one before it. So each element has a lowest value it can end on, set by its own value and by where its neighbour ended. Ending there takes the fewest operations now, and it leaves the next element the least to beat.
 
 ## Questions that lead there
 
-1. Can an element ever go down? What does that mean for the choices you have?
-2. Take 2, 2. How many steps does the second one need?
-3. After you raise an element, what value does the next element have to beat?
-4. Is it ever worth raising an element higher than it needs to be?
-5. Which comparison makes two equal neighbours count as out of order?
+1. Show `question`. Which elements break the rule, and why is the last one among them?
+2. Can an element ever go down? So what is the lowest value element 0 can end on?
+3. Element 1 is 2, and it has to beat 4. What is the lowest value it can end on, and how many operations is that?
+4. Do you have to add 1 at a time to count them?
+5. Show `walk`, then step through it. After each step, what does the next element have to beat?
+6. Element 2 stays where it is. How did the code know?
+7. Would it ever help to raise an element higher than it must go? Show `one-higher`, then step through it.
+8. Why can't any plan end an element lower than this one does?
+9. What is the only value the code has to remember from one element to the next?
 
 ## Traps
 
-- **Comparing with the original neighbour.** Ask what the next element has to beat after a raise. Let them run `trap-flat-run`.
-- **Allowing equal neighbours.** Ask whether an equal pair is strictly increasing. Let them run `trap-equal-pair`.
-- **Counting the new value instead of the steps.** The cost is the difference, not the target. Let them run `ceiling-pair` and check the count by hand.
+- **Comparing with the value the neighbour was given.** Ask what the next element has to beat after a raise. Show the picture given-value, then let them run `trap-flat-run`.
+- **Leaving equal neighbours alone.** Ask whether 5, 5 is strictly increasing. Let them run `trap-equal-pair`.
+- **Adding the new value to the total.** Ask how many operations take 10,000 to 10,001. Let them run `ceiling-pair`.
+- **Sorting first.** Ask whether an operation can move an element. Let them run `example-2`, where sorting gives 1 and the answer is 4.
 
 ## Prerequisites
 
-- A single loop that carries a value from one step to the next.
-- Why a locally cheapest choice can be the best overall.
+- A loop that carries one value from each step to the next.
+- The difference between strictly increasing and never falling.
