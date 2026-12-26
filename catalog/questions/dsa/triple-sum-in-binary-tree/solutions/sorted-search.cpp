@@ -18,13 +18,13 @@ public:
         sort(values.begin(), values.end());
         int n = values.size();
         for (int i = 0; i + 2 < n; i++) {
-            int lo = i + 1, hi = n - 1;
+            int low = i + 1, high = n - 1;
             int target = x - values[i];
-            while (lo < hi) {
-                int s = values[lo] + values[hi];
-                if (s == target) return true;
-                if (s < target) lo++;
-                else hi--;
+            while (low < high) {
+                int pair = values[low] + values[high];
+                if (pair == target) return true;
+                if (pair < target) low++;
+                else high--;
             }
         }
         return false;

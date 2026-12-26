@@ -10,13 +10,13 @@ function hasTripleSum(root, x) {
     values.sort((a, b) => a - b);
     const n = values.length;
     for (let i = 0; i + 2 < n; i++) {
-        let lo = i + 1, hi = n - 1;
+        let low = i + 1, high = n - 1;
         const target = x - values[i];
-        while (lo < hi) {
-            const s = values[lo] + values[hi];
-            if (s === target) return true;
-            if (s < target) lo++;
-            else hi--;
+        while (low < high) {
+            const pair = values[low] + values[high];
+            if (pair === target) return true;
+            if (pair < target) low++;
+            else high--;
         }
     }
     return false;

@@ -1,8 +1,13 @@
-You are given a binary tree with `N` nodes. Each node holds one integer. The tree is given as a list of values in level order, and a missing child is shown as null.
+You are given a binary tree with `N` nodes and an integer `x`. Each node holds one integer. Decide whether three different nodes hold values that add up to `x`.
 
-You are also given an integer `x`. Decide whether three different nodes hold values that add up to `x`. The three nodes must be different nodes, but their values may repeat.
+<figure data-figure="question"></figure>
 
-Return true if such three nodes exist, and false otherwise.
+- The three nodes can be anywhere in the tree. They don't have to be next to each other.
+- Each node counts once. Two different nodes may hold the same value.
+
+Return true if three such nodes exist, and false otherwise.
+
+The tree is written as a list in level order: top to bottom, and left to right in each level. A missing child is written as null.
 
 ## Constraints
 
