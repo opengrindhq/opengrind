@@ -3,8 +3,10 @@ class Solution {
         boolean[] reachable = new boolean[k + 1];
         reachable[0] = true;
         for (int x : nums) {
+            // Go down from k, so each number is used at most once.
             for (int s = k; s >= x; s--) {
-                if (reachable[s - x]) reachable[s] = true;
+                int rest = s - x;
+                if (reachable[rest]) reachable[s] = true;
             }
         }
         return reachable[k];
