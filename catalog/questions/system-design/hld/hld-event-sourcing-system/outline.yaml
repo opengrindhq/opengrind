@@ -1,0 +1,711 @@
+# Event Sourcing System: the story's spine, written before any other file.
+# Every other file names these step ids. A number is an id in numbers.yaml; a picture is
+# an id in figures.yaml (map:<step> is the growing map's stage for that step).
+#
+# Words, one name per thing, in every file: an *event* is one fact in the history; a *stream*
+# is one account's events; an event's *version* is its number in its stream (1, 2, 3...); its
+# *position* is its number in its partition; a *view* is a read view; a *group* is three
+# copies of the same data on three machines; the *accounts service* decides, the *event
+# store* only keeps and checks.
+outline: 1
+question: hld-event-sourcing-system
+
+hard: >-
+  The history is the only truth, so an accepted event can't be lost, reordered or edited. Yet
+  two payments can read the same balance and both try to write what comes next. And a
+  history is slow to read, so everything people look at is a copy that lags, that may have a
+  bug, and that must be rebuilt from years of events while payments go on.
+
+way_in:
+  main: one-hard-idea
+  also: [two-people-one-thing, grow-by-requirement]
+  why: >-
+    Event sourcing is usually opened with boxes and three new words, and a newcomer never sees
+    why anyone would want it. Here it opens with a complaint a balance can't answer: Ines's
+    balance is 75, so why was her rent of 50 declined? The answer is a numbered list of seven
+    events, small enough to hold in the head. The one hard idea is that the list is the truth and
+    everything else can be thrown away and made again. Every later step puts one new question to
+    the same list, and nearly every answer uses an event's number: which of two payments goes next,
+    where a snapshot stops, how far a view has read, which events have been archived. The two
+    payments meet in step 2. The auditor asks at the start, and is fully answered only in the last
+    two steps.
+
+example:
+  story: >-
+    Ines has an account at Harbour Bank. On 5 March at 18:00 she pays 60 by card for shoes, and in
+    the same moment her rent of 50 goes out. Her balance is 90. The card payment goes through and
+    the rent is declined. The day before, she had handed in 45 in cash at a branch whose line was
+    down, and the bank only recorded it on 6 March. That evening her balance reads 75 and she complains:
+    she had enough, so why was the rent declined? In June, Omar, the auditor, has to find out, and to
+    be sure that nobody has touched the record since.
+  small: >-
+    Ines's stream. 1 opened, 1 March, balance 0. 2 deposited 100, 1 March, 100. 3 withdrew 30,
+    2 March, 70. 4 deposited 20, 3 March, 90. 5 paid 60 by card, 5 March, 30. 6 rent of 50
+    declined, 5 March, still 30. 7 deposited 45 in cash, handed in on 4 March and recorded on
+    6 March, 75. The final flow adds a normal one: 8 paid 15 for lunch, 7 March, 60.
+  values:
+    account_holder: Ines
+    auditor: Omar
+    bank: Harbour Bank
+    balances: [0, 100, 70, 90, 30, 30, 75]
+    card_payment: 60
+    rent: 50
+    late_cash: 45
+    lunch: 15
+
+scope:
+  asks:
+    - you: What needs a strict order?
+      them: The events of one account. Between two different accounts, no order is promised.
+    - you: May we ever lose an event we said yes to?
+      them: No. One data centre may go down at any time. If we can't save safely, refuse the payment.
+    - you: Who decides whether a payment is allowed?
+      them: The service that owns the accounts. The store keeps events for it, and for others such as stock counts, without knowing their rules.
+    - you: How fresh must the read views be?
+      them: A second or so behind is fine, but people must see their own payment at once.
+    - you: How long do we keep the history?
+      them: Seven years at least, with every event. Anything older than a few months is rarely read.
+    - you: What does an auditor ask for?
+      them: What an account looked like at the end of a given day, what we knew then, and proof that nobody has changed it since.
+  must:
+    - Append events to a record's history, in a strict order, and never change or drop one.
+    - Stop two writers who read the same state from both going ahead.
+    - Build read views from the history, and rebuild them while appends go on.
+    - Move old history to cheaper storage, still readable.
+    - Show an auditor a record as it was on any day, with proof.
+  well:
+    - '{{peak_appends}} on a busy payday.'
+    - An accepted event survives the loss of any one data centre.
+    - A payment is decided in well under a second, even on an account with a long history.
+  not_now:
+    - The payment itself, such as cards and other banks. We record what the accounts service decides.
+    - Losing a whole region of data centres at once.
+
+numbers_that_matter:
+  - n: peak_appends
+    decides: 'Whether one group of machines can take every append. It can''t, so accounts are split.'
+  - n: history_per_machine
+    decides: 'Whether all seven years stay on the machines that take payments. They don''t.'
+  - n: rebuild_one
+    decides: 'Whether one worker can rebuild a view from the whole history. It can''t, so many work side by side.'
+
+steps:
+  - id: every-change
+    title: Keep every change, not just the balance
+    reason:
+      kind: example
+      says: 'Ines''s row says 75. Her rent of 50 was declined. Each payment wrote over the last balance, so the row can''t say why.'
+    idea: >-
+      Keep the changes, not the result. Each change is an event, a fact that has happened: "deposited
+      100", "paid 60 by card". We add it to the end of that account's stream with the next number, its
+      version, and never edit or delete it. The balance isn't the record any more. We get it by
+      replaying: start at 0 and apply the events in order. To see an earlier day, stop earlier.
+    moves: [tiny-example, simplest-design, options-with-verdicts]
+    options:
+      - try: 'Keep the balance, and write a line in an audit table as well'
+        verdict: 'works at a cost'
+        why: 'written in one transaction the two agree, but the balance is what everyone uses, so a code path that forgets the audit line goes unnoticed'
+      - try: 'Keep only the events, and work the balance out from them'
+        verdict: 'our pick'
+        why: 'there is one record: the balance is made from it, so the two can''t disagree, and no change can reach the balance without being in the history'
+    worked: >-
+      Replay Ines's first four events: 0, then 100, 70, 90. For the end of 2 March, stop after
+      event 3: 70. An event that turns out to be wrong is put right by adding one that reverses it.
+    cost: Reading a balance now means reading a history. And events are kept for years, so their shape has to be chosen with care.
+    leaves_open: Two payments for Ines arrive at the same moment, and both want to write event 5.
+    numbers: []
+    term: event-sourcing
+    pictures: ['account-page:events', map:every-change]
+    ask: The balance row says 75 and can't say why the rent was declined. What should we store instead?
+    wrong:
+      - says: 'Add a "last changed" time and reason to the row'
+        breaks: 'it explains only the last change; the one before it is written over'
+      - says: 'Keep the balance and an audit table beside it'
+        works_at_a_cost: 'two records of the same thing, and only the balance is used every day, so nobody sees when the audit table falls behind'
+    exit: How do we get Ines's balance at the end of 2 March from her events?
+
+  - id: next-event
+    title: Catch two payments that read the same balance
+    reason:
+      kind: example
+      says: 'The card payment of 60 and the rent of 50 both replay to event 4 and see 90. Each looks fine alone. Together they spend 110.'
+    idea: >-
+      Each append says which version it was decided on: "add this after version 4". The store adds
+      it only if 4 is still the stream's last version, and does the check and the write as one atomic step.
+      The card payment gets there first and becomes event 5. The rent also says "after 4", but the last
+      version is now 5, so the store refuses it. The accounts service reads event 5, sees 30, decides again, and
+      appends "rent of 50 declined" after version 5: a refusal is a fact too, one that changes no balance. The store knows nothing about balances. It only
+      promises that nobody writes on top of something they haven't read. That one rule also gives strict
+      order: no gaps, and no two events with the same version.
+    moves: [tiny-example, options-with-verdicts, real-sql]
+    options:
+      - try: 'Read the balance once more just before writing'
+        verdict: breaks
+        why: 'the other payment can still land between that read and the write'
+      - try: 'Lock the account while a payment is decided'
+        verdict: 'works at a cost'
+        why: 'every payment waits its turn, and a service that dies holding the lock blocks the account until it times out'
+      - try: 'Append only if the version hasn''t moved'
+        verdict: 'our pick'
+        why: 'nobody waits, and clashes on one person''s account are rare'
+    worked: >-
+      In SQL, one transaction. Update the stream's row to version 5 where its version is 4. If no
+      row changed, stop: someone else was first. Otherwise insert event 5. A primary key on stream and
+      version is the second guard.
+    cost: The loser reads and decides again. After a few tries it gives up and says "busy, try again". On an account with hundreds of payments a second, most tries would lose (Go deeper).
+    leaves_open: The store said yes to the card payment, but the reply never arrived.
+    numbers: []
+    term: optimistic-concurrency
+    pictures: ['two-payments:check', map:next-event]
+    ask: Both payments read 90 and both want to be event 5. How does the store let only one through?
+    wrong:
+      - says: 'Read the balance again just before writing'
+        breaks: 'the other payment can land between the read and the write'
+      - says: 'Let the later one win'
+        breaks: 'the card payment disappears from the history though the shop was told yes'
+      - says: 'Lock the account'
+        works_at_a_cost: 'everyone waits for one payment at a time, and a dead holder blocks the account until a timeout'
+    exit: What does the store compare, and what does the rent payment do after it's refused?
+
+  - id: lost-reply
+    title: Count a resent payment once
+    reason:
+      kind: example
+      says: 'Event 5 is saved, but the reply gets lost. The shop''s terminal sends the 60 again. The version check can''t help: the service reads the new balance and decides afresh.'
+    idea: >-
+      The terminal gives each payment an id and uses the same id each time it sends it. The id is saved
+      with the event. In the same atomic step as the version check, and before it, the store looks for that id
+      in the stream. If it's there, nothing is added, and the store returns the first result: "paid,
+      event 5". The accounts service answers with what the store returned, not with what it has just decided. A
+      declined payment has an event too, so its resend also gets the same answer.
+    moves: [wrong-answer-failing, numbered-flow]
+    worked: >-
+      Without the id, the resend sees a balance of 30 and declines the 60. Ines has paid, and the shop
+      keeps the shoes. Had her balance been 200, she would have paid twice.
+    cost: One more index, on stream and payment id. We keep it as long as an event stays close at hand, months, while a terminal stops resending within a day.
+    leaves_open: Every event is on one machine's disk.
+    numbers: []
+    term: idempotency-key
+    pictures: ['resent-payment:answered-once']
+    ask: The terminal never got its answer and sends the 60 again. How do we avoid a second decision?
+    wrong:
+      - says: 'The version check already refuses it'
+        breaks: 'the service reads the new version first, so its second append is up to date and goes in'
+      - says: 'Look for a payment of the same amount in the last minute'
+        breaks: 'two real payments of the same amount a few seconds apart look like one'
+    exit: Why must the store look for the payment id before it compares versions?
+
+  - id: copies
+    title: Keep every accepted event when a machine dies
+    reason:
+      kind: requirement
+      says: 'We may never lose an event we said yes to. If this machine''s disk dies, all of them go.'
+    idea: >-
+      Keep three copies on three machines in three data centres: a group. One is the leader. It takes
+      every append, does the checks and sends the event to the two followers. It says yes only when two of the
+      three, itself included, have it on disk. That is a majority. If the leader dies, the two left
+      choose a new one. The copy that is behind can't win, and at least one of the two has every accepted event. A
+      leader that was cut off and wakes up can't get a second copy to agree, so it can't accept anything. A resend gets
+      "paid, event 5" only once event 5 is on two machines. A copy, the leader included, gives out an event only
+      once two copies have it. So a copy that is behind can give an old version but never a wrong one, and whatever is decided on it, a
+      yes or a no, is refused when it is appended.
+    moves: [options-with-verdicts, know-first]
+    options:
+      - try: 'Say yes at once, and copy a moment later'
+        verdict: breaks
+        why: 'if the leader dies in that moment, an event we said yes to is gone'
+      - try: 'Wait for all three copies'
+        verdict: 'works at a cost'
+        why: 'nothing is lost, but one slow or dead machine stops every payment'
+      - try: 'Wait for two of the three'
+        verdict: 'our pick'
+        why: 'any one machine can go, and nothing accepted goes with it'
+    cost: >-
+      Each append waits for a second data centre, a few milliseconds. If two of three are down we refuse
+      payments, as agreed. After a leader dies, payments wait some seconds for a new one. A payment the
+      dying leader hadn't answered may or may not be saved; the resend with its id settles it.
+    leaves_open: One leader takes every append for the whole bank.
+    numbers: []
+    term: quorum
+    pictures: ['three-copies:leader-dies', map:copies]
+    ask: The machine can die at any second. When may we tell the shop "paid"?
+    wrong:
+      - says: 'As soon as the leader has saved it'
+        breaks: 'the leader can die before it copies the event, and the new leader has never seen it'
+      - says: 'Take a backup every night'
+        breaks: 'a day of payments since the last backup is gone'
+      - says: 'When all three have it'
+        works_at_a_cost: 'one dead machine stops every payment'
+    exit: Why does a new leader always have every event we said yes to?
+
+  - id: partitions
+    title: Take a payday's payments
+    reason:
+      kind: number
+      n: peak_appends
+      against: group_appends
+      says: 'On payday we get more than twice what one group can safely save.'
+    idea: >-
+      Split by account. A hash of the account's id picks one of {{partitions}} partitions, and each partition
+      lives on one of {{groups}} groups. All of Ines's events are in one partition, so one leader still checks
+      her versions on its own. As the leader accepts events, it also numbers them in order within the
+      partition: that is an event's position. The number of partitions never changes, and there are
+      many more than groups, so they can move one at a time and be read side by side. When we add a group, whole partitions
+      move to it, so no stream is ever cut in two. The new group copies the partition and follows it. Then its writes pause for a
+      moment while ownership switches, and the old group refuses any later append.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Buy bigger machines'
+        verdict: 'works at a cost'
+        why: 'it may carry this payday, with little room for the next, and one leader still holds up the whole bank'
+      - try: 'Send each event to whichever group is free'
+        verdict: breaks
+        why: 'Ines''s events land on several groups, and no one of them can say what her last version is'
+      - try: 'Split by account'
+        verdict: 'our pick'
+        why: 'the version check only ever needs one account'
+    cost: >-
+      There is no order between accounts on different partitions, which nobody asked for. But a transfer from Ines
+      to someone else is now two appends, not one (Go deeper).
+    leaves_open: Appends are fast. Reading a long account before each one isn't.
+    numbers: [peak_appends, group_appends, partitions, groups]
+    term: partition
+    pictures: [payday-load, split-accounts, map:partitions]
+    ask: Payday brings {{peak_appends}}, and one group can save {{group_appends}}. How do we split the work without breaking the version check?
+    wrong:
+      - says: 'Send each event to whichever group is free'
+        breaks: 'no group knows Ines''s last version, so none can check it'
+      - says: 'Split by date, a group a month'
+        breaks: 'every payment today goes to this month''s group, so one group still takes the whole payday'
+    exit: Why must all of one account's events be on the same partition?
+
+  - id: long-account
+    title: Load an account with a long history
+    reason:
+      kind: number
+      n: shop_replay_s
+      says: 'A busy shop''s account gathers {{shop_events}} in a year. Every payment would replay them all first, and it has to be decided in well under a second.'
+    idea: >-
+      Now and then, save the result of a replay: "at version 729,900, the balance is 14,200". That is a snapshot. To load the
+      account, read the latest snapshot and only the events after it. We save one about every
+      {{snapshot_every}} events, in the background, after the append. That many replay in {{gap_replay_ms}}, and a much longer
+      gap would fit too. A snapshot is a shortcut, never the truth: if one is missing, loading takes longer. When the code that adds
+      up events changes, new snapshots are made in the background first. Until they are ready, the old code and its snapshots go on
+      serving.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Remember the balance in the accounts service''s memory'
+        verdict: 'works at a cost'
+        why: 'the version check keeps it safe, but every restart replays the whole account again'
+      - try: 'Save the balance with each append'
+        verdict: 'works at a cost'
+        why: 'loading is instant, and for one balance it is a fine answer; for a record with a lot in it, every append writes all of it again'
+      - try: 'Save a snapshot every so often'
+        verdict: 'our pick'
+        why: 'the replay is never much longer than the gap between two snapshots'
+    cost: A few more rows to keep, and a short replay each time. A snapshot made by code with a bug is wrong until it's made again, so it records which code made it.
+    leaves_open: This loads one account. The branch manager wants a total over thousands.
+    numbers: [shop_events, shop_replay_s, snapshot_every, gap_replay_ms]
+    term: snapshot
+    pictures: [snapshot-strip, map:long-account]
+    ask: A shop's account has {{shop_events}}, and each payment replays them all. How do we load it faster?
+    wrong:
+      - says: 'Delete the events before the snapshot'
+        breaks: 'the history is the record; without it nobody can explain last month, or fix a snapshot made with a bug'
+      - says: 'Keep the balance in memory'
+        works_at_a_cost: 'it works until the service restarts, and then every long account is slow again'
+    exit: What do we read to load the shop's account, and what happens if its snapshot is missing?
+
+  - id: views
+    title: Answer questions about many accounts
+    reason:
+      kind: requirement
+      says: 'The manager of the Dockside branch wants the total held there. Streams are kept by account, so we would have to replay every account at the branch.'
+    idea: >-
+      Keep a separate table shaped for that question: the total held at each branch. A view worker
+      reads each partition's events in position order and adds them up by branch. Each partition has its own
+      row for Dockside, so workers never wait for each other, and the page adds up a few rows. A worker saves the
+      new totals and the position it has reached in one transaction. That transaction goes through only if the saved position is still
+      the one this worker read; otherwise it rolls back. That is the one atomic check. A worker renews a claim on its partitions
+      every 2 seconds. When a claim is 10 seconds old, another worker takes it and starts from the saved position. If the first one had only
+      hung and wakes up, its check fails, so each event still counts once. Each question gets its own view, in whatever store suits it.
+      Nothing on the write side waits for a view.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Update the totals inside each append'
+        verdict: 'works at a cost'
+        why: 'always up to date, but every payment at a branch now waits for the same row, often on another group'
+      - try: 'Let a worker follow the events and keep a table'
+        verdict: 'our pick'
+    worked: >-
+      The worker has read partition 12 up to position 811. Position 812 is Ines's card payment. In one
+      transaction it takes 60 off Dockside and moves the saved position from 811 to 812. A second worker that also read 811 finds 812
+      there, and saves nothing.
+    cost: >-
+      A view runs a little behind. So a payment is never decided from a view. And when Ines pays and opens her
+      app, the app passes along the position her payment got. If the view hasn't reached it within
+      half a second, the app reads her stream instead.
+    leaves_open: A view is only as good as the code that builds it.
+    numbers: []
+    term: projection
+    pictures: [follow-events, late-worker, own-payment, map:views]
+    ask: The manager wants the total held at Dockside. How do we answer without replaying every account?
+    wrong:
+      - says: 'Update the total in the same transaction as the payment'
+        works_at_a_cost: 'every payment at the branch waits for one row, which may live on another group'
+      - says: 'Decide payments from the view, since it has the balance'
+        works_at_a_cost: 'the version check still stops a bad append if the view passes on the version, but a view that lags gets refused again and again'
+      - says: 'Save the position first, then the totals'
+        breaks: 'a crash between the two skips an event, and the total is wrong from then on'
+    exit: Why does the worker save its position in the same transaction as the totals?
+
+  - id: rebuild
+    title: Rebuild a view while people use it
+    reason:
+      kind: example
+      says: 'The Dockside total is wrong. For months the worker counted a reversed withdrawal as one more withdrawal. The events are right; the view''s code wasn''t.'
+    idea: >-
+      Build a second view beside the first. The fixed code starts at the first event, with its own table and
+      its own saved positions. Managers go on reading the old view. When the new one has caught up on every
+      partition, we check that the two differ only where a withdrawal was reversed, then switch readers to it in one change. The old one stays for a few days, so we
+      can switch back. One worker would need {{rebuild_one}} for seven years of events. Each partition can be read on its
+      own, so {{partitions}} workers at full speed would take {{rebuild_full}}. But that asks {{follower_load}} of each follower, more than its
+      disk gives. So the rebuild may use a quarter of each follower's reading, {{rebuild_cap}}, and takes {{rebuild_capped}}.
+    moves: [options-with-verdicts, breaking-number]
+    options:
+      - try: 'Correct the wrong rows by hand'
+        verdict: breaks
+        why: 'we would have to find every reversal by hand, and nothing shows we found them all'
+      - try: 'Empty the view and fill it again'
+        verdict: breaks
+        why: 'managers see totals that are far too low until it has caught up'
+      - try: 'Fill a second view, then switch'
+        verdict: 'our pick'
+        why: 'people see the old answer until the new one is ready'
+    cost: >-
+      Two views to store for a while, and until the switch people see the old, wrong total, marked as such. Only a view may start
+      again from the first event. A worker that sends texts or adds events never does, or people get old messages or are paid twice.
+    leaves_open: The rebuild takes days, because it reads seven years of events from the same machines that take payments. And those machines are filling up.
+    numbers: [rebuild_one, partitions, rebuild_full, follower_load, rebuild_cap, rebuild_capped]
+    term: blue-green
+    pictures: ['two-views:switched', map:rebuild]
+    ask: The view's code had a bug for months. How do we put the totals right without taking the page down?
+    wrong:
+      - says: 'Empty the table and replay into it'
+        breaks: 'for days the page shows totals that are far too low'
+      - says: 'Stop payments until it''s rebuilt'
+        breaks: 'the bank stops for days, to fix a page'
+      - says: 'Fix the code and carry on from here'
+        breaks: 'new events are right, but the old mistakes stay in the total'
+    exit: When do readers move to the new view, and what do they see until then?
+
+  - id: archive
+    title: Move old events to cheaper storage
+    reason:
+      kind: number
+      n: history_per_machine
+      against: recent_per_machine
+      says: 'After seven years each machine holds {{history_per_machine}}, nearly all of it never read. Filling a replacement machine takes {{refill_hours}}, with only two copies left meanwhile. And a rebuild reads all of it off the machines that take payments.'
+    idea: >-
+      Keep the last {{hot_days}} on the groups and the rest in object storage, such as S3, which is slower and far
+      cheaper. Just after midnight each partition's leader ends the day with an event of its own, "day
+      closed", so yesterday's events are final. An archiver then writes them to one file for each partition. The storage keeps the file in several data
+      centres. The archiver reads the file back, checks it, and lists it in a catalog with its first and last position. Only when the events are {{hot_days}} old,
+      and the file is in the catalog, does the group drop its copy. One row for each account always stays on the
+      group: its last version and a snapshot that covers everything dropped. The archiver makes that snapshot first for an account
+      that has none, such as Ines's, with seven events. So an account that has been
+      quiet for years can still take a payment. Refilling a machine now takes {{refill_recent_hours}}. Rebuilds, and new
+      snapshots when the code changes, read the old files, not the groups, so a rebuild takes {{rebuild_files}}.
+    moves: [breaking-number, numbered-flow]
+    options:
+      - try: 'Add disks and machines'
+        verdict: 'works at a cost'
+        why: 'three fast copies of events that nobody reads, and ever longer to replace a machine'
+      - try: 'Keep a snapshot and delete the old events'
+        verdict: breaks
+        why: 'the auditor needs the events themselves'
+      - try: 'Copy to cheap storage, check, then drop'
+        verdict: 'our pick'
+        why: 'the events stay readable, and no copy goes before another is known to be good'
+    worked: >-
+      If the archiver dies halfway, the next run writes the same file again: a closed day's events never
+      change. At every moment, each event is on the groups, in a checked file, or both.
+    cost: Reading an old event takes longer, and a year of one account is spread over hundreds of files. Each file carries an index by account, and auditors can wait a minute.
+    leaves_open: Everything is kept. But for the day of the rent, the events seem to give two different answers.
+    numbers: [history_per_machine, refill_hours, hot_days, recent_per_machine, refill_recent_hours, rebuild_files]
+    term: object-storage
+    pictures: ['archive-move:dropped', disk-load, map:archive]
+    ask: Nearly all of these events will never be read again, but none may be deleted. Where do they go, and when may a group drop its copy?
+    wrong:
+      - says: 'Move them: write the file and delete as we go'
+        breaks: 'a crash or a bad file in the middle loses events, and nothing shows it'
+      - says: 'Keep only the snapshot of old years'
+        breaks: 'a snapshot says how much, never why'
+    exit: What has to be true before a group drops an old event?
+
+  - id: given-day
+    title: Say what we knew on a given day
+    reason:
+      kind: example
+      says: 'Omar asks for Ines''s balance at the end of 5 March. The cash of 45 was handed in on 4 March but recorded on 6 March. Is the answer 30 or 75?'
+    idea: >-
+      Both, because they answer two questions. So every event carries two times. "Happened" comes from the
+      branch: 4 March. "Recorded" is stamped by the partition's leader as it accepts the event: 6 March. Replay
+      what was recorded by the end of 5 March and we get 30: what the bank knew. Replay what had happened by
+      then, using all we know today, and we get 75. The rent was declined because the bank knew of only 30. That is Ines's
+      answer: the decision followed the record, and the record was missing her cash. The recorded time
+      never runs backwards: a leader whose clock is behind reuses the last event's time. And once "day closed" is in the partition, every later event is stamped
+      with the next day or after, whatever the leader's clock says. If a quiet partition has nothing new after midnight, a nightly job asks its leader to close the
+      day. So a closed day never gains an event.
+    moves: [wrong-answer-failing, tiny-example]
+    cost: >-
+      Every report has to say which of the two it means. "Happened" is only what the branch told us, and that answer can
+      still change when another late event comes in. "Recorded" can't.
+    leaves_open: Omar has his answer. But why should he believe that nobody edited the list last week?
+    numbers: []
+    term: bitemporal
+    pictures: [two-times, map:given-day]
+    ask: The cash was handed in on 4 March and recorded on 6 March. What was the balance at the end of 5 March?
+    wrong:
+      - says: '75, because the cash was handed in by then'
+        breaks: 'it makes the declined rent look like a mistake; the bank hadn''t heard of the cash'
+      - says: '30, because that''s what the list said'
+        works_at_a_cost: 'it explains the decision, but hides that Ines had really handed in enough'
+      - says: 'Slip the cash in between events 4 and 5'
+        breaks: 'it changes the history, and event 6 would no longer make sense'
+    exit: Which of the two times explains why the rent was declined?
+
+  - id: proof
+    title: Prove nobody changed the history
+    reason:
+      kind: example
+      says: 'An engineer with access to the machines could edit event 6, or slip one in. All the copies and the archive would then agree on the lie.'
+    idea: >-
+      Hash each event's contents: a hash is a short fingerprint that changes if anything in it does. Then make a link for the event from
+      that content hash and the link before it in the partition. Change one old event and its link no longer fits, nor does any after it. Someone with full
+      access could work them all out again, so each night we take the link of every partition's "day closed" event, hash them all into one
+      daily digest, and send it to Omar's firm, where we can't touch it. In June we give him Ines's events in full, only the content hashes
+      of the other events in her partition that day, and the other partitions' last links. From those he works out the day's digest and compares it with the one his firm received in March. If they
+      match, that day is as it was when it was sealed. The firm expects one digest a day, and calls when one is missing.
+      A balance rests on every day she had events, so he checks each of those days.
+    moves: [wrong-answer-failing, tiny-example]
+    options:
+      - try: 'Take away everyone''s right to edit'
+        verdict: 'works at a cost'
+        why: 'worth doing, but it asks Omar to trust the people who hold the rights'
+      - try: 'Chain the hashes, and keep them ourselves'
+        verdict: breaks
+        why: 'whoever can edit an event can work out every later hash too'
+      - try: 'Chain the hashes, and hand over a digest each night'
+        verdict: 'our pick'
+        why: 'changing the past would mean changing Omar''s copy as well'
+    cost: >-
+      It proves the record hasn't changed since the digest was sent. It doesn't prove an event was true when it was
+      written, and an edit on the same day, before the digest goes out, wouldn't show. For an account used every day, a proof is long. And a content hash alone can be guessed at. (Go deeper answers both.)
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: hash-chain
+    pictures: ['linked-events:sealed', map:proof]
+    ask: Omar has the seven events. How can he be sure they are the ones we had in March?
+    wrong:
+      - says: 'Show him that all three copies match'
+        breaks: 'an edit made through the leader reaches every copy'
+      - says: 'Store a hash with each event'
+        breaks: 'whoever edits the event can write a new hash beside it'
+      - says: 'Only a few people can edit'
+        works_at_a_cost: 'then the proof is a promise from those few people'
+    exit: Why does the digest have to be kept by someone other than us?
+
+final:
+  picture: map:proof
+  flows:
+    - id: flow-pay
+      title: One payment, end to end
+      lines:
+        - On 7 March, a terminal sends a payment of 15 from Ines's account, with the payment's id.
+        - 'The accounts service loads her account: the latest snapshot, if she has one, and the events after it. The balance is 75, at version 7.'
+        - It asks the leader of her partition to append "paid 15" after version 7.
+        - The leader looks for the payment's id, then checks the version. Both pass, so this is event 8.
+        - It sends the event to its followers, and waits until one of them has it on disk.
+        - It answers the accounts service with the event's version and position.
+        - The accounts service answers, and the terminal shows "paid".
+        - A moment later, a view worker reads the event from a follower. It saves the new total and its position together.
+    - id: flow-audit
+      title: Omar's question, answered in June
+      lines:
+        - Omar asks for Ines's account at the end of 5 March.
+        - The audit service finds the daily files in the catalog, and reads her events from them.
+        - It replays what was recorded by then, which gives 30, and what had happened by then, which gives 75.
+        - It gives Omar both answers and her events. For each day it adds the content hashes of the partition's other events, and the other partitions' last links.
+        - Omar works out the digest of each of those days, and compares it with the one his firm was sent that night.
+  stored: stores
+
+recap:
+  picture: map:proof
+  check_yourself: from-exits
+
+go_deeper:
+  - id: hot-account
+    title: 'Hundreds of payments a second on one account'
+    covers: 'why most version checks would fail; one owner in the accounts service takes that account''s payments in turn and appends many events in one go; the owner holds a claim that another copy takes over after a timeout, and the version check stops a late owner; splitting deposits over sub-accounts'
+    pictures: [one-owner]
+  - id: transfer
+    title: 'Moving money between two accounts'
+    covers: 'two streams, so two appends; "sent" on the first, then "received" on the second, driven by a worker that reads the events; the transfer''s id makes a resend harmless, but the worker is never sent back to the first event; if the second is refused, an event gives the money back; what each person sees meanwhile'
+    pictures: [two-appends]
+  - id: event-shape
+    title: 'Changing what an event looks like'
+    covers: 'old events are never rewritten; new fields are optional; a type''s number in each event, and small functions that turn an old shape into the new one as it is read; snapshots are made again'
+  - id: personal-data
+    title: 'Erasing a person from a permanent history'
+    covers: 'names and addresses are encrypted with a key kept for that person, and the hash covers the encrypted text; deleting the key makes them unreadable and the proof still holds; views and snapshots are cleaned too; amounts stay'
+    pictures: [erased-person]
+  - id: one-account-proof
+    title: 'Proving one account without showing the others'
+    covers: 'a short event can be guessed from its content hash, so each event carries a random value; versions with no gap show that none in the middle is left out, and every account''s last version, sealed in "day closed", covers the end; a tree of hashes, with its root in "day closed", makes the proof short'
+    pictures: [masked-day]
+  - id: skipped-event
+    title: 'The event a view never saw'
+    covers: 'in a plain SQL table, numbers are handed out before commit, so 812 can appear before 811 and a worker that saves 812 skips 811 for good; our leader numbers events in the order it accepts them; with SQL, read only up to the oldest open transaction'
+    pictures: [late-commit]
+  - id: other-ways
+    title: 'Other ways, and when not to do this'
+    covers: 'a log such as Kafka as the store: ordered and copied, but with no check of an account''s version on append; a balance plus an audit table in one transaction; a database that keeps old row versions; most systems need history for only a few kinds of record'
+
+pictures:
+  - id: question
+    shows: 'Services that record changes, people who read them and an auditor, around an unknown'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [every-change, next-event, lost-reply, copies, partitions, long-account, views, rebuild, archive, given-day, proof]
+    note: 'next-event and lost-reply only change words; at rebuild a second view stands beside the first; given-day adds the audit service and the auditor; proof adds the nightly digest'
+  - id: account-page
+    shows: 'Ines''s balance row, then her seven events with the balance after each'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: [question, every-change]
+    stages: [row, events]
+  - id: two-payments
+    shows: 'The card payment and the rent both read 90; then both ask to append after version 4'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: next-event
+    stages: [both-read, check]
+  - id: resent-payment
+    shows: 'The reply to event 5 gets lost; then the terminal sends the payment again with its id'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: lost-reply
+    stages: [lost, answered-once]
+  - id: three-copies
+    shows: 'Event 5 on the leader and one follower, then the leader dies'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: copies
+    stages: [accepted, leader-dies]
+  - id: payday-load
+    shows: 'Payday''s appends a second against what one group saves, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: partitions
+  - id: split-accounts
+    shows: 'Three accounts'' events going to their partitions and groups'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: partitions
+  - id: snapshot-strip
+    shows: 'The shop''s long strip of events, with a saved balance near its end'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: long-account
+  - id: follow-events
+    shows: 'A view worker at position 811 applies Ines''s payment and moves its position with it'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: views
+    stages: [before, apply]
+  - id: late-worker
+    shows: 'A worker hangs, a second one takes over, and the first wakes up and is refused'
+    kind: 'sequence, three stages'
+    look: sketch
+    where: views
+    stages: [hangs, replaced, wakes]
+  - id: own-payment
+    shows: 'Ines pays, then opens her app before the view has caught up'
+    kind: sequence
+    look: sketch
+    where: views
+  - id: two-views
+    shows: 'The old view in use, the new one filling beside it, then the switch'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: rebuild
+    stages: [old, beside, switched]
+  - id: archive-move
+    shows: 'One day''s events: written to a file, checked, listed, and dropped once old'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: archive
+    stages: [day, checked, dropped]
+  - id: disk-load
+    shows: 'What one machine holds: seven years against the recent days, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: archive
+  - id: two-times
+    shows: 'The cash and the declined rent on two lines: when it happened, when it was recorded'
+    kind: 'bands on a time axis'
+    look: clean
+    where: given-day
+  - id: linked-events
+    shows: 'Events linked by their hashes, one edited, then the digest at Omar''s firm'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: proof
+    stages: [linked, edited, sealed]
+  - id: flow-pay
+    shows: 'One payment, end to end'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-audit
+    shows: 'Omar''s question, answered in June'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: events, account rows, views, files and catalog, digests'
+    kind: tables
+    look: clean
+    where: final
+  - id: one-owner
+    shows: 'Many payments queue at one owner, which appends them together'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: two-appends
+    shows: 'A transfer as two appends on two partitions, with the worker between them'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: erased-person
+    shows: 'An event whose name is locked with a personal key, before and after the key is deleted'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: masked-day
+    shows: 'A day''s events as Omar gets them: hers readable, the others as hashes'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: late-commit
+    shows: 'Two transactions: the lower number commits after the higher one'
+    kind: 'bands on a time axis'
+    look: clean
+    where: 'go deeper'
