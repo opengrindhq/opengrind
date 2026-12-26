@@ -1,0 +1,303 @@
+# Sam's lesson for Garbage Collection System: one entry per outline step, in its order, written ahead
+# for speech. Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-loop
+  frame: Ines keeps a film in our cloud storage. It's cut into chunks, and each version of it is a list of chunks. Version 1 is A, B and C. Version 2 is A, B and D, so it reuses A and B. Another upload died halfway and left a chunk E.
+  ask: Ines deletes version 1, which is A, B and C. Version 2 is A, B and D. What may we delete, and how do we find it?
+  answers:
+    right:
+    - C and E. Walk through every chunk in the store, and delete the ones that no version lists.
+    - Any chunk no version lists. Start from what's in the store and check each chunk against the database.
+    wrong:
+    - says: Delete version 1's chunks along with it
+      breaks: Version 2 still uses A and B, so her film would no longer open. And E would stay for good.
+      shows: who-uses@versions
+    - says: When a version is deleted, check only its own chunks
+      breaks: It never finds E. No version listed E, so no deleted version leads to it.
+      shows: who-uses@versions
+    - says: Keep a count of uses on every chunk
+      breaks: One missed change to a count stays wrong for good, and E never had a count to change. Keep the idea, though. We'll compare it properly when size becomes the problem.
+  hint: Look at each chunk in turn. Which of them does a version still list?
+  beats:
+  - say: Here are her versions and the chunks. A and B are still used by version 2, though version 1 is gone.
+    board: who-uses@versions
+  - say: A version listing a chunk is a reference to it. A, B and D have one. C and E have none, so they're garbage.
+    note: 'reference: a version lists the chunk'
+  - say: So start with a loop. For each chunk in the store, ask the database if any version lists it. If none does, delete it.
+    board: map@one-loop
+    note: for each chunk, does any version list it?
+  - say: The loop starts from the store, not from the version she deleted. Version 1 could lead us to C. But nothing ever led to E.
+  - say: This can go wrong in many ways, and that's the lesson. At each step we'll ask how a delete could hit a chunk somebody needs.
+  term: reference
+- step: unfinished-upload
+  frame: Here's the first way it goes wrong. At 2:00 Ines uploads chunk F of a new film. At 2:03 the loop reaches F, finds no version, and deletes it. At 2:05 her version is saved, and it lists F.
+  ask: F has no version yet, because Ines is still uploading. How can the cleaner tell F from E?
+  answers:
+    right:
+    - It can't tell by looking, only by waiting. Give every upload a deadline, and let the cleaner judge only chunks older than that.
+    - Leave new chunks alone for longer than any upload is allowed to take.
+    wrong:
+    - says: Skip chunks less than an hour old
+      breaks: An upload that takes a day still loses its first chunks. A wait only works if the upload must end before it does.
+      shows: new-chunk@no-wait
+    - says: Save the version first, then upload its chunks
+      breaks: Now every reader can meet a version whose chunks never arrive. It can be made to work, but the mess moves into the database.
+    - says: Check the upload's record to see if it's still open
+      breaks: That fails while an upload may stay open forever, because a dead one looks open too. The record helps once it has a deadline.
+  hint: What if an upload weren't allowed to take forever?
+  beats:
+  - say: Chunks go up first, and the version is saved last. So a new chunk with no reference may be garbage, or may be needed in five minutes.
+    board: new-chunk@no-wait
+  - say: Waiting tells them apart. But no wait is long enough if an upload can take forever. So the upload gets a deadline too.
+  - say: Every upload has a record in the database, with its start time and its chunk ids. It has {{upload_days}} to be saved. After that, the save is refused.
+    board: new-chunk@deadline
+    note: 'upload: {{upload_days}} to be saved'
+  - say: The cleaner judges only chunks that were over {{min_age_days}} old when its run started. By then, F has either got its version or missed its chance.
+    note: 'cleaner: only over {{min_age_days}} old'
+  - say: That wait is called a grace period. The extra day is there because the store times the chunk and the database times the upload, and two clocks can disagree.
+  - say: The cost is that E stays at least {{min_age_days}}, and a very slow upload has to start again.
+  term: grace-period
+- step: two-lists
+  frame: The loop is right about new uploads now. But it asks the live database about every chunk, and we have {{chunks}}. The database can spare about {{spare_lookups}} for us.
+  ask: One question a chunk would take {{scan_days}}. How else can we find which of {{chunks}} have no version?
+  answers:
+    right:
+    - Don't ask one at a time. List every chunk the versions use, list every chunk in the store, sort both and compare them.
+    - A batch job that joins the two lists, and keeps the ids that are only in the store.
+    wrong:
+    - says: Keep a count of uses on every chunk, and delete at zero
+      breaks: One missed change is never noticed, and a chunk counted too low is deleted while in use. Every save and delete also has to change a count for each of its chunks.
+      shows: count-drift
+    - says: Run the loop on many workers at once
+      breaks: They all ask the same database, and it can spare only {{spare_lookups}}.
+    - says: Remember the chunks of each deleted version, and check only those
+      breaks: It never finds E, or anything it once missed. It's a good way to read less later, beside a full pass now and then.
+  hint: If you had both lists on paper, sorted, how would you find what's only on one of them?
+  beats:
+  - say: Make two lists. One has every chunk some version lists. The other has every chunk the store really holds, written out by the storage servers.
+    board: side-by-side@lists
+  - say: Sort both and walk down them together. A is on both, so keep it. B too.
+    board: side-by-side@match
+  - say: Now one list says D, and the store says C. C comes first, so no version lists it. It's garbage.
+    board: side-by-side@gap
+  - say: D matches. Then the versions' list is finished, and the store still has E. That's garbage as well.
+    board: side-by-side@rest
+  - say: What about an id that's only on the versions' list? That's a chunk we've lost, so it raises an alarm.
+  - say: 'This is mark-and-sweep: mark what''s used, then sweep up the rest.'
+    note: 'mark-and-sweep: mark, then sweep'
+  - say: The first list comes from a replica, a second copy of the database that customers don't use. So reading all of it slows nobody down.
+    board: map@two-lists
+  - say: Ids start with the account, so we cut both lists into {{slices}} at the same places. {{compare_workers}} finish {{list_bytes}} in about {{compare_minutes}}.
+  - say: Each disk writes about {{disk_list_bytes}} of ids for its part of the list. It reads them in one go, so that's a few seconds of its time.
+  term: mark-and-sweep
+- step: one-moment
+  frame: Reading the first list takes a while, and customers don't stop. At 1:00 we read the folder archive. It's empty. At 1:20 Ines copies her film there from work, and at 1:30 she deletes the original. At 2:00 we read work.
+  ask: We read one folder at 1:00 and another at 2:00. In between, Ines copies her film from the second to the first and deletes the original. What do we see?
+  answers:
+    right:
+    - We see no film at all, so its chunks look unused. We have to read everything as it stood at one moment.
+    - Nothing in either folder. Read both as of the same time, such as midnight.
+    wrong:
+    - says: We see the film in one of them
+      breaks: It was gone from work by 2:00, and it wasn't in archive yet at 1:00. We saw it nowhere.
+      shows: copy-and-delete@one-by-one
+    - says: Read faster, with more workers
+      breaks: A shorter gap still has room for a copy and a delete.
+    - says: Read everything twice, and delete only what was unused both times
+      breaks: She can move the film back between the readings and be missed twice. It gets rarer, never impossible.
+  hint: Where was her film at 1:00, and where was it at 2:00?
+  beats:
+  - say: Her film existed the whole time, and we never saw it. Each thing we read was true. Together they describe a moment that never was.
+    board: copy-and-delete@one-by-one
+  - say: So read everything as of one moment. Many databases keep old values for a while, so we can ask for all versions as of midnight.
+    board: copy-and-delete@midnight
+  - say: That's a consistent snapshot. At midnight her film was in work, so A, B and D are in use.
+    note: 'consistent snapshot: one moment'
+  - say: The replica does this. Once it has every change up to midnight, it writes the snapshot to files. The workers that compare the lists, the comparers, read those files.
+    board: map@one-moment
+  - say: The database is split over many machines, called shards, and nearly every account lives on one. An account that moves between two shards could be missed by both. So no account moves until every shard has its snapshot.
+  - say: Then the store writes its own list, after the snapshot. So if a version lists a chunk and the store doesn't, the chunk really is missing. A chunk's age is measured at midnight too.
+  term: consistent-snapshot
+- step: old-laptop
+  frame: The midnight snapshot says no version lists C, and it's right. At 0:30 Ines opens an old laptop that still has version 1. It saves that ending as version 3, A, B and C. At 2:00 we delete C.
+  ask: The snapshot says C is unused, and it's right. At 0:30 an old laptop saves a version that lists C. How do we keep that from breaking her film?
+  answers:
+    right:
+    - Refuse the save. A save may reuse only chunks that some version still lists, so the laptop has to upload C's bytes again.
+    - Make a rule that garbage can't come back. The database checks every chunk a save lists, in the same transaction.
+    wrong:
+    - says: Check C once more just before deleting it
+      breaks: The save can land just after that check, unless the check and every save share a lock.
+      shows: late-save
+    - says: Refuse saves while the cleaner runs
+      breaks: Customers would be locked out for hours every night.
+    - says: Wait a week before deleting
+      breaks: The laptop's save still lists C, and nobody finds out until the week ends. A wait is useful for another problem, and we'll get there.
+  hint: What could the database check about C at the moment the laptop saves?
+  beats:
+  - say: Checking again only makes the gap smaller. Instead, make it impossible for garbage to come back.
+  - say: A save may list two kinds of chunk. Ones from its own upload, and ones a version of the account still lists right now.
+    note: 'a save lists: its own upload, or chunks in use'
+  - say: The laptop's save finds A and B in version 2. No version lists C, so the laptop is told to send it again.
+    board: late-save-checked
+  - say: Every uploaded chunk gets a new id, never used again, even for the same bytes. So C's bytes arrive as G, and version 3 is A, B and G.
+    board: who-uses@third-version
+    note: a new id for every upload
+  - say: One more gap. A save finds B in version 2, and version 2 is deleted before the save is done. So the save locks the versions it reuses from. The delete waits, or it came first and the save is refused.
+  - say: Now a chunk that's unused and old at midnight can't come back. No version lists it, and its own upload has missed its deadline.
+  - say: A rule that holds at every moment is called an invariant. This one lets us trust a snapshot that's hours old.
+    note: 'invariant: old garbage stays garbage'
+  term: invariant
+- step: way-back
+  frame: Customers can't bring C back now. We still can. On Monday evening Ines deletes version 1, and that night we delete C. On Wednesday a bad release damages the records, so our team restores the database to Monday noon.
+  ask: On Wednesday we restore the database to Monday noon, and version 1 is back. We deleted its chunk C on Monday night. How should the cleaner have worked?
+  answers:
+    right:
+    - Not delete C yet. Flag it, keep it at least as long as a restore can reach back, check again, and only then delete it.
+    - Keep deleted chunks in a trash for {{trash_days}}, and look again before the real delete.
+    wrong:
+    - says: Back up the chunks too
+      breaks: That's a second copy of the whole store, to protect the few chunks we delete.
+    - says: Wait one day before deleting
+      breaks: The team may restore to any moment in the last {{restore_days}}.
+      shows: restored-week@reach
+    - says: Never restore the database
+      breaks: Then one bad release can lose everybody's files. We need restores.
+  hint: How far back can a restore reach? What must still be in the store then?
+  beats:
+  - say: The bytes must outlive every restore we allow. Ours can go back {{restore_days}}.
+    board: restored-week@reach
+  - say: So the cleaner only flags C, and writes it on that night's trash list. Marking now and deleting later is a soft delete.
+    board: map@way-back
+    note: 'soft delete: flag now, delete later'
+  - say: '{{trash_days}} later, the comparers look again, with the newest snapshot. Only chunks that are still unused are deleted. If one is in use again, its flag comes off.'
+    board: chunk-life
+  - say: Until then a read of a flagged chunk still works. It also raises an alarm, because it usually means we got something wrong.
+  - say: So when the team restores on Wednesday, C is still there.
+    board: restored-week@stays
+  - say: One danger is left. A program that's deleting could hang, and wake up after the restore with a second look made before it. So each delete says which look it rests on, and the storage servers refuse any look from before the restore. Deletes start again after a new snapshot and a new second look.
+    board: restore-order
+  - say: The cost is disk. In three copies, a week of garbage is about {{trash_disk_bytes}}, {{trash_share}} of the store.
+  term: soft-delete
+- step: strange-night
+  frame: The second look has a weakness. It uses the same code as the first. Say a release moves the records of old versions into a second table, and nobody tells the cleaner.
+  ask: Tonight's run says {{bad_run}} are garbage. A usual night has {{garbage_day}}. What should the cleaner do?
+  answers:
+    right:
+    - Stop, flag nothing, and call a person. That size is far from normal.
+    - Hold each run to a limit, such as {{run_limit}}. Over it, the whole run stops.
+    wrong:
+    - says: Flag them. The trash gives us a week to notice
+      breaks: The second look skips the same table. Few old versions are opened in a week, so most of these chunks would be deleted unseen.
+    - says: Flag the first {{run_limit}} and leave the rest
+      breaks: Those come from the same wrong answer, so most of them are still in use.
+    - says: Compare with a backup
+      breaks: The backup has the same second table, and the cleaner would skip it there too.
+  hint: The cleaner can't see the second table. What can it see that looks odd?
+  beats:
+  - say: The size gives it away. Here's a usual night beside this one.
+    board: night-size@nights
+  - say: So a run may not flag anything until it passes a check. First, are the lists whole? Each slice must have as many rows as the database and the store say they sent.
+    board: map@strange-night
+  - say: Then, is the total normal? Over {{run_limit}}, the whole run stops, nothing is flagged, and a person looks.
+    board: night-size@limit
+    note: 'limit: {{run_limit}} a run'
+  - say: It counts only chunks that are newly unused. A week of flagged ones is still in the store, and the store's list says which those are.
+  - say: Each slice is held to its own usual size too, so a small one that's all wrong can't hide in the total.
+  - say: The most harm one mistake can do is its blast radius. This limit caps what one night can flag. A mistake that stays under it needs another kind of check, and that's our last step.
+    note: 'blast radius: the most harm one mistake can do'
+  - say: Some honest nights stop too. When a big company closes its account, a person has to say yes.
+  term: blast-radius
+- step: late-retry
+  frame: A week has passed, and C's second look is done. Separate workers, the deleters, take the lists that are due. One of them sends the delete for C, and hears nothing back.
+  ask: The deleter sends a delete and hears nothing back. What should it do, and what must be true for that to be safe?
+  answers:
+    right:
+    - Send it again. That's safe if the id can never belong to a new chunk, so a second delete finds nothing to harm.
+    - Retry, because ids are never used again, and "already gone" counts as done.
+    wrong:
+    - says: Send it again, whatever the chunk is called
+      breaks: If a chunk is named by its bytes, someone may have uploaded those bytes again. The second delete would take the new chunk.
+      shows: silent-delete
+    - says: Write down each delete before sending it, and never send one twice
+      breaks: After a crash you can't tell a delete that was sent from one that worked. Some chunks would never be deleted.
+  hint: The first delete may have worked. What could the second one hit?
+  beats:
+  - say: The delete may have worked and lost its answer. The deleter can't tell, so it has to send it again.
+  - say: Now suppose chunks were named by a hash of their bytes, a short fingerprint. The laptop sends C's bytes again just now, and they're called C again. The second delete takes the new chunk.
+    board: silent-delete
+  - say: We're safe, because of step 5. Every upload gets a new id. The laptop's chunk is G, so delete C can only mean the old C.
+    board: silent-delete-new-id
+  - say: If it's already gone, that counts as done. An operation you can repeat with the same result is idempotent.
+    note: 'idempotent: safe to repeat'
+  - say: So a deleter can die halfway, and another starts its slice from the top.
+  - say: If a storage server is down, one flagged copy is left behind, and it's on no trash list any more. So a flagged, unused chunk that's on no waiting list goes on tonight's list.
+  - say: Each chunk that's gone gets a line in the delete log, with its id, when it went, and the two snapshots that found it unused.
+    board: map@late-retry
+  term: idempotent
+- step: customers-first
+  frame: Deletes can be sent any number of times now, so it's easy to send too many at once. A busy disk already serves {{read_peak}} for customers. It can do about {{disk_ops}}.
+  ask: Tonight {{big_leaver}} come due at once. What stops the deletes from slowing down customers' reads?
+  answers:
+    right:
+    - Each storage server lets in only a few deletes for each disk, and fewer or none when its customers' reads slow down.
+    - Let the disks set the pace. A busy server says later, and the deleter tries again.
+    wrong:
+    - says: Use fewer deleters
+      breaks: It's still too fast for the one disk that's busy, and it's slow on every other night.
+    - says: Queue the deletes
+      breaks: A queue holds the work, but the deleters still empty it as fast as they can.
+    - says: Delete only at night
+      breaks: Our customers live in every time zone, so some disk is always busy.
+  hint: Who knows how busy a disk is right now?
+  beats:
+  - say: At full speed the deleters add {{burst_per_disk}} to every disk. On a busy one, that's more than it can do.
+    board: disk-share@full
+  - say: Nobody is in a hurry for these deletes. So each server gives the cleaner a small allowance, {{disk_allowance}} for each disk.
+    board: disk-share@allowance
+    note: 'allowance: {{disk_allowance}} a disk'
+  - say: The server also watches its customers' reads. When they slow down, it takes no deletes. It says later, and the deleter tries again after a wait.
+    board: map@customers-first
+  - say: Holding work back like this is throttling. The server decides, because only it knows how busy its disks are.
+    note: throttling
+  - say: At that pace, this night takes {{big_hours}}. And deleters take turns between slices, so one company's chunks don't hold up everyone else's.
+  - say: In a busy week the deletes fall behind. So we watch the age of the oldest list still waiting.
+  term: throttling
+- step: second-opinion
+  frame: A new feature saves a project as a template, and lists its chunks in a new table. Ines makes a template of her film and deletes the film. The cleaner doesn't know about templates, so it flags A, B and D. That's far too few to trip the limit.
+  ask: Templates list their chunks in a table the cleaner has never heard of. How could we find out before the chunks are deleted?
+  answers:
+    right:
+    - Check from the other side. Open some accounts the way a customer would, and see if anything they need is on the trash list.
+    - A separate checker that uses the app's own code, not the cleaner's tables.
+    wrong:
+    - says: Run the cleaner's comparison a third time
+      breaks: It skips the same table a third time, and agrees with itself.
+    - says: Wait for a customer to open a flagged chunk
+      breaks: Nobody may open that template within the week. The alarm helps, but it's luck.
+    - says: Read the log of deletes
+      breaks: It says what the cleaner believed, and the cleaner believed the wrong thing.
+  hint: Who does know about templates?
+  beats:
+  - say: The cleaner reads the tables it knows. It would forget templates every time.
+    board: two-ways-to-look@cleaner-side
+  - say: So a separate checker starts from the customer's side. For each trash list it picks {{checked_accounts}} from it at random, and walks through everything the app would show them.
+    board: two-ways-to-look@customer-side
+  - say: The app shows Ines her template. So the checker needs A, B and D, and finds all three on the trash list.
+  - say: It reads the live database, not the replica. If the replica had quietly lost rows, the cleaner and the checker would both believe it.
+  - say: It takes that night's flags off, and stops all flagging and deleting until a person has taught the cleaner about the new table.
+  - say: Comparing two answers that should agree is reconciliation. A list is deleted only after it passes.
+    board: map@second-opinion
+    note: 'reconciliation: two answers must agree'
+  - say: A mistake that touches {{bug_share}} of the accounts on a list slips past with a chance of about {{miss_chance}}. A smaller one can still get past. So each new feature also adds a test account, where only that feature holds the chunks. The checker opens those every time.
+  - say: The opposite mistake is quiet. If the cleaner stops, no file breaks. So we also watch how long since the last finished run, and the age of the oldest unused chunk.
+  term: reconciliation
+recap:
+- say: Here's the whole system. We started with a loop of three lines, and asked at each step how it could delete the wrong chunk.
+  board: map
+- say: An upload that isn't finished gave us a deadline and a longer wait. Billions of chunks gave us two lists. A film that moved gave us one moment, midnight.
+  board: flow-night
+- say: An old laptop gave us the rule that garbage stays garbage. A restored database gave us a week in the trash and a second look.
+  board: flow-chunk
+- say: Our own mistakes gave us a limit on each night, and a checker that starts from the customer. Ids that are never used again make a delete safe to repeat, and each disk sets its own pace.
+- say: If you remember one thing, make it this. The two mistakes aren't equal. When in doubt, keep the chunk.

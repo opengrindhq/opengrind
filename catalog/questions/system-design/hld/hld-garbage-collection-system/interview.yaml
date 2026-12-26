@@ -1,0 +1,229 @@
+# The interviewer's notes for Garbage Collection System, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: We run cloud storage for customers' files. When they delete old versions, or an upload dies halfway,
+  data is left behind that nobody can reach. How would you design the system that finds it and removes it?
+clarifications:
+- ask: How are files stored?
+  answer: Each file is cut into chunks. A database holds a record for each file version, with the ids of its chunks.
+    The chunks sit in a separate store, three copies of each. A stored chunk never changes.
+  shows: question
+- ask: Can two versions share a chunk?
+  answer: Yes, within one account. A new version or a copy reuses the chunks that didn't change. Two accounts never
+    share one.
+- ask: What counts as unused?
+  answer: A chunk that no version lists. Its last version was deleted, or it came from an upload that never finished.
+- ask: Which mistake is worse, deleting too much or too little?
+  answer: Too much, by far. When in doubt, keep it.
+- ask: How soon must the space come back?
+  answer: Within two weeks is fine.
+- ask: Can the database be restored to an earlier time?
+  answer: Yes, to any moment in the last {{restore_days}}.
+- ask: How many chunks are there?
+  answer: About {{chunks}}, and versions list them about {{uses}} between them.
+- ask: How much becomes unused in a day?
+  answer: About {{garbage_day}} on a usual day.
+- ask: How much load may we put on the live database?
+  answer: It can spare about {{spare_lookups}} for you. More than that, and customers notice.
+- ask: How busy are the disks?
+  answer: A busy one serves {{read_peak}} for customers. It can do about {{disk_ops}}, reads and deletes together.
+- ask: How long may an upload take?
+  answer: Nothing limits it today. You may set a limit if you need one.
+path:
+- phase: Scope, and which mistake is worse
+  minutes: 5
+  steps: []
+- phase: A first design, and an upload in progress
+  minutes: 8
+  steps:
+  - one-loop
+  - unfinished-upload
+- phase: Billions of chunks, while customers keep working
+  minutes: 14
+  steps:
+  - two-lists
+  - one-moment
+  - old-laptop
+- phase: Restores, bad nights and lost answers
+  minutes: 10
+  steps:
+  - way-back
+  - strange-night
+  - late-retry
+- phase: Customers' reads, and proof
+  minutes: 8
+  steps:
+  - customers-first
+  - second-opinion
+probes:
+- step: one-loop
+  first: Version 1 is A, B and C. Version 2 is A, B and D. I delete version 1. What goes?
+  push:
+  - Another upload died and left chunk E. Does your design find it?
+  good: Only C goes, since version 2 still lists A and B. Starts from what's in the store, so it finds E too.
+- step: unfinished-upload
+  first: Your cleaner finds a chunk that no version lists. It was written five minutes ago. What do you do?
+  push:
+  - What if that upload takes a week?
+  good: Leaves young chunks alone, and gives uploads a deadline shorter than that wait. For example, {{upload_days}} to
+    be saved and {{min_age_days}} before a chunk is judged, with the gap covering clocks that disagree.
+- step: two-lists
+  first: You have {{chunks}}. How long does one pass take?
+  push:
+  - The live database can spare {{spare_lookups}} for you. What does that do to your plan?
+  - What does it mean if a version lists a chunk and the store doesn't have it?
+  good: Works out {{scan_days}} for a question a chunk, then compares two sorted lists instead, cut into slices, with the
+    first list read from a replica. Sees that an id only on the versions' side is lost data and raises an alarm.
+- step: one-moment
+  first: Your scan runs for a while. A customer copies a file and deletes the original during it. What can happen?
+  push:
+  - What if an account moves from one database machine to another during the scan?
+  good: Shows that the scan can miss a file that existed the whole time, and reads all versions as of one moment. Stops
+    accounts moving until every machine has its view, and lists the store afterwards.
+- step: old-laptop
+  first: Your answer was right at midnight. At 0:30 a client saves an old version that lists a chunk you're about to
+    delete. Then what?
+  push:
+  - You check once more before deleting. Is that enough?
+  - The version a save copies from is deleted at the same instant. What does the save do?
+  good: Lets a save reuse only chunks that some version still lists, checked under a lock in the same transaction, and
+    makes the client upload the rest under new ids. Then an old unused chunk can never come back.
+- step: way-back
+  first: We restore the database to three days ago. Which of your deletes hurt us?
+  push:
+  - How long do you keep things, and what decides that?
+  - A deleter hangs during the restore and wakes up after it. Is anything at risk?
+  good: Flags chunks first and deletes them only after at least as long as a restore can reach back, {{restore_days}} here,
+    and after checking again. Stops deletes when a restore begins, until a new check has run, and has the storage
+    servers refuse any delete that rests on an older check.
+- step: strange-night
+  first: One night your cleaner says {{bad_run}} are unused. What happens next?
+  push:
+  - You have a week before the real delete. Why isn't that enough?
+  - A big customer really does leave. What does your design do?
+  good: Stops the whole run over a limit such as {{run_limit}}, flags nothing, and calls a person. Checks that the lists
+    are whole, and counts only newly unused chunks. Knows a later check repeats the same bug, and that a small mistake
+    can stay under the limit every night.
+- step: late-retry
+  first: You send a delete and get no answer. What now?
+  push:
+  - Could sending it again remove something new?
+  - What do you do when one of the three copies is on a server that's down?
+  good: Sends it again, which is safe because ids are never used twice and "already gone" is a success. Sees that
+    a copy on a server that was down is flagged but on no list any more, and puts it on a new one.
+- step: customers-first
+  first: '{{big_leaver}} come due on one night. What do customers feel?'
+  push:
+  - Who decides how fast you delete?
+  good: Sums reads and deletes on one busy disk and sees they don't fit. Gives each disk a small allowance, set by the
+    storage server that sees its own reads slow down. Knows the backlog grows, and watches its age.
+- step: second-opinion
+  first: Another team starts listing chunks in a table you've never heard of. How do you find out?
+  push:
+  - Your check reads a sample of accounts. What does it miss?
+  - What if the replica has quietly lost some rows?
+  - How would you notice that your cleaner has quietly stopped working?
+  good: Checks from the customer's side, through the app's own code, before anything on a list is deleted. Says what a
+    sample of {{checked_accounts}} can and can't catch, adds a test account for each feature whose chunks only that feature
+    holds. Reads the sample from the live database, so a bad replica shows. Watches the last finished run and the oldest unused
+    chunk.
+- step: counts
+  first: Why not keep a number of uses on every chunk, and delete at zero?
+  good: It's quick, but every save and delete then writes to each chunk's record, one bug leaves a number wrong for good, and
+    it can't see bytes with no record. The nightly comparison is still needed to check it.
+- step: sooner
+  first: Do you really read everything every night?
+  good: Not necessarily. Checks only what changed on most nights, with a full pass once a week. Knows that the week in the
+    trash is the long part of the wait, not the reading.
+- step: shared-chunks
+  first: Now any upload may reuse any chunk we hold, even another account's. What breaks?
+  push:
+  - A save picks the chunk just before midnight and finishes just after. What does your deleter do?
+  - The same bytes are uploaded again, and an old delete is sent once more. What does it remove?
+  good: An unused chunk can come back at any moment. Gives each chunk a state that both a save and a delete change in one
+    atomic step, so one of them wins. Gives a save's claim a deadline, and waits for it to pass before trusting a snapshot.
+    Numbers each upload of the same bytes, so an old delete can't hit a new copy. Says what that extra write costs.
+- step: packed
+  first: You deleted the chunk. Is the disk space free now?
+  good: Not yet. Chunks are packed into big files, so a delete leaves a hole until the file is rewritten. Picks a share of
+    holes that triggers it, and reports space freed on disk.
+wrong_roads:
+- says: Delete a version's chunks when the version is deleted
+  exposes: Other versions may still list them, and a dead upload's chunks are never found.
+  shows: who-uses@versions
+- says: Check each chunk again just before deleting it
+  exposes: A save can land between the check and the delete. It works only if the check and every save share a lock.
+  shows: late-save
+- says: Scan the versions folder by folder while customers work
+  exposes: A film that's copied and deleted during the scan is seen nowhere.
+  shows: copy-and-delete@one-by-one
+- says: Name chunks by a hash of their bytes, and send a delete again when it gets no answer
+  exposes: The same bytes may have been uploaded again under the same name, and the second delete takes them.
+  shows: silent-delete
+- says: Trust a week in the trash to catch every mistake
+  exposes: The check at the end of the week has the same bug as the first one, and few customers open an old version in a week.
+levels:
+  mid: Finds unused chunks from the store's side, so dead uploads are covered. Leaves new chunks alone for a while. Compares
+    two lists rather than asking about each chunk, and keeps deleted chunks for some days before the real delete.
+  senior: Sees that a slow scan can miss a file that moves, and reads everything as of one moment. Makes sure an unused chunk
+    can't come back through a save. Ties the days in the trash to how far a restore reaches, stops a night that looks wrong,
+    makes deletes safe to repeat and lets the disks set the pace.
+  staff: Argues why a chunk that's unused and old in the midnight view can never be used again, and names the one thing that
+    breaks it, a restore. Stops deletes around a restore, at the storage servers. Checks the cleaner from the customer's side, says what a sample can't
+    catch, and watches for a cleaner that has quietly stopped.
+rubric:
+- dimension: requirements
+  strong: Asks what makes a chunk unused, whether versions share chunks, which mistake is worse and how far back the database
+    can be restored.
+  weak: Starts deleting without asking what sharing or a restore means for it.
+  level:
+    mid: Asks how files, versions and chunks relate.
+    senior: Says that deleting too much is far worse, and lets that decide the design.
+    staff: Asks about restores and slow uploads before being pushed on them.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: a question a chunk against the database, a week of trash against the store,
+    deletes against a busy disk.'
+  weak: Lists sizes that decide nothing, or never checks that a pass fits in a night.
+  level:
+    mid: Sees that asking about each chunk takes weeks.
+    senior: Sizes the two lists and the trash, and shows both fit.
+    staff: Adds reads and deletes on one busy disk, and works out what a sample of accounts can miss.
+- dimension: architecture
+  strong: A midnight view in files, workers that compare it with the store's list, a check on each run, trash lists, deleters
+    held back by the disks, and a separate checker.
+  weak: A loop that asks the live database and deletes at once.
+  level:
+    mid: Reaches a nightly comparison and a delay before the real delete, with help.
+    senior: Keeps the work off the live database, and separates finding, flagging and deleting.
+    staff: Gives every part a reason, and says what happens to deletes when that part is down.
+- dimension: deepDive
+  strong: Shows, with one chunk and a few times, how each design could delete something in use, and how the rule for saves
+    closes the gap.
+  weak: Says a second check makes it safe, and can't say what happens between the check and the delete.
+  level:
+    mid: Sees the danger to an upload in progress.
+    senior: Finds the save that lands after the view was taken, and closes it.
+    staff: Argues the whole rule end to end, including a version deleted during a save, and a restore.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: days of trash on disk, chunks uploaded twice, honest nights that stop, deletes that fall
+    behind.'
+  weak: Presents every safeguard as free.
+  level:
+    mid: Names the disk space the trash takes.
+    senior: Weighs counts on each chunk against a nightly comparison, and picks one.
+    staff: Says when they'd choose differently, such as with chunks shared by everyone.
+- dimension: communication
+  strong: Starts with a simple loop, and at each step shows a case that breaks it before fixing it.
+  weak: Lists safeguards without saying what each one prevents.
+  level:
+    mid: Explains the design on a small example when asked.
+    senior: Leads with cases that break the design, in a clear order.
+    staff: Keeps time, and steers toward the cases that could lose a file.
+notes: 'Never hand over a fix. When a candidate is stuck, give them the small case with chunks A to E, or a time on the clock, and
+  ask what happens. Listen for the gap between looking and deleting. Most candidates add a second check and stop there; ask what can
+  happen after that check. A check under a lock that saves respect is also right, so ask what it costs. A candidate who picks counts
+  on each chunk can still do well if they add a regular full comparison. If they name chunks by their bytes, ask about a delete
+  sent twice, and give credit for a state on each chunk changed in one atomic step, but ask about a save that
+  picks the chunk before the snapshot and finishes after it. Any set of waits is fine as long as uploads end
+  before chunks are judged, and the trash lasts as long as a restore reaches. Push on restores only once the rule for saves is
+  settled. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase
+  minutes, and move on when a phase runs out, so every phase gets asked.'

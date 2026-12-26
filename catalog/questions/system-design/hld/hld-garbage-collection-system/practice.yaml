@@ -1,0 +1,168 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the cleanup system for a cloud storage service. Files are cut into chunks, and each version of a file lists the
+  chunks it needs. Find the chunks nobody needs any more, and free their space within two weeks. Never delete one a customer still
+  needs. The store holds {{chunks}}, and {{garbage_day}} more fall out of use each day.
+plan:
+- part: 'Scope: what''s unused, and which mistake is worse'
+  minutes: 5
+- part: A first design, and uploads in progress
+  minutes: 8
+- part: Billions of chunks, while customers keep working
+  minutes: 14
+- part: Restores, bad nights and lost answers
+  minutes: 10
+- part: Customers' reads, and proof that you're right
+  minutes: 8
+checkpoints:
+- id: shared-chunk
+  case: Version 1 is A, B and C. Version 2 is A, B and D. Version 1 is deleted. Which chunks does your design delete?
+  passes: Only C. Version 2 still lists A and B.
+  steps: [one-loop]
+  hints:
+  - Which chunks does version 2 still need?
+  - A chunk may go only when no version lists it.
+  - Check each chunk against all versions, not only the deleted one.
+- id: dead-upload
+  case: An upload died halfway and left chunk E. No version ever listed it. Does your design find it?
+  passes: Yes. It starts from what's in the store, so it sees E and finds no version for it.
+  steps: [one-loop, two-lists]
+  hints:
+  - Does any deleted version lead you to E?
+  - What does know that E exists?
+  - Start from the store's own list of chunks, and look for the ones no version lists.
+- id: slow-upload
+  case: Ines uploads the first chunk of a big film today, and finishes tomorrow. Is that first chunk still there?
+  passes: Yes. New chunks are left alone for longer than an upload is allowed to take.
+  steps: [unfinished-upload]
+  hints:
+  - What does the first chunk look like to your cleaner tonight?
+  - Waiting helps, but how long is long enough?
+  - Give uploads a deadline, and judge only chunks older than that.
+- id: one-night
+  case: You have {{chunks}}, and the live database can spare {{spare_lookups}}. Can you check them all tonight?
+  passes: Yes. Two sorted lists are compared in slices, away from the live database.
+  steps: [two-lists]
+  hints:
+  - How long does one question a chunk take?
+  - You can write out what's used, and what's stored.
+  - Sort both lists by id, and walk down them together, a slice to each worker.
+- id: moving-film
+  case: At 1:00 you read the folder archive. At 1:20 Ines copies her film there from work, and at 1:30 deletes the original. At 2:00
+    you read work. Is her film safe?
+  passes: Yes. Everything is read as it stood at one moment, so the film shows up in one of the two.
+  steps: [one-moment]
+  hints:
+  - Where was the film at 1:00, and at 2:00?
+  - Each thing you read was true at a different time.
+  - Read all versions as of one moment, such as midnight.
+- id: old-client
+  case: At midnight no version lists C. At 0:30 an old laptop saves a version that lists C. You delete C at 2:00. What happened to
+    that version?
+  passes: It never listed C. The save was told to send C's bytes again, and they got a new id.
+  steps: [old-laptop]
+  hints:
+  - Would one more check before the delete be enough?
+  - Think about the save, not the delete.
+  - Let a save reuse only chunks that some version lists right now.
+- id: delete-meets-save
+  case: A save is about to reuse B from version 2. At the same instant, version 2 is deleted. Can B end up unused and needed?
+  passes: No. The save locks version 2 while it works, so the delete waits, or it came first and the save is refused.
+  steps: [old-laptop]
+  hints:
+  - Put the two in both orders. What does each one see?
+  - The check and the save have to happen as one.
+  - Lock the version you reuse from until the new one is saved.
+- id: restored-monday
+  case: On Wednesday the database goes back to Monday noon. A version deleted on Monday evening is back. Are its chunks still there?
+  passes: Yes. Chunks are flagged first, and kept at least as long as a restore can reach back.
+  steps: [way-back]
+  hints:
+  - How far back can a restore go?
+  - The bytes must outlive every restore you allow.
+  - Flag now, keep for {{trash_days}}, look again, then delete.
+- id: restore-in-progress
+  case: A deleter hangs in the middle of a list. The database is restored, and then the deleter wakes up. Is anything at risk?
+  passes: No. The storage servers refuse deletes that rest on a look from before the restore. New ones wait for a new snapshot
+    and a new second look.
+  steps: [way-back, restore]
+  hints:
+  - What did that second look know about the restored versions?
+  - An answer from before the restore can't be trusted after it.
+  - Have each delete say which look it rests on, and let the storage server refuse the old ones.
+- id: strange-night
+  case: A release moves some versions into a table your cleaner doesn't read. Tonight {{bad_run}} look unused. What gets flagged?
+  passes: Nothing. The night is far over the limit, so the run stops and a person looks.
+  steps: [strange-night]
+  hints:
+  - Would looking again in a week help?
+  - What does a usual night look like?
+  - Set a limit on newly unused chunks. Over it, stop the whole run.
+- id: no-answer
+  case: You delete C and hear nothing. Meanwhile someone uploads the same bytes. You send the delete again. What's left?
+  passes: The new chunk is safe. It has its own id, and deleting C twice changes nothing.
+  steps: [late-retry]
+  hints:
+  - What is the new chunk called?
+  - A name made from the bytes would be the same name.
+  - Give every upload a new id, and count "already gone" as done.
+- id: server-back
+  case: A storage server is down while you delete C. Two copies go, and your deleter moves on. The server comes back a month later
+    with its copy, still flagged. Does that copy ever go?
+  passes: Yes. A flagged, unused chunk that's on no waiting trash list goes on tonight's list, and is deleted a week later.
+  steps: [late-retry]
+  hints:
+  - Which list is that copy on now?
+  - The store's own list shows it again, with its flag.
+  - Put any flagged, unused chunk that's on no waiting list on tonight's.
+- id: big-leaver
+  case: '{{big_leaver}} come due on one night, and a busy disk is close to its limit. Do customers'' reads slow down?'
+  passes: No. Each disk lets in only a few deletes, and none when its customers' reads slow down.
+  steps: [customers-first]
+  hints:
+  - Add up reads and deletes on one busy disk.
+  - Who can see that a disk is busy?
+  - Let the storage server set the pace, and have deleters try again later.
+- id: unknown-table
+  case: A new feature lists chunks in a table your cleaner doesn't know. Only a few chunks are flagged. How do you find out in time?
+  passes: A separate checker opens accounts the way the app does, and finds chunks on the list that a customer needs.
+  steps: [second-opinion]
+  hints:
+  - Your cleaner would make the same mistake again.
+  - Who already knows how to show that feature?
+  - Walk some accounts through the app's own code before any list is deleted.
+- id: quiet-stop
+  case: Your cleaner stopped a month ago. No customer has complained. Who notices?
+  passes: You do. An alarm watches the last finished run, and the age of the oldest unused chunk.
+  steps: [second-opinion]
+  hints:
+  - Which mistake never breaks a file?
+  - What would you see growing?
+  - Watch how long since the last finished run, and how old the oldest unused chunk is.
+self_check:
+  mid:
+  - I started from what's in the store, so I found chunks no version ever listed.
+  - I left new chunks alone, and gave uploads a deadline.
+  - I compared two lists, and didn't ask the live database about each chunk.
+  - I kept deleted chunks for some days before the real delete.
+  senior:
+  - I read all versions as of one moment.
+  - I made sure a save can't bring an unused chunk back.
+  - I tied the days in the trash to how far back a restore can go.
+  - I stopped a night that looked wrong, before anything was flagged.
+  - I made deletes safe to send twice, and let the disks set the pace.
+  staff:
+  - I explained why a chunk that's old and unused at midnight stays unused.
+  - I stopped the deletes around a restore, even one from a deleter that hung.
+  - I checked the cleaner from the customer's side, and said what a sample can miss.
+  - I'd notice if the cleaner quietly stopped.
+variants:
+- id: shared-by-all
+  title: Chunks shared by everyone
+  change: The same bytes are stored only once, for all accounts, so any upload may reuse any chunk. Which of your rules still hold?
+- id: customer-bin
+  title: A bin for customers
+  change: Customers can bring back a file they deleted in the last 30 days. What counts as a use now, and what happens to your waits?
+- id: container-images
+  title: Container images
+  change: Clean up the layers of container images instead. Images share layers, and a build may push a layer minutes before the image
+    that needs it. What stays the same?
