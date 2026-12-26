@@ -1,24 +1,31 @@
 ## Pattern
 
-Build a cheapest-cost table over the stations, where each station's value is the best over all earlier stations.
+Keep the cheapest cost to reach each station, and build each one from the stations before it. This is dynamic programming along a line.
 
 ## Key insight
 
-Every ticket goes forward, so once the cheapest cost to each earlier station is known, the cheapest cost to a station is the best of those plus one ticket into it. A station's answer never changes after it is computed, so one pass over the stations is enough.
+The last ticket into a station starts at some earlier station. So its cheapest cost is the smallest sum of an earlier station's cheapest cost and one fare. Tickets only go forward, so those earlier costs are already final.
 
 ## Questions that lead there
 
-1. If you may skip stations, how many different trips reach the last station?
-2. If you knew the cheapest cost to every station before j, how would you get the cheapest cost to j?
-3. Must the last ticket of a trip start at the station just before its end?
-4. In what order can you fill in the table so that each station's inputs are ready?
+1. Show `question`. What does the entry in row 1, column 3 mean? Why are some entries grey?
+2. How would you find the answer with no cleverness at all? Show `routes`, then step through it.
+3. Which station came up twice in that tree? Did its answer change the second time?
+4. How many more routes are there each time we add a station?
+5. Two routes reach station 2 at different costs. Can the dearer one ever be part of the best route?
+6. So what one number is worth keeping for each station?
+7. Suppose you know that number for every station before `j`. Which ticket could come last on the way to `j`? Show `boxes`, then step through it.
+8. In what order must the boxes be filled, so that each one's inputs are final?
+9. What if we always rode to the next station? Show `long-ticket`. And what if we always bought the cheapest next ticket? Show `cheapest-first`.
 
 ## Traps
 
-- **Stepping one station at a time.** Ask whether one long ticket can ever be cheaper than several short ones. Let them run `direct-beats-steps`.
-- **Always taking the cheapest next ticket.** Ask what a cheap first ticket does to the options after it. Let them run `greedy-trap`.
+- **Always riding to the next station.** Ask whether one long ticket can cost less than several short ones. Let them run `direct-beats-steps`.
+- **Always buying the cheapest next ticket.** Ask what that ticket does to the fares after it. Let them run `greedy-trap`.
+- **Reading the filler.** Ask which entries are real tickets. Let them run `filler-zero`: reading every row gives too small a total, but the answer is 12.
+- **One station.** Ask what the trip costs when you are already there. Let them run `single-station`.
 
 ## Prerequisites
 
-- Reading a two-dimensional array by row and column.
-- Thinking of a trip as a sequence of choices, where each choice depends on the ones before it.
+- Reading a grid by row and column.
+- Recursion, for trying every route.
