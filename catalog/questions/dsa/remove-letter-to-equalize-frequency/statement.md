@@ -1,8 +1,10 @@
-You are given a word made of lowercase English letters. Remove exactly one letter from it, at any position. Then look at every letter that is still in the word. If they all appear the same number of times, the word is balanced.
+You are given a `word` made of lowercase English letters. Remove exactly one letter from it, at any position. One letter must go, even if the word is balanced already.
+
+A word is balanced when every letter still in it appears the same number of times. A letter whose only copy was removed is no longer in the word, so it is not counted.
 
 Return `true` if removing one letter can leave the word balanced, and `false` otherwise.
 
-A letter whose last copy was removed no longer counts as present. You cannot leave the word unchanged: one letter must go.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
