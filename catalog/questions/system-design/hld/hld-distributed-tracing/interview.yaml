@@ -1,0 +1,216 @@
+# The interviewer's notes for Distributed Tracing, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a distributed tracing system. One request at our shop crosses dozens of services. When a request is slow or
+  fails, an engineer should be able to see where the time went and what failed. How would you build it?
+clarifications:
+- ask: How much slower may tracing make a request?
+  answer: Not so anyone could notice. Well under a millisecond on a usual request. And if tracing breaks, the shop must not.
+- ask: Do we have to keep every request?
+  answer: No. We want the slow and the failing ones, and a few ordinary ones to compare them with.
+- ask: How many requests are there, and how many services does each one cross?
+  answer: About {{peak_requests}} at peak, and half that on average. A usual request makes {{spans_per_request}}, at about {{span_bytes}} each.
+  shows: question@ask
+- ask: Can we change every service?
+  answer: Most can take a shared library in their next release. A few are old, and nobody wants to touch them much.
+- ask: Do services only call each other directly?
+  answer: Mostly. Some put a message on a queue, and another service works on it later.
+- ask: How soon must a trace be there to look at, and how long do we keep it?
+  answer: Within a minute or so of the request ending. Keep it for two weeks.
+- ask: What do engineers search by?
+  answer: The code a customer sends, or things like "checkouts over a second since 14:00" and "failed refunds today".
+- ask: How often do requests fail?
+  answer: About {{failing_share}} have an error somewhere.
+- ask: How long can a request take at most?
+  answer: The first server gives up after {{gateway_timeout}}.
+path:
+- phase: Scope and size
+  minutes: 5
+  steps: []
+- phase: 'One request made visible: its records, its shape, old services, no delay'
+  minutes: 12
+  steps:
+  - trace-id
+  - parent-span
+  - carry-context
+  - never-wait
+- phase: Choosing which requests to keep
+  minutes: 10
+  steps:
+  - head-choice
+  - tail-choice
+- phase: Many machines, and when a request is over
+  minutes: 10
+  steps:
+  - gather
+  - trace-done
+- phase: Search, an outage and a surge
+  minutes: 8
+  steps:
+  - search
+  - budget
+  - surge
+probes:
+- step: trace-id
+  first: One slow checkout touched five services. How do you find what each of them recorded about it?
+  push:
+  - Where is that mark made, and what does making it cost?
+  good: Makes one random id at the first server, sends it with every call, and saves it on every record. Needs no central server for ids,
+    because a random 128-bit number is as good as unique.
+- step: parent-span
+  first: You have all the records of one request. How do you draw who called whom?
+  push:
+  - One server's clock is 100 ms behind. What does your drawing look like?
+  - The same service was called twice. Does your drawing show that?
+  good: Gives each span its own id and saves the caller's span id, so the records join into a tree without trusting clocks. Says lengths are
+    right, since one clock measures both ends, and that bars from other machines are placed by a guess. A caller also
+    notes each call it makes and how it ended, because a dead service leaves no span.
+- step: carry-context
+  first: One old service drops headers it doesn't know. What happens?
+  push:
+  - You can change only a few lines of it. Which ones?
+  - What about work that goes through a queue?
+  good: Sees that the trace splits in two. Copies the header from the call in to the calls out, and adds a proxy that times the service's calls in and out. A proxy
+    alone can't match calls in to calls out. Puts the ids inside the queue's messages, and uses a shared library everywhere else.
+- step: never-wait
+  first: Writing a record to the store takes {{write_ms}}. What does the customer feel?
+  push:
+  - The store hangs for ten minutes. What happens inside each service?
+  good: Adds the writes up to {{inline_delay}} for a usual request. Answers first, puts records in a fixed buffer, and sends them in
+    batches through a program on the same machine. When the buffer is full it drops and counts, and never makes a request wait.
+- step: head-choice
+  first: How much data is this in a day, and do you want all of it?
+  push:
+  - Who decides whether a request is recorded, and when?
+  - Could every service reach the same answer without being told it?
+  good: Works out {{span_rate}} at peak and about {{bytes_day}} a day. Makes every service choose the same way for a request, so each
+    request is recorded by all of them or by none. Either the first server decides and passes the choice along, or every service hashes the trace id against the
+    same share. The first is easier to change, since the share lives in one place.
+- step: tail-choice
+  first: A customer complains about a slow checkout. How likely is it that you kept that one?
+  push:
+  - What do you know at the end of a request that you didn't at the start?
+  - What does your new way cost that the old one didn't?
+  good: Sees that a blind 1 in 100 misses 99 of 100 failures. Records everything, holds each trace until it's over, and keeps the slow, the failing and a small
+    ordinary sample, at most {{kept_share}}. Says that every span is now sent and held in memory, and only the trace store is spared.
+- step: gather
+  first: One machine takes about {{collector_rate}}. How do you spread the load?
+  push:
+  - Two programs on two machines each have part of one request. How do they agree on where to send it?
+  good: Sends every span of a trace to one collector by hashing the trace id over a list all senders share. Gets even load from random ids. Sizes about
+    {{collectors_needed}} at peak and runs more, so some can fail.
+- step: trace-done
+  first: When does the machine holding a request's records decide what to do with them?
+  push:
+  - A record arrives four minutes later. What do you do with it?
+  - How much memory does the waiting take?
+  good: Waits a fixed time longer than the first server's limit of {{gateway_timeout}}, about {{wait_s}}. Remembers what was decided for each id, dropped ones too, so a late
+    span isn't taken for a new trace. Holds about {{held_per_collector}} on each of {{collectors}}.
+- step: search
+  first: Nobody sent a code. An engineer wants the checkouts over a second since 14:00. What does your system read?
+  push:
+  - Why not make every field of every record searchable?
+  - What kind of stores are these, and how is each one split?
+  good: Writes one summary row for each kept trace to a store that can filter it, split by time, and opens the full trace by id. Indexing every
+    span works, but grows about as big as the traces themselves.
+    Splits the trace store by trace id, and the summaries by hour and then over machines, with copies of both.
+- step: budget
+  first: One service goes down and every checkout fails for an hour. What does your system do?
+  push:
+  - One refund also fails, for a reason of its own. Is it still there?
+  good: Sees that keeping every failure goes from {{usual_kept}} to {{outage_kept}}, while the stores are built for {{store_rate}}. Limits what is kept each second and
+    shares the limit by route and reason, so rare failures survive.
+- step: surge
+  first: A flash sale nobody announced triples the traffic. The collecting machines take half of what arrives. What do you do?
+  push:
+  - Is it better to lose some records of every request, or every record of some?
+  good: Cuts at the first server, by whole requests, so what arrives is whole. Lowers the recorded share when the collectors near their limit, and
+    brings it back in small steps. Says some failing requests then have no trace.
+- step: clocks
+  first: Two servers' clocks disagree. Where exactly do you draw the inner bar?
+  good: Compares the caller's side of the call with the called service's, and puts the bar in the middle of the gap. Needs the caller to have noted when the call went out and when the
+    answer came. Says it's a guess, because the two ways may not take equally long.
+- step: collector-lost
+  first: A collecting machine dies. What's lost, and what else moves?
+  push:
+  - And if the trace store is down for ten minutes?
+  good: Loses about {{wait_s}} of that machine's share, and any kept traces it hadn't written yet. Senders get a new list, and consistent hashing moves only the dead machine's ids. For the store, writes wait
+    in a queue of fixed size, about {{queue_min}} at the full limit, then are dropped and counted. Customers notice nothing.
+- step: huge-trace
+  first: One job calls a service a million times in a loop. What happens?
+  good: Sees that all of it lands on one machine. Limits the spans of one trace, still keeps some that failed, counts the rest and tells the reader.
+- step: true-counts
+  first: Can you work out the average checkout time from the traces you kept?
+  good: Not directly, since they lean towards slow and failing. Counts every request before choosing, or uses how many requests each kept trace stands for,
+    multiplying the shares of every choice it came through.
+wrong_roads:
+- says: Match records by time or by customer
+  exposes: Thousands of requests overlap in the same moment, and one customer sends several at once.
+  shows: one-id@no-id
+- says: Sort the records by start time
+  exposes: Clocks on different servers disagree, so a call can seem to start before the request did.
+  shows: tree@by-clock
+- says: Each service picks requests to record at random, on its own
+  exposes: The services pick different requests, so almost no trace is whole. A higher share doesn't fix
+    it. What fixes it is every service making the same choice, by a flag from the first server or the same hash of the same id against the same share.
+- says: Record more when a service sees an error
+  exposes: What came before the error was never recorded, and that's the part that explains it.
+- says: Spread the records evenly over the collecting machines
+  exposes: Each machine sees a piece of each request, and none can tell that the whole was slow.
+- says: Let the queue of waiting records grow until the store is back
+  exposes: The service runs out of memory, and tracing takes the shop down.
+levels:
+  mid: Gives each request an id that every service passes on, and joins the spans into a tree by their callers. Sends spans in the background. Records a share of
+    requests, chosen once for the whole request, and stores traces by id.
+  senior: Sees that choosing at the start misses the slow and failing requests, and moves the choice to the end without a push. Sends each trace to one collector by its
+    id, waits a fixed time, and handles late spans. Searches one summary for each trace.
+  staff: Keeps the system standing on its worst day. Limits what is kept and shares the limit so rare failures survive, and cuts whole requests at the door in a surge.
+    Says what is lost when a collector, the store or an old service fails, and what the customer sees each time.
+rubric:
+- dimension: requirements
+  strong: Asks how much delay is allowed, which requests must be kept, how big it is, and whether every service can be changed. Says that tracing may fail but the shop may not.
+  weak: Starts drawing stores, and never asks what tracing may cost a request.
+  level:
+    mid: Asks about scale and which requests matter.
+    senior: Also asks how much delay is allowed and how fresh a trace must be.
+    staff: Also asks about old services and queues, and states what may be lost.
+- dimension: estimation
+  strong: Works out the spans a second, the data in a day, the delay of writing before answering and the collectors it takes, each when it decides something.
+  weak: Lists sums at the start that decide nothing, or never sizes the stream.
+  level:
+    mid: Works out the spans a second at peak.
+    senior: Sizes the collectors and the memory that waiting takes.
+    staff: Sizes the outage and the surge against what the store and the collectors take.
+- dimension: architecture
+  strong: A library and an agent at each service, collectors picked by trace id, a trace store, a small index of summaries, and rules that reach the collectors and the first server.
+  weak: Every service writes to one database while the customer waits.
+  level:
+    mid: Reaches ids, callers, background sending and a store by id.
+    senior: Adds collectors that see whole traces, and a store for searching.
+    staff: Adds the limits and the control that keep it standing in an outage and a surge.
+- dimension: deepDive
+  strong: Explains why every service must make the same choice for a request, why one collector must see the whole trace, and why dropped ids must be remembered too.
+  weak: Names the ways of choosing without saying what each one loses.
+  level:
+    mid: Explains why each service can't choose at random on its own.
+    senior: Explains how a collector knows a trace is over, and what happens to a span that comes later.
+    staff: Works through a lost collector, a store that's down, and clocks that disagree.
+- dimension: tradeoffs
+  strong: Says what each choice costs. Choosing at the end means sending every span, waiting takes memory, and a limit drops some failures.
+  weak: Presents choosing at the end as free, or promises that nothing is ever lost.
+  level:
+    mid: Says that recording a share of requests misses most failures.
+    senior: Weighs choosing at the start against choosing at the end, with what each one spares.
+    staff: Uses both, and says when each one is right.
+- dimension: communication
+  strong: Follows one request through the design, and says what breaks before each new part.
+  weak: Lists parts by name, and can't say why each is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design from one request outwards.
+    staff: Keeps time, and steers towards the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about one slow checkout. Don''t name a way of choosing or describe how spans meet on one machine;
+  the good answers above are for judging, not for saying. Listen for the turn: most candidates choose at the start, and don''t see that the request they were asked about is then almost surely
+  missing. Two ideas both fail for joining records: matching by time, and matching by customer. Don''t say either could work. A proxy beside an old service is half an answer: it can time
+  the service, and it can''t join calls in to calls out. Waiting for the first server''s record to decide is fine if they add a time limit and handle records that come later. So is waiting until every
+  noted call has its record. A hash of the id that every service compares with the same share is as right as a flag. Judge by what the
+  candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so that the outage and the surge get asked.'

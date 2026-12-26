@@ -1,0 +1,742 @@
+# Distributed Tracing: the story's spine, written before any other file, from the
+# question alone. Every other file of the question names these step ids. A number is
+# an id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the
+# growing map's stage for that step; <figure>:<group> is a staged figure shown up to
+# that group). The words "trace" and "span" are taught in the scope section, because
+# the task itself uses them: terms.yaml gives both the step `scope`.
+#
+# Every sum is in numbers.yaml, from stated assumptions; none is typed here.
+outline: 1
+question: hld-distributed-tracing
+
+hard: >-
+  Two things. A trace is only useful whole, yet its parts are recorded by dozens of
+  services on different machines, and one service that drops the request's id cuts it
+  in two. And we can't store every trace, but the ones worth keeping, slow or
+  failing, look like any other when they start. By the time we know, the parts are
+  spread over many machines. All of this must cost the customer nothing they'd notice.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-pressure]
+  why: >-
+    Tracing is about following one request, so the story does that. One slow
+    checkout gives a newcomer something to care about in the first minute: which of
+    these services took the time? The first four steps add whatever its trace needs
+    to come out whole: an id, a parent, a hop that passes them on, a way to send them
+    without slowing the checkout. Then the size of the company pushes back. We choose
+    requests at the start, and lose the very checkout we were following. That loss is
+    the turn of the story: it is why the choice moves to the end, and moving it is
+    why spans must meet on one machine, why something must say when a trace is over,
+    and why a bad day needs a limit. Choosing at the start comes back in the last
+    step, for the one job it does best.
+
+example:
+  story: >-
+    Ravi taps Pay in a shop's app at 14:05. It usually takes 300 ms. This time it
+    takes 2,100 ms. The receipt page shows a short code, and Ravi sends it to
+    support. Tova, the engineer on call, has to say which service took the time. We
+    follow his checkout through every step. Real requests here cross dozens of
+    services; his is a small one, so we can draw all of it.
+  small: >-
+    Times in ms after the tap. Gateway 0 to 2,100. Checkout 10 to 2,090. Checkout
+    calls Stock, 20 to 60, then Payment, 70 to 2,080. Payment calls Fraud, 90 to
+    1,090, gives up after 1,000 ms (Fraud's work stops with it, and that span is marked
+    failed), and calls again, 1,100 to 2,060. Fraud's clock runs 100 ms behind, so its own records say -10 to
+    990 and 1,000 to 1,960. Checkout also puts a message on a queue for Email, which
+    is backed up and sends the receipt four minutes later. We write his trace id as 7f3a, its last four characters.
+  values:
+    customer: Ravi
+    engineer: Tova
+    trace_id: 7f3a
+    services: [Gateway, Checkout, Stock, Payment, Fraud, Email]
+    old_service: Payment
+    checkout_limit: '800 ms, the time 99 in 100 checkouts beat yesterday'
+    normal_case: 'Ines''s checkout the next day, 1,200 ms, used only in the final flows'
+
+scope:
+  asks:
+    - you: How much slower may tracing make a request?
+      them: Not so anyone could notice. Well under a millisecond on a usual request. And if tracing breaks, the shop must not.
+    - you: Do we have to keep every request?
+      them: No. We want the slow and the failing ones, and a few ordinary ones to compare them with.
+    - you: How big is this?
+      them: '{{peak_requests}} at peak, about half that on average. A typical request makes {{spans_per_request}}.'
+    - you: Can we change every service?
+      them: Most can take a shared library in their next release. A few are old, and nobody wants to touch them much.
+    - you: How soon must a trace be there to look at?
+      them: Within a minute or so of the request ending. Keep it for two weeks.
+  must:
+    - Join what every service did for one request into one trace.
+    - Keep the slow and the failing requests, and a small sample of the rest.
+    - Let engineers open a trace by its id, and search for slow or failing ones.
+  well:
+    - 'Less than a millisecond added to a usual request.'
+    - 'If the tracing system stops, customers'' requests carry on as before.'
+    - 'A kept trace can be found within about a minute, for {{keep_days}}.'
+  not_now:
+    - Collecting log lines and drawing dashboards. A trace id links to both.
+    - Alerts that wake someone up.
+    - Which line of code inside one service was slow.
+
+numbers_that_matter:
+  - n: span_rate
+    decides: 'How many machines it takes to receive the spans. One is nowhere near enough.'
+  - n: bytes_day
+    decides: 'We keep a small part of the traces. Nearly all of this describes requests nobody will look at.'
+  - n: failing_share
+    decides: 'What we can promise. So few requests fail that we can afford to keep every one of them.'
+
+steps:
+  - id: trace-id
+    title: Find every record of one request
+    reason:
+      kind: example
+      says: >-
+        Ravi's checkout took 2,100 ms and touched five services before it answered.
+        Each wrote down how long its part took, in its own log, among thousands of
+        other requests in the same second. Nothing says which lines are his.
+    idea: >-
+      Give the request an id at the door. The Gateway, the first server a request
+      reaches, makes a long random number, the trace id. It sends the id in a header
+      (a labelled line that travels with a call) of every call, and each service sends the same id in its own calls. Each service
+      writes one record for each call it handles to a shared trace store, for now one database table: the trace
+      id, the service, the start, how long it took, and whether it failed. The Gateway's record also names the
+      kind of request, here a checkout. The receipt page shows Ravi the id as a
+      code, so Tova asks for every record with that id. No central server hands ids
+      out: a random 128-bit number is as good as unique.
+    moves: [simplest-design, tiny-example]
+    options:
+      - try: 'Match the logs by time'
+        verdict: breaks
+        why: 'thousands of requests cross the same services in the same tenth of a second'
+      - try: 'Match them by the customer''s id'
+        verdict: breaks
+        why: 'one app sends several requests at once, and a tap can be retried'
+      - try: 'One id per request, made at the door and sent along'
+        verdict: 'our pick'
+    cost: Every service must read the header, send it on, and write a record.
+    leaves_open: Tova has a pile of records. They don't say who called whom.
+    numbers: []
+    term: trace-id
+    pictures: [map:trace-id, one-id]
+    ask: Five services each logged their part of Ravi's checkout. How does Tova find the lines that are his?
+    wrong:
+      - says: 'Match the log lines by time'
+        breaks: 'thousands of requests cross the same services in the same tenth of a second'
+      - says: 'Use Ravi''s customer id'
+        breaks: 'his app sends several requests at once, and their records would be mixed'
+      - says: 'Ask a central server for the next id'
+        works_at_a_cost: 'one more call on every request, and nothing works when it is down; a random number needs neither'
+    exit: Why is the id made once at the Gateway, and not by each service?
+
+  - id: parent-span
+    title: See who called whom
+    reason:
+      kind: example
+      says: >-
+        Sorted by start time, Ravi's records make no sense. Fraud is in there twice, and
+        the first one starts 10 ms before he tapped: that server's clock runs 100 ms behind.
+    idea: >-
+      Let every record say who called it. A service gives its span an id of its own. When
+      it calls another service, it sends that span id beside the trace id, and the other
+      service saves it as its parent. The parents turn the pile into a tree, whatever the
+      clocks say. Each span's length is right too, because one clock measured both its
+      ends. So the trace viewer draws the tree as bars under each other, and slides Fraud's
+      bars to fit inside Payment's. Now it's plain: Payment waited for Fraud, gave up after
+      1,000 ms, and asked again. Each service also notes, in its own
+      span, every call it makes: when it went out, and when the answer came or that it gave up. A dead service writes
+      no span, so its caller's note is the only sign. For now, suppose every service passes both ids on.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      By the clocks: Fraud -10, Gateway 0, Checkout 10, Stock 20, Payment 70, Fraud 1,000.
+      By the parents: Gateway > Checkout > (Stock, Payment > (Fraud, Fraud)). The two Fraud
+      spans have the same service and the same parent, and different span ids. Together they
+      cover 1,960 of the 2,100 ms.
+    cost: One more id in the header, and one more in each record. Bars from different machines are placed by a good guess, not exactly.
+    leaves_open: One service that doesn't pass the ids on breaks the tree at that point.
+    numbers: []
+    term: parent-span
+    pictures: ['tree:by-clock', 'tree:by-parent', waterfall, map:parent-span]
+    ask: Sorted by start time, Fraud seems to begin before Ravi tapped. What should each record hold so we can rebuild what happened?
+    wrong:
+      - says: 'Keep every server''s clock exactly in step'
+        breaks: 'real clocks drift by more than a short call takes, and even perfect ones can''t say which of two calls running at once made a third'
+      - says: 'Save the name of the service that called'
+        breaks: 'a service called twice in one request has two spans of the same name, and the name doesn''t say which one made the call'
+    exit: Fraud's clock is 100 ms behind. Which parts of the trace are still right, and why?
+
+  - id: carry-context
+    title: Keep the trace whole across every service
+    reason:
+      kind: example
+      says: >-
+        We supposed every service passes the ids on. Payment is ten years old and doesn't.
+        So Fraud gets no trace id and starts a new trace, and the slow part of Ravi's
+        checkout is missing from his. Email goes missing too: a message on a queue has no call to
+        put a header on.
+    idea: >-
+      Everything that leaves a service carries the context: the trace id and the span id that
+      sent it. Nobody should write that by hand in every team, so a shared library
+      does it. It wraps the code that makes calls, takes calls and uses queues, and puts the
+      context in the call's header or the message's own headers. It also hands the context to any
+      other thread that picks the work up. All services use one agreed header format, so two libraries in two languages
+      understand each other. Payment
+      can't take the library, so it gets two small things. A few lines of its code copy that header from the call
+      it received to the calls it makes. And a proxy, a small program beside it that its calls pass through, times
+      each call that comes in. The proxy records that as Payment's span, and puts that span's id in the header it hands on,
+      so Fraud hangs under Payment. Payment's own calls go out through the proxy too, and the copied header says which span
+      each belongs to, so the proxy notes when it went out and how it ended.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Only a proxy beside the old service, with no change to its code'
+        verdict: breaks
+        why: 'it sees calls come in and calls go out, but with many at once it can''t tell which call in caused which call out'
+      - try: 'Rewrite the old service to use the library'
+        verdict: 'works at a cost'
+        why: 'the best trace, once someone has the time'
+      - try: 'Have it copy the header, and put a proxy beside it'
+        verdict: 'our pick'
+        why: 'a few lines keep the trace joined, and the proxy times the calls'
+    worked: >-
+      Payment passes the context on and its proxy records: a whole trace, which is what Ravi's shop does. Payment only passes it on: a gap, with
+      Fraud drawn under Checkout, its nearest recorded caller. Payment drops it: a split, two
+      traces with nothing to join them.
+    cost: A library in every service, kept up to date in every language the company uses. Services join one at a time, and each one that passes the header on helps at once.
+    leaves_open: Each service still writes its span to the store while the customer waits.
+    numbers: []
+    term: context-propagation
+    pictures: [hops, map:carry-context]
+    ask: Payment is old and drops the header. What happens to Ravi's trace, and what's the least we can change?
+    wrong:
+      - says: 'Just put a proxy beside Payment, and leave its code alone'
+        breaks: 'with many requests inside Payment at once, the proxy can''t tell which call in caused which call out'
+      - says: 'Join the pieces later, by time and customer'
+        breaks: 'step 1 showed why: too many requests overlap, so we''d join strangers'
+    exit: What's the difference between a service that only passes the context on and one that drops it?
+
+  - id: never-wait
+    title: Never make the request wait
+    reason:
+      kind: number
+      n: inline_delay
+      says: >-
+        Each service writes its span to the store before it answers. At {{write_ms}} a write,
+        a request with {{spans_per_request}} made one after another waits an extra {{inline_delay}}. And
+        if the store hangs, every checkout hangs with it.
+    idea: >-
+      Finish the request first, and send the span later. The library puts each finished span
+      in a small buffer in the service's own memory, which takes about {{span_cost}}. A
+      background thread empties it every second, in one batch, to an agent: a small program on
+      the same machine. The agent sends the batches on, and tries again if one fails.
+      The buffer has a fixed size, and so does the agent's queue. When either is full, new spans are dropped and
+      counted, and the request never notices.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Write to the store before answering'
+        verdict: breaks
+        why: 'the customer waits for every write, and a slow store slows the shop'
+      - try: 'Send from a background thread straight to the store'
+        verdict: 'works at a cost'
+        why: 'every copy of every service keeps its own connection to the store, and its own code for retries'
+      - try: 'A fixed buffer, then an agent on the same machine'
+        verdict: 'our pick'
+    cost: >-
+      A service that crashes loses up to a second of its spans. A full buffer leaves holes in
+      traces. We choose that over a slow checkout every time, and watch the count of drops.
+    leaves_open: Nothing slows Ravi down now. But every span of every request still goes to one store.
+    numbers: [write_ms, spans_per_request, inline_delay, span_cost]
+    term: agent
+    pictures: [added-delay, buffer, map:never-wait]
+    ask: Writing each span to the store takes {{write_ms}}, and a request makes {{spans_per_request}}. How do we record them without the customer waiting?
+    wrong:
+      - says: 'Write from a background thread, with a queue that grows as needed'
+        breaks: 'when the store is down the queue grows until the service runs out of memory, and tracing takes the shop down'
+      - says: 'Keep every span: make the request wait when the buffer is full'
+        breaks: 'a broken tracing system would then stop customers paying'
+    exit: The trace store is down for ten minutes. What does a customer see, and what do we lose?
+
+  - id: head-choice
+    title: Choose which requests to record
+    reason:
+      kind: number
+      n: span_rate
+      says: >-
+        At peak we make {{span_rate}}. A whole day, at about half that on average, is {{bytes_day}}. Nearly all describe
+        ordinary requests that nobody will ever open.
+    idea: >-
+      Record 1 request in 100. The Gateway decides when the request starts, before any span
+      exists, and puts the answer in the context as a flag. Every service obeys the flag, so a
+      request is recorded by all of them or by none. This is head-based sampling. It cuts the work
+      everywhere at once: in the services, on the network and in the store. What's left is
+      {{head_span_rate}}, so the trace store is split over a few machines, each with some of the trace ids. Services could also agree without a flag, by
+      hashing the trace id against one share. We pick the flag, because the share then changes in one place, which step 11 needs.
+    moves: [breaking-number, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Store everything'
+        verdict: 'works at a cost'
+        why: 'it can be done, for a huge bill, to keep traces nobody opens'
+      - try: 'Let each service pick 1 in 100 at random, on its own'
+        verdict: breaks
+        why: 'the services pick different requests, so almost no trace is whole'
+      - try: 'Every service hashes the trace id against the same share'
+        verdict: 'works at a cost'
+        why: 'they all agree, but every service must know the share, and disagree for a while whenever it changes'
+      - try: 'Decide once at the Gateway, and carry the answer'
+        verdict: 'our pick'
+    worked: >-
+      Four services, four requests, each service keeping half by its own coin: every request
+      ends up with some spans, and none with all four. One coin at the Gateway: two requests
+      with all four spans, two with none.
+    cost: The choice is blind. It is made before anyone knows how the request will go.
+    leaves_open: Tova types in Ravi's code, and finds nothing.
+    numbers: [span_rate, bytes_day, head_span_rate]
+    term: head-based-sampling
+    pictures: [coins, map:head-choice]
+    ask: We can't afford to keep every trace. Who decides which requests to record, and when?
+    wrong:
+      - says: 'Each service keeps 1 in 100 at random'
+        breaks: 'each picks different requests, so almost every trace has holes'
+      - says: 'Keep only the slow and failing ones'
+        breaks: 'at the start of a request nobody can tell which those are; hold on to that thought, it''s the next step'
+    exit: Why must every service make the same choice for a request, and what are two ways to get that?
+
+  - id: tail-choice
+    title: Keep the slow and failing requests
+    reason:
+      kind: example
+      says: >-
+        Ravi's checkout wasn't one of the 1 in 100. Of every 100 failing requests, a blind pick keeps
+        about one. Those are the traces people come here for.
+    idea: >-
+      Decide at the end, when we know how it went. This is tail-based sampling. The Gateway now flags
+      every request, so every span is recorded and sent. The agents send them to a collector, a server that
+      holds each trace's spans in memory until the request is over. Then it looks at the whole trace, and keeps
+      it if any span failed or a call noted in one did, if it was slower than its route's limit, or if it is in a random 1 in 100. The
+      rest is thrown away and never reaches the store. A route is one kind of request, such as
+      checkout. Its limit is the time that 99 in 100 of its requests beat yesterday: 800 ms for a
+      checkout. A small rules service holds the limits, and the collector keeps a copy. The Gateway's span names the route.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Pick more at the start, say 1 in 2'
+        verdict: breaks
+        why: 'half of the failing requests are still lost, and we store half of everything'
+      - try: 'Let a service that sees an error switch recording on'
+        verdict: breaks
+        why: 'the spans before the error were never recorded, and they show how it came about'
+      - try: 'Record everything, and choose when the request is over'
+        verdict: 'our pick'
+    why_enough: >-
+      1 in 100 for the ordinary sample, at most about 1 in 100 for the slow ones, and {{failing_share}} that fail:
+      at most {{kept_share}} of requests on a usual day. That's more than head-based sampling kept, and it's the right ones.
+    cost: >-
+      The saving now comes after the network, not before it. Every span is made, sent and held in memory. Only
+      the trace store is spared. The flag stays in the context, and step 11 finds a use for it.
+    leaves_open: One collector can't take every span. And with several, whose job is Ravi's trace?
+    numbers: [kept_share]
+    term: tail-based-sampling
+    pictures: [hundred-failures, when-chosen, map:tail-choice]
+    ask: Slow and failing requests are the ones we want, and choosing at the start nearly always misses them. When could we choose instead?
+    wrong:
+      - says: 'Raise the rate to 1 in 2'
+        breaks: 'half of the failing requests are still lost, and we store half of everything'
+      - says: 'When a service sees an error, have it start recording'
+        breaks: 'everything before the error is already gone, and that is the part that explains it'
+    exit: What does choosing at the end cost us that choosing at the start didn't?
+
+  - id: gather
+    title: Bring a trace's spans together
+    reason:
+      kind: number
+      n: span_rate
+      against: collector_rate
+      says: >-
+        One collector takes about {{collector_rate}}, so we need many. If agents send to any of them,
+        collector 1 gets Ravi's Stock span, sees 40 quick milliseconds, and throws it away.
+    idea: >-
+      Let the trace id choose the collector. Every agent has the same list of collectors, which the
+      rules service hands out and updates. It hashes the trace id,
+      which turns it into a number that is always the same for that id, and the number picks the collector. So
+      all of Ravi's spans reach one collector, from whatever machine they were made on, without anyone asking
+      anyone. The ids are random, so the load spreads evenly. A batch that is sent twice reaches the same collector too, which
+      keeps one copy of each span id. We need {{collectors_needed}} at peak and run {{collectors}}, so that some
+      can fail or restart.
+    moves: [breaking-number, tiny-example]
+    options:
+      - try: 'Any collector takes any span, and they compare notes at the end'
+        verdict: 'works at a cost'
+        why: 'every trace needs a question to every collector before anyone can decide'
+      - try: 'Write every span to one shared store, and choose from there'
+        verdict: breaks
+        why: 'that store takes the full load we have just kept away from the trace store'
+      - try: 'Hash the trace id to pick the collector'
+        verdict: 'our pick'
+    cost: >-
+      A collector that dies takes its half-gathered traces with it, about 30 seconds of its share. And when the list
+      changes, some traces in progress are cut in two. We accept a few holes: Go deeper shows how to keep them few.
+    leaves_open: The collector holds Ravi's spans. How does it know there are no more to come?
+    numbers: [collector_rate, collectors_needed, collectors]
+    term: partition-key
+    pictures: ['scattered:anywhere', 'scattered:by-id', map:gather]
+    ask: We need many collectors, and each must see whole traces to choose well. How does an agent know where to send a span?
+    wrong:
+      - says: 'Spread the spans evenly with a load balancer'
+        breaks: 'each collector sees a few spans of each trace, and none can tell that the whole request was slow'
+      - says: 'Send by service, so one collector gets all of Fraud'
+        breaks: 'a trace crosses many services, so it is still split; and the busiest service lands on one machine'
+    exit: How do two agents that never talk send Ravi's spans to the same collector?
+
+  - id: trace-done
+    title: Decide when a trace is over
+    reason:
+      kind: example
+      says: >-
+        No span says "I am the last one". Ravi's checkout answers after 2,100 ms, but its spans come from
+        five machines a second or so apart, and the Email span comes four minutes later.
+    idea: >-
+      Wait a fixed time, then decide. The collector waits {{wait_s}} from the first span it sees of a trace, then keeps
+      it or drops it. For spans that come after that, it remembers what it decided for each trace id, kept or dropped, for {{remember_time}}. When
+      the Email span arrives, 7f3a is marked kept, so the span is added to the stored trace. A late span of a trace marked
+      dropped is dropped too, unless it failed. Dropped ids have to be on the list: without them, a late span would look like the first
+      span of a new trace. The list is {{remembered_ids}} on each collector, about {{remembered_bytes}} of ids.
+    moves: [options-with-verdicts, deciding-number]
+    options:
+      - try: 'Decide as soon as the Gateway''s span arrives'
+        verdict: 'works at a cost'
+        why: 'less memory, but spans from slower agents are still on their way, and if the Gateway''s span is lost we need a time limit anyway'
+      - try: 'Wait long enough for every span, Email''s too'
+        verdict: breaks
+        why: 'minutes or hours of every span in memory, for the sake of a few'
+      - try: 'Wait a fixed time, and remember what was decided'
+        verdict: 'our pick'
+    why_enough: >-
+      The Gateway gives up on any request after {{gateway_timeout}}. Add a second in the buffer and a retry or two, and
+      {{wait_s}} covers everything a customer waits for. Only work done afterwards comes later.
+    cost: >-
+      Every collector holds {{wait_s}} of spans, about {{held_per_collector}}. A trace can be seen within about {{ready_time}}
+      of the request ending. And when an error comes late, in a trace already dropped, the rest of that trace is gone.
+    leaves_open: Tova found this trace because Ravi sent a code. Most customers just leave.
+    numbers: [wait_s, remember_time, remembered_bytes, gateway_timeout, held_per_collector, ready_time]
+    term: late-span
+    pictures: ['wait-window:trace-done', late-spans, map:trace-done]
+    ask: Some of Ravi's spans have reached the collector. How long should it wait for more before it decides?
+    wrong:
+      - says: 'Until the Gateway''s span arrives, since that ends the request'
+        works_at_a_cost: 'other machines'' spans may still be on their way, and a lost Gateway span means waiting for ever without a limit'
+      - says: 'Count the spans, and stop when they''re all there'
+        works_at_a_cost: 'the calls noted in each span say what to expect, but a dropped span never comes and a dead service writes none, so it needs a time limit anyway'
+    exit: The Email span arrives four minutes late. How does the collector know what to do with it?
+
+  - id: search
+    title: Find a slow trace without its id
+    reason:
+      kind: number
+      n: hour_bytes
+      says: >-
+        Tova wants the checkouts that took over a second since 14:00. The store finds a trace by its
+        id and nothing else, so it would have to read a whole hour of kept traces, {{hour_bytes}} at peak.
+    idea: >-
+      Write a small summary of each kept trace. The collector has the whole trace in hand when it keeps
+      it, so it works out one row: the start, the route, the total time, whether it failed, the services in it and which of them
+      took the most time of its own. The summaries go to a search index, a store built to filter by any of those fields, split by hour because
+      every search names a time. The spans go to the trace store first, a row each under the trace id, and the summary
+      after them, so a search result always opens. A late span is one more row, and if it failed, the summary is marked failed too.
+      If a write fails, the collector keeps it in a queue of fixed size and tries again; past that, it drops and counts. Tova filters the summaries, picks one, and the viewer reads that
+      trace by its id. Both expire after {{keep_days}}.
+    moves: [breaking-number, real-sql]
+    options:
+      - try: 'Index every field of every span'
+        verdict: 'works at a cost'
+        why: 'you can search for anything, but {{spans_per_request}} go into the index for each trace, and the index grows about as big as the traces themselves'
+      - try: 'One summary row for each trace'
+        verdict: 'our pick'
+    cost: You can search only by what's in the summary. A new field, such as the app's version, works from the day it is added.
+    leaves_open: All of this is sized for a usual day, with the store and the index built for {{store_rate}}, a bit over twice the usual peak.
+    numbers: [hour_bytes, keep_days, spans_per_request, store_rate]
+    term: search-index
+    pictures: [summary, map:search]
+    ask: Nobody sent a code this time. How does Tova find the checkouts that took over a second since 14:00?
+    wrong:
+      - says: 'Scan the trace store for them'
+        breaks: 'it is arranged by trace id, so a search reads the whole hour, {{hour_bytes}}'
+      - says: 'Index every span'
+        works_at_a_cost: 'any search works, but the index grows about as big as the traces themselves'
+    exit: Why do we write one summary per trace, and not one per span?
+
+  - id: budget
+    title: Survive the hour when everything fails
+    reason:
+      kind: number
+      n: outage_kept
+      against: store_rate
+      says: >-
+        Fraud goes down, and every checkout fails. The rule says keep all failures. So we go from keeping
+        {{usual_kept}} to {{outage_kept}}. The store and the index take {{store_rate}}, and they fall behind just when people need them.
+    idea: >-
+      Give each collector a budget, its share of what the store takes: at most {{collector_budget}} kept. Every second, it takes the traces whose wait
+      is over and that it wants to keep, and groups them by route and reason, such as "checkout, failed". If they fit, it keeps them all. If they
+      don't, it shares the budget out evenly between the groups, and what a small group doesn't use goes to the large ones. So a
+      flood of failing checkouts can't push out the one failing refund. Trace ids spread every group evenly, so
+      no collector has to ask another. Each kept trace also saves how many it stands for.
+    moves: [breaking-number, tiny-example]
+    worked: >-
+      A budget of 10. This second brings 17 failing checkouts, 2 slow searches and 1 failing refund. The refund
+      and the searches fit in their shares, so all 3 are kept. The checkouts get the other 7, and each of those says
+      it stands for 17 in 7.
+    options:
+      - try: 'Add storage until it all fits'
+        verdict: 'works at a cost'
+        why: 'machines that wait all year for one bad hour, to keep the same failure thousands of times'
+      - try: 'Keep the first ones until the budget is gone'
+        verdict: breaks
+        why: 'the flood takes every place, and the failing refund is never seen'
+      - try: 'Share the budget between the groups'
+        verdict: 'our pick'
+    cost: In an outage some failing traces are dropped, so a given customer's may be missing. A few thousand of the same failure tell the same story.
+    leaves_open: The budget guards the store. Nothing guards the collectors.
+    numbers: [usual_kept, outage_kept, store_rate, collector_budget]
+    term: sampling-budget
+    pictures: [flood, shares, map:budget]
+    ask: Fraud goes down and every checkout fails. Our rule keeps every failure. What happens, and what do we change?
+    wrong:
+      - says: 'Drop at random once the store is full'
+        breaks: 'the rare failing refund is dropped as often as the thousandth copy of the same failing checkout'
+      - says: 'Lower the ordinary 1 in 100'
+        breaks: 'the ordinary sample is a small part of it; the flood is all failures'
+    exit: A refund fails once during the outage. Why is its trace still kept?
+
+  - id: surge
+    title: Record less when requests surge
+    reason:
+      kind: number
+      n: sale_span_rate
+      against: fleet_rate
+      says: >-
+        The shop starts a flash sale, and nobody told us. Requests go to three times the usual peak: {{sale_span_rate}}, and our collectors can take
+        {{fleet_rate}}. They drop what they can't take, a span here and a span there, so nearly
+        every trace gets a hole.
+    idea: >-
+      Turn recording down at the door. This is head-based sampling again, now as a tap we can turn. Collectors report their load to the
+      rules service every {{adjust_s}}. When it nears the limit, the rules service lowers the share of requests the
+      Gateway flags, here to 1 in 3 overall, cutting the busiest routes first. Requests without the flag make no
+      spans at all, so what does arrive is whole. When the load falls, the share goes back up to every request.
+      The share travels in the context, so a kept trace still says how many requests it stands for.
+      If the rules service is down, the Gateway keeps the last share it was given.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Let the collectors drop the spans they can''t take'
+        verdict: breaks
+        why: 'we lose parts of nearly every trace instead of all of some'
+      - try: 'Add collectors when the load rises'
+        verdict: 'works at a cost'
+        why: 'right for a sale we know about; this one comes faster than the minutes they take to start, and each change cuts traces in progress'
+      - try: 'Flag fewer requests at the Gateway'
+        verdict: 'our pick'
+    cost: >-
+      A failing request without the flag has no trace; its log lines still carry the trace id. And for the first seconds of a surge, until the
+      share comes down, some traces do get holes. The viewer marks a trace that has a span whose parent never came.
+    leaves_open: Nothing. This is the final design.
+    numbers: [sale_span_rate, fleet_rate]
+    term: adaptive-sampling
+    pictures: [sale-load, holes, map:surge]
+    ask: In a surprise flash sale, three times the usual spans arrive, more than the collectors can take. Where should we cut?
+    wrong:
+      - says: 'At the collectors: drop what doesn''t fit'
+        breaks: 'they drop a span here and there, so nearly every trace has a hole'
+      - says: 'Lower the budget for kept traces'
+        breaks: 'that spares the store; the collectors still receive every span'
+    exit: Why drop whole requests at the Gateway, and not spans at the collectors?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-record
+      title: One checkout, from the tap to the store
+      lines:
+        - 'Ines taps Pay. The Gateway makes a trace id, sets the flag, and calls Checkout with both in a header.'
+        - Each service makes its own span, saves its caller's span id as the parent, and passes the context on.
+        - The checkout answers after 1,200 ms. No one waited for tracing.
+        - Each library sends its buffer to the agent on its machine, once a second.
+        - Each agent hashes the trace id and sends the spans to that trace's collector.
+        - '{{wait_s}} after its first span, the collector decides. 1,200 ms is over the 800 ms limit, so it keeps the trace.'
+        - It writes the spans to the trace store.
+        - Then it writes the summary to the search index, so a search result always opens.
+    - id: flow-search
+      title: Tova finds a slow checkout
+      lines:
+        - Tova asks the trace viewer for checkouts since 14:00 that took over a second.
+        - The viewer filters that hour's summaries in the search index, and lists Ines's among them.
+        - Tova opens it, and the viewer reads the trace store by trace id.
+        - The viewer builds the tree from the parents, slides each bar to fit inside its parent, and draws it.
+        - Tova sees which service took the time, and opens that service's log lines by the same trace id.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: clocks
+    title: 'Clocks that disagree'
+    covers: 'timing a call at both ends, in the caller''s note of the call and in the called service''s span; a number for each call, so the two are matched; the gap between the two is the network and the wait; sliding a bar by the middle of that gap, and why it is still a guess'
+    pictures: [two-ends]
+  - id: long-work
+    title: 'Work that finishes long after the request'
+    covers: 'a nightly job that handles a thousand orders at once: its own trace, with links to the ones that caused it; and a late span that failed in a trace already dropped, stored alone with a summary marked as a fragment, counted in the budget'
+    pictures: [links]
+  - id: collector-lost
+    title: 'When a collector or the store fails'
+    covers: 'agents see failed sends and get a new list; consistent hashing moves only that collector''s ids; which traces are cut, the kept ones it had not written, and its list of decisions; a planned restart that passes on what it does not hold, and the ids that move when it comes back; the store or the index down: the queue of writes, how long it lasts, what Tova sees, and that customers see nothing'
+    pictures: [new-list]
+  - id: huge-trace
+    title: 'One trace with a million spans'
+    covers: 'a job that calls a service in a loop puts a million spans on one collector: a limit on spans per trace, what is kept past it, and telling the reader'
+  - id: true-counts
+    title: 'Counting from sampled traces'
+    covers: 'kept traces lean to slow and failing, so their average is wrong; counting every request by route before choosing, where yesterday''s limit comes from, a route with few requests, and using how many each trace stands for, which multiplies the shares of every choice it came through'
+  - id: private-data
+    title: 'Keeping personal data out of traces'
+    covers: 'spans that pick up card numbers and addresses: a list of allowed fields in the library, a second check at the agent, and the Gateway ignoring trace headers sent from outside'
+  - id: regions
+    title: 'A request that crosses regions'
+    covers: 'sending every span across the sea against deciding in each region: the region where the request started owns the trace, the other region tells it when a span there failed, and what an outage between regions does'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'a log between agents and collectors so a crash loses less; traces in cheap object storage; holding spans on each machine and fetching them only when a request turns out badly; searching by any field; always keeping a request an engineer marks'
+
+pictures:
+  - id: question
+    shows: 'Ravi''s checkout: 2,100 ms, five services, and no way to tell which one took the time'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [trace-id, carry-context, never-wait, tail-choice, gather, search, surge]
+    note: 'trace store and trace viewer are there from the start. carry-context adds the queue and Email; tail-choice the collector and the rules service; gather the list the rules hand out; surge the line from the rules to the Gateway. The other steps change a note (flag, wait, budget) or show the stage before'
+  - id: one-id
+    shows: 'Five services'' logs, before and after each line carries 7f3a'
+    kind: 'tables, two stages'
+    look: sketch
+    where: trace-id
+    stages: [no-id, with-id]
+  - id: tree
+    shows: 'Ravi''s six records in clock order, then joined by parent'
+    kind: 'list that becomes a tree, two stages'
+    look: sketch
+    where: parent-span
+    stages: [by-clock, by-parent]
+  - id: waterfall
+    shows: 'Ravi''s trace as bars: each span under its parent, from 0 to 2,100 ms'
+    kind: 'bars on a time axis'
+    look: sketch
+    where: parent-span
+  - id: hops
+    shows: 'Payment records and passes on, only passes on, or drops the context'
+    kind: 'three small traces side by side'
+    look: sketch
+    where: carry-context
+    stages: [whole, gap, split]
+  - id: added-delay
+    shows: 'Time added to one request: a write per span against a copy into memory, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: never-wait
+  - id: buffer
+    shows: 'A span goes into the buffer, a batch goes to the agent, and a full buffer drops the next one'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: never-wait
+  - id: coins
+    shows: 'Four services by four requests: a coin at each service, then one coin at the Gateway'
+    kind: 'grid of spans kept and lost, two stages'
+    look: sketch
+    where: head-choice
+    stages: [each-service, one-place]
+  - id: hundred-failures
+    shows: '100 failing requests, and the one a blind pick kept'
+    kind: 'grid of dots'
+    look: sketch
+    where: tail-choice
+  - id: when-chosen
+    shows: 'Ravi''s request on a line: what is known at the start, and what is known at the end'
+    kind: timeline
+    look: clean
+    where: tail-choice
+  - id: scattered
+    shows: 'Ravi''s spans at three collectors, then all at one'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: gather
+    stages: [anywhere, by-id]
+  - id: wait-window
+    shows: 'Ravi''s spans arriving, the wait, the decision, and the Email span much later'
+    kind: 'timeline with a broken axis'
+    look: sketch
+    where: trace-done
+    stages: [trace-done]
+  - id: late-spans
+    shows: 'Two late spans meet the list of decisions: one trace was kept, one dropped'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: trace-done
+  - id: summary
+    stages: [rows, found]
+    shows: 'One summary row for each kept trace, and the rows a search finds'
+    kind: 'table of summaries, two stages'
+    look: sketch
+    where: search
+  - id: flood
+    shows: 'Traces to keep each second: a usual day, the outage, and what the store takes'
+    kind: 'bar chart to scale'
+    look: clean
+    where: budget
+  - id: shares
+    shows: 'Ten places shared between failing checkouts, slow searches and one failing refund'
+    kind: 'slots filled in stages'
+    look: sketch
+    where: budget
+    stages: [arriving, small-groups, the-rest]
+  - id: sale-load
+    shows: 'Spans a second in the flash sale against what the collectors take, before and after the tap is turned'
+    kind: 'bar chart to scale'
+    look: clean
+    where: surge
+  - id: holes
+    shows: 'Six traces when spans are dropped at random, and when whole requests are'
+    kind: 'two grids side by side'
+    look: sketch
+    where: surge
+  - id: flow-record
+    shows: 'One checkout, from the tap to the store'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-search
+    shows: 'Tova finds a slow checkout'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where, under which key, and for how long'
+    kind: tables
+    look: clean
+    where: final
+  - id: two-ends
+    shows: 'One call timed by the caller and by the service it called'
+    kind: 'bars from two clocks, not to scale'
+    look: sketch
+    where: 'go deeper'
+  - id: links
+    shows: 'One nightly job linked to three checkouts'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: new-list
+    shows: 'Trace ids moving when one of four collectors dies'
+    kind: 'step-through'
+    look: sketch
+    where: 'go deeper'
