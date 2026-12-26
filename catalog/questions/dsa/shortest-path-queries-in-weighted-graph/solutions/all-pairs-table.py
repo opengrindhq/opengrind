@@ -1,5 +1,5 @@
 def shortest_distances(vertices: int, edges: list[list[int]], queries: list[list[int]]) -> list[int]:
-    INF = 10**18
+    INF = float("inf")
     n = vertices
     dist = [[INF] * (n + 1) for _ in range(n + 1)]
     for i in range(1, n + 1):
