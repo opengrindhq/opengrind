@@ -4,16 +4,16 @@
  * @return {string}
  */
 function secondHighestSalary(names, salaries) {
-    let best = -1, second = -1;
-    let bestName = "", secondName = "";
+    let top = -1, second = -1;
+    let topName = "", secondName = "";
     for (let i = 0; i < names.length; i++) {
         const salary = salaries[i];
-        if (salary > best) {
-            second = best;
-            secondName = bestName;
-            best = salary;
-            bestName = names[i];
-        } else if (salary < best && salary > second) {
+        if (salary > top) {
+            second = top;
+            secondName = topName;
+            top = salary;
+            topName = names[i];
+        } else if (salary < top && salary > second) {
             second = salary;
             secondName = names[i];
         }

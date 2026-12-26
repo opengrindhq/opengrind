@@ -1,20 +1,54 @@
-## Track the top two in one pass
+## One pass over the employees
 
-Walk the employees once, keeping two running values: the highest salary seen so far, and the highest salary strictly below it. Each value keeps the name of the earliest employee who earns it.
+Finding the highest salary is easy. The second-highest is harder, because several employees can share the top salary, and none of them is second.
 
-When an employee earns more than the current top, the old top drops into second place and the new employee takes the top. When an employee earns less than the top but more than the second place, they take the second place. An employee who matches the top is ignored, so a tie at the top never fills second place. An employee who matches the second place is also ignored, so the earliest name stays.
+### Start with a sort
 
-It is correct because at every point the two stored values are the top two distinct salaries seen so far. When the pass ends, they hold the answer. If the second value never gets set, there is no second-highest salary, and the answer is an empty string.
+Put the employees in order, highest salary first. It is tempting to skip one employee and take the next. The picture below tries that on five employees, three of them tied at the top.
 
-Time is `O(n)` and space is `O(1)`: one pass, and only two salaries and two names are stored.
+<figure data-figure="skip-one"></figure>
 
-Walkthrough on Example 1, with names Ana, Ben, Cy and Dee and salaries 5000, 7000, 6000 and 7000:
+Skipping one employee gives Lee, who earns the top salary too. The fix is to pass everyone at the top. The first employee left is the answer, if the sort keeps tied employees in input order.
 
-| Employee | Salary | Top | Second place |
-|---|---|---|---|
-| Ana | 5000 | Ana 5000 | none |
-| Ben | 7000 | Ben 7000 | Ana 5000 |
-| Cy | 6000 | Ben 7000 | Cy 6000 |
-| Dee | 7000 | Ben 7000 | Cy 6000 |
+That works, but sorting takes O(n log n) time, and the sorted copy takes O(n) space. It puts every salary in order, and we need only one of them.
 
-Dee ties the top, so nothing changes. The answer is Cy. Sorting the list and reading the second row would give one of the tied top earners (Ben or Dee) instead, because the tie takes that row.
+### Keep only two places
+
+Once two different higher salaries have been read, an employee can never be second. So two places are enough:
+
+- **Top place:** the highest salary read so far.
+- **Second place:** the highest salary below the top one.
+
+Each place holds a salary and the first name that earned it. Read the list once. Each employee does one of three things:
+
+- **Earns more than the top salary.** Whoever is in top place moves down to second place. The new employee takes top place.
+- **Earns less than the top salary, but more than second place.** The new employee takes second place.
+- **Anything else.** Nothing changes.
+
+Watch the orange line in the picture below. It marks the salary in second place, and it only ever rises.
+
+<figure data-figure="hold-two"></figure>
+
+Cy is the answer, though Dee came later with a higher salary. Dee only tied the top.
+
+Now the list that broke the skip. Watch second place while Lee and Mo are read.
+
+<figure data-figure="ties-at-the-top"></figure>
+
+### Why nothing is missed
+
+After each employee, the two places are right for everyone read so far. A new top salary keeps this true, because the old one was the highest until then. A lower salary keeps it true, because it takes second place only when it is higher than the one there. So after the last employee, second place is right for the whole list.
+
+### The traps
+
+**A tie for second place.** The first name in the input wins, so a tie must not replace it. Take Pat 700, Quin 300, Rae 700 and Sam 300. The answer is Quin. Code that lets a tie take second place returns Sam.
+
+**No second place.** If everyone earns the same, or there is only one employee, second place is never filled. The answer is an empty string.
+
+**A salary of zero.** Zero is a real salary, so it can't also mean "empty". The code starts both places at -1, which no salary can equal.
+
+### Cost
+
+Each employee is compared with at most two held salaries. That makes O(n) time for the whole list. The two places take O(1) space, however long the list is.
+
+Two passes would also take O(n): find the top salary, then the highest one below it. One pass reads the list only once, so it still works when employees arrive one at a time.

@@ -1,29 +1,34 @@
 ## Pattern
 
-One pass over a list that keeps a running top two, where a tie at the top must not fill the second place.
+One pass over the list that keeps the highest salary so far and the highest salary below it.
 
 ## Key insight
 
-Walk the employees once and hold two facts: the highest salary so far, and the highest salary below it. Each keeps the name of the earliest employee who earns it. A tie at the top adds nothing to second place, so the second place only moves when a new salary falls strictly between the two stored values.
+Once two different higher salaries have been read, an employee can never be second. So two places are enough. When someone beats the top salary, the old top is the highest salary below it, so it moves down to second place. A tie with either place changes nothing, so each place keeps the first name that earned its salary.
 
 ## Questions that lead there
 
-1. If you sorted the employees from highest salary to lowest, which row would hold the answer? What happens if two rows tie at the top?
-2. In the first example, two employees earn the top salary. If you skip only one row, who do you land on?
-3. To decide whether a new employee could be second place, what do you need to know about the highest salary so far?
-4. When a new employee earns more than the current highest, where does the old highest go?
-5. When a new employee earns exactly the current highest, should anything change? Why or why not?
-6. Can you keep two salaries and their names, instead of the whole sorted list, and still get the right answer?
+1. Show `question`. Who earns the top salary? Who is the answer, and why isn't it Dee?
+2. If the employees were in order, highest salary first, where would you look? Show `skip-one` up to the red employee. What went wrong there?
+3. Whom must we pass before we take an employee? Show the rest of `skip-one`.
+4. Sorting puts every salary in order. How many of those salaries does the answer depend on?
+5. You have read two different higher salaries. Can an employee below both still be the answer?
+6. So what do you need to remember while you read the list once? Show `hold-two` at the start.
+7. Ben beats the top salary. Where does Ana go, and why is nobody better for that place? Step `hold-two` to Ben.
+8. Cy earns less than Ben. When does Cy take second place? Step on to Cy.
+9. Dee ties with Ben. What should change? Step `hold-two` to the end.
+10. What happens to second place while everyone ties? Show `ties-at-the-top`, then step through it.
+11. Two employees tie for second place. Whose name stays, and what in the code keeps it?
 
 ## Traps
 
-- **Sorting and skipping one row.** The candidate sorts from highest to lowest and reads the second row. Ask what a tie at the top does to that row. Let them run `top-tie-trap`.
-- **Replacing the name on a tie.** The candidate updates the stored name whenever a salary matches the stored one. Ask which of two tied employees the statement wants. Let them run `second-tie-earliest`.
-- **No second place when everyone ties.** The candidate returns some name even when every salary is equal. Ask whether a second-highest salary exists in that case. Let them run `all-equal`.
-- **A starting value that clashes with zero.** The candidate starts the running values at zero, so a zero salary can look like a real answer or a missing one. Ask what the starting value says about an employee who earns zero. Let them run `zero-tie`.
+- **Skipping only one employee after a sort.** Ask who comes second in the sorted list when three employees share the top salary. Let them run `top-tie-trap`.
+- **Replacing the name on a tie.** Ask which of two tied employees the statement wants. Let them run `second-tie-earliest`.
+- **Losing the old top.** Ask where the old top goes when someone beats it. Let them run `rising`.
+- **Naming someone when everyone ties.** Ask whether a second-highest salary exists then. Let them run `all-equal`.
+- **Starting the places at zero.** Ask how the code would tell an empty place from an employee who earns zero. Let them run `zero-tie`.
 
 ## Prerequisites
 
-- Looping once over two parallel lists.
-- Comparing values and updating running values as you go.
-- Why sorting a whole list costs more than one pass when only two values matter.
+- Reading two lists side by side in one loop.
+- Comparing two values, and updating a variable as you go.
