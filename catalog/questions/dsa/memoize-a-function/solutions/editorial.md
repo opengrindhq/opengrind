@@ -1,24 +1,58 @@
-Plain recursive Fibonacci asks for the same small values over and over, so its work grows exponentially with `n`. Both answers below keep each result once it is known. Since the function is pure, a kept result is always right.
-
 ## Generic memoize wrapper, recursion through the cache
 
-Write `memoize` once. It returns a wrapper that owns a map keyed by the whole argument list, as a tuple or a joined string, so `f(1, 2)` and `f(2, 1)` get different slots. If the key is stored, the wrapper returns the result. If not, it runs the function, stores the result and returns it. The step that matters is that Fibonacci's own recursive calls go to the wrapper, not to the bare function. Then each value is run only the first time anyone asks for it, so `compute_count()` is the number of distinct values stored.
+A wrapper that remembers each answer sounds like a few lines. The hard part is that Fibonacci calls itself, and those inner calls count too.
 
-Test for the key, not for a truthy value: fib(0) is 0, and a stored 0 must count as found.
+Start with the plain way: `fib(n)` calls itself for `n - 1` and `n - 2` and adds. The picture below shows it for `call(5)`, with only the final answer stored. Watch the orange numbers.
 
-Time: `O(1)` for a stored result, `O(m)` in all for `m` new values, so `O(n)` for the first `call(n)`. Space: `O(n)` for the map, plus `O(n)` stack depth. At `n = 1000` that depth passes Python's default recursion limit, so raise it.
+<figure data-figure="direct"></figure>
+
+The answer is right, but the function ran 15 times for 6 different numbers. This gets out of hand quickly. `call(30)` runs it 2,692,537 times, and `call(1000)` never finishes.
+
+The repeats happen because `fib` calls itself directly, so its inner calls never look at what is stored. Send them through the wrapper too, and each number runs once.
+
+The wrapper keeps a cache, a map with one box for each argument list. On a request it looks at the box first:
+
+- If the box is full, return what it holds.
+- If it is empty, add 1 to the count, run the function, fill the box and return the result.
+
+The picture below makes the same request, then makes it again. Watch the count stop at 6.
+
+<figure data-figure="through-wrapper"></figure>
+
+### Why it's correct
+
+The function is pure, so a stored result is always the right one. A number runs only while its box is empty, and running it fills the box. The numbers get smaller at each step, so no number waits for itself. The cache belongs to the object, so this holds across all its calls.
+
+The box is found by the whole argument list, in order. That is why `f(1, 2)` and `f(2, 1)` never share a result.
+
+### Three near misses
+
+**Testing the value.** `fib(0)` is 0, and 0 counts as false in Python and JavaScript. The picture below runs that mistake on the test `zero-asked-twice`.
+
+<figure data-figure="stored-zero"></figure>
+
+**A new cache in each call.** One call looks right, but nothing is left for the next. On `repeat-same-n`, asking for 9 twice gives a count of 20, not 10.
+
+**Storing only the final answer.** This is the first picture. On `larger-after-smaller`, the count after `call(4)` is already 9, not 5.
+
+### Cost
+
+A stored result takes O(1) time. A new number costs one run and one addition, so the first `call(n)` takes O(n) time. The cache takes O(n) space and never shrinks.
+
+The waiting calls take O(n) space as well. At `n = 1000` they go past Python's default recursion limit, so the code raises it.
 
 ## Fill the cache from the bottom
 
-The recursion for `n` asks for every value from `n` down to 0. A loop from 0 up to `n` can store the same keys, skipping ones already there, using the two values below each one. The count is the number of keys stored, as with the recursion. Time `O(n)` for a miss and `O(1)` for a hit; space `O(n)`; no deep stack.
+The recursion for `n` ends up filling every box from `n` down to 0. A loop can fill the same boxes from 0 up. The two boxes each sum needs are then always full, so nothing has to wait.
 
-## Walkthrough of Example 1
+The picture below runs the second example on one object. Watch where the second request starts to fill.
 
-A fresh object gets `call(5)`, `compute_count()`, `call(5)`, `compute_count()`.
+<figure data-figure="from-zero"></figure>
 
-| Step | What happens | Count |
-|---|---|---|
-| `call(5)` | 5 asks for 4, then 3, 2, 1 and 0. Each is missing and runs once. Coming back up, fib(2) is 1, fib(3) is 2, fib(4) is 3, fib(5) is 5; the second requests are all hits. | 6 |
-| `compute_count()` | returns 6 | 6 |
-| `call(5)` | 5 is stored: return 5 without running anything | 6 |
-| `compute_count()` | returns 6 | 6 |
+The same boxes get filled, once each, so the results and the count match the recursion. The count is simply the number of full boxes.
+
+One case needs care: `call(0)` or `call(1)` on a new object must fill only its own box. The recursion would ask for nothing else, so the code handles these two before the loop.
+
+### Cost
+
+A stored result takes O(1) time. Any other `call(n)` takes O(n), because the loop passes the full boxes too. The cache takes O(n) space. This saves no runs over the recursion. What it removes is the deep stack of waiting calls.

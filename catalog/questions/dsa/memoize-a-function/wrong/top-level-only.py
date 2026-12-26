@@ -11,7 +11,10 @@ class Memoizer:
         if n < 2:
             return n
         # Calls itself directly, so the inner steps never see the cache.
-        return (self.fib(n - 1) + self.fib(n - 2)) % MOD
+        newer = self.fib(n - 1)
+        older = self.fib(n - 2)
+        total = (newer + older) % MOD
+        return total
 
     def call(self, n):
         if n not in self.cache:
