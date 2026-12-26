@@ -12,8 +12,9 @@ def diagonal_prime(nums):
     n = len(nums)
     best = 0
     for i in range(n):
+        mirror = n - 1 - i
         a = nums[i][i]
-        b = nums[i][n - 1 - i]
+        b = nums[i][mirror]
         if a > best and is_prime(a):
             best = a
         if b > best and is_prime(b):

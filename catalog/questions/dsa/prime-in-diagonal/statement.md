@@ -1,8 +1,10 @@
-You get a square grid of whole numbers, `nums`, with the same number of rows and columns. The two diagonals run corner to corner: one from the top-left cell to the bottom-right cell, and one from the top-right cell to the bottom-left cell. When the grid has an odd size, the two diagonals share a middle cell.
+You get `nums`, a square grid of positive whole numbers. Its two diagonals run from corner to corner. The main diagonal goes from the top-left cell to the bottom-right cell. The other diagonal goes from the top-right cell to the bottom-left cell.
 
-Return the largest prime number that sits on at least one diagonal. If neither diagonal holds a prime, return 0.
+Return the largest prime on either diagonal. If neither diagonal holds a prime, return 0.
 
-A prime is a whole number greater than 1 whose only positive divisors are 1 and itself.
+A prime is a whole number greater than 1 that only 1 and itself divide with nothing left over.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

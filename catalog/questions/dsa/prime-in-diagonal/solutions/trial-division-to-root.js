@@ -10,8 +10,9 @@ function diagonalPrime(nums) {
   const n = nums.length;
   let best = 0;
   for (let i = 0; i < n; i++) {
+    const mirror = n - 1 - i;
     const a = nums[i][i];
-    const b = nums[i][n - 1 - i];
+    const b = nums[i][mirror];
     if (a > best && isPrime(a)) best = a;
     if (b > best && isPrime(b)) best = b;
   }
