@@ -1,17 +1,60 @@
 ## Collect the nodes, then link them
 
-Walk the list once. Put each node into an odd list or an even list, in the order they are met. Then put the odd nodes in front of the even nodes, link each node to the next one in that combined order, and end the chain with null.
+Telling odd from even is easy. The hard part is moving nodes between groups while their links still hold the old list together.
 
-Walk through `[4, 7, 2, 9, 5]`. The walk puts 4 and 2 in the even list, and 7, 9 and 5 in the odd list. The combined order is 7, 9, 5, 4, 2, and relinking gives `[7, 9, 5, 4, 2]`.
+The plain way uses extra memory. Walk the list once, and put each node into one of two arrays: odd or even. Then place the even array after the odd one, and link each node to the next.
 
-This takes `O(n)` time, but `O(n)` space for the two lists of nodes.
+<figure data-figure="relink"></figure>
 
-## Two chains, one walk
+The last node must link to null, which means no next node. Otherwise its old link leads back into the list.
 
-Keep the odd chain and the even chain as they grow. Each chain needs only a head and a tail. Walk the list once, and attach each node to the tail of its own chain. The node's own next pointer is saved before the walk moves on, because attaching changes it.
+This takes O(n) time. But the arrays hold an entry for every node, so they cost O(n) extra space. The nodes can already hold on to each other through their links.
 
-When the walk ends, end the even chain with null, since its last node may still point at a node that has moved. Then join the odd tail to the even head. If there are no odd nodes, the even chain is the answer.
+## Relink during the walk
 
-Walk through `[4, 7, 2, 9, 5]` the same way. The odd chain grows 7, then 7, 9, then 7, 9, 5. The even chain grows 4, then 4, 2. The end of the walk cuts the even chain after 2 and joins the odd tail, 5, to the even head, 4. The answer is `[7, 9, 5, 4, 2]`.
+A node's group depends only on its own value. So we can place each node the moment we meet it, and never move it again.
 
-This takes `O(n)` time and `O(1)` space: each node is attached once, and only four pointers are kept.
+Keep two chains, one for the odd nodes and one for the even ones. A chain is a linked list we are still building. For each, remember two nodes:
+
+- The **head** is where the chain starts.
+- The **tail** is its last node, where the next one is added. Adding takes one link and no walk.
+
+Watch each new node land behind the ones that came before it.
+
+<figure data-figure="split"></figure>
+
+### The two links at the end
+
+After the walk, two links are left to write. The even chain must end, so its tail links to null. Then the odd tail links to the even head.
+
+The next picture shows the same run as arrows. A grey arrow is an old link that hasn't been rewritten yet.
+
+<figure data-figure="links"></figure>
+
+A pass rewrites only the link out of a tail, and the walk has already passed that node. So the nodes still to visit are never lost.
+
+Leave out the link to null, and 5 leads to 4, 4 to 2, 2 to 9, and 9 back to 5. Anyone reading the list goes round forever. The test `two-nodes-even-first`, which is 2, 1, catches it with only two nodes.
+
+### When a chain is empty
+
+With no odd nodes, there is no odd tail to link from. The answer is the even chain. With no even nodes, there is no even tail to end, and the odd tail links to null. An empty list gives back null.
+
+You can also start each chain with a spare node, called a dummy head. Then every chain has a tail, and these checks go away.
+
+### Why it is correct
+
+Every node joins exactly one chain, so none is lost or doubled. Nodes join in list order and always at the tail, so each group keeps its order. The join puts every odd value before every even one.
+
+### Three traps
+
+**Adding at the front.** It needs no tail, so it looks simpler. But each new node lands before the older ones.
+
+<figure data-figure="front"></figure>
+
+**Splitting by place.** Sending the first, third and fifth nodes to the front ignores their values. On 2, 1 it leaves the list as it is, but the answer is 1, 2.
+
+**Testing for a remainder of 1.** In C++, Java and JavaScript, -3 % 2 is -1. So `== 1` sends -3 to the even chain, and the second example comes out wrong. Test `!= 0` instead.
+
+### Cost
+
+Each node is looked at once and linked once, so the time is O(n), the same as before. The saving is memory: two heads, two tails and two walking pointers take O(1) extra space.
