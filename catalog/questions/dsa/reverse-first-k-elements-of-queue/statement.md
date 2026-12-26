@@ -1,8 +1,12 @@
-You are given a queue of `N` integers and an integer `K`. Reverse the order of the first `K` elements in the queue. The other elements keep their relative order and stay after them.
+You are given a queue of `N` integers and an integer `K`. Reverse the order of the first `K` elements in the queue. The rest keep their order and stay behind them.
 
-The queue is given front first: `queue[0]` is the front. Return the contents from front to back after the change.
+The queue is given front first: `queue[0]` is the front. Return the contents from front to back after the change. The picture below shows the first example.
 
-The intended tools are the queue operations: add to the back, remove from the front, read the front, and read the size. Any extra storage you use is up to you. The tests check only the returned list, not which operations you used.
+<figure data-figure="question"></figure>
+
+Values can repeat. When `K` is 0, nothing moves.
+
+Try to use only queue operations on the queue: add to the back, take from the front, read the front, and read the size. You may use extra storage. The tests check only the returned list, not how you made it.
 
 ## Constraints
 
