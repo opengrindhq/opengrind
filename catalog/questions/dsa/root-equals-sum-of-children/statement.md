@@ -1,6 +1,8 @@
-A tree arrives with exactly three nodes: a top node, a left child and a right child.
+A tree has exactly three nodes: a top node (the root), a left child and a right child. Each node holds an integer.
 
-Say `true` when the top node's number equals the total of its two children's numbers. Otherwise say `false`.
+Return `true` if the top node's number equals the total of its two children's numbers. Otherwise return `false`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
