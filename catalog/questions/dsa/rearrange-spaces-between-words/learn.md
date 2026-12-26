@@ -1,26 +1,30 @@
 ## Pattern
 
-Count a total, then rebuild a string from it with a fixed layout.
+Count first, then build the new string from the counts.
 
 ## Key insight
 
-Every gap gets the same number of spaces, so the layout depends only on the total spaces and the number of words. Divide the total by the number of gaps, and whatever doesn't divide goes at the end.
+Every gap has the same size, so three facts fix the whole line: the words in order, the number of spaces and the number of gaps. Sharing the spaces over the gaps gives the size of each gap, and what is left goes at the end.
 
 ## Questions that lead there
 
-1. How many spaces are there in the whole line, and how many words?
-2. How many gaps are there between the words? Is it the number of words, or one fewer?
-3. If the spaces don't divide exactly by the number of gaps, what is left over?
-4. Where does the problem say the leftover spaces should go?
-5. What happens when there is only one word? Does a gap exist?
+1. Show `question`. What is the same in the text and in the line to return? What changes?
+2. Could you try a gap of 1 space, then 2, then 3? How many lines would you write before you find the size?
+3. Does it matter where each space stood in the text? What do you need to know about the spaces?
+4. How many gaps do 4 words make?
+5. Show `share-out`, then step through it. At the step where the spaces are handed out, why can't every gap get one more space?
+6. Can there ever be as many leftover spaces as gaps? What would you do with them?
+7. Where do the leftover spaces go? Show `where-leftover`, then step through it. Which mistake does checking the length find, and which does it miss?
+8. How many gaps does one word make? Show `one-word`, then step through it.
 
 ## Traps
 
-- **Leftover spaces in front, or dropped.** Ask: "Where do the spaces that don't divide evenly go, and how long must the answer be?" Let them run `uneven-split`.
-- **One word.** Ask what the formula divides by when there are no gaps. Let them run `lone-word-padded`.
-- **Long runs of spaces.** Ask whether the spaces should be counted before or after splitting the words. Let them run `wide-gap`.
+- **Dropping the leftover spaces.** Ask: "How long must the new line be?" Let them run `uneven-split`.
+- **Writing the leftover spaces in front.** Ask: "Which character should the new line start with?" Let them run `uneven-split`.
+- **Sharing over the words instead of the gaps.** Ask: "How many places are there between 4 words?" Let them run `example-1`.
+- **One word.** Ask: "How many gaps are there to share the spaces over?" Let them run `lone-word-padded`.
 
 ## Prerequisites
 
-- Splitting and joining strings.
-- Integer division and remainders.
+- Splitting a string into words, and joining words into a string.
+- Whole-number division and its remainder.

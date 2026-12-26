@@ -4,5 +4,7 @@ def reorder_spaces(text: str) -> str:
     spaces = text.count(" ")
     if len(words) == 1:
         return words[0] + " " * spaces
-    gap, leftover = divmod(spaces, len(words) - 1)
-    return " " * leftover + (" " * gap).join(words)
+    gaps = len(words) - 1
+    each, leftover = divmod(spaces, gaps)
+    line = (" " * each).join(words)
+    return " " * leftover + line
