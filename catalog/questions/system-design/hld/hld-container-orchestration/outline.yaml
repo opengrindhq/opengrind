@@ -1,0 +1,781 @@
+# Container Orchestration: the story's spine, written before any other file, from the
+# question alone. Every other file of the question names these step ids. A number is an
+# id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing
+# map's stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# For numbers.yaml, all assumptions of ours:
+#   given: machines 30,000 machines; regions 8; zones_per_region 3; copies_per_machine 12;
+#     heartbeat_s 10 seconds; lost_after_s 40 seconds; start_s 20 seconds (a copy's start,
+#     image download included); starts_a_second 50 copies a second (what one region starts
+#     well); leader_lease_s 15 seconds; upgrade_min 10 minutes (empty, upgrade and restart
+#     one machine); upgrade_batch 50 machines at once.
+#   sums: region_machines 3,750; zone_machines 1,250; zone_copies 15,000 (zone_machines x
+#     copies_per_machine); repair_s 60 seconds (lost_after_s + start_s); zone_refill_min 5
+#     minutes (zone_copies / starts_a_second); batch_share 4% (upgrade_batch of zone_machines);
+#     serial_upgrade_days 26 days (region_machines
+#     x upgrade_min); batch_upgrade_h 12.5 hours (the same / upgrade_batch).
+#   For go_deeper only: zone_fill_max 67% (one zone of three lost, its copies fit in the
+#     other two); heartbeats_a_second 375 (region_machines / heartbeat_s).
+# The example's own values (free cores, 4 and 6 copies, clock times) are figure givens.
+outline: 1
+question: hld-container-orchestration
+
+hard: >-
+  Starting containers is easy. The hard part is a promise that must hold while
+  things break. The platform can repair a lost copy, but a repair takes a minute,
+  and the promise says never. It can't tell a dead machine from one it can't
+  reach. Two schedulers can each make a sensible choice that together break a
+  rule. And the platform has to be upgraded itself, under services that can't stop.
+
+way_in:
+  main: break-every-step
+  also: [follow-one-thing, one-hard-idea]
+  why: >-
+    Orchestration is one small idea tested by bigger and bigger failures. The idea
+    is a loop: write down what should be running, compare it with what is, fix the
+    difference. It starts from a server that sends start commands, which a newcomer
+    can follow at once, and the first crash shows why commands aren't enough. Then
+    each thing that breaks is bigger than the last: a container, a machine, a zone,
+    the link to a zone, the control server. After the accidents come the breaks we
+    cause ourselves: a release, a machine upgrade, the platform's own upgrade. We
+    follow one service through all of it on nine machines, so each part arrives
+    because Checkout was about to fall below its promise. The question's puzzle,
+    how anyone can promise never when a repair takes a minute, is paid off in step 5.
+
+example:
+  story: >-
+    Priya's team runs Checkout, which takes payments for a shop. It is promised
+    four running copies, enough for the busiest hour. Another team runs Encoder,
+    which turns uploaded videos into smaller ones and takes every core it can get.
+    So Checkout's record says: never on a machine with Encoder. We follow Checkout
+    through one bad night, on nine machines in three zones. A copy crashes, a machine
+    loses power, a zone goes silent, a control server freezes. Then come the planned
+    changes: Checkout's new version, the machines' upgrade and the platform's own.
+  small: >-
+    The puzzle, set in the question: at 3:20 machine B2 loses power, with one of
+    Checkout's four copies on it. Noticing takes {{lost_after_s}}, and a new copy takes
+    {{start_s}} to start. For a minute Checkout has three. How can anyone promise it
+    will never have fewer than four? Step 5 pays it off: the repair was never going
+    to keep the promise. Copies that are already running keep it, and the repair
+    puts the spares back. With six copies, two in each zone, a whole zone can go
+    and four are left.
+  values:
+    person: Priya
+    service: Checkout
+    promise: 4
+    cores_per_copy: 2
+    conflicting_service: Encoder
+    encoder_cores: 4
+    machines: 'A1 A2 A3 in Zone A, B1 B2 B3 in Zone B, C1 C2 C3 in Zone C'
+    encoder_on: A3
+    free_cores_at_step_3: 'A1 3, A2 5, A3 8, B1 4, B2 6, B3 4, C1 4, C2 1, C3 4, once copies 1 to 3 are on A1, B1 and C1'
+    step_3: 'the fourth copy goes to B2'
+    step_4: 'B2 dies at 3:20; its copy is replaced on A2, so A1 A2 B1 C1'
+    step_5: 'two more, on B3 and C3, so A1 A2 B1 B3 C1 C3; B2 comes back empty'
+    step_6: 'Zone C goes silent at 3:40; extra copies on B2 and A1, stopped again when Zone C is back'
+    step_8: 'B1 dies; both leaders want B2, and Checkout gets it, so A1 A2 B2 B3 C1 C3'
+    step_9: 'after the release, still two copies in each zone, and B1 is repaired and empty'
+    step_10: 'the next release adds its copy on A2 and stops the old one there; A1 is emptied for its upgrade, and its copy moves to A2'
+
+scope:
+  asks:
+    - you: What does a team hand us, and what does it want back?
+      them: A packaged container, how many copies must always run, what each needs, and what it can't sit next to. It wants never to think about machines.
+    - you: Never below the promised number, whatever fails?
+      them: Whatever single thing fails, up to a whole zone. Two zones lost at once is outside the promise.
+    - you: Do services keep data on their machine?
+      them: Most don't, and any copy can take any request. A few, such as databases, need exactly one copy of each part.
+    - you: What makes two workloads conflict?
+      them: A team says so in its service's record. The rule is absolute, not a preference.
+    - you: How big is it?
+      them: 'Thousands of services on {{machines}}. They sit in {{regions}}, each with three zones, and a zone is one data center.'
+    - you: May services stop while the platform is upgraded?
+      them: No. It's upgraded often, in working hours, and product teams shouldn't notice.
+  must:
+    - Let a team declare a service, its promised copies and its rules, and change them at any time.
+    - Choose a machine for every copy, with room for it, and never beside a workload it conflicts with.
+    - Keep the promised copies running when a container, a machine or a whole zone is lost.
+    - Release a new version, upgrade every machine and upgrade the platform itself with no service below its promise.
+  well:
+    - 'Never fewer ready copies than promised with any one zone lost: one failure at a time, with the spares back in between.'
+    - 'A lost copy replaced in about {{repair_s}}.'
+    - Running containers keep running when the platform itself is down.
+  not_now:
+    - Building the container images, and storing them.
+    - Changing the number of copies as traffic changes. It comes back in Go deeper.
+    - Moving users to another region when a whole region is lost.
+
+numbers_that_matter:
+  - n: repair_s
+    decides: 'A repair is fast, but not instant, so it can''t be what keeps the promise.'
+  - n: zone_copies
+    decides: 'What must be started again when a zone goes. Too many to start at once, so somebody has to go first.'
+  - n: machines
+    decides: 'How far one bug reaches if a single platform runs them all, and why machines are upgraded in batches.'
+
+steps:
+  - id: run-copies
+    title: Run four copies of Checkout
+    reason:
+      kind: requirement
+      says: 'Priya''s team wants four copies of Checkout running, on machines it never has to log in to.'
+    idea: >-
+      A container is a program packed with everything it needs, so it runs the same on any
+      machine; a copy is one running container. We need one control server, and a small
+      program on every machine, the node agent. The
+      team sends the control server a command: start Checkout on A1, B1, C1 and B2.
+      The control server passes it to the agents on those machines. Each agent
+      downloads the container, starts it, and answers that it's running. Nothing is
+      written down anywhere: the command is carried out once and forgotten.
+    moves: [simplest-design, real-api]
+    cost: The team still names the machines by hand. And a command is carried out once, at the moment it's sent.
+    leaves_open: At 3:00 the copy on B1 crashes. The command was carried out long ago, and nobody is awake to send another.
+    numbers: []
+    term: node-agent
+    pictures: ['nine-machines:night', map:run-copies]
+    ask: Priya's team wants four copies of Checkout running on four machines. What's the least we can build?
+    wrong:
+      - says: 'Log in to each machine and start it by hand'
+        works_at_a_cost: 'fine for one service, but thousands of services change every day'
+    exit: What does the node agent do, and what does the control server do?
+
+  - id: wanted-state
+    title: Bring back a copy that crashed
+    reason:
+      kind: example
+      says: 'At 3:00 the copy on B1 crashes. Four copies were started, as the command said. Now three are running.'
+    idea: >-
+      Keep what's wanted, not what was commanded. The team saves a record: Checkout,
+      four copies. The control server keeps it in a database, with one row per copy
+      naming its machine. Then two loops compare what's wanted with what is, and fix
+      the difference. The control server's loop compares the record with the rows. When
+      the team first saves it, four are wanted and there are no rows, so it adds four.
+      Each agent's loop compares the rows that name its machine with the containers
+      running there. On B1 the row says one Checkout copy, nothing is running, so the
+      agent starts it again. Nobody had to report a crash. Each pass looks at the whole
+      state afresh, so a missed message only delays the fix to the next pass, and a second
+      pass finds nothing to do.
+    moves: [tiny-example, options-with-verdicts, real-api]
+    options:
+      - try: 'Have the agent report the crash, and send another start command'
+        verdict: breaks
+        why: 'one report lost while the control server restarts, and the copy is never brought back'
+      - try: 'Page a person'
+        verdict: breaks
+        why: 'Checkout is short until someone wakes up, and with thousands of services something crashes every night'
+      - try: 'Save what''s wanted, and keep comparing'
+        verdict: 'our pick'
+    worked: >-
+      The crash, at 3:00. The control server's loop: wanted 4, rows 4, nothing to do. The
+      crash changed no row. B1's agent loop: rows 1, running 0, so it starts one. The
+      other three agents: rows 1, running 1, nothing to do. The control server's loop counts
+      rows, not running containers, so a slow start never makes it add a fifth.
+    cost: >-
+      A fix waits for the next pass, a few seconds. A copy may crash every time it
+      starts. So the agent waits longer after each crash, up to five minutes, and the
+      team sees that it keeps crashing.
+    leaves_open: The control server's loop adds a row for each new copy. The row needs a machine, and until now a person chose it.
+    numbers: []
+    term: reconciliation-loop
+    pictures: ['loop-pass:crash', 'loop-pass:compare', map:wanted-state]
+    ask: The start command was carried out, and then the copy crashed at 3:00. What should the platform keep, so that it comes back with nobody awake?
+    wrong:
+      - says: 'Have the agent report the crash, so the server sends the command again'
+        breaks: 'if the report is lost while the server restarts, nobody ever starts the copy'
+      - says: 'Let each agent restart whatever crashes on its machine'
+        works_at_a_cost: 'right for this crash, and our agent does it. But it needs a record of what belongs there, or it also restarts what was meant to stop'
+    exit: Why does a loop that compares survive a lost message, when a start command doesn't?
+
+  - id: pick-machine
+    title: Choose a machine for each copy
+    reason:
+      kind: requirement
+      says: 'Checkout''s fourth copy needs two free cores, and must never share a machine with Encoder. The emptiest machine is A3, and Encoder runs there.'
+    idea: >-
+      A scheduler takes each row with no machine and picks one, in two passes. First it
+      filters: cross out every machine that can't take the copy, because it's too
+      full or a rule forbids it. Then it scores the ones left and takes the best:
+      machines without a Checkout copy first, then the most free cores. Rules belong
+      in the filter, never in the score, because a high enough score would beat a
+      rule. And the conflict is checked both ways. The rule is written on Checkout, so
+      when Encoder is the one being placed, the scheduler must also read the rules of
+      everything already on the machine.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Copies 1 to 3 are on A1, B1 and C1. The fourth needs two cores. Filter: C2 has one
+      free core, out. A3 has eight, the most of all, but Encoder is there, out. Score:
+      A1, B1 and C1 already have a copy, so they go last. That leaves A2 with five
+      free, B2 with six, B3 and C3 with four. B2 wins.
+    cost: >-
+      A strict rule can leave a copy with nowhere to go. It then waits, and its team
+      sees why: how many machines were too full, and how many a rule crossed out. A rule can
+      also be added later, when the two already share a machine. So the loop checks placed
+      copies against today's rules, starts a replacement elsewhere, then stops the one that
+      breaks a rule. Until then the pair still shares, and the team sees that too.
+    leaves_open: B2 looks fine now. At 3:20 it loses power, and its agent goes with it.
+    numbers: []
+    term: scheduler
+    pictures: ['choose:filter', 'choose:score', map:pick-machine]
+    ask: Checkout's fourth copy needs two cores, and it must not sit beside Encoder. Nine machines have different amounts of room. How do you pick?
+    wrong:
+      - says: 'Take the machine with the most free room'
+        breaks: 'that''s A3, where Encoder runs'
+      - says: 'Give a machine with Encoder a very low score'
+        breaks: 'when every other machine is full, the low score still wins, and the two share a machine'
+      - says: 'When placing a copy, check that copy''s own rules'
+        breaks: 'Encoder has no rules, so it could be placed on B2, right beside Checkout'
+    exit: Why is the conflict rule a filter and not a score, and why check it in both directions?
+
+  - id: dead-machine
+    title: Notice a machine that died
+    reason:
+      kind: example
+      says: 'At 3:20 B2 loses power. Its agent was the one that would restart the copy, and it''s gone too. The database still says the fourth copy runs on B2.'
+    idea: >-
+      Silence has to mean something. Every agent sends the control server a heartbeat
+      every {{heartbeat_s}}: I'm here, and this is what runs on me. When none has
+      arrived for {{lost_after_s}}, by the control server's own clock, it marks the
+      machine lost. Rows on a lost machine no longer count, so the loop from step 2
+      sees three of four and adds a row, and the scheduler gives it A2. Repair needs
+      no new machinery, only a way to notice. If B2 comes back, there are five copies
+      for a while, and the same loop stops one.
+    moves: [deciding-number, numbered-flow]
+    why_enough: >-
+      One missed heartbeat is often a busy machine or a lost packet. Waiting for
+      several in a row costs half a minute. Moving the copies of a healthy machine
+      costs more: every copy on it starts again somewhere else, for nothing.
+    cost: >-
+      Lost isn't the same as dead. B2 may only be cut off, with its copy still running.
+      For Checkout an extra copy does no harm. For a database that must have one copy
+      it would, and Go deeper takes that up.
+    leaves_open: >-
+      Noticing takes {{lost_after_s}} and starting takes {{start_s}}. For about
+      {{repair_s}}, Checkout has three copies. We promised four.
+    numbers: [heartbeat_s, lost_after_s, start_s, repair_s]
+    term: heartbeat
+    pictures: [silence, map:dead-machine]
+    ask: B2 loses power, and its agent dies with it. The database still says a copy runs there. How does the control server find out?
+    wrong:
+      - says: 'The agent reports that it''s going down'
+        breaks: 'a machine that loses power reports nothing'
+      - says: 'Call it lost at the first missed heartbeat'
+        works_at_a_cost: 'quicker, but one lost packet moves every copy on a healthy machine'
+    exit: What turns a silent machine into new copies elsewhere, and why wait for several missed heartbeats?
+
+  - id: spare-copies
+    title: Keep the promise during a repair
+    reason:
+      kind: number
+      n: repair_s
+      says: >-
+        A repair takes about that long, and the promise is never fewer than four. Worse,
+        A1 and A2 now hold two of the four copies. If Zone A goes, two are left.
+    idea: >-
+      No repair is fast enough for never. The promise has to be kept by copies that are
+      already running. So the team states the promise, four, and the platform runs
+      more: enough that the biggest thing we may lose leaves four. That biggest thing
+      is a zone: its machines share power and a network, so they fail together. With three
+      zones, two copies in each makes six. Any zone can go, and four are left at that
+      same moment. The scheduler's score now puts the emptiest zone first, so copies five
+      and six go to B3 and C3. The repair has a new job: it puts the spares back
+      before the next failure.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Keep four, and notice faster'
+        verdict: breaks
+        why: 'even a ten-second repair is ten seconds below the promise'
+      - try: 'Run five'
+        verdict: breaks
+        why: 'enough for any one machine, but some zone holds two, and losing it leaves three'
+      - try: 'Run six, two in each zone'
+        verdict: 'our pick'
+    cost: >-
+      Half as many copies again, running all the time. And it covers one zone at a time:
+      a second zone lost before the first is back leaves Checkout below four. The same goes
+      for the minute after a machine dies: five copies, and a zone lost then can leave three.
+    leaves_open: The spares hold when Zone C goes. But going silent is all we'd see, and silence can mean something else.
+    numbers: [repair_s]
+    term: failure-domain
+    pictures: ['zones:four', 'zones:five', 'zones:six', map:spare-copies]
+    ask: The repair takes about a minute, and Checkout may never have fewer than four copies. Even a whole zone may fail. What do you change?
+    wrong:
+      - says: 'Make the repair faster'
+        breaks: 'any repair takes some time, and the promise is broken for all of it'
+      - says: 'Run one spare, five copies'
+        breaks: 'five copies in three zones puts two in some zone, and losing it leaves three'
+      - says: 'Run eight, double the promise'
+        works_at_a_cost: 'it holds if they are spread, but six already does'
+    exit: Why does Checkout run six copies to keep four, and where must they sit?
+
+  - id: quiet-zone
+    title: Stay calm when a zone goes quiet
+    reason:
+      kind: number
+      n: zone_copies
+      says: >-
+        At 3:40 every machine in Zone C goes silent. By the rule from step 4, {{zone_copies}}
+        go in the queue at once. A region can start {{starts_a_second}}, so that takes about
+        {{zone_refill_min}}, in no order. And it may all be waste: Zone C has power. Only its
+        link is cut, and its copies still answer users.
+    idea: >-
+      From the control server, a dead zone and a cut link look the same. The spares buy
+      us time, so the loop is careful about what it does on silence alone. Starts can't go
+      any faster than {{starts_a_second}}, but the order is ours to choose: the services
+      with the fewest copies left over their promise go first. If the link comes back, the rest
+      of the queue is dropped. And if
+      more than half of the region's machines are silent, the likelier story is that
+      the control server is the one cut off. Then it replaces nothing and pages a
+      person. Agents in Zone C keep running what they had: losing the control server is
+      never a reason to stop a container.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Replace everything at once'
+        verdict: breaks
+        why: 'thousands of needless starts if only the link is cut. If the zone is dead, they queue in no order, and a service with no spares left waits behind those that have them'
+      - try: 'Never replace a whole zone; ask a person'
+        verdict: 'works at a cost'
+        why: 'the promise holds, but with no spares until someone acts'
+      - try: 'Replace the neediest first, and nothing when most are silent'
+        verdict: 'our pick'
+    worked: >-
+      Checkout sees four of six. New copies go to B2, which is back, and to A1. When the
+      link returns, Zone C's two copies are still running, so there are eight. The
+      loop stops B2's copy and the extra one on A1, in the fullest zones, and it's two in
+      each again. B2 is empty once more. Stopping Zone C's instead would leave three, three and none.
+    cost: >-
+      If the zone really is dead, the last services wait about {{zone_refill_min}} for their spares.
+      And the other two zones must keep room for them.
+    leaves_open: So far one control server, with one database, decides everything. Its disk is next.
+    numbers: [zone_copies, starts_a_second, zone_refill_min]
+    term: network-partition
+    pictures: ['quiet:one-zone', 'quiet:most-zones', map:quiet-zone]
+    ask: Every machine in Zone C goes silent in the same second. What could have happened, and what should the loop do?
+    wrong:
+      - says: 'The zone is dead, so replace all of its copies right away'
+        breaks: 'it may only be cut off, and thousands of starts in no order make the neediest service wait'
+      - says: 'Wait until we know for sure'
+        breaks: 'from outside, dead and cut off look the same, so we may wait for ever with no spares'
+    exit: When a whole zone is silent, which services go first, and when should the loop do nothing?
+
+  - id: safe-record
+    title: Lose a control server, keep the record
+    reason:
+      kind: example
+      says: 'At 4:10 the control server''s disk dies. Every container keeps running. But the only list of what should be running, and where, is gone, so nothing can be repaired.'
+    idea: >-
+      Keep the record in a replicated store, on three store servers, one per zone. A
+      write counts only once two of the three have it: a majority. Any two of the
+      three share at least one server, so after any one is lost, the two left still
+      hold every write that counted. A consensus protocol, such as Raft, keeps them
+      agreed on the order of the writes. The control server now holds nothing of its own.
+      If it dies, another one reads the store and carries on.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Restore last night''s backup'
+        verdict: breaks
+        why: 'it brings back yesterday''s wishes, and the loops would carry them out'
+      - try: 'One database, copied to a standby a moment later'
+        verdict: breaks
+        why: 'the last placements are lost with it. The standby thinks B3 is empty, and puts Encoder there, beside Checkout'
+      - try: 'Three servers, and a write counts on two'
+        verdict: 'our pick'
+    cost: >-
+      Every write waits for a server in another zone, a few milliseconds. With two of the
+      three down, nothing can be written: no repair, no release, no new placement.
+      Running containers run on, and an agent still restarts one that crashes. But the
+      copies of a lost machine aren't replaced, so the spares have to hold.
+    leaves_open: The record is safe, but one control server still does all the work. It needs stand-ins, and two of them could act at once.
+    numbers: []
+    term: quorum
+    pictures: ['majority:write', 'majority:one-lost', map:safe-record]
+    ask: The control server's disk dies, and with it the list of what should run where. How do we make sure the list survives?
+    wrong:
+      - says: 'Copy the database to a standby every few seconds'
+        breaks: 'the last placements are lost, and the standby can put Encoder beside a Checkout copy it never heard of'
+      - says: 'Ask every agent what it runs'
+        breaks: 'it tells you what is running, not what should be, and the machines that died can''t answer'
+      - says: 'Wait for all three servers on each write'
+        works_at_a_cost: 'nothing is lost, but one server down stops every change'
+    exit: Why does a write that two of three servers hold survive the loss of any one?
+
+  - id: stale-leader
+    title: Refuse a placement made on old facts
+    reason:
+      kind: example
+      says: >-
+        We run three control servers, and one leads. It reads B2 as empty, picks it for
+        Encoder, and freezes for two minutes. A standby takes over. B1 has died, so it puts a
+        Checkout copy on B2. Then the old leader wakes, and writes Encoder on B2.
+    idea: >-
+      One control server runs in each zone. One leads and does the work, and the others
+      stand by. The leader holds a lease in the store, a claim that runs out after
+      {{leader_lease_s}} unless it's renewed. That makes two leaders rare, not
+      impossible: a frozen one doesn't know its time ran out. So the store
+      checks each placement itself. Every record has a version, a number that
+      goes up with each change. A placement says which versions it was decided on: the
+      machine's, and those of the services whose rules it read. In one atomic write, the
+      store compares them, and saves only if they match. The leader decided on version 7,
+      and B2 is at 8, so Encoder is refused. The current leader reads again and picks A3.
+      Every other write goes the same way: a row added, a machine marked lost, a copy told
+      to stop. Each also carries its lease's number, so an old leader's is refused even when
+      no record has changed. The lease saves double work. The version keeps the rule.
+    moves: [wrong-answer-failing, options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Trust the lease'
+        verdict: breaks
+        why: 'a leader that froze after checking it still writes'
+      - try: 'Lock a machine while choosing'
+        verdict: 'works at a cost'
+        why: 'a frozen leader holds the lock, and one whose lock ran out can still write'
+      - try: 'Check the version at the write'
+        verdict: 'our pick'
+    cost: >-
+      A refused placement is done again, a moment later. The record must also be honest
+      about leaving: a copy keeps its place on a machine until the agent says it has
+      stopped, or Encoder could start beside a Checkout copy that's still shutting down.
+    leaves_open: The accidents are covered. From here on, we take copies down ourselves.
+    numbers: [leader_lease_s]
+    term: optimistic-concurrency
+    pictures: ['two-leaders:both', 'two-leaders:version', map:stale-leader]
+    ask: Two control servers both read B2 as empty. One puts Checkout there, and the other puts Encoder. What stops the second?
+    wrong:
+      - says: 'Only the leader may write, so it can''t happen'
+        breaks: 'the frozen leader still believes it leads, and its write is already on its way'
+      - says: 'Read the machine again just before writing'
+        breaks: 'it can freeze between the read and the write, and nothing has changed'
+    exit: What does the lease give us, what does the version give us, and which one keeps the rule?
+
+  - id: new-version
+    title: Release a new version of Checkout
+    reason:
+      kind: requirement
+      says: 'Priya''s team ships a new version. Stopping six copies and starting six new ones leaves none for {{start_s}}. And a copy that has started may still be loading, and answer nobody.'
+    idea: >-
+      Start one new copy, wait until it can serve, then stop an old copy in the same zone.
+      Do that six times, and every zone keeps its two. "Can serve" is a readiness check: the agent asks the copy itself, every few
+      seconds, and only a copy that says yes counts towards the promise. The load balancer, the server
+      that shares users' requests among the copies, sends to ready copies only. It checks them itself every few seconds, so it also drops one
+      that dies. A copy that hangs is restarted by its agent after a minute without an answer. If
+      three restarts don't help, its row is marked stuck and no longer counts, so the loop adds
+      one on another machine. A copy we stop leaves its list first, finishes the requests it has, then stops. A
+      release adds before it removes, because the two spares aren't ours to spend.
+      They're for accidents, and an accident can come in the middle of a release. It
+      needs no new loop either. The release changes the record in small steps, one more
+      new, one fewer old, and the loops do the rest.
+    moves: [numbered-flow, options-with-verdicts]
+    options:
+      - try: 'Stop two old copies at a time; four are still running'
+        verdict: breaks
+        why: 'it spends the spares, and a zone lost mid-release can leave two'
+      - try: 'Start six new copies, then switch over'
+        verdict: 'works at a cost'
+        why: 'quick to undo, but it needs room for twelve copies'
+      - try: 'Add one, wait until it''s ready, then stop one in the same zone'
+        verdict: 'our pick'
+    cost: >-
+      Both versions serve at once for a few minutes, so they must understand the same data.
+      If the new copy never becomes ready, the release stops there. The six old copies
+      are still serving, and the platform removes the new one and tells the team. A
+      version that's ready but gives wrong answers still gets through. The team watches
+      its errors, and going back is the same steps in reverse.
+    leaves_open: The release isn't the only one taking copies down. The machines need upgrades too.
+    numbers: [start_s]
+    term: readiness-check
+    pictures: [release, map:new-version]
+    ask: Six copies run the old version, and four are promised. How do you move all six to the new one?
+    wrong:
+      - says: 'Stop two, start two, and repeat, since four still run'
+        breaks: 'a zone lost at that moment leaves two or three'
+      - says: 'Move on as soon as the new container has started'
+        breaks: 'it may still be loading, or broken, and all six could be replaced by copies that answer nobody'
+    exit: Why add a copy before removing one, when two spares are already running?
+
+  - id: drain
+    title: Upgrade the machines under it
+    reason:
+      kind: example
+      says: >-
+        Machine A1 needs a new operating system. Checkout is mid-release, with a seventh
+        copy, in Zone A. The release and the upgrade each see one to spare
+        there. Both stop one. Zone A has one left, and losing Zone B would leave three.
+    idea: >-
+      Every planned stop asks one gate first: may I stop this copy? The gate counts the
+      ready copies that would be left, and says yes only if losing any one zone
+      would still leave four. The count and the stop are one atomic write on Checkout's
+      record, checked by version as in step 8, so two askers can't both take the same
+      spare. To upgrade A1, close it to new copies and mark its own as leaving. The
+      loop no longer counts those, so it starts others in Zone A. When those are
+      ready, the gate says yes, the old ones stop, and A1 restarts, upgraded.
+    moves: [wrong-answer-failing, numbered-flow, breaking-number]
+    worked: >-
+      Ready copies by zone: three, two, two. The release asks to stop one in Zone A. That
+      leaves two, two, two, and any zone can go: yes. The upgrade asks a moment later. That
+      would leave one, two, two, and losing Zone B would leave three: wait. A minute later
+      A1's replacement is ready on A2, and the answer is yes. While a real zone is
+      down, every answer is wait, so planned work stops by itself.
+    cost: >-
+      One at a time, a region's {{region_machines}} would take {{serial_upgrade_days}}. So
+      {{upgrade_batch}} go at once, in one zone at a time. That's {{batch_share}} of the zone, and its
+      other machines have room for their copies. It takes {{batch_upgrade_h}} if the gate rarely
+      says wait. It pauses at night, so that people are around when something goes wrong, and
+      takes about two working days. A service that never has a copy to spare holds its machine back, until its team
+      or a person decides.
+    leaves_open: Containers move and machines restart. One thing hasn't been upgraded yet, the platform itself.
+    numbers: [region_machines, serial_upgrade_days, upgrade_batch, batch_share, batch_upgrade_h]
+    term: disruption-budget
+    pictures: [two-askers, one-gate, empty-machine, map:drain]
+    ask: A release and a machine upgrade each want to stop one copy of Checkout, at the same moment. Each alone is safe. How do you keep them safe together?
+    wrong:
+      - says: 'Never upgrade machines during a release'
+        breaks: 'with thousands of services, some release is always running'
+      - says: 'Each one counts the ready copies before it stops one'
+        breaks: 'both count seven, and both stop one'
+      - says: 'Restart the machine, and let the loop repair it'
+        breaks: 'that spends the spares on purpose, on every machine in turn'
+    exit: What does the gate check, and why must the check and the stop be one write?
+
+  - id: cells
+    title: Upgrade the platform itself
+    reason:
+      kind: example
+      says: >-
+        The control server gets a new version most weeks. One day it has a bug, and it
+        miscounts copies and stops the wrong ones. If one platform runs all {{machines}},
+        every region has that bug in the same minute.
+    idea: >-
+      Give each region its own whole platform, a cell: its own store, control servers and
+      agents, sharing nothing with the others. A new version goes to a test cell first,
+      then to one region, then to the rest one by one, with a wait between them to watch.
+      Inside a cell, the control servers are replaced one at a time, the leader last. A
+      standby takes over within {{leader_lease_s}}. The store servers go one at a time
+      too, which leaves two of three. Node agents restart a few at a time, and their
+      containers keep running. No container restarts for any of this, because containers don't need the
+      platform to keep running. They need it only for the next change.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'One platform for every region'
+        verdict: 'works at a cost'
+        why: 'one place to look, but one bug or one lost store reaches everything, and each write waits on servers in other regions'
+      - try: 'One platform in each zone'
+        verdict: 'works at a cost'
+        why: 'smaller still, but nobody is left to spread a service over three zones, or to repair it when one goes'
+      - try: 'One platform in each region'
+        verdict: 'our pick'
+    cost: >-
+      A team states its promise region by region. A thin tool can write the record to each
+      cell in turn, but it holds nothing itself. And a cell can't borrow another's machines. An upgrade takes days to reach every region. A bug the test cell misses
+      can still hurt the first region it reaches, but only that one.
+    leaves_open: Nothing. This is the final design.
+    numbers: [machines, leader_lease_s]
+    term: cell
+    pictures: ['regions:one-platform', 'regions:cells', map:cells]
+    ask: The platform's own new version has a bug. How do you ship it so the bug can't reach every region?
+    wrong:
+      - says: 'Test it well, then upgrade everywhere at once'
+        breaks: 'a bug that only shows on real machines reaches all of them together'
+      - says: 'Run old and new versions side by side in one platform'
+        works_at_a_cost: 'we do that inside a cell for a few minutes, but both write to the same store, so a bug still reaches everything it holds'
+    exit: Why can every control server be replaced while Checkout runs, and why one region at a time?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-declare
+      title: Checkout is declared, end to end
+      lines:
+        - Priya's team saves Checkout's record in one region. It asks for four copies, two cores each, never beside Encoder.
+        - The leading control server writes it to the store, where two of three servers must have it.
+        - Its loop works out six copies, so that any zone can be lost, and adds six rows.
+        - The scheduler gives each row a machine, two in each zone, and the store checks the machine's version.
+        - Each agent sees a row with its machine's name, and starts the container.
+        - The copy passes its readiness check, and the load balancer starts sending it requests.
+    - id: flow-zone
+      title: A zone is lost
+      lines:
+        - Zone B loses power. Four copies, in Zones A and C, are still serving.
+        - The load balancer's own checks fail within seconds, and it stops sending requests to Zone B.
+        - The leading control server, in Zone A, hears no heartbeat from Zone B for {{lost_after_s}}, and marks its machines lost.
+        - Less than half of the region is silent, so it replaces copies, neediest services first.
+        - Checkout gets two new copies in Zones A and C. Planned stops wait until Zone B is back.
+    - id: flow-upgrade
+      title: Machine A1 is upgraded
+      lines:
+        - The upgrade closes A1 to new copies, and marks the copies on it as leaving.
+        - The loop adds a row for each, and the scheduler picks other machines in Zone A.
+        - The new copies pass their readiness checks.
+        - The gate allows each old copy to stop. It leaves the load balancer's list, finishes its requests, and stops.
+        - A1 restarts, upgraded. Its agent sends a heartbeat, and it opens to new copies again.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: how-many
+    title: 'How many spares?'
+    covers: 'copies per zone from the promise and the number of zones; surviving two losses; and what three, three, none can and can''t survive while a zone is away; and changing the number of copies with traffic'
+    pictures: [spare-table]
+  - id: stuck-copy
+    title: 'A copy that runs but can''t serve'
+    covers: 'a copy that hangs, one that is only slow, one on a bad machine, and one that fails everywhere; why only one stuck copy of a service is replaced at a time, and when the loop gives up'
+  - id: no-room
+    title: 'When there is no room'
+    covers: 'why a zone is kept at most {{zone_fill_max}} full, priorities, batch work such as Encoder giving up its place, the rule still holding while it does, a limit on what each copy may use, a waiting copy telling its team why, and packing machines tightly against spreading'
+    pictures: [make-room]
+  - id: last-second
+    title: 'Never share a machine, to the last second'
+    covers: 'a copy still shutting down, a rule added while the two already share a machine, a lost machine that takes no new copies until it reports, an agent that reads its rows before starting anything after a reboot, and the agent''s own refusal as the last check'
+    pictures: [shutting-down]
+  - id: only-one
+    title: 'A service that must have one copy'
+    covers: 'a database''s main copy on a silent machine: why a second must not start, waiting for proof that the first stopped, a numbered lease its network disk checks, what the wait costs its users, and how its machine is upgraded'
+    pictures: [one-copy]
+  - id: hear-changes
+    title: 'How an agent hears of a change'
+    covers: 'polling against watching; {{heartbeats_a_second}} of heartbeats in a region; control servers that answer from memory so the store isn''t asked; heartbeats kept apart from a machine''s versioned record; a full comparison now and then; a new leader that gives every machine a fresh {{lost_after_s}}; and why one leader is enough for a region'
+    pictures: [watch]
+  - id: store-care
+    title: 'Three store servers or five?'
+    covers: 'losing a server or a zone while another is being upgraded, what five add and what they cost, a store that lost its majority, and why restoring an old backup is dangerous when loops act on it'
+    pictures: [five-stores]
+  - id: mixed-versions
+    title: 'Old and new versions side by side'
+    covers: 'restarting an agent without stopping its containers, agents older than their control server, and changing the store''s format in two releases so either version can read it and we can go back'
+
+pictures:
+  - id: question
+    shows: 'Product teams, the platform as an unknown, and the machines in three zones'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: nine-machines
+    shows: 'Checkout''s four copies and Encoder on nine machines, and B2 losing power'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: [question, run-copies]
+    stages: [night, power]
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [run-copies, wanted-state, pick-machine, dead-machine, spare-copies, quiet-zone, safe-record, stale-leader, new-version, drain, cells]
+    note: 'the one-disk record store becomes three at safe-record, and one control server three at stale-leader; users and the load balancer come at new-version, the gate and the upgrade job at drain, the platform team at cells'
+  - id: loop-pass
+    shows: 'The record, the rows and the running containers at the crash, and what each loop finds'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: wanted-state
+    stages: [crash, compare]
+  - id: choose
+    shows: 'Nine machines, their free cores, and which are crossed out'
+    kind: 'grid of machines, two stages'
+    look: sketch
+    where: pick-machine
+    stages: [filter, score]
+  - id: silence
+    shows: 'B2''s heartbeats stop; when it''s marked lost, and when its copy is replaced'
+    kind: 'timeline with a count of copies'
+    look: clean
+    where: dead-machine
+  - id: zones
+    shows: 'Four, five and six copies over three zones, with one zone lost'
+    kind: 'three small grids, staged'
+    look: sketch
+    where: spare-copies
+    stages: [four, five, six]
+  - id: quiet
+    shows: 'One zone silent, then two of three silent, as the control server sees it'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: quiet-zone
+    stages: [one-zone, most-zones]
+  - id: majority
+    shows: 'A write held by two of three store servers, then one server lost'
+    kind: 'step-through'
+    look: sketch
+    where: safe-record
+    stages: [write, one-lost]
+  - id: two-leaders
+    shows: 'Two control servers write a placement on B2, without and with a version'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: stale-leader
+    stages: [both, version]
+  - id: release
+    shows: 'Copies in each zone, old and new, as a release adds one and stops one'
+    kind: 'step-through strip'
+    look: sketch
+    where: new-version
+  - id: two-askers
+    shows: 'A release and an upgrade each stop a copy, on their own count'
+    kind: 'sequence'
+    look: sketch
+    where: drain
+  - id: one-gate
+    shows: 'The release and the upgrade ask one gate, which says yes, then wait'
+    kind: 'sequence'
+    look: sketch
+    where: drain
+  - id: empty-machine
+    shows: 'A1 closed, its copy started elsewhere, then A1 upgraded'
+    kind: 'step-through'
+    look: sketch
+    where: drain
+  - id: regions
+    shows: 'A new version reaching every region at once, then a cell at a time'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: cells
+    stages: [one-platform, cells]
+  - id: flow-declare
+    shows: 'Checkout is declared, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-zone
+    shows: 'A zone is lost, and the spares come back'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-upgrade
+    shows: 'Machine A1 is upgraded'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored: the service''s record, a row per copy, and the machine''s record with its version'
+    kind: tables
+    look: clean
+    where: final
+  - id: spare-table
+    shows: 'Copies to run for a promise of four, over two, three and five zones'
+    kind: 'small grids side by side'
+    look: sketch
+    where: 'go deeper'
+  - id: make-room
+    shows: 'A batch copy gives up its place for a Checkout copy'
+    kind: 'step-through'
+    look: sketch
+    where: 'go deeper'
+  - id: shutting-down
+    shows: 'A Checkout copy stopping, and when its machine may take Encoder'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: one-copy
+    shows: 'A database''s main copy goes silent, and its replacement waits'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: watch
+    shows: 'Agents asking again and again, against one open watch'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: five-stores
+    shows: 'Three and five store servers with one being upgraded and one lost'
+    kind: 'small grids side by side'
+    look: sketch
+    where: 'go deeper'

@@ -1,0 +1,178 @@
+# The interviewer's notes for Container Orchestration, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the platform that runs thousands of services for our product teams, across many data centers. A service must never drop below the number of copies it was promised, and some services must never share a machine. How would you build it?
+clarifications:
+- ask: What does a team give us?
+  answer: A packaged container, how many copies must always run, what each copy needs, and what it can't sit next to. Teams never want to think about machines.
+  shows: question
+- ask: Never below the promised number, whatever fails?
+  answer: Whatever single thing fails, up to a whole zone. Two zones lost at once is outside the promise.
+- ask: How big is it?
+  answer: 'About {{machines}} in {{regions}}. Each region has three zones, and a zone is one data center.'
+- ask: Do services keep data on their machine?
+  answer: Most don't, and any copy can take any request. A few, such as databases, need exactly one copy of each part.
+- ask: What makes two services conflict?
+  answer: A team says so in its service's record. The rule is absolute, not a preference.
+- ask: How long does a new copy take to start?
+  answer: About {{start_s}}, with its download.
+- ask: How many copies run on one machine?
+  answer: About {{copies_per_machine}} on average.
+- ask: How many copies can we start at once?
+  answer: One region starts about {{starts_a_second}} well. Past that, starts pile up.
+- ask: May services stop while the platform is upgraded?
+  answer: No. It's upgraded often, in working hours, and product teams shouldn't notice.
+- ask: Do we move users when a whole region is lost?
+  answer: Not now. Leave that out.
+path:
+- phase: Scope, and what the promise covers
+  minutes: 5
+  steps: []
+- phase: 'A first design: what teams save, how it is enforced, where copies go'
+  minutes: 10
+  steps: [run-copies, wanted-state, pick-machine]
+- phase: Losing a machine, losing a zone, and a zone that goes quiet
+  minutes: 12
+  steps: [dead-machine, spare-copies, quiet-zone]
+- phase: The platform's own servers, and two of them that disagree
+  minutes: 8
+  steps: [safe-record, stale-leader]
+- phase: 'Planned changes: releases, machines and the platform'
+  minutes: 10
+  steps: [new-version, drain, cells]
+probes:
+- step: wanted-state
+  first: A copy crashes in the middle of the night. Walk me through how it comes back.
+  push:
+  - What if the message about the crash never arrives?
+  - A copy takes a long time to start. Do you ever end up with one too many?
+  good: Saves what's wanted, with a row per copy, and keeps comparing it with what runs. The machine's agent finds a row with nothing running, and starts it. A lost message only delays the fix. Counts rows, not running containers, so a slow start adds no fifth copy.
+- step: pick-machine
+  first: A new copy needs a home. How do you choose the machine?
+  push:
+  - All the other machines are full. What happens to your rule?
+  - The rule is written on one service. What if the other one is being placed?
+  - A team adds a rule while the two already share a machine. What happens?
+  good: Filters on room and rules, then scores what's left, so a rule can't be outweighed. Reads the rules of what's already on the machine too. If nothing fits, the copy waits and its team sees why. A new rule moves a sharing pair apart, with a replacement first.
+- step: dead-machine
+  first: A machine loses power. How long until you notice, and how long until the copy is back?
+  push:
+  - Why not act sooner?
+  good: Regular messages from each machine, lost after about {{lost_after_s}} of silence, then {{start_s}} to start, so about {{repair_s}}. Several missed messages, because moving a healthy machine's copies is waste. Sees that lost may not mean dead.
+- step: spare-copies
+  first: You said the copy is back in about a minute. What did we promise during that minute?
+  push:
+  - How many copies do you run, and where?
+  - What's left if a zone goes right after a machine dies?
+  good: No repair keeps a promise of never. Runs six copies, two in each zone, so any zone can go and four are left. Knows five isn't enough. Says it covers one failure at a time, and that three can be left if a zone goes in the minute after a machine dies.
+- step: quiet-zone
+  first: Every machine in one zone goes silent in the same second. What do you do?
+  push:
+  - What do you do with two zones silent out of three?
+  - What do the machines in the silent zone do meanwhile?
+  good: Can't tell a dead zone from a cut link. The spares keep the promise. Starts can't go faster than about {{starts_a_second}}, so what matters is the order, neediest services first, and stopping if the zone comes back. If most of the region is silent, replaces nothing and pages a person. Machines keep running what they had.
+- step: safe-record
+  first: The server that knows what should run where loses its disk. What now?
+  push:
+  - What can't you do while the store can't take writes?
+  good: Three store servers in three zones, and a write counts once two have it, so any one can be lost. With two down, nothing new can be placed or repaired, but containers run on and crashed ones restart.
+- step: stale-leader
+  first: Your control server freezes for two minutes, and another one takes over. Then it wakes up. What can go wrong?
+  push:
+  - It checked that it was still in charge just before it froze. Does that help?
+  - What about its other writes, such as stopping a copy it thinks is extra?
+  - Can one server in charge keep up with a whole region?
+  good: The old one can put a conflicting service on a machine it read as empty. The store refuses a write decided on a record that has changed, in one atomic step, and refuses anything from an earlier leader. The time-limited claim only makes two leaders rare. One leader is enough for a region. It holds the records in memory, looks only at what changed, and even with a zone lost it places only about {{starts_a_second}}.
+- step: new-version
+  first: A team ships a new version of a service with six copies. How do you roll it out?
+  push:
+  - You have two spares. Why not use them?
+  - The new version starts, but can't serve. What happens?
+  - A week later, one copy is still running but answers nobody. Who does something about it?
+  good: Adds one, waits until it says it can serve, then stops an old one in the same zone, six times. The spares are for accidents. A copy that never gets ready stops the release with the old ones still serving. A copy that hangs is restarted by its agent after about a minute. If a few restarts don't help, it no longer counts, and one is added on another machine. If that one fails too, the team is told. A stopping copy first leaves the load balancer's list and finishes its requests.
+- step: drain
+  first: Machines need a new operating system. How do you upgrade {{region_machines}} without breaking a promise?
+  push:
+  - A release is stopping copies at the same moment. Who makes sure it adds up?
+  - How long does the whole region take?
+  good: Empties a machine first, with replacements ready before anything stops. One gate for every planned stop counts and stops in one atomic step, and says yes only if any zone could still be lost. {{upgrade_batch}} at once in one zone, so about {{batch_upgrade_h}}, not {{serial_upgrade_days}}.
+- step: cells
+  first: Your platform's own next release has a bug that stops the wrong containers. How bad is it?
+  push:
+  - What do running containers need from the platform while you replace it?
+  good: Each region runs its own whole platform that shares nothing, and gets the new version in turn, after a test one. Inside a region, replaces servers one at a time, the leader last. Containers keep running throughout.
+- step: no-room
+  first: A zone is gone, and the other two are nearly full. Where do its copies go?
+  good: Services with a promise fill at most about {{zone_fill_max}} of a zone. Batch work uses the rest and gives up its place when a promised copy needs it. Conflict rules still hold while that happens.
+- step: last-second
+  first: A copy has been told to stop, and it's still finishing its work. When can a conflicting service start on that machine?
+  good: Only after the machine's agent says the copy is gone. Until then it keeps its place in the record. The agent checks the rules once more before it starts anything.
+- step: only-one
+  first: One of these services is a database, with one copy that takes the writes. Its machine goes silent. What do you do?
+  good: Waits until the old copy's claim has surely run out, then starts a new one with a higher number. The data is on a disk reached over the network. The new copy gives the disk its number before it reads or writes, and the disk refuses writes with a lower one. Says nobody can write for about a minute. For a planned upgrade, the old copy is stopped first, at a moment its team picks.
+wrong_roads:
+- says: Send start commands, and send one again when something fails
+  exposes: One lost message, and a copy never comes back.
+  shows: loop-pass
+- says: Keep exactly the promised number, and repair fast
+  exposes: Every repair is a minute below the promise, and losing a zone can leave two.
+  shows: zones
+- says: Give a conflicting machine a low score
+  exposes: When every other machine is full, the low score still wins.
+  shows: choose
+- says: Replace a silent zone's copies all at once
+  exposes: It may only be cut off. And thousands of starts in no order leave the neediest service waiting.
+  shows: quiet
+- says: One leader, so there's never a conflict
+  exposes: A frozen leader wakes up and still writes.
+  shows: two-leaders
+- says: Let each upgrade check the number of copies for itself
+  exposes: Two of them count the same spare, and both stop a copy.
+  shows: two-askers
+levels:
+  mid: Saves what's wanted, and compares it with what runs. Places copies by filtering, then scoring. Notices a dead machine by its silence, and spreads extra copies over zones once asked about the minute of repair. Rolls out a new version one copy at a time.
+  senior: Sees without a push that no repair keeps the promise, and works out six copies in three zones. Handles a silent zone that may only be cut off. Keeps the record on a majority of three servers, and has the store refuse a write made on old facts. Waits for a new copy to be ready before stopping an old one.
+  staff: Puts every planned stop through one atomic check, and sizes the machine upgrade. Splits the platform by region so a bug stays small, and upgrades it under running services. Covers a copy that's still stopping, a service that must have one copy, and what happens when there's no room. Says what the promise doesn't cover.
+rubric:
+- dimension: requirements
+  strong: Asks what the promise covers, which failures count, whether rules are absolute, and whether services keep data.
+  weak: Starts drawing servers without asking what "never" has to survive.
+  level:
+    mid: Asks how many copies and which failures once the opening is given.
+    senior: Pins the promise to one zone lost at a time, and asks about services that need exactly one copy.
+    staff: Also states what the promise can't cover, and what the platform's own outage may do.
+- dimension: estimation
+  strong: 'Uses a few numbers where they decide something: the minute of repair, a zone''s copies against the pace of starts, and the days an upgrade would take.'
+  weak: Opens with arithmetic that changes nothing, or never adds up how long a repair takes.
+  level:
+    mid: Adds noticing and starting into about a minute.
+    senior: Works out copies per zone from the promise, and sees that a whole zone can't restart at once.
+    staff: Sizes the machine upgrade in batches, and how full a zone may be.
+- dimension: architecture
+  strong: A saved record with loops that compare, a part that places copies, agents on machines, a store on three servers, and one platform per region.
+  weak: A central script that sends start commands and hopes they arrive.
+  level:
+    mid: Reaches the record, the loops, the placement and the agents.
+    senior: Adds the store on three servers, a leader with stand-ins, and spares spread over zones.
+    staff: Adds one gate for planned stops and separate platforms per region, each tied to a failure.
+- dimension: deepDive
+  strong: Shows how a frozen leader breaks the conflict rule, and refuses its write in the store. Shows why two safe stops are unsafe together.
+  weak: Says "one leader" or "a lock", and can't say what a frozen server does.
+  level:
+    mid: Sees the conflict once shown the frozen leader.
+    senior: Finds it alone, and puts the check at the write.
+    staff: Uses the same check for planned stops and changed rules, and covers copies that are still stopping.
+- dimension: tradeoffs
+  strong: 'Names what each choice costs: spares running all the time, minutes without spares after a lost zone, a wait for a majority, room for a release.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the spares once asked.
+    senior: Weighs waiting against acting on silence, and says why several missed messages.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one service through one failure after another, and says what breaks before fixing it.
+  weak: Lists the parts of a product they know, without saying why each is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design from one failure to the next.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: "Never hand over a fix. When a candidate is stuck, ask a smaller question about the failure, such as what the control server can see from where it is. The good answers above are for judging, not for saying. Listen for the minute of repair. Many candidates design a fast repair and never say that the promise is broken while it runs. Ask what was promised during that minute, and wait. Some candidates recite the parts of a product. Ask what breaks without each one. Two ideas for the frozen leader both fail: checking again just before the write, and a lock with a time limit. In both, the server can freeze between the check and the write. Starting six new copies and then switching over is a fine answer if they name the room it needs. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out, so every phase gets asked."

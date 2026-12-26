@@ -1,0 +1,169 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the platform that runs thousands of services on {{machines}}, in {{regions}} of three zones each. A service must never have fewer copies than it was promised, with any one zone lost. Services that conflict must never share a machine. Releases, machine upgrades and the platform's own upgrades happen while everything runs.
+plan:
+- part: 'Scope: the promise, the failures, the rules'
+  minutes: 5
+- part: A first design that starts copies and brings them back
+  minutes: 10
+- part: Losing a machine, then a zone
+  minutes: 12
+- part: The platform's own servers
+  minutes: 8
+- part: Releases and upgrades
+  minutes: 10
+checkpoints:
+- id: night-crash
+  case: At 3:00 one of Checkout's four copies crashes, and the message about it is lost. Does the copy come back?
+  passes: Yes. What's wanted is saved, and a loop keeps comparing it with what runs, so the next pass starts the copy.
+  steps: [wanted-state]
+  hints:
+  - A command is over once it's carried out.
+  - Save how many copies are wanted, and which machine each belongs on.
+  - Let each machine's agent compare its rows with what's running, over and over, and start what's missing.
+- id: slow-start
+  case: A new copy takes a long time to start. Does your design start a fifth one meanwhile?
+  passes: No. The control server counts the rows it has made, not the containers that are running.
+  steps: [wanted-state]
+  hints:
+  - What does your loop count on its next pass?
+  - The copy has been asked for already, even if it isn't running yet.
+  - Write a row for each copy, and count the rows.
+- id: tempting-machine
+  case: The machine with by far the most room runs Encoder, which Checkout may never sit beside. Every other machine is nearly full. Where does the copy go?
+  passes: To a machine that can take it, or nowhere. It waits, and its team sees why. It never goes beside Encoder.
+  steps: [pick-machine]
+  hints:
+  - Can enough free room ever outweigh the rule in your design?
+  - Split the choice in two. First, who can take it at all?
+  - Filter on rules and room, then score what's left. If nothing is left, wait.
+- id: other-way-round
+  case: Checkout runs on B2, with the rule in its record. Now a copy of Encoder, which has no rules, needs a machine. Can it land on B2?
+  passes: No. The rules of everything already on a machine are read too.
+  steps: [pick-machine, stale-leader]
+  hints:
+  - Whose record holds the rule?
+  - The one being placed knows nothing of it.
+  - Before you place a copy, read the rules of the services already on that machine.
+- id: new-rule
+  case: Checkout and Encoder already share a machine, and Checkout's team adds the rule. What happens?
+  passes: A replacement starts elsewhere, then the copy that breaks the rule stops. Until then they still share, and the team sees it.
+  steps: [pick-machine, last-second]
+  hints:
+  - Rules checked only when a copy is placed won't see this.
+  - Some loop has to check the copies that are already running.
+  - Start a replacement first, then stop the copy that breaks the rule.
+- id: power-cut
+  case: B2 loses power. How long until you know, and how long until its copy runs elsewhere?
+  passes: You add it up. About {{lost_after_s}} to notice and {{start_s}} to start, so about {{repair_s}}.
+  steps: [dead-machine]
+  hints:
+  - A dead machine can't report anything.
+  - Have every machine say it's alive every few seconds, and wait for several misses.
+  - Add the time to notice to the time to start.
+- id: minute-in-the-middle
+  case: During that repair, how many copies does Checkout have, if four are promised?
+  passes: At least four. It runs six, so the repair only puts a spare back.
+  steps: [spare-copies]
+  hints:
+  - Can any repair be fast enough for "never"?
+  - The promise has to be kept by copies that are already running.
+  - Run more than the promise, enough for the biggest thing that may fail at once.
+- id: zone-gone
+  case: Any one of the three zones loses power. How many of Checkout's copies are left, at that moment?
+  passes: Four. Six copies run, two in each zone.
+  steps: [spare-copies, how-many]
+  hints:
+  - Try it with five copies.
+  - Whichever zone goes, the other two must hold the whole promise.
+  - Two in each zone makes six.
+- id: cut-link
+  case: Every machine in Zone C goes silent, but only its link is cut. What does your design do in the first minute, and when the link returns?
+  passes: It replaces copies for the neediest services first, while Zone C keeps serving. When the link is back, it stops the extra copies in the fullest zones.
+  steps: [quiet-zone]
+  hints:
+  - What could the control server see that tells a cut link from a dead zone?
+  - Nothing. But the spares give you time.
+  - Put services with no spares first, and drop the rest of the queue when the zone is back.
+- id: most-silent
+  case: Two of the three zones go silent at once. Does your design start all their copies in the third?
+  passes: No. It replaces nothing and pages a person, since the control server is more likely the one cut off.
+  steps: [quiet-zone]
+  hints:
+  - Who might really be cut off here?
+  - A region rarely loses two zones together.
+  - Set a limit. If more than half is silent, do nothing and call a person.
+- id: dead-disk
+  case: A server that stores what should run where loses its disk, a second after a new placement. Is that placement lost?
+  passes: No. A write counts only once two of three servers have it, so one of the others still does.
+  steps: [safe-record]
+  hints:
+  - How many servers had the placement when you called it saved?
+  - One copy, sent on a moment later, can miss the last write.
+  - Keep three, and count a write once two have it.
+- id: frozen-leader
+  case: A control server picks B2 for Encoder, freezes for two minutes, wakes up and writes. Meanwhile Checkout was placed on B2. What does the store do?
+  passes: It refuses the write, because B2 has changed since it was read.
+  steps: [stale-leader]
+  hints:
+  - Suppose it checked that it was still in charge, just before it froze.
+  - Only the store sees both writes.
+  - Give each record a version, and save only if it still matches the one that was read.
+- id: broken-release
+  case: A team releases a version that starts but can never serve. How many good copies are left?
+  passes: All six old ones. The release waits for the first new copy to be ready, and stops there.
+  steps: [new-version]
+  hints:
+  - Is a copy that has started able to serve?
+  - Ask the copy itself, and count only a yes.
+  - Add one, wait until it's ready, and only then stop an old one in the same zone.
+- id: hung-copy
+  case: One of Checkout's six copies is still running, but it answers nobody, and a restart doesn't help. Does anything replace it?
+  passes: Yes. After a few restarts its row no longer counts, so the loop starts one on another machine. If that one fails too, the team is told.
+  steps: [new-version, stuck-copy]
+  hints:
+  - Does your design count copies that run, or copies that can serve?
+  - Let the machine's agent restart a copy that stops answering, and count how often it had to.
+  - After a few failed restarts, stop counting the copy, and start one on another machine.
+- id: two-stops
+  case: A release and a machine upgrade each see one copy to spare in Zone A, at the same moment. How many stop?
+  passes: One. Both ask the same gate, which counts and stops in one atomic step.
+  steps: [drain]
+  hints:
+  - What if both count before either stops?
+  - Put the decision in one place.
+  - Make the count and the stop one atomic write, and say yes only if any zone could still be lost.
+- id: platform-bug
+  case: A new version of your control server stops the wrong containers. How many regions does it reach?
+  passes: One at most, after a test one. Each region has its own platform, and they're upgraded in turn.
+  steps: [cells]
+  hints:
+  - What do your regions share?
+  - Something that shares nothing can't pass on a bug.
+  - Give each region its own platform, and upgrade one region at a time.
+self_check:
+  mid:
+  - I saved what's wanted, and compared it with what runs.
+  - I filtered machines on rules and room before scoring them.
+  - I noticed a dead machine by its silence.
+  - I ran extra copies, spread over the zones.
+  senior:
+  - I said that no repair is fast enough to keep the promise.
+  - I handled a silent zone that may only be cut off.
+  - I kept the record on a majority of three servers.
+  - I had the store refuse a write made on old facts.
+  - I waited for each new copy to be ready before stopping an old one.
+  staff:
+  - I put every planned stop through one atomic check.
+  - I sized the machine upgrade, and said how long it takes.
+  - I split the platform so that one bug can't reach every region.
+  - I covered a service that must have one copy, and what happens when there's no room.
+variants:
+- id: small-company
+  title: One data center, fifty machines
+  change: There is one data center and only fifty machines. What's the biggest thing that can fail now, and which parts would you leave out?
+- id: batch-jobs
+  title: Jobs that end
+  change: Run batch jobs that start, finish and go away, instead of services that run for ever. What does "wanted" mean for a job, and what happens when one fails halfway?
+- id: busy-hours
+  title: More copies when it's busy
+  change: Let the number of copies follow the traffic. What decides the number, and what may it never go below?
