@@ -14,7 +14,7 @@ public:
         }
         half[i]--;
         if (half[0] == '0') {
-            // A leading zero means no palindrome of this length fits.
+            // A leading zero means no palindrome of this length is smaller.
             return n == 1 ? string("0") : string(n - 1, '9');
         }
         string tail = half.substr(0, n / 2);
