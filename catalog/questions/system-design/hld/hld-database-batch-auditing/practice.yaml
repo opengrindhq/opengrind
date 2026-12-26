@@ -1,0 +1,153 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: "Design a nightly audit. A load copies a shop's orders into a second database, in the cloud, where finance adds them up. Each side holds {{total_bytes}}. The load ends at 02:00 and the report is due at 05:00. Find copies that differ, changes nobody approved, and rows that break the auditors' rules."
+plan:
+- part: 'Scope: what is wrong, what is approved, how long the night is'
+  minutes: 5
+- part: A compare that works on nine orders
+  minutes: 8
+- part: Far-apart tables, approvals and rules
+  minutes: 12
+- part: Fitting the night, finance, and proof that it all ran
+  minutes: 12
+- part: Evidence, and a flood of findings
+  minutes: 8
+checkpoints:
+- id: cancel-out
+  case: "The load moved 20 from order E to order D. The counts and totals match. Which orders does your report name?"
+  passes: "D and E, with both values for each."
+  steps: [compare-rows, compare-totals]
+  hints:
+  - What does a total hide when one amount goes up and another goes down?
+  - Both sides have an id for every order.
+  - Match by order id, and compare each order's values.
+- id: lost-order
+  case: "Order F never reached the copy. How does your compare come across it?"
+  passes: "The match keeps orders found on only one side, so F comes out as missing from the copy."
+  steps: [compare-rows]
+  hints:
+  - If you start from the copy, when do you meet F?
+  - You need the leftovers from both sides.
+  - "Use a full outer join on the order id."
+- id: after-midnight
+  case: "The load copied midnight. Order A, which is weeks old, is edited at 00:30, and you compare at 02:00. Is A in the report?"
+  passes: "No. The load and the audit both read the source as it stood at midnight."
+  steps: [same-moment]
+  hints:
+  - Which A is in the copy, and which are you comparing it with?
+  - Leaving out new orders doesn't help, since A is old.
+  - "Keep a standby that stops applying changes at midnight. Load from it and compare with it."
+- id: far-apart
+  case: "Sending every row across the link takes {{ship_h}}. What crosses the link in your design?"
+  passes: "A short list of blocks with their hashes, then row hashes for the blocks that differ, then only the bad rows."
+  steps: [block-hashes]
+  hints:
+  - Do the rows themselves have to meet?
+  - What short thing changes whenever any row of a block changes?
+  - "Hash each block beside its own side, and compare the hashes."
+- id: shifted-blocks
+  case: "F is missing from the copy. How many of your blocks differ?"
+  passes: "One. Blocks are cut by order id, so the blocks after F still line up."
+  steps: [block-hashes]
+  hints:
+  - Where does the block after F start, on each side?
+  - Cutting after every so many rows shifts everything after a missing one.
+  - "Cut by order id, in the same places on both sides."
+- id: edit-by-hand
+  case: "Dana changes B from 175 to 75 straight in the source, before the load. Both sides say 75. What does your audit say?"
+  passes: "Changed by hand, by the login dana, at 21:10, with no approved ticket."
+  steps: [approvals, who-ran-it]
+  hints:
+  - Can comparing the two sides ever show this?
+  - The database writes down every change it makes.
+  - "Read its log of changes, find the login, and look for a ticket that names B."
+- id: new-rule
+  case: "Noor wants to flag refunds bigger than their order, starting tomorrow night. No engineer is free. What does she do?"
+  passes: "She adds a row to the rules table. It runs on trial from tomorrow, for her eyes only, and a second person makes it live. The report says how much of the table it has covered."
+  steps: [rules]
+  hints:
+  - What part of a check changes from one rule to the next?
+  - Keep that part as data.
+  - "A rule is a row with a table and a condition, tested by one program."
+- id: fits-the-night
+  case: "Reading every row takes {{full_read_h}}, and you have {{window_h}}. Which blocks do you read tonight?"
+  passes: "Those that changed today, and a share of the others. For the rest, the last result stands."
+  steps: [read-changed]
+  hints:
+  - How many blocks are exactly as they were yesterday?
+  - Keep each block's last hash.
+  - "Read the blocks that the change log or the load names, plus a share of the quiet ones."
+- id: missed-change
+  case: "Someone switched the change log off for ten minutes and edited an old order. When do you find out?"
+  passes: "That night, if the load copied the edit: it wrote a block that the log doesn't name. If the load missed it too, within {{recheck_nights}}, when the block's turn comes and its hash isn't the one you kept. The gap in the log is a finding of its own."
+  steps: [read-changed, who-ran-it]
+  hints:
+  - Which other list could name that block? And if none does, will it ever be read?
+  - Read a share of the quiet blocks every night.
+  - "Flag a block the load wrote and the log doesn't name. Compare each quiet block's hash with the one you kept, and treat a gap in the log as a finding."
+- id: finance-early
+  case: "Finance opens the copy at 02:05, while block D to F still differs. What does it see?"
+  passes: "Yesterday's version, with its date. The pointer moves only when every block changed since that version matches. If D to F is still wrong at the night's end, it's checked again tomorrow."
+  steps: [release]
+  hints:
+  - Does finance have to open tonight's copy directly?
+  - Keep two versions, and something that says which is live.
+  - "Move the pointer only when the copy check passes. Rules and approvals don't hold it."
+- id: silent-reader
+  case: "The reader of block D to F dies at 02:10, and nobody reports a problem. What does the report say about D to F at that moment?"
+  passes: "Not finished. The task was written down first, and its lease soon passes it to another reader."
+  steps: [prove-finished]
+  hints:
+  - What does a dead reader report?
+  - Write down what should be checked before you start.
+  - "Keep a task list from the catalogue of tables, and give each reader a claim that runs out."
+- id: stalled-log
+  case: "The change log stalled at noon, and the load wrote nothing. No block is named tonight. Is the report clean?"
+  passes: "No. Each table has a fixed task that says its log was read up to midnight, and that task isn't finished."
+  steps: [prove-finished]
+  hints:
+  - How would a quiet day look different from this one?
+  - Some tasks must exist whatever arrives.
+  - "Give every table fixed tasks, such as: the log read to midnight, the load finished and its list sent."
+- id: months-later
+  case: "In three months the order has changed again. Someone asks why B was flagged. What can Noor show?"
+  passes: "The finding itself, with both values, the login, the time, the missing ticket and her decision."
+  steps: [trace]
+  hints:
+  - What will still exist in three months?
+  - Copy the evidence when you find it.
+  - "Save the values and where they came from with the finding, and only ever add to it."
+- id: flood
+  case: "A bug in the load makes {{flood_findings}} tonight. Can Noor still find B?"
+  passes: "Yes. The bug is one case with a count, and B is a case of its own."
+  steps: [group]
+  hints:
+  - What do all those findings share?
+  - B was caught by a different check.
+  - "Make one case for each cause: the check, the column, and the load, rule or person."
+self_check:
+  mid:
+  - I asked what counts as wrong, and what counts as approved.
+  - I compared order by order, not only totals.
+  - The load and the audit read the source at the same moment.
+  - A new rule needs no code change.
+  senior:
+  - I said that a matching copy proves nothing about the source.
+  - I compared hashes of blocks cut by order id, and showed why with a sum.
+  - I read tonight's changes and a share of the rest, and showed that it fits.
+  - Finance waits for one check only, and I said which.
+  - My report tells clean apart from not finished.
+  staff:
+  - I said how a stalled log, a dead planner and a late answer each show up.
+  - I said what finance and Noor see when the night runs late.
+  - I said how long a mistake can stay hidden, and where one still could.
+  - I said who checks the audit.
+variants:
+- id: many-copies
+  title: Ten copies of one source
+  change: "The source feeds ten copies in ten places, and all are checked each night. What can be worked out once, and what must run beside each copy?"
+- id: every-minute
+  title: Checked within a minute
+  change: "The riskiest tables must be checked within a minute of a change. Which checks can run on each change, and which still need the night?"
+- id: moving-house
+  title: Moving to a new database
+  change: "The company moves to a new database and must prove that nothing was lost before switching over. Which parts do you keep, and what must be read in full?"

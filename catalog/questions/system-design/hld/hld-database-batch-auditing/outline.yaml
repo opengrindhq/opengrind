@@ -1,0 +1,756 @@
+# Database Batch Auditing: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-database-batch-auditing
+
+hard: >-
+  The dangerous result is a clean report that's wrong. Totals can match while
+  rows are wrong. A copy can match its source while the source itself was
+  changed by hand, or breaks a rule. A check that never ran looks like one that
+  passed. And the data is too big to read in full in one night, while
+  finance waits for it.
+
+way_in:
+  main: compare-on-one-input
+  also: [grow-by-pressure, follow-one-thing]
+  why: >-
+    Nine orders and one night, with four mistakes in them. We run each check on
+    the same nine orders and see what it catches and what it lets through. A
+    newcomer can follow the first check in a minute, and it already goes wrong:
+    the total is short by one order, that order explains the gap, and three
+    other mistakes stay in. A picture of checks against mistakes fills up as we go, so the
+    reason for every check is a mistake still uncaught. It also shows the idea
+    people miss: a copy that matches its source says nothing about whether the
+    source is right. Once the checks catch all four, the real sizes come in and
+    the pressure moves to the night's few hours, to finance's wait, to a worker
+    that dies quietly, and to the auditor who must act on the list.
+
+example:
+  story: >-
+    A shop's orders live in its orders database, in the company's own data
+    centre. Every night a load copies the day's changes into a second database, in the
+    cloud, where the finance team adds them up.
+    Noor is the auditor. Each morning she reads what the audit found. We follow
+    one night and nine orders, A to I. Four things are wrong in them, and Noor
+    doesn't know that yet.
+  small: >-
+    Source amounts: A 40, B 75, C 120, D 60, E 90, F 25, G 55, H 30, I 45. Nine
+    orders, 540 in total. The copy has D 80, E 70 and no F, and the rest the
+    same: eight orders, 515. So the load lost F, and moved 20 from E to D. D and E are one
+    customer's orders from one day. B was
+    175 until an engineer, Dana, changed it to 75 by hand that evening, with no approval;
+    both sides say 75. H is an order of 30 with a refund of 50, made
+    through the shop's own app; both sides agree on that too.
+  values:
+    auditor: Noor
+    engineer: Dana
+    blocks: ['A to C', 'D to F', 'G to I']
+    snapshot: '00:00'
+    load_done: '02:00'
+    report_due: '05:00'
+    finance_starts: '06:00'
+
+scope:
+  asks:
+    - you: What counts as wrong?
+      them: 'Three things: a copy that differs from its source, a change nobody approved, and a row that breaks one of our rules.'
+    - you: What counts as approved?
+      them: Changes made by our own apps are fine, since their code was reviewed. A change made by hand needs a ticket, a written request, that someone else approved.
+    - you: How long does the audit have?
+      them: The load ends around 02:00. Auditors want the report at 05:00, and finance starts at 06:00.
+    - you: Must every old row be read again every night?
+      them: Everything that changed today, yes. Old rows that nobody touched can take up to two weeks.
+    - you: Can we change the nightly load?
+      them: 'Its logic stays. You may choose where it reads from, and add three things: it writes each night''s copy as a new version, lists the blocks it wrote, and copies one block again when asked.'
+    - you: Does the audit fix what it finds?
+      them: No. It reports. The load can copy a bad piece again, and people fix the rest.
+  must:
+    - Compare the copy with its source, what changed every night and everything else within {{recheck_nights}}, and show that the counts and totals match.
+    - Find changes made without approval, and rows that break a rule.
+    - Let auditors add a rule without a code change.
+    - Show for every finding what failed, why, and where the values came from.
+  well:
+    - '{{total_bytes}} of tables. We assume a day''s changes bunch in the recent orders, so they touch about {{changed_share}} of the data''s blocks.'
+    - A report by 05:00, {{window_h}} after the load ends.
+    - The load itself never waits for the audit.
+    - A check that didn't finish is reported as not finished, never as clean.
+  not_now:
+    - Checking each order the moment it's placed.
+    - Correcting wrong rows in the source.
+    - Building the load, or the tool where tickets are approved.
+
+numbers_that_matter:
+  - n: total_bytes
+    decides: How much there is to compare. It can't all cross the network, or all be read, in a night.
+  - n: window_h
+    decides: What every plan for the night is held against, from the load's end to the report.
+  - n: changed_share
+    decides: How little has to be read each night. It counts the blocks a day's changes touch, not the rows they change.
+
+steps:
+  - id: compare-totals
+    title: Compare counts and totals
+    reason:
+      kind: requirement
+      says: 'Finance adds up the copy every morning, and the sum has to match the source.'
+    idea: >-
+      When the load ends, one audit job runs the same small query on both sides:
+      how many orders, and what do their amounts add up to? If the two answers
+      differ, it writes that in a report for Noor. For now the shop is closed at
+      night, so nothing changes while we look.
+    moves: [simplest-design, real-sql, tiny-example]
+    worked: >-
+      Source: nine orders, 540. Copy: eight orders, 515. One order and 25 are
+      missing. Noor looks for an order of 25 and finds that F never arrived. That
+      explains the whole gap, so she asks for F to be copied again and closes the report.
+    cost: It says that something is wrong, not which order. Noor had to look for F herself.
+    leaves_open: >-
+      The report is closed, and three mistakes are still in. The 20 moved from E
+      to D cancels out in the total. B and H are wrong too, and nothing here can show it.
+    numbers: []
+    term: reconciliation
+    pictures: [map:compare-totals, 'nine-orders:copy', 'catches:compare-totals']
+    ask: The load has just finished. What's the simplest check that the copy matches its source?
+    wrong:
+      - says: 'Check that the load ended without an error'
+        breaks: 'the load that lost F ended without an error too'
+      - says: 'Compare only the number of rows'
+        breaks: 'a wrong amount leaves the number of rows the same'
+    exit: The counts and the totals match on both sides. What can still be wrong in the copy?
+
+  - id: compare-rows
+    title: Find the orders that differ
+    reason:
+      kind: example
+      says: 'D reads 80 and should be 60. E reads 70 and should be 90. The total can''t show either.'
+    idea: >-
+      Run the same night again with a better check. Compare order by order. Match the two sides by order id, and give each
+      order one of four results: the same, different, missing from the copy, or
+      only in the copy. Every order that isn't the same becomes a finding, a saved
+      record with both values. Noor gets a list of orders, where she had a gap to
+      explain. In SQL this is a full outer join, a join that keeps the rows found
+      on only one side.
+    moves: [real-sql, tiny-example]
+    worked: >-
+      D: 60 against 80, different. E: 90 against 70, different. F: 25 against
+      nothing, missing. The other six are the same.
+    cost: Both tables have to be brought together in one place, every row of them.
+    leaves_open: >-
+      The real shop never closes. The source keeps changing while we compare, and
+      the copy doesn't.
+    numbers: []
+    term: full-outer-join
+    pictures: [map:compare-rows, row-results, 'catches:compare-rows']
+    ask: The totals match, and D and E are both wrong. How do we find them?
+    wrong:
+      - says: 'Compare a total for each day or each customer'
+        breaks: 'D and E are one customer''s orders from one day, and still cancel out'
+      - says: 'Look up each order of the copy in the source'
+        breaks: 'F isn''t in the copy, so nobody ever looks it up'
+    exit: Why must the match keep orders that are found on only one side?
+
+  - id: same-moment
+    title: Compare both sides at the same moment
+    reason:
+      kind: example
+      says: >-
+        The load copied the orders as they stood at midnight. We compare at
+        02:00. Order J came in at 00:40, and A was edited at 00:30. Both are
+        reported as wrong, and neither is.
+    idea: >-
+      Freeze the source. We keep a standby, a second copy of the source on its own disks,
+      which follows the source by applying each change it makes. At midnight, by the
+      source's clock, the standby stops applying them. What it now holds is a snapshot, a
+      read-only picture of the database at one moment. The load
+      copies from the snapshot. The audit compares against the same snapshot. J
+      and tonight's edit of A aren't in it, so they wait for tomorrow night on
+      both sides. The live database goes on taking orders, and the heavy
+      reading happens on the standby. At 06:00, whatever is still open, the standby
+      applies the changes it held back, and catches up. A later repair is checked against a later night's snapshot.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Compare only the orders created before midnight'
+        verdict: breaks
+        why: 'A is an old order, edited at 00:30, so it is still compared with its new value'
+      - try: 'Stop taking orders until the audit is done'
+        verdict: breaks
+        why: 'the shop would close for hours every night'
+      - try: 'Load from a midnight snapshot, and compare with the same one'
+        verdict: 'our pick'
+    cost: >-
+      A second copy of the source to pay for. It can't be the standby that takes over in a
+      failure, since it falls hours behind each night. And the report describes midnight, not this moment.
+    leaves_open: Both sides now stand still. But they're far bigger than nine orders, and they're in two different places.
+    numbers: []
+    term: snapshot
+    pictures: ['moving-source:same-moment', map:same-moment]
+    ask: Order J was placed at 00:40. The load copied midnight. How do we keep J out of the findings?
+    wrong:
+      - says: 'Ignore orders created after midnight'
+        breaks: 'an old order edited at 00:30 still differs from the copy'
+      - says: 'Compare again a few minutes later, and drop what went away'
+        works_at_a_cost: 'a busy order can change again each time we look, and a real mistake is reported late'
+    exit: Why must the load and the audit read the same snapshot, and not just two taken close together?
+
+  - id: block-hashes
+    title: Compare without moving every row
+    reason:
+      kind: number
+      n: ship_h
+      against: window_h
+      says: >-
+        The source is in the company's own data centre and the copy is in the
+        cloud. Sending every row across takes {{ship_h}}, and the night has
+        {{window_h}}.
+    idea: >-
+      Send a short code for the rows, and leave the rows where they are. Cut the
+      table into blocks by order id, so both sides cut in the same places. A reader
+      next to each side reads a block and works out three things: its count, its
+      total and its hash. A hash is a short code made from the data. Change
+      one amount and it comes out different. The compare service puts the two lists of
+      blocks next to each other. The whole list for one side is {{hash_list_bytes}}. A block with the same hash on both sides is done. For a
+      block that differs, it asks both readers for a hash for each row, and then
+      fetches only the rows that differ. The counts and totals of the blocks add up to the
+      table's, so finance still gets its proof.
+    moves: [breaking-number, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Send all the source''s rows to the cloud and join there'
+        verdict: breaks
+        why: 'it takes {{ship_h}} on our link'
+      - try: 'Cut a block after every so many rows'
+        verdict: breaks
+        why: 'F is missing, so every block after it starts one row off, and all of them differ'
+      - try: 'Cut blocks by order id, and compare their hashes'
+        verdict: 'our pick'
+    worked: >-
+      Three blocks of three orders. A to C: same hash. G to I: same hash. D to F
+      differs. We ask for three row hashes from each side, and find D and E
+      different and F missing.
+    cost: >-
+      Both sides must turn a row into exactly the same text before they hash it,
+      or everything differs. And both sides still read every row.
+    leaves_open: >-
+      Every copying mistake is now found. A to C and G to I have matching hashes, and there's
+      still a wrong order in each of them.
+    numbers: [ship_h, window_h, hash_list_bytes]
+    term: block-hash
+    pictures: [ship-time, 'blocks:rows', cut-points, map:block-hashes]
+    ask: The two tables are too big to bring together in a night. How can we compare them without moving the rows?
+    wrong:
+      - says: 'Compress the rows and send them all'
+        breaks: 'even at a fifth of the size, sending takes longer than the whole window'
+      - says: 'Compare a random sample of the orders'
+        breaks: 'a sample of one order in a hundred most likely misses D, E and F'
+    exit: Why are blocks cut by order id, and not after every so many rows?
+
+  - id: approvals
+    title: Ask who changed each order
+    reason:
+      kind: example
+      says: 'B was 175 yesterday and is 75 tonight, on both sides. The copy is perfect, and nobody approved the change.'
+    idea: >-
+      A compare with the source can't question the source. So we check the changes
+      themselves. A database keeps a log of every change it makes, whether an app
+      made it or a person did. Change data capture reads that log and saves each
+      change to storage that the database's admins can't edit: which order, the
+      old and new values, the time, and the transaction it was part of. The
+      database's access log says which login ran that transaction. Each night, the approval check takes every
+      change made since the last snapshot whose approval check finished, whatever it found, so a night that
+      never finished is picked up by the next, and no change is reported twice. A change by the shop's app passes. A
+      change by a person needs a ticket: this login, these orders, this time,
+      approved by somebody else. No ticket, and it's a finding.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      B, 175 to 75, at 21:10, by the login dana. No ticket names order B. So the finding
+      says "changed by hand, no approval found". Dana may have had a good reason.
+      The audit reports that nobody signed for it.
+    cost: >-
+      A log to read and keep for every source database. And the check is only as good
+      as its logins: someone using the app's own login looks like the app.
+    leaves_open: >-
+      One mistake is left. H's refund was made through the app, so it counts as
+      approved. And it's bigger than the order.
+    numbers: []
+    term: change-data-capture
+    pictures: [order-b, change-trail, 'catches:approvals', map:approvals]
+    ask: B is 75 on both sides, so every hash matches. How could we ever find out it was changed by hand?
+    wrong:
+      - says: 'Compare the source with last night''s source'
+        works_at_a_cost: 'it shows that B changed, among all of the day''s normal changes, and not who changed it'
+      - says: 'Have the app write a line whenever it changes an order'
+        breaks: 'Dana''s change didn''t go through the app'
+    exit: Why can't any comparison of the copy with its source find what happened to B?
+
+  - id: rules
+    title: Let auditors write the rules
+    reason:
+      kind: requirement
+      says: >-
+        H is an order of 30 with a refund of 50. Noor wants "a refund is never
+        more than the order" checked from tomorrow night, without waiting for engineers.
+    idea: >-
+      Make a rule data, not code. A rule is a row in a table: its name, the table
+      it's about, a condition such as refunded <= amount, how serious a break is,
+      and who owns it. The audit has one rules engine, which reads the live rules when the
+      night starts and tests them on every row it reads. The source's readers already
+      read each row to hash it, so all the rules are tested in the same pass.
+      A new rule starts on trial tomorrow night: only its author sees what it
+      finds. While every row is read every night, Noor sees H then. When a second person makes it live, its findings go in
+      the report for everyone. Changing a rule makes a new version,
+      so an old finding still points at the words that caught it.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'A program for each check'
+        verdict: breaks
+        why: 'every new rule waits for a code change and a release'
+      - try: 'Let auditors save any SQL query they like'
+        verdict: 'works at a cost'
+        why: 'one heavy query can use up the night, and each query reads the table again'
+      - try: 'A rule is a condition in a table, tested by one engine'
+        verdict: 'our pick'
+    cost: >-
+      A condition can only say so much. Rules that need other rows, another
+      table or today's date take a second kind of rule, and a query of their own.
+      Those are in Go deeper.
+    leaves_open: All four mistakes are found. But we've read every row to do it, and the real tables don't fit in a night.
+    numbers: []
+    term: rules-engine
+    pictures: [rule-row, rule-life, 'catches:rules', map:rules]
+    ask: Noor wants a new rule checked from tomorrow night. How does she add it without a code change?
+    wrong:
+      - says: 'Put the rules in the audit''s config file'
+        works_at_a_cost: 'an engineer still has to change and release that file, and nothing tries the rule out first'
+      - says: 'Give Noor a box for any SQL query'
+        works_at_a_cost: 'one slow query can use up the night, and every query reads the table again'
+    exit: What happens between Noor writing a rule and the rule appearing in the morning's report?
+
+  - id: read-changed
+    title: Read only what changed
+    reason:
+      kind: number
+      n: full_read_h
+      against: window_h
+      says: 'Reading every row takes {{full_read_h}} at the speed of the standby''s disks. We have {{window_h}}.'
+    idea: >-
+      Keep each block's count, total and hash from the last time it was read. Tonight,
+      read a block only if something in it changed. The source's change log names
+      the orders that changed, and the load lists the blocks it wrote. If either
+      names a block, both sides read it. A block that the load wrote and the log doesn't name, and that nobody
+      asked it to write, is a finding: something changed that the log never saw. For the other blocks, last time's result
+      stands. Most changes are to recent orders, whose ids sit together, so a day touches
+      about {{changed_share}} of the blocks. Reading them takes
+      {{changed_read_min}}. But both lists can miss the same change. So each
+      night we also read a share of the quiet blocks, and get round all of them in
+      {{recheck_nights}}. If a quiet block's hash isn't the one we kept, something
+      changed that neither list named. That's a finding too.
+    moves: [breaking-number, deciding-number, options-with-verdicts]
+    options:
+      - try: 'Add more readers'
+        verdict: breaks
+        why: 'the standby''s disks are the limit, not the readers'
+      - try: 'Add a second standby, and twice the disks under the copy'
+        verdict: 'works at a cost'
+        why: 'we''d pay for them all year, to read rows that nobody has touched'
+      - try: 'Read tonight''s changes, and a share of the rest'
+        verdict: 'our pick'
+    why_enough: >-
+      Tonight's share of the quiet blocks takes {{recheck_read_min}}. Together with the
+      changed blocks that's under half of the window. The rest of the window is
+      room for a slow disk, a lost reader, or a day with twice the changes.
+    cost: >-
+      A quiet block that went wrong without a trace can take up to
+      {{recheck_nights}} to find, and the totals for finance are as old for those blocks. A new rule meets old orders at the same pace, so the
+      report says how much of the table each rule has covered. And a change the log missed
+      can hide in a block that also has recorded changes, since we expect that block's hash to be new.
+    leaves_open: The checks fit in the night. Meanwhile finance can already open the copy, and add up a wrong one.
+    numbers: [full_read_h, window_h, changed_share, changed_read_min, recheck_nights, recheck_read_min]
+    term: incremental-check
+    pictures: ['read-time:read-changed', tonight-blocks, map:read-changed]
+    ask: Reading everything takes {{full_read_h}}, and we have {{window_h}}. What do we read tonight?
+    wrong:
+      - says: 'Add more readers'
+        breaks: 'the standby''s disks are already giving all they can'
+      - says: 'Read only the blocks the change log names'
+        breaks: 'a change the log missed is then never found by the audit'
+      - says: 'Read a random one row in a hundred'
+        breaks: 'a single wrong order gets past it 99 times in 100'
+    exit: Why read blocks that the log says nobody touched?
+
+  - id: release
+    title: Show finance only what was checked
+    reason:
+      kind: example
+      says: >-
+        The load ends at 02:00. If finance reads the copy at 02:05, it reads a D
+        that's 20 too high and no F. If finance waits for every check, one
+        stuck rule keeps them waiting all morning.
+    idea: >-
+      The load writes tonight's version next to yesterday's, and is done. It never
+      waits. Finance reads through a small pointer that says which version is
+      live. Only one check stands before the pointer: every block changed since the live version
+      must match its source. On most nights that takes {{changed_read_min}} of reading. When they all match, the
+      pointer moves to tonight's version in one step. If a block differs, finance keeps
+      yesterday's version, marked with its date, while the load copies that block
+      again from the snapshot and we check it again. Rules, approvals and the
+      quiet blocks hold nothing up. Rules and approvals are about the
+      source, and copying again wouldn't change what they find. The quiet blocks finish
+      later. If one of them differs in the copy, that's a finding, the block is copied again, and
+      finance is told, since it may already have read it.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Show tonight''s copy at once, and audit it afterwards'
+        verdict: breaks
+        why: 'finance can close its books on a total that the audit then calls wrong'
+      - try: 'Hold it back until every check has finished'
+        verdict: 'works at a cost'
+        why: 'finance waits for checks that say nothing about the copy, and for the slowest of them'
+      - try: 'Hold it back for the copy check only'
+        verdict: 'our pick'
+    worked: >-
+      Block D to F differs. Finance still sees yesterday's version. The load copies
+      D, E and F again, and the block now matches. The pointer moves, a little later than usual.
+      The finding stays on record, since the load made a mistake and someone should know why.
+    cost: >-
+      Two versions stored for a while. Tables that finance adds up together are released together,
+      so one bad table holds back its group. And if the second copy is wrong too, finance
+      works on yesterday's figures until the load is fixed or a person chooses to release.
+      That choice is recorded with a name. A block that hasn't passed is checked again every night until it does.
+    leaves_open: Finance now relies on the copy check. What if it found nothing wrong because part of it never ran?
+    numbers: [changed_read_min]
+    term: write-audit-publish
+    pictures: ['two-versions:release', night-plan, map:release]
+    ask: Finance shouldn't see a wrong copy, and the audit mustn't keep the load waiting. How do we get both?
+    wrong:
+      - says: 'Run the audit inside the load, and fail the load if it finds something'
+        breaks: 'one stuck check now stops the load itself'
+      - says: 'Release at once, and send a correction later'
+        breaks: 'finance has already added up the wrong numbers'
+    exit: Which check does finance wait for, and why only that one?
+
+  - id: prove-finished
+    title: Prove that every check ran
+    reason:
+      kind: example
+      says: >-
+        The reader working on block D to F dies at 02:10. Nobody reports a
+        problem with D, E or F. The report has no findings, and it looks clean.
+    idea: >-
+      Write down what should be checked before checking it. At the start of the
+      night a planner makes a list of tasks from the catalogue of tables, never from
+      what happened to arrive. Every table gets the same fixed tasks: its change log was read
+      up to midnight, its load finished and listed its blocks, its approvals were checked, each of its live rules was tested, and
+      tonight's share of its quiet blocks was read. The two lists then add a task for each
+      changed block, and last night's list hands over any block that hasn't passed. A list that doesn't come leaves its task not finished, so silence never
+      looks like a quiet day. Each task ends as passed, failed or not finished. The report is
+      clean only if every task passed. The release needs only the two lists and the changed blocks. A block's task
+      is about the compare alone, so a broken rule fails the rule's task and doesn't hold finance. A reader takes a task
+      on a lease, a claim that runs out after {{lease_min}} unless it's renewed. When the reader dies,
+      the lease runs out and another reader takes the task. A task with no result after three
+      tries stays "not finished" and calls a person, and the others go on. If there's no list at
+      all, because the planner itself died, the pointer stays where it is, and an alarm
+      outside the audit calls a person.
+    moves: [wrong-answer-failing, numbered-flow]
+    worked: >-
+      Block D to F is taken at 02:09 by reader 1, which dies. Its lease runs out.
+      Reader 2 takes the task as try 2, reads the block, and finds D, E and F. If
+      reader 1 was only stuck and answers now, its result carries try 1, and the task
+      list refuses it.
+    cost: >-
+      A dead reader costs one lease and one more read. A report can now say
+      "not finished", which is less pleasant to read than "clean", and true.
+    leaves_open: Noor can trust the list. Now she has to act on it.
+    numbers: [lease_min]
+    term: lease
+    pictures: ['silent-reader:prove-finished', takeover, map:prove-finished]
+    ask: A reader dies halfway, and the report shows no findings for its block. How does the audit know that this isn't good news?
+    wrong:
+      - says: 'Have each reader report an error if something goes wrong'
+        breaks: 'a dead reader reports nothing'
+      - says: 'Run the whole audit again if it looks short'
+        breaks: 'nothing says how long the report should have been'
+    exit: Why must the list of tasks be written before the first check starts?
+
+  - id: trace
+    title: Show why each order failed
+    reason:
+      kind: requirement
+      says: 'Noor opens a finding that says "order B failed". She must be able to say what happened, months from now.'
+    idea: >-
+      Save the evidence with the finding, at the moment it's found. Every finding
+      holds the order, what was expected and what was found, which check caught it
+      and which version of the rule, the snapshot and the load it came from, and for
+      a change, the login, the time and the ticket if there was one. This trail from a value back
+      to where it came from is called data lineage. Findings are only
+      added to, never edited: a decision by Noor is a new line with her name and
+      her reason. By morning the standby has moved on from midnight, and the finding still
+      explains itself.
+    moves: [tiny-example, numbered-flow]
+    worked: >-
+      Noor opens B. Expected: a ticket for a change by hand. Found: 175 to 75 at
+      21:10, by dana, no ticket. She asks Dana, and writes down the answer.
+      Opening D shows 60 at the source, 80 in the copy, and the load that wrote it.
+    cost: >-
+      Findings hold real customers' data, copied out of the database that
+      protects it. So only auditors can open them, each look is recorded, and
+      they're deleted when the law no longer asks for them.
+    leaves_open: One finding is clear. A bad night has millions.
+    numbers: []
+    term: data-lineage
+    pictures: [finding-card, map:trace]
+    ask: In three months someone asks Noor why order B was flagged. What must the finding have saved?
+    wrong:
+      - says: 'The order id and the name of the check'
+        breaks: 'the order has changed since, and that night''s snapshot is gone, so nobody can see what was wrong'
+      - says: 'Keep every night''s snapshot for years'
+        works_at_a_cost: 'years of full copies, to explain a few rows'
+    exit: Why does a finding copy the values, and not just point to the order?
+
+  - id: group
+    title: Turn a million findings into one line
+    reason:
+      kind: example
+      says: >-
+        A new release of the load writes amounts in cents. Every order it
+        wrote tonight differs. That's {{flood_findings}} with one cause, and
+        somewhere among them is B. Finance is safe, on yesterday's version with its date.
+    idea: >-
+      Group findings that share a cause into one case: the same check, on the same
+      column, from the same load, rule or change by hand. A case shows how many orders, how much
+      money, and a few examples. Every finding still keeps its order's id and the values that differ,
+      so any one of them can be traced. That's small, {{flood_bytes}} even tonight. Only the first
+      few also keep the whole row, so we copy little of the customers' data.
+      The groups also help B: its check is a different one, so it stands on a line of its own.
+      Each case has a key made from those same parts. If H fails the same rule again on
+      a later night, the key is the same, so it joins the open case and gets no second line. The blocks of an open case are read every
+      night. A case
+      closes when its orders pass a new check, or when an auditor accepts it with a
+      reason and an end date.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Show the first thousand findings'
+        verdict: breaks
+        why: 'they''re all the same mistake, and B isn''t among them'
+      - try: 'Stop the audit after too many findings'
+        verdict: breaks
+        why: 'the checks that would have found B and H never run'
+      - try: 'One case for each cause, with a count and examples'
+        verdict: 'our pick'
+    cost: >-
+      A second mistake in the same column, from the same load, hides in the first
+      one's case. That's why a case closes on a new check of its orders, not on
+      someone saying it's fixed: what is still wrong stays open.
+    leaves_open: Nothing for tonight. This is the final design.
+    numbers: [flood_findings, flood_bytes]
+    term: deduplication
+    pictures: [flood, map:group]
+    ask: One bug in the load makes millions of orders differ. What should Noor see in the morning?
+    wrong:
+      - says: 'All of them, sorted by amount'
+        breaks: 'B is somewhere in millions of lines, and nobody will read that far'
+      - says: 'Only the first thousand'
+        breaks: 'they''re all the same mistake, and B isn''t among them'
+    exit: What has to be true before a case can close?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-night
+      title: One good block, from midnight to release
+      lines:
+        - At midnight the source is frozen in a snapshot, and the load copies the day's changes from it into tonight's version.
+        - The planner writes each table's fixed tasks from the catalogue, then adds a task for each block that the change log or the load names.
+        - A reader on each side takes the block, and works out its count, total and hash. The source's reader also tests the live rules.
+        - The compare service sees the same count, total and hash on both sides, and marks the task passed.
+        - When every block changed since the live version has passed, the pointer moves to tonight's version, and finance reads it.
+    - id: flow-trace
+      title: Noor follows order B back to its change
+      lines:
+        - The approval check reads the day's changes from the change log, and finds one to B made by a person.
+        - It looks for an approved ticket for that login, that order and that time, and finds none.
+        - It saves a finding with the old value, the new value, the login and the time.
+        - In the morning Noor opens the report and sees that every task finished, and the open cases.
+        - She opens B's case, reads the evidence, and adds her decision as a new line.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: same-text
+    title: 'The same hash from two different databases'
+    covers: 'one agreed way to write a row as text: decimals, times and zones, empty against missing; a copy that converts a value on purpose; and a new column, which changes every hash unless a hash says which columns it covers'
+    pictures: [same-text]
+  - id: block-size
+    title: 'How big is a block?'
+    covers: 'small blocks mean long lists, large ones mean more reading for each change; why {{block_rows}} fits here; random ids, which scatter a day''s changes over nearly every block, and cutting by the day an order was created; what happens to the night if the changes stop bunching; when a tree of hashes (a Merkle tree) pays off'
+    pictures: [scattered-ids]
+  - id: wide-rules
+    title: 'Rules that look beyond one row'
+    covers: 'rules over a group, over another table, or over time ("unpaid for 30 days"), where a row can go wrong without changing; why they run on the released copy every night, with a time limit and a task each; and how to test a new rule on old orders sooner'
+  - id: who-ran-it
+    title: 'Who really made the change?'
+    covers: 'joining the change log to the access log by transaction; the app''s login used from somewhere that isn''t an app server; a ticket that approved ten rows when the change touched a thousand; a gap in the log''s positions as a finding; and row hashes, for a change that hides in a busy block'
+    pictures: []
+  - id: late-night
+    title: 'When the night runs late'
+    covers: 'the load ends at 04:30, or the standby fails: the order in which work is dropped (the quiet blocks first, tonight''s changes never), how the next nights make up the dropped blocks, and what the report and finance each see; and the first night, or a new table, when there are no kept hashes and a full read doesn''t fit'
+    pictures: [late-night]
+  - id: check-the-audit
+    title: 'Who checks the audit?'
+    covers: 'who notices when the audit doesn''t run at all; planting known mistakes in a test table every night and failing the report if they aren''t found; who may change rules, tickets and findings; and what to watch: tasks not finished, nights since each block was read, findings per rule'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'joining everything when both sides share one warehouse; checking changes as they happen, and why a nightly check stays behind it; and a sample, which is fine for measuring quality and wrong for finding one bad order'
+
+pictures:
+  - id: question
+    shows: 'The orders database, its nightly copy, and an unknown that must tell Noor what''s wrong'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [compare-totals, compare-rows, same-moment, block-hashes, approvals, rules, read-changed, release, prove-finished, trace, group]
+    note: >-
+      Starts as orders database, load, finance copy, one audit job and Noor. Findings come at
+      compare-rows. The audit job leaves at block-hashes for a reader on each side and
+      the compare service. The last stage is also the final design, so there is no final group.
+  - id: nine-orders
+    shows: 'The nine orders at the source, then in the copy'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: [question, compare-totals]
+    stages: [source, copy]
+  - id: catches
+    shows: 'The four mistakes against the checks so far: caught, or let through'
+    kind: 'grid, a column added per stage'
+    look: sketch
+    where: [compare-totals, compare-rows, approvals, rules]
+    stages: [compare-totals, compare-rows, approvals, rules]
+    note: 'the story''s thread: rows are F lost, 20 moved from E to D, B changed by hand, H refunded too much'
+  - id: row-results
+    shows: 'D, E and F matched by order id, with a result for each'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: compare-rows
+  - id: moving-source
+    shows: 'Midnight, the edit of A, order J and the compare, on one time axis; then with a snapshot'
+    kind: 'bands on a time axis, two stages'
+    look: clean
+    where: same-moment
+    stages: [live, same-moment]
+  - id: ship-time
+    shows: 'Time to send every row, against the night''s window, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: block-hashes
+  - id: blocks
+    shows: 'Three blocks hashed on both sides, then the rows of the one that differs'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: block-hashes
+    stages: [hashes, rows]
+  - id: cut-points
+    shows: 'The copy without F, cut after every three rows and cut by order id'
+    kind: 'strips of cells'
+    look: sketch
+    where: block-hashes
+  - id: order-b
+    shows: 'Order B yesterday and tonight, at the source and in the copy'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: approvals
+  - id: change-trail
+    shows: 'B''s change, the login that made it, and the tickets it''s looked up in'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: approvals
+  - id: rule-row
+    shows: 'Noor''s refund rule as a row, and the three orders it''s tested on'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: rules
+  - id: rule-life
+    shows: 'A rule''s life: draft, on trial, live, replaced'
+    kind: 'states'
+    look: sketch
+    where: rules
+  - id: read-time
+    shows: 'Reading everything, the window, and tonight''s plan, to scale'
+    kind: 'bar chart to scale, two stages'
+    look: clean
+    where: read-changed
+    stages: [everything, read-changed]
+  - id: tonight-blocks
+    shows: 'A wall of blocks: changed today, tonight''s share of the quiet ones, and the rest'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: read-changed
+  - id: two-versions
+    shows: 'Yesterday''s version, tonight''s, and the pointer finance reads through'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: release
+    stages: [held, release]
+  - id: night-plan
+    shows: 'The night from midnight to 06:00: load, copy check, the other checks, report'
+    kind: 'bands on a time axis'
+    look: clean
+    where: release
+  - id: silent-reader
+    shows: 'The report after a reader died: without a task list, then with one'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: prove-finished
+    stages: [no-list, prove-finished]
+  - id: takeover
+    shows: 'Reader 1 stops, its lease runs out, reader 2 takes the task, and a late answer is refused'
+    kind: 'sequence'
+    look: sketch
+    where: prove-finished
+  - id: finding-card
+    shows: 'Order B''s finding, with each piece of evidence and where it came from'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: trace
+  - id: flood
+    shows: 'Millions of findings with one cause become one case, next to B''s and H''s'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: group
+  - id: flow-night
+    shows: 'One good block, from midnight to release'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-trace
+    shows: 'Order B, from its change to Noor''s decision'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: blocks, tasks, rules, findings'
+    kind: tables
+    look: clean
+    where: final
+  - id: same-text
+    shows: 'One amount and one time as two databases write them, and the agreed text'
+    kind: 'grid'
+    look: clean
+    where: 'go deeper'
+  - id: scattered-ids
+    shows: 'A day''s changes over the blocks: ids in order, and random ids'
+    kind: 'strips of cells'
+    look: sketch
+    where: 'go deeper'
+  - id: late-night
+    shows: 'A night whose load ends late: what still runs, and what is dropped'
+    kind: 'bands on a time axis'
+    look: clean
+    where: 'go deeper'
