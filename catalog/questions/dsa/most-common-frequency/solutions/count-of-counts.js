@@ -6,9 +6,10 @@ function mostCommonFrequency(nums) {
     const keys = [...byCount.keys()].sort((a, b) => a - b);
     let bestF = 0, bestC = 0;
     for (const f of keys) {
-        if (byCount.get(f) > bestC) {
+        const tally = byCount.get(f);  // how many values have the count f
+        if (tally > bestC) {
             bestF = f;
-            bestC = byCount.get(f);
+            bestC = tally;
         }
     }
     return bestF;

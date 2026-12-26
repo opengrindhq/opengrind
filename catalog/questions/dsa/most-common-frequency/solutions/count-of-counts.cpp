@@ -12,9 +12,10 @@ public:
         for (auto& p : counts) byCount[p.second]++;
         int bestF = 0, bestC = 0;
         for (auto& p : byCount) {
-            if (p.second > bestC) {
+            int tally = p.second;  // how many values have this count
+            if (tally > bestC) {
                 bestF = p.first;
-                bestC = p.second;
+                bestC = tally;
             }
         }
         return bestF;

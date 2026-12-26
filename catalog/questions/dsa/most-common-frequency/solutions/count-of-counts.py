@@ -6,6 +6,7 @@ def most_common_frequency(nums: list[int]) -> int:
     by_count = Counter(counts.values())
     best_f, best_c = 0, 0
     for f in sorted(by_count):
-        if by_count[f] > best_c:
-            best_f, best_c = f, by_count[f]
+        tally = by_count[f]  # how many values have the count f
+        if tally > best_c:
+            best_f, best_c = f, tally
     return best_f
