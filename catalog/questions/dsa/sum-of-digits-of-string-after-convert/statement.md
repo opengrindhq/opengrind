@@ -1,8 +1,12 @@
-You get a string of lowercase letters and a number `k`. Turn the string into a number, then shrink that number down to the total of its digits. Do this shrinking `k` times in total.
+You are given a string `s` of lowercase letters and an integer `k`.
 
-To build that number, swap each letter for its place in the alphabet: `a` becomes 1, `b` becomes 2, and so on up to `z`, which becomes 26. Write those values one after another, so that each letter's value keeps its own digits.
+First, turn `s` into a number. Replace each letter with its position in the alphabet: `a` is 1, `b` is 2, and so on up to `z`, which is 26. Write these positions one after another, in the order of the letters, with nothing between them.
 
-Return what remains after the `k` rounds of adding up digits.
+Then do `k` rounds. In each round, add up the digits of the number. The total is the number for the next round.
+
+Return the number you have after `k` rounds.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
