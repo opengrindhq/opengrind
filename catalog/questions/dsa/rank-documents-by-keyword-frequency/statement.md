@@ -1,13 +1,15 @@
-You get a list of documents and a list of keywords. Each document is a string of lowercase words separated by single spaces. A document may be empty.
+You get a list of texts, `documents`, and a list of words, `keywords`.
 
-The score of a document is how many of its words are keywords. Only whole words count: a keyword that is part of a longer word does not.
+The score of a document is how many of its words are keywords. A keyword that appears twice in a document counts twice. Only whole words count, so a keyword inside a longer word adds nothing.
 
-Return the indices of the documents ordered by score, highest score first. Documents with equal scores keep their original order, lowest index first.
+<figure data-figure="question"></figure>
+
+Return the indices of all the documents, highest score first. When two documents have the same score, the one with the lower index comes first.
 
 ## Constraints
 
 - `1 <= documents.length <= 10^4`
-- each document is lowercase letters `a` to `z` with single spaces between words, no leading or trailing space; a document may be empty
-- the total number of words across all documents is at most `2 * 10^5`
+- Each document holds words of lowercase English letters, with one space between words and none at either end. A document may be empty.
+- All the documents together hold at most `2 * 10^5` words.
 - `1 <= keywords.length <= 10^3`
-- keywords are distinct, non-empty, and made of lowercase letters `a` to `z`
+- The keywords are all different. Each is made of lowercase English letters and is not empty.
