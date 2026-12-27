@@ -31,9 +31,17 @@ function frogPosition(n, edges, t, target) {
     path.reverse();
     const dist = path.length - 1;
     if (dist > t) return 0;
+    // Unvisited neighbours of u: every neighbour except the parent, and vertex 1 has no parent.
     const choices = (u) => adj[u].length - (u === 1 ? 0 : 1);
+    // The frog can only reach path[second] at that second.
     let prob = 1;
-    for (let i = 0; i < dist; i++) prob /= choices(path[i]);
-    if (dist === t || choices(target) === 0) return prob;
+    for (let second = 1; second <= dist; second++) {
+        const u = path[second - 1];
+        const ways = choices(u);
+        prob /= ways;
+    }
+    const onward = choices(target);
+    const spare = t - dist;
+    if (spare === 0 || onward === 0) return prob;
     return 0;
 }

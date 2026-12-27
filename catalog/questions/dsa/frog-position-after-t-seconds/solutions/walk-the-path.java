@@ -29,13 +29,17 @@ class Solution {
         Collections.reverse(path);
         int dist = path.size() - 1;
         if (dist > t) return 0.0;
+        // The frog can only reach path[second] at that second. Its ways on from u are every neighbour
+        // except the parent, and vertex 1 has no parent.
         double prob = 1.0;
-        for (int i = 0; i < dist; i++) {
-            int u = path.get(i);
-            prob /= adj.get(u).size() - (u == 1 ? 0 : 1);
+        for (int second = 1; second <= dist; second++) {
+            int u = path.get(second - 1);
+            int ways = adj.get(u).size() - (u == 1 ? 0 : 1);
+            prob /= ways;
         }
-        int targetChoices = adj.get(target).size() - (target == 1 ? 0 : 1);
-        if (dist == t || targetChoices == 0) return prob;
+        int onward = adj.get(target).size() - (target == 1 ? 0 : 1);
+        int spare = t - dist;
+        if (spare == 0 || onward == 0) return prob;
         return 0.0;
     }
 }

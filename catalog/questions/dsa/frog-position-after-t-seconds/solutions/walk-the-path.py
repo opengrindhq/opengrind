@@ -29,9 +29,14 @@ def frog_position(n, edges, t, target):
         # Unvisited neighbours of u: every neighbour except the parent, and vertex 1 has no parent.
         return len(adj[u]) - (0 if u == 1 else 1)
 
+    # The frog can only reach path[second] at that second.
     prob = 1.0
-    for u in path[:-1]:
-        prob /= choices(u)
-    if dist == t or choices(target) == 0:
+    for second in range(1, dist + 1):
+        u = path[second - 1]
+        ways = choices(u)
+        prob /= ways
+    onward = choices(target)
+    spare = t - dist
+    if spare == 0 or onward == 0:
         return prob
     return 0.0
