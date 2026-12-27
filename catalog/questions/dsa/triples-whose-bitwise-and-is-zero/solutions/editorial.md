@@ -12,7 +12,7 @@ It is correct, because no triple is skipped. But `n` values make n³ triples, so
 
 ## Count by bit masks with alternating signs
 
-Checking that every column lost its 1 needs all three values at once. The opposite question is easier: which triples keep a 1 in a given column?
+Whether a column ends up 0 depends on all three values together. The opposite question is easier: which triples keep a 1 in a given column?
 
 A pattern of 1s like that is called a bit mask. A number contains the mask if it has a 1 everywhere the mask does. **A triple's AND contains a mask exactly when all three of its values contain it.** So if `c` values contain the mask, `c × c × c` triples keep it.
 
