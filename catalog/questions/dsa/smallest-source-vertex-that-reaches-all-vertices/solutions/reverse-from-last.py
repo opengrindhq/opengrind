@@ -8,7 +8,6 @@ def smallest_source_vertex(n: int, edges: list[list[int]]) -> int:
     # One depth-first pass over every vertex, written without recursion. The last vertex to finish is the candidate.
     seen = [False] * n
     nxt = [0] * n
-    last = 0
     for root in range(n):
         if seen[root]:
             continue
@@ -38,8 +37,10 @@ def smallest_source_vertex(n: int, edges: list[list[int]]) -> int:
                     todo.append(w)
         return mark
 
-    if not all(reach(last, out)):
+    forward = reach(last, out)
+    if not all(forward):
         return -1
     # Every vertex that reaches the candidate also reaches everything, so the smallest one is the answer.
     can_reach = reach(last, back)
-    return can_reach.index(True)
+    smallest = can_reach.index(True)
+    return smallest
