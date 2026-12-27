@@ -25,7 +25,7 @@ The picture below fills in both totals, one stop at a time. The small grid shows
 
 <figure data-figure="both-arrivals"></figure>
 
-Following which of a few situations you are in is called a state machine. Here the situations are "on regular" and "on express". Building each stop's best totals from the stop before is dynamic programming.
+Tracking which situation you are in, and how you can move between them, is called a state machine. Here the situations are "on regular" and "on express". Building each stop's best totals from the stop before is dynamic programming.
 
 ### Why it is correct
 
