@@ -8,10 +8,10 @@ class Solution {
                 pending.push(node);
                 node = node.left;
             }
-            node = pending.pop();
-            if (found) return node.val;
-            if (node.val == target) found = true;
-            node = node.right;
+            TreeNode visited = pending.pop();
+            if (found) return visited.val;
+            if (visited.val == target) found = true;
+            node = visited.right;
         }
         return -1;
     }

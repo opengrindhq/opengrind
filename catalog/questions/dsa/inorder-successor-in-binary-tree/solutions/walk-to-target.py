@@ -1,15 +1,15 @@
 def inorder_successor(root, target):
-    stack = []
+    pending = []
     node = root
     found = False
-    while stack or node:
+    while pending or node:
         while node:
-            stack.append(node)
+            pending.append(node)
             node = node.left
-        node = stack.pop()
+        visited = pending.pop()
         if found:
-            return node.val
-        if node.val == target:
+            return visited.val
+        if visited.val == target:
             found = True
-        node = node.right
+        node = visited.right
     return -1
