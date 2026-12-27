@@ -4,16 +4,26 @@
  */
 function maxDiff(num) {
     const s = String(num);
+    let high = s, low = s;
     // Largest: the first digit that is not 9 becomes 9, everywhere it appears.
-    const t = [...s].find((c) => c !== '9');
-    const high = t === undefined ? s : s.split(t).join('9');
-    // Smallest: a leading digit that is not 1 becomes 1; otherwise the first digit that is neither 0 nor 1 becomes 0.
-    let low;
-    if (s[0] !== '1') {
-        low = s.split(s[0]).join('1');
-    } else {
-        const u = [...s].find((c) => c !== '0' && c !== '1');
-        low = u === undefined ? s : s.split(u).join('0');
+    for (const up of s) {
+        if (up !== '9') {
+            high = s.split(up).join('9');
+            break;
+        }
     }
-    return Number(high) - Number(low);
+    // Smallest: a leading digit that is not 1 becomes 1; otherwise the first digit that is neither 0 nor 1 becomes 0.
+    for (let j = 0; j < s.length; j++) {
+        const down = s[j];
+        if (j === 0 && down !== '1') {
+            low = s.split(down).join('1');
+            break;
+        }
+        if (down !== '0' && down !== '1') {
+            low = s.split(down).join('0');
+            break;
+        }
+    }
+    const gap = Number(high) - Number(low);
+    return gap;
 }

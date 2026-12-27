@@ -1,30 +1,27 @@
 class Solution {
     public int maxDiff(int num) {
         String s = String.valueOf(num);
+        String high = s, low = s;
         // Largest: the first digit that is not 9 becomes 9, everywhere it appears.
-        String high = s;
-        char t = '\0';
-        for (char c : s.toCharArray()) {
-            if (c != '9') {
-                t = c;
+        for (char up : s.toCharArray()) {
+            if (up != '9') {
+                high = s.replace(up, '9');
                 break;
             }
         }
-        if (t != '\0') high = s.replace(t, '9');
         // Smallest: a leading digit that is not 1 becomes 1; otherwise the first digit that is neither 0 nor 1 becomes 0.
-        String low = s;
-        if (s.charAt(0) != '1') {
-            low = s.replace(s.charAt(0), '1');
-        } else {
-            char u = '\0';
-            for (char c : s.toCharArray()) {
-                if (c != '0' && c != '1') {
-                    u = c;
-                    break;
-                }
+        for (int j = 0; j < s.length(); j++) {
+            char down = s.charAt(j);
+            if (j == 0 && down != '1') {
+                low = s.replace(down, '1');
+                break;
             }
-            if (u != '\0') low = s.replace(u, '0');
+            if (down != '0' && down != '1') {
+                low = s.replace(down, '0');
+                break;
+            }
         }
-        return Integer.parseInt(high) - Integer.parseInt(low);
+        int gap = Integer.parseInt(high) - Integer.parseInt(low);
+        return gap;
     }
 }
