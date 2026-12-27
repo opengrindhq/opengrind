@@ -14,11 +14,14 @@ def number_ways(hats: list[list[int]]) -> int:
     ways = [0] * (full + 1)
     ways[0] = 1
     for hat in range(1, 41):
+        if not likes[hat]:
+            continue
         for mask in range(full + 1):
             if ways[mask] == 0:
                 continue
             for person in likes[hat]:
                 if not mask >> person & 1:
                     nxt = mask | 1 << person
-                    ways[nxt] = (ways[nxt] + ways[mask]) % MOD
+                    before = ways[nxt]
+                    ways[nxt] = total = (before + ways[mask]) % MOD
     return ways[full]
