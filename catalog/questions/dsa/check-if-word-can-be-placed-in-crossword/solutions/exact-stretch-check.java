@@ -1,25 +1,37 @@
+import java.util.Arrays;
+
 class Solution {
     public boolean placeWordInCrossword(char[][] board, String word) {
-        int m = board.length, n = board[0].length;
-        for (int i = 0; i < m; i++) {
-            if (fitsInLine(board[i], word)) return true;
+        return fitsAcross(board, word) || fitsDown(board, word);
+    }
+
+    private static boolean fitsAcross(char[][] board, String word) {
+        for (int row = 0; row < board.length; row++) {
+            if (fitsInLine(board[row], word)) return true;
         }
-        for (int j = 0; j < n; j++) {
-            char[] column = new char[m];
-            for (int i = 0; i < m; i++) column[i] = board[i][j];
+        return false;
+    }
+
+    private static boolean fitsDown(char[][] board, String word) {
+        for (int col = 0; col < board[0].length; col++) {
+            char[] column = new char[board.length];
+            for (int row = 0; row < board.length; row++) column[row] = board[row][col];
             if (fitsInLine(column, word)) return true;
         }
         return false;
     }
 
-    // Splits the line at blocked cells; the word must fill one whole stretch, read either way.
+    // A stretch ends at a blocked cell, or just past the last cell. The word must fill one exactly.
     private static boolean fitsInLine(char[] line, String word) {
         int start = 0;
         for (int end = 0; end <= line.length; end++) {
             if (end == line.length || line[end] == '#') {
-                if (end - start == word.length()
-                        && (fills(line, start, word, false) || fills(line, start, word, true))) {
-                    return true;
+                char[] stretch = Arrays.copyOfRange(line, start, end);
+                int length = stretch.length;
+                if (length == word.length()) {
+                    boolean forwards = fills(stretch, word);
+                    boolean backwards = fills(stretch, new StringBuilder(word).reverse().toString());
+                    if (forwards || backwards) return true;
                 }
                 start = end + 1;
             }
@@ -27,11 +39,10 @@ class Solution {
         return false;
     }
 
-    private static boolean fills(char[] line, int start, String word, boolean backwards) {
-        int len = word.length();
-        for (int k = 0; k < len; k++) {
-            char letter = backwards ? word.charAt(len - 1 - k) : word.charAt(k);
-            char cell = line[start + k];
+    private static boolean fills(char[] stretch, String letters) {
+        for (int k = 0; k < stretch.length; k++) {
+            char letter = letters.charAt(k);
+            char cell = stretch[k];
             if (cell != ' ' && cell != letter) return false;
         }
         return true;

@@ -1,12 +1,20 @@
-You are given a crossword as an `m` by `n` grid, `board`. Each cell holds a lowercase letter already filled in, a space `" "` for an open cell, or a `#` for a blocked cell.
+You are given a crossword board, an `m` by `n` grid called `board`. Each cell is one of these:
 
-You want to place `word` in one straight line of cells, running across a row or down a column, and it may go in either direction. The placement is valid when all of these hold:
+- a space `" "`: an open cell
+- a lowercase letter: a cell already filled in
+- `#`: a blocked cell
 
-- None of the cells it covers is blocked.
-- Each covered cell is either open, or already holds the same letter that the word puts there.
-- The cell just before the first letter and the cell just after the last letter, along that line, are each blocked or off the edge of the board. An open cell or a filled letter there is not allowed.
+You are also given a `word`. Return `true` if the word can be placed on the board, and `false` if it can't.
 
-Return `true` if the word can be placed on the board, and `false` otherwise.
+The word goes in one straight line, across a row or down a column. It may be written in either direction. A placement is allowed when:
+
+- No cell it covers is blocked.
+- Each cell it covers is open, or already holds the letter the word puts there.
+- The cell just before the word and the cell just after it, along the same line, are each blocked or off the board. They can't be open or hold a letter.
+
+The picture shows the fourth example, where the answer is `true`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -2,43 +2,53 @@
 #include <vector>
 using namespace std;
 
-// True when the word, read forwards or backwards, fills this stretch of open cells exactly.
-static bool fills(const vector<char>& stretch, const string& word, bool backwards) {
-    int len = word.size();
-    for (int k = 0; k < len; k++) {
-        char letter = backwards ? word[len - 1 - k] : word[k];
-        if (stretch[k] != ' ' && stretch[k] != letter) return false;
-    }
-    return true;
-}
-
-static bool fitsInLine(const vector<char>& line, const string& word) {
-    int start = 0, size = line.size();
-    for (int end = 0; end <= size; end++) {
-        if (end == size || line[end] == '#') {
-            vector<char> stretch(line.begin() + start, line.begin() + end);
-            if ((int)stretch.size() == (int)word.size() &&
-                (fills(stretch, word, false) || fills(stretch, word, true))) {
-                return true;
-            }
-            start = end + 1;
-        }
-    }
-    return false;
-}
-
 class Solution {
 public:
     bool placeWordInCrossword(vector<vector<char>>& board, string word) {
-        int m = board.size(), n = board[0].size();
-        for (auto& row : board) {
-            if (fitsInLine(row, word)) return true;
+        return fitsAcross(board, word) || fitsDown(board, word);
+    }
+
+private:
+    static bool fitsAcross(const vector<vector<char>>& board, const string& word) {
+        for (size_t row = 0; row < board.size(); row++) {
+            if (fitsInLine(board[row], word)) return true;
         }
-        for (int j = 0; j < n; j++) {
+        return false;
+    }
+
+    static bool fitsDown(const vector<vector<char>>& board, const string& word) {
+        for (size_t col = 0; col < board[0].size(); col++) {
             vector<char> column;
-            for (int i = 0; i < m; i++) column.push_back(board[i][j]);
+            for (const auto& cells : board) column.push_back(cells[col]);
             if (fitsInLine(column, word)) return true;
         }
         return false;
+    }
+
+    // A stretch ends at a blocked cell, or just past the last cell. The word must fill one exactly.
+    static bool fitsInLine(const vector<char>& line, const string& word) {
+        int start = 0, size = line.size();
+        for (int end = 0; end <= size; end++) {
+            if (end == size || line[end] == '#') {
+                vector<char> stretch(line.begin() + start, line.begin() + end);
+                int length = stretch.size();
+                if (length == (int)word.size()) {
+                    bool forwards = fills(stretch, word);
+                    bool backwards = fills(stretch, string(word.rbegin(), word.rend()));
+                    if (forwards || backwards) return true;
+                }
+                start = end + 1;
+            }
+        }
+        return false;
+    }
+
+    static bool fills(const vector<char>& stretch, const string& letters) {
+        for (size_t k = 0; k < stretch.size(); k++) {
+            char letter = letters[k];
+            char cell = stretch[k];
+            if (cell != ' ' && cell != letter) return false;
+        }
+        return true;
     }
 };
