@@ -37,7 +37,7 @@ Halving the choices like this is a binary search. The picture below runs it on t
 
 <figure data-figure="halve"></figure>
 
-Three tests settle seven limits. The test itself is the same walk as before.
+Three tests in the picture settle all seven limits. The test itself is the same walk as before.
 
 ### Test the longest limit first
 
@@ -47,4 +47,4 @@ The lower end is 0, not 1. When no server is overloaded, limit 0 already works.
 
 ### Cost
 
-The search needs about log n walks, 17 for 100,000 servers. Each walk is O(n), so the time is O(n log n). The extra load, the spare room and the two lines take O(n) space.
+The search needs about log n walks, plus the one at `n - 1`. That is at most 18 for 100,000 servers. Each walk is O(n), so the time is O(n log n). The extra load, the spare room and the two lines take O(n) space.
