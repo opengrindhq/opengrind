@@ -10,7 +10,7 @@ The picture below runs the fourth example, one call per step. Watch the brace: i
 
 Every answer is right, but look at the query that answered false. It had to read the whole list to be sure.
 
-With n arrivals, a query takes O(n) time, and the list takes O(n) space. If 50,000 values arrive and 50,000 queries all miss, that is 2.5 billion comparisons.
+With n arrivals, a query takes O(n) time, and the list takes O(n) space. If about 50,000 values arrive and then about 50,000 queries all miss, that is about 2.5 billion comparisons.
 
 ## Hash set of arrivals
 

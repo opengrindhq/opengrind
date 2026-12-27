@@ -11,7 +11,7 @@ A query needs one yes or no about one value. If the value itself says where its 
 1. Show `question`. What should each blue query answer, and which arrivals can it see?
 2. How would you answer with no cleverness at all? Show `search-list`, then step through it.
 3. Which query read the most for its answer? Why couldn't it stop early?
-4. How many comparisons is that for 50,000 arrivals and then 50,000 queries that all miss?
+4. How many comparisons is that for about 50,000 arrivals and then about 50,000 queries that all miss?
 5. When 3 arrives the second time, what new thing do we learn?
 6. So what is the least we need to know about each value?
 7. Show `own-mark`, then step through it. How many values does each call look at?
