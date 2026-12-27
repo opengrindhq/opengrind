@@ -17,27 +17,37 @@ public:
         while (!stack.empty()) {
             int p = stack.back();
             stack.pop_back();
+            vector<int> found;  // packages met for the first time here
             for (int q : need[p]) {
                 if (!seen[q]) {
                     seen[q] = true;
                     members.push_back(q);
-                    stack.push_back(q);
+                    found.push_back(q);
                 }
             }
+            for (int q : found) stack.push_back(q);
         }
-        vector<int> waiting(n, 0), ready, order;
-        for (int p : members) {
-            waiting[p] = (int)need[p].size();
-            if (waiting[p] == 0) ready.push_back(p);
+        // How many unbuilt packages each member still waits for.
+        vector<int> waiting(n, 0);
+        vector<int> ready, order;
+        for (int m : members) {
+            waiting[m] = (int)need[m].size();
+            if (waiting[m] == 0) ready.push_back(m);
         }
         while (!ready.empty()) {
-            int p = ready.back();
+            int built = ready.back();
             ready.pop_back();
-            order.push_back(p);
-            for (int d : dependents[p]) {
-                if (seen[d] && --waiting[d] == 0) ready.push_back(d);
+            order.push_back(built);
+            vector<int> freed;  // packages left with nothing to wait for
+            for (int d : dependents[built]) {
+                if (!seen[d]) continue;
+                int left = waiting[d] - 1;
+                waiting[d] = left;
+                if (left == 0) freed.push_back(d);
             }
+            for (int d : freed) ready.push_back(d);
         }
+        // Each member left unbuilt waits for another left unbuilt, so there is a cycle.
         if (order.size() < members.size()) return {};
         return order;
     }
