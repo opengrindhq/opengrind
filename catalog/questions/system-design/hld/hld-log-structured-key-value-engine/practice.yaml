@@ -1,0 +1,191 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the storage engine inside a shop's database, on one machine. It keeps {{live_keys}}, with {{memory_bytes}}
+  of memory. Small writes arrive at {{peak_writes}} at peak. A confirmed write must survive a power cut a moment
+  later. Most reads want a cart changed in the last minutes. Space from old and deleted carts must come back,
+  and a restart may take about ten seconds.
+plan:
+- part: 'Scope: what "confirmed" promises, and which carts are read'
+  minutes: 5
+- part: One safe write, then many
+  minutes: 10
+- part: Finding a cart, and starting again after a crash
+  minutes: 12
+- part: Old values, deletes, and short reads
+  minutes: 13
+- part: A crash in the middle of a merge
+  minutes: 5
+checkpoints:
+- id: power-cut
+  case: Mia sees her tick, and the power fails a moment later. Is her milk there after the restart?
+  passes: Yes. The engine answers only after her line has been flushed to the disk.
+  steps:
+  - safe-line
+  - restart
+  hints:
+  - Where is a line just after a program writes it to a file?
+  - The operating system may still hold it in memory. A power cut empties that.
+  - Flush the log to the disk first, and answer once the flush has ended.
+- id: many-writes
+  case: One flush takes {{flush_ms}}, and {{peak_writes}} arrive. Does every write still wait for a flush before
+    its answer?
+  passes: Yes. All the writes that wait share the next flush, about {{writes_per_flush}} at peak.
+  steps:
+  - share-flush
+  hints:
+  - How many writes a second would one flush each allow?
+  - A flush covers everything written before it, not one line.
+  - Let the writes that arrive during a flush wait, and confirm them all with the next one.
+- id: sent-twice
+  case: The engine crashed before it answered, so Mia's app sends the same cart again. The first line was
+    on the disk after all. Is her cart right?
+  passes: Yes. Each line holds the whole cart, and the app repeats a change before it sends a newer one.
+  steps:
+  - safe-line
+  hints:
+  - What does the second line change, if it says the same as the first?
+  - A line holds the whole cart, not "add milk".
+  - Store the whole value, and have the app repeat a change until it's confirmed before it sends the next.
+- id: index-size
+  case: How much memory does your engine need to find any one of {{live_keys}}?
+  passes: Far less than {{memory_bytes}}. It keeps an entry for each block of a sorted file, not for each key.
+  steps:
+  - remember-where
+  - sorted-file
+  hints:
+  - What would one entry for every cart add up to?
+  - If the keys in a file are in order, you can find one between two others.
+  - Sort the file, cut it into blocks, and keep only the first key of each.
+- id: any-order
+  case: Zoe's cart arrives, then Ana's. How do they end up in one file, in order?
+  passes: They wait in a sorted table in memory, which is written out in one run when it's full.
+  steps:
+  - sort-in-memory
+  hints:
+  - Moving lines inside a file is slow. Where is it quick?
+  - Collect some writes before you make a file.
+  - Keep a sorted table in memory beside the log, and write it out from first key to last.
+- id: newest-first
+  case: Mia's cart is in memory, in one new file and in an old file. Which one does a read return, and how
+    does it know?
+  passes: The one in memory. A read looks from newest to oldest, and stops at the first place that has the key.
+  steps:
+  - sort-in-memory
+  hints:
+  - Which of the three was written last?
+  - The order in which the places are searched can do the work.
+  - Search memory, then the files from newest to oldest, and stop at the first hit.
+- id: torn-line
+  case: The last line of the log is cut in half. What does the restart do with it?
+  passes: It cuts the line off before it adds new ones. Its flush never ended, so nobody was told that it was
+    saved.
+  steps:
+  - restart
+  hints:
+  - How could the engine notice that a line is incomplete?
+  - Had anyone been told that this write was saved?
+  - Give each line a checksum. Stop at the first one that fails, and cut the log off there before adding to it.
+- id: old-values
+  case: Mia saved her cart twenty times today. When does the space of the first nineteen come back?
+  passes: When the files that hold them are merged. The merge keeps only the newest value for each key.
+  steps:
+  - merge
+  hints:
+  - The files can't be changed. Can they be replaced?
+  - Two sorted files can be read side by side, in one pass.
+  - Merge files in the background, keep the newer value of each key, and delete the old files.
+- id: deleted-cart
+  case: Mia pays. An old file still says tea and milk. What does the next read for her find?
+  passes: A line that says her cart was deleted, so the read stops and answers "no cart".
+  steps:
+  - delete
+  hints:
+  - What happens if you only take her out of memory?
+  - A read stops at the first place that has her key.
+  - Write a line that says the key is deleted, and treat it like any other change.
+- id: dropped-marker
+  case: A merge takes in the file with Mia's delete, but not the oldest file, which has her cart. What does
+    the merge write for Mia?
+  passes: It writes the delete again. It may drop it only when no older file could hold her key.
+  steps:
+  - delete
+  hints:
+  - What would the next read find, if the merge wrote nothing for her?
+  - The oldest file wasn't part of this merge.
+  - Keep the delete until a merge takes in every older file that could hold the key.
+- id: merge-time
+  case: At peak a new file comes every {{memtable_fill}}. Is your merge done by then?
+  passes: Yes. It takes one key range at a time, and leaves the rest of the files alone.
+  steps:
+  - levels
+  hints:
+  - How long would it take to rewrite all {{live_bytes}}?
+  - Which files really share keys with the one you're merging?
+  - Cut each level into files by key range, and merge a file only with those below that share its keys.
+- id: no-cart
+  case: A shopper with no cart opens the shop. How many disk reads does it take to say so?
+  passes: Nearly always none. A small filter in memory for each file says that the key isn't there.
+  steps:
+  - skip-files
+  hints:
+  - How many files could hold the key?
+  - The index tells you where a key would be, not whether it's there.
+  - Keep a few bits for each key in memory. If any of a key's bits is off, skip the file.
+- id: five-minutes-ago
+  case: Noor changed her cart five minutes ago, and at peak the table in memory holds less than a minute. Does
+    her read go to the disk?
+  passes: Nearly always no. Blocks of the newest files stay in a cache in memory.
+  steps:
+  - skip-files
+  hints:
+  - Which files would a cart from five minutes ago be in?
+  - How much memory is left, and how big are those files?
+  - Use the rest of the memory to keep blocks just read, and blocks just written into the upper files.
+- id: half-deleted
+  case: A merge has made one file from two, and deleted one of the two. The power fails. Which files does the
+    restart use?
+  passes: Only those on a list. One flushed line switched the list to the new file before any delete began.
+  steps:
+  - swap-files
+  hints:
+  - Can the restart tell, from the files alone, how far the merge got?
+  - Make one small write decide which files count.
+  - Keep a small log of the files that count. Add one line to switch, flush it, and only then delete.
+- id: behind
+  case: New files come faster than merges for an hour. What do reads and writes see?
+  passes: Reads slow a little, then writes are slowed and at last held. Nothing confirmed is lost.
+  steps:
+  - falling-behind
+  - levels
+  hints:
+  - Where do the files pile up, and who has to look in them?
+  - Something must slow down. Which side can wait without losing anything?
+  - Slow each write a little at one limit, and hold writes at a higher one, until merging catches up.
+self_check:
+  mid:
+  - I asked what a confirmed write must survive.
+  - I flushed the log before I answered the client.
+  - I collected writes in a sorted table in memory, and wrote it out as a sorted file.
+  - I read the log back after a crash.
+  senior:
+  - I let many writes share one flush, and said how long one can wait.
+  - I sized an index with every key, and saw that it didn't fit.
+  - I merged a small key range at a time.
+  - I kept delete markers until no older file could hold the key.
+  - I kept reads off the disk with filters and a cache.
+  staff:
+  - I made a finished merge count with one flushed line, and listed new logs before using them.
+  - I worked out how often each byte is written, and held it against the disk.
+  - I said what clients see when merging falls behind.
+  - I said when changing pages in place would be the better pick.
+variants:
+- id: counters
+  title: Add to a number, don't replace it
+  change: Each write says "add 3 to this key" and never sends the whole value. What must a line, a read and
+    a merge do now, and is a repeated write still safe?
+- id: big-values
+  title: Values of a megabyte
+  change: Values are now a megabyte each, and keys stay small. Each merge copies every value again. What would
+    you store apart?
+- id: expiry
+  title: Carts that expire
+  change: A cart disappears by itself after 30 days. Where do you keep the date, and who removes the cart?

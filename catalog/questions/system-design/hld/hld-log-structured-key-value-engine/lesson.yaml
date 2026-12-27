@@ -1,0 +1,448 @@
+# Sam's lesson for the engine: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: append
+  frame: We're writing the engine inside a shop's database. It keeps every shopper's cart. Mia has tea in
+    her cart, and she adds milk. The engine must save that, and find it again.
+  ask: What's the least work an engine can do to save one small change to a cart?
+  answers:
+    right:
+    - Add a line at the end of a file, with her key and the whole new cart.
+    - Append each change to a log. The last line for a key wins.
+    wrong:
+    - says: Find Mia's cart in the file and change it there
+      breaks: It rewrites a whole page of the disk for one small cart, and the next shopper's page is somewhere
+        else. It can work, at a cost. We want less work than that.
+    - says: Keep the carts in memory
+      breaks: The power goes, and every cart goes with it. Memory will help us later, but it can't be the
+        only copy.
+  hint: What can you do to a file without touching anything already in it?
+  beats:
+  - say: The simplest engine is one file that only grows. Each change is one line at its end, with the
+      key and the whole new value. The key here is just the shopper's name.
+    board: log-lines@lines
+    note: 'append-only log: add at the end'
+  - say: Mia now has two lines. Tea, then tea and milk. The last line for a key wins.
+  - say: So a read starts at the end and goes back. For Mia it stops at once. For Ana it goes back three
+      lines.
+    board: log-lines@read
+  - say: Why not change her cart in place? A disk writes whole pages of thousands of bytes. Lines added
+      at the end go to the disk together, in one run.
+  - say: The cost is that a read may go back through the whole file, and old values stay in it. We'll fix
+      both. First, something more urgent.
+    board: map@append
+  term: append-only-log
+- step: safe-line
+  frame: Mia sees her tick, and the power fails. When the engine is back, her milk is gone. And yet the
+    engine did write her line to the file.
+  ask: We wrote Mia's line to the file and answered "saved". The power fails. Why can her milk be gone?
+  answers:
+    right:
+    - The line was only in the operating system's memory. It hadn't reached the disk.
+    - Writing isn't the same as flushing. We must wait for the flush before we answer.
+    wrong:
+    - says: It was written to the file, so it's safe
+      breaks: The operating system may still hold it in memory, and a power cut empties that.
+      shows: power-cut@early
+    - says: Flush once a second
+      breaks: Up to a second of confirmed carts is lost. We promised that none would be.
+    - says: Keep a copy on another machine
+      breaks: The database above us does that. Our own promise is about this machine. If its power fails,
+        a confirmed cart must still be on its disk.
+  hint: Where does a line go first, when a program writes to a file?
+  beats:
+  - say: Writing to a file isn't the same as reaching the disk. The operating system takes the line into
+      its own memory, and writes it to the disk later.
+    board: power-cut@early
+  - say: If only our engine crashes, that copy survives. If the power fails, it doesn't.
+  - say: So we ask for a flush. The call is named fsync. It puts everything written so far on the disk,
+      and says when it's done. Only then do we answer.
+    board: power-cut@late
+    note: 'fsync: on the disk, then answer'
+  - say: If the power fails before the flush ends, Mia never saw a tick, and her app sends the change again.
+      A line holds the whole cart, so twice does no harm.
+  - say: Her app keeps one rule. It repeats a change until it's confirmed, before it sends a newer one.
+  - say: The cost is time. Every write now waits for the disk, about {{flush_ms}} for each flush.
+    board: map@safe-line
+  term: fsync
+- step: share-flush
+  frame: One flush for each write allows {{flush_rate}}. We get {{peak_writes}}.
+  ask: We may not answer before the flush, and we get far more writes than flushes. What now?
+  answers:
+    right:
+    - Let the writes that arrive during one flush wait together, and share the next one.
+    - One flush can confirm every line written before it. So flush for many at once.
+    wrong:
+    - says: Buy a faster disk
+      breaks: One flush for each write still ties us to a single number. A faster disk raises it, but sharing
+        helps on any disk.
+    - says: Answer first and flush a little later
+      breaks: A crash in between loses confirmed carts. That's the last step again.
+    - says: Use many logs, each with its own flush
+      breaks: Each log allows only {{flush_rate}}, so we'd need dozens. A restart would have to put all their lines
+        back in order.
+  hint: What does a flush cover? Only the last line, or everything written so far?
+  beats:
+  - say: A flush puts everything written so far on the disk, whether that's one line or a hundred.
+    board: shared-flush@alone
+  - say: So while one flush runs, the writes that arrive wait together. The next flush takes them all, and
+      then all of them are confirmed. That's group commit.
+    board: shared-flush@shared
+    note: 'group commit: one flush, many writes'
+  - say: At peak, each flush carries about {{writes_per_flush}}. Nobody picks that size. The busier it
+      gets, the more lines share a flush.
+  - say: Look at Mia's write. It just misses a flush, so it waits for that one, and then for its own. That's
+      {{confirm_wait}} at the longest, and our limit is 10. If the disk stalls, a few writes take longer.
+  - say: Each line also gets the next number. That number says which of two writes is newer.
+    board: map@share-flush
+  term: group-commit
+- step: remember-where
+  frame: Writes are safe and cheap now. Reads aren't. Noor filled her cart last week, and the log grows
+    by {{log_per_day}} a day.
+  ask: Noor's last line is somewhere in days of log. How do we find it with one disk read?
+  answers:
+    right:
+    - Keep a map in memory from each key to the place of its last line.
+    - A hash index. Look up the key, jump to the place, and read one line.
+    wrong:
+    - says: Keep every cart in memory
+      breaks: All the carts together are {{live_bytes}}, and the machine has {{memory_bytes}}.
+    - says: Sort the file
+      breaks: Hold on to that idea, we'll need it soon. But lines arrive in any order, and the log only grows
+        at its end, so we can't sort it as it stands.
+  hint: You don't have to remember the cart. What's the least you'd have to remember about it?
+  beats:
+  - say: Here's the log. Noor's line is far back, from last week.
+    board: key-places@log
+  - say: Keep a map in memory, from each key to the place of its last line. That's a hash index.
+      A hash is a sum that turns a key into a number, so the map finds the entry at once.
+    board: key-places@map
+    note: 'hash index: key to place'
+  - say: A write adds its line, and then points its key at it. A read looks up the key, goes to the place,
+      and reads one line.
+  - say: If all your keys fit in memory, this is a good design as it stands.
+  - say: It has two costs. Every key needs an entry, even a cart nobody has opened for months. And after
+      a restart the map is gone, so the whole log must be read to build it again.
+    board: map@remember-where
+  term: hash-index
+- step: sorted-file
+  frame: Let's see if that map fits. An entry holds a key and its place, about {{index_entry}}. We have
+    {{live_keys}}, so that's {{index_bytes}}. The machine has {{memory_bytes}}.
+  ask: How could we find a key without an entry for it?
+  answers:
+    right:
+    - Sort the file by key. Then one entry for each block is enough, because the neighbours say where a
+      key must be.
+    - Keep the keys in order and index only some of them.
+    wrong:
+    - says: Keep the full map on the disk
+      breaks: Each write must then change an entry somewhere in that map too. That's the scattered write
+        the log avoided.
+    - says: Keep only recent keys in the map
+      breaks: When a key isn't there, you can't tell if it's missing or just old. Only reading the whole
+        log tells you.
+    - says: Split the keys over more machines
+      breaks: The database above us does that already. We're asked for this many carts on one machine.
+  hint: Think of a paper dictionary. The top of each page shows one word, and you still find yours.
+  beats:
+  - say: Here are the two sizes. The map for every cart is nearly twice our memory.
+    board: index-memory@every-key
+  - say: Now suppose the lines were sorted by key, and cut into blocks. Here are nine keys in three blocks.
+    board: block-index@blocks
+  - say: The index needs only the first key of each block. Ana, mia and sam.
+    board: block-index@index
+    note: one entry for each block
+  - say: Where's noor? She comes after mia and before sam. So if she's in this file at all, she's in mia's
+      block. One disk read.
+    board: block-index@noor
+  - say: And leo? He'd be in ana's block. We read it, and he isn't there. One read proved he isn't in this
+      file.
+  - say: The index is now {{block_index_bytes}}. A sorted file like this, with its index at the end, is
+      an SSTable.
+    board: index-memory@every-block
+    note: 'SSTable: sorted, never changed'
+  - say: There's no room in the middle of a sorted file. So once it's written, it's never changed. Carts
+      arrive in any order, though.
+    board: map@sorted-file
+  term: sstable
+- step: sort-in-memory
+  frame: Zoe's cart arrives, then Ana's. To put ana before zoe in a file, everything after ana would have
+    to move.
+  ask: Carts arrive in any order, and a sorted file can't be changed. How do we get sorted files at all?
+  answers:
+    right:
+    - Collect the changes in memory, sorted, and write them out as one file when there are enough.
+    - A sorted table in memory, next to the log. When it's full, write it to the disk in one run.
+    wrong:
+    - says: Insert each cart in its place in the sorted file
+      breaks: Everything after it must move, for every write.
+    - says: Keep the sorted table in memory, and drop the log
+      breaks: A crash loses every cart that's only in memory, confirmed or not.
+    - says: Sort the log once a night
+      breaks: Until then, a new cart is in no sorted file. A read would have to go back through a day of log.
+  hint: Moving things is slow on the disk. Where is it cheap?
+  beats:
+  - say: Moving things is cheap in memory. So once a line is flushed to the log, the engine also puts it
+      in a table in memory that stays sorted.
+    board: sort-and-write@arrive
+  - say: That's the memtable. Four lines came in, and it holds three keys. Mia has only her newest cart.
+    board: sort-and-write@table
+    note: 'memtable: sorted, in memory'
+  - say: Then the write is confirmed. The log, the memtable, and only then the tick.
+  - say: When its log reaches {{memtable_bytes}}, the memtable is frozen. We measure the log, because a cart
+      saved five times is one key in the table and five lines in the log.
+  - say: New writes go to a new memtable, with a new log. The frozen one is written out from first key to
+      last, as a sorted file. Then its log can go.
+    board: sort-and-write@file
+  - say: We hold two memtables at most, so a restart has two logs at most. If the open one is full before the frozen one is on the disk, writes
+      wait.
+  - say: A read looks in the memtable, then the frozen one, then the files from newest to oldest. It stops
+      at the first place that has the key, because that's the newest.
+    board: read-order
+  - say: The cost is that each cart is written twice. And the newest carts live in memory, which a crash
+      empties.
+    board: map@sort-in-memory
+  term: memtable
+- step: restart
+  frame: The power fails. Mia's milk was in the memtable, and in no sorted file yet. The engine must be
+    back in seconds, with her milk.
+  ask: Where are the carts that were only in memory, and how far can we trust the last line?
+  answers:
+    right:
+    - In the log. Read it back into a memtable, and stop at a line that's cut off.
+    - The log has them. A checksum on each line shows if the last one is torn.
+    wrong:
+    - says: Save the memtable to the disk every few seconds
+      breaks: The carts confirmed since the last save are lost.
+    - says: Read every sorted file again to rebuild memory
+      breaks: The lost carts aren't in any sorted file yet. Only the log has them.
+  hint: Every one of those carts went somewhere else before it went into memory.
+  beats:
+  - say: Just before the cut, memory has Mia's milk, and so does the log. Zoe's line is only half written.
+    board: replay@before
+  - say: Then the power goes. Memory is empty, and the last line is torn.
+    board: replay@cut
+  - say: On a start, the engine reads the logs that still exist, oldest first, and puts each line back in
+      a memtable. A log written before the change it protects is a write-ahead log.
+    board: replay@back
+    note: 'write-ahead log: read it back'
+  - say: Each line carries a checksum, a short number worked out from its bytes. At the torn line they don't
+      match, so the engine stops there.
+  - say: Is that safe? Yes. A line is only confirmed after its flush has ended, and this one never did. Zoe's
+      app sends her change again.
+  - say: Then the engine cuts the torn line off the log, before it adds anything new. Otherwise the next restart
+      would stop at that old line, and lose every confirmed write behind it.
+    note: cut off the torn end first
+  - say: And a sorted file that was only half made? It still has a temporary name. So the engine throws
+      it away and makes it again from its log.
+  - say: The engine answers no one while it reads. Two logs take about {{replay_time}}, and opening the sorted
+      files a few seconds more. Longer logs mean a longer restart.
+    board: map@restart
+  term: write-ahead-log
+- step: merge
+  frame: Each full memtable leaves a sorted file, and nothing ever removes one. A day of writes can leave
+    {{files_per_day}}, holding many old values.
+  ask: None of those files may be changed. So what can we do about them?
+  answers:
+    right:
+    - Merge some of them into one new file in the background, keep the newest value for each key, then delete
+      the old files.
+    - They're sorted, so merge them in one pass and drop what was overwritten.
+    wrong:
+    - says: Go into the old files and blank out the old values
+      breaks: That's a small scattered write for each one, and a read still has just as many files to look
+        in.
+    - says: Keep a map in memory that says which file has each key
+      breaks: That's an entry for every key again, and it didn't fit.
+    - says: Delete the oldest files
+      breaks: Noor's cart is from last week. The oldest file may hold the only copy.
+  hint: You can't change a file, but you can write a new one. What makes two sorted files easy to combine?
+  beats:
+  - say: Here are two files, an older one and a newer one. Both are sorted, so one pass is enough. Look
+      at the first key of each, and write the smallest.
+    board: zipper@files
+  - say: Both have ana. Keep the newer one, rice and jam. The old rice is dropped.
+    board: zipper@ana
+  - say: Then ben, from the older file. Then mia, where the newer one wins. Then zoe. Six lines went in,
+      and four came out.
+    board: zipper@zoe
+    note: newer value wins
+  - say: This is compaction. Reads go on using the old files until the new one is ready, and then the old
+      ones are deleted.
+    note: 'compaction: merge, drop old values'
+  - say: The cost is that carts that didn't change are read and written again, just to stay sorted.
+    board: map@merge
+  term: compaction
+- step: delete
+  frame: Mia pays, and we take her cart out of the memtable. She opens the shop again, and sees tea and
+    milk. The read went on to an older file and found them.
+  ask: An older sorted file still says tea and milk, and we can't change it. How do we delete her cart?
+  answers:
+    right:
+    - Write a marker that says mia is deleted. A read that meets it stops.
+    - A delete is a write too. Store a line that says the key is gone.
+    wrong:
+    - says: Take her key out of the memtable
+      breaks: The read goes on to the older file, and finds tea and milk.
+      shows: deleted-cart@removed
+    - says: Write a marker, and drop it at the next merge
+      breaks: A file that wasn't in that merge may still hold her cart, and it comes back.
+      shows: deleted-cart@too-early
+    - says: Save an empty cart for her
+      breaks: Close. But a merge would keep that empty cart forever. The engine must know that the key is gone,
+        so it can drop it in the end.
+  hint: The read stops at the first place that has the key. What could you put there?
+  beats:
+  - say: Write the delete down like any other change. A line that says mia is deleted. It goes the same
+      way. The log, the flush, the memtable, a sorted file.
+    board: deleted-cart@marked
+    note: 'tombstone: this key is deleted'
+  - say: A read that meets it stops, and answers "no cart". The marker is called a tombstone.
+  - say: Now, when can the marker itself go? Say the newest file has it, the middle one has no mia, and
+      the oldest has her cart.
+  - say: Merge the newest two and drop the marker, and the next read finds tea and milk in the oldest file.
+    board: deleted-cart@too-early
+  - say: So a marker can go only when no older file could still hold its key.
+    note: keep it until nothing older has the key
+  - say: That means deleting a cart takes more space for a while. If data must be gone by a deadline, merge
+      files with old markers on a timer.
+  term: tombstone
+- step: levels
+  frame: Which files should we merge? Say we merge each new file into one big one. That rewrites all {{live_bytes}},
+    which takes {{merge_all_time}}. At peak, the next file is there after {{memtable_fill}}.
+  ask: How can we merge less at a time?
+  answers:
+    right:
+    - Cut the data into small files by key range, and merge a file only with the ones that share its keys.
+    - Keep levels that grow, and move one key range at a time from one level to the next.
+    wrong:
+    - says: Wait until more files have gathered, then merge everything
+      breaks: Reads look through all the files that gather, and each merge needs room for a second copy of
+        everything.
+    - says: Only ever merge the new files with each other
+      breaks: The big old files never change, so overwritten and deleted carts in them are never dropped.
+    - says: Merge files of about the same size
+      breaks: Many engines do that, and it rewrites less. But a read has more files to look in, and old values
+        can take as much space as the live ones, or more. We want short reads.
+  hint: A new file touches every key from ana to zoe. What if the files below each held only a small range?
+  beats:
+  - say: Keep the files in levels, each {{level_growth}} bigger than the one above. New files land on top.
+      They overlap, since each holds keys from ana to zoe.
+    board: level-merge@shape
+  - say: Once there are four new files, we merge them all into level 1. That caps the top at four.
+    note: at most four on top
+  - say: From level 1 down, no two files of a level overlap. When a level is full, take one file. Here it's
+      mia to omar. Only two files below share its keys.
+    board: level-merge@pick
+  - say: Merge those three, and write them back. The rest of the level isn't touched.
+    board: level-merge@after
+  - say: So a read looks in at most {{files_per_read}}. Four new ones, and one in each of three levels. And
+      when the last level is full, at most about a tenth of the space is old values.
+  - say: A table in memory above levels of sorted files is a log-structured merge tree, or LSM tree.
+    board: map@levels
+    note: 'LSM tree: memtable above levels'
+  - say: The cost is rewriting. The level below is ten times bigger, so a file that moves down meets about
+      ten files there. The picture shows two, to stay small.
+  - say: In all, each byte is written {{rewrite_times}} at worst. At peak that's {{background_rate}}, and
+      our disk takes {{disk_write}}.
+    board: merge-load@by-level
+  term: lsm-tree
+- step: skip-files
+  frame: Many shoppers have no cart yet. To say so, a read looks in up to {{files_per_read}}, and each look
+    can be a disk read that finds nothing.
+  ask: How can a read learn that a key isn't in a file, without reading the disk?
+  answers:
+    right:
+    - Keep a small filter in memory for each file, that says a key is surely not there, or may be.
+    - A Bloom filter for each file.
+    wrong:
+    - says: Look in each file's index
+      breaks: The index names the block a key would be in, not whether it's there. Only reading the block
+        tells.
+    - says: Remember which shoppers have no cart
+      breaks: The first question about each still looks in every file, and the note must go the moment they
+        start a cart.
+    - says: Keep recent blocks in memory
+      breaks: We'll do that too, in a minute. But it doesn't help here. A shopper with no cart has no recent
+        block to find.
+  hint: You don't need the cart, only whether it could be there. A few bits for each key may be enough.
+  beats:
+  - say: Give each file a row of bits, all off at first. This toy one has twelve.
+    board: filter-bits@bits
+  - say: When the file is written, each key turns on a few bits. A hash, a sum that turns a key into numbers,
+      picks which. Ana gets 1 and 4, and mia 6 and 9.
+    board: filter-bits@set
+    note: 'Bloom filter: no, or maybe'
+  - say: Ask about noor. Her bits are 4 and 8, and 8 is off. If she were in the file, it would be on. So
+      skip the file.
+    board: filter-bits@noor
+  - say: Zoe's bits are 1 and 9. Both are on, and she isn't there. A false alarm, and one wasted disk read.
+      So "no" is always right, and "maybe" is sometimes wrong.
+    board: filter-bits@zoe
+  - say: The real filters take ten bits for each key, {{filter_bytes}} in all. They say maybe for about
+      {{filter_miss}} of the files that don't have the key.
+  - say: Now the carts that do exist. Most reads want one changed minutes ago, and at peak the memtable
+      holds less than a minute.
+  - say: So the rest of the memory is a cache, copies of what was used lately. It keeps blocks that were
+      just read, and blocks just written into new files and levels 1 and 2.
+    board: memory-bars@rest
+    note: 'cache: recent blocks'
+  - say: We have {{cache_bytes}} left, and those files are {{upper_bytes}}. So nearly every recent cart
+      is read from memory. And since files never change, a cached block is never out of date.
+  - say: The cost is that the cache starts empty after a restart, so the first minutes are slower.
+    board: map@skip-files
+  term: bloom-filter
+- step: swap-files
+  frame: One worry is left. File 7 says mia is deleted, and file 4 still has her cart. A merge into file
+    9 drops both. We delete file 7, and the power fails before we delete file 4.
+  ask: After the restart, Mia's cart is back. How should a restart know which files to believe?
+  answers:
+    right:
+    - Keep a list of the files that count, and change it in one step when the merge is done.
+    - Write a line to a small log that says add 9, drop 4 and 7. Until it's on the disk, the old files count.
+    wrong:
+    - says: Delete the oldest file first
+      breaks: It saves this cart. But a merge that makes several files may crash with only some of them finished,
+        and nothing on the disk says so.
+    - says: Open every file on the disk, and let the newest value win
+      breaks: Once file 7 is gone, nothing newer says her cart was deleted. So the old cart wins.
+      shows: half-swap@folder
+    - says: Do the merge again after a restart
+      breaks: From which files? File 7 is already gone, and it held the marker.
+  hint: You already have a way to make one change safe against a power cut. What if the change was "use these
+    files now"?
+  beats:
+  - say: Here's the disk after that crash. If we trust every file on it, file 4 brings Mia's cart back.
+    board: half-swap@folder
+  - say: So don't trust the folder. Keep a small log that lists the files that count, their levels, and the
+      logs we still need. That's the manifest.
+    board: half-swap@listed
+    note: 'manifest: the files that count'
+  - say: A merge writes its new file and flushes it, with its name. Then it adds and flushes one line, add
+      9, drop 4 and 7. Only then does it delete files.
+  - say: That line is the switch. Crash before it, and 4 and 7 count. Crash after it, and only 9 does. Mia
+      has no cart either way.
+  - say: If the line itself is torn, its checksum fails, and it's as if it was never written. The restart
+      cuts it off, like a torn line in the log.
+  - say: Writing out a memtable ends the same way. Add this file, drop its log.
+  - say: And a new log goes on the list before the first write in it is confirmed. Otherwise a restart could
+      delete a log full of confirmed carts.
+    note: list a new log before using it
+  - say: The manifest grows too. So now and then the engine writes a fresh, short one, and switches to it.
+    board: map@swap-files
+  term: manifest
+recap:
+- say: Here's the whole engine. We started with one file that only grows, and each part is there because
+    something simpler broke.
+  board: map
+- say: A write goes to the log, one flush covers many, and it lands in the memtable. Then Mia gets her tick.
+  board: flow-write
+- say: A read looks in memory first. Filters skip the files that can't have the key, and the cache holds
+    the recent blocks. An old cart takes about one disk read.
+  board: flow-read
+- say: Each full memtable becomes a sorted file, and merges move them down the levels. Old values
+    and deleted carts go on the way.
+- say: After a crash, the manifest says which files count, and the logs fill memory again.
+  board: flow-restart
+- say: If you remember one thing, make it this. We sort, so that the index can be small. The rest is there
+    to get sorted files cheaply, and to keep them few.
