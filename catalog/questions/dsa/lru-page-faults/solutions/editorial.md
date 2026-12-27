@@ -28,7 +28,7 @@ The picture below runs the same example. The page marked "first to go" is the on
 
 ### What keeps the order
 
-We need to find a page in one step, and take it out of the middle in one step. A hash map does the first. A doubly linked list, where each page links to the one before it and the one after it, does the second. Taking a page out changes only the links beside it.
+We need to find a page in one step, and take it out of the middle in one step. A hash map does the first. A doubly linked list, where each page links to the one before it and the one after it, does the second. The picture draws one arrow for each pair of links. Taking a page out changes only the links beside it.
 
 Python's `OrderedDict` and Java's `LinkedHashMap` hold both parts in one structure. A JavaScript `Map` remembers the order its keys were added, so deleting a page and adding it again moves it to the end. The C++ code builds the pair by hand: a `list` of pages, and a map from each page to its place in that list.
 

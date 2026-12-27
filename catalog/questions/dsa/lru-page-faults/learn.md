@@ -24,7 +24,7 @@ A request changes the last use of one page only. That page now has the newest us
 - **Removing a page while there is still room.** Ask how many pages are in memory before the third request, and how many fit. Let them run `room-to-spare`.
 - **Removing before checking for a hit.** Memory is full, but the page asked for is already there. Ask whether anything needs to leave. Let them run `example-2`.
 - **Removing from the wrong end.** Ask which end holds the page just used. Let them run `recent-saved`.
-- **Reading page 0 as "not found".** This happens when the code tests the value it gets back and not whether the page is there. Let them run `zero-pages`.
+- **Reading page 0 as "not found".** This happens when the code tests the value it stored, the page or a position, and not whether the page is there. Position 0 reads as "not found" too. Let them run `zero-pages`.
 
 ## Prerequisites
 
