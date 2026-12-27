@@ -42,7 +42,7 @@ So the last lines of the code compare lengths. A walk over `m` edges lists `m + 
 
 ### Why it is correct
 
-Every two neighbours in the finished walk are joined by an edge the path really took. No edge is used twice, because taking it marks it as used from both ends. A node is written only when it has no unused edge, so every edge the start can reach is in the walk.
+Every two nodes next to each other in the finished walk are joined by an edge the path really took. No edge is used twice, because taking it marks it as used from both ends. A node is written only when it has no unused edge, so every edge the start can reach is in the walk.
 
 The start matters. On `example-1`, starting at node 0 gives 0, 1, 2, 3, 0, but no edge joins 3 and 0. Only nodes 2 and 3 have an odd degree there.
 

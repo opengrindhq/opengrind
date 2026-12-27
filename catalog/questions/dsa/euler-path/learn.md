@@ -14,7 +14,7 @@ A node with an odd number of edges must be an end of the walk. Start at one, and
 4. So what does an odd number of edges say about a node? Show `count-edges`, then step through it.
 5. What if four nodes are odd? Show `four-odd`, then step through it.
 6. Where can you start when no node is odd?
-7. Start at node 0 and take unused edges. The walk gets stuck at node 2 with edges left over. What does that tell you about node 2? Show `from-the-end`, then step through it until 2 is written.
+7. Go back to the graph of five nodes and show `from-the-end`. Start at node 0 and take unused edges. The walk gets stuck at node 2 with edges left over. What does that tell you about node 2? Step through it until 2 is written.
 8. Node 1 still has an unused edge. Does it belong before or after the part already written?
 9. Where does that loop have to end, and why? Step on to the last step.
 10. Two separate triangles have no odd node. Is there a walk? Show `two-pieces`, then step through it.
