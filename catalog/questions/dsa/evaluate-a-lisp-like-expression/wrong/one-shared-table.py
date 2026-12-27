@@ -20,7 +20,7 @@ def evaluate(expression: str) -> int:
                 name = tokens[pos]
                 pos += 1
                 bound = parse()
-                env[name] = bound
+                written = env[name] = bound  # written: the value this let has just put in the table
             body = parse()
             pos += 1
             return body

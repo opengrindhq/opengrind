@@ -24,7 +24,6 @@ def evaluate(expression: str) -> int:
             scope = {}
             inner = scopes + [scope]
             # A name followed by something other than the closing parenthesis starts a pair.
-            # A name followed by something other than the closing parenthesis starts a pair.
             while tokens[pos][0].isalpha() and tokens[pos + 1] != ")":
                 name = tokens[pos]
                 pos += 1

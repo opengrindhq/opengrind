@@ -23,7 +23,7 @@ The first idea is one table that maps each name to its value. A `let` writes its
 
 <figure data-figure="shared"></figure>
 
-The inner `let` wrote over a value that was still needed. It returns 6, and the answer is 5.
+The inner `let` wrote over a value that was still needed. So this run returns 6, but the answer is 5.
 
 So give each `let` a table of its own. When a `let` opens, its empty table goes on top of the others. When it ends, that table goes, and everything below it is just as it was. The part of the text where a name has its value is called its scope, so this pile is a stack of scopes.
 
@@ -51,4 +51,4 @@ The pairs need the same care. Each one must be in the table before the next expr
 
 Say the text has `n` characters, and at most `d` `let`s are open at once. Each part of the text is read once. Reading a name checks up to `d` tables, and opening a `let` copies a list of up to `d` tables. So the time is O(n × d).
 
-The space is O(n × d) at most, because each open `let` keeps its own copy of the list. With 2,000 characters, about 200 `let`s can be open at once, so both stay small.
+The space is O(n × d) at most, because each open `let` keeps its own copy of the list. The C++ version copies the tables' contents too, so it also pays for every name they hold. With 2,000 characters, about 200 `let`s can be open at once, so both stay small.
