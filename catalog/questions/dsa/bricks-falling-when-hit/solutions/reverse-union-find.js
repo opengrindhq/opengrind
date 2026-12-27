@@ -38,13 +38,14 @@ function hitBricks(grid, hits) {
         }
     }
 
-    // Put the hit bricks back in reverse order.
+    // Put the hit bricks back in reverse order. The roof group's growth, less the restored brick, is what fell.
     const result = new Array(hits.length).fill(0);
     const around = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+    let after = groupSize[find(roof)];
     for (let i = hits.length - 1; i >= 0; i--) {
         const [r, c] = hits[i];
         if (grid[r][c] === 0) continue;
-        const before = groupSize[find(roof)];
+        const before = after;
         board[r][c] = 1;
         const cell = r * cols + c;
         if (r === 0) join(cell, roof);
@@ -54,7 +55,8 @@ function hitBricks(grid, hits) {
                 join(cell, nr * cols + nc);
             }
         }
-        result[i] = Math.max(0, groupSize[find(roof)] - before - 1);
+        after = groupSize[find(roof)];
+        result[i] = Math.max(0, after - before - 1);
     }
     return result;
 }

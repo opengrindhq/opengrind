@@ -37,15 +37,16 @@ class Solution {
             }
         }
 
-        // Put the hit bricks back in reverse order.
+        // Put the hit bricks back in reverse order. The roof group's growth, less the restored brick, is what fell.
         int[] result = new int[hits.length];
         int[][] around = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+        int after = groupSize[find(roof)];
         for (int i = hits.length - 1; i >= 0; i--) {
             int r = hits[i][0], c = hits[i][1];
             if (grid[r][c] == 0) {
                 continue;
             }
-            int before = groupSize[find(roof)];
+            int before = after;
             board[r][c] = 1;
             int cell = r * cols + c;
             if (r == 0) {
@@ -57,7 +58,8 @@ class Solution {
                     join(cell, nr * cols + nc);
                 }
             }
-            result[i] = Math.max(0, groupSize[find(roof)] - before - 1);
+            after = groupSize[find(roof)];
+            result[i] = Math.max(0, after - before - 1);
         }
         return result;
     }

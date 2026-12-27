@@ -10,23 +10,20 @@ def hit_bricks(grid: list[list[int]], hits: list[list[int]]) -> list[int]:
             result.append(0)
             continue
         board[r][c] = 0
-        held = [[False] * cols for _ in range(rows)]
-        queue = deque()
-        for j in range(cols):
-            if board[0][j] == 1:
-                held[0][j] = True
-                queue.append((0, j))
+
+        # Search from every brick in the top row. What the search reaches is held.
+        held = {(0, col) for col in range(cols) if board[0][col] == 1}
+        queue = deque(held)
         while queue:
             x, y = queue.popleft()
             for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                if 0 <= nx < rows and 0 <= ny < cols and board[nx][ny] == 1 and not held[nx][ny]:
-                    held[nx][ny] = True
+                if 0 <= nx < rows and 0 <= ny < cols and board[nx][ny] == 1 and (nx, ny) not in held:
+                    held.add((nx, ny))
                     queue.append((nx, ny))
-        fallen = 0
-        for x in range(rows):
-            for y in range(cols):
-                if board[x][y] == 1 and not held[x][y]:
-                    board[x][y] = 0
-                    fallen += 1
-        result.append(fallen)
+
+        # Every other brick falls, and leaves the board.
+        fallen = [(x, y) for x in range(rows) for y in range(cols) if board[x][y] == 1 and (x, y) not in held]
+        for x, y in fallen:
+            board[x][y] = 0
+        result.append(len(fallen))
     return result
