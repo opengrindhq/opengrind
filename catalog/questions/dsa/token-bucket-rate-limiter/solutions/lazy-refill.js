@@ -7,13 +7,16 @@
 function allowRequests(capacity, refillPerSecond, timestamps) {
     // Tokens are counted in thousandths, so partial refills stay exact whole numbers.
     const limit = capacity * 1000;
-    let tokens = limit;
     let last = 0;
+    let tokens = limit;
     const answers = [];
     for (const t of timestamps) {
-        tokens = Math.min(limit, tokens + (t - last) * refillPerSecond);
+        const gap = t - last;
         last = t;
-        if (tokens >= 1000) {
+        const earned = gap * refillPerSecond;
+        const level = Math.min(limit, tokens + earned);
+        tokens = level;
+        if (level >= 1000) {
             tokens -= 1000;
             answers.push(true);
         } else {

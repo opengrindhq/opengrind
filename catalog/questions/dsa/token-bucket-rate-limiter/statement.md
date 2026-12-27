@@ -1,10 +1,15 @@
-Build a rate limiter using the token bucket algorithm.
+A bucket holds tokens, and each request needs one token. Decide which requests are allowed.
 
-A bucket holds tokens. It starts full, with `capacity` tokens. A request takes one token when the bucket has at least one, and is allowed. When the bucket is empty, the request is denied and the bucket does not change.
+- The bucket holds at most `capacity` tokens. It is full at time 0.
+- Tokens come back at a steady `refill_per_second` tokens each second, a part of a token at a time. A full bucket gains nothing.
+- A request is allowed when the bucket holds at least one whole token. It takes one token.
+- Otherwise the request is denied, and the bucket does not change.
 
-Tokens come back over time at `refill_per_second` tokens per second. They return steadily, but the bucket never holds more than `capacity` tokens. Partial tokens add up: 0.6 of a token plus 0.4 of a token later makes one whole token that a request can use.
+Parts of a token add up. If 0.6 of a token is in the bucket and 0.4 more comes back, that is one whole token.
 
-You are given the request times in milliseconds, in order. Return one boolean per request: true if the request is allowed, false if it is denied.
+<figure data-figure="question"></figure>
+
+You are given `timestamps`, the request times in milliseconds, in order. Several requests can come at the same time, and they are handled in the order given. Return a list with one boolean for each request: `true` if it is allowed, `false` if it is denied. With no requests, return an empty list.
 
 ## Constraints
 
