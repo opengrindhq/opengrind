@@ -10,20 +10,20 @@ class Solution {
         Deque<Integer> queue = new ArrayDeque<>();
         queue.add(start);
         while (!queue.isEmpty()) {
-            int s = queue.pollFirst();
-            int v = s % V;
-            int rest = s / V;
+            int state = queue.pollFirst();
+            int v = state % V;
+            int rest = state / V;
             int b = rest % B;
             rest /= B;
             int c = rest % cols;
             int r = rest / cols;
-            int d = dist[s];
+            int d = dist[state];
             if (r == customer[0] && c == customer[1]) return d;
             if (v > 0 && b < battery) {
-                int t = ((r * cols + c) * B + battery) * V + v - 1;
-                if (dist[t] > d) {
-                    dist[t] = d;
-                    queue.addFirst(t);
+                int nxt = ((r * cols + c) * B + battery) * V + v - 1;
+                if (dist[nxt] > d) {
+                    dist[nxt] = d;
+                    queue.addFirst(nxt);
                 }
             }
             if (b == 0) continue;
@@ -31,10 +31,10 @@ class Solution {
                 int nr = r + dr[k], nc = c + dc[k];
                 if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || grid[nr][nc] == 1) continue;
                 int nb = grid[nr][nc] == 2 ? battery : b - 1;
-                int t = ((nr * cols + nc) * B + nb) * V + v;
-                if (dist[t] > d + 1) {
-                    dist[t] = d + 1;
-                    queue.addLast(t);
+                int nxt = ((nr * cols + nc) * B + nb) * V + v;
+                if (dist[nxt] > d + 1) {
+                    dist[nxt] = d + 1;
+                    queue.addLast(nxt);
                 }
             }
         }

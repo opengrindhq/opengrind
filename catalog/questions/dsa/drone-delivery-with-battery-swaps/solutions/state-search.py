@@ -1,16 +1,17 @@
 from collections import deque
 
+STEPS = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
 
 def min_moves(grid: list[list[int]], depot: list[int], customer: list[int], battery: int, vouchers: int) -> int:
     rows, cols = len(grid), len(grid[0])
     goal = (customer[0], customer[1])
-    start = (depot[0], depot[1], battery, vouchers)
+    start = (depot[0], depot[1], battery, vouchers)  # row, column, battery left, vouchers left
     dist = {start: 0}
     queue = deque([start])
     while queue:
-        state = queue.popleft()
-        r, c, b, v = state
-        d = dist[state]
+        r, c, b, v = queue.popleft()
+        d = dist[r, c, b, v]
         if (r, c) == goal:
             return d
         # Spending a voucher takes no move, so its result goes to the front.
@@ -21,12 +22,11 @@ def min_moves(grid: list[list[int]], depot: list[int], customer: list[int], batt
                 queue.appendleft(nxt)
         if b == 0:
             continue
-        for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            nr, nc = r + dr, c + dc
-            if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] != 1:
-                nb = battery if grid[nr][nc] == 2 else b - 1
-                nxt = (nr, nc, nb, v)
-                if dist.get(nxt, d + 2) > d + 1:
-                    dist[nxt] = d + 1
-                    queue.append(nxt)
+        # A move enters a neighbour that is no wall. A kiosk fills the battery, any other cell leaves one unit less.
+        moves = [(r + dr, c + dc, battery if grid[r + dr][c + dc] == 2 else b - 1, v) for dr, dc in STEPS
+                 if 0 <= r + dr < rows and 0 <= c + dc < cols and grid[r + dr][c + dc] != 1]
+        for nxt in moves:
+            if dist.get(nxt, d + 2) > d + 1:
+                dist[nxt] = d + 1
+                queue.append(nxt)
     return -1
