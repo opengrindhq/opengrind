@@ -1,11 +1,12 @@
 def min_costs(regular: list[int], express: list[int], express_cost: int) -> list[int]:
-    regular_cost = 0
-    # Switching at stop 0 costs the fee, so the express route starts at express_cost.
-    express_route = express_cost
+    on_regular = 0
+    # Being on express at stop 0 means the switch fee is already paid.
+    on_express = express_cost
     result = [0]
     for i in range(len(regular)):
-        new_regular = min(regular_cost, express_route) + regular[i]
-        new_express = min(express_route, regular_cost + express_cost) + express[i]
-        regular_cost, express_route = new_regular, new_express
-        result.append(min(regular_cost, express_route))
+        switched = on_regular + express_cost
+        new_regular = min(on_regular, on_express) + regular[i]
+        new_express = min(on_express, switched) + express[i]
+        on_regular, on_express = new_regular, new_express
+        result.append(min(on_regular, on_express))
     return result
