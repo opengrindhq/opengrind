@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <string>
@@ -9,6 +10,7 @@ class RoutingRegistry {
         int capacity;
         bool healthy;
     };
+    static constexpr double EARTH_RADIUS_KM = 6371.0;
     map<string, Region> regions;
 
     static double haversineKm(double lat1, double lon1, double lat2, double lon2) {
@@ -16,8 +18,14 @@ class RoutingRegistry {
         double p1 = lat1 * pi / 180, p2 = lat2 * pi / 180;
         double dp = p2 - p1;
         double dl = (lon2 - lon1) * pi / 180;
-        double a = sin(dp / 2) * sin(dp / 2) + cos(p1) * cos(p2) * sin(dl / 2) * sin(dl / 2);
-        return 2 * 6371.0 * asin(sqrt(a));
+        double northSouth = sin(dp / 2) * sin(dp / 2);
+        double across = sin(dl / 2) * sin(dl / 2);
+        // East-west gaps shrink toward the poles.
+        double shrink = cos(p1) * cos(p2);
+        double eastWest = shrink * across;
+        // Rounding can push the sum just past 1 for opposite points.
+        double a = min(1.0, northSouth + eastWest);
+        return 2 * EARTH_RADIUS_KM * asin(sqrt(a));
     }
 
 public:
@@ -37,16 +45,16 @@ public:
     string nearest(double lat, double lon) {
         bool found = false;
         string bestName;
-        double bestDist = 0;
+        double bestDistance = 0;
         // The map is sorted by name, so an exact tie keeps the earlier name.
         for (const auto& kv : regions) {
             const Region& r = kv.second;
             if (!r.healthy || r.capacity <= 0) continue;
-            double d = haversineKm(lat, lon, r.lat, r.lon);
-            if (!found || d < bestDist) {
+            double distance = haversineKm(lat, lon, r.lat, r.lon);
+            if (!found || distance < bestDistance) {
                 found = true;
                 bestName = kv.first;
-                bestDist = d;
+                bestDistance = distance;
             }
         }
         return found ? bestName : "none";
