@@ -6,4 +6,9 @@ class StreamSet:
         self.items.append(value)
 
     def contains(self, value):
-        return value in self.items
+        compared = 0
+        for item in self.items:
+            compared += 1
+            if item == value:
+                return True
+        return False
