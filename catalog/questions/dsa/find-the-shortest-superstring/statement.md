@@ -1,8 +1,12 @@
-You are given a list `words` of different lowercase strings.
+You are given a list of strings, `words`.
 
-Return the shortest string that contains every word in `words` as a contiguous piece. If several strings have that shortest length, any one of them is accepted.
+Return the shortest string that contains every word in one piece, with its letters next to each other. Where the end of one word is also the start of another, those letters can be written once and used by both.
 
-No word in `words` is a piece of another word.
+If several strings have the shortest length, return any one of them.
+
+The picture shows the third example. Each word stands above its own letters in the answer.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
