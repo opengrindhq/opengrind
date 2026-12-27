@@ -1,5 +1,5 @@
 #include <algorithm>
-#include <map>
+#include <unordered_map>
 #include <vector>
 using namespace std;
 
@@ -9,27 +9,30 @@ public:
         vector<int> values = nums;
         sort(values.begin(), values.end());
         int lowest = values[0];
-        for (int high : values) {
-            long long gap = (long long)high - lowest;
+        vector<int> distinct = values;
+        distinct.erase(unique(distinct.begin(), distinct.end()), distinct.end());
+        for (int high : distinct) {
+            int gap = high - lowest;
             if (gap <= 0 || gap % 2 != 0) continue;
-            int k = (int)(gap / 2);
-            map<int, int> counts;
-            for (int v : values) counts[v]++;
-            vector<int> keys;
-            for (auto& kv : counts) keys.push_back(kv.first);
+            int k = gap / 2;
+            unordered_map<int, int> counts;
+            for (int number : values) counts[number]++;
             vector<int> arr;
             bool ok = true;
-            for (int v : keys) {
-                int c = counts[v];
-                if (c == 0) continue;
-                auto up = counts.find(v + 2 * k);
-                if (up == counts.end() || up->second < c) {
+            for (int value : distinct) {
+                int copies = counts[value];
+                if (copies == 0) continue;
+                int partner = value + 2 * k;
+                auto found = counts.find(partner);
+                int free = found == counts.end() ? 0 : found->second;
+                int left = free - copies;
+                if (left < 0) {
                     ok = false;
                     break;
                 }
-                up->second -= c;
-                counts[v] = 0;
-                for (int t = 0; t < c; t++) arr.push_back(v + k);
+                counts[partner] = left;
+                counts[value] = 0;
+                for (int t = 0; t < copies; t++) arr.push_back(value + k);
             }
             if (ok) return arr;
         }

@@ -3,27 +3,32 @@ class Solution {
         int[] values = nums.clone();
         Arrays.sort(values);
         int lowest = values[0];
-        for (int high : values) {
+        List<Integer> distinct = new ArrayList<>();
+        for (int i = 0; i < values.length; i++) {
+            if (i == 0 || values[i] != values[i - 1]) distinct.add(values[i]);
+        }
+        for (int high : distinct) {
             int gap = high - lowest;
             if (gap <= 0 || gap % 2 != 0) continue;
             int k = gap / 2;
-            TreeMap<Integer, Integer> counts = new TreeMap<>();
-            for (int v : values) counts.merge(v, 1, Integer::sum);
-            List<Integer> keys = new ArrayList<>(counts.keySet());
+            Map<Integer, Integer> counts = new HashMap<>();
+            for (int number : values) counts.merge(number, 1, Integer::sum);
             int[] arr = new int[values.length / 2];
             int size = 0;
             boolean ok = true;
-            for (int v : keys) {
-                int c = counts.get(v);
-                if (c == 0) continue;
-                Integer up = counts.get(v + 2 * k);
-                if (up == null || up < c) {
+            for (int value : distinct) {
+                int copies = counts.get(value);
+                if (copies == 0) continue;
+                int partner = value + 2 * k;
+                int free = counts.getOrDefault(partner, 0);
+                int left = free - copies;
+                if (left < 0) {
                     ok = false;
                     break;
                 }
-                counts.put(v + 2 * k, up - c);
-                counts.put(v, 0);
-                for (int t = 0; t < c; t++) arr[size++] = v + k;
+                counts.put(partner, left);
+                counts.put(value, 0);
+                for (int t = 0; t < copies; t++) arr[size++] = value + k;
             }
             if (ok) return arr;
         }

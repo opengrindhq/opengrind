@@ -1,8 +1,13 @@
-Someone started with an array `arr` of positive integers and picked a positive integer `k`. From it they wrote two lists: `lower`, where each entry is an entry of `arr` minus `k`, and `higher`, where each entry is an entry of `arr` plus `k`. Both lists have the same length as `arr`.
+Someone had an array `arr` of positive integers and a positive integer `k`. They wrote down two new lists, each as long as `arr`:
 
-Then the lists and `arr` were lost. Only the numbers survived, all of them together in one array `nums`, with no record of which list each number came from.
+- `lower`: every entry of `arr` minus `k`.
+- `higher`: every entry of `arr` plus `k`.
 
-Return an array `arr` that could have produced `nums` this way. If more than one array works, return any of them. Every input has at least one such array.
+Then `arr`, `k` and the two lists were lost. Only the numbers of the two lists survived, mixed together in one array `nums`. Nothing says which list a number came from.
+
+<figure data-figure="question"></figure>
+
+Given `nums`, return an array `arr` that could have produced it, in any order. A number can appear more than once. If more than one `arr` fits, return any of them. Every input has at least one.
 
 ## Constraints
 
