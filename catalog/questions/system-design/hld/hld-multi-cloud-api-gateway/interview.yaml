@@ -1,0 +1,225 @@
+# The interviewer's notes for the multi-cloud gateway, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design one front door for all our APIs. Thousands of client apps call it, and the services behind
+  it run on several cloud companies. Each call has to reach the right customer's service, and customers pay for a
+  set number of calls. How would you build it?
+clarifications:
+- ask: Who calls it?
+  answer: Servers and apps our customers wrote. There are {{clients}}, and a customer may have several.
+  shows: question@ask
+- ask: Do all customers share the same services?
+  answer: Most do. {{shared_clients}} share one invoices service. Large customers have services of their own, on
+    the cloud they chose, behind the same address.
+- ask: What do the limits count, and how strict are they?
+  answer: Calls a second, to protect the services. Going a little over for a moment is fine. And calls a month,
+    which the customer pays for. That one is hard, except for a sliver when a cloud or a site is lost.
+- ask: Where are the callers and the services?
+  answer: In the US and in Europe. Three cloud companies have data centers in both. Crossing the ocean and coming
+    back takes {{ocean_ms}}.
+- ask: What has to survive?
+  answer: Losing any one cloud company, in both places at once, at the busiest hour. A minute of errors for some
+    callers is fine.
+- ask: How much time may we add?
+  answer: '{{budget_ms}} for 99 calls in 100, when the caller and the service are in the same place.'
+- ask: How much traffic is there?
+  answer: '{{us_peak}} from US callers at the peak. Europe is a little smaller. One machine handles about {{node_rps}}.
+    Each service runs on one cloud, and callers are spread evenly over all three. So about two calls in three need
+    another cloud than the one they came in on.'
+- ask: How many APIs are there?
+  answer: '{{apis}}. An average client may use {{apis_each}} of them, and every client may ask for invoices.'
+- ask: Do we copy the services' data between clouds?
+  answer: Each service's own team does that. Tell me what you need from them.
+path:
+- phase: 'Scope: who calls, the limits, what must survive'
+  minutes: 5
+  steps: []
+- phase: 'The right service for the right customer'
+  minutes: 10
+  steps:
+  - one-gateway
+  - identity
+  - wrong-row
+- phase: 'Several clouds, and two places'
+  minutes: 5
+  steps:
+  - clouds
+  - near
+- phase: 'One count over many sites'
+  minutes: 10
+  steps:
+  - quota
+  - rate
+- phase: 'Losing a cloud'
+  minutes: 8
+  steps:
+  - lost-cloud
+  - standby
+- phase: 'Changing the routes safely'
+  minutes: 7
+  steps:
+  - compare
+  - stages
+probes:
+- step: identity
+  first: How do you know which client is calling?
+  push:
+  - What does each call wait for while you check that?
+  - A client loses a permission. What has to change?
+  good: Each client swaps a secret for a short-lived signed token, and the gateway checks it with a public key in
+    memory, so no call waits for another system. The customer comes from the token, never from what the caller writes.
+    Permissions stay in the route table, so tokens don't change with them.
+- step: wrong-row
+  first: Someone edits a route, and picks the service of a different customer. Walk me through the next call.
+  push:
+  - The row is valid and the service is healthy. What notices?
+  - Which mistakes would your check still miss?
+  good: The service proves its own name and whose it is, with a certificate from the deploy system. The gateway compares
+    that with the customer in the token on every call, so the call fails and nothing leaks. Knows that a client signed
+    up under the wrong customer still gets through.
+- step: clouds
+  first: A service sits on a network that nothing outside its cloud can reach. How does a call get there?
+  push:
+  - Which of your machines decides where the call goes?
+  good: Runs the gateway on each cloud and passes calls between them. The first one checks and chooses, and the second
+    checks again and delivers, without choosing again.
+- step: quota
+  first: A customer pays for {{birch_quota}}, and its calls can come in anywhere. How do you count them?
+  push:
+  - What does a call in Europe wait for?
+  - One site loses its connection to the rest. When does it stop?
+  good: Takes blocks off one balance in advance, and each site spends its own without asking. The sites together can't
+    spend more than the balance held. Sizes the block, asks for the next one at half, and says what happens to a block
+    when its site dies. A block has an end time, so a site that is cut off stops.
+- step: rate
+  first: The same customer may send {{birch_limit}}. Today its calls all enter at one site. What does each site allow?
+  push:
+  - Its calls move to another site. What happens in the first second?
+  good: Gives each site a share, sets the shares each second by where calls arrive, and keeps their sum at the limit.
+    Knows the shares run a second behind, and that a cut-off site keeps its last one.
+- step: lost-cloud
+  first: One cloud company goes down at the peak. What happens to the callers that were using it?
+  push:
+  - How many machines do you run on each cloud, and why?
+  - How long until most callers are served again?
+  good: Any two clouds carry the peak, so six machines on each, already running. With two clouds
+    left, half the calls still pass two sites, so each machine handles {{full_load}} and can take {{node_rps}}. Outside tests notice, the address of
+    a dead site is dropped, and each answer lists a second site. Adds up about {{move_s}}.
+- step: standby
+  first: The callers have moved. The customer's service was on the cloud that is down. Now what?
+  push:
+  - A customer wants to save something. Where does it go?
+  - What if that cloud is only cut off from us?
+  good: Reads go to the other copy at once. Writes wait until that copy's database has most of its votes, so two copies
+    never take writes together. Asks for a vote on a third cloud, and for each write to be on two clouds before it
+    counts. The third cloud keeps each write until both copies have it. Services with no copy fail fast.
+- step: compare
+  first: An engineer leaves the customer blank in a new row. Blank means everyone else. The row is valid. What stops it?
+  push:
+  - How would the system know it wasn't meant?
+  good: The author says who the change is for. The system works out where every client goes before and after, {{pairs}}
+    in all, and refuses when the list isn't who was named. No call depends on this part being up.
+- step: stages
+  first: The change moves exactly who it should. How does it reach your sites?
+  push:
+  - What do you watch, and for how long?
+  - A new table makes the gateway crash when it loads. What happens?
+  good: One machine first, where that customer calls, then one cloud at a time, since losing one cloud is already
+    covered. Watches the clients that move, not the total. Each machine keeps the last good table on disk and goes back
+    to it by itself. The old and the new service share one database during a move, so going back loses no writes.
+- step: other-leaks
+  first: Where else could one customer see another's data?
+  good: Saved answers filed without the customer, connections shared by many customers, a shared service that forgets
+    to filter, and a client signed up under the wrong customer. Gives a guard for each.
+- step: stolen-client
+  first: A client's secret turns up in public. How fast can you cut it off?
+  good: A short block list that reaches every site in seconds and can only refuse. It names the stolen secret, not the
+    client, because the thief and the customer are the same client. So the customer switches to a second secret first, and
+    then the old one is blocked. If it can't switch yet, blocking is an outage until it does.
+- step: slow-service
+  first: One service still answers, but takes thirty seconds. What happens to everyone else?
+  good: Waiting calls fill the machine. Gives up after {{exit_wait_s}}, caps open calls for each service, stops calling one that keeps failing, and tests
+    it now and then.
+- step: retries
+  first: An invoice is saved, and then the answer is lost. The client tries again. What does the customer end up with?
+  good: One invoice. The client sends an id of its own with each write, and the service saves it with the invoice, on
+    both copies.
+wrong_roads:
+- says: Count each customer's calls in one database, on every call
+  exposes: From the other side of the ocean that's {{ocean_ms}} a call, and every call stops when the count does.
+- says: Give each site an equal part of every limit
+  exposes: One customer's calls nearly all enter at one site, so it's refused at a sixth of what it paid for.
+  shows: shares@even
+- says: Send all calls to the second copy as soon as the first is silent
+  exposes: The first cloud may only be cut off, and still taking writes. The two copies then disagree.
+- says: Check that a route is well formed and its service is healthy
+  exposes: The wrong customer's service passes both.
+  shows: wrong-row@leak
+- says: Send a new table everywhere, and go back if errors rise
+  exposes: A table that crashes the gateway stops all three clouds, and one broken customer hardly moves the total.
+- says: Add machines when a cloud goes down
+  exposes: They take minutes, and everyone else is asking for the same ones.
+levels:
+  mid: Routes by customer and API, and checks a signed token without a database call. Puts the gateway on each cloud
+    and near callers. Counts a customer across sites, and sees the problem with counting separately. Sends a change to a
+    few machines first.
+  senior: Makes a wrong route fail instead of leak, by checking the service's own proof of whose it is. Hands out the
+    quota in blocks and says why it can't be passed. Sizes the machines for a lost cloud. Moves reads first and writes only
+    when it's safe.
+  staff: Ties the rollout to what the system can already lose, one cloud at a time, and judges a change by the clients
+    it moves. Works out who a change moves before it goes. Says what each site does when cut off, bounds what that costs,
+    and names the leaks the design doesn't stop.
+rubric:
+- dimension: requirements
+  strong: Asks what each limit is for and how strict it is, where callers and services are, and what must survive.
+  weak: Designs one gateway for one cloud, and treats both limits as the same thing.
+  level:
+    mid: Asks who calls and what the limits count.
+    senior: Separates the strict monthly count from the loose one for each second.
+    staff: Also asks what customers should see during an outage, and what we may ask of the service teams.
+- dimension: estimation
+  strong: 'Does a sum where it decides something: the ocean against the time allowed, machines after a lost cloud, how
+    long a block lasts.'
+  weak: Works out storage and bandwidth that decide nothing, or never sizes for a lost cloud.
+  level:
+    mid: Sees that a trip over the ocean is far more than the gateway may add.
+    senior: Sizes each cloud so that any two carry the peak.
+    staff: Adds up the slow path through two sites, and bounds how far a quota can be passed.
+- dimension: architecture
+  strong: A gateway site on each cloud in both places, each deciding from what it holds, with a separate part that
+    changes the routes.
+  weak: One central gateway or one shared count that every call waits for.
+  level:
+    mid: Puts sites on each cloud and near callers, with help on how they reach each other's services.
+    senior: Gives each site its own table, keys and blocks, so it can work alone.
+    staff: Says for every part a site holds how old it may be, and what happens when its source is down.
+- dimension: deepDive
+  strong: Shows why blocks can't be overspent, why writes wait for a vote, and why a valid row can still be wrong.
+  weak: Names a pattern without saying what it prevents.
+  level:
+    mid: Explains how blocks work once the idea is on the table.
+    senior: Finds the two sets of books alone, and prevents them.
+    staff: Compares every answer before a change goes out, and picks what to watch by who moves.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: idle machines, a wait on each write, slower changes, an error in place of a
+    leak.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the extra sites once asked.
+    senior: Weighs waiting for a second cloud on each write against losing the last seconds.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one call through the system, and says what breaks before fixing it.
+  weak: Draws every box first, and can't say why each is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, one failure at a time.
+    staff: Keeps time across phases, and steers toward what could hurt every customer.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what the call relies on at that point. The good answers
+  above are for judging, not for saying. Listen for the wrong route: many candidates check that a row is well formed
+  and move on. Ask them to follow the call, and let them find that the other customer''s data comes back. An owner
+  column in the table doesn''t fix it, since one edit can get both wrong. On the count, a candidate who swaps totals
+  every second is fine for the limit a second, if they say it runs over. For the month, ask when a cut-off site stops.
+  On the lost cloud, don''t say that it may only be cut off until they have chosen where writes go. A candidate who
+  copies data afterwards, and says that the last seconds are lost, has made a fair trade. Neither two clouds with a
+  copy on each nor a person deciding is wrong, if they say what it costs. Judge by what the candidate reached alone:
+  a step reached only after a nudge counts a level lower. Keep to the phase minutes, so every phase gets asked.'
