@@ -1,0 +1,237 @@
+# The interviewer's notes for Online Auction, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design an online auction site. A seller lists an item with a starting price and an end time.
+  Buyers place rising bids until the time is up, and the highest valid bid wins. Everyone watching sees the
+  current price soon after it changes. How would you build it?
+clarifications:
+- ask: What makes a bid valid?
+  answer: It reaches us before the end, from someone other than the seller, and is at least $5 over the current
+    price. The first bid must reach the starting price.
+- ask: Does a bid in the last second move the end?
+  answer: No. The end is fixed, and a bid must reach us before it.
+- ask: How soon must bidders see a new price?
+  answer: Within a second.
+- ask: How many bids do we get?
+  answer: About {{daily_bids}}. Sunday evening is the busiest, at about {{peak_bids}} over the whole site. Auctions that end together
+    add a burst on top.
+  shows: question
+- ask: How busy can one auction get?
+  answer: A few star items have {{star_watchers}} open on them at the end. One can get {{star_bids}} in its
+    busiest second.
+- ask: How many people have an auction open at once?
+  answer: About {{open_pages}} at the peak, over all auctions.
+- ask: What do you need for disputes?
+  answer: Every bid, taken or refused, in the order you judged it, with the answer you gave. Keep it for a year.
+- ask: Can a bidder take a bid back?
+  answer: No. A bid stands.
+- ask: What if our own system is slow or down at the end?
+  answer: The bids that reached us in time decide the winner. A result that comes a little late is fine.
+- ask: Who charges the winner?
+  answer: A payment system we already have. Hand it the winner and the price.
+- ask: How much can one database save?
+  answer: About {{db_writes}}, each one waiting for a second machine. One bid holds its auction's row for about
+    {{commit_ms}}.
+path:
+- phase: Scope, and what a valid bid is
+  minutes: 5
+  steps: []
+- phase: 'One small auction: two bids at once, every bid kept, a crash'
+  minutes: 12
+  steps:
+  - one-row
+  - same-moment
+  - every-bid
+  - two-copies
+- phase: A second tap, and the end
+  minutes: 8
+  steps:
+  - resend
+  - close
+- phase: Showing the price to everyone
+  minutes: 8
+  steps:
+  - live
+  - latest-price
+- phase: A star auction, the last second, and a dead worker
+  minutes: 12
+  steps:
+  - line
+  - in-time
+  - worker-dies
+probes:
+- step: same-moment
+  first: The price is $200. Two people bid $210 and $205 in the same moment. Walk me through what happens.
+  push:
+  - Show me the statement you'd send to the database.
+  - What does the person with $205 read on their page?
+  good: Checks and changes the row in one statement, or under one lock, so the second bid is checked against
+    $210 and refused. Knows a second read before the write only makes the gap smaller. The refused bidder reads
+    "too low", with the current price.
+- step: every-bid
+  first: A bidder writes in on Monday and says we ignored his bid. What can you show him?
+  push:
+  - How do you know which of two bids was judged first?
+  - Who could change that record?
+  good: A row for every bid, refused ones too, numbered by a counter on the auction's row under its lock, and
+    written in the same transaction as the price. Rows are never changed. Doesn't use clock times to prove the
+    order.
+- step: two-copies
+  first: You tell someone they lead. A second later that database's machine dies. What do they see?
+  push:
+  - What did that promise cost you per bid?
+  - What if one of your copies is slow?
+  good: Answers only once a second machine has the bid, so the copy that takes over still has it. Names the
+    cost, about {{commit_ms}} on the row, and waits for one of two copies so a slow one doesn't stop bidding.
+- step: resend
+  first: A bid was taken but the reply got lost, and the bidder taps again. What do they read?
+  push:
+  - What if both taps reach you in the same moment?
+  - What if they change the amount before tapping again?
+  good: The page makes an id for the bid before the first send, and a repeat gets the saved answer. Both taps
+    need the same row, so the second finds the first. A new amount is a new bid with a new id.
+- step: close
+  first: It's 8:00. How does the auction end?
+  push:
+  - A bid is being saved at that very moment. What happens to it?
+  - The thing that ends auctions is down for a minute. Who wins?
+  good: The end is a change to the same row under the same lock, so it waits for a bid that's being saved. Bids
+    are also checked against the database's clock, so a late end changes no winner. The winner is told, and a
+    repeat to payments is ignored by the auction's id.
+- step: live
+  first: '{{open_pages}} are open. How does a new price reach the right ones?'
+  push:
+  - A message gets lost on the way. How long is the page wrong?
+  - What does a page do when it comes back from a tunnel?
+  good: Keeps a connection open to each page and sends changes through the servers that hold them. Treats the
+    database as the truth, and checks against it every few seconds, so a lost message is repaired. A page that
+    comes back joins first, then reads the price.
+- step: latest-price
+  first: One item's price changes {{star_changes}}, and {{star_watchers}} are watching. What breaks?
+  push:
+  - Which messages must never be left out?
+  good: Works out that one server would send {{star_sends}} against the {{gateway_sends}} it can. Skips prices
+    in between, since the price only goes up, and always sends the newest. Never skips a bidder's own answer.
+- step: line
+  first: One item gets {{star_bids}}. What does your design do?
+  push:
+  - Would more machines help?
+  - What does the bidder see while they wait?
+  - What happens to the other auctions?
+  good: 'Compares {{star_bids}} with the {{row_rate}} one row takes. Lets bids line up, with one worker per
+    auction that judges in memory and saves in batches. Says the answer now comes in two parts, and that items
+    sharing the line wait behind the star. A bid that joins twice, even in one batch, is judged once and gets its
+    saved answer again. Refusing low bids early is also fine, if they say what it costs the record, and never do it
+    to a resend, whose first copy may have been taken.'
+- step: in-time
+  first: A bid reaches you just before 8:00, but you get to it just after. Is it in?
+  push:
+  - You have many servers. Which one's time do you use?
+  - Nobody bids after 8:00. How do you know it's over?
+  good: It's in. Goes by the time it joined the line, stamped by the one machine that leads that part of the
+    log. The first entry at or after the end closes the auction, and a close entry is added in case no bid comes.
+    A phone's clock can be set by its owner.
+- step: worker-dies
+  first: The worker for a busy item freezes for a while, then carries on where it was. What could go wrong?
+  push:
+  - What if it wakes before its replacement has done anything?
+  - How do you know no bid was skipped?
+  good: 'Two workers may save for the same auction. The database refuses the old one: every save checks an owner
+    number that goes up with each takeover, and the place in the log, in the same transaction as the bids. A place
+    alone isn''t enough. The new one publishes again what the old one saved last. Bids wait about {{takeover_s}} but keep their stamps.'
+- step: automatic-bids
+  first: Let a bidder set a maximum, and bid for them up to it. What changes?
+  good: The price is the lower maximum plus one raise, never over the higher one. Equal maximums go to the first
+    in line. Only the leader's maximum is kept with the auction, and only they see it.
+- step: moving-end
+  first: Say a bid in the last {{late_window}} should move the end. What changes?
+  good: The new end is counted from the bid's stamp saved with the bid, and sent to open pages with the price. An older signal that the time is up
+    comes before the new end, so it does nothing. Says it takes longer, and may need a cap.
+- step: line-outage
+  first: The machine that takes bids for a star item dies two seconds before the end. Who wins?
+  good: Bids can't join for some seconds, and pages say so. By the rule, late is late. But the line records
+    when the outage began and ended, so a result whose end fell in it is held, and pages say so. The auction may open
+    again before anyone is told who won. An outage an hour earlier holds nothing.
+- step: gateway-dies
+  first: A server holding {{gateway_conns}} dies just before the end. What happens next?
+  good: Pages come back after a random wait, so they don't arrive together. The other servers have room for them
+    and already hold the newest prices. Bids don't go through those servers, so bidding goes on.
+wrong_roads:
+- says: Read the price, check it in the service, then write it
+  exposes: Two bids checked against the same price can both be written, and the price falls.
+  shows: price-falls@writes
+- says: At the end time, read who leads and announce it
+  exposes: A bid that's still being saved isn't seen, so two people are told they won.
+  shows: two-winners
+- says: Go by the time the bidder's phone puts on the bid
+  exposes: Its owner can set the clock back, and bid after the end.
+- says: Spread one busy auction over several workers or rows
+  exposes: Each bid must beat all the bids before it, so two workers can both be wrong.
+- says: Judge bids in a fast memory store that copies a moment later
+  exposes: A crash can forget a bidder who was told they lead.
+  shows: lost-lead@behind
+- says: Stop a replaced worker by checking only its place in the line
+  exposes: If it wakes before the new worker has saved, the place hasn't moved, so its save goes through.
+levels:
+  mid: Keeps one row per auction, and checks and changes it in one step. Keeps every bid. Ends the auction once,
+    and sends prices to open pages instead of being asked. Handles a second tap once it's pointed out.
+  senior: Finds the races alone, the two bids and the bid that meets the end. Waits for a second machine before
+    saying yes. Sees that one row can't take a star auction, lets bids line up in one place and saves them in
+    batches. Then sees that the end has to be judged again, by when a bid joined.
+  staff: 'Says which number asks for the line, and that most auctions don''t need it. Picks one clock and defends
+    it. Shuts out a replaced worker in the save itself, and says why the place alone isn''t enough. Says what
+    bidders see in each failure, and what to do when an outage falls on the end.'
+rubric:
+- dimension: requirements
+  strong: Asks what makes a bid valid, whether the end moves, how soon prices show, and what a dispute needs.
+    Separates bids on time from bids judged on time.
+  weak: Starts to draw, and never asks about the end or disputes.
+  level:
+    mid: Asks what a valid bid is and how fresh the price must be.
+    senior: Asks whether a late bid moves the end, and what must be kept for disputes.
+    staff: Also asks what should happen when our own system is slow or down at the end.
+- dimension: estimation
+  strong: Shows that the whole site's bids in an ordinary second fit in one database, and that one star auction doesn't fit in one row.
+  weak: Splits everything over many machines, with no number that asks for it.
+  level:
+    mid: Compares the site's bids a second with what a database saves.
+    senior: Compares one star auction's bids with what one row takes.
+    staff: Also works out what each connection server must send, and how many bids wait for each save.
+- dimension: architecture
+  strong: One place decides each auction. Bids line up for it, prices go out through connection servers, and the
+    database stays the truth.
+  weak: Several places can change one auction's price or end it.
+  level:
+    mid: Reaches one row, a history of bids, a job that ends auctions, and pushed prices.
+    senior: Adds the line and one worker per part, saving in batches.
+    staff: Says where each promise is kept, and which parts can be lost and built again.
+- dimension: deepDive
+  strong: Traces two bids, a bid and the end, and two workers, step by step, and shows where each pair meets.
+  weak: Says "use a lock" or "use a queue", without saying what it protects.
+  level:
+    mid: Fixes the race between two bids once shown it.
+    senior: Finds the race between a bid and the end alone, and closes it.
+    staff: Handles the frozen worker that wakes early, and an outage across the end.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a longer hold for a safe yes, an answer in two parts for the line, a price
+    half a second older for fewer messages.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of waiting for a second machine once asked.
+    senior: Says what the line costs a quiet auction, and an item that shares it.
+    staff: Says when they'd leave the line out, and what refusing low bids early does to the record.
+- dimension: communication
+  strong: Uses one example with real prices and times, and says what goes wrong before each fix.
+  weak: Lists parts, and can't say what would break without them.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads with a case that fails, then the change that fixes it.
+    staff: Keeps time across phases, and steers to the last second and the failures.
+notes: 'Start from one small auction, and let the candidate grow it. Many open with a log and workers. That can
+  be right, but ask which number needs it, since the whole site''s bids fit in one database on an ordinary evening. Listen for how the
+  auction ends: most read the leader at the end time and miss a bid that''s still being saved. Then listen again
+  once bids line up, because the first answer, a clock read when the bid is judged, is no longer fair. If they keep
+  one row and refuse low bids early, that''s a sound design for the star auction; ask what the refused bidders'' record looks
+  like. Two ideas for the frozen worker both fail: checking before the save, and checking only the place. Don''t
+  say either could work. Never hand over a fix. Ask a smaller question about the case, such as who sees both saves.
+  Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the
+  phase minutes, and move on when a phase runs out.'

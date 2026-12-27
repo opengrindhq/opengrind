@@ -1,0 +1,421 @@
+# Sam's lesson for Online Auction: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-row
+  frame: Petra is selling an old camera. Bidding starts at $100 and ends on Sunday at 8:00 PM. Bidders raise the
+    price, and everyone wants to know who leads. Let's start with the least that does that.
+  ask: What's the least we must store to know who is winning the camera?
+  answers:
+    right:
+    - 'One row for the auction: the price, who leads, and when it ends.'
+    - Keep the current highest bid and its bidder on the item's row, with the end time.
+    wrong:
+    - says: Keep a list of bids, and look for the highest
+      breaks: Every page and every bid would have to search the list. We'll want that list soon, but for
+        another reason.
+    - says: Put the bids in a queue, and let a worker decide
+      breaks: That's a lot of machinery for one camera. We have no number yet that asks for it. Keep it in
+        mind for a crowd.
+  hint: When a new bid comes in, what's the one thing you compare it with?
+  beats:
+  - say: Here's one problem to keep in mind. Three bids reach us around 8:00. We get to Grace's just before,
+      and to Anil's and Hugo's just after. Who won? We'll settle it near the end.
+    board: last-second@puzzle
+  - say: 'Now, the simplest design. One row per auction: the item, the seller, the price, who leads, and when
+      it ends.'
+    board: auction-row@one-row
+    note: one row per auction
+  - say: A bid goes to the bid service, a few identical servers that take requests from pages. It reads the
+      row, checks the amount, and writes the new price and leader.
+    board: map@one-row
+  - say: 'A bid must be at least $5 over the price. That''s the bid increment: the least a bid must raise
+      the price by. The first bid only has to reach the starting price.'
+    note: 'bid increment: at least $5 more'
+  - say: Whoever leads when the time is up wins. For now, the end time is only stored. We'll make it count
+      later.
+  - say: Notice that a bid is two calls, a read and then a write. There's a gap between them, and another bid can land in it.
+  term: bid-increment
+- step: same-moment
+  frame: The price is $200, and Hugo leads. Grace bids $210 and Anil $205 in the same moment. The service
+    reads $200 for both. Grace's is written, then Anil's.
+  ask: Grace's $210 and Anil's $205 are both checked against $200. How do we stop the price from falling?
+  answers:
+    right:
+    - Check and change in one statement, so the second bid is checked against the row as it is then.
+    - Lock the row for the whole check and write. Better still, let the database do both in one statement.
+    wrong:
+    - says: Read the price again just before writing
+      breaks: Another bid can still land between the second read and the write. The gap is smaller, never
+        gone.
+      shows: price-falls@writes
+    - says: Take the bid with the earlier time on it
+      breaks: A phone's owner can set its clock. And an earlier $205 still can't replace a $210 that already
+        leads.
+    - says: Put the bids in a queue
+      breaks: The database already has one. Bids on a row wait for its lock, one behind the other. So there's
+        nothing to add yet.
+  hint: What if nothing could happen between the check and the write?
+  beats:
+  - say: Here's the price. It goes up to $210, then falls to $205. And Grace has already been told that she
+      leads.
+    board: price-falls@writes
+  - say: A database can lock a row, so one change goes through at a time and the others wait.
+    note: 'lock: one change at a time'
+  - say: 'So make the check and the change one statement. Set the price to $205, only where the price is
+      still low enough. That''s a conditional update.'
+    note: 'conditional update: check and change in one'
+  - say: Grace's statement gets the row first. Anil's waits, then checks the row as it is now. It finds $210,
+      and changes nothing. He reads "too low".
+    board: one-check
+  - say: Now the price can only go up. Hold on to that. We'll use it more than once.
+    note: the price only goes up
+  - say: Bids on one item now go one at a time. Bids on other items don't wait for them.
+    board: map@same-moment
+  term: conditional-update
+- step: every-bid
+  frame: 'On Monday, Anil writes in. "I bid $205 before Grace bid at all, and you ignored me." Our row only
+    says that the price went to $210.'
+  ask: Anil says he bid before Grace. What should we have written down to answer him?
+  answers:
+    right:
+    - Every bid, refused ones too, with our answer and its place in the order.
+    - A history table with a row per bid, numbered in the order we judged them.
+    wrong:
+    - says: Keep the bids that raised the price
+      breaks: Anil's was refused, so his is exactly the one with no record.
+    - says: Write refused bids to the servers' text files
+      breaks: Those show a time from some server's clock. They don't show where his bid came in the order.
+    - says: Save the time each bid came in
+      breaks: Two servers' clocks never agree exactly, so times can't prove an order. A counter on the auction's
+        row can.
+  hint: He's asking about the order. What could give every bid a place in it?
+  beats:
+  - say: 'Add a second table, with a row for every bid: who, how much, our answer, and the price it was judged
+      against. Refused bids get a row too.'
+    board: auction-row@every-bid
+    note: 'every bid, taken or refused'
+  - say: Each bid gets a number, from a counter on the auction's row. The counter goes up while the row is
+      locked, so the numbers follow the order in which we judged the bids.
+  - say: 'The number, the price and the bid''s row change in one transaction: a group of changes that all
+      happen or none do. So there''s never a price without its bid.'
+    note: 'transaction: all or none'
+  - say: 'The table is append-only. We add rows, and never change them.'
+    note: 'append-only: add, never change'
+  - say: So on Monday we can answer him. Grace's $210 is bid 41. His $205 is bid 42, judged against $210.
+    board: map@every-bid
+  term: append-only
+- step: two-copies
+  frame: Grace is told she leads at $210. A second later, the database's machine dies. Its copy takes over,
+    but it was a moment behind. It says Hugo leads at $200, and Grace has stopped watching.
+  ask: Grace was told she leads, then the database's machine died and Hugo led again. When is it safe to
+    say "you lead"?
+  answers:
+    right:
+    - Only once a second machine has the bid on its disk.
+    - After at least one copy has confirmed it, so a crash can't lose it.
+    wrong:
+    - says: Once the bid is on the database's disk
+      breaks: That disk is on the machine that died, and the copy never had the bid.
+      shows: lost-lead@behind
+    - says: Take a backup every few minutes
+      breaks: It misses every bid since the last backup.
+    - says: Wait for every copy
+      breaks: Then one slow copy stops every auction. One copy that has the bid is enough.
+  hint: Which machine is still there after the crash, and what does it know?
+  beats:
+  - say: Here's what went wrong. The main machine had Grace's bid. Its copy didn't have it yet.
+    board: lost-lead@behind
+  - say: So wait for a second machine before saying yes. The main one sends each transaction to two copies,
+      and the bid counts as saved once either has it on disk.
+    board: lost-lead@two-copies
+  - say: 'That''s synchronous replication: the answer waits for a copy.'
+    note: 'synchronous replication: a copy first'
+  - say: Why two copies? If one is slow, the other still confirms, and the bidding goes on.
+    board: map@two-copies
+  - say: The cost is time. Each bid now holds its auction's row for about {{commit_ms}}, and most of that
+      is waiting for the copy. Remember that number.
+  - say: And while a copy takes over, bids fail for some seconds. The page says "not sent yet", and tries
+      again.
+  term: synchronous-replication
+- step: resend
+  frame: The page that tries again may be sending a bid we already took. At 7:55, Anil bids $220. We take
+    it, but the reply is lost. He taps again, and reads "too low, the price is $220". That's his own bid.
+  ask: Anil's $220 was taken, but the reply got lost and he taps again. How do we give him the right answer?
+  answers:
+    right:
+    - Give the bid an id before the first send. A repeat carries the same id, and gets the saved answer.
+    - Have the page make an id for each bid, and let the bids table hold each id once.
+    wrong:
+    - says: Refuse a second bid of the same amount from the same person
+      breaks: He still isn't told that he leads, so he still raises his own bid.
+    - says: Turn the button off after the first tap
+      breaks: Then the page never learns whether we got the bid, and he's stuck.
+    - says: Tell him he already leads, if he does
+      breaks: By then someone else may have passed him. He'd never learn that his $220 was taken first.
+  hint: What could the second tap carry, so that we know it's the first one again?
+  beats:
+  - say: His page makes an id for the bid before it sends it the first time. Every resend carries the same
+      id.
+    note: same bid, same id
+  - say: The database locks the camera's row, then looks for the id. It's there, so nothing changes, and he
+      gets the saved answer.
+    board: second-tap@again
+  - say: That id is called an idempotency key. A repeat with the same key does nothing new.
+    note: 'idempotency key: a repeat does nothing'
+  - say: The bids table holds each id once. Two taps at the same moment are safe too, because the second
+      waits for the row and then finds the first.
+    board: auction-row@resend
+  - say: The page has to keep the id until it has an answer, even after a reload. If he changes the amount,
+      that's a new bid with a new id.
+    board: map@resend
+  term: idempotency-key
+- step: close
+  frame: At 8:00, a job reads the camera's row to name the winner. It finds Grace, at $230. But Anil's $240
+    took the row's lock a moment before 8:00, and is still being saved.
+  ask: At 8:00 a job reads that Grace leads, while Anil's $240 is still being saved. How do we end up with
+    one winner?
+  answers:
+    right:
+    - Make the end a change to the same row, under the same lock, so it waits for bids already on their way
+      in.
+    - Close the auction in a transaction on its row, and refuse any bid once it's closed.
+    wrong:
+    - says: Wait a few seconds, then read the leader
+      breaks: A slow save can be slower than any wait we pick. And nothing stops a bid after the read.
+      shows: two-winners
+    - says: Start a timer when the item is listed
+      breaks: The machine that holds it restarts within the week, and the timer is gone.
+    - says: Go by when the bid arrived, not when we judge it
+      breaks: Good thought, but not yet. Whose clock says when it arrived? With one row, waits are tiny. We'll
+        need this once bids line up.
+  hint: What does a bid need before it can change the row? Could the end need it too?
+  beats:
+  - say: Look at what happened. Grace was told she won, and Anil was told he leads. Two winners.
+    board: two-winners
+  - say: So the row gets a state. It's open, then sold, or unsold if nobody bid. Closing is a change to the
+      row, so it waits for Anil's lock like any bid.
+    board: one-close
+    note: the end needs the same lock
+  - say: A bid is taken only while the row is open, and only if the database's clock says it's before the
+      end. It reads that clock once it has the lock.
+  - say: 'Who closes the row? A sweeper: a job that wakes every second and finishes whatever is due.'
+    board: map@close
+    note: 'sweeper: every second, finish what is due'
+  - say: It then looks for ended auctions nobody has been told about. It emails the winner and the seller,
+      hands the sale to payments, and marks them told.
+  - say: If it stops between sending and marking, the email goes twice. That's harmless. Payments gets the
+      auction's id, so it ignores a repeat.
+  - say: If the sweeper is down, the result is late, but not wrong. Late bids are refused anyway.
+  term: sweeper
+- step: live
+  frame: The camera has one honest winner. But Grace only saw Anil's $240 when she reloaded her page. Bidders
+    need each new price within a second.
+  ask: Millions of pages are open, and most prices aren't changing. How does Grace see Anil's $240 within
+    a second?
+  answers:
+    right:
+    - Keep a connection open to each page, and send the price when it changes.
+    - Publish each change once, and let the servers that hold the connections pass it on.
+    wrong:
+    - says: Let every page ask once a second
+      breaks: That's {{poll_rate}}, and nearly every answer is "no change". A cache could carry it, so it's
+        waste, not a crash. For most items, sending is cheaper and faster.
+      shows: asks-changes
+    - says: Ask every ten seconds instead
+      breaks: We promised the price within a second.
+    - says: The bid service sends it to everyone
+      breaks: The bid service doesn't hold the other bidders' connections. Something has to know where they
+        are.
+  hint: Who knows first that a price changed, the page or us?
+  beats:
+  - say: Here's asking against changing. {{poll_rate}}, to hear about {{peak_bids}}.
+    board: asks-changes
+  - say: So send instead. Each open page keeps a connection, such as a WebSocket, to a gateway. That's a server
+      whose only job is to hold connections.
+    note: 'gateway: holds open pages'
+  - say: How does a price find the right gateways? Pub/sub. It's a service where one message to a channel
+      reaches everyone who asked for that channel.
+    note: 'pub/sub: one message, everyone who asked'
+  - say: Each auction has a channel. The bid service publishes once, "$240, Anil, bid 45". The gateways that
+      asked get it, and send it to every page on that item.
+    board: fan-out
+  - say: Messages can get lost, and a page with an old price may not know it's been outbid. So the database
+      stays the truth.
+  - say: Every {{resync_s}}, each gateway asks the database which prices changed, and sends its pages any they
+      lack. A page that reconnects joins first, then reads the price.
+    board: map@live
+    note: 'lost message: fixed within {{resync_s}}'
+  term: pub-sub
+- step: latest-price
+  frame: Now a singer's signed guitar. It ends at 8:00 too, with {{star_watchers}} open on it. Its price
+    changes many times a second, and every change goes to every page.
+  ask: The guitar's price changes dozens of times a second, for {{star_watchers}}. Does every page need every
+    change?
+  answers:
+    right:
+    - No. The price only goes up, so the newest one is enough. Send that, a couple of times a second.
+    - Skip the prices in between, and always send the last one.
+    wrong:
+    - says: Add gateways until every change can be sent
+      breaks: Not a first choice. It does work, at several times the machines, to show prices nobody can read
+        that fast.
+      shows: send-load@every
+    - says: Send every tenth change
+      breaks: If the last change isn't a tenth, the page stays on an old price.
+  hint: If you've seen $920, what does $905 tell you?
+  beats:
+  - say: Work it out for one gateway. It takes {{gateways}} to hold {{open_pages}}, so about {{star_on_gateway}}
+      of the guitar sit on each.
+  - say: At {{star_changes}}, that's {{star_sends}} for each gateway. It can send {{gateway_sends}}.
+    board: send-load@every
+  - say: But the price only goes up. So the newest one says everything the older ones did.
+  - say: Send a price at once. Then wait {{send_gap_ms}}, and send only the newest that came in meanwhile.
+      Here, $905 and $910 are skipped.
+    board: skip-prices@sent
+    note: newest only, every {{send_gap_ms}}
+  - say: 'That''s coalescing: several waiting updates become one, with the newest value. It brings a gateway
+      down to {{calm_sends}}.'
+    board: send-load@newest
+    note: 'coalescing: many updates, one message'
+  - say: Each price carries its bid number, and a page ignores a lower one. So a late message does no harm.
+      A bidder's own answer goes to one page, so it's never skipped.
+    board: map@latest-price
+  term: coalescing
+- step: line
+  frame: Now the bids. In its busiest second, the guitar gets {{star_bids}}.
+    Each one holds the guitar's row for {{commit_ms}}, so that row takes {{row_rate}}. The rest wait, and
+    many would be late.
+  ask: The guitar gets {{star_bids}}, and its row takes {{row_rate}} one by one. Each must be judged against
+    the last. What can the bids share?
+  answers:
+    right:
+    - The save. Let bids line up, judge everything that waits, and save all the answers at once.
+    - One worker per auction that judges bids in memory, and saves them in batches.
+    wrong:
+    - says: Add database machines
+      breaks: The guitar is still one row, on one of them.
+    - says: Several workers on the guitar's bids
+      breaks: Two workers could judge against a price that the other has just raised. That's the falling price
+        again.
+    - says: Keep the price in Redis, and judge there
+      breaks: Its copy is usually a moment behind, so a crash can forget a bid we said yes to. If every write
+        waits for a copy, the wait is back.
+    - says: Refuse low bids without saving them
+      breaks: One row may then keep up. But a refused bidder has no record, and we promised one.
+  hint: Of those {{commit_ms}}, how much is comparing two prices, and how much is waiting for a second machine?
+  beats:
+  - say: 'Here''s the guitar''s busiest second, against what one row takes.'
+    board: star-load
+  - say: Comparing two prices takes almost no time. Waiting for a second machine is the slow part. And one
+      wait can cover many bids.
+    note: many bids can share one save
+  - say: So the bid service adds each bid to a log, such as Kafka. It's a list on disk that only grows, read
+      in the order things joined it. Once a second machine has it, the page shows "in line".
+    note: 'log: grows only, read in order'
+  - say: The log is split into parts, and the auction's id picks the part. So all of the guitar's bids stand
+      in one line, and one bid worker reads it.
+    board: map@line
+  - say: The worker takes everything that waits, judges it in order in memory, and saves all the answers in
+      one transaction. Meanwhile the next batch lines up.
+    board: one-batch
+  - say: Is it enough? A busy batch takes {{batch_ms}} to save. In that time about {{batch_bids}} line up. If
+      more come, the batch grows, up to {{batch_cap}}.
+    note: 'a busier line, a bigger batch'
+  - say: The worker skips a bid whose id is already saved, or came earlier in the same batch. That repeat isn't judged.
+      It gets its saved answer again, even after the auction has ended.
+  - say: The cost is an answer in two parts. First "in line", then "you lead" or "too low". And the camera
+      shares the guitar's part of the log, so it waits behind the crowd.
+  term: log
+- step: in-time
+  frame: Now the puzzle from the start. Anil's $240 joined the line just before 8:00. One save was slow, so
+    the worker got to it just after. By our rule, he's late, and Grace wins with $230.
+  ask: Anil's $240 joined the line just before 8:00, and we get to it just after. Does it count, and whose
+    clock says so?
+  answers:
+    right:
+    - It counts. Go by when it joined the line, on the log's own clock.
+    - Judge by the time the log stamps on each bid as it joins, not by when we read it.
+    wrong:
+    - says: Judge it by the clock when the worker reads it
+      breaks: Anil loses only because our line was long. His bid was in time.
+      shows: last-second@puzzle
+    - says: Use the time the phone sent it
+      breaks: A phone's owner can set its clock back, and bid after the end.
+    - says: Use the clock of the server that took it
+      breaks: Each server has its own clock. A late bid from a slow clock could pass, while an earlier one
+        is refused.
+    - says: The close entry ends it, whatever the times say
+      breaks: The sweeper comes around once a second. In between, Hugo's late $300 would win.
+  hint: Every bid on the camera goes through one place, in order. Could that place say when?
+  beats:
+  - say: It counts. Judge a bid by when it joined the line. Each part of the log has one machine in charge, and it
+      stamps every entry as it joins.
+  - say: 'That''s the append time. One clock at a time judges every bid on the camera.'
+    note: 'append time: when it joined the line'
+  - say: The worker goes down the line. The first entry on the camera stamped at or after 8:00 ends the auction,
+      and everything behind it is too late.
+  - say: Grace is in, then Anil beats her. Hugo's $300 is the first entry past the end, so it's too late. Anil
+      wins, at $240.
+    board: last-second@in-time
+  - say: What if nobody bids after 8:00? Then the sweeper adds a close entry to the line. If it's slow, the
+      result is late, but the winner is the same.
+    board: map@in-time
+    note: the sweeper adds a close entry
+  - say: And if its entry is stamped a moment before 8:00, the worker ignores it. The camera is still open,
+      so the sweeper adds another.
+  - say: The cost is that a bid has to reach the log by 8:00, so the trip from the phone still counts against
+      the bidder.
+  term: append-time
+- step: worker-dies
+  frame: Everything about the camera now waits for one worker. Say it freezes at 7:59:58. After {{takeover_s}}
+    of silence, another takes over. Then the first one wakes up, and saves answers from an old price.
+  ask: A worker freezes, another takes over, then the first wakes up and saves. How do we make sure each bid
+    is judged once?
+  answers:
+    right:
+    - Give each part an owner number that goes up with every takeover, and let the database refuse a save with
+      an old one.
+    - Save the owner number and the place in the log together with the answers, and check both in the same transaction.
+    wrong:
+    - says: The old worker checks that it's still in charge before saving
+      breaks: It can freeze again between the check and the save.
+    - says: Save only if the place in the line hasn't moved
+      breaks: If it wakes before the new worker has saved, the place hasn't moved. The old save goes through,
+        and the new worker's fails.
+      shows: old-worker@refused
+    - says: Save the place after saving the answers
+      breaks: A crash between the two makes the next worker judge the same bids again.
+  hint: The old worker can't be trusted to notice. Who sees every save, and could say no?
+  beats:
+  - say: The save itself has to be refused, and the database has to do it. So it keeps one row per part of the
+      log, with an owner number, the next entry to judge, and where the last batch began.
+    board: map@worker-dies
+    note: 'per part: owner number, next entry'
+  - say: A new worker raises the owner number first, then goes on from the saved place.
+    board: old-worker@froze
+  - say: Every save checks both, in the same transaction as the bids. The old worker saves as owner 7, and the
+      owner is 8 now. So nothing changes, and it stops.
+    board: old-worker@refused
+  - say: 'That owner number is a fencing token: it shuts out whoever had the part before.'
+    note: 'fencing token: old owners are refused'
+  - say: And because the place moves with the bids, no bid is skipped or judged twice, wherever a worker stops.
+  - say: The cost is a wait of about {{takeover_s}}. The bids keep their stamps, so nobody who was in time loses
+      out.
+  - say: A worker can also die after a save and before it publishes. So the new one reads that last batch
+      again, and publishes its saved answers. Pages ignore what they've seen.
+  term: fencing-token
+recap:
+- say: Here's the whole system. We started with one row, and let two things meet in the same moment, again
+    and again.
+  board: map
+- say: Two bids gave us one statement that checks and changes. A complaint gave us every bid, in order. A crash
+    gave us a second machine before every yes.
+- say: A second tap gave us an id. A bid and the end gave us one lock for both. People watching gave us gateways,
+    and only the newest price.
+- say: A crowd on one item gave us a line, judged in batches. Here's one bid going through all of it.
+  board: flow-bid
+- say: The line brought back the question of the end, so the log's stamp decides who was in time. And a worker
+    that was replaced is refused by the database.
+  board: flow-close
+- say: If you remember one thing, make it this. When two things can meet, give them one place to meet, and let
+    that place decide.
