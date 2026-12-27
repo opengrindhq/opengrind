@@ -1,0 +1,728 @@
+# Kubernetes overload: the story's spine, written before any other file, from the question alone.
+# Every other file names these step ids. A number is an id in numbers.yaml; a picture is
+# an id in figures.yaml (map:<step> is the growing map's stage for that step).
+#
+# Values for numbers.yaml. All are assumptions, except the sums:
+#   nodes 500; pods_per_node 30; pods = 15,000; series_per_pod 200; scrape_every 15 s
+#   sample_rate = pods * series_per_pod / scrape_every = 200,000 samples a second
+#   store_rate 1,000,000 samples a second, what one large metrics server takes
+#   event_life 1 hour, the cluster's usual default for its own events
+#   signal_window 60 s; rule_every 15 s; triage_time 10 s; send_time 10 s
+#   page_delay = scrape_every + signal_window + rule_every + triage_time + send_time = 110 s
+#   page_target 2 min; node_start 4 min; warm_up 60 s, a Cart pod's time to finish a restart and warm up
+#   settle_time = scrape_every + signal_window + warm_up = 135 s, how long a change takes to show
+#   claim_time 30 s; restart_wait 5 min, the longest wait before a failing pod is restarted again
+#   watch_time 3 min (longer than settle_time, on purpose)
+#
+# The one worked node, Ash, has 32 cores for pods (givens of figures.yaml). Its other pods use almost nothing:
+#             asked  before  now
+#   Ledger      14      14    14    steady, inside what it asked for
+#   Cart         2       6     4    fell: it lives on spare CPU, and lost it
+#   Search       2       5     4    fell, the same way
+#   Resizer      5       3    10    grew, and went past what it asked for
+#   total       23      28    32
+# "Now": Ledger wants 14 and gets it; the other 18 cores split 2:2:5, so 4, 4 and 10.
+# Resizer capped at the 5 it asked for: 14 + 6 + 5 + 5 = 30 of 32, so everyone fits.
+#
+# Resizer had a CPU limit of 16 cores before (a given), so undoing the cap means putting 16
+# back: a running pod's limit can be raised or lowered in place, but not removed. Undo also
+# gives the autoscaler back its old range of copies.
+# The core is a CPU shortage on 31 of the 40 nodes that run Resizer; memory is a deep dive.
+#
+# Words: call web traffic "calls" once CPU requests appear in step 7. Until then, and
+# wherever possible after, say what a pod "asked for". "Slow down" or "hold back" stands
+# in for throttling until step 9.
+outline: 1
+question: hld-kubernetes-overload-troubleshooting
+
+hard: >-
+  The service that's failing is usually not the one to blame. Pods share nodes,
+  so one team's job can starve another team's service while showing no errors of
+  its own. And in a full cluster the obvious fixes, such as emptying a hot node
+  or adding copies, can spread the trouble.
+
+way_in:
+  main: follow-one-thing
+  also: [compare-on-one-input, one-hard-idea]
+  why: >-
+    The question is about one person, one incident and a clock. So we follow
+    Ines from the first complaint to a safe fix, and add a part only where she
+    gets stuck: she can't see the past, she can't see why, she has too many red
+    lines, she can't tell victim from cause. Each stop cuts the list of
+    suspects. The hard idea comes in step 7, on one node with four pods: the
+    victim's CPU went down as things got bad, and the culprit's went up. It pays
+    off a puzzle shown in the question. The last steps turn to acting, where the
+    obvious fix is run on the same node and fails.
+
+example:
+  story: >-
+    An online shop runs on one shared cluster. Cart keeps shoppers' baskets,
+    Search finds products, Ledger keeps the accounts, and Resizer shrinks the
+    photos sellers upload. Each belongs to a different team. At 13:52 the Media
+    team releases a new Resizer that makes more sizes of each photo. At 13:58
+    baskets begin to time out, and at 13:59 Cart's pods begin to restart. Ines is
+    on call. We follow her from 14:00 until the shop is well.
+  small: >-
+    One node, Ash, with 32 cores. Right now Ledger uses 14, Resizer 10, Cart 4
+    and Search 4. Cart is timing out and restarting. Resizer has no errors and
+    no restarts. The question shows only this, as a puzzle: which one should Ines
+    touch? Step 7 pays it off with two more columns, what each used before (14,
+    3, 6, 5) and what each asked for (14, 5, 2, 2). Only Resizer both grew and
+    went past what it asked for.
+  values:
+    on_call: Ines
+    failing: Cart
+    culprit: Resizer
+    steady: Ledger
+    also_hurt: Search
+    nodes: [Ash, Birch, Cedar, Elm]
+    release: '13:52'
+    resizer_climbs: '13:54'
+    ash_waits: '13:56'
+    errors: '13:58'
+    first_restart: '13:59'
+    paged: '14:00'
+
+scope:
+  asks:
+    - you: How big is the cluster?
+      them: '{{nodes}}, and about {{pods}}, from many teams.'
+    - you: Do we build new signals, or use what's there?
+      them: Use what the cluster and its machines already report. A small agent on each node is fine.
+    - you: How fast must it point at a cause?
+      them: 'Within {{page_target}} of customers being hurt, Ines should have a page, with suspects and evidence on it.'
+    - you: May it change the cluster on its own?
+      them: No. It suggests a change and checks it. A person says yes.
+    - you: Does every team say how much CPU its pods need?
+      them: Yes, that's required here. But many teams guessed, and never went back.
+  must:
+    - Tell the on-call engineer that customers are hurt, and which services are failing them.
+    - Say whether the trouble lies in some nodes or in one service.
+    - Name the likeliest cause, and the team that owns it, with the evidence beside it.
+    - Offer a change, check it first, and undo it if it doesn't help.
+  well:
+    - 'A page with ranked suspects within {{page_target}} of the trouble starting.'
+    - It keeps working while the cluster it watches is overloaded.
+  not_now:
+    - Finding bugs inside a service's own code. We hand its team the evidence.
+    - Searching every service's logs. We link to them.
+
+numbers_that_matter:
+  - n: pods
+    decides: Nobody can read this many by eye, so the system must cut the list down for her.
+  - n: sample_rate
+    decides: One large metrics server can take it, so we run two copies of one and never split the data.
+  - n: event_life
+    decides: The cluster deletes its own record of what happened this soon, so we keep a copy.
+  - n: node_start
+    decides: Adding machines takes too long to be the first fix.
+
+steps:
+  - id: ask-cluster
+    title: Ask the cluster what's wrong
+    reason:
+      kind: requirement
+      says: 'At 14:00 Ines hears that baskets are timing out. She needs to see the cluster.'
+    idea: >-
+      Start with a terminal. A cluster is a set of machines, called nodes. Each
+      runs pods, the running copies of services. The cluster's front desk is the
+      API server: it knows every node and pod. Ines asks it three things. Which
+      nodes and pods are busy? Which pods restarted? What happened in the last
+      few minutes? It doesn't measure CPU itself: a small metrics add-on, which
+      most clusters run, gives it each pod's current use, and only the current
+      one. For a cluster of three nodes, this is the whole design.
+    moves: [simplest-design, real-commands]
+    cost: She reads lists by eye, and each list shows only this moment.
+    leaves_open: She sees Resizer using 10 cores on Ash. Is that a lot for Resizer? The list can't say.
+    numbers: []
+    term: api-server
+    pictures: [map:ask-cluster, terminal]
+    ask: Baskets are timing out and you have a terminal. What three things do you ask the cluster first?
+    wrong:
+      - says: Restart the Cart pods
+        breaks: 'they come back on the same busy nodes, and what they could have told us is gone'
+      - says: 'Read Cart''s logs'
+        works_at_a_cost: 'they say Cart is slow, which we know, and nothing about the node it shares'
+    exit: What can the API server tell you, and what can't it?
+
+  - id: keep-history
+    title: See what was normal before
+    reason:
+      kind: example
+      says: 'Resizer uses 10 cores on Ash. Without the past, Ines can''t tell a jump from an ordinary Monday.'
+    idea: >-
+      A collector asks every node for its numbers every {{scrape_every}}: CPU and
+      memory for the node and for each pod. It also reads restarts and copy
+      counts. It saves them in a metrics store, a database of numbers over time.
+      Now any chart can show "before" next to "now". At our size that is
+      {{sample_rate}}, and one large server takes about {{store_rate}}. So one
+      server holds everything, and we split nothing. A second one collects the
+      same numbers for itself, so losing one leaves no hole. The collector also
+      saves each pod's record: its node, its service, its team, and what it asked for.
+    moves: [tiny-example, deciding-number]
+    cost: What she sees is up to {{scrape_every}} old, and a spike shorter than that can be missed.
+    leaves_open: The charts say Cart's pods restarted, and how often. They don't say why.
+    numbers: [scrape_every, sample_rate, store_rate]
+    term: time-series
+    pictures: [map:keep-history, before-now]
+    ask: Resizer uses 10 cores on Ash right now. What do you need before you can call that a problem?
+    wrong:
+      - says: 'A red line at 80% CPU'
+        breaks: 'some nodes run at that level all day and hurt nobody'
+      - says: Split the metrics over many servers
+        works_at_a_cost: 'more parts to run and to break, when one server has room to spare'
+    exit: Why is one metrics server, with a second copy, enough here?
+
+  - id: keep-events
+    title: Keep the reasons too
+    reason:
+      kind: example
+      says: 'Three of Cart''s pods have restarted. The count is the same for a crash and for a slow answer, so it can''t say where to look.'
+    idea: >-
+      A watcher follows the API server and copies three things into an event
+      store: events (a check failed, a pod was evicted, no node had room), each
+      container's last reason for stopping, and every change to a service, such
+      as a new version or a new number of copies. The cluster deletes its own
+      events after {{event_life}}. That's soon enough to matter in a long
+      incident, and in the review the next day. A reason points somewhere.
+      "Out of memory" means a pod passed its own memory limit, or the node ran
+      out. "Evicted" usually means the node ran short of memory or disk. "No room" means nothing could be placed.
+      Cart's say "liveness probe failed": the node asked "are you alive?", Cart
+      answered too late, and the node restarted it.
+    moves: [tiny-example, reasons-table]
+    cost: >-
+      Events are best effort. A busy node may send few or none, so a missing
+      event proves nothing. Counts and reasons are read together.
+    leaves_open: Cart was too slow to answer, which is a symptom. And Cart's are not the only restarts on the screen.
+    numbers: [event_life]
+    term: liveness-probe
+    pictures: [map:keep-events, reasons]
+    ask: 'Three of Cart''s pods have restarted. The count is the same for a crash and for a slow answer. Where do you get the reason, and how long do you have?'
+    wrong:
+      - says: 'Read the events from the cluster when we need them'
+        breaks: 'the early ones, often the useful ones, are deleted before the review and in a long incident'
+      - says: 'A failed probe means Cart has a bug'
+        breaks: 'a healthy pod that gets too little CPU also answers late'
+    exit: What does "liveness probe failed" tell you, and what does it not?
+
+  - id: failing-calls
+    title: Start from the customers who are hurt
+    reason:
+      kind: example
+      says: 'At 14:00 the screen is red all over: busy nodes, restarts in a dozen services, a batch job retrying. Most of it hurts nobody.'
+    idea: >-
+      Begin with harm. The gateway, the front door every customer call passes, already counts calls,
+      failures and slow answers. It counts them for each service and for the pod
+      it sent the call to, and the pod's record gives the node. It keeps
+      counting when a pod dies. An alert rule reads those counts every {{rule_every}} over the last
+      {{signal_window}}, and pages Ines when a service breaks its promise to
+      customers. The page names Cart and Search, and says the harm began at
+      13:58. The rules give the next steps' triage {{triage_time}} to add suspects. If it
+      isn't done, the page goes without them and they follow. Busy nodes and restarts don't page anyone. They become evidence on
+      the page. From harm to page takes at most about {{page_delay}}.
+    moves: [wrong-answer-failing, deciding-number]
+    cost: >-
+      Work with no customer call behind it, such as Resizer's, needs its own promise: how
+      long the oldest photo has waited. And trouble that hurts nobody yet only
+      opens a ticket.
+    leaves_open: We know who is hurt and since when. We don't know that Cart did anything wrong.
+    numbers: [rule_every, signal_window, triage_time, page_delay]
+    term: symptom-alert
+    pictures: [map:failing-calls, red-screen]
+    ask: Dozens of lines are red at once. Which should wake Ines, and which should only be there when she looks?
+    wrong:
+      - says: Page for every hot node and every restart
+        breaks: 'most of them hurt nobody, so the page that matters is one among dozens'
+      - says: Start with whichever pod restarts most
+        breaks: 'a batch job that retries all day restarts more than Cart does'
+    exit: Why does the page start from customers' calls and not from busy nodes?
+
+  - id: node-or-service
+    title: Tell a node problem from a service problem
+    reason:
+      kind: example
+      says: 'Cart is slow on Ash and Birch, and fine on Cedar and Elm. The same code runs on all four.'
+    idea: >-
+      Lay the hurt out in a grid: a row for each node, a column for each service.
+      If different teams' services are slow in the same rows, look at those
+      nodes. If one service is slow in every row and its neighbours are fine,
+      look at that service: its release, its own limits, what it calls. If
+      everything is slow everywhere, look at something shared, such as name
+      lookup or a database. A triage service draws this grid from the metrics
+      store when the alert fires.
+    worked: >-
+      Four nodes, two services. Today: on Ash and Birch, Cart and Search are both
+      slow; on Cedar and Elm both are fine. Two rows light up, so it's the nodes.
+      Another day: Cart is slow on all four and Search on none. One column lights
+      up, so it's Cart.
+    moves: [tiny-example, compare-two-cases]
+    cost: >-
+      It needs something to compare. A service with one pod fills one cell, so
+      its neighbours on that node have to decide it. And real grids are less
+      tidy: the page shows the split, it doesn't hide the odd cells.
+    leaves_open: The trouble sits on some nodes, Ash among them. But what are those nodes short of?
+    numbers: []
+    term: null
+    pictures: [map:node-or-service, slow-grid]
+    ask: Cart is slow on two nodes and fine on two others. What would you compare to tell a bad node from a bad Cart?
+    wrong:
+      - says: 'Look at Cart''s average over all its pods'
+        breaks: 'two slow and two fine average to "a bit slow", and the pattern is gone'
+      - says: 'If Cart is slow, Cart is the problem'
+        breaks: 'the same Cart is fine on Cedar and Elm, and Search is slow beside it on Ash'
+    exit: What would the grid look like if Cart itself had a bad release?
+
+  - id: what-is-short
+    title: Find what the node is short of
+    reason:
+      kind: example
+      says: 'Ash''s CPU reads 100%, and Cedar''s reads 97%. Both are red on a chart, yet nothing on Cedar is slow.'
+    idea: >-
+      Busy isn't short. A node is short when work is ready to run and has to
+      wait. Linux already measures this: the share of time that some work waited
+      for CPU, for memory or for the disk. A small agent on each node reports
+      it, for the node and for each pod. On Ash, work waits for CPU 45% of the time. On
+      Cedar, 3%. So Ash is short of CPU, and Cedar is only well used. The page
+      calls a node short when it's nearly full and work is waiting.
+    moves: [wrong-answer-failing, compare-two-cases]
+    cost: >-
+      Waiting has a second cause. A pod held to its own CPU limit also waits,
+      even on an idle node. So we need both signs, and we read the counter of
+      held-back time beside them.
+    leaves_open: Ash is short of CPU, and four pods share it. Who took it?
+    numbers: []
+    term: saturation
+    pictures: [map:what-is-short, busy-or-short]
+    ask: Ash is at 100% CPU and Cedar at 97%. Pods are slow only on Ash. What would you measure to see the difference?
+    wrong:
+      - says: 'Alert at 90% CPU'
+        breaks: 'Cedar is above that too, and hurts nobody'
+      - says: 'Look at how many pods each node has'
+        breaks: 'pods differ too much: Ledger uses more than Cart and Search together'
+    exit: How can a node be nearly full and not short of CPU?
+
+  - id: who-took-it
+    title: Tell the culprit from the victims
+    reason:
+      kind: example
+      says: 'The puzzle: on Ash, Cart fails and restarts at 4 cores. Resizer looks healthy at 10. Ledger uses the most, 14. Which one is to blame?'
+    idea: >-
+      Look at two things for each service on the node: how its use changed, and
+      what it asked for. When Ash filled up, Cart fell from 6 cores to 4. It wanted more and
+      got less, so it's a victim. Resizer rose from 3 to 10, past the 5 it asked
+      for. Ledger didn't move. So the suspect is the service that grew the most and
+      is above what it asked for. "Before" is the half hour ending ten minutes
+      before the harm began, 13:18 to 13:48, so the jump itself isn't in it. A
+      release replaces pods, so we compare by service, old and new copies
+      counted together. A service that wasn't on the node then counts from 0.
+    worked: >-
+      Know first, a request. A pod's CPU request is what its team asked for. The
+      cluster uses it to place the pod, and when a node is full, spare CPU is
+      shared roughly in proportion to it. Ledger asked for 14, wants 14 and gets it. The other 18 cores
+      split 2 to 2 to 5: Cart 4, Search 4, Resizer 10. Cart's 6 were never
+      promised. It was living on spare CPU, and Resizer took the spare.
+    moves: [tiny-example, know-first, options-with-verdicts]
+    options:
+      - try: 'Blame the pod with the most errors'
+        verdict: breaks
+        why: 'that''s Cart, whose CPU fell'
+      - try: 'Blame the pod that uses the most CPU'
+        verdict: breaks
+        why: 'that''s Ledger, which uses what it asked for and hasn''t changed'
+      - try: 'Blame whoever is above its request'
+        verdict: breaks
+        why: 'Cart has been above its request every quiet day, and nothing was wrong'
+      - try: 'Blame whoever grew the most'
+        verdict: breaks
+        why: 'at the month''s end Ledger climbs from 6 to 14, all of it inside what it asked for. That is its own share, not someone''s spare'
+      - try: 'Blame the one that grew the most and is above its request'
+        verdict: 'our pick'
+    cost: >-
+      It's evidence, not proof. If a request was a bad guess, the wrong pod can
+      look greedy. So the page shows the three likeliest, each with its numbers.
+    leaves_open: This is one pod on one node. Resizer has a pod on many others, and stopping one just starts another.
+    numbers: []
+    term: resource-request
+    pictures: [map:who-took-it, who-took-it]
+    ask: 'Cart uses 4 cores and is failing. Resizer uses 10 and looks healthy. Ledger uses 14. What two more facts about each pod would settle it?'
+    wrong:
+      - says: 'Ledger, it uses the most'
+        breaks: 'it used 14 all morning, and asked for 14'
+      - says: 'Cart, it''s the one failing'
+        breaks: 'its CPU went down as the node filled: it''s being starved'
+      - says: 'Whoever is above what it asked for'
+        breaks: 'Cart is above its request on a normal day too'
+    exit: Why did the victim's CPU go down while things got worse?
+
+  - id: which-team
+    title: Find the service and the team behind it
+    reason:
+      kind: example
+      says: 'Resizer runs on 40 nodes. Delete its pod on Ash and the cluster starts it again, on Ash or somewhere else. The fix has to be about the service.'
+    idea: >-
+      Roll the answer up. Every pod's record names the service it's a copy of and
+      the namespace, the team's own area of the cluster. So we add up the growth
+      over all the short nodes, by service, and rank services. Resizer comes out
+      first, and its namespace says Media. Then test the name against the nodes
+      that aren't short.
+    worked: >-
+      31 nodes are short, and every one runs Resizer. No node without Resizer is
+      short. The other 9 that run it had CPU to spare, so Resizer could grow there
+      and hurt nobody.
+    moves: [tiny-example, compare-two-cases]
+    cost: >-
+      It needs a clear split. A service that runs on every node has no "nodes
+      without it" to compare, so there the order of events has to decide.
+    leaves_open: Resizer ran quietly for months. What made it jump today, and is that what we should undo?
+    numbers: []
+    term: noisy-neighbour
+    pictures: [map:which-team, nodes-with-it]
+    ask: Resizer's pod on Ash is one of 40. How would you check that Resizer as a whole is the cause, and not just that one pod?
+    wrong:
+      - says: 'Delete the Resizer pod on Ash'
+        breaks: 'the cluster starts a new one, which does the same on whichever node it lands'
+      - says: 'Every short node runs Resizer, so it must be Resizer'
+        breaks: 'every short node may run the log shipper too, and so does every healthy one. The nodes without it are the other half of the test'
+    exit: Why do the nodes without Resizer matter as much as the nodes with it?
+
+  - id: what-changed
+    title: Find what set it off
+    reason:
+      kind: example
+      says: 'Resizer has run for months at about 3 cores a pod. Something made it jump today.'
+    idea: >-
+      Lay the changes from the event store on the same clock as the charts.
+      13:52, the Media team releases a new Resizer. 13:54, its CPU climbs.
+      13:56, work waits on Ash. 13:58, baskets fail. The cause has to come
+      first, so changes made after the trouble began drop out. The 13:52 release
+      is what set it off, and it can be undone.
+    moves: [tiny-example, one-clock]
+    cost: >-
+      Coming first isn't proof. On a busy day several teams release in the same
+      ten minutes. Then only the split between nodes with and without each
+      service tells them apart.
+    leaves_open: Ines now has a name, a team and a change. She still has to act in a full cluster.
+    numbers: []
+    term: null
+    pictures: [map:what-changed, one-clock]
+    ask: You have every change made today, and the minute the trouble began. Which changes could have caused it?
+    wrong:
+      - says: 'Take the most recent change'
+        breaks: 'the latest one is Search''s autoscaler adding copies at 13:59. It came after the trouble, because of it'
+      - says: 'Ask every team what they changed'
+        breaks: 'it takes minutes for each answer, and changes made by an autoscaler have nobody to ask'
+    exit: Why does a change made at 13:59 drop off the list?
+
+  - id: safe-fix
+    title: Pick the fix that can't spread the trouble
+    reason:
+      kind: example
+      says: 'The first idea is to empty Ash. But most nodes are nearly as full as Cedar. Ash''s pods land on them, Resizer among them, and it takes the spare CPU there too.'
+    idea: >-
+      Act on the culprit, not the victims, and choose the smallest change that is
+      quick to undo. Hold Resizer to the 5 cores it asked for. That frees 5 on
+      Ash, and everyone fits: 14 + 6 + 5 + 5 is 30 of 32. No pod restarts, and
+      no pod moves. The triage service works out this sum for every short node
+      before it suggests the cap. The fix has a second half. Held back, Resizer
+      falls behind, and its autoscaler would add copies to catch up, each taking
+      spare CPU on another node. So the fix also holds the number of copies
+      where it is. Undoing it restores both. Then the Media team takes the new version back, with no shopper waiting.
+    moves: [wrong-answer-failing, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Empty the hot node'
+        verdict: breaks
+        why: 'Resizer moves too, and so does the shortage; Ledger restarts for nothing'
+      - try: 'Add copies of Cart'
+        verdict: 'works at a cost'
+        why: 'pods are placed by what was asked for, and Ash shows 23 of 32 taken, so a copy may land there. It helps Cart by taking from Search, which falls from 4 cores to about 3.3'
+      - try: 'Add nodes'
+        verdict: 'works at a cost'
+        why: 'about {{node_start}} to start, and running pods don''t move to them by themselves'
+      - try: 'Take Resizer back to its old version'
+        verdict: 'works at a cost'
+        why: 'the real cure, but it restarts every copy and its team should say the old version is safe'
+      - try: 'Hold Resizer to what it asked for'
+        verdict: 'our pick'
+        why: 'takes effect in seconds, restarts nothing, and lifting it is one step'
+    cost: >-
+      Photos wait longer, and sellers see "processing" for a while. A cap is for
+      CPU only: hold memory below what a pod already uses and the pod may be
+      killed. An older cluster can't change a running pod's limit, so there the
+      release goes back at once. (Fewer copies would free only the nodes whose
+      copy goes.) If the sum doesn't fit on some node even with the cap, the page
+      says so: cordon the node, stop its Resizer pod, and cap the new one wherever it
+      starts, since it comes back with the old limit. Emptying a node is right only
+      when the node itself is broken (go deeper).
+    leaves_open: The sum says it'll work. The sum could be wrong, and so could the suspect.
+    numbers: [node_start]
+    term: cpu-throttling
+    pictures: [map:safe-fix, empty-the-node, after-cap]
+    ask: You know it's Resizer. You could empty Ash, add Cart pods, add nodes, or hold Resizer back. What does each do in a cluster this full?
+    wrong:
+      - says: 'Move everything off Ash'
+        breaks: 'Resizer goes along, and does the same to the next node'
+      - says: 'Scale Cart up'
+        works_at_a_cost: 'the cluster places by what was asked for, not by what is used, so a copy can land on Ash, and there it helps Cart by taking from Search'
+      - says: 'Add nodes'
+        works_at_a_cost: 'minutes to start, and running pods stay where they are'
+    exit: Why can a new Cart pod land on a node that has no CPU to spare?
+
+  - id: one-node-first
+    title: Try it on one node, and undo it if it fails
+    reason:
+      kind: requirement
+      says: 'The fix must not make things worse. A wrong suspect, capped on 40 nodes at once, is a second incident.'
+    idea: >-
+      Ines presses yes, and a change runner does the work. It writes down the old
+      setting, holds the copy count, and caps Resizer on Ash only. Birch stays as it is,
+      for comparison. The test is the victims: do Cart's and Search's pods wait
+      less on Ash than on Birch, and have their slow and failed calls dropped?
+      Resizer itself will wait more, since it's held back, and that's expected.
+      If the victims are better after {{watch_time}}, the runner goes on to the
+      other nodes, a few at a time. If not, it puts the old settings back and
+      says so. The watch is longer than {{settle_time}}, which is how long a
+      change takes to show: one collection, the window the numbers cover, and
+      the time a Cart pod needs to finish a restart and warm up. A pod waiting for
+      its next restart isn't counted: that wait can reach {{restart_wait}}.
+    moves: [numbered-flow, deciding-number]
+    worked: >-
+      Only one change is open at a time, meaning tried or rolled out: the plans
+      store lets one through in a single step, so two engineers can't both
+      act and then not know which one helped. Once rolled out, it's saved as
+      standing with its undo, and another may open. The plan and the old settings
+      are saved first, so if the runner dies, its spare finishes or undoes
+      the plan. The runner at work holds a claim with a rising number, writes that
+      number on each pod and on the copy count before changing them, and stops
+      when it sees a higher one; the plans store refuses a lower one. The runner caps each pod by resizing it where it runs. Editing
+      the service's template would restart every copy. So a new Resizer copy
+      starts with the old limit, and the runner caps it too, until the team takes
+      the release back.
+    cost: >-
+      Shoppers on the other nodes wait {{watch_time}} more. If nearly everything
+      is failing, Ines can skip the trial, and the page says what she gives up.
+    leaves_open: Every part of this ran on the cluster that was overloaded. What if the collector had been on Ash?
+    numbers: [watch_time, settle_time, claim_time, restart_wait]
+    term: canary
+    pictures: [map:one-node-first, trial]
+    ask: You're fairly sure capping Resizer will help. How do you find out without betting all 40 nodes on it?
+    wrong:
+      - says: 'Cap it everywhere and watch the errors'
+        breaks: 'if errors fall, you can''t tell the cap from shoppers giving up; if they don''t, you''ve hurt sellers on 40 nodes'
+      - says: 'Cap Resizer and scale Cart at once'
+        breaks: 'if it gets worse, you don''t know which one to undo'
+    exit: Which pods tell you the trial worked, and why not Resizer's?
+
+  - id: outside
+    title: Keep the tools up when the cluster isn't
+    reason:
+      kind: example
+      says: 'Suppose the collector was a pod on Birch, and had asked for too little CPU. At 13:56 it starves like Cart does, and the charts go blank just when Ines opens them.'
+    idea: >-
+      Keep the watcher away from what it watches. The collector, the stores, the
+      alert rules, the triage service and the runner get a few nodes of their
+      own, in a small separate cluster. Only the agents stay on the busy nodes,
+      with CPU set aside for them. Engineers read our stores, not the
+      API server, so twenty worried people don't load it too. Something outside
+      both clusters expects a signal every minute, and pages when it stops.
+    moves: [wrong-answer-failing]
+    cost: >-
+      A small cluster to pay for and look after. And a node in real trouble can
+      still go silent. The page then says "no data from Birch since 13:57", never a
+      zero: silence is a clue too.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: failure-domain
+    pictures: [map:outside, blank-chart]
+    ask: Where should the collector and the stores run, if the cluster they watch is the one that's failing?
+    wrong:
+      - says: 'In the same cluster, with more copies'
+        breaks: 'copies help when one node is short, but trouble with the cluster''s own network or front desk takes every copy at once'
+      - says: 'In the same cluster, on nodes kept for them'
+        works_at_a_cost: 'safe from a busy neighbour, and enough for a small cluster, but not from trouble in the cluster''s own API server or network'
+    exit: Which part has to stay on the overloaded nodes, and what protects it?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-page
+      title: From the first failure to a named suspect
+      lines:
+        - The gateway counts slow and failed calls to each Cart pod from 13:58. The collector reads those counts and the nodes' numbers, and saves them.
+        - The alert rules see Cart and Search break their promise, and ask the triage service for suspects.
+        - The triage service finds the short nodes, and ranks the services that grew there and are past what they asked for.
+        - It reads the event store for changes made before 13:58, and finds the 13:52 Resizer release.
+        - Ines gets one page with who is hurt, where, the three likeliest suspects, and a fix already checked.
+    - id: flow-fix
+      title: From a suspect to a safe fix
+      lines:
+        - Ines reads the evidence and says yes to capping Resizer.
+        - The runner opens the change, and saves the plan and the old settings.
+        - It holds Resizer's copy count and caps its pod on Ash, through the API server.
+        - Until the watch ends, it compares Cart's and Search's pods on Ash with those on Birch.
+        - They're better on Ash and not on Birch, so it caps Resizer on the other nodes, a few at a time.
+        - It tells Ines and the Media team, who take the release back. The change is standing until then, and both settings go back after it.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: sick-service
+    title: When it's the service, not the node
+    covers: 'the one-column case: held back by its own CPU limit on an idle node, out of memory at its own limit, a bad release, a slow database behind it; the signal for each and its first safe fix'
+    pictures: [service-branch]
+  - id: sick-node
+    title: When the node itself is sick
+    covers: 'one slow row where no pod grew: a bad disk or network, a program outside the pods, a stuck kubelet. Cordon, check for room, drain gently, hand to the platform team; why emptying is right here, and what to do when many nodes turn at once'
+  - id: memory-short
+    title: When memory runs out instead
+    covers: 'CPU can be shared thinner, memory can''t: something is killed. What the node moves off first (above what it asked for, then lowest priority), why a memory cap kills, and the safe fix: fewer copies of the batch culprit, or cordon the node before stopping pods there'
+    pictures: [memory-order]
+  - id: restart-loop
+    title: When restarts feed themselves
+    covers: 'a starved pod fails its probe, restarts, and burns more CPU warming up while fewer copies take the calls; telling the loop from its trigger, and loosening the probe before touching anything else; retries, limited at the gateway'
+    pictures: [restart-loop]
+  - id: control-plane
+    title: When the cluster's own brain is overloaded
+    covers: 'a slow API server or its database: nodes look dead when they aren''t, changes don''t take, who is sending the most calls to it, and why running pods mostly keep serving'
+  - id: nothing-changed
+    title: When nothing changed, or the suspect is wrong
+    covers: 'a real rush of customers, a slow leak that "half an hour before" can''t see (compare with last week), many small growers, two causes at once (the first fix stands while the second is tried); add capacity or shed the least important work, and how a wrong suspect shows up in the trial'
+  - id: act-alone
+    title: What may act without a person
+    covers: 'which fixes could run unasked, the limits on them, the autoscaler and the release tool that would undo our cap, and where a language model helps (a summary with links) and where it doesn''t (the decision)'
+  - id: prevent
+    title: Stop it happening again
+    covers: 'setting requests from measured use (Cart 6, Search 5, Resizer 5, Ledger 14 still fit Ash''s 32), a quota for each team, keeping batch work at low priority or on its own nodes, and the argument for and against CPU limits'
+    pictures: [honest-requests]
+
+pictures:
+  - id: question
+    shows: 'Ines, an overloaded cluster of many teams, and the unknown: who is causing it?'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: puzzle
+    shows: 'Ash right now: its four big pods as filled blocks of its 32 cores, Cart failing, Resizer looking well'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [ask-cluster, keep-history, keep-events, failing-calls, node-or-service, what-is-short, who-took-it, which-team, what-changed, safe-fix, one-node-first, outside]
+    note: 'who-took-it and which-team change the words on the triage service: the ranking runs inside it. what-changed adds it reading the event store. safe-fix adds the suggested fix to the page. one-node-first adds the runner and its saved plans. outside adds the check outside, and marks the three parts that stay in the shop''s cluster.'
+  - id: terminal
+    shows: 'Three questions to the API server, and the few lines each answers with'
+    kind: 'hand-made drawing of a terminal'
+    look: sketch
+    where: ask-cluster
+  - id: before-now
+    shows: 'Resizer on Ash: one number now, then the hour before it'
+    kind: 'hand-made line on a time axis, two stages'
+    look: sketch
+    where: keep-history
+    stages: [now, before]
+  - id: reasons
+    shows: 'Four reasons a pod stops or waits, and where each points'
+    kind: 'hand-made drawing, a signpost for each reason'
+    look: sketch
+    where: keep-events
+  - id: red-screen
+    shows: 'A wall of red lines at 14:00, then the two that customers feel'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: failing-calls
+    stages: [all-red, felt]
+  - id: slow-grid
+    shows: 'Nodes against services: slow cells today, then another day'
+    kind: 'hand-made grid, stages'
+    look: sketch
+    where: node-or-service
+    stages: [empty, today, another-day]
+    note: 'today lights two rows, Ash and Birch; another day lights one column, Cart'
+  - id: busy-or-short
+    shows: 'Ash and Cedar: both nearly full, a queue of waiting work at one only'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: what-is-short
+    stages: [busy, waiting]
+  - id: who-took-it
+    shows: 'The four pods on Ash: now, before, and what each asked for'
+    kind: 'hand-made bars with a mark for the request, three stages'
+    look: sketch
+    where: who-took-it
+    stages: [now, before, asked]
+    note: 'the puzzle picture again, with one fact added at each stage'
+  - id: nodes-with-it
+    shows: 'Nodes that run Resizer and nodes that don''t, the short ones filled in'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: which-team
+    stages: [short, split]
+  - id: one-clock
+    shows: '13:52 to 14:00: the release, the climb, the waiting, the failures, a later change, and Ines looking'
+    kind: 'hand-made timeline, two stages'
+    look: sketch
+    where: what-changed
+  - id: empty-the-node
+    shows: 'Emptying Ash: where its pods land, and what happens there'
+    kind: 'hand-made drawing, step-through'
+    look: sketch
+    where: safe-fix
+    stages: [before, moved, short-again]
+  - id: after-cap
+    shows: 'Ash''s 32 cores before and after Resizer is held to 5'
+    kind: 'hand-made bars to scale, two stages'
+    look: sketch
+    where: safe-fix
+  - id: trial
+    shows: 'How long Cart waits on Ash and on Birch through the trial: a cap on one, none on the other'
+    kind: 'two hand-made lines on one time axis, stages'
+    look: sketch
+    where: one-node-first
+    stages: [cap, compare, decide]
+  - id: blank-chart
+    shows: 'The collector on Birch as Birch fills up, then on nodes of its own, with Cart still on Birch'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: outside
+    stages: [inside, away]
+  - id: flow-page
+    shows: 'From the first failure to a named suspect'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-fix
+    shows: 'From a suspect to a safe fix'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: metrics, events and changes, plans'
+    kind: tables
+    look: clean
+    where: final
+  - id: service-branch
+    shows: 'One slow service: four signals and the first safe fix for each'
+    kind: flowchart
+    look: sketch
+    where: 'go deeper'
+  - id: memory-order
+    shows: 'Which pod a node short of memory moves off first'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: restart-loop
+    shows: 'Starved, probe missed, restarted, warming up, starved again'
+    kind: 'hand-made loop'
+    look: sketch
+    where: 'go deeper'
+  - id: honest-requests
+    shows: 'Ash with requests as guessed, then as measured'
+    kind: 'hand-made bars to scale, two stages'
+    look: sketch
+    where: 'go deeper'
