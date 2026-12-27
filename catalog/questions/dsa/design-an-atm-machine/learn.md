@@ -24,7 +24,7 @@ The rule fixes how many notes of each value to use, so one look at each value ma
 - **Starting from the smallest note.** Ask which end the rule starts from. In `example-1`, the 70 then uses both 20s, leaves 30 owed and is refused.
 - **Looking for another way to pay.** Ask whether the machine may leave out the 500. The test `skipping-the-500` catches it: five 200s make 1000, but the answer is `[-1]`.
 - **Forgetting to take the notes out after paying.** Ask what the machine holds after the first request. In `example-1`, the 40 would then be paid with two 20s, though only one is left.
-- **Handing out one note at a time.** Ask how many 20s make a billion dollars. The test `billion-twenties` shows the cost: 50 million passes of a loop, where one division would do.
+- **Handing out one note at a time.** Ask how many 20s make a billion dollars. The test `billion-twenties` needs 50 million passes of a loop, where one division would do. In Python that runs out of time. A faster language may pass, so ask about the cost too.
 
 ## Prerequisites
 
