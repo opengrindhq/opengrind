@@ -1,0 +1,199 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a publish and subscribe service for a company with services on every continent. Producers publish
+  events with a key, and each should be accepted within {{accept_goal}}. Subscribers in any region get every
+  event, in order for each key. They can join, leave, or read again from up to a week ago. A whole region may
+  go dark. Say what must never happen.
+plan:
+- part: 'Scope: order, what must survive, how far back'
+  minutes: 6
+- part: A first design, then readers and producers far away
+  minutes: 9
+- part: One order for a key, and a busy topic
+  minutes: 9
+- part: A region goes dark, and comes back
+  minutes: 13
+- part: Resends, moving a subscriber, reading again
+  minutes: 8
+checkpoints:
+- id: slow-reader
+  case: Wiki is an hour behind, and Payroll is up to date. Does either hold up the other? What does each one
+    keep?
+  passes: Neither does. Reading removes nothing, and each keeps only the number it wants next.
+  steps:
+  - one-log
+  hints:
+  - What happens to an event after Payroll reads it?
+  - Give each event a number that never changes.
+  - Keep one list that only grows. Each reader remembers its own next number.
+- id: ocean-once
+  case: '{{near_readers}} in Singapore read the same topic from Frankfurt. How often does each event cross
+    the ocean?'
+  passes: Once. One copy in Singapore pulls it, with its number, and the services read that copy.
+  steps:
+  - local-copies
+  hints:
+  - What do all those services have in common?
+  - They could share one copy nearby.
+  - Keep a full copy of the log in Singapore, with the same numbers, and read that.
+- id: near-publish
+  case: Someone in Singapore changes a Singapore record. The trip to Frankfurt and back is {{far_trip}}. Is
+    the event accepted within {{accept_goal}}?
+  passes: Yes. It goes on a log in Singapore, and doesn't cross to Frankfurt first. Waiting for Mumbai takes
+    {{accept_mumbai}} in all.
+  steps:
+  - every-region
+  - second-region
+  hints:
+  - Where does the time go?
+  - Reading got a local copy. What could publishing get?
+  - Let every region take events on its own log, and back each one up nearby.
+- id: theo-out
+  case: Ines lets Theo in from Frankfurt. Five seconds later Omar shuts him out from Singapore. Frankfurt's
+    link is slow. Is Theo in or out, for a reader in São Paulo?
+  passes: Out. One region decides the order of Theo's events, and every reader follows it.
+  steps:
+  - one-home
+  hints:
+  - Which of the two events reaches São Paulo first?
+  - No clock can settle it. One place has to decide.
+  - Give each key one region that adds its events. Omar's event is sent there too.
+- id: busy-topic
+  case: One topic gets {{home_rate}} in Frankfurt, and one log manages {{log_rate}}. Are Theo's events
+    still in order after you split it?
+  passes: Yes. The log is picked from the key, so all of Theo's events are in one log.
+  steps:
+  - split-topic
+  hints:
+  - Which events must stay together?
+  - Something about the event must always lead to the same log.
+  - Hash the key to pick the log. Make more logs than you need today.
+- id: yes-then-dark
+  case: A region says yes to an event and goes dark one second later, for good. Where is the event?
+  passes: In at least one other region, because the yes waited for that.
+  steps:
+  - second-region
+  hints:
+  - What does "accepted" promise the producer?
+  - The event must have left the region before the yes.
+  - Send it to two backup regions, and say yes when the faster one has saved it.
+- id: early-look
+  case: A reader sees an event. A moment later its region goes dark, and the event turns out to be on no other
+    region. Can that happen?
+  passes: No. No copy shows an event until two regions have it.
+  steps:
+  - second-region
+  hints:
+  - When may a reader see an event?
+  - A backup may hold an event that isn't accepted yet.
+  - Copies only show events that the home says are accepted.
+- id: who-takes-over
+  case: Frankfurt goes dark. Dublin has events up to 42, and Virginia up to 41. Which one takes over, and how
+    long is publishing stopped?
+  passes: Dublin, after both have stopped and been compared. About {{takeover_s}}.
+  steps:
+  - new-home
+  hints:
+  - Which events could be lost by choosing wrong?
+  - Asking only one backup can't tell you what the other has.
+  - Stop both, compare, take the one further on, and let it fill in the other before it opens.
+- id: frankfurt-returns
+  case: Frankfurt was only cut off. It comes back thinking it's in charge, with an event nobody else has. What
+    happens to that event?
+  passes: It's dropped. It was never accepted, so its producer still has it and sends it again.
+  steps:
+  - old-home
+  hints:
+  - Could Frankfurt have said yes to it?
+  - The other regions need a way to tell an old home from a new one.
+  - Number each home, going up. Backups save the newest number and refuse anything older.
+- id: longer-is-older
+  case: Later Dublin is lost too. Frankfurt has the longer log, with two leftovers. Virginia has the newer one.
+    Which takes over?
+  passes: Virginia. Its log has caught up with the newest epoch's home. Only a tie goes to the longest log.
+  steps:
+  - old-home
+  - takeover-detail
+  hints:
+  - What are the extra events in Frankfurt's log?
+  - Longer isn't newer.
+  - Compare the epoch each log was last in step with, then its length.
+- id: sent-twice
+  case: A producer sent 7 and 8. Both are in, but it never heard yes for 7, so it sends 7 again. What does your
+    design do?
+  passes: It says yes and adds nothing. The producer's own count shows that 7 is a repeat.
+  steps:
+  - resent-event
+  hints:
+  - If 7 is added again, what comes last for that key?
+  - The producer can number its own events.
+  - Keep each producer's last count in the log. A lower one is a repeat, and a skipped one is refused.
+- id: moved-subscriber
+  case: Payroll applied 41 in Frankfurt and starts again in Dublin. What does it read first? What if its place
+    is a few seconds old?
+  passes: It reads 42, the same event everywhere. Repeats are skipped by the number kept with its data.
+  steps:
+  - join-leave
+  hints:
+  - What does 42 mean in Dublin?
+  - The saved place can be old, but the data knows better.
+  - Save the place in every region, and keep the last applied number beside the data.
+- id: stuck-machine
+  case: A subscriber's machine freezes holding event 41. Another takes over and applies 42. Then the first one
+    wakes up and writes. What happens?
+  passes: Its write is refused. Checking the last number and making the change are one transaction.
+  steps:
+  - join-leave
+  hints:
+  - What would the late write do to the newer data?
+  - Checking first and writing later leaves a gap in between.
+  - Check the last applied number, make the change and move the number, all in one transaction.
+- id: since-two
+  case: Wiki wants every event since 14:00. Where does it start, and what does it replay onto?
+  passes: At a different number in each log, found by the home's clock. It asks for a
+    little earlier, and goes back further if it was reading behind. It replays onto a second copy of its data.
+  steps:
+  - replay
+  hints:
+  - Is 14:00 the same number in every log?
+  - The producer's clock can be wrong or early. Who sees every event in order?
+  - Keep an index from the home's time to a number, and replay beside the live data.
+- id: crash-before-publish
+  case: The People service saves a change in its database and crashes before publishing. Does anyone hear of it?
+  passes: Yes. The event was saved in the same transaction, and another machine sends it.
+  steps:
+  - change-and-event
+  hints:
+  - What is saved at the moment of the crash?
+  - Two separate writes can be cut in half.
+  - Save the event beside the change in one transaction, with its count, and send it from there.
+self_check:
+  mid:
+  - I asked what must stay in order, and what an accepted event must survive.
+  - I used a numbered log, and each reader keeps its own place.
+  - I gave each region with readers a local copy.
+  - I split a busy topic by key.
+  senior:
+  - I gave each key one region that decides its order, and said who pays.
+  - I said yes only once a second region had the event, and added up the time.
+  - I compared both backups before choosing a new home.
+  - I handled an event sent twice, and one that never arrived.
+  - I moved a subscriber to another region by its saved number.
+  staff:
+  - I kept an old home out, and explained why the longest log isn't always right.
+  - I made a stuck subscriber machine harmless.
+  - I replaced a lost region before a second one went.
+  - I saved the change and its event together at the producer.
+  - I said how I'd prove that nothing went missing.
+variants:
+- id: stay-in-country
+  title: Some data can't leave its country
+  change: Events about people in one country may only be stored there, and it has one region. What does "accepted"
+    mean for them, and what can you still promise?
+- id: may-lose-some
+  title: A topic that may lose events
+  change: A topic carries page views, ten times as many as any other. Losing a few in an outage is fine, but a
+    slow yes isn't. What do you change?
+- id: filter
+  title: Only the events I need
+  change: Most subscribers want one event in a hundred. How do you spare them the rest, without losing order or
+    their place?
