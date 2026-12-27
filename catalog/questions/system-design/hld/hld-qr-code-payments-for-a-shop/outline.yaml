@@ -1,0 +1,646 @@
+# QR code payments for a shop: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# The assumptions in numbers.yaml: 200,000 shops, 100 code sales each a day, 18% of them
+# in the busiest hour (1,000 sales a second), 3 writes a sale (made, held, credited: 3,000
+# a second); a code is on the screen for about 30 seconds, so 30,000 are up at once, and a
+# till asks every 10 seconds: 3,000 asks a second. Together 6,000 of the 10,000 small
+# calls a second one database takes. The network waits 5 seconds for our answer and
+# repeats an outcome for a minute; the checker looks after 10 seconds; a code lives 2
+# minutes; a failover takes about 30 seconds, less than the minute the network repeats for.
+outline: 1
+question: hld-qr-code-payments-for-a-shop
+
+hard: >-
+  The payment happens in an app we don't own, at a bank we don't run. We never
+  see the scan. All we get is a few messages about it, and they can come twice,
+  late or not at all, while a customer and a shopkeeper stand looking at each
+  other. We must still tie each payment to one sale, credit it once, say honestly
+  when we don't know, and end the day with totals that match the money received.
+
+way_in:
+  main: follow-one-thing
+  also: [break-every-step, two-people-one-thing]
+  why: >-
+    Everyone has seen a QR sticker on a shop counter, so the story starts there:
+    a printed code, and a shopkeeper squinting at the customer's phone. That is a
+    working system with one server. Then we follow one sale, two lattes for 9.00,
+    from the till to the day's report, and add a part only where the sale gets
+    stuck. The first three steps finish the happy path. The next five break it at
+    the counter: a message comes twice, two friends both pay, no answer comes, a
+    code outlives its sale, the database dies. The last two are the end of the
+    day. One idea returns at three sizes, and ties the story together: being told
+    is quick, but it can be missed, so there is always a way to ask. The till can
+    ask us, we can ask the network, and the network's daily file settles the rest.
+
+example:
+  story: >-
+    It's Monday in Rosa's cafe. Mia and Ben order two lattes, sale 214, for 9.00.
+    Mia pays from her bank's app, and her payment is P1. Ben, being kind, scans the
+    same code with his wallet app, and his payment is P2. After them, Omar scans
+    the code for a tea, sale 215, finds his battery flat and pays cash. In the
+    evening Lena pays 6.00 for a cake, sale 216, with P3, and the network's answers
+    go missing. The last sale, 217, is 6.00 with P4, after 20:00. The question sets
+    a problem to keep in mind: Mia's phone says "processing" and the till still
+    says "waiting". Should Rosa hand over the lattes? Should Mia pay again? Step 6
+    pays it off.
+  small: >-
+    Monday, by code (the cafe is shut on Sundays). Our credits: P1 9.00 for sale 214, and P4 6.00 for sale 217.
+    Total 15.00. The network's file: P1 9.00, and P3 6.00 for sale 216. Total 15.00.
+    The totals are equal, and Rosa is still 6.00 short. Matched by payment id, P3
+    is only in the file, so we missed it. P4 is only in ours, because it was paid
+    at 21:10 and the network's day ends at 20:00, so it is due in Tuesday's file.
+  values:
+    shop: "Rosa's cafe"
+    customers: [Mia, Ben, Omar, Lena]
+    sale: 214
+    amount: '9.00'
+    first_payment: P1
+    second_payment: P2
+    evening_sales: '216 for 6.00 with P3 at 18:30, and 217 for 6.00 with P4 at 21:10'
+    network_day_ends: '20:00'
+
+scope:
+  asks:
+    - you: Who are we, and where does the money land?
+      them: We're the payment company the shops signed up with. Each shop has an account with us, and a payment is credited there.
+    - you: Do we connect to every bank and wallet ourselves?
+      them: No. They all share one payment network, which carries money from one to another. Every app on it reads the same kind of QR code.
+    - you: What does the network send us?
+      them: Two messages. First a question, before any money moves, "Payment P1, 9.00, for this code. Will you take it?" Then the outcome, settled or cancelled. A no costs the customer nothing.
+    - you: And if our answer is late, or we miss the outcome?
+      them: 'No answer in {{answer_deadline}} means it cancels. It repeats the outcome for {{resend_for}}, then stops. We can ask about any payment by its id, and a file of every settled payment comes each morning. Every message, and every line of the file, brings back the id in our code.'
+    - you: May two people split one bill?
+      them: No. One sale is one payment, for the full amount.
+    - you: What does the shop have at the counter?
+      them: A till with a screen and an internet connection.
+  must:
+    - Make a payment request for each sale, and show its code at the till.
+    - Let a customer of any bank or wallet on the network pay it, and tell the till.
+    - Credit each payment to the shop once, whatever comes twice, late or never.
+    - Give the shop a daily report, and match it with the money received.
+  well:
+    - 'At lunch, {{peak_sales}} across {{shops}}.'
+    - The till hears within about a second of the network saying the money moved.
+    - A payment we've said yes to is never forgotten, even if a machine dies.
+  not_now:
+    - Holding customers' money. Their bank or wallet does that.
+    - Card payments, tips and split bills.
+    - Paying the shop's balance out to another bank.
+
+numbers_that_matter:
+  - n: peak_ops
+    decides: 'Database work a second at lunch: each sale is written three times, and every till with a code up asks now and then. Next to {{db_ops}} for one database, there is no need to split the data.'
+  - n: answer_deadline
+    decides: 'How long the network waits for our yes or no. Saving a sale takes a few thousandths of a second, so we can afford to save first and answer after, even on two machines.'
+
+steps:
+  - id: sticker
+    title: Take a payment with a sticker
+    reason:
+      kind: requirement
+      says: 'Customers with dozens of different banks and wallets want to pay Rosa by scanning a code.'
+    idea: >-
+      Print one code and stick it on the counter. It holds Rosa's account id with
+      us, in the format every app on the network reads. Mia's app scans it, she
+      types 9.00 and taps Pay. The network asks us whether Rosa's account can take
+      9.00. We say yes, it moves the money and tells us it's settled, and we add
+      9.00 to Rosa's balance. That's one server and one table. Rosa looks at Mia's
+      phone, sees a green tick, and hands over the lattes.
+    moves: [simplest-design]
+    cost: >-
+      Mia types the amount, so she can type 0.90. And a green tick on a phone is a
+      picture: anyone can show an old one.
+    leaves_open: >-
+      Rosa's list says 9.00 came in at 13:05. Two groups are at the counter, and
+      each owes 9.00. Which one has paid?
+    numbers: []
+    term: static-code
+    pictures: [map:sticker, 'two-codes:sticker']
+    ask: What's the least we need so that a customer of any bank can pay Rosa by scanning?
+    wrong:
+      - says: 'Connect to each bank and wallet ourselves'
+        works_at_a_cost: 'dozens of connections to build and keep, when the network already reaches all of them'
+      - says: 'Have customers open an account with us'
+        breaks: 'they want to pay from the bank or wallet they already have'
+    exit: What does the sticker's code hold, and which two things can't Rosa tell from it?
+
+  - id: per-sale-code
+    title: Give every sale its own code
+    reason:
+      kind: example
+      says: 'Two groups each owe 9.00 in the same minute. One 9.00 arrives. The sticker is the same for both, so nothing says whose it is.'
+    idea: >-
+      Make a code for one sale. The till sends us the shop, the sale number and the
+      amount: Rosa, 214, 9.00. We save that as a payment request, marked open, with
+      a long random id. The code holds that id and the amount, and the till draws
+      it. Mia's app fills in 9.00 by itself. Now the network's question brings the
+      request's id back with it. We look up the row, check that the amount is the
+      one we saved, and say yes. When the money has moved, we credit Rosa and mark
+      sale 214 paid. There is one row for each shop and sale number, and a unique
+      rule in the database keeps it that way. So if the till loses our reply and
+      sends sale 214 again, it gets that same row back, whatever has happened to it
+      since: the same code while it's open, or "already paid".
+    moves: [options-with-verdicts, real-api]
+    options:
+      - try: 'Match payments to sales by amount and time'
+        verdict: breaks
+        why: 'two groups owe 9.00 in the same minute'
+      - try: 'Ask the customer to type the sale number'
+        verdict: 'works at a cost'
+        why: 'one more thing to type at a busy counter, and to type wrong'
+      - try: 'Make a code for each sale'
+        verdict: 'our pick'
+    cost: The till needs a screen and a connection, and each sale is a row we must save before anyone can pay.
+    leaves_open: Our database knows sale 214 is paid. Rosa doesn't. She is still looking at Mia's phone.
+    numbers: []
+    term: dynamic-code
+    pictures: ['two-codes:per-sale-code', map:per-sale-code]
+    ask: Two groups owe 9.00 in the same minute, and one 9.00 arrives. How do we know which sale it pays?
+    wrong:
+      - says: 'Match it by amount and time'
+        breaks: 'both groups owe the same amount in the same minute'
+      - says: 'Trust the amount in the code'
+        breaks: 'anyone can draw a code with the same id and a smaller amount, so we check it against the row we saved'
+    exit: What comes back to us inside Mia's payment, and what do we check before saying yes?
+
+  - id: tell-the-till
+    title: Tell the till it's paid
+    reason:
+      kind: example
+      says: 'Mia holds up a green tick. It could be from last week. Rosa needs the word from us, on her own screen, while Mia is still standing there.'
+    idea: >-
+      The till keeps a connection open to us while a code is on its screen. When
+      sale 214 is marked paid, we push "214 paid" down it, and the till turns green.
+      (Any server may hear from the network, so it tells the others on a shared
+      channel, and the one holding Rosa's till passes it on.) A push can be lost: the
+      cafe's Wi-Fi blinks. So the till also asks "is 214 paid?" when it reconnects,
+      and every {{till_ask}} while the code is up. The push is quick. The saved row is
+      the truth. How often to ask is a sum: about {{codes_up}} are on screens at lunch.
+      Every second would be {{asks_each_second}}, more than the {{db_ops}} one database
+      takes. Every {{till_ask}} it's {{till_asks}}.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Trust the tick on the customer''s phone'
+        verdict: breaks
+        why: 'a screenshot looks the same'
+      - try: 'The till asks us every second'
+        verdict: 'works at a cost'
+        why: 'simple and safe, but it is {{asks_each_second}}, and nearly every answer is "not yet"'
+      - try: 'Push it, and let the till ask now and then'
+        verdict: 'our pick'
+    cost: An open connection for every till with a code up. If a push is lost, Rosa waits up to {{till_ask}} more.
+    leaves_open: That's a whole sale, when nothing goes wrong. Now the messages start to misbehave.
+    numbers: [till_ask, codes_up, asks_each_second, till_asks, db_ops]
+    term: server-push
+    pictures: [map:tell-the-till, told-or-ask]
+    ask: Our database says sale 214 is paid. How does Rosa find out, and what if the cafe's Wi-Fi drops at that moment?
+    wrong:
+      - says: 'She checks the customer''s phone'
+        breaks: 'an old tick or a screenshot looks the same as a real one'
+      - says: 'Push it, and nothing else'
+        breaks: 'a push sent while the Wi-Fi is down is gone, and the till waits for ever'
+    exit: If the push never arrives, how does the till still turn green?
+
+  - id: same-message
+    title: Credit a repeated message once
+    reason:
+      kind: example
+      says: 'The network says "P1 settled". We add 9.00 to Rosa''s balance, and our server dies before it replies. The network hears nothing, so it says "P1 settled" again. We add 9.00 again: 18.00 for two lattes.'
+    idea: >-
+      Every payment has an id, given by the network, and a repeat carries the same
+      one. So don't only add to a balance. Save a line, "P1, sale 214, 9.00", in a
+      credits table where a payment id may appear once. In one transaction, we add
+      9.00 to the balance, mark the sale paid and add the line: all three are
+      saved, or none. When P1 comes again, the database refuses a second P1 line,
+      so the balance doesn't move, and we reply "got it" as we did the first time.
+    moves: [tiny-example, real-sql]
+    cost: One more row for every payment, and the rule that it may appear once is checked on every credit.
+    leaves_open: It catches the same payment told twice. It does nothing about two different payments.
+    numbers: []
+    term: idempotency
+    pictures: [repeat, map:same-message]
+    ask: 'The network tells us "P1 settled" twice, because our first reply got lost. How do we credit it once?'
+    wrong:
+      - says: 'Look for P1 first, and credit it if it isn''t there'
+        breaks: 'two copies reach two servers at once, neither finds it, and both credit it'
+      - says: 'Ask the network not to repeat itself'
+        breaks: 'it can''t tell a lost message from a lost reply, and without the repeat a lost message is a lost credit'
+      - says: 'Ignore a second payment of the same amount from the same shop'
+        breaks: 'the next group''s two lattes are also 9.00'
+    exit: Why must the credit line, the balance and the sale be saved in one transaction?
+
+  - id: two-phones
+    title: Let one sale take one payment
+    reason:
+      kind: example
+      says: 'Mia and Ben both scan the code for sale 214, and both tap Pay. P1 comes from her bank and P2 from his wallet. They are different payments, so both get credited, and two lattes cost 18.00.'
+    idea: >-
+      So far we've said yes whenever the amount was right. But the network asks
+      before any money moves, and that is the moment to choose. Before saying yes to
+      P1, we change sale 214 from open to held, and write P1 beside it. It's one
+      update: "set held by P1 where the sale is 214 and it's still open". The
+      database lets only one such update through. P2's update finds nothing open, so
+      we say no, and Ben's wallet tells him it wasn't charged. If the network asks
+      about P1 again, and P1 still holds the sale or has paid it, it's yes again. When
+      P1 settles, held becomes paid, only where the sale is held by P1. If no row
+      changes, the credit line is still written, flagged to be sent back. (What a
+      cancelled P1 does is left to the next step.)
+    moves: [wrong-answer-failing, options-with-verdicts, real-sql]
+    options:
+      - try: 'Read the sale, and say yes if it''s open'
+        verdict: breaks
+        why: 'both questions read "open" before either writes'
+      - try: 'Take both payments and send one back'
+        verdict: 'works at a cost'
+        why: 'Ben waits for his money, and it''s one more transfer that can fail'
+      - try: 'Hold the sale for one payment in a single update, then say yes'
+        verdict: 'our pick'
+    cost: While sale 214 is held for P1, nobody else can pay it, whatever becomes of P1.
+    leaves_open: We said yes to P1. Now everything waits for the network to say how it ended.
+    numbers: []
+    term: conditional-update
+    pictures: [two-phones, one-update, map:two-phones]
+    ask: Mia and Ben both tap Pay for the same two lattes. When, and how, do we make sure only one of them pays?
+    wrong:
+      - says: 'It''s paid already, so drop the second message like a repeat'
+        breaks: 'P2 is real money out of Ben''s wallet, and dropping the message doesn''t give it back'
+      - says: 'Lock the code for the first phone that scans it'
+        breaks: 'a scan happens inside the app, so we never hear of it, and a person who scans may not pay'
+      - says: 'Read the sale and say yes if it''s open'
+        breaks: 'both questions can read "open" before either one writes'
+    exit: Why is a repeat of P1 told yes, while P2 is told no?
+
+  - id: no-answer
+    title: Find out when no answer comes
+    reason:
+      kind: example
+      says: 'The problem from the start. Sale 214 is held, we sent our yes, and then nothing. Mia''s phone says "processing" and the till says "waiting". Did she pay?'
+    idea: >-
+      From where we stand, two stories look the same. In one, our yes arrived, the
+      money moved, and the news of it got lost. In the other, our yes came after
+      {{answer_deadline}}, the network cancelled, and that news got lost. So silence is
+      not an answer, and we never guess. A checker looks for sales held longer than
+      {{check_after}}, when the network has normally decided, and asks it about P1.
+      "Settled" runs the same credit as in step 4, so it doesn't matter if the lost
+      message turns up too. "Cancelled" opens the sale again, but only where it's still
+      held by P1, so a late repeat can't free a hold that belongs to P2. "Still
+      processing", "I don't know" and no reply are all no answer: ask again, waiting a
+      little longer each time. Until then the till says "Checking with the bank. Don't
+      pay again."
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Treat silence as a failure, and open the sale again'
+        verdict: breaks
+        why: 'if the money did move, Mia pays twice'
+      - try: 'Treat silence as success'
+        verdict: breaks
+        why: 'if the network cancelled, Rosa gives away two lattes'
+      - try: 'Keep it held, and ask the network about P1'
+        verdict: 'our pick'
+    cost: >-
+      Sometimes the honest answer is "we don't know yet", with a queue at the
+      counter. Rosa waits, or decides for herself.
+    leaves_open: A held sale now always has a way out, once the network answers. An open one doesn't. Its code works for ever.
+    numbers: [answer_deadline, check_after]
+    term: state-machine
+    pictures: [silence, 'states:no-answer', map:no-answer]
+    ask: 'We said yes to P1, and heard nothing since. What should the till tell Rosa, and what do we do next?'
+    wrong:
+      - says: 'Give up after a minute and let Mia pay again'
+        breaks: 'the money may have moved already, and then she pays twice'
+      - says: 'Say yes to P1 again'
+        breaks: 'the network has already decided by now, so another yes changes nothing and tells us nothing'
+      - says: 'Ask Mia what her app says'
+        breaks: 'her app is waiting for the same network, and Rosa can''t trust a screen'
+    exit: Should Rosa hand over the lattes, and should Mia pay again?
+
+  - id: close-code
+    title: Close a code nobody should pay
+    reason:
+      kind: example
+      says: 'Omar scans the code for his tea, sale 215. His battery dies, so he pays cash. On the bus his phone comes back, still showing "Pay 4.50", and he taps it.'
+    idea: >-
+      Taking cash for a sale cancels its code: the till sends us the cancel, and the
+      sale goes from open to closed. A question about a closed sale gets a no, so
+      Omar's 4.50 never leaves his bank. A forgotten code has to die by itself too,
+      so each one lives for {{code_life}}: long enough to find the app and type a PIN,
+      short enough that a customer who left can't pay for long. The end time is saved
+      on the row, and the update that holds a sale checks it: "where it's still open,
+      and its time isn't up". So a late code is refused on time, even if no clean-up
+      job has run. Only our database's clock counts, not the phone's or the till's. If
+      Mia's payment got to the row first, Cancel finds it held, and the till says "a
+      payment is on its way".
+    moves: [tiny-example]
+    cost: >-
+      A slow customer runs out of time. Rosa taps once, and one update puts a new
+      code's id and end time on the same row, only where the sale is open or closed,
+      never held or paid. The old id then matches nothing, so a sale never has two
+      live codes. And if Rosa takes cash without telling the till, the code stays
+      payable until its time is up: then the till shows a payment, and she gives the
+      cash back.
+    leaves_open: Every promise so far (held, paid, closed) is a row in one database, on one machine.
+    numbers: [code_life]
+    term: null
+    pictures: [code-life, 'states:close-code', map:close-code]
+    ask: Omar scanned the code, then paid cash. On the bus he taps Pay. What stops him paying twice?
+    wrong:
+      - says: 'Take the code off the till''s screen'
+        breaks: 'his phone already read it, and doesn''t need the screen any more'
+      - says: 'Put an end time in the code, and let the apps check it'
+        breaks: 'a phone''s clock can be wrong and an app can ignore it, so we have to check it too'
+      - says: 'A job that closes old codes every minute'
+        works_at_a_cost: 'a code stays payable until the job runs, and if the job stops, for ever'
+    exit: Rosa taps Cancel just as Mia taps Pay. Who decides, and what does each of them see?
+
+  - id: standby
+    title: Keep every yes when the database dies
+    reason:
+      kind: example
+      says: 'Suppose our one database holds sale 214 for P1, says yes, and dies. A copy a moment behind still shows 214 as open, so when P2 asks, it says yes to Ben too.'
+    idea: >-
+      Size isn't the reason to add a machine here: lunch is {{peak_ops}}, tills'
+      asks included, and one database takes {{db_ops}}. Losing one is. Keep standby
+      copies in two other buildings nearby, and count a write as saved only when the
+      main database and at least one standby have it. Only then do we answer the
+      network. The standbys notice when the main one goes quiet. Once both agree, the
+      one with the latest writes takes over, and neither takes a write from the old
+      one again, so it can't come back and say yes. The switch takes about
+      {{failover_time}}. Until it's done, a new question gets no answer, so the network
+      cancels it, and no customer is charged. An outcome that arrives then gets no
+      reply either, so the network repeats it, for {{resend_for}}, longer than the
+      switch. If the outage is longer, the checker asks. Tills can't make codes, and
+      say so. When the switch ends, up to {{codes_up}} would ask at once, so each till
+      waits a random time first, up to {{till_ask}}, and longer after each failure.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: 'A copy that follows a moment behind'
+        verdict: breaks
+        why: 'the last few yeses are lost when it takes over'
+      - try: 'Split the shops over several databases'
+        verdict: 'works at a cost'
+        why: 'fewer shops are hit at a time, but each part can still forget, and one has room for all of them'
+      - try: 'Answer only when a standby has the write too'
+        verdict: 'our pick'
+    cost: >-
+      Each write waits for another building, a few thousandths of a second. And for
+      about {{failover_time}}, shops take cash.
+    leaves_open: The counter is safe. Rosa turns the sign to "Closed" and wants to know what she made.
+    numbers: [peak_ops, db_ops, failover_time, resend_for, codes_up, till_ask]
+    term: synchronous-replication
+    pictures: [load, copy-behind, copy-first, map:standby]
+    ask: 'We hold sale 214 for P1 and say yes, and the database dies a moment later. What has to be true for the sale to stay held?'
+    wrong:
+      - says: 'Split the data over more databases'
+        breaks: 'the one holding sale 214 can still die, and the hold dies with it'
+      - says: 'Restore last night''s backup'
+        breaks: 'it has none of today''s sales'
+    exit: Why do we answer the network only after a second machine has the write?
+
+  - id: day-report
+    title: Report a day that never changes
+    reason:
+      kind: example
+      says: 'At 22:00 Rosa''s report says 15.00. Lena''s 6.00, sale 216, is still being checked. On Tuesday we learn that it settled. If we add up Monday again, it says 21.00, and Rosa''s printed page is wrong.'
+    idea: >-
+      Give every credit line the shop's day it was written in, and never change a
+      line afterwards. Rosa's day ends when she closes the till, or at midnight in
+      her time zone if she forgets. The open day is kept on Rosa's account row, which
+      every credit already updates. So a credit reads the day and closing moves it on
+      in turns: a line is in Monday before the page is made, or in Tuesday, never in
+      between. Closing also adds Monday's page, marked "to make", in the same
+      transaction, and a report job looks for pages to make. Each sale has a shop's
+      day too. Monday's report lists each of Monday's sales once: paid with its
+      payment id, closed, or still being checked. A sale counts as paid only if its
+      credit line has Monday's date, so a late run of the job gives the same page.
+      Rosa's till can tick them off by sale number. Monday is saved with 15.00
+      received, and 6.00 being checked. If we learn on Tuesday that 216 settled, its line goes into Tuesday and
+      names Monday's sale. Money given back later is a new line too, with a minus. The
+      balance is always the sum of the lines.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Work the report out again each time it''s opened'
+        verdict: breaks
+        why: 'Monday says 15.00 on paper and 21.00 on the screen'
+      - try: 'Save Monday''s page, and edit it when news comes'
+        verdict: breaks
+        why: 'the same surprise, and no trace of what changed'
+      - try: 'Never change a line, and put late news in the day it came'
+        verdict: 'our pick'
+    cost: Monday's sales and Monday's money can differ. The report has to say so, with the sale's number on both days.
+    leaves_open: The report is made from our own records. If we missed a payment, it's wrong, and it agrees with itself.
+    numbers: []
+    term: ledger
+    pictures: [day-page, map:day-report]
+    ask: On Tuesday morning we learn that Lena's 6.00 from Monday did settle. What should Monday's report say now?
+    wrong:
+      - says: 'Update Monday to 21.00'
+        breaks: 'Rosa printed 15.00 and counted her day by it, and nothing shows what changed'
+      - says: 'Hold Monday''s report back until every sale is settled'
+        works_at_a_cost: 'one slow answer keeps the whole day open'
+    exit: Which day does Lena's 6.00 go into, and how does Rosa find it?
+
+  - id: match
+    title: Match the day with the money received
+    reason:
+      kind: example
+      says: 'We credited 15.00 on Monday. The network''s file for Monday also says 15.00. The totals match, and Rosa is still 6.00 short.'
+    idea: >-
+      Compare payment by payment, by id, never by total. P1 is in both, 9.00: fine.
+      P3, Lena's 6.00, is only in the file. We missed the message, and the network's
+      status service was down all evening, so the checker never got an answer. The
+      file says it settled, so we run the same credit, and it goes in as
+      Tuesday's line. If the sale isn't held for that payment any more (it's closed,
+      paid by another payment, or paid in cash), the money is still real: it gets its
+      credit line, is flagged, and is sent back. P4, 6.00, is only in ours. It was
+      paid at 21:10, and the network's day ends at 20:00, so we look for it in the
+      next file. If it isn't there either, a person looks. (Last, the file's total
+      must equal the money the network paid into our bank.)
+    moves: [tiny-example, wrong-answer-failing]
+    cost: >-
+      It finds a missed payment the next morning, not at the counter. Whatever stays
+      unmatched after the second file needs a person.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: reconciliation
+    pictures: ['match:totals', 'match:by-id', map:match]
+    ask: Our credits for Monday add up to 15.00, and so does the network's file. Are we done?
+    wrong:
+      - says: 'Yes, the totals agree'
+        breaks: 'one payment is missing from ours and another is missing from the file, and both are 6.00'
+      - says: 'Copy the file over our records'
+        breaks: 'P4 isn''t in it yet, so a payment Rosa really received would vanish'
+      - says: 'Take P4 back, as the file doesn''t have it'
+        breaks: 'it was paid after the network''s day ended, and will be in the next file'
+    exit: What do we do with a payment only the file has, and with one only we have?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-pay
+      title: One sale, end to end
+      lines:
+        - Tuesday's first sale is 218, a latte for 4.50. The till sends the shop, the sale number and the amount.
+        - We save the request as open, with its end time, and send back the code. The till shows it.
+        - Mia scans it and taps Pay. Her bank passes payment P5 to the network.
+        - The network asks us whether we'll take P5, 4.50, for this request.
+        - One update holds the sale for P5, if it's open, in time and for the right amount. A standby has it too.
+        - We say yes, and the network moves the money.
+        - It tells us P5 settled.
+        - In one transaction we add to the balance, mark the sale paid and add P5's credit line.
+        - We push "paid", and the till turns green. Rosa hands over the latte.
+    - id: flow-night
+      title: Closing time, then the next morning
+      lines:
+        - When Rosa closes, one transaction moves her open day on and adds Monday's page as one to make.
+        - The report job lists Monday's sales, each one paid, closed or still being checked, and saves the page. It doesn't change again.
+        - In the morning, the network's file arrives.
+        - The matcher compares it with our credit lines, by payment id.
+        - A payment only the file has is credited today, with the same transaction, and names its sale.
+        - A payment only we have waits for the next file, and then goes to a person.
+        - The file's total is compared with the money paid into our bank.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: quiet-network
+    title: When the network goes quiet for an hour
+    covers: 'what Rosa can do with a held sale and a queue: wait, or tap "take it another way", which marks the sale paid in cash, a fifth state that keeps the id P1; if P1 then settles, it is credited, flagged and sent back. The checker''s growing gaps, and not asking about every held sale at once when the network returns'
+    pictures: [quiet-network]
+  - id: fake-codes
+    title: Fake codes and fake messages
+    covers: 'a thief''s sticker over the real one, and why the app shows the shop''s name before paying; a code copied with a smaller amount; random ids nobody can guess; and checking the network''s signature on every message'
+  - id: other-wallets
+    title: A wallet that isn't on the network
+    covers: 'one adapter for each such wallet, turning its calls into the same ask, outcome and status; a wallet that only tells us after the money has moved can''t be told no, so a second payment for a sale is credited apart and sent back; and its own daily file to match'
+    pictures: [other-wallets]
+  - id: give-back
+    title: Giving money back
+    covers: 'a refund is a new payment going the other way, with its own id, a state that may be unknown, a line with a minus, and a check that refunds never add up to more than the sale; sending back a flagged payment is apart from that, capped by the payment itself, with an id made from the payment''s so it goes back once'
+  - id: shop-offline
+    title: When the shop's internet is down
+    covers: 'the till can''t get a code, though the customer''s phone still works: a printed code kept for this, a text message or a speaker with its own SIM card to say it''s paid, and tying those payments to sales afterwards'
+  - id: more-shops
+    title: Ten times the shops
+    covers: 'why two standbys can''t answer the tills; {{grown_dbs}}, each with today''s load; splitting by shop, which keeps a sale, its credits and its balance together; putting the shop''s part in the request''s id, so the network''s question finds the right database; and matching the daily file one part at a time'
+    pictures: [split]
+  - id: watch
+    title: What to watch
+    covers: 'the oldest held sale, the share of questions answered inside the deadline, how many payments the checker had to rescue, how many the morning match had to, and what is still unmatched after two files'
+
+pictures:
+  - id: question
+    shows: 'Many banks and wallets, one code at the till, one shop account, and a till still waiting'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [sticker, per-sale-code, tell-the-till, same-message, two-phones, no-answer, standby, day-report, match]
+    note: 'two-phones changes the network arrow from "always yes" to "yes or no"; close-code adds no part and shows the stage before; the checker comes at no-answer, the standbys at standby, the report job at day-report, the file and the matcher at match'
+  - id: two-codes
+    shows: 'What the sticker''s code holds, and what the code for sale 214 holds'
+    kind: 'two codes opened up, two stages'
+    look: sketch
+    where: [sticker, per-sale-code]
+    stages: [sticker, per-sale-code]
+  - id: told-or-ask
+    shows: 'The push is lost while the Wi-Fi is down, and the till asks when it is back'
+    kind: 'short sequence'
+    look: sketch
+    where: tell-the-till
+  - id: repeat
+    shows: 'P1 settled, told twice: a balance alone, then a line per payment'
+    kind: 'side by side tables, two stages'
+    look: sketch
+    where: same-message
+    stages: [balance-only, line-per-payment]
+  - id: two-phones
+    shows: 'P1 and P2 ask about sale 214 at once: each reads first, then says yes'
+    kind: 'race on one row'
+    look: sketch
+    where: two-phones
+  - id: one-update
+    shows: 'The same two questions, each a single update of the sale''s row'
+    kind: 'race on one row'
+    look: sketch
+    where: two-phones
+  - id: silence
+    shows: 'Two different stories that look the same from our side'
+    kind: 'two short timelines side by side'
+    look: sketch
+    where: no-answer
+  - id: states
+    shows: 'The states of a sale: open, held, paid, closed'
+    kind: 'state diagram, two stages'
+    look: sketch
+    where: [no-answer, close-code]
+    stages: [no-answer, close-code]
+  - id: code-life
+    shows: 'The life of Omar''s code, and his late tap'
+    kind: 'bands on a time axis'
+    look: clean
+    where: close-code
+  - id: load
+    shows: 'Sales written and tills asking at lunch, against one database, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: standby
+  - id: copy-behind
+    shows: 'The database dies just after saying yes, with a copy a moment behind'
+    kind: 'short sequence'
+    look: sketch
+    where: standby
+  - id: copy-first
+    shows: 'The same moment, when a standby has the write before we say yes'
+    kind: 'short sequence'
+    look: sketch
+    where: standby
+  - id: day-page
+    shows: 'Monday''s report at closing, and the line that lands on Tuesday'
+    kind: 'two report pages'
+    look: sketch
+    where: day-report
+  - id: match
+    shows: 'Monday''s credits beside the network''s file: totals, then lines joined by payment id'
+    kind: 'two lists joined by lines, two stages'
+    look: sketch
+    where: match
+    stages: [totals, by-id]
+  - id: flow-pay
+    shows: 'Sale 218, from the till to the green screen'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-night
+    shows: 'Closing time, then the next morning'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: requests, credits, accounts, day pages, network files'
+    kind: tables
+    look: clean
+    where: final
+  - id: quiet-network
+    shows: 'Sale 214 paid in cash, then P1 settles and is sent back'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: other-wallets
+    shows: 'Adapters between other wallets and the same three calls'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: split
+    shows: 'Shops split over databases, and a request id that says which'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'

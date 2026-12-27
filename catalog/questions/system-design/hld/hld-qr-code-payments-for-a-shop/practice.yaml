@@ -1,0 +1,175 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design QR code payments for shops. Customers of many banks and wallets scan a code at the till and pay.
+  Each payment reaches the shop's account exactly once, and the daily report matches the money received. At lunch,
+  {{shops}} make {{peak_sales}}. The network waits {{answer_deadline}} for your yes or no, and repeats an outcome
+  for {{resend_for}}.
+plan:
+- part: 'Scope: who moves the money, and what you hear about it'
+  minutes: 5
+- part: One sale that works, from the code to the green screen
+  minutes: 10
+- part: 'What goes wrong: repeats, two payers, silence'
+  minutes: 15
+- part: Old codes, and a database that dies
+  minutes: 7
+- part: The daily report, and matching it
+  minutes: 8
+checkpoints:
+- id: same-amount
+  case: Two groups each owe 9.00 in the same minute. One 9.00 arrives. Does your design say which sale it pays?
+  passes: Yes. Each sale has its own code, and the code's id comes back with the payment.
+  steps:
+  - sticker
+  - per-sale-code
+  hints:
+  - What in the payment is different for the two groups?
+  - The network sends back whatever id was in the code.
+  - Save a request for each sale, and put its random id in the code.
+- id: resent-sale
+  case: The till sends sale 214, loses the reply, and sends it again. By then, sale 214 is paid. What does the till get?
+  passes: The same row, which says it's paid. It never gets a second code to pay.
+  steps:
+  - per-sale-code
+  hints:
+  - What stays the same when the till sends the sale again?
+  - The shop and the sale number name one sale.
+  - Allow one row for each shop and sale number, and return it whatever its state.
+- id: small-amount
+  case: A customer copies Rosa's code, changes 9.00 to 0.90 and pays. What happens?
+  passes: The answer is no. The amount doesn't match the one saved for that sale.
+  steps:
+  - per-sale-code
+  hints:
+  - Who wrote the amount in that code?
+  - You have your own record of what the sale costs.
+  - Check the payment's amount against the saved row before you say yes.
+- id: lost-news
+  case: Sale 214 is paid, and the cafe's Wi-Fi drops at that moment. Does the till ever turn green?
+  passes: Yes. It asks when it reconnects, and every {{till_ask}} while the code is up.
+  steps:
+  - tell-the-till
+  hints:
+  - What happens to news that is sent while nobody can hear it?
+  - The database still knows that the sale is paid.
+  - Push the news, and let the till ask as well.
+- id: told-twice
+  case: '"P1 settled" arrives twice at the same instant, on two servers. How much does Rosa''s balance go up?'
+  passes: 9.00. The payment id may appear once in the credits table, so the second is refused.
+  steps:
+  - same-message
+  hints:
+  - What is the same in both messages?
+  - If both servers look first, both find nothing.
+  - Make the payment id unique, and save the line and the balance in one transaction.
+- id: two-payers
+  case: Mia and Ben both pay for sale 214 at the same instant. Who is charged?
+  passes: Only one. A single update holds the sale for the first, and the network is told no for the second.
+  steps:
+  - two-phones
+  hints:
+  - When does the network ask you, before or after the money moves?
+  - Reading the sale and then saying yes leaves a gap.
+  - Change the sale from open to held in one update, and say yes only if it changed.
+- id: silence
+  case: You said yes to P1, and then heard nothing. Mia's phone says "processing". What does your till say, and what
+    does your system do?
+  passes: It says the payment is being checked, and not to pay again. It asks the network about P1 until it gets an outcome.
+  steps:
+  - no-answer
+  hints:
+  - Could she have paid? Could she not have?
+  - A guess is wrong in one of the two.
+  - Keep the sale held, and ask the network about P1, waiting a little longer each time.
+- id: late-cancel
+  case: P1 is cancelled, the sale opens, and P2 now holds it. Then "P1 cancelled" arrives again. What happens to P2's hold?
+  passes: Nothing. A cancel opens the sale only where it's still held by the same payment.
+  steps:
+  - no-answer
+  - two-phones
+  hints:
+  - Which payment does the message talk about?
+  - The row says who holds the sale.
+  - Open the sale only where it's held by P1.
+- id: cash-then-tap
+  case: Omar scans the code for sale 215, pays cash, and taps Pay on the bus. Is he charged? And if Rosa forgot to cancel?
+  passes: No, because taking cash closed the sale. If she forgot, the code still ends after {{code_life}}, by your own clock.
+  steps:
+  - close-code
+  hints:
+  - His phone already has the code.
+  - The network asks you before it moves his money.
+  - Close the sale when cash is taken, and check an end time in the update that holds a sale.
+- id: dead-database
+  case: Your database holds sale 214 for P1, says yes, and dies. Another machine takes over. Can Ben pay for sale 214 now?
+  passes: No. The write was on a second machine before you said yes, so the sale is still held.
+  steps:
+  - standby
+  hints:
+  - Which machines knew about the hold when you said yes?
+  - A copy that runs a moment behind can miss it.
+  - Answer the network only once a standby has the write too.
+- id: during-the-switch
+  case: Your database is switching over, which takes {{failover_time}}. "P5 settled" arrives. Is the credit lost?
+  passes: No. It gets no reply, so the network repeats it for {{resend_for}}. After a longer outage, the checker asks.
+  steps:
+  - standby
+  - no-answer
+  hints:
+  - What does the network do when it hears no reply?
+  - Compare how long it repeats with how long the switch takes.
+  - Reply only once it's saved. The repeat covers the switch, and asking covers the rest.
+- id: printed-page
+  case: Rosa closed Monday at 15.00. On Tuesday, Lena's 6.00 from Monday turns out to have settled. What does Monday say?
+  passes: 15.00, as before. The 6.00 is a new line on Tuesday, and it names Monday's sale.
+  steps:
+  - day-report
+  hints:
+  - What has Rosa already done with Monday's page?
+  - A closed day shouldn't change.
+  - Add a new line on the day you learn it, with the sale's number.
+- id: equal-totals
+  case: Your Monday total and the network's are both 15.00. Rosa is still 6.00 short. Does your design find out why?
+  passes: Yes. It matches by payment id, finds P3 only in the file, and credits it. P4, only in ours, waits for the next file.
+  steps:
+  - match
+  hints:
+  - Can two mistakes of the same size hide each other?
+  - Every payment has an id that both sides know.
+  - Match by payment id, and give each kind of difference its own answer.
+- id: took-cash
+  case: The network is silent for an hour, so Rosa takes cash for sale 214. Then P1 turns out to have settled. What happens to
+    Mia's money?
+  passes: P1 is credited like any payment, flagged because the sale was paid in cash, and sent back.
+  steps:
+  - quiet-network
+  hints:
+  - Is P1 real money?
+  - The sale should remember how it was paid, and which payment once held it.
+  - Credit it, flag it, and send it back.
+self_check:
+  mid:
+  - I made a code for each sale, and checked the amount against a saved row.
+  - I told the till, and gave it a way to ask.
+  - I credited a repeated message once, by its payment id.
+  - I kept a line for each payment, as well as a balance.
+  senior:
+  - I refused a second payment before any money moved, with a single update.
+  - I treated silence as unknown, and asked the network.
+  - I gave each code an end time, checked by my own clock.
+  - I had each yes on two machines before answering.
+  - I matched the day by payment id, and not by total.
+  staff:
+  - I said what the shopkeeper sees in every failure.
+  - I sized the tills' asking, and showed that one database is enough.
+  - I handled news that comes after the day is closed, or after the sale has moved on.
+  - I said what changes for a wallet that never asks.
+variants:
+- id: split-the-bill
+  title: Friends split the bill
+  change: Let several people each pay a part of one sale. What does the sale's row hold now, and when is it paid?
+- id: online-checkout
+  title: The code is on a web page
+  change: Show the code on a shop's web page instead of a till. Who is waiting for the green screen, and how long should a code live?
+- id: parking-meter
+  title: A machine with nobody beside it
+  change: A parking meter shows the code, and nobody is there to decide. What does it do when no answer comes?

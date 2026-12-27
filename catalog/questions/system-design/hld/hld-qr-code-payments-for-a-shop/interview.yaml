@@ -1,0 +1,223 @@
+# The interviewer's notes, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design QR code payments for shops. A customer scans a code at the till and pays from whatever
+  bank or wallet they use. Each payment must reach the shop's account exactly once, and the day's report
+  must match the money received. How would you build it?
+clarifications:
+- ask: Do we connect to each bank and wallet?
+  answer: No. They share one payment network, which moves money between them. Every app on it reads the same
+    kind of QR code.
+  shows: question@ask
+- ask: What does the network send us?
+  answer: Two messages about each payment. First a question, before any money moves, with the payment's id, the amount
+    and whatever id was in the code. Then the outcome, settled or cancelled, with the same ids.
+- ask: What if we say no?
+  answer: The network cancels the payment, and the customer isn't charged.
+- ask: What if we're slow to answer?
+  answer: After {{answer_deadline}} with no answer, it cancels.
+- ask: What if we miss the outcome?
+  answer: It repeats the outcome for {{resend_for}}, then stops. You can also ask it about a payment by its id,
+    and it sends a file of the day's settled payments each morning, with the same ids.
+- ask: When does the network's day end?
+  answer: At 20:00. The shop's day ends when the shopkeeper closes the till.
+- ask: How many shops and sales?
+  answer: '{{shops}}, and {{peak_sales}} at lunch.'
+- ask: What can one database take?
+  answer: About {{db_ops}}, if they're small.
+- ask: Can two people split a bill?
+  answer: No. One sale is one payment, for the full amount.
+- ask: What's at the counter?
+  answer: A till with a screen and an internet connection.
+- ask: Do we hold the customers' money?
+  answer: No. Their bank or wallet does. We only keep the shops' accounts.
+path:
+- phase: 'Scope: who moves the money, and what we hear about it'
+  minutes: 5
+  steps: []
+- phase: 'A working sale: a code, a payment, and the till hears'
+  minutes: 8
+  steps:
+  - sticker
+  - per-sale-code
+  - tell-the-till
+- phase: Repeats, two payers, and silence
+  minutes: 15
+  steps:
+  - same-message
+  - two-phones
+  - no-answer
+- phase: Old codes, and a database that dies
+  minutes: 8
+  steps:
+  - close-code
+  - standby
+- phase: The daily report, and matching it
+  minutes: 9
+  steps:
+  - day-report
+  - match
+probes:
+- step: per-sale-code
+  first: Two customers owe the same amount at the same moment. How do you know whose payment came in?
+  push:
+  - The till didn't get your reply, and sends the sale again. What happens?
+  - A customer edits the amount in the code. What happens?
+  good: Saves a request for each sale and puts its random id in the code. Checks the amount against the saved row. Keeps
+    one row per shop and sale number, so a resend gets the same row, whether it's open or already paid.
+- step: tell-the-till
+  first: The payment is done. How does the shopkeeper know?
+  push:
+  - The shop's Wi-Fi drops just as you send it. Now what?
+  - What do all those tills cost your database at lunch?
+  good: Never trusts the customer's screen. Sends the news over an open connection, and lets the till ask as well.
+    Sizes the asking. About {{codes_up}} are up at lunch, each for about {{screen_time}}. Every second is {{asks_each_second}};
+    every {{till_ask}} is {{till_asks}}.
+- step: same-message
+  first: Your server credits a payment, then dies before it replies. What does the network do, and what do you do?
+  push:
+  - Two copies of the message reach two of your servers at the same time.
+  good: Expects the repeat. Lets each payment id into the credits table once, and saves that line, the balance and the sale's
+    state in one transaction. Sees that looking first and writing after lets both copies in.
+- step: two-phones
+  first: Two friends scan the same code, and both tap Pay. What happens?
+  push:
+  - Both questions reach your servers in the same millisecond. Walk me through it.
+  - The network asks you about the first one again. What do you say?
+  good: Decides when the network asks, before money moves. Takes the sale in one update that works only while it's
+    open, and records which payment has it. Says no to the other, and yes again to the first while it holds the sale or has paid it.
+    The credit marks the sale paid only where that payment holds it.
+- step: no-answer
+  first: You said yes to a payment, and then heard nothing. What does the till say?
+  push:
+  - The network says "still processing". What do you do with the sale?
+  - You learn it was cancelled, but late, after somebody else started paying. Is that a problem?
+  good: Doesn't guess. Tells the shopkeeper it's being checked, and that nobody should pay again. Asks the network by payment
+    id after about {{check_after}}, and again with growing waits. A cancel opens the sale only if that payment still holds it.
+- step: close-code
+  first: A customer scans, then pays cash and leaves. On the bus, his phone still shows the Pay button.
+  push:
+  - The shopkeeper forgot to press Cancel. What then?
+  - She cancels at the very moment he pays.
+  good: Closes the sale when cash is taken, and gives each code an end time, here {{code_life}}, checked by
+    our own clock in the update that takes the sale. A cancel and a payment race for one row, and the first one wins.
+- step: standby
+  first: You've said yes to a payment, and your database dies a second later. What's true now?
+  push:
+  - Your backup machine takes about {{failover_time}} to take over. What do customers see?
+  - Do you need more than one database for the load?
+  good: Has the write on a second machine before saying yes. New payments get no answer and are cancelled, so nobody is charged.
+    Outcomes are repeated for {{resend_for}}, longer than the switch. Works out that {{peak_ops}} fits in one database.
+    After the switch, tills ask again after a random wait, or up to {{codes_up}} would be asked about at once.
+- step: day-report
+  first: A payment from yesterday settles this morning. The shopkeeper printed yesterday's report. What changes?
+  push:
+  - A payment is credited at the exact moment she closes the day.
+  - The job that makes the report runs an hour late. What does it say?
+  good: Never changes a closed day. Adds a new line today that names yesterday's sale. Makes closing and crediting take turns
+    on one row, so a line lands on one side or the other. Counts a sale as paid on a day only if its credit line has that
+    day's date, so a late run gives the same page.
+- step: match
+  first: Your total for the day equals the network's total. Is the day right?
+  push:
+  - The network's list has a payment you never credited. What do you do?
+  - You have one that isn't on their list.
+  good: Compares by payment id, since two differences can cancel out. Credits what was missed, today. Looks for the other in the
+    next file, because the network's day ends earlier, and then hands it to a person.
+- step: quiet-network
+  first: The network goes silent for an hour at lunch. What can the shopkeeper do?
+  push:
+  - She takes cash, and then the payment turns out to have settled.
+  good: Lets her take it another way, and records that on the sale with the payment's id. If the payment settles after all, credits it,
+    flags it and sends it back once, with an id made from the payment's. Asks about the held sales gently when the network returns.
+- step: fake-codes
+  first: Someone sticks their own code over a shop's. What can you do?
+  push:
+  - And if someone sends you a fake "it settled"?
+  good: The app shows the shop's name before the PIN. Request ids are random. The network signs its messages, and we check the
+    signature first.
+- step: other-wallets
+  first: A big wallet isn't on the network, and only tells you after it has moved the money. How do you add it?
+  good: Writes an adapter to the same three calls. Can't refuse a second payment there, so credits it, flags it and sends it back.
+    Matches that wallet's own daily file.
+- step: more-shops
+  first: Ten times the shops. What breaks first?
+  good: Works out {{grown_ops}}, too many for one database. Splits by shop into about {{grown_dbs}}, each with today's
+    load, with the database's name in the request id so the network's question finds it. Two standbys can't take the tills' {{grown_asks}}
+    instead, because each also applies every write.
+wrong_roads:
+- says: Read the sale, and say yes if it's open
+  exposes: Two servers can both read "open" before either writes, and both payments go through.
+  shows: two-phones
+- says: Treat a timeout as a failed payment, and let the customer pay again
+  exposes: The money may have moved, and then they pay twice.
+  shows: silence
+- says: Look up the payment id first, then insert it if it's missing
+  exposes: Two copies of a message can both find nothing, and both credit it.
+- says: Compare the day's totals
+  exposes: A payment missing on each side, of the same size, leaves the totals equal.
+  shows: match@totals
+- says: Edit yesterday's report when late news comes
+  exposes: The shopkeeper's printed page no longer agrees, and nothing shows why.
+- says: Split the database to survive a crash
+  exposes: Each part can still die with the promises it holds. Splitting is for size, and this fits in one.
+  shows: load
+levels:
+  mid: Makes a code for each sale, checks the amount against a saved row, and tells the till. Credits a repeated
+    message once, by payment id. Sees that two people can pay for one sale once shown the case, and stops the second.
+  senior: Decides at the moment the network asks, and takes the sale in a single update. Treats silence as unknown,
+    and asks. Gives codes an end time that the server checks. Saves each yes on two machines before answering. Matches the
+    day by payment id.
+  staff: Works out what customers and tills see during a database switch and an hour of silence. Handles late news, for
+    a closed day and for a sale that has moved on. Sizes the tills' asking and shows that one database is enough. Says
+    what to watch, and how a wallet that never asks changes the design.
+rubric:
+- dimension: requirements
+  strong: Asks who moves the money, whether the network asks first, and what happens when a message is late or lost.
+  weak: Draws boxes before knowing what the network sends, or when.
+  level:
+    mid: Asks which banks and wallets, and what the shop has at the counter.
+    senior: Asks what a late or missing message means, and whether saying no costs the customer anything.
+    staff: Also asks when each side's day ends, and how the money can be checked later.
+- dimension: estimation
+  strong: Sizes the writes and the tills' asking together, and shows one database is enough.
+  weak: Splits the data by reflex, or does sums that decide nothing.
+  level:
+    mid: Works out sales a second at the busiest hour.
+    senior: Counts the writes for each sale, and compares them with one database.
+    staff: Counts the tills' asking too, and picks its pace from the sum.
+- dimension: architecture
+  strong: A saved request for each sale, one path that credits, a checker, standbys, and a daily match, each tied to
+    a case that needs it.
+  weak: A queue, a cache and many services, with no answer for two payers or silence.
+  level:
+    mid: Reaches a code for each sale, a server, a database and a way to tell the till.
+    senior: Adds a checker that asks the network, and standbys that have each write first.
+    staff: Uses the same credit for the message, the checker and the file, and says why it's safe.
+- dimension: deepDive
+  strong: Walks two payments at the same instant through one update, and says what each side sees.
+  weak: Says "use a lock" or "use a transaction", without a case.
+  level:
+    mid: Uses the payment id to catch a repeat.
+    senior: Shows why reading first fails, and why the line, the balance and the state are saved together.
+    staff: Finds the late cancel that could free another payment's hold, and closes it.
+- dimension: tradeoffs
+  strong: Says what each choice costs, such as a held sale that nobody else can pay, or a wait for another building.
+  weak: Presents every choice as free.
+  level:
+    mid: Names what asking every second costs, once asked.
+    senior: Weighs refusing the second payment against sending it back.
+    staff: Says when they'd choose differently, such as a wallet that only tells us afterwards.
+- dimension: communication
+  strong: Follows one sale, and says what each person at the counter sees when it goes wrong.
+  weak: Lists parts, and never says what the shopkeeper sees.
+  level:
+    mid: Explains the normal sale clearly from start to end.
+    senior: Leads through the failures in order, without being asked for each.
+    staff: Keeps to time, and names the open risks before the interviewer does.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what the shopkeeper or the customer sees in that moment.
+  Listen for the two-payers case. Many candidates treat the second payment as a repeat of the first and drop it, which loses a
+  customer''s money. Ask whose money that was. If they read the sale and then write, ask what happens when two servers do it together. On silence,
+  both guesses fail: treating it as paid gives away the goods, and treating it as failed can charge twice. If they add a queue or a cache, ask which
+  case needs it. A candidate who splits the database early isn''t wrong, but ask for the sum. If they take both payments and send one back, that works
+  at a cost, and it''s the only way for a wallet that never asks. Don''t give the pace of the tills'' asking or the end time of a code; let them pick, and ask why.
+  Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes.'
