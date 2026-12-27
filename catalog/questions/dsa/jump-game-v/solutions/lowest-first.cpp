@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <initializer_list>
 #include <numeric>
 #include <vector>
 using namespace std;
@@ -11,17 +10,22 @@ public:
         vector<int> order(n);
         iota(order.begin(), order.end(), 0);
         sort(order.begin(), order.end(), [&](int a, int b) { return arr[a] < arr[b]; });
-        vector<int> best(n, 1);
+        vector<int> best(n, 0);
         for (int i : order) {
-            for (int step : {1, -1}) {
-                for (int x = 1; x <= d; x++) {
-                    int j = i + step * x;
-                    if (j < 0 || j >= n || arr[j] >= arr[i]) {
-                        break;
-                    }
-                    best[i] = max(best[i], 1 + best[j]);
-                }
+            int first = max(0, i - d);
+            int last = min(n - 1, i + d);
+            vector<int> landings;
+            for (int j = i + 1; j <= last && arr[j] < arr[i]; j++) {
+                landings.push_back(j);
             }
+            for (int j = i - 1; j >= first && arr[j] < arr[i]; j--) {
+                landings.push_back(j);
+            }
+            int longest = 0;
+            for (int spot : landings) {
+                longest = max(longest, best[spot]);
+            }
+            best[i] = 1 + longest;
         }
         return *max_element(best.begin(), best.end());
     }
