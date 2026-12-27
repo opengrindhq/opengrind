@@ -1,0 +1,225 @@
+# The interviewer's notes for live trivia, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a live quiz show on phones. A host asks a question, everyone has ten seconds to tap an answer,
+  and a wrong answer or none knocks you out. The last players in share a prize. How would you build the game behind it?
+clarifications:
+- ask: How many people play at once?
+  answer: About {{players}} on question 1. Fewer are left after each question.
+  shows: question@ask
+- ask: Does a faster answer win more?
+  answer: No. Right and on time is all that counts.
+- ask: Can a player change an answer?
+  answer: No. The first tap is final.
+- ask: What does on time mean?
+  answer: The player tapped while the phone still showed time left. How you decide that is yours to design.
+- ask: What if a player's connection drops?
+  answer: An answer we never received can't count, and the phone should say so. But nobody should go out because one of our machines failed.
+- ask: How is the prize split?
+  answer: Equally between everyone still in after the last question. The pot is $1,000. If nobody is left, it moves to the next show.
+- ask: Do we build the video stream?
+  answer: No, it exists. It can run a few seconds behind, by a different amount on each phone.
+- ask: How soon must the result show?
+  answer: Within a few seconds of the countdown on a normal night. It may take a little longer if something of ours fails.
+- ask: What does one database handle?
+  answer: Say about {{db_writes}} if you save them one at a time.
+- ask: How fast can one machine take new connections?
+  answer: Say about {{connect_rate}}, sign-in check included.
+path:
+- phase: Scope, and what on time means
+  minutes: 5
+  steps: []
+- phase: 'The simple game: the timer, late taps, repeats'
+  minutes: 11
+  steps:
+  - one-server
+  - same-timer
+  - cutoff
+  - one-answer
+- phase: 'The burst, safe answers, one result'
+  minutes: 11
+  steps:
+  - surge
+  - safe-answers
+  - one-close
+- phase: 'Crashes in the middle of a question'
+  minutes: 12
+  steps:
+  - take-over
+  - gateways
+  - hold-close
+- phase: The prize, and one follow-up
+  minutes: 6
+  steps:
+  - prize
+probes:
+- step: same-timer
+  first: One phone gets the question a second after another. What does each player see?
+  push:
+  - The phone's own clock is three seconds wrong. Does your design notice?
+  - How far apart can two phones still be?
+  good: Sends a closing time in server time, ahead of the opening. Each phone measures how far off its clock is from a
+    round trip, keeping the quickest. Says the error is up to half that trip on each phone, so two phones can differ by the sum.
+- step: cutoff
+  first: A player taps with 0.2 seconds left, and it reaches you half a second later. In or out?
+  push:
+  - The phone says the tap was in time. Do you believe it?
+  - What does a player see when the answer comes too late even for that?
+  good: Stops the phone at the end of the countdown, and takes answers for {{grace_s}} or so more by the server's clock. Never trusts
+    the phone's time. A player who misses it is told the answer didn't arrive.
+- step: one-answer
+  first: The phone never hears back, so it sends the answer again. What does your server do?
+  push:
+  - What if both copies arrive at the same instant?
+  good: One record for each question and player, checked and written in one step. The repeat gets the first one's reply, and the
+    phone shows it's locked in only on that reply.
+- step: surge
+  first: Half the players tap in the same second. What does that do to your storage?
+  push:
+  - What do you give up with that choice?
+  good: Works out {{peak_answers}} against {{db_writes}}. Batches into one database is a fair answer, if they own the close and
+    the failover on it. Memory in one server is also fair, if they see at once that a crash now loses answers.
+- step: safe-answers
+  first: The phone says "locked in", and a second later the server loses power. What happens to that answer?
+  push:
+  - When exactly do you send that message to the phone?
+  - The phone sends again while the first copy isn't saved yet. What does it hear?
+  good: Sends it only when a second machine has the answer on disk, and batches to keep that quick. A repeat waits for the same
+    write as the first copy. Says what happens when too few machines are left, which is to stop confirming.
+- step: one-close
+  first: An answer arrives just after you work out the result. Then the server restarts and does it again. Same result?
+  push:
+  - Where is it written down that the question is over?
+  - Could an answer still be on its way to storage when you compute the result?
+  good: Records the close in the same order as the answers, and counts only what comes before it. The result is worked out from
+    that record every time. Phones hear nothing until the close itself is safe.
+- step: take-over
+  first: The server running the game dies three seconds into a question. Walk me through the next five seconds.
+  push:
+  - How does the other one know it's in charge?
+  - The first server was only frozen, and it wakes up. What can it still do?
+  good: A second server already follows the record, and takes over about {{takeover_s}} later under a right that expires. Each new leader
+    has a higher number, and storage refuses writes with an older one, so the old server can change nothing.
+- step: gateways
+  first: Your new server is ready. How do {{players}} get to it?
+  push:
+  - How long does that take, at the rate one machine accepts connections?
+  - Now one of the machines holding the connections dies. Who notices, and what do they lose?
+  - Another one is still up and still talks to its phones, but it can't reach the game any more. What happens to those players?
+  good: Works out {{reconnect_all_s}} for one machine. Puts a row of servers between phones and the game that hold connections
+    and nothing else, so a dead game server disconnects nobody. A dead one of those moves only its share, after a random wait.
+    One that is cut off from a leader that is still alive closes its phones' connections after about {{give_up_s}}, so they move too.
+- step: hold-close
+  first: The crash comes one second before the countdown ends. Somebody tapped in that last second. What happens to them?
+  push:
+  - How long would you wait, and why that long?
+  - What if it still isn't fixed after that?
+  good: Keeps the countdown, and delays the close by about as long as a phone needs to get back, here {{hold_s}}. Bounds the wait, at
+    {{max_hold_s}} or so, then drops the question for everyone. Same rule when a machine holding connections dies.
+- step: prize
+  first: The program that pays the winners crashes halfway down the list. What happens when it starts again?
+  push:
+  - The money went out, but you never recorded it. How do you find out?
+  - $1,000 between three winners. What exactly does each get?
+  good: Saves every payment in one transaction before sending any, then sends each with a key the provider remembers. Works in whole
+    cents, with a stated rule for the one left over.
+- step: log-stops
+  first: The storage you trust for answers is down for thirty seconds. What do players see?
+  good: No confirmations and no close, and phones say the show has a problem. The question is dropped and recorded as dropped,
+    nobody is out, and a spare is asked. If it stays down, the show stops.
+- step: behind-the-host
+  first: One player's video is six seconds behind another's. Is that a problem?
+  good: The question card follows the server's clock, not the video, so everyone gets the same time. Leaves a gap after the host reads the
+    question, so that most viewers have heard it.
+- step: cheating
+  first: Someone changes the app. What's the most they can gain?
+  good: A few seconds of extra reading and thinking, since the right answer never leaves early, and the host says it only after the close is saved. The larger risk is one person with many accounts,
+    met by limits and by checking the few winners before paying.
+- step: wrong-key
+  first: Two questions later, you learn that the official answer was wrong. What can you do?
+  good: Adds a correction rather than editing history, and works the result out again. Players who missed later questions can't be put
+    back fairly, so the show pays them instead.
+- step: a-million
+  first: The next show has {{big_players}}. What changes?
+  good: Splits players into groups, each with its own game server and its own close, and adds up the results once every group has closed.
+    What adds them up can be rebuilt from the groups' own records.
+    Knows a delay in one group delays the show, and that the current size doesn't need it.
+wrong_roads:
+- says: Start each phone's countdown when the question arrives
+  exposes: Players on slow networks get extra time, and their countdowns end after everyone else's.
+  shows: countdowns@from-arrival
+- says: Stop taking answers when the countdown hits zero
+  exposes: A tap in the last moment is still on its way, so a fair player is out.
+  shows: on-time@tap
+- says: Let the phone say when it tapped
+  exposes: A changed app can claim any time.
+- says: Tell the phone it's locked in as soon as the answer is in memory
+  exposes: A crash a second later loses an answer the player was promised.
+- says: Run two game servers that both take answers
+  exposes: Each can end the question at its own moment, with a different result. This never works without one of them in charge.
+- says: Have every phone reconnect to the new server
+  exposes: At {{connect_rate}}, it takes {{reconnect_all_s}}, twice as long as a question.
+  shows: reconnects@one-machine
+- says: Close on time whatever happens
+  exposes: Players go out because our server died, which we agreed must not happen.
+  shows: crash-late@crash
+- says: Pay each winner and then mark them paid, with nothing else
+  exposes: A crash between the two pays somebody twice.
+  shows: pay-again@dies
+levels:
+  mid: Builds the simple game over open connections, sends a closing time, and accepts late arrivals for a moment by the server's
+    clock. Counts one answer per player. Sees that memory alone loses answers, and saves them elsewhere before confirming, once pushed.
+  senior: Confirms an answer only when two machines have it. Puts the close in the same record as the answers, so any restart gives the
+    same result. Has a standby that takes over in seconds, spreads the connections, and pays each winner once with a key.
+  staff: 'Separates the countdown from the close without a push, and says how long the close may wait and why. Shuts out an old server
+    that wakes up. Follows one answer through every crash: before it is saved, before the tick, before the close. Says when the show must
+    drop a question, and what it costs.'
+rubric:
+- dimension: requirements
+  strong: Asks what on time means, whether speed matters, and who pays when an answer is lost. Sees that a fault of ours must not knock anyone out.
+  weak: Starts with servers, and never says what fair means here.
+  level:
+    mid: Asks how many players there are and whether answers can change.
+    senior: Asks what happens to a player whose answer is lost, and by whose fault.
+    staff: Turns that into two promises the design is then checked against.
+- dimension: estimation
+  strong: Works out the answers in the busiest second and the time to reconnect everyone, and changes the design because of them.
+  weak: Lists sizes that decide nothing, or treats the audience as the hard part.
+  level:
+    mid: Compares the busiest second with what a database saves.
+    senior: Also works out how long reconnecting takes against a ten-second question.
+    staff: Adds up the wait from its parts, and says the design holds with room or where it doesn't.
+- dimension: architecture
+  strong: One server decides, a record on three machines keeps every decision, a standby follows it, and separate machines hold the connections.
+  weak: Several servers write answers to one table, and each has its own idea of when the question ended.
+  level:
+    mid: Reaches a game server, safe storage and a database, with help on crashes.
+    senior: Adds the standby and the connection servers, each for a reason.
+    staff: Says what each machine loses when it dies, and what the player sees.
+- dimension: deepDive
+  strong: Shows that the result is the same after any restart, because the close and the answers share one order. Shows an old server can change nothing.
+  weak: Says "exactly once" without saying what makes a repeat harmless.
+  level:
+    mid: Explains how one answer per player is kept.
+    senior: Explains why the close must be recorded, and before anyone is told.
+    staff: Walks through a crash at each point of the close, and gets the same result each time.
+- dimension: tradeoffs
+  strong: 'Names what each choice costs: seconds added to every result, a machine that sits idle, a late close on a bad night.'
+  weak: Presents each choice as free, or as the only one.
+  level:
+    mid: Names the cost of waiting after the countdown.
+    senior: Weighs a batched database against memory with a record, and says why they pick one.
+    staff: Weighs holding the close against dropping the question, and gives the point where one becomes the other.
+- dimension: communication
+  strong: Follows one player's tap, and says who gets hurt before each fix.
+  weak: Draws every box first, and can't say which failure each one is for.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads from one failure to the next.
+    staff: Keeps time, and steers to the crash in the last second.
+notes: 'Never hand over a fix. When a candidate is stuck, name the player: what does Maya see now? The audience is not the hard part,
+  so don''t let the scaling talk eat the time meant for crashes. Listen for the moment they separate the phone''s countdown from the server''s
+  close, which is the heart of the question. Many candidates say "exactly once" and stop, so ask what the server does with the second copy.
+  A batched database in place of memory and a record is a fair design: push it on how fast it recovers and how the close is made safe. Two
+  servers that both decide, and phones that report their own tap time, both fail, so don''t say either could work. If asked for a number that isn''t
+  here, let the candidate assume one and say so. Judge by what they reached alone: a step reached only after a nudge counts a level lower. Keep to the
+  phase minutes, and always leave the last six for the prize.'

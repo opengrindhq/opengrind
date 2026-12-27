@@ -1,0 +1,194 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the game behind a live quiz show on phones. About {{players}} play at once. Each question gives everyone
+  ten seconds, and a wrong answer or none knocks you out. The last players in share $1,000. No fault of ours may knock out a
+  player, even when a server dies halfway through a question.
+plan:
+- part: 'Scope: what on time means, and whose fault counts'
+  minutes: 5
+- part: A simple game for a night when nothing fails
+  minutes: 10
+- part: 'The burst of answers, and keeping them safe'
+  minutes: 12
+- part: Crashes in the middle of a question
+  minutes: 12
+- part: Splitting and paying the prize
+  minutes: 6
+checkpoints:
+- id: slow-question
+  case: The question reaches Maya after 0.2 seconds and Omar after 1.4. When does each countdown end?
+  passes: At the same moment. Both phones count down to a closing time in the server's time, not from when the message came.
+  steps:
+  - same-timer
+  hints:
+  - What does each phone count from?
+  - A moment is the same for everyone, however late the message is.
+  - Send the opening and closing times, a few seconds early.
+- id: fast-clock
+  case: Omar's phone clock runs three seconds fast. What does he see?
+  passes: The same countdown as everyone. His phone asked the server for the time, and takes the gap off.
+  steps:
+  - same-timer
+  hints:
+  - Can the phone find out that its clock is wrong?
+  - Ask the server for the time, and note when you asked and when the reply came.
+  - The server answered about halfway. Compare that moment on both clocks.
+- id: last-tap
+  case: Maya taps at second 9.8, and her answer arrives at 10.3. Is she in?
+  passes: Yes. The phone stops at 10, and the server takes answers for {{grace_s}} more by its own clock.
+  steps:
+  - cutoff
+  hints:
+  - What did her screen say when she tapped?
+  - The phone and the server needn't stop at the same moment.
+  - Stop taps at 10, and arrivals a little later.
+- id: claimed-time
+  case: A changed app sends an answer at second 14 and says it was tapped at 9.9. Does it count?
+  passes: No. Only the time it arrives, by the server's clock, decides.
+  steps:
+  - cutoff
+  - cheating
+  hints:
+  - Which clock can a player not touch?
+  - The tap time is only a claim.
+  - Decide by when the answer reaches you.
+- id: lost-reply
+  case: Maya's answer was saved, but the reply was lost, so her phone sends it again. How many answers does she have?
+  passes: One. The repeat finds the first, changes nothing, and gets the same reply.
+  steps:
+  - one-answer
+  hints:
+  - The phone can't tell which message was lost.
+  - What names this answer and no other?
+  - Allow one answer for each question and player, checked and written in one step.
+- id: burst
+  case: '{{peak_answers}} arrive in the busiest second. Does every player still get a reply before the cutoff?'
+  passes: Yes. Answers go to memory or into batches, not one database write each.
+  steps:
+  - surge
+  - safe-answers
+  hints:
+  - How many can your database save one at a time?
+  - Many answers can share one write.
+  - Hold the open question in memory, and write answers down in batches.
+- id: ticked-then-crash
+  case: Priya's phone shows "locked in". A moment later the game server loses power. Is her answer safe?
+  passes: Yes. The tick was sent only after two machines had it on disk.
+  steps:
+  - safe-answers
+  hints:
+  - What did you check before sending the tick?
+  - The game server's own disk dies with it.
+  - Write to a log on three machines, and tick when two have it.
+- id: repeat-too-soon
+  case: Priya's phone sends again while her first answer is in memory but not yet saved. What does it hear?
+  passes: Nothing yet. The repeat waits for the same write as the first copy.
+  steps:
+  - safe-answers
+  hints:
+  - What does "locked in" promise?
+  - Being in memory isn't enough for the first copy, so it isn't for the second.
+  - Reply to both when two machines have the answer.
+- id: same-result
+  case: Leo's answer arrives at 12.1, after the close. The server restarts and works the result out again. Is Leo in?
+  passes: No, both times. The close is an entry in the log, and only answers before it count.
+  steps:
+  - one-close
+  hints:
+  - What did the first server know that the log doesn't say?
+  - The end of the question is a decision too.
+  - Write the close in the log, behind every answer you took.
+- id: early-crash
+  case: The game server dies at second 3. Who takes the next answer, and when?
+  passes: A standby that was already following the log, about {{takeover_s}} later.
+  steps:
+  - take-over
+  hints:
+  - Starting a new machine takes a minute or more.
+  - What could a second server be reading all along?
+  - Give the right to lead a time limit. When it runs out, the standby takes it.
+- id: old-leader
+  case: The old game server was only frozen. It wakes and tries to close the question. What happens?
+  passes: The log refuses it, because its leader number is older than the new one's.
+  steps:
+  - take-over
+  hints:
+  - The old server still believes it's in charge.
+  - Someone else has to be able to tell the two apart.
+  - Number each leader, and refuse writes with an older number.
+- id: everyone-back
+  case: The standby is ready. How many phones have to reconnect?
+  passes: None. Gateways hold the connections, and they find the new leader.
+  steps:
+  - gateways
+  hints:
+  - Work out how long {{players}} take at {{connect_rate}}.
+  - The machine that decides needn't hold the connections.
+  - Put servers in between that only hold connections.
+- id: late-crash
+  case: The game server dies at second 9, and Maya taps at 9.8. The standby is ready at 12. Is she in?
+  passes: Yes. The new leader holds the close for {{hold_s}}, and her phone is still sending.
+  steps:
+  - hold-close
+  hints:
+  - Did the crash take any thinking time from her?
+  - The countdown and the close are two different things.
+  - End the countdown on time, and let the close wait.
+- id: lost-gateway-late
+  case: A gateway dies at second 9. When may the question close?
+  passes: No sooner than {{hold_s}} after it was last heard from, so its phones can come back through another.
+  steps:
+  - hold-close
+  - gateways
+  hints:
+  - How long do its phones need to notice, connect and send?
+  - Who has to know that it died?
+  - Treat it like a dead game server, and hold the close.
+- id: cut-off-gateway
+  case: A gateway can't reach the game server any more, but its phones still hear it. What happens to their answers?
+  passes: They get there another way. After {{give_up_s}} of silence, with a leader that's still alive, the gateway closes its phones' connections, and they come back through the others before the close.
+  steps:
+  - gateways
+  - hold-close
+  hints:
+  - Do those phones have any reason to move?
+  - Only the gateway knows that it's cut off. How can it tell that from a dead game server?
+  - Ask the log's machines who leads. If the leader is alive, let the phones go.
+- id: paid-once
+  case: The payout worker pays Maya, then dies before it records it. It starts again. What does she get?
+  passes: One payment of $333.33. The second try carries the same key, and the provider has already paid it.
+  steps:
+  - prize
+  hints:
+  - Marking her paid, before or after, isn't enough on its own.
+  - Which trick made a repeated answer harmless?
+  - Save every payment first, then send each with a key made of the show and the player.
+self_check:
+  mid:
+  - I sent a closing time, not a number of seconds.
+  - I stopped the phone first and the server a little later.
+  - I counted one answer for each question and player.
+  - I didn't send the right answer before the question had closed.
+  senior:
+  - I said "locked in" only when two machines had the answer.
+  - I recorded the close in the same order as the answers.
+  - I had a standby that takes over in seconds.
+  - I worked out how long it takes to reconnect everyone.
+  - I saved every payment before sending the first.
+  staff:
+  - I kept the countdown on time and let the close wait, and said for how long.
+  - I shut out an old server that wakes up.
+  - I said what the player sees in each failure.
+  - I said when a question is dropped, and that nobody goes out for it.
+variants:
+- id: speed-counts
+  title: Faster answers score more
+  change: Score each right answer by how quickly it was tapped. The server now needs the time of the tap. What can you trust, and how
+    do you treat a phone on a slow network?
+- id: extra-life
+  title: Extra lives
+  change: A player may use one extra life in a show to survive a wrong answer. Where is it recorded, and how is it used exactly once
+    if the server dies during the close?
+- id: teams
+  title: Teams of four
+  change: Four friends play as a team, and the first two matching taps lock the team's answer. What is the key now, and what happens when two
+    taps arrive together?

@@ -1,0 +1,347 @@
+# Sam's lesson for live trivia: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-server
+  frame: We're building a live quiz on phones. The host asks a question, everyone has ten seconds to tap, and a
+    wrong answer knocks you out. Let's start with the simplest thing that works, on a night when nothing goes
+    wrong.
+  ask: What's the simplest way to ask everyone a question, and then know who is still in?
+  answers:
+    right:
+    - One server sends the question to every phone, saves each answer in a table, and keeps the players who chose the right one.
+    - Keep a connection open to each phone, collect the answers in a database, and query it when the time is up.
+    wrong:
+    - says: Let each phone check its own answer and report whether it was right
+      breaks: The right answer is then on every phone, where a changed app can read it.
+    - says: Let phones ask the server every second whether there's a new question
+      breaks: Some players see the question up to a second after others. An open connection lets the server send it to everyone at once.
+  hint: Who has to hear the question, and who has to hear the answers? What has to be open between them?
+  beats:
+  - say: Use one game server and one database. Everyone who joins before question 1 is in.
+    board: map@one-server
+  - say: Each phone opens a WebSocket to the game server. That's a connection that stays open, on which either side can send at any time.
+    note: 'WebSocket: open, both ways'
+  - say: The server sends the question with "you have 10 seconds". Each tap comes back as a message, and becomes a row in a table.
+    board: answer-table@rows
+  - say: Meet our five players. Maya, Priya, Ines and Leo tap Saturn. Omar taps Jupiter. The question was which planet is the least dense, so it's Saturn.
+  - say: When the time is up, a query keeps the players who were in and chose Saturn. The server tells each phone, and only then sends the right answer.
+    board: answer-table@kept
+  - say: This design trusts every message to arrive, once, and at once. From here on, one of those fails in every step, and we ask who gets hurt.
+  term: websocket
+- step: same-timer
+  frame: Here's the first thing that goes wrong. The question reaches Maya's phone after 0.2 seconds, and Omar's
+    after 1.4. Each counts ten seconds from when it came. So Omar gets 1.2 seconds more than Maya.
+  ask: The question takes longer to reach some phones than others. How do all the countdowns end together?
+  answers:
+    right:
+    - Send the closing time instead of a length, and correct each phone's clock against the server's.
+    - Send the question early with the time it opens and ends, in server time.
+    wrong:
+    - says: Send "time is up" to every phone at second 10
+      breaks: That message is late on slow phones too, by as much as the question was.
+      shows: countdowns@from-arrival
+    - says: Use each phone's own clock
+      breaks: Omar's clock runs three seconds fast, so his countdown would end at second 7.
+    - says: Show the countdown in the video
+      breaks: The video runs a few seconds behind, by a different amount on each phone.
+  hint: What if the message didn't say how long, but when?
+  beats:
+  - say: Here are the two countdowns. Each starts when the question arrives, so they end apart.
+    board: countdowns@from-arrival
+  - say: Send the moment, not the length. The question opens at eight o'clock and ends ten seconds later, by the server's clock.
+    note: send the moment, not the length
+  - say: Send it {{lead_s}} early, so it's on every phone before it opens. The app keeps it hidden until then. Now both countdowns end together.
+    board: countdowns@from-clock
+  - say: But Omar's own clock runs three seconds fast. So when he joins, his phone asks the server for the time.
+    board: clock-check@trip
+  - say: It asks at 5.0 on its own clock, and has the reply at 5.2. The server says 2.1. It most likely answered halfway, at 5.1. So the phone is 3.0 fast.
+    board: clock-check@gap
+  - say: That gap is called the phone's clock offset. The phone takes it off every time it shows. It asks a few times and keeps the quickest reply, because that one has the least room for error.
+    note: 'clock offset: how far off the phone is'
+  - say: It isn't exact. Each phone is within half its quickest round trip, usually a tenth of a second or so. People don't notice that.
+    board: map@same-timer
+  term: clock-offset
+- step: cutoff
+  frame: The countdowns end together now. But a tap still has to travel. Maya taps Saturn at second 9.8, with time
+    still on her screen. Her answer reaches us at 10.3.
+  ask: Maya tapped at 9.8 and her answer arrived at 10.3. Is she on time, and who says so?
+  answers:
+    right:
+    - She's on time. The phone stops at 10, and the server takes answers a little longer, by its own clock.
+    - Yes, if the server waits a short while after the countdown for answers on their way.
+    wrong:
+    - says: No, the question closed at 10
+      breaks: Her screen still showed time left, so she'd be out through no fault of hers.
+      shows: on-time@tap
+    - says: Yes, because her phone says she tapped at 9.8
+      breaks: A changed app can claim any time it likes, even for an answer picked at second 14.
+    - says: Wait until every phone has answered
+      breaks: Some players never tap, so the question would never end.
+  hint: Does the phone have to stop at the same moment as the server?
+  beats:
+  - say: Keep two lines, not one. The phone stops taking taps at 10. The server takes answers for {{grace_s}} more, and then works out the result.
+    board: on-time@cutoff
+  - say: That extra time is a grace period. We'll call its end the cutoff, at second 12. Maya's answer lands inside it.
+    note: 'grace period: phone stops at 10, server at 12'
+  - say: The server's clock decides, by when the answer arrives. Nothing the phone claims about time is used.
+  - say: Now Leo. He tapped at 9.5, but his own network held it up, and it arrives at 12.1. He's out, and his phone tells him his answer didn't reach us in time.
+  - say: Why {{grace_s}}? If a phone hears nothing within {{resend_s}}, it sends again. So the wait covers a slow network, or one lost message.
+  - say: A changed app gets those seconds to think. That's worth little, because speed earns nothing and the right answer isn't out yet.
+  term: grace-period
+- step: one-answer
+  frame: Sending again saves a lost message, but look what it can do. The server saves Maya's Saturn, and the reply
+    is lost. Her phone sends it again. Now the table has two Saturns from Maya.
+  ask: Maya's phone got no reply, so it sends her answer again. How do we count her once?
+  answers:
+    right:
+    - Allow one row for each question and player, so the repeat changes nothing and gets the same reply.
+    - Give the answer a key of question and player, and have the database refuse a second one.
+    wrong:
+    - says: Tell the phone not to send again
+      breaks: If the first message was the one that got lost, Maya is out with no answer.
+    - says: Give each message its own random id, and drop ids we've seen
+      breaks: It misses the same player answering on two phones. We'd still need one row per player.
+    - says: Look for her row first, then add one
+      breaks: Two copies that arrive together both look, both find nothing, and both write.
+  hint: What two things, together, name Maya's answer to this question and no other?
+  beats:
+  - say: The phone can't know whether its message or our reply was lost. So sending again has to be safe.
+    board: resend@lost
+  - say: Give every answer a key, made of the question and the player. The table holds one row per key.
+    note: 'key: question + player'
+  - say: The first answer takes the row. A repeat changes nothing, and gets the same reply, "locked in, Saturn".
+    board: resend@again
+  - say: A key that makes a repeat harmless is an idempotency key. The database checks and writes in one step, so two copies arriving together can't both win.
+    note: idempotency key
+  - say: On the phone, the tick shows only when that reply comes. Until then it says "sending", and keeps sending.
+  - say: The first answer to arrive is final, even if a finger slipped. We agreed to that at the start.
+  term: idempotency-key
+- step: surge
+  frame: Each answer is now one safe write to the database. But everyone answers the same question at once. If half
+    of the {{players}} tap in the same second, that's {{peak_answers}}.
+  ask: In the busiest second we get {{peak_answers}}, and the database saves about {{db_writes}}, one at a time. What now?
+  answers:
+    right:
+    - Keep the open question in one server's memory, and use the database for what lasts between shows.
+    - Insert the answers in batches, knowing that the close and the recovery must then be built on that database.
+    - Split the answers over several databases by player, knowing that they must then agree on when the question closed.
+    wrong:
+    - says: Let the database fall behind and catch up
+      breaks: Answers queue past the cutoff. Phones see no tick and send again, which adds more.
+      shows: answer-rate
+    - says: Ask phones to wait a random moment before sending
+      breaks: The wait after the countdown has to grow to cover it, so every result comes later.
+    - says: Put the answers on a log, such as Kafka
+      breaks: On its own it doesn't answer the phone or close the question, so a server must still do that. Hold on to the log, though. We need one in the next step.
+  hint: How long do we need this question's answers for, before the result is out?
+  beats:
+  - say: Here's the busiest second beside what the database saves, one row at a time.
+    board: answer-rate
+  - say: Batches are a fair answer. Hundreds of rows in each write would fit. The cost comes later, because the close and the recovery must be built on that database too.
+  - say: We'll make a different trade. Keep the open question in the game server's memory, as a map from player to choice.
+    note: 'memory: player to choice'
+    board: map@surge
+  - say: The map does the job of the table's key. The first answer takes the slot, and a repeat gets the same reply.
+  - say: Now one machine sees every answer, so it decides the close alone. The database keeps accounts, questions and winners.
+  - say: The cost is plain. Memory is gone when the server dies. We'll have to earn that back.
+- step: safe-answers
+  frame: And there it goes. At second 6 the game server loses power. Priya and Ines both have a tick on their phones,
+    and their answers were only in its memory.
+  ask: The phone shows "locked in". What has to be true before we send that?
+  answers:
+    right:
+    - The answer is saved on more than one machine, so losing any one of them can't lose it.
+    - A copy is on disk somewhere other than the game server before the tick goes out.
+    - Batch it to a database with a second copy that must confirm. It's just as safe, and the cost is that the close and the recovery must be built on that database.
+    wrong:
+    - says: The game server has it in memory
+      breaks: The server dies, and a player with a tick on the screen has no answer.
+    - says: The game server has it on its own disk
+      breaks: That disk is in the machine that just died, and the question ends in seconds.
+    - says: Send it to the copies in the background, after the tick
+      breaks: The last ticked answers may not have been copied when it dies.
+  hint: If any one machine can die, how many must have the answer first?
+  beats:
+  - say: Write before you promise. The answers wait a moment on the game server, in a batch.
+    board: tick@batch
+  - say: The batch goes to a replicated log. That's a list that is only ever added to, kept on several machines in the same order. Ours is on three.
+    note: 'replicated log: three machines, one order'
+    board: tick@copies
+  - say: When two of the three have it on disk, the tick goes out. Whichever one machine dies, a copy is left.
+    board: tick@ticked
+  - say: Batches keep it cheap. One goes out every {{batch_ms}}. So the busiest second is about {{writes_per_second}}, of about {{batch_answers}} each.
+  - say: Careful with a repeat. If the first copy is still waiting for its batch, the repeat waits for the same batch. No tick until two machines have it.
+  - say: Who joined and each question with its right answer go in the log too. So a server that restarts reads it from the start of the show, and knows everything.
+    board: map@safe-answers
+  - say: The wait is tens of milliseconds. And if two of the three machines are lost, we stop ticking rather than promise what we can't keep.
+  term: replicated-log
+- step: one-close
+  frame: The answers survive now. But Leo's came at 12.1, just after the result, and he was told he's out. His
+    answer still went into the log. The server restarts, reads it there, and now counts him as in.
+  ask: The server told Leo he was out, then restarted. Now it finds his answer in the log. How does it give the same result as before?
+  answers:
+    right:
+    - Write the close into the log as an entry, and count only the answers before it.
+    - Put a mark in the log where the question ended, and work the result out from what stands before it.
+    wrong:
+    - says: Count every answer to question 1 in the log
+      breaks: Leo's is there now, and it wasn't in the first result.
+      shows: log-entries@no-line
+    - says: Stamp each answer with its arrival time, and count those up to second 12
+      breaks: An earlier answer may still be on its way to the log, and nothing there says the wait for it is over.
+    - says: Mark players out one by one in the database
+      breaks: If the server dies halfway, some wrong answers are out and some are still in.
+  hint: What does the log not say, that the first server knew?
+  beats:
+  - say: Here's what the restarted server reads. Nothing says that Leo came late.
+    board: log-entries@no-line
+  - say: So write the close in the log too. At the cutoff, the server adds one entry behind every answer it has taken. "Question 1 closed." Then it takes no more.
+    board: log-entries@line
+    note: the close is an entry
+  - say: The result is worked out from the log alone. Who was in, the right answer, and the answers before the close.
+    board: verdicts@found
+  - say: Maya, Priya and Ines are in. Omar chose wrong, and Leo has nothing before the close.
+    board: verdicts@result
+  - say: The same entries in the same order always give the same list. Reading the log again to rebuild what a server knew is called replay.
+    note: 'replay: read the log again'
+  - say: One more rule. No phone hears "in" or "out" until the close is safely in the log, on two machines.
+  term: replay
+- step: take-over
+  frame: A restarted server gets it right. But starting a new machine takes a minute or more. This time the game server
+    dies at second 3, and the question ends at 10.
+  ask: The game server dies at second 3. The answers are in the log. Who carries on, and what if the old one wakes up?
+  answers:
+    right:
+    - A standby that reads the log as it grows takes over, and the log refuses writes from the old leader.
+    - A second server that's already up to date, with some number or right that shuts the old one out.
+    wrong:
+    - says: Run two game servers at once, so one is always up
+      breaks: Each may close the question at a different moment, so there are two results.
+    - says: The standby pings the old one, and leads if there's no reply
+      breaks: The old one may only be cut off from the standby, and then both lead.
+    - says: Start a replacement machine
+      breaks: It takes a minute or more. Nothing is lost, but the show stops.
+  hint: What could a second server be doing before the crash, so that it's ready after it?
+  beats:
+  - say: Nobody is taking answers. Priya had her tick at second 2, so hers is in the log. Ines tapped at 2.9, and is still sending.
+    board: crash-early@dies
+  - say: Keep a standby. It's a second game server that reads the log as it grows, so it always has nearly the same map in memory.
+    board: map@take-over
+  - say: The server in charge holds a lease, a right to lead that runs out unless it's renewed. The log's three machines grant it, to one server at a time.
+    note: 'lease: lead until it runs out'
+  - say: When it hasn't been renewed for {{lease_s}}, the standby gets it. It reads the last entries, and opens about {{takeover_s}} after the crash.
+    board: crash-early@carries-on
+  - say: But the old server may only have frozen. It wakes up, thinks it leads, and tries to close the question.
+    board: old-server@frozen
+  - say: So each new leader gets a higher number, a fencing token. The log refuses entries with an older one.
+    board: old-server@refused
+    note: 'fencing token: the higher number wins'
+  - say: Every decision goes in the log before a phone hears of it. So a server that can't write to the log can't tell a phone anything new.
+  - say: A shorter lease would take over sooner. It would also replace servers that had only paused.
+  - say: And if the standby dies, or has just taken over, the leader starts a new one. It reads the log from the start, and is ready in a minute or so.
+  term: fencing-token
+- step: gateways
+  frame: The standby is ready in about {{takeover_s}}. But all {{players}} were connected to the server that died. One
+    machine takes about {{connect_rate}}, so getting everyone back takes {{reconnect_all_s}}.
+  ask: The standby is ready in about {{takeover_s}}, but {{players}} were connected to the dead server. What changes?
+  answers:
+    right:
+    - Put servers in between that only hold connections, so a dead game server disconnects nobody.
+    - Spread the phones over many connection servers, so losing one touches few players.
+    - Connect every phone to both game servers from the start, knowing that both must then carry every connection.
+    wrong:
+    - says: Let them all reconnect to the standby
+      breaks: At {{connect_rate}}, the last ones are back long after the question ends.
+      shows: reconnects@one-machine
+    - says: Keep the answers on those servers in between too
+      breaks: A dead one would take answers with it, and each could close at its own moment.
+  hint: Does the machine that decides also have to be the one that holds the phones' connections?
+  beats:
+  - say: Here's the problem to scale. Everyone onto one machine takes twice as long as the question.
+    board: reconnects@one-machine
+  - say: So put a row of gateways in between. They hold the phones' connections and pass messages on. They save no answers and decide nothing.
+    note: 'gateway: holds phones, decides nothing'
+    board: map@gateways
+  - say: When the game server dies, the gateways ask the log's machines who leads now. No phone has to reconnect.
+  - say: When a gateway dies, only its own share moves. With {{gateways}}, that's {{players_per_gateway}}.
+    board: lost-gateway@moved
+  - say: Each of those phones waits a short random moment, connects to another gateway, and asks where the question stands. With no tick, it sends its answer again. The key makes that safe.
+  - say: That takes about {{back_s}}, not {{reconnect_all_s}}.
+    board: reconnects@shared
+  - say: Now a sneakier fault. A gateway loses the game server, but its phones still hear it. They'd stay, and their answers would go nowhere.
+  - say: So after {{give_up_s}} of silence, the gateway asks the log's machines whether the leader still renews its lease. If not, the game server is down, and the gateway keeps its phones and waits.
+  - say: If the lease is still renewed, or nobody answers, the gateway itself is cut off. It closes its phones' connections, so they move to the others.
+    note: 'cut off? let the phones go'
+  - say: Gateways help on the way out too. The game server sends each question to {{gateways}}, not to every phone. And they all keep their clocks close together, so a phone can ask its gateway for the time.
+  term: gateway
+- step: hold-close
+  frame: A dead server now costs a few seconds, which is too long near the end of a question. This time the game
+    server dies at second 9. Maya taps at 9.8. The standby is in charge at 12, just as the cutoff passes.
+  ask: The game server dies at second 9, and the standby is ready at second 12, right at the cutoff. Should it close the question?
+  answers:
+    right:
+    - No. The countdown ended on time, but the close waits a few seconds for answers already tapped.
+    - Hold the close, so that phones can get their answers to the new server.
+    - Drop the question and ask a spare one. That's fair, but everyone who was right must do it again, so we keep it as the last resort.
+    wrong:
+    - says: Yes, the cutoff is the cutoff
+      breaks: Everyone who tapped after second 9 is out because our server died.
+      shows: crash-late@crash
+    - says: Restart the countdown on every phone
+      breaks: Everyone gets a second go at a question they've already read, and nobody had lost any time to think.
+    - says: Keep everyone in for this question
+      breaks: Wrong answers and people who never tapped stay in, and share the prize.
+  hint: The question and its timer were already on the phones. So what did the crash really take from Maya?
+  beats:
+  - say: From 9 to 12, nobody took answers. Maya's phone kept sending.
+    board: crash-late@crash
+  - say: The countdown can't wait, but the close can. The question was already on every phone, so people read and tapped as usual.
+  - say: So a new leader always gives an open question at least {{hold_s}} more. Maya's answer lands at 12.3, and the close comes at 17. She's in.
+    board: crash-late@hold
+    note: the close can wait
+  - say: Same rule for a gateway. If one is lost during a question, the close comes no sooner than {{hold_s}} after we last heard from it. {{give_up_s}} of silence counts as lost, whether it died or was cut off.
+  - say: Why {{hold_s}}? We check on each gateway every second, so we last heard from it at most a second before the fault. Its phones need up to {{back_s}} to come back. That's {{give_up_s}} of silence, a random wait, then connecting.
+  - say: That's also why a question goes out {{lead_s}} early. A phone that loses its gateway just then is back before the question opens.
+  - say: On a normal night, the game server asks every gateway to pass on the answers it has received, and closes when all have. What reached a gateway before that request counts.
+  - say: The host says the right answer only when the close is in the log. Otherwise someone could hear it during a hold, and then tap.
+  - say: A hold can't last for ever. After {{max_hold_s}}, the host drops the question. Nobody is out, and a spare is asked.
+- step: prize
+  frame: Every question now ends with the right people in. Maya, Priya and Ines are the last three, and share $1,000.
+    The program that pays them sends Maya her money, then dies. It starts again, and Maya is paid twice.
+  ask: The program that pays the winners dies after paying Maya. How do we make sure nobody is paid twice, or missed?
+  answers:
+    right:
+    - Save a row for every payment first, then send each one with a key the provider remembers.
+    - Write down who is owed what in one transaction, and make every payment safe to send twice.
+    wrong:
+    - says: Mark each winner as paid after sending the money
+      breaks: It can die between the two, and then Maya is paid again.
+      shows: pay-again@dies
+    - says: Mark each winner as paid before sending the money
+      breaks: It can die between the two, and then Maya is never paid.
+    - says: Divide with decimals and round
+      breaks: The rounded shares may add up to more than the pot, or less.
+  hint: You've made a repeat harmless once already, with Maya's answer. What was the trick?
+  beats:
+  - say: First the shares. Work in whole cents. Each winner gets 33,333 of the 100,000 cents, and the one left over stays with the show.
+    board: split@shares
+  - say: Write down every payment before sending any. The winners come from the log, so a new leader works out the same ones.
+  - say: Save one row per winner in a ledger, a table of who is owed what. All the rows go in together, or none do. A row that's already there is skipped, so saving them twice adds nothing.
+    note: 'ledger: who is owed what'
+    board: map@prize
+  - say: Then a payout worker takes each unpaid row, and sends it to the payment provider with a key. The key is the show and the player.
+    board: pay-again@dies
+  - say: Say it dies before it marks the row paid. It starts again and sends the same key. The provider has already paid that key, so it doesn't pay twice.
+    board: pay-again@again
+  - say: That leans on the provider remembering keys. If it doesn't, the worker asks "did this go through?" before it tries again.
+  - say: And if the database is down when we save the rows, the winners are still in the log. We try again until it's back.
+  term: ledger
+recap:
+- say: Here's the whole system. We started with one server and one table, and let something go wrong in each step.
+  board: map
+- say: A slow message gave us a closing time. A late tap gave us two lines. A repeat gave us a key.
+  board: flow-answer
+- say: The burst moved the answers into memory. A crash gave us the log, then the close as an entry, then a standby with a number that shuts the old one out.
+- say: Lost connections gave us gateways. A crash in the last second taught us to wait. And the payout gave us rows and keys.
+  board: flow-close
+- say: If you remember one thing, make it this. The countdown always ends on time. The close is a separate decision, written down once, and it can wait when the fault is ours.
