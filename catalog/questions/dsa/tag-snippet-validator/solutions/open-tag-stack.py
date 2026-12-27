@@ -1,9 +1,10 @@
 def is_valid(code):
-    stack = []
-    closed = False
+    stack = []  # names of the tags still open, newest last
+    closed = False  # has the outer tag pair ended?
     i = 0
     n = len(code)
     while i < n:
+        end = i  # the last character of the piece that starts at i
         if not stack and (closed or code[i] != "<"):
             return False
         if code[i] != "<":
@@ -12,13 +13,17 @@ def is_valid(code):
         if code.startswith("<![CDATA[", i):
             if not stack:
                 return False
-            end = code.find("]]>", i + 9)
-            if end < 0:
+            marker = code.find("]]>", i + 9)
+            if marker < 0:
                 return False
-            i = end + 3
+            end = marker + 2  # everything up to the first ]]> is plain text
+            i = end + 1
         elif code.startswith("</", i):
             end = code.find(">", i)
-            if end < 0 or not stack or stack[-1] != code[i + 2:end]:
+            if end < 0 or not stack:
+                return False
+            name = code[i + 2:end]
+            if name != stack[-1]:  # only the newest open tag may close
                 return False
             stack.pop()
             if not stack:
