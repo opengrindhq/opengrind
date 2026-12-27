@@ -12,6 +12,8 @@ Take a free item, put it in the line-up, and cross off the arrows that leave it.
 
 <figure data-figure="items-alone"></figure>
 
+The picture shows the free items and the line-up as two rows. The code keeps them in one list. Everything before the point it has reached is placed, and everything after it is free and waiting.
+
 Every arrow is obeyed, but group 0 is scattered. Pulling each group together where its first item stands gives `2, 1, 0, 4, 3, 5, 6`. Now 1 stands before 3, and the arrow from 3 to 1 is broken.
 
 The item order can't tell us which group goes first. Something else has to.

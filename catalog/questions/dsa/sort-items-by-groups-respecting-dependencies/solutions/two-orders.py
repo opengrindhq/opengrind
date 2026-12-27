@@ -39,7 +39,8 @@ def sort_items(n: int, m: int, group: list[int], before_items: list[list[int]]) 
 
 
 def order_nodes(next_nodes, need):
-    # The order is its own queue: a node joins the end once nothing it waits for is left.
+    # One list is both the waiting line and the result. It starts with the free nodes. We walk it from
+    # the front, and a node that becomes free is added at the end, so this same loop reaches it later.
     order = [v for v in range(len(need)) if need[v] == 0]
     for v in order:
         for w in next_nodes[v]:

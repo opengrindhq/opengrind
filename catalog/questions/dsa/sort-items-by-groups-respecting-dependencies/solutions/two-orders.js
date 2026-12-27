@@ -40,7 +40,8 @@ function sortItems(n, m, group, beforeItems) {
 }
 
 function orderNodes(nextNodes, need) {
-    // The order is its own queue: a node joins the end once nothing it waits for is left.
+    // One list is both the waiting line and the result. It starts with the free nodes. We walk it from
+    // the front, and a node that becomes free is added at the end, so this same loop reaches it later.
     const order = [];
     for (let v = 0; v < need.length; v++) {
         if (need[v] === 0) order.push(v);
