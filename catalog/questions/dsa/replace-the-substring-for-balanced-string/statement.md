@@ -1,10 +1,14 @@
-Consider a string `s` with `n` characters, all of them one of the letters `Q`, `W`, `E` or `R`.
+You are given a string `s` made only of the letters `Q`, `W`, `E` and `R`. Its length `n` is a multiple of 4.
 
-Call the string fair when all four letters occur the same number of times, which is `n / 4` each.
+The string is balanced when each of the four letters appears exactly `n / 4` times.
 
-Pick a stretch of consecutive characters and overwrite every character in it with a letter of your choice. The stretch keeps its length. Report the length of the shortest stretch that makes the string fair. When the string is fair already, the answer is 0.
+You may pick one stretch of neighbouring letters and overwrite each of them with any of the four letters. The stretch keeps its length, and the letters outside it don't change.
+
+<figure data-figure="question"></figure>
+
+Return the length of the shortest stretch that lets you balance the string. If `s` is already balanced, return 0.
 
 ## Constraints
 
-- `n` is a multiple of 4, and `4 <= n <= 10^5`
-- `s` contains only the letters `Q`, `W`, `E` and `R`
+- `4 <= n <= 10^5`, and `n` is a multiple of 4.
+- `s` contains only the letters `Q`, `W`, `E` and `R`.

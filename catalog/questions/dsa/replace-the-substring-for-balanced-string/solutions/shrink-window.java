@@ -5,26 +5,31 @@ class Solution {
         int[] count = new int[128];
         int[] surplus = new int[128];
         int[] inside = new int[128];
-        for (char c : s.toCharArray()) count[c]++;
+        for (char ch : s.toCharArray()) count[ch]++;
+        // How many extra copies of each over-used letter the overwritten stretch has to hold.
         boolean any = false;
-        for (char c : letters.toCharArray()) {
-            if (count[c] > target) {
-                surplus[c] = count[c] - target;
+        for (char letter : letters.toCharArray()) {
+            int have = count[letter];
+            int extra = have - target;
+            if (extra > 0) {
+                surplus[letter] = extra;
                 any = true;
             }
         }
         if (!any) return 0;
         int best = n, left = 0;
         for (int right = 0; right < n; right++) {
-            inside[s.charAt(right)]++;
+            char ch = s.charAt(right);
+            inside[ch]++;
             while (true) {
-                boolean covered = true;
-                for (char c : letters.toCharArray()) {
-                    if (inside[c] < surplus[c]) covered = false;
-                }
-                if (!covered) break;
-                best = Math.min(best, right - left + 1);
-                inside[s.charAt(left)]--;
+                int length = right - left + 1;
+                // Extra copies the window still lacks, over all the over-used letters.
+                int missing = 0;
+                for (char c : letters.toCharArray()) missing += Math.max(0, surplus[c] - inside[c]);
+                if (missing > 0) break;
+                best = Math.min(best, length);
+                char dropped = s.charAt(left);
+                inside[dropped]--;
                 left++;
             }
         }
