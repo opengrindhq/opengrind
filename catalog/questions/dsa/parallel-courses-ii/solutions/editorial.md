@@ -40,7 +40,7 @@ A semester only adds courses, so it always leads to a larger number. Go through 
 
 By the first fact, some fastest plan fills every semester as far as it can. The table tries every full semester from every set it reaches, so it tries that plan too.
 
-A semester's courses must be open before it begins. If a course could join its own prerequisite in the same semester, `chain-of-seven` would return 4 instead of 7.
+A semester's courses must be open before it begins. If a course could join its own prerequisite in the same semester, seven courses in a chain, two a semester, would take 4 semesters instead of 7.
 
 ### Cost
 
