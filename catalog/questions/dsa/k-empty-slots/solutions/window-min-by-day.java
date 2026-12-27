@@ -1,19 +1,19 @@
 class Solution {
     public int kEmptySlots(int[] bulbs, int k) {
         int n = bulbs.length;
-        int[] day = new int[n];
-        for (int d = 1; d <= n; d++) day[bulbs[d - 1] - 1] = d;
+        int[] day = new int[n + 1];  // day[p]: the day lamp p lights; place 0 is unused
+        for (int d = 1; d <= n; d++) day[bulbs[d - 1]] = d;
         int best = -1;
-        ArrayDeque<Integer> window = new ArrayDeque<>();
-        for (int j = 0; j < n; j++) {
-            while (!window.isEmpty() && day[window.peekLast()] >= day[j]) window.pollLast();
-            window.addLast(j);
-            while (!window.isEmpty() && window.peekFirst() < j - k + 1) window.pollFirst();
-            int a = j - k, b = j + 1;
-            if (a >= 0 && b < n) {
-                int lo = Math.max(day[a], day[b]);
-                int inner = k > 0 ? day[window.peekFirst()] : n + 1;
-                if (inner > lo && (best == -1 || lo < best)) best = lo;
+        ArrayDeque<Integer> waiting = new ArrayDeque<>();  // lamps between the ends, their days rising from front to back
+        for (int lamp = 1; lamp < n; lamp++) {  // the last one between; the right end is next to it
+            int left = lamp - k, right = lamp + 1;
+            while (!waiting.isEmpty() && day[waiting.peekLast()] > day[lamp]) waiting.pollLast();
+            waiting.addLast(lamp);
+            while (!waiting.isEmpty() && waiting.peekFirst() <= left) waiting.pollFirst();
+            if (left >= 1) {
+                int earliest = k > 0 ? day[waiting.peekFirst()] : n + 1;
+                int later = Math.max(day[left], day[right]);
+                if (earliest > later && (best == -1 || later < best)) best = later;
             }
         }
         return best;
