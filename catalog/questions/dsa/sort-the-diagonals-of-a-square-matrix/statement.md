@@ -1,11 +1,15 @@
-You are given a square grid `grid` with `n` rows and `n` columns. Rows and columns are numbered from 0.
+You are given a square grid of integers `grid`, with `n` rows and `n` columns.
 
-A diagonal is a run of cells that each step one row down and one column right. Every cell belongs to exactly one diagonal.
+A diagonal starts in the first row or the first column. It goes one row down and one column right at each step, until it leaves the grid. The main diagonal starts in the top-left corner and ends in the bottom-right corner.
 
-Sort the values along each diagonal as follows:
+Sort the values on every diagonal:
 
-- On the main diagonal (from the top-left cell to the bottom-right cell) and on every diagonal below it, the values must not increase as you go down and to the right.
-- On every diagonal above the main diagonal, the values must not decrease as you go down and to the right.
+- On the main diagonal and every diagonal below it, the values never increase as you go down and to the right.
+- On every diagonal above the main diagonal, the values never decrease as you go down and to the right.
+
+Every value stays on its own diagonal. Values can repeat.
+
+<figure data-figure="question"></figure>
 
 Return the resulting grid.
 
