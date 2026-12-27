@@ -1,13 +1,19 @@
-Build a queue of integers. It supports two operations.
+A queue gives back values in the order they were added: the oldest leaves first. Build a queue of integers.
 
-`push(x)` adds `x` to the back of the queue.
+Write a class `MyQueue`:
 
-`pop()` removes the front element and returns it. If the queue is empty, it returns -1 and changes nothing.
+- `MyQueue()` starts empty.
+- `push(x)` adds the integer `x` to the back of the queue. It returns nothing.
+- `pop()` removes the value at the front and returns it. If the queue is empty, it returns -1 and changes nothing.
 
-The checker runs a sequence of calls on a new queue, one after another. The result has one entry per call, in order: `null` for the constructor and for each `push`, and the returned value for each `pop`. Every call should take O(1) time and use O(1) extra space. The tests check only the returned values, not the complexity.
+Each call should take O(1) time and use O(1) extra space. Values can repeat.
+
+A test's first call makes the `MyQueue`. Then it calls the methods in order and checks what each `pop` returns. The picture below shows the calls of the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- The number of push and pop calls, `q`, is at least 1 and at most 10^5.
-- There is at least one pop call.
-- `0 <= x <= 10^9` for every push call.
+- `0 <= x <= 10^9` for every pushed value
+- The number of `push` and `pop` calls is at least 1 and at most `10^5`
+- There is at least one `pop` call
