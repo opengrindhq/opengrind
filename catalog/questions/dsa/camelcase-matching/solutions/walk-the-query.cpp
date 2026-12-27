@@ -8,6 +8,7 @@ public:
     vector<bool> camelMatch(vector<string>& queries, string pattern) {
         vector<bool> answer;
         for (const string& query : queries) {
+            // j: how many pattern letters are found, so pattern[j] is the letter needed next.
             size_t j = 0;
             bool ok = true;
             for (char ch : query) {
