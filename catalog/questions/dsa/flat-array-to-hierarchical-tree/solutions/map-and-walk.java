@@ -2,26 +2,30 @@ class Solution {
     public String nestFlat(int[] ids, int[] parentIds) {
         Map<Integer, List<Integer>> children = new HashMap<>();
         for (int i = 0; i < ids.length; i++) {
-            children.computeIfAbsent(parentIds[i], k -> new ArrayList<>()).add(ids[i]);
+            int node = ids[i], parent = parentIds[i];
+            List<Integer> siblings = children.computeIfAbsent(parent, k -> new ArrayList<>());
+            siblings.add(node);
         }
-        final int COMMA = -1, CLOSE = -2;
-        StringBuilder out = new StringBuilder();
-        Deque<Integer> stack = new ArrayDeque<>();
-        stack.push(children.get(0).get(0));
+        int root = children.get(0).get(0);
+        final int COMMA = -1, CLOSE = -2; // ids are never negative
+        StringBuilder written = new StringBuilder();
+        Deque<Integer> stack = new ArrayDeque<>(); // what is still to write, next piece on top
+        stack.push(root);
         while (!stack.isEmpty()) {
             int item = stack.pop();
-            if (item == COMMA) { out.append(','); continue; }
-            if (item == CLOSE) { out.append(']'); continue; }
-            out.append(item);
+            if (item == COMMA) { written.append(','); continue; }
+            if (item == CLOSE) { written.append(']'); continue; }
+            written.append(item);
             List<Integer> kids = children.get(item);
             if (kids == null) continue;
-            out.append('[');
+            written.append('[');
             stack.push(CLOSE);
+            // Last child first, so the first child ends on top.
             for (int j = kids.size() - 1; j >= 0; j--) {
                 if (j < kids.size() - 1) stack.push(COMMA);
                 stack.push(kids.get(j));
             }
         }
-        return out.toString();
+        return written.toString();
     }
 }
