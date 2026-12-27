@@ -1,33 +1,34 @@
 def is_printable(target_grid: list[list[int]]) -> bool:
     # Wrong on purpose: only the outline of each colour's rectangle is checked.
-    boxes = {}
-    for r, row in enumerate(target_grid):
-        for c, colour in enumerate(row):
-            if colour in boxes:
-                top, bottom, left, right = boxes[colour]
-                boxes[colour] = (min(top, r), max(bottom, r), min(left, c), max(right, c))
-            else:
-                boxes[colour] = (r, r, c, c)
+    max_colour = max(max(row) for row in target_grid)
+    colours = sorted({colour for row in target_grid for colour in row})
 
-    must_follow = {colour: set() for colour in boxes}
-    waiting_on = {colour: 0 for colour in boxes}
-    for colour, (top, bottom, left, right) in boxes.items():
+    arrows = []
+    for under in colours:
+        in_rows = [r for r, row in enumerate(target_grid) if under in row]
+        in_cols = [c for row in target_grid for c, colour in enumerate(row) if colour == under]
+        top, bottom, left, right = in_rows[0], in_rows[-1], min(in_cols), max(in_cols)
+        inside = set()
         for r in range(top, bottom + 1):
-            for c in range(left, right + 1):
-                if r not in (top, bottom) and c not in (left, right):
-                    continue
-                other = target_grid[r][c]
-                if other != colour and other not in must_follow[colour]:
-                    must_follow[colour].add(other)
-                    waiting_on[other] += 1
+            cells = target_grid[r][left:right + 1]
+            inside.update(cells if r in (top, bottom) else [cells[0], cells[-1]])
+        inside.discard(under)
+        for over in sorted(inside):
+            arrows.append((under, over))
 
-    ready = [colour for colour in boxes if waiting_on[colour] == 0]
+    after = [[] for _ in range(max_colour + 1)]
+    waiting_on = [0] * (max_colour + 1)
+    for first, later in arrows:
+        after[first].append(later)
+        waiting_on[later] += 1
+
+    ready = [colour for colour in colours if waiting_on[colour] == 0]
     printed = 0
     while ready:
-        colour = ready.pop()
+        layer = ready.pop()
         printed += 1
-        for other in must_follow[colour]:
-            waiting_on[other] -= 1
-            if waiting_on[other] == 0:
-                ready.append(other)
-    return printed == len(boxes)
+        for later in after[layer]:
+            waiting_on[later] -= 1
+            if waiting_on[later] == 0:
+                ready.append(later)
+    return printed == len(colours)

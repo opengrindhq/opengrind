@@ -1,33 +1,40 @@
 def is_printable(target_grid: list[list[int]]) -> bool:
-    # The smallest rectangle that holds all cells of each colour: (top, bottom, left, right).
-    boxes = {}
+    rows, cols = len(target_grid), len(target_grid[0])
+    max_colour = max(max(row) for row in target_grid)
+
+    # The smallest rectangle that holds every cell of each colour. bottom stays -1 for a colour not in the grid.
+    top, bottom = [rows] * (max_colour + 1), [-1] * (max_colour + 1)
+    left, right = [cols] * (max_colour + 1), [-1] * (max_colour + 1)
     for r, row in enumerate(target_grid):
         for c, colour in enumerate(row):
-            if colour in boxes:
-                top, bottom, left, right = boxes[colour]
-                boxes[colour] = (min(top, r), max(bottom, r), min(left, c), max(right, c))
-            else:
-                boxes[colour] = (r, r, c, c)
+            top[colour], bottom[colour] = min(top[colour], r), max(bottom[colour], r)
+            left[colour], right[colour] = min(left[colour], c), max(right[colour], c)
+    colours = [colour for colour in range(max_colour + 1) if bottom[colour] >= 0]
 
-    # must_follow[a] holds the colours that sit inside a's rectangle, so they must be printed after a.
-    must_follow = {colour: set() for colour in boxes}
-    waiting_on = {colour: 0 for colour in boxes}
-    for colour, (top, bottom, left, right) in boxes.items():
-        for r in range(top, bottom + 1):
-            for c in range(left, right + 1):
-                other = target_grid[r][c]
-                if other != colour and other not in must_follow[colour]:
-                    must_follow[colour].add(other)
-                    waiting_on[other] += 1
+    # (under, over): over shows inside under's rectangle, so under is printed before over. Each fact once.
+    arrows = []
+    for under in colours:
+        inside = set()
+        for r in range(top[under], bottom[under] + 1):
+            inside.update(target_grid[r][left[under]:right[under] + 1])
+        inside.discard(under)
+        for over in sorted(inside):
+            arrows.append((under, over))
 
-    # Print a colour once nothing unprinted has to come before it, then release the colours it held back.
-    ready = [colour for colour in boxes if waiting_on[colour] == 0]
+    after = [[] for _ in range(max_colour + 1)]  # the colours that wait for each one
+    waiting_on = [0] * (max_colour + 1)  # how many colours each one still waits for
+    for first, later in arrows:
+        after[first].append(later)
+        waiting_on[later] += 1
+
+    # Print a colour that waits for nothing, then release the colours it held back.
+    ready = [colour for colour in colours if waiting_on[colour] == 0]
     printed = 0
     while ready:
-        colour = ready.pop()
+        layer = ready.pop()
         printed += 1
-        for other in must_follow[colour]:
-            waiting_on[other] -= 1
-            if waiting_on[other] == 0:
-                ready.append(other)
-    return printed == len(boxes)
+        for later in after[layer]:
+            waiting_on[later] -= 1
+            if waiting_on[later] == 0:
+                ready.append(later)
+    return printed == len(colours)
