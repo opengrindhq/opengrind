@@ -12,7 +12,7 @@ The trouble is that the car ahead may not keep its speed. If it runs into a slow
 
 For each car, ask the cars ahead one by one, nearest first. Skip a car that isn't slower than ours, because we never reach it. Skip a car that joins another one before we get there. The first car left gives the answer.
 
-This is correct, but it can be slow. When every car is slower than the one ahead of it, each car asks all the others and finds nothing. For 100,000 cars that is about 5 billion questions, or O(n²) time.
+This is correct, but it can be slow. When every car is slower than the one ahead of it, each car asks every car ahead and finds nothing. For 100,000 cars that is about 5 billion questions, or O(n²) time.
 
 ### Skip a car once, and drop it for good
 
@@ -36,7 +36,7 @@ A pile where we add and remove only at the top is a stack. From top to bottom, e
 
 A dropped car can't be the answer for any car behind, so dropping loses nothing. The car that stays on top is slower than ours, and it hasn't joined anyone when we arrive. So that meeting is real. Cars deeper in the pile are further ahead, and our car would have to pass the top one to reach them.
 
-The near miss is to use the car directly ahead at its starting speed. On `merged-fleet-ahead`, car 0 is slower than car 1, so that version returns -1 for it. But car 1 joins a slow car first, and car 0 catches them after 2 seconds.
+The near miss is to use the car directly ahead at its starting speed. On `merged-fleet-ahead`, `cars = [[1, 2], [2, 5], [3, 1]]`. Car 0 is slower than car 1, so that version returns -1 for it. But car 1 joins a slow car first, and car 0 catches them after 2 seconds.
 
 ### Cost
 

@@ -2,7 +2,7 @@ Several cars drive the same way along one long lane, and no car can pass another
 
 <figure data-figure="question"></figure>
 
-Treat each car as a point. Two cars collide when they reach the same position. From then on they drive together as one fleet, at the speed of the slower one. A fleet can run into the next car or fleet in the same way, and it always moves at the speed of its slowest car.
+Treat each car as a point. Two cars collide when they reach the same position. From then on they drive together as one fleet, at the speed of the slowest car in it. A fleet can run into the next car or fleet in the same way.
 
 For each car, return the time in seconds when it first collides with the car or fleet ahead of it. Being hit from behind doesn't count. Return `-1` for a car that never runs into anything ahead.
 
