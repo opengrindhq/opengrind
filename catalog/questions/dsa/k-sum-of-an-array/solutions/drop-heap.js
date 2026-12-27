@@ -9,7 +9,8 @@ function kSum(nums, k) {
     const values = [];
     for (const x of nums) {
         if (x > 0) total += x;
-        values.push(Math.abs(x));
+        const cost = Math.abs(x); // what the largest sum loses if we change our mind about x
+        values.push(cost);
     }
     values.sort((a, b) => a - b);
     // Each heap entry is [drop, index of the largest value in the drop]; the empty drop comes first.
@@ -43,14 +44,19 @@ function kSum(nums, k) {
         return top;
     };
     push([0, -1]);
-    let drop = 0;
+    let answer = total;
     for (let step = 0; step < k; step++) {
-        const [d, i] = pop();
-        drop = d;
+        const [drop, i] = pop();
+        answer = total - drop;
         if (i + 1 < n) {
-            push([drop + values[i + 1], i + 1]);
-            if (i >= 0) push([drop - values[i] + values[i + 1], i + 1]);
+            const value = values[i + 1];
+            const added = drop + value;
+            push([added, i + 1]);
+            if (i >= 0) {
+                const swapped = drop - values[i] + value;
+                push([swapped, i + 1]);
+            }
         }
     }
-    return total - drop;
+    return answer;
 }

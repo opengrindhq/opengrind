@@ -1,8 +1,10 @@
-You get a list of integers, `nums`, and a positive integer `k`. A subsequence is made by keeping some entries of `nums`, in their original order, and dropping the rest. Keeping no entries gives the empty subsequence, whose sum is 0.
+You get a list of integers, `nums`, and a positive integer `k`. A subsequence keeps some of the numbers in `nums`, in their original order, and leaves out the rest. It may keep all of them. It may also keep none: that is the empty subsequence, and its sum is 0.
 
-Find the sum of every subsequence, list all of those sums from largest to smallest, keeping repeats, and return the `k`th value in that list.
+List the sums of all subsequences from largest to smallest, and return the `k`th sum in that list.
 
-Two subsequences that keep different positions count as different, even when their sums are equal.
+<figure data-figure="question"></figure>
+
+Two subsequences that keep different positions both count, even when their sums are equal. So the same sum can appear more than once.
 
 ## Constraints
 
