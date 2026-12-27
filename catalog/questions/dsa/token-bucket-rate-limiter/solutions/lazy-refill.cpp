@@ -7,13 +7,16 @@ public:
     vector<bool> allowRequests(int capacity, int refillPerSecond, vector<int>& timestamps) {
         // Tokens are counted in thousandths, so partial refills stay exact whole numbers.
         long long limit = (long long)capacity * 1000;
+        int last = 0;
         long long tokens = limit;
-        long long last = 0;
         vector<bool> answers;
         for (int t : timestamps) {
-            tokens = min(limit, tokens + (t - last) * refillPerSecond);
+            int gap = t - last;
             last = t;
-            if (tokens >= 1000) {
+            long long earned = (long long)gap * refillPerSecond;
+            long long level = min(limit, tokens + earned);
+            tokens = level;
+            if (level >= 1000) {
                 tokens -= 1000;
                 answers.push_back(true);
             } else {
