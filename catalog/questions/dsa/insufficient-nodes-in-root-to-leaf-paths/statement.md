@@ -1,4 +1,4 @@
-You are given the root of a binary tree and an integer `limit`. Remove every insufficient node, and return the root of the tree that is left.
+You are given the root of a binary tree and an integer `limit`. Remove every node that is insufficient, as defined below, and return the root of the tree that is left.
 
 A leaf is a node with no children. A root-to-leaf path starts at the root and ends at a leaf. Its total is the sum of the values on it, the root and the leaf included.
 
