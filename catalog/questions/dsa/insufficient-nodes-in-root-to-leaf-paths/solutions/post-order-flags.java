@@ -26,13 +26,16 @@ class Solution {
         HashMap<TreeNode, Boolean> alive = new HashMap<>();
         for (int i = order.size() - 1; i >= 0; i--) {
             TreeNode node = order.get(i);
+            long total = totals.get(i);
+            boolean keep;
             if (node.left == null && node.right == null) {
-                alive.put(node, totals.get(i) >= limit);
+                keep = total >= limit;
             } else {
                 if (node.left != null && !alive.get(node.left)) node.left = null;
                 if (node.right != null && !alive.get(node.right)) node.right = null;
-                alive.put(node, node.left != null || node.right != null);
+                keep = node.left != null || node.right != null;
             }
+            alive.put(node, keep);
         }
         return alive.get(root) ? root : null;
     }
