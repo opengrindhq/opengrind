@@ -58,7 +58,9 @@ function getNumberOfBacklogOrders(orders) {
     for (const [price, count0, kind] of orders) {
         let count = count0;
         if (kind === 0) {
-            while (count > 0 && sell.size > 0 && sell.top().price <= price) {
+            while (count > 0 && sell.size > 0) {
+                const best = sell.top().price; // the cheapest sell
+                if (best > price) break;
                 const i = sell.top().batch;
                 const take = Math.min(count, amount[i]);
                 count -= take;
@@ -70,7 +72,9 @@ function getNumberOfBacklogOrders(orders) {
                 buy.push({ price, batch: amount.length - 1 });
             }
         } else {
-            while (count > 0 && buy.size > 0 && buy.top().price >= price) {
+            while (count > 0 && buy.size > 0) {
+                const best = buy.top().price; // the highest buy
+                if (best < price) break;
                 const i = buy.top().batch;
                 const take = Math.min(count, amount[i]);
                 count -= take;
