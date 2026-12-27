@@ -27,11 +27,13 @@ class TaskManager {
 
     public int execTop() {
         while (!heap.isEmpty()) {
-            int[] top = heap.poll();
-            Integer now = current.get(top[1]);
-            if (now != null && now == top[0]) {
-                int userId = owner.remove(top[1]);
-                current.remove(top[1]);
+            int[] top = heap.peek();
+            int priority = top[0], taskId = top[1];
+            Integer now = current.get(taskId);  // null once the task has run or been removed
+            heap.poll();
+            if (now != null && now == priority) {
+                int userId = owner.remove(taskId);
+                current.remove(taskId);
                 return userId;
             }
         }

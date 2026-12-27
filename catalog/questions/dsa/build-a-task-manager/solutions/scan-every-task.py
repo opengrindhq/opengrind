@@ -17,8 +17,16 @@ class TaskManager:
         del self.current[task_id]
 
     def exec_top(self):
-        if not self.current:
+        best = best_priority = -1
+        for task_id, priority in self.current.items():
+            # A higher priority wins; on a tie, the higher task id wins.
+            better = priority > best_priority or (priority == best_priority and task_id > best)
+            if better:
+                best = task_id
+                best_priority = priority
+        if best == -1:
             return -1
-        best = max(self.current, key=lambda t: (self.current[t], t))
+        user = self.owner[best]
+        del self.owner[best]
         del self.current[best]
-        return self.owner.pop(best)
+        return user

@@ -28,8 +28,10 @@ class TaskManager {
 
     execTop() {
         while (this.heap.length > 0) {
-            const [priority, taskId] = this.pop();
-            if (this.current.get(taskId) === priority) {
+            const [priority, taskId] = this.heap[0];
+            const now = this.current.get(taskId);  // undefined once the task has run or been removed
+            this.pop();
+            if (now === priority) {
                 const userId = this.owner.get(taskId);
                 this.owner.delete(taskId);
                 this.current.delete(taskId);

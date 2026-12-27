@@ -33,13 +33,13 @@ public:
 
     int execTop() {
         while (!heap.empty()) {
-            pair<int, int> top = heap.top();
+            auto [priority, taskId] = heap.top();
+            auto now = current.find(taskId);  // missing once the task has run or been removed
             heap.pop();
-            auto it = current.find(top.second);
-            if (it != current.end() && it->second == top.first) {
-                int userId = owner[top.second];
-                owner.erase(top.second);
-                current.erase(top.second);
+            if (now != current.end() && now->second == priority) {
+                int userId = owner[taskId];
+                owner.erase(taskId);
+                current.erase(taskId);
                 return userId;
             }
         }
