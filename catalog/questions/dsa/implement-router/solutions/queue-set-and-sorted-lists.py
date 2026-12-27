@@ -30,11 +30,13 @@ class Router:
         return list(self._remove_oldest())
 
     def get_count(self, destination, start_time, end_time):
-        times = self.times.get(destination)
-        if times is None:
+        own = self.times.get(destination)
+        if own is None:
             return 0
-        h = self.head[destination]
-        return bisect_right(times, end_time, h) - bisect_left(times, start_time, h)
+        gone = self.head[destination]
+        first = bisect_left(own, start_time, gone)  # first time still stored that is in the range
+        after = bisect_right(own, end_time, gone)   # first time past the range
+        return after - first
 
     def _remove_oldest(self):
         key = self.queue.popleft()
