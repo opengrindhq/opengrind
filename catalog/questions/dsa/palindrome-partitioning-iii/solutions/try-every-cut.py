@@ -1,22 +1,28 @@
 def palindrome_partition(s, k):
     n = len(s)
 
-    def changes(i, j):
+    def changes(piece):
+        # Letters to change to make this piece a palindrome: one for each mirror pair that differs.
         count = 0
+        i, j = 0, len(piece) - 1
         while i < j:
-            if s[i] != s[j]:
+            if piece[i] != piece[j]:
                 count += 1
             i += 1
             j -= 1
         return count
 
     def fewest(start, pieces):
-        # Cheapest way to split s[start:] into this many pieces, trying every place to cut.
+        # Fewest changes to cut s[start:] into this many pieces, trying every place to end the first one.
         if pieces == 1:
-            return changes(start, n - 1)
+            return changes(s[start:])
         best = float("inf")
-        for end in range(start, n - pieces + 1):
-            best = min(best, changes(start, end) + fewest(end + 1, pieces - 1))
+        for end in range(start + 1, n - pieces + 2):
+            piece = s[start:end]
+            price = changes(piece)
+            rest = fewest(end, pieces - 1)
+            total = price + rest
+            best = min(best, total)
         return best
 
     return fewest(0, k)
