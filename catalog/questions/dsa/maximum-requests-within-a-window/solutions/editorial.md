@@ -8,7 +8,7 @@ Take a window that starts on empty time. Move it right until it starts at the fi
 
 So some best window starts at a request. That leaves only `n` starts. For each one, look at every request and count those from `start` to `start + window`.
 
-The picture below does this on the first example. The grid has a row for each start and a column for each request. Each step fills a whole row.
+The picture below does this on the first example. The grid has a row for each start and a column for each request. Each step fills a whole row, blue where the window covers the request.
 
 <figure data-figure="every-start"></figure>
 
