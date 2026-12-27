@@ -1,15 +1,19 @@
 class CBTInserter:
     def __init__(self, root: TreeNode):
         self.root = root
+        # Every node in level order. The loop also reaches the nodes it adds.
         self.nodes = [root]
-        for node in self.nodes:
-            for child in (node.left, node.right):
-                if child is not None:
-                    self.nodes.append(child)
+        for i, node in enumerate(self.nodes):
+            if node.left is not None:
+                self.nodes.append(node.left)
+            if node.right is not None:
+                self.nodes.append(node.right)
 
     def insert(self, val: int) -> int:
         child = TreeNode(val, None, None)
-        parent = self.nodes[(len(self.nodes) - 1) // 2]
+        k = len(self.nodes)  # the position the new node takes
+        p = (k - 1) // 2     # the position of its parent
+        parent = self.nodes[p]
         if parent.left is None:
             parent.left = child
         else:

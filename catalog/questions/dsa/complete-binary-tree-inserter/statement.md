@@ -1,13 +1,19 @@
-A binary tree is complete when every level is full, except possibly the last one, and the nodes on the last level sit as far to the left as they can.
+A binary tree is complete when every level is full, except possibly the last. The nodes on the last level sit as far left as they can, with no gaps between them.
 
-Build a class that holds a complete binary tree and adds new nodes to it while keeping it complete.
+Build a class that holds a complete binary tree and adds nodes one at a time, so that the tree is complete after every insert.
 
-The class is created with the root of a complete tree. Each `insert` call adds a new node with the given value in the first free spot, the one that keeps the tree complete. The call returns the value of the parent the new node was attached to. The `get_root` call returns the root of the tree as it is at that moment; the tree is judged by its shape and values.
+<figure data-figure="question"></figure>
 
-Name the class `CBTInserter`, with the constructor taking the root, and the methods `insert(val)` and `get_root()`.
+Implement the class `CBTInserter`:
+
+- `CBTInserter(root)` takes the root of a complete binary tree.
+- `insert(val)` adds a new node with the value `val` in the one spot that keeps the tree complete. It returns the value of the new node's parent.
+- `get_root()` returns the root of the tree as it is at that moment. The returned tree is compared by its shape and values.
+
+Values may repeat.
 
 ## Constraints
 
 - The starting tree has between `1` and `1000` nodes, and it is complete.
-- Every value, both starting values and inserted values, is from `0` to `5000`, both included.
-- In total, at most `10^4` calls are made to `insert` and `get_root`.
+- Every value, in the starting tree or inserted, is an integer from `0` to `5000`.
+- `insert` and `get_root` are called at most `10^4` times in total.
