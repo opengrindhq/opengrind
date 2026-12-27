@@ -5,7 +5,9 @@ LIMIT = 20000  # a closed area made by 200 blocked cells holds fewer cells than 
 
 
 def is_escape_possible(blocked: list[list[int]], source: list[int], target: list[int]) -> bool:
-    walls = {tuple(cell) for cell in blocked}
+    walls = set()
+    for cell in blocked:
+        walls.add(tuple(cell))
 
     def reach(start, goal):
         # True: the goal was reached. False: the search ran out of cells, so the area is closed.

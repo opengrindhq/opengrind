@@ -1,10 +1,12 @@
-Picture a square grid with 10^6 rows and 10^6 columns. A cell is named `[x, y]`, with `0 <= x < 10^6` and `0 <= y < 10^6`.
+A square grid has 10^6 rows and 10^6 columns. The cell `[x, y]` is in row `x` and column `y`, both counted from 0.
 
-You start on the cell `source` and want to reach the cell `target`. Some cells are blocked. The list `blocked` names them, one `[x, y]` pair per blocked cell.
+You start on the cell `source` and want to reach the cell `target`. Some cells are blocked. The list `blocked` holds one `[x, y]` pair for each blocked cell.
 
-In one move you step to a neighbouring cell north, east, south or west. You cannot step onto a blocked cell, and you cannot step off the grid.
+In one move you step to the next cell north, east, south or west. You can't step onto a blocked cell or off the grid.
 
 Return `true` if you can reach `target` from `source`, and `false` otherwise.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
