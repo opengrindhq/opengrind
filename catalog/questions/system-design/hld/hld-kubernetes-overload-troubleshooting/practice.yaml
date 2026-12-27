@@ -1,0 +1,193 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: A shared Kubernetes cluster of {{nodes}} is overloaded. Pods restart, customers' calls time out, and machines
+  run hot. Design the system that gives the on-call engineer a likely cause, with evidence, within {{page_target}}.
+  Then have it suggest a safe fix that a person approves.
+plan:
+  - part: 'Scope: how big, which signals, may it act'
+    minutes: 5
+  - part: What you look at first, and what you keep
+    minutes: 8
+  - part: Who is hurt, where, and what is short
+    minutes: 10
+  - part: The culprit, its team and its change
+    minutes: 10
+  - part: A safe fix, a trial, and tools that stay up
+    minutes: 12
+checkpoints:
+  - id: ordinary-monday
+    case: Resizer uses 10 cores on Ash. Can your design tell a jump from an ordinary Monday?
+    passes: Yes. Every pod's numbers are saved over time, so the page shows about 3 cores all hour, then a climb.
+    steps:
+      - keep-history
+    hints:
+      - What would you compare 10 with?
+      - The cluster itself only knows the current value.
+      - Read every node every few seconds, and save the numbers in a store you own.
+  - id: morning-after
+    case: The review is the next morning. Can you still see why Cart's pods restarted?
+    passes: Yes. Events, stop reasons and changes were copied out before the cluster deleted them.
+    steps:
+      - keep-events
+    hints:
+      - How long does the cluster keep its own events?
+      - They are gone after {{event_life}}.
+      - Follow the API server, and copy each event and each change into a store of your own.
+  - id: who-is-woken
+    case: Fir is hot, a test pod restarts, and Cart's calls time out. Which of these pages a person?
+    passes: Only Cart's failing calls. The other two are evidence.
+    steps:
+      - failing-calls
+    hints:
+      - Which one would a shopper notice?
+      - Measure harm where customers' calls come in.
+      - Page on slow and failed calls counted at the gateway. Show hot nodes and restarts as evidence.
+  - id: page-in-time
+    case: Baskets begin to fail at 13:58. When, at the latest, is Ines paged, if the list of suspects is slow?
+    passes: Within {{page_target}}. The page waits only a set time for suspects, then goes without them.
+    steps:
+      - failing-calls
+    hints:
+      - Add up each wait between the first failure and the page.
+      - One part of that path could be slow. What then?
+      - Give the suspects {{triage_time}}, then send the page. The whole path is at most about {{page_delay}}.
+  - id: two-rows
+    case: Cart and Search are slow on Ash and Birch, and fine on Cedar and Elm. What does your design say?
+    passes: 'It points at the nodes: different services are slow on the same ones.'
+    steps:
+      - node-or-service
+    hints:
+      - What do Cart and Search have in common?
+      - Lay the nodes against the services, and mark the slow cells.
+      - Two rows mean two short nodes. One column would mean one bad service.
+  - id: busy-not-short
+    case: Cedar runs at 97% CPU and nothing on it is slow. Does your design call it a problem?
+    passes: No. Work there hardly waits, so Cedar is only well used.
+    steps:
+      - what-is-short
+    hints:
+      - What is happening on Ash that is not happening on Cedar?
+      - Being full and having a queue are different things.
+      - Measure the share of time work waits for CPU. A node is short when it is nearly full and work waits.
+  - id: no-errors
+    case: Resizer shows no errors and no restarts. Can your design still name it?
+    passes: Yes. It grew from 3 cores to 10, past the 5 it asked for, while Cart's use fell.
+    steps:
+      - who-took-it
+    hints:
+      - Errors show who suffers. What shows who took the CPU?
+      - Look at what each one used before.
+      - Rank services by growth, and keep those past what they asked for.
+  - id: nobody-grew
+    case: One node is slow, and no pod on it grew. What does your design suggest?
+    passes: It suspects the node itself. It closes the node to new pods, then moves its pods off a few at a time.
+    steps:
+      - sick-node
+      - safe-fix
+    hints:
+      - If no pod took anything, what is left to suspect?
+      - Emptying Ash failed because the cause moved too. Would it move here?
+      - Check the node's disk, network and system programs. Then close it, check for room, and drain it gently.
+  - id: replaced-pods
+    case: The release replaced Resizer's pods, so the pod on Ash is minutes old. What is its "before"?
+    passes: The service's use on that node, old and new pods together. If it was not there, it counts from 0.
+    steps:
+      - who-took-it
+    hints:
+      - The pod is new. Is the service?
+      - Every pod's record names its service and its node.
+      - Compare by service on each node, and count old and new pods together.
+  - id: healthy-nodes
+    case: 31 short nodes all run Resizer. They all run the log copier too. How do you clear the log copier?
+    passes: The healthy nodes run it as well, so it tells you nothing. No node without Resizer is short.
+    steps:
+      - which-team
+    hints:
+      - Look at the nodes that are fine.
+      - What runs on short nodes and not on healthy ones?
+      - Split all the nodes by whether they run the suspect, and compare the two sides.
+  - id: latest-change
+    case: The latest change is Search getting more copies at 13:59. Baskets began failing at 13:58. Is it the cause?
+    passes: No. It came after the trouble. The 13:52 release came before it.
+    steps:
+      - what-changed
+    hints:
+      - Which came first?
+      - Put the changes and the charts on one clock.
+      - Drop every change made after the trouble began, then look at those just before.
+  - id: emptied-node
+    case: You empty Ash. Where does Resizer go, and what happens there?
+    passes: Your design does not do this. It holds Resizer where it is, so the shortage cannot move.
+    steps:
+      - safe-fix
+    hints:
+      - How full are the other nodes?
+      - Resizer takes spare CPU wherever it lands.
+      - Lower its CPU limit to what it asked for. Nothing moves and nothing restarts.
+  - id: more-copies
+    case: Resizer is held back and falls behind. What does its autoscaler do to the rest of the cluster?
+    passes: Nothing. The fix also holds the number of copies, and undoing it restores both settings.
+    steps:
+      - safe-fix
+    hints:
+      - What does an autoscaler do when work piles up?
+      - Each new copy takes spare CPU on another node.
+      - Hold the copy count where it is, as part of the same fix.
+  - id: wrong-suspect
+    case: The suspect is wrong. How many nodes did your fix touch before you knew?
+    passes: One. Cart waits as much on Ash as on Birch, so the old setting goes back.
+    steps:
+      - one-node-first
+      - nothing-changed
+    hints:
+      - Do you need all 40 nodes to find out?
+      - Change one node, and leave one alone to compare.
+      - Cap it on Ash, compare Cart and Search with Birch for {{watch_time}}, then go on or undo.
+  - id: runner-dies
+    case: The part making the change dies after capping three nodes. What happens to them?
+    passes: A spare takes over the saved plan, and finishes it or undoes it. If the first one was only frozen, its
+      late writes are refused.
+    steps:
+      - one-node-first
+    hints:
+      - Who knows what the old settings were?
+      - Save the plan before touching anything.
+      - Save the plan first. The claim runs out, and a spare picks up the plan with a higher claim number.
+  - id: blank-charts
+    case: The cluster's own network fails. Can Ines still see the last hour, and does anyone tell her?
+    passes: Yes. The stores live in another cluster, and missing data is shown as missing.
+    steps:
+      - outside
+    hints:
+      - Where do your stores run?
+      - Things that share a cluster fail with it.
+      - Give the tools a small cluster of their own, and an outside check that pages on silence.
+self_check:
+  mid:
+    - I kept a history of each pod's numbers, and copied events before they were deleted.
+    - I told a bad node from a bad service by comparing.
+    - I found the service that grew, not the one that failed.
+    - I suggested a fix aimed at that service.
+  senior:
+    - I paged on customers' calls, and kept the rest as evidence.
+    - I told busy from short by how long work waits.
+    - I used both growth and what was asked for, and said why the victim lost CPU.
+    - I showed why emptying a node spreads the trouble.
+    - I tried the fix on one node, with a way to undo it.
+  staff:
+    - I tested the suspect against the healthy nodes and the clock.
+    - I held the copy count as well as the CPU.
+    - I judged the trial by the victims, for longer than a change takes to show.
+    - I kept the tools out of the cluster they watch, and noticed when they went silent.
+    - I said how to stop it happening again.
+variants:
+  - id: memory
+    title: Memory, not CPU
+    change: The nodes run out of memory instead of CPU. Which signals change, and which of your fixes become dangerous?
+  - id: many-clusters
+    title: Fifty clusters
+    change: The company runs fifty clusters, and one team's release reaches all of them in an hour. What do you
+      share between clusters, and what stays inside each?
+  - id: acts-alone
+    title: It may act at night
+    change: Between midnight and six, nobody is awake for the first ten minutes. Which fixes may run alone, and
+      what stops them?

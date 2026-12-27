@@ -1,0 +1,257 @@
+# The interviewer's notes, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: A shared Kubernetes cluster is overloaded. Pods are restarting, customers' calls are timing out, and some
+  machines are running hot. You're designing the system that helps the on-call engineer find the cause fast, and
+  choose something safe to do about it. Where would you start?
+clarifications:
+  - ask: How big is the cluster?
+    answer: '{{nodes}}, and about {{pods}}, from many teams.'
+    shows: question
+  - ask: Can I add new signals, or only use what's there?
+    answer: Use what the cluster and its machines already report. A small program on each machine is fine.
+  - ask: How fast must it point at a cause?
+    answer: Within {{page_target}} of customers being hurt, the engineer should have a page with suspects and evidence.
+  - ask: May it change the cluster on its own?
+    answer: No. It may suggest a change and check it. A person says yes.
+  - ask: Does every team say how much CPU its pods need?
+    answer: Yes, that's required here. But many teams guessed, and never went back.
+  - ask: Is there room to spare in the cluster?
+    answer: Not much. Most machines are nearly full. A new one takes {{node_start}} to join.
+  - ask: How do customers reach the services?
+    answer: Through one gateway. It sees every customer call, and which pod it went to.
+  - ask: Does the cluster keep a record of what happened?
+    answer: Yes, but it deletes its own events after {{event_life}}.
+  - ask: Should it find bugs inside a service?
+    answer: No. Hand that team the evidence.
+  - ask: Do you have an example?
+    answer: Yes. On one machine with 32 cores, Ledger uses 14, Resizer 10, Cart 4 and Search 4. Its other pods use
+      almost nothing. Cart times out and restarts. Resizer shows no errors.
+    shows: puzzle
+path:
+  - phase: 'Scope: how big, which signals, may it act'
+    minutes: 5
+    steps: []
+  - phase: What you look at first, and what you keep
+    minutes: 8
+    steps:
+      - ask-cluster
+      - keep-history
+      - keep-events
+  - phase: Who is hurt, where, and what is short
+    minutes: 10
+    steps:
+      - failing-calls
+      - node-or-service
+      - what-is-short
+  - phase: The culprit, its team and its change
+    minutes: 10
+    steps:
+      - who-took-it
+      - which-team
+      - what-changed
+  - phase: A safe fix, a trial, and tools that stay up
+    minutes: 12
+    steps:
+      - safe-fix
+      - one-node-first
+      - outside
+probes:
+  - step: keep-history
+    first: One pod uses 10 cores right now. Is that a problem?
+    push:
+      - Where does the past come from, and can one server hold it?
+    good: Says it depends on what is normal, and stores every pod's numbers over time. Works out about {{sample_rate}},
+      and sees that one server taking {{store_rate}} is enough, with a second for safety.
+  - step: keep-events
+    first: A pod restarted three times. What do you know?
+    push:
+      - The incident is reviewed the next morning. What is left to read?
+      - What would each reason make you look at next?
+    good: Says the count isn't a reason. Copies events, stop reasons and changes out of the cluster, because it
+      deletes its own after {{event_life}}. Knows a late answer to a check can come from too little CPU as well
+      as a bug.
+  - step: failing-calls
+    first: Dozens of charts are red at once. What pages a person?
+    push:
+      - How long is it from the first failed call to the page?
+      - Which of those red lines would you never page on?
+    good: Pages on customers' slow and failed calls, counted at the gateway for each service and pod. Hot machines
+      and restarts are evidence. Adds up the path, about {{page_delay}}, against {{page_target}}.
+  - step: node-or-service
+    first: One service is slow on some machines and fine on others. What does that tell you?
+    push:
+      - What would you see if the service itself had a bad release?
+    good: Compares services on the same machines, and the same service across machines. Several services slow on
+      the same machines points at the machines. One service slow everywhere points at the service.
+  - step: what-is-short
+    first: Two machines are at 100% and 97% CPU. Only the first has slow pods. Why?
+    push:
+      - Can a pod wait for CPU on an idle machine?
+    good: Separates being busy from work having to wait. Work waits 45% of the time on the first and 3% on the second.
+      Knows a pod held at its own limit also waits, so checks that the machine is full too.
+  - step: who-took-it
+    first: On this machine, Cart fails at 4 cores, Resizer looks healthy at 10, and Ledger uses 14. Who do you blame?
+    push:
+      - What else would you need to know about each one?
+      - Why did Cart's CPU go down while things got worse?
+      - Does your rule ever blame the wrong one?
+    good: 'Asks what each used before (Ledger 14, Resizer 3, Cart 6, Search 5) and what each team asked for (14,
+      5, 2, 2). Blames Resizer: it grew, and went past what it asked for. Explains that spare CPU is shared roughly
+      by what was asked for, so Cart lost the spare it lived on.'
+  - step: which-team
+    first: That is one pod on one machine. How do you get from there to a team to call?
+    push:
+      - How would you try to prove yourself wrong?
+    good: 'Adds up growth by service over every short machine, and reads the team from the namespace. Then checks
+      the healthy machines: 31 are short, all run Resizer; 9 more run it with room to spare; no machine without
+      it is short.'
+  - step: what-changed
+    first: Resizer was quiet for months. How do you find what set it off?
+    push:
+      - Three teams released in the same ten minutes. Now what?
+    good: Puts changes and charts on one clock, and keeps only changes made before the trouble. The release at 13:52
+      comes before the climb at 13:54. The change at 13:59 is a reaction. Splits several releases by which machines
+      got them.
+  - step: safe-fix
+    first: You know who it is. The cluster is nearly full. What do you do first?
+    push:
+      - What happens to the pods you move?
+      - Does anything in the cluster work against your fix?
+      - What if the same thing happened with memory?
+    good: 'Acts on the culprit. Lowers Resizer''s CPU limit from 16 to the 5 it asked for, and checks the sum: 30
+      of 32 cores. Holds the number of copies, or the autoscaler adds more. Sees that emptying a machine moves the
+      shortage, and that new machines take {{node_start}}. Knows a memory limit below use may kill the pod. Where it still doesn''t fit, closes the
+      machine to new pods before stopping Resizer''s pod there.'
+  - step: one-node-first
+    first: How sure are you that it will help? What if you are wrong?
+    push:
+      - Which numbers tell you it worked?
+      - What if the part making the change dies halfway, or freezes and wakes up later?
+      - Your fix stays on for hours. Can anyone fix something else meanwhile?
+    good: Tries one machine and compares it with one left alone. Judges by Cart's and Search's waiting and failed
+      calls, not Resizer's, and only by running pods, since a failing one may wait {{restart_wait}} to restart. Waits {{watch_time}}, longer than the {{settle_time}} a change takes to show. Saves the
+      old settings, so a spare can finish or undo it. Gives each runner a rising number, written on the pods too, so
+      a late write is refused. Opens one change at a time, then saves it as standing, so another can start.
+  - step: outside
+    first: Where does all of this run?
+    push:
+      - Who tells you when your own tools stop?
+    good: In a small cluster of its own, with only light agents on the busy machines. An outside check expects a
+      signal every minute, and pages when it stops. Missing data is shown as missing, never as zero.
+  - step: sick-node
+    first: One machine is slow, and no pod on it uses more than it did yesterday. What do you do?
+    push:
+      - You didn't want to empty the last machine. Why is this one different?
+      - What if thirty machines go this way in the same hour?
+    good: Suspects the machine itself. Checks its disk and network, whether something outside the pods uses the CPU,
+      and whether its kubelet still reports. Closes it to new pods, checks there is room elsewhere, moves its pods
+      off a few at a time, and hands it to the platform team. Emptying is right here because the cause stays behind.
+      With thirty machines there is no room to empty them, so looks for what they share, such as a system update.
+  - step: memory-short
+    first: Suppose the machines run out of memory, not CPU. What changes?
+    good: Memory can't be shared thinner, so something is stopped. Pods above what they asked for go first, the
+      least important of them first. A tight memory limit may kill the pod, so take the release back. If
+      there was none, runs fewer copies of the batch service, or pauses it. Knows that a stopped pod is replaced, perhaps
+      on the same machine, so closes the short machines to new pods before stopping anything there.
+  - step: control-plane
+    first: What if the API server itself is overloaded?
+    good: Running pods mostly keep serving, but machines look dead and changes don't take. Finds which sender grew
+      from the API server's log of requests, and slows it down. Doesn't restart machines that only look dead.
+  - step: nothing-changed
+    first: Nobody released anything today, and the cluster is still overloaded. What now?
+    good: Checks for a rush of customers at the gateway, a slow leak by comparing with last week, many small growers,
+      or two causes at once. With two causes, leaves the first fix standing, then finds and tries the second.
+      Says plainly when no single service explains it.
+  - step: prevent
+    first: How do you stop this from happening next month?
+    good: 'Sets what each team asks for from measured use, limits what a team may ask for in total, and keeps batch
+      work at low priority or on its own machines. Weighs CPU limits: they stop a greedy service, and also hold
+      pods back when the machine is idle.'
+wrong_roads:
+  - says: Alert on every machine above 90% CPU
+    exposes: A machine at 97% can have nothing waiting. The page that matters is lost among dozens.
+    shows: busy-or-short
+  - says: Blame the pod with the most errors or restarts
+    exposes: Its CPU fell while the machine filled up. It's being starved by a neighbour with no errors.
+    shows: who-took-it
+  - says: Blame the pod that uses the most CPU
+    exposes: Ledger uses the most, asked for that much, and has not changed.
+  - says: Move the pods off the hot machine
+    exposes: The culprit moves too, and takes the spare CPU on its new machine. It's right only when the machine itself
+      is broken.
+    shows: empty-the-node
+  - says: Add copies of the failing service
+    exposes: A new copy can land on a short machine, because pods are placed by what was asked for. It takes CPU
+      from another victim.
+  - says: Hold the culprit back and stop there
+    exposes: It falls behind, its autoscaler adds copies, and each new copy takes spare CPU somewhere else.
+  - says: Run the monitoring as pods in the same cluster
+    exposes: The charts can go blank just when they are needed.
+    shows: blank-chart
+levels:
+  mid: Looks at busy machines, restarts and events, and keeps a history of each pod's numbers. Tells a machine problem
+    from a service problem once asked to compare. Finds the pod that grew, with help, and suggests holding it back
+    or taking its release back.
+  senior: Starts from customers' failing calls without a push. Separates busy from waiting. Names the culprit by
+    growth and by what it asked for, and explains why the victim's CPU fell. Sees that emptying a machine spreads
+    the trouble, checks that the fix fits, and tries it on one machine first.
+  staff: Tests the suspect against the healthy machines and the clock. Sees that an autoscaler can undo the fix.
+    Judges the trial by the victims, and times it by how long a change takes to show. Keeps the tools out of the
+    cluster they watch, covers a runner that dies halfway, and says how to stop it happening again.
+rubric:
+  - dimension: requirements
+    strong: Asks how big the cluster is, which signals exist, how fast a cause is needed, and whether the system
+      may act alone.
+    weak: Starts listing metrics without asking who needs what, or how fast.
+    level:
+      mid: Asks about size and existing signals.
+      senior: Asks how fast a cause is needed, and whether a person approves changes.
+      staff: Also asks how full the cluster is, and whether what teams asked for can be trusted.
+  - dimension: estimation
+    strong: 'Uses few numbers, each for a decision: one store is enough, the page fits in time, the fix fits on
+      the machine.'
+    weak: Sizes storage at length, and never checks that the fix fits.
+    level:
+      mid: Works out the samples a second when asked.
+      senior: Adds up the time from harm to page, and checks the cores after the fix.
+      staff: Works out how long a change takes to show, and sets the trial from it.
+  - dimension: architecture
+    strong: A collector with a history, a copy of events and changes, alerts on customers' calls, a part that ranks
+      suspects, and one that makes and undoes changes.
+    weak: A wall of dashboards, and an engineer left to read them.
+    level:
+      mid: Has a metrics store, events and alerts.
+      senior: Adds the part that ranks suspects, with evidence on the page.
+      staff: Adds the runner with saved plans, and places everything outside the watched cluster.
+  - dimension: deepDive
+    strong: Explains why the victim's CPU falls, and why growth past what was asked for finds the culprit. Shows
+      where simpler rules pick the wrong one.
+    weak: Blames the failing service, or the biggest user.
+    level:
+      mid: Finds the culprit once shown what each used before.
+      senior: Asks for the past and for what was asked, and explains how spare CPU is shared.
+      staff: Tests the answer against healthy machines, and says when the rule misleads.
+  - dimension: tradeoffs
+    strong: Compares fixes by how fast they work, what they restart, whether they can spread the trouble, and how
+      they are undone.
+    weak: Reaches for more machines or more copies without saying what it costs.
+    level:
+      mid: Names a cost for the fix once asked.
+      senior: Rejects emptying the machine, and says who pays for the fix.
+      staff: Finds what works against the fix, and when to skip the trial.
+  - dimension: communication
+    strong: After each step, says who is no longer a suspect.
+    weak: Recites a list of metrics with no order.
+    level:
+      mid: Explains what each signal shows.
+      senior: Leads from harm to cause to fix in order.
+      staff: Keeps evidence apart from proof, and says how sure they are.
+notes: 'Never hand over the culprit or the rule. When a candidate is stuck, ask what they''d want to know about
+  each service on the machine, and give the numbers they ask for: before, Ledger 14, Resizer 3, Cart 6, Search 5;
+  asked for, 14, 5, 2 and 2. Don''t offer those before they ask. If they propose moving pods, ask where the pods
+  go. If they hold the culprit back, ask what else in the cluster reacts. Taking the release back first is a fair
+  answer if they say it restarts every copy and needs the team''s word; ask what they do while they wait. Two ideas
+  don''t work here: adding copies of the failing service and emptying the machine. Don''t say that either could
+  work. Emptying is right only for a machine that is broken itself, which this one is not. A candidate who lists many metrics is common; ask what each one rules out. Judge by what they reached alone:
+  a step reached only after a nudge counts a level lower. Keep to the phase minutes, so the fix and the trial get
+  their time.'
