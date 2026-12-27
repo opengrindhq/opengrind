@@ -18,7 +18,7 @@ Walk along a line with two markers. `start` is the first cell of the current str
 
 <figure data-figure="cut-line"></figure>
 
-The edge closes a stretch too. So `end` goes one place past the last cell, and the code treats that place like a block.
+This run stops at the last block, because the word fits there. In a line with no block at its end, the edge closes the last stretch. So `end` can go one place past the last cell, and the code treats that place like a block.
 
 ### Reading a stretch
 

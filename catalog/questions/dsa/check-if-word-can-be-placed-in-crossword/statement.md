@@ -10,7 +10,7 @@ The word goes in one straight line, across a row or down a column. It may be wri
 
 - No cell it covers is blocked.
 - Each cell it covers is open, or already holds the letter the word puts there.
-- The cell just before the word and the cell just after it, along the same line, are each blocked or off the board. They can't be open or hold a letter.
+- The cell just before the word and the cell just after it, along the same line, are each blocked or off the board.
 
 The picture shows the fourth example, where the answer is `true`.
 
