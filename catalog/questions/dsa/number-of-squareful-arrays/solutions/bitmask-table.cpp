@@ -13,10 +13,12 @@ public:
             while ((r + 1) * (r + 1) <= s) r++;
             return r * r == s;
         };
-        vector<vector<bool>> ok(n, vector<bool>(n));
+        vector<vector<long long>> sums(n, vector<long long>(n));
+        vector<vector<int>> fits(n);
         for (int i = 0; i < n; i++) {
             for (int j = 0; j < n; j++) {
-                ok[i][j] = isSquare((long long)nums[i] + nums[j]);
+                sums[i][j] = (long long)nums[i] + nums[j];
+                if (isSquare(sums[i][j])) fits[i].push_back(j);
             }
         }
         vector<vector<long long>> ways(1 << n, vector<long long>(n, 0));
@@ -27,8 +29,8 @@ public:
             for (int last = 0; last < n; last++) {
                 long long count = ways[used][last];
                 if (count == 0) continue;
-                for (int nxt = 0; nxt < n; nxt++) {
-                    if (!((used >> nxt) & 1) && ok[last][nxt]) {
+                for (int nxt : fits[last]) {
+                    if (!((used >> nxt) & 1)) {
                         ways[used | (1 << nxt)][nxt] += count;
                     }
                 }
@@ -38,11 +40,12 @@ public:
         for (int last = 0; last < n; last++) {
             total += ways[(1 << n) - 1][last];
         }
+        long long answer = total;
         map<int, int> counts;
         for (int x : nums) counts[x]++;
         for (auto& entry : counts) {
-            for (int f = 2; f <= entry.second; f++) total /= f;
+            for (int f = 2; f <= entry.second; f++) answer /= f;
         }
-        return (int)total;
+        return (int)answer;
     }
 };

@@ -4,16 +4,19 @@ from math import factorial, isqrt
 
 
 def num_squareful_perms(nums):
+    n = len(nums)
     total = 0
-    for order in permutations(range(len(nums))):
+    for order in permutations(range(n)):
+        row = [nums[i] for i in order]
         squareful = True
-        for i in range(len(order) - 1):
-            s = nums[order[i]] + nums[order[i + 1]]
+        for at in range(n - 1):
+            s = row[at] + row[at + 1]
             if isqrt(s) ** 2 != s:
                 squareful = False
                 break
         if squareful:
             total += 1
+    answer = total
     for count in Counter(nums).values():
-        total //= factorial(count)
-    return total
+        answer //= factorial(count)
+    return answer
