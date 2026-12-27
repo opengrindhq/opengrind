@@ -17,6 +17,7 @@ public:
         long long total = 0;
         for (size_t i = 0; i + 1 < xs.size(); i++) {
             int left = xs[i], right = xs[i + 1];
+            long long width = right - left;
             vector<pair<int, int>> spans;
             for (auto& r : rectangles) {
                 if (r[0] <= left && right <= r[2]) {
@@ -28,17 +29,19 @@ public:
             bool active = false;
             int low = 0, high = 0;
             for (auto& s : spans) {
-                if (!active || s.first > high) {
+                int y1 = s.first, y2 = s.second;
+                if (!active || y1 > high) {
                     if (active) covered += high - low;
-                    low = s.first;
-                    high = s.second;
+                    low = y1;
+                    high = y2;
                     active = true;
                 } else {
-                    high = max(high, s.second);
+                    high = max(high, y2);
                 }
             }
             if (active) covered += high - low;
-            total = (total + (long long)(right - left) * covered) % MOD;
+            long long stripArea = width * covered;
+            total = (total + stripArea) % MOD;
         }
         return (int)total;
     }

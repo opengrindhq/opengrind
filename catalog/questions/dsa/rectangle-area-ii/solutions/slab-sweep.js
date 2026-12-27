@@ -8,6 +8,7 @@ function rectangleArea(rectangles) {
     let total = 0n;
     for (let i = 0; i + 1 < xs.length; i++) {
         const left = xs[i], right = xs[i + 1];
+        const width = right - left;
         const spans = rectangles
             .filter((r) => r[0] <= left && right <= r[2])
             .map((r) => [r[1], r[3]])
@@ -26,7 +27,8 @@ function rectangleArea(rectangles) {
             }
         }
         if (active) covered += high - low;
-        total = (total + BigInt(right - left) * BigInt(covered)) % MOD;
+        const stripArea = BigInt(width) * BigInt(covered);
+        total = (total + stripArea) % MOD;
     }
     return Number(total);
 }
