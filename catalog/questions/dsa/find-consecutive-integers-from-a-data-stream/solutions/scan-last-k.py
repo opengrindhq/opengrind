@@ -6,6 +6,10 @@ class DataStream:
 
     def consec(self, num):
         self.stream.append(num)
-        if len(self.stream) < self.k:
+        start = len(self.stream) - self.k  # where the last k numbers begin
+        if start < 0:
             return False
-        return all(x == self.value for x in self.stream[-self.k:])
+        for i in range(start, len(self.stream)):
+            if self.stream[i] != self.value:
+                return False
+        return True
