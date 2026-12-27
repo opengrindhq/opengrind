@@ -7,18 +7,22 @@ class Solution {
         }
         Arrays.sort(order, (a, b) -> Integer.compare(arr[a], arr[b]));
         int[] best = new int[n];
-        Arrays.fill(best, 1);
-        int answer = 1;
+        int answer = 0;
         for (int i : order) {
-            for (int step : new int[]{1, -1}) {
-                for (int x = 1; x <= d; x++) {
-                    int j = i + step * x;
-                    if (j < 0 || j >= n || arr[j] >= arr[i]) {
-                        break;
-                    }
-                    best[i] = Math.max(best[i], 1 + best[j]);
-                }
+            int first = Math.max(0, i - d);
+            int last = Math.min(n - 1, i + d);
+            List<Integer> landings = new ArrayList<>();
+            for (int j = i + 1; j <= last && arr[j] < arr[i]; j++) {
+                landings.add(j);
             }
+            for (int j = i - 1; j >= first && arr[j] < arr[i]; j--) {
+                landings.add(j);
+            }
+            int longest = 0;
+            for (int spot : landings) {
+                longest = Math.max(longest, best[spot]);
+            }
+            best[i] = 1 + longest;
             answer = Math.max(answer, best[i]);
         }
         return answer;

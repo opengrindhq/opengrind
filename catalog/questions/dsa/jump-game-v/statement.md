@@ -1,8 +1,16 @@
-You get a row of heights, `arr`, and a whole number `d`. You may start at any index and then keep jumping. From index `i`, one jump lands on an index `j` that is between 1 and `d` steps to the left or to the right of `i`, and `j` must stay inside the row.
+You get a row of heights, `arr`, and an integer `d`. A walk starts at any index and moves by jumps.
 
-A jump from `i` to `j` is allowed only when the height at `i` is strictly greater than the height at `j`, and every index strictly between `i` and `j` has a height strictly less than the height at `i`.
+From index `i` you may jump left or right to index `j` when all of these hold:
 
-Return the most indices that one walk can visit. The starting index counts as visited.
+- `j` is inside the row and at most `d` steps from `i`.
+- `arr[j]` is strictly less than `arr[i]`.
+- Every height between `i` and `j` is also strictly less than `arr[i]`.
+
+So a height equal to `arr[i]` blocks a jump, just as a taller one does.
+
+<figure data-figure="question"></figure>
+
+Return the most indices one walk can visit, counting the index it starts on.
 
 ## Constraints
 
