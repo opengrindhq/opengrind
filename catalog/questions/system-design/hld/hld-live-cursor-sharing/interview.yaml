@@ -1,0 +1,210 @@
+# The interviewer's notes for live cursor sharing, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Several people have the same document open, and each should see the others' mouse pointers move, live. Let's
+  design the backend for that. How would you get a pointer from one person's screen to everyone else's?
+clarifications:
+- ask: Do we also carry the edits to the document?
+  answer: No. Another system saves and shares those. You only show where people are pointing.
+- ask: Must every position arrive?
+  answer: No. People need to see where a pointer is now. You may skip old positions.
+- ask: How quickly should a move show up?
+  answer: Within {{delay_goal}}, for people in the same part of the world.
+  shows: launch-plan
+- ask: How many rooms are open, and how crowded are they?
+  answer: '{{rooms}} open at once. Most hold about {{small_room}}. {{full_rooms}} are full, with {{full_room}} each.'
+- ask: How often does a mouse report its position?
+  answer: A moving mouse reports about {{mouse_rate}}.
+- ask: How much can one server take?
+  answer: Assume about {{server_takes}} for small messages like these, in and out together.
+- ask: If someone's laptop goes to sleep, how long may their pointer stay?
+  answer: '{{gone_after}} is fine.'
+- ask: May pointers stop for a moment when a server fails?
+  answer: Yes, for some seconds. The document itself must not depend on this.
+- ask: How are people signed in?
+  answer: The document app does that. It can give a browser a short-lived pass to show to your servers.
+- ask: How long does a message take to travel?
+  answer: Take {{one_way}} each way inside one region, on a slow trip. Between Sydney and London, {{far_one_way}}.
+path:
+- phase: Scope, and what may be lost
+  minutes: 5
+  steps: []
+- phase: 'From two people to a full room'
+  minutes: 12
+  steps:
+  - one-server
+  - send-less
+  - one-frame
+- phase: What the other person sees, and how late
+  minutes: 6
+  steps:
+  - smooth-move
+- phase: People who join late, vanish or fall behind
+  minutes: 12
+  steps:
+  - late-joiner
+  - gone-quiet
+  - slow-viewer
+- phase: Many servers, and losing one
+  minutes: 10
+  steps:
+  - many-rooms
+  - server-dies
+probes:
+- step: one-server
+  first: Ben is only watching. How does his browser learn that Asha moved?
+  push:
+  - What does the server have to remember for that?
+  good: Keeps a connection open from each browser to one server, with a list of connections for each document in memory.
+    Says that nothing goes to disk.
+- step: send-less
+  first: Fifty people are in one document, all moving. What does that cost your server?
+  push:
+  - Asha's mouse stops on a button. What is the last thing the others see?
+  good: Works out about {{raw_room}} against {{server_takes}}. Limits each browser to about {{send_rate}}, in the browser,
+    and always sends the final position after the mouse stops.
+- step: one-frame
+  first: The room doubles in size. What happens to the messages your server sends?
+  push:
+  - What does your server do with two moves from Asha that arrive close together?
+  - What happens to the size of each message?
+  good: Sees that passing moves on grows four times when the room doubles. Keeps one row for each open tab with its newest
+    position, and sends one message to each person at a steady rate, so a full room falls to about {{frame_room}}. Knows
+    the bytes still grow with everyone who moved.
+- step: smooth-move
+  first: Ben gets a new position every {{send_gap}}. What does he see on his screen?
+  push:
+  - Add up the time from Asha's hand to Ben's screen.
+  good: Slides the pointer between the last two places in the browser. Adds the waits to {{delay_total}} against {{delay_goal}},
+    and knows that the slide itself adds {{send_gap}}. Rejects guessing ahead, since people stop in order to point.
+- step: late-joiner
+  first: Dev hasn't moved for ten minutes. Chen opens the page. What does she see?
+  push:
+  - Someone moves at the very moment she joins. Could she end up with an old position?
+  good: Sends her everyone's current position first, then the live messages. Adds her to the room and copies the positions
+    as one action, so no move falls in between.
+- step: gone-quiet
+  first: Dev shuts his laptop, and nothing tells your server. What do the others see?
+  push:
+  - How do you tell him apart from someone who is only reading?
+  - He opens it again five seconds later. Walk me through what your server does.
+  good: Asks each browser every few seconds, and removes the person after about {{gone_after}} of silence. When he's back
+    on a new connection, the old connection's timeout must not remove his new entry.
+- step: slow-viewer
+  first: Ben is on a train, and his connection carries half of what you send. What happens over the next minute?
+  push:
+  - Dev leaves while Ben is behind. Does Ben find out?
+  - Someone in Sydney with a perfectly good connection is on a server in London. Does your rule touch them?
+  good: Knows a line grows to about {{queue_behind}} in a minute. Counts frames with no answer, stops at a limit, then
+    sends all current positions, which replace everything Ben had. Sets the limit above {{far_round}} of frames, so {{unanswered_max}}
+    is safe and three is not.
+- step: many-rooms
+  first: One server can't hold every room. How do you use several?
+  push:
+  - How does a new person find the right server?
+  - Two people open an empty room in the same instant. What stops them landing on different servers?
+  good: Gives each room to one server, found through a directory that saves a choice only if there is none, in one action.
+    Counts positions, frames and answers, about {{per_person}} for each person, and sizes with room for a lost server.
+- step: server-dies
+  first: The server with Asha's room loses power. What happens, second by second?
+  push:
+  - Where do the positions come from?
+  - Could a browser be sent straight back to the dead server?
+  - All the rooms of that server need a new home at once. Where do they go?
+  good: The browsers notice the silence after {{first_giveup}} to {{gone_after}}, ask again, and send their own positions
+    to the new server. The directory must give up on a server sooner than the browsers do, here after {{dead_after}}. Changes
+    an entry only if it still names the dead server, in one action. Spreads the lost rooms over many servers, and the reconnects
+    over time. Names the total, about {{back_by}}.
+- step: lost-packet
+  first: Some people would send pointers over UDP. Would you?
+  good: Knows TCP holds newer messages back behind a lost one, and that pointers could skip it. Names the price, such as numbering,
+    repeating last positions, and networks that block UDP. Starts with the simpler connection and says when to switch.
+- step: huge-room
+  first: A thousand people open one page. What gives first?
+  good: The bytes, since each message holds everyone who moved, about {{big_room_bytes}} out of one server. Sends each viewer
+    only the pointers near their view, up to a limit, and splits viewers over helper servers.
+- step: far-apart
+  first: Asha is in Sydney and Ben is in London. What do they see?
+  good: One long trip can't be avoided, so about {{far_delay}} with our waits. Avoids two long trips by opening the room near most of its
+    people.
+- step: two-owners
+  first: A server loses touch with your directory, but not with its people. What happens?
+  good: The directory names a second server, so newcomers land elsewhere and the room is split for a while. Nothing is saved,
+    so nothing is damaged. Keeps the old server serving, and has browsers ask the directory again now and then. A directory
+    that was down waits for the servers to report before it calls any dead.
+wrong_roads:
+- says: Pass every move on to everyone, as it arrives
+  exposes: One full room makes about {{raw_room}}, more than a server takes, and doubling the room makes four times as
+    many.
+  shows: room-sends@every-report
+- says: Save every position in a database, and read it back
+  exposes: It's a write for every move, for something worthless a moment later. After a crash, the browsers already have
+    it.
+- says: Remove anyone whose pointer hasn't moved for a while
+  exposes: Someone reading keeps still for minutes, and disappears from the others' screens.
+- says: Queue what a slow person can't take yet, and deliver it later
+  exposes: After a minute they're {{queue_behind}} behind, and the line sits in the memory of a server others share.
+- says: Show a newcomer only the moves that happen after they join
+  exposes: Anyone keeping still is invisible to them, perhaps for the whole meeting.
+levels:
+  mid: Keeps a connection open to each browser, limits how often each one sends, and passes positions on within a room.
+    Gives a late joiner the current positions, and removes silent people after a timeout. Reaches one message for the whole
+    room with a nudge.
+  senior: Works out why passing moves on breaks a full room, and sends one message for each person without a push. Adds up
+    the delay, skips messages for a slow person, and gives each room to one server. After a crash, fills the room again
+    from the browsers.
+  staff: Sees one fact, that only the newest position matters, behind every choice, and says where it stops being true. Checks
+    the skip limit against far, healthy connections, and the server timeout against the browsers'. Handles a server that's
+    only cut off, a thousand people in one room and two continents, with the cost of each.
+rubric:
+- dimension: requirements
+  strong: Asks what may be lost, how fast, how crowded, and how long a vanished pointer may stay. Keeps document edits out.
+  weak: Designs chat or document editing, or saves everything because nobody said not to.
+  level:
+    mid: Asks how many people are in a room and how fast moves must show.
+    senior: Asks whether positions may be skipped, and builds on the answer.
+    staff: Also settles what may happen in a crash, and what a vanished person looks like, before designing.
+- dimension: estimation
+  strong: Works out one full room against one server, then the delay from hand to screen, each where it decides something.
+  weak: Multiplies people by rooms, and never notices that each move goes to everyone.
+  level:
+    mid: Works out a full room's messages once asked.
+    senior: Shows without help that messages grow with the square of the room, and sums the delay.
+    staff: Counts what arrives as well as what leaves, and sizes the servers with room for a lost one.
+- dimension: architecture
+  strong: Open connections to one server for each room, a table of newest positions, one message for each person at a steady
+    rate, and a directory of rooms.
+  weak: A database in the middle of every move, or servers that share a room with no way to pass moves.
+  level:
+    mid: One server for a room that passes positions on, with a list of who is connected.
+    senior: Adds the table, the steady rate, and one server for each room, found through a directory.
+    staff: Says when servers joined by a message bus would be the better choice, and what they'd have to add.
+- dimension: deepDive
+  strong: Handles joining as one action, coming back on a new connection, and a slow person who missed someone leaving.
+  weak: Says "use WebSockets" and "add a timeout", and can't say what each person sees when things go wrong.
+  level:
+    mid: Explains how silence is noticed, and what a late joiner is sent.
+    senior: Finds that a queue for a slow person grows without end, and replaces it with the newest positions.
+    staff: Checks timeouts and limits against each other, and finds where they'd clash.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: up to {{send_gap}} for each wait, a pointer that lingers, a gap after a crash.'
+  weak: Presents sending less, or keeping nothing, as free.
+  level:
+    mid: Names the delay that sending less often adds.
+    senior: Weighs a saved copy against filling the room again from the browsers.
+    staff: Names a cost for each choice unasked, and what would change their mind.
+- dimension: communication
+  strong: Starts with two people, and says what breaks before each fix. Follows one pointer through the design.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design, and names the next problem before being asked.
+    staff: Ties every choice back to one idea, and keeps time.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what one person sees on their screen at that moment. Don''t
+  describe a mechanism or its values: the good answers above are for judging, not for saying. Two pushes find the most. First,
+  whether they notice that messages grow with the square of the room. Second, whether a slow person''s waiting messages are
+  kept or dropped. A candidate who joins servers with a message bus is on a workable road: ask what a late joiner is sent,
+  and what the extra hops do to the delay. Picking a server by a hash of the room is workable too: ask what happens while
+  the list of servers changes. Browsers sending to each other directly works for a handful of people: ask about fifty. If
+  they bring in document editing, say again that another system does it. Values close to ours are fine if the candidate checks
+  them against each other. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower.
+  Keep to the phase minutes, so every phase gets asked.'
