@@ -1,0 +1,340 @@
+# Sam's lesson for Long-Running Query Service: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: job-id
+  frame: We're building a service that runs very long queries. Nadia, on the Finance team, asks for ten years of sales at 9:00. Her meeting is at 11:00. That report is {{query_alone_h}} of work for one worker. Let's start with one server.
+  ask: The query takes hours, and a quiet connection is cut after {{idle_timeout_s}}. What should the first call answer?
+  answers:
+    right:
+    - A job id, right away. The server runs the query in the background, and later calls ask about that id.
+    - Say "accepted" with an id, then let her come back and ask whether it's done.
+    wrong:
+    - says: Raise the timeout to a day
+      breaks: A closed laptop or one server restart still ends the call, and the answer goes with it.
+    - says: Send a small message every few seconds to keep the connection open
+      breaks: It ends as soon as her laptop sleeps or the server restarts, and here both must stay up for hours.
+    - says: Split the query so it finishes sooner
+      breaks: It would still take many minutes, and a quiet connection is cut after {{idle_timeout_s}}. We will split it, a few steps from now.
+  hint: Does the answer have to come back on the same call that asked for it?
+  beats:
+  - say: Here's the simplest design. Her script calls one server, and waits for the answer.
+    board: map@job-id
+  - say: That fails in a minute. The load balancer, the machine that spreads calls over our servers, cuts a connection that stays quiet for {{idle_timeout_s}}.
+    board: long-call@one-call
+  - say: So split the one call into short ones. The first hands in the query, and gets a job id back at once.
+    board: long-call@short-calls
+    note: 'first call: a job id, at once'
+  - say: The server runs the query in the background. Later calls ask about the id. Running, or done.
+  - say: This is an asynchronous job. We accept the work now, finish it later, and the caller goes away in between.
+    note: 'asynchronous job: accept now, finish later'
+  - say: The cost is that she has to come back and ask. She hears that it's done at her next check, not the moment it happens.
+  term: asynchronous-job
+- step: accepted
+  frame: So far, the job lives only in one server's memory. At 9:01 that server restarts for an update. Nadia asks about her job, and hears "no such job".
+  ask: The server restarts, and Nadia's job is gone. What has to be true before we tell her "accepted"?
+  answers:
+    right:
+    - The job is saved in a database, with a second copy on another machine.
+    - It has to be written down somewhere that survives a crash, before we give her the id.
+    wrong:
+    - says: Save the job when a worker starts it
+      breaks: A job that's still waiting its turn is only in memory, and a restart loses it.
+    - says: Answer first, and save it just after
+      breaks: A crash between the two loses a job that we told her we had.
+    - says: Put it on a message queue such as Kafka
+      breaks: A queue alone can't answer "how is my job?", so we'd need a table too. Then a crash between the two writes leaves them disagreeing. One table is enough at our size.
+  hint: What would still know about her job, if that server vanished right now?
+  beats:
+  - say: Here's the job in memory, and the restart that loses it.
+    board: restart@in-memory
+  - say: So save first. The API server, the machine that answers callers, writes a row with the id, the team, the query and "queued". Only then does it answer.
+    board: restart@accepted
+    note: save first, then answer
+  - say: One machine can die, so the write counts only once a second machine, in another data center zone, has it too. That's called synchronous replication.
+    note: 'synchronous replication: two copies, then yes'
+  - say: API servers restart a lot, so they stop running queries. Separate machines called workers do that now. The jobs table is their queue.
+    board: map@accepted
+  - say: A free worker looks for the oldest queued job, and claims it with one update. The update works only while the job is still queued, so two workers can't both get it.
+  - say: Can one database take this? In the morning rush we get about {{peak_submits}}, and it takes about {{db_writes}}. Easily.
+  - say: The cost is a few milliseconds on each submit. And if either copy can't be written, she gets an error and no id.
+  term: synchronous-replication
+- step: same-submit
+  frame: The job is saved. Then her connection drops before the reply arrives. Her script can't tell whether we have the job, so it sends the query again.
+  ask: Nadia's script never got a reply, so it sends the query again. How do we know it's the same request?
+  answers:
+    right:
+    - Her script makes a random key before the first send, and puts the same key on every resend. The table allows each key once.
+    - The caller sends an id for the request, and we refuse a second row with that id.
+    wrong:
+    - says: Compare the query text
+      breaks: Next Monday's report has the same text, and she wants it run again.
+    - says: Tell callers not to resend
+      breaks: A request that never arrived would then be lost, and she can't tell which case it was.
+    - says: Look for the key first, then add the row
+      breaks: Two copies that arrive together both look, both find nothing, and both add a row. The database has to refuse the second one itself.
+    - says: Our server makes the key
+      breaks: It would travel in the very reply that got lost.
+  hint: Only one side knows whether this is a resend. Which side?
+  beats:
+  - say: Watch the first try. The row is saved, and the reply is lost.
+    board: lost-reply@lost
+  - say: So let the caller name the request. Her script makes a random key once, before the first send, and puts the same key on every resend.
+    note: the caller makes the key, once
+  - say: The table allows each key only once per team. The second row is refused, and we answer with the job id we already had.
+    board: lost-reply@again
+  - say: That key is an idempotency key. It's a name for one request, so sending it twice does no more than sending it once.
+    note: 'idempotency key: one name per request'
+  - say: The same key with a different query is a mistake in her script, so she gets an error.
+  - say: We remember a key for {{key_keep_days}}, as long as the job's row. Her script keeps it until it has an answer.
+    board: map@same-submit
+  term: idempotency-key
+- step: tasks
+  frame: There's one job now. But one worker still has {{query_alone_h}} of work to do, and her meeting is in two hours. If that worker dies near the end, all of it starts again.
+  ask: The report is {{query_alone_h}} of work for one worker. How do we finish it before her meeting, and make a crash cheap?
+  answers:
+    right:
+    - Split it into short tasks, one for each month, run them side by side, and add up the results at the end.
+    - Many small pieces on many workers, each saving its own part.
+    wrong:
+    - says: Use a bigger machine
+      breaks: One crash near the end still loses all of it.
+      shows: months@one-slot
+    - says: Run the whole query on two workers, in case one dies
+      breaks: It costs twice as much, and takes just as long.
+    - says: Save progress as it goes
+      breaks: It doesn't make her meeting. A crash loses little, but one worker still needs {{query_alone_h}}.
+  hint: Can March be added up without knowing anything about April?
+  beats:
+  - say: Here's the whole report on one slot. A slot is room for one piece of work on a worker machine.
+    board: months@one-slot
+  - say: The report covers {{months}}, and each can be added up on its own. So the query engine plans the job as tasks. Here, that's one a month, each about {{task_min}}.
+    board: months@by-month
+    note: a task for each month
+  - say: Each task is a row beside the job's row. A worker takes one, adds up its month, and saves the subtotals as a file. The files go in object storage, which is cheap storage for big files.
+    board: map@tasks
+  - say: When the months are done, one last task adds them up. Take one shop, Harbour. May is 500 and June is 300, so the last task writes 800.
+  - say: A subtotal like June's 300 is a partial aggregate. It's the answer for one part, saved so that later work can finish the sum.
+    note: 'partial aggregate: a saved subtotal'
+  - say: Averages need care. Save a sum and a count, because the average of two averages is wrong when one month has more sales than the other.
+  - say: Why about {{task_min}}? Shorter tasks lose less in a crash, but each one costs a row, a file and a start-up.
+  - say: Now a crash loses one task, not the job. And her status can say how many months are done.
+  term: partial-aggregate
+- step: dead-worker
+  frame: At 9:04, Worker 2 goes quiet while it reads June. Every other month finishes. June still says "running", so the report waits, and would wait forever.
+  ask: Worker 2 has June and has stopped talking. How do we find out, and what do we do with June?
+  answers:
+    right:
+    - Give the task out for a limited time. The worker keeps reporting that it's alive, and when it stops, someone else gets the task.
+    - Use heartbeats, and hand June to another worker once they stop.
+    wrong:
+    - says: Let the worker report that it failed
+      breaks: A machine that lost power can't report anything.
+    - says: Take the task back after a few seconds of silence
+      breaks: A short network pause would hand out healthy work again and again.
+    - says: Wait until June has taken twice its usual time
+      breaks: A death goes unnoticed for much longer than it has to, and a slow month is taken for a dead one.
+    - says: Give June to a second worker straight away
+      breaks: That doubles the work of every job, though workers rarely die. A spare copy helps with one slow task, and we keep that for later.
+  hint: A dead worker can't tell you it's dead. What could a live one keep telling you?
+  beats:
+  - say: Here are Worker 2's reports. The last one comes at 9:04.
+    board: june-quiet@quiet
+  - say: So give out each task for a limited time. We call that a lease. The worker keeps it by reporting that it's alive.
+    note: 'lease: yours for a limited time'
+  - say: Someone has to watch those times. So a small service, the dispatcher, now hands out the tasks. Workers no longer pick their own. Making the plan is a job's first task, handed out the same way.
+    board: map@dead-worker
+  - say: The lease is {{lease_s}}. A worker reports every {{heartbeat_s}}, and each report moves the end on. The dispatcher looks for ended ones every {{check_s}}.
+  - say: Worker 2's lease ends at 9:05 and a half. Worker 7 has June by 9:06.
+    board: june-quiet@again
+  - say: The database's clock sets the end and reads it. Two machines' clocks can differ by seconds, so one has to decide.
+  - say: The cost is that a dead worker can go unnoticed for {{detect_max_s}}, and its task starts again from the beginning.
+  term: lease
+- step: two-files
+  frame: But quiet isn't the same as dead. Worker 2 had only lost touch with the dispatcher. It saved its June file at 9:10. Worker 7 saves another June file at 9:16.
+  ask: Worker 2 comes back with a June file, and Worker 7 has one too. How does June get counted once?
+  answers:
+    right:
+    - Number each try. The task's row names one file, and only the current try may set it.
+    - One update in the database decides which file counts, and the last task reads only that one.
+    wrong:
+    - says: Check that Worker 2 is really dead first
+      breaks: Nobody can tell a dead worker from one that lost its network. From outside they look the same.
+    - says: Both write to the same file name
+      breaks: A late worker could replace a file that we already used. It's right only while both write exactly the same thing.
+    - says: Take whichever file arrives first
+      breaks: Two files can both seem first, unless one update in the row decides. Once a row decides, we're nearly there.
+  hint: You can't stop two workers from doing June. What could you check when each one says "done"?
+  beats:
+  - say: Here's the trouble. The last task finds three files, and adds up all of them. 500, plus 300, plus 300. That's 1,100. It should be 800.
+    board: june-files@every-file
+  - say: So number each try. Worker 2 has June's try one. When June goes to Worker 7, the row says try two. The number only ever goes up.
+    note: the try number only goes up
+  - say: Each try saves a file of its own. A task is done only when one update says so, and only if the try is still the current one.
+  - say: At 9:12, Worker 2 is back, and says "June is done, try one". The row says two. Refused.
+  - say: A number like that is a fencing token. It lets the row turn away a worker that's late.
+    note: 'fencing token: old number, refused'
+  - say: The last task reads only the files that the rows name. June counts once, and Harbour is 800.
+    board: june-files@one-named
+  - say: The final result works the same way. The file is saved first, then one update marks the job done and names it. Nobody can see half a result.
+    board: map@two-files
+  - say: The cost is some work done twice, and spare files. A nightly clean-up deletes the files that no row names.
+  term: fencing-token
+- step: same-data
+  frame: June counts once now. But Worker 7 read it six minutes after the others. At 9:05, a correction moved a sale of 40 from May to June.
+  ask: A sale moves from May to June while the report runs. May was read before it, June after. How do we stop the two from mixing?
+  answers:
+    right:
+    - Pick one version of the data when we accept the job, and make every try read that version.
+    - Read the tables as they stood at 9:00, every time.
+    wrong:
+    - says: Run the changed months again
+      breaks: The next correction can land during that run too. A busy table never stops changing.
+    - says: Lock the tables until the job is done
+      breaks: Every load and correction would wait for the longest query.
+    - says: Copy the data first
+      breaks: Every job pays to copy all it reads. It would be right, and it's what we'd do if our tables kept no versions.
+  hint: Our table files never change. A correction writes new files, and a new list of which files count. What could the job remember?
+  beats:
+  - say: Look at what happens. May was read from the old tables, with the sale in it. June was read from the new ones, with the sale again. 840, and the truth is 800.
+    board: moved-sale@as-they-are
+  - say: Our tables are files that never change. A correction writes new files, and a new numbered list of which files make up the table.
+  - say: So the job's row saves the list number at 9:00, one for each table it reads, all looked up at one moment. Every try reads through that list. The tables as they stood at one moment are called a snapshot.
+    board: map@same-data
+    note: 'snapshot: the tables at one moment'
+  - say: Worker 7 opens June through list 7, and finds 300, just as Worker 2 did.
+    board: moved-sale@one-version
+  - say: A retry finds the same rows, so it gives the same answer. The exception is a query with something random in it. Even then, only one try's file counts.
+  - say: The cost is that the 9:05 correction isn't in her report. She asked for 9:00, and the status says so.
+  - say: And old files have to stay while a job may read them. So a job lives at most {{job_max_h}}, and a replaced file stays for {{version_keep_h}}.
+    note: replaced files stay a while
+  term: snapshot
+- step: give-up
+  frame: Retries are safe now. But some things fail every time. The Growth team sends a query with one task that hits a bug in the query engine, and crashes its worker. The next worker crashes too, and the next.
+  ask: One task crashes every worker that runs it. How do we tell it from a run of bad luck, and what does the caller see?
+  answers:
+    right:
+    - Give it a few tries, use one up at each hand-out, then fail the job with a reason.
+    - Count the hand-outs in the task's row, and stop after a few.
+    wrong:
+    - says: Let the worker count its failures and report them
+      breaks: The worker that crashed never reports.
+    - says: Skip the bad task and finish the rest
+      breaks: The report would miss some rows, and nothing in it would say so.
+    - says: Fail the job as soon as one worker is lost
+      breaks: Nadia's report would fail because one machine out of many did.
+  hint: The worker can't tell you it crashed. When is the last moment that we know something for sure?
+  beats:
+  - say: Give each task {{max_tries}}. Use one up when we hand it out, because a crashed worker never reports back. Each slot's worker is a process of its own, so a crash takes down only one task.
+    board: three-tries@first
+    note: use up a try at the hand-out
+  - say: The next worker crashes, and the next. When a lease ends and no tries are left, the job fails, with a reason.
+    board: three-tries@stopped
+  - say: A task that fails every time it runs is a poison task.
+    note: 'poison task: fails every time'
+  - say: The tries left are kept apart from the try number. When we restart a machine on purpose, its tasks get their try back. But the number still only goes up. If June's row could say one again, Worker 2's late report would be accepted.
+  - say: What if a task hangs, and its worker keeps reporting? Then the lease never ends. So no task may run longer than {{task_max_min}}. At the limit, the worker kills it, and the slot is free.
+    note: 'a hung task: a longest run time'
+  - say: And some failures need no second try. Dividing by zero, or running out of the memory a task is allowed. The worker reports it, and the job fails at once.
+  - say: Now every job ends. Even one that only waits fails at {{job_max_h}}, and says so.
+  term: poison-task
+- step: result
+  frame: The job is done, and there's a file. Nadia's is small. But a result can be {{result_max}}, and on a home connection that takes {{download_min}}.
+  ask: The result can be {{result_max}}, and connections drop. How does the caller get it?
+  answers:
+    right:
+    - Give a short-lived link to the file, and let her download it straight from storage.
+    - A signed link to object storage, so our servers never carry the file.
+    wrong:
+    - says: Email the file
+      breaks: No mailbox takes {{result_max}}.
+    - says: Send it through the API server
+      breaks: That's one long call again, and restarting a server breaks every download it carries.
+    - says: Send it page by page
+      breaks: It's good for the first rows on a screen. But every byte of a large file passes through our servers.
+  hint: The file already sits in storage. Who has to carry it to her?
+  beats:
+  - say: Don't carry it ourselves. When she asks about a finished job, the API server checks that she's in the job's team, and answers with a link.
+    board: map@result
+  - say: The link has a signature in it, and works for {{link_min}}. That's a signed URL. She downloads straight from storage.
+    note: 'signed URL: one file, a short time'
+  - say: Here's a download that breaks partway.
+    board: broken-download@breaks
+  - say: She asks for a new link, and goes on from the same place. That's safe because the file never changes.
+    board: broken-download@goes-on
+  - say: A huge result is several files, because several tasks write it. The job's row names them all, and she gets a link for each.
+  - say: The cost is that anyone who has the link can read the file until it runs out. So it's short.
+  - say: Results go after {{result_keep_days}}. The job stays done, and its status says the result has expired.
+  term: signed-url
+- step: stop
+  frame: Another morning, four minutes into a report, Nadia sees that she left out the online shop. The answer is already useless. She wants to stop.
+  ask: Nadia cancels just as her job finishes. What should she see, and how do the running tasks find out?
+  answers:
+    right:
+    - Both are updates to the job's row that work only if it hasn't ended, so the first one wins. Workers hear "stop" when they next report.
+    - Whichever reaches the row first. The other is told how the job ended.
+    wrong:
+    - says: Send a stop message to every worker
+      breaks: A worker that misses the message runs on. It's a fine extra, but the row must still decide.
+    - says: Delete the job's row
+      breaks: Her next check says "no such job", and the running tasks have no row that tells them to stop.
+    - says: The cancel always wins
+      breaks: Someone may have been told "done" already, and then the answer changes under them.
+  hint: Two updates to one row. What should each one check before it changes anything?
+  beats:
+  - say: A cancel is one more update to the job's row. It works only if the job hasn't ended.
+    note: 'cancel: only if not ended'
+  - say: From then on, the dispatcher hands out none of its tasks. A worker that's running one hears "stop" in the reply to its next report, within {{heartbeat_s}}, and kills the task.
+    board: map@stop
+  - say: Now the two arrive together. The database takes them one after the other.
+    board: same-moment@both
+  - say: The first one wins. Here the job was done first, so she's told it's done, and can fetch the result.
+    board: same-moment@first-wins
+  - say: Done, failed and cancelled are terminal states. A job that reaches one never leaves it, so what we told her can't change.
+    board: job-states@ends
+    note: 'terminal state: never left'
+  - say: The cost is thrown-away work. Her corrected report is a new job, and starts from nothing.
+  term: terminal-state
+- step: teams
+  frame: One job now works from click to file. But the next Monday, at 8:55, the Growth team sends {{backlog_queries}}, each as big as Nadia's. That's {{line_wait_h}} of work for all {{slots}}. She submits at 9:00, last in line.
+  ask: Growth sends {{backlog_queries}} just before Nadia sends one. Who should get the next free slot?
+  answers:
+    right:
+    - The team that's using the fewest slots and has work waiting. Here, that's Nadia's.
+    - Keep a line per team, and share the free slots out evenly.
+    wrong:
+    - says: Whoever asked first
+      breaks: Nadia waits about {{line_wait_h}} behind one team, and misses her meeting.
+      shows: monday@one-line
+    - says: Limit each team to a few running jobs
+      breaks: One job can be five tasks or five thousand, so counting jobs says little.
+    - says: Give every team its own fixed slots
+      breaks: Slots sit idle while their owner sleeps, and we agreed that idle ones go to whoever has work.
+    - says: Let callers mark urgent jobs
+      breaks: Soon every job is urgent, and the one line is back.
+  hint: Growth holds every slot, and Finance holds none. What would be fair when one frees up?
+  beats:
+  - say: Here's one line for everyone. She waits behind all of Growth's work.
+    board: monday@one-line
+  - say: So keep a line for each team. When a slot frees up, it goes to the team that has tasks waiting and is using the fewest.
+    board: map@teams
+    note: next slot to the team using the fewest
+  - say: Try it with four slots, all Growth's. Finance arrives with three tasks.
+    board: next-slot@full
+  - say: One frees up. That leaves Growth three and Finance none, so Finance gets it. The next goes to Finance too. Two each.
+    board: next-slot@second-free
+  - say: Another of Growth's ends. Now Growth has one and Finance two, so Growth gets it.
+    board: next-slot@third-free
+  - say: That's fair-share scheduling. A team alone can use every slot, and a team with a bigger share gets a weight.
+    note: fair-share scheduling
+  - say: We never stop a running task, because tasks are short. She waits for one task to end. That's {{task_max_min}} at the very worst, because no task may run longer.
+  - say: So on her second Monday, the report is done long before the meeting.
+    board: monday@shared
+  - say: The cost is that Growth's queries take a little longer while Finance is busy.
+  term: fair-share
+recap:
+- say: Here's the whole system. We followed one report from a click to a file.
+  board: map@final
+- say: The promise comes first. The job is saved in two places before we say "accepted", and the caller's key finds it again.
+- say: Then short tasks. Each is lent for a limited time, and the row names the one file that counts. Every try reads the version saved with the job.
+- say: Then the endings. A few tries and a reason, a link to the file, or a cancel, where the first update wins.
+- say: And last, a line for each team, so one flood can't hold everyone up.
