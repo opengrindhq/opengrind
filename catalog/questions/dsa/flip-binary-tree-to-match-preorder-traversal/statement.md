@@ -1,8 +1,12 @@
-A binary tree has `n` nodes, and its root is given. Every node holds a different value, and the values are the numbers from `1` to `n`. You are also given `voyage`, a list of `n` values: the order in which a preorder walk should visit the nodes. A preorder walk visits a node, then its left subtree, then its right subtree.
+You are given the root of a binary tree with `n` nodes. Every node holds a different value, from `1` to `n`. You are also given `voyage`, a list of the same `n` values in the order a preorder walk should visit them. A preorder walk visits a node, then its left subtree, then its right subtree.
 
-Flipping a node swaps its left and right subtrees. Choose as few nodes as possible to flip so the preorder walk matches `voyage`. Report the flipped nodes by their values, in whatever order you like.
+Flipping a node swaps its left and right subtrees. Each subtree moves whole.
 
-If the walk already matches, return an empty list. If no set of flips can make the walk match, return `[-1]`.
+<figure data-figure="question"></figure>
+
+Flip as few nodes as possible so that the preorder walk matches `voyage`. Return the values of the flipped nodes, in any order.
+
+If the walk already matches, return an empty list. If no set of flips makes it match, return `[-1]`.
 
 ## Constraints
 
