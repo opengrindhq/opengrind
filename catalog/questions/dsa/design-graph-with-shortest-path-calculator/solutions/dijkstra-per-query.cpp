@@ -5,7 +5,7 @@ using namespace std;
 
 class Graph {
     int n;
-    vector<vector<pair<int, int>>> out;  // out[u]: (to, cost) for each edge leaving u
+    vector<vector<pair<int, int>>> out;  // out[u]: (end, cost) for each edge leaving u
 
 public:
     Graph(int n, vector<vector<int>>& edges) : n(n), out(n) {
@@ -13,7 +13,8 @@ public:
     }
 
     void addEdge(vector<int>& edge) {
-        out[edge[0]].push_back({edge[1], edge[2]});
+        int start = edge[0], end = edge[1], cost = edge[2];
+        out[start].push_back({end, cost});
     }
 
     int shortestPath(int node1, int node2) {
@@ -28,8 +29,9 @@ public:
             }
             if (u == -1) break;
             settled[u] = true;
-            for (auto& e : out[u]) {
-                if (dist[u] + e.second < dist[e.first]) dist[e.first] = dist[u] + e.second;
+            for (auto& [v, cost] : out[u]) {
+                long long through = dist[u] + cost;  // the cost of reaching v by way of u
+                if (through < dist[v]) dist[v] = through;
             }
         }
         return dist[node2] < INF ? (int)dist[node2] : -1;

@@ -1,6 +1,6 @@
 class Graph {
     private final int n;
-    private final List<List<int[]>> out = new ArrayList<>();  // out.get(u): {to, cost} for each edge leaving u
+    private final List<List<int[]>> out = new ArrayList<>();  // out.get(u): {end, cost} for each edge leaving u
 
     public Graph(int n, int[][] edges) {
         this.n = n;
@@ -9,7 +9,8 @@ class Graph {
     }
 
     public void addEdge(int[] edge) {
-        out.get(edge[0]).add(new int[]{edge[1], edge[2]});
+        int start = edge[0], end = edge[1], cost = edge[2];
+        out.get(start).add(new int[]{end, cost});
     }
 
     public int shortestPath(int node1, int node2) {
@@ -26,7 +27,9 @@ class Graph {
             if (u == -1) break;
             settled[u] = true;
             for (int[] e : out.get(u)) {
-                if (dist[u] + e[1] < dist[e[0]]) dist[e[0]] = dist[u] + e[1];
+                int v = e[0], cost = e[1];
+                long through = dist[u] + cost;  // the cost of reaching v by way of u
+                if (through < dist[v]) dist[v] = through;
             }
         }
         return dist[node2] < INF ? (int) dist[node2] : -1;
