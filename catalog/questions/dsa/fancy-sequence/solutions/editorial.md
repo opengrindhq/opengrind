@@ -53,7 +53,7 @@ The picture below runs the fourth example, where this is needed.
 
 When a value is appended, the rule turns its stored number into exactly that value. Each later change edits the rule just as it should change the value. So the rule always gives the real value, reduced.
 
-The read must take the remainder last, after the add. In the test `overflow-after-add`, the version that skips it returns 1000000037, and the answer is 30.
+The read must take the remainder last, after the add. Append 1, multiply by 100 five times, then add 100. A version that skips it reads 1000000037, and the answer is 30.
 
 ### Cost
 
