@@ -1,0 +1,239 @@
+# The interviewer's notes for Serverless Platform, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a platform that runs other people's code. A customer uploads a small function, and we run it
+  each time a call comes in. They manage no servers, and pay only for the time it runs. Thousands of businesses use it
+  for live traffic. How would you build it?
+clarifications:
+- ask: Does every caller wait for the answer?
+  answer: Some do, like a shop with a customer at the till. Others hand us an event, get told it's accepted, and leave.
+- ask: How long may a function run?
+  answer: Most take about {{run_ms}}. Each function has a time limit its owner sets, up to {{max_run_min}}.
+- ask: How many calls and customers are there?
+  answer: About {{peak_calls}} in the busiest hour, from {{businesses}}.
+  shows: question
+- ask: May a call run twice?
+  answer: A call someone waits for, only if they send it again. An event may, after a failure, but its owner must be able
+    to make that harmless.
+- ask: How exact must the bill be?
+  answer: Never charge twice for a run. If a fault of ours loses a record, that run is free.
+- ask: If a function fails and we try again, is the second try charged?
+  answer: Yes, if the customer's own code failed. A repeat caused by us is free.
+- ask: What if one customer wants more than we have?
+  answer: They get a clear "too busy" for the calls that don't fit. The others shouldn't notice.
+- ask: How fast must a new environment start?
+  answer: About half a second is fine, for a function whose own setup takes {{init_ms}}. A ready one should add only a few
+    milliseconds.
+- ask: What failures must it survive?
+  answer: Any one machine, and any one of our buildings. Live traffic carries on.
+- ask: Do we need workflows, databases or graphics cards for the functions?
+  answer: Not now. And we run in one part of the world.
+path:
+- phase: 'Scope: who waits, how long, repeats, the bill'
+  minutes: 5
+  steps: []
+- phase: 'A first design: run a call, wall it off, keep the place'
+  minutes: 8
+  steps:
+  - run-one-call
+  - wall-off
+  - keep-it
+- phase: 'Being ready: finding, starting, growing and sharing'
+  minutes: 14
+  steps:
+  - find-one
+  - start-early
+  - grow-shrink
+  - share-fairly
+- phase: 'Keeping promises: events, repeats and the bill'
+  minutes: 13
+  steps:
+  - accept
+  - run-again
+  - bill-once
+- phase: Losing a building
+  minutes: 5
+  steps:
+  - lose-a-zone
+probes:
+- step: wall-off
+  first: Two customers' functions land on the same machine. What keeps one out of the other's data?
+  push:
+  - What do the two still share in your design?
+  - Would your answer change if all the code came from one company?
+  good: Sees that containers share one kernel, and gives each function a small virtual machine of its own. Knows that it
+    costs a start of {{fresh_start_ms}}, against a call of {{run_ms}}, and that an environment is never handed to another
+    customer.
+- step: keep-it
+  first: An order comes a second after another one finished. What happens to it in your design?
+  push:
+  - What if both arrive at the same moment?
+  - What could one shopper's order leave behind for the next?
+  good: Pauses the environment and reuses it for the same function. One call at a time, so two at once need two. Names what
+    a paused one costs, and that its memory outlives the call.
+- step: find-one
+  first: There are hundreds of machines. How does a call find an environment that is ready for its function?
+  push:
+  - Two calls ask at the same moment. Walk me through what each one gets.
+  - How many of these do you need at {{peak_calls}}, and how does a router know which one to ask?
+  - A machine goes silent with calls running on it. Who notices, how soon, and what do those callers get?
+  good: Works out {{busy_calls}} at once. Keeps a list in memory, one owner for each function, that picks and marks in one
+    step. One owner answers about {{assigner_rate}}, so {{assigners}}, found by the function's id. A very busy function is
+    split over several. The host refuses a second call for a busy environment. Machines send a sign of life every second.
+    After {{host_silence_s}} of silence their environments leave the list, and waiting callers are told the call failed.
+- step: start-early
+  first: A call finds nothing ready. Where does its waiting time go, and what can you cut?
+  push:
+  - Which of those parts depend on the customer?
+  - What is left for the shopper to wait for?
+  good: Splits the start into the virtual machine, the language, the code and the function's own setup. Does the first two
+    ahead of time, keeps the code nearby, and gets to about {{quick_start_ms}}, most of it the customer's own setup.
+- step: grow-shrink
+  first: A new machine takes {{host_join_min}} to join. How do you decide when to add one?
+  push:
+  - What do you measure, and why that?
+  - How do you take a machine away while calls are running on it?
+  good: Keeps empty room for the growth of one join, {{growth_per_min}} for {{host_join_min}}, so {{spare_places}}. Knows
+    that paused environments could make way, but that each one pushed out is a slow start later. Watches the room and not the processor, since paused environments use only memory. Empties a machine before giving it back.
+- step: share-fairly
+  first: A ticket seller's sale opens, and it wants {{surge_places}}. You have {{free_room}} that aren't busy. What does a
+    small bakery see?
+  push:
+  - Would a limit on each customer be enough?
+  - The big customer already holds everything, and its calls are long. When does the bakery get a place?
+  good: Gives the next place to whoever holds the fewest, so small wants are met in full. Shows that caps either add up to
+    far more than the fleet or are too small to use. Takes environments back from the big one as its calls end, and holds
+    some room back, since running calls aren't stopped. Refuses the rest quickly and clearly.
+- step: accept
+  first: Nobody waits for an event. When do you tell the sender it's accepted?
+  push:
+  - The machine that took it restarts a moment later. What happens?
+  - The event fails every time it runs. Where does it end up?
+  good: Saves it on disk in more than one building first. A worker claims it for a limited time, {{claim_s}}, and
+    renews that only while the machine running it is heard from. An event that finds no room waits, and isn't counted as
+    a failed try. It leaves the queue only when its run finished, or when it is set aside where the owner can see it.
+- step: run-again
+  first: A machine goes silent halfway through an event. Do you run it again?
+  push:
+  - The first run had already done its work. What does the shopper see?
+  - Both runs are alive at the same moment. What then?
+  good: Says the two cases look the same from outside, so runs it again with the same id. The function saves the id with
+    its work in one transaction, and a second insert is refused. Is honest that a function which ignores the id can repeat
+    its work. Doesn't re-run a call that someone waits for.
+- step: bill-once
+  first: An event ran twice, and the second time was our fault. What does the customer pay?
+  push:
+  - How does your bill tell our repeats from theirs?
+  - The place you write the records is slow. Do callers wait?
+  good: Writes one record for each run before the answer or the removal, with the call's id and a try number as its key.
+    The number goes up only when the customer's code failed. Counts each key once, on the bill of the hour the event was
+    accepted. Prefers losing a charge to making it
+    twice, and answers after about {{log_wait_ms}}.
+- step: lose-a-zone
+  first: One of your three buildings loses power. Take me through the first minute.
+  push:
+  - '{{lost_zone_calls}} were running there. Where do they go?'
+  - Which of your own parts can be down while a customer's order still goes through?
+  good: Any two buildings already have room for every running call, and routers and lists of their own. Keeps that room away
+    from a surge. Calls in the dead building fail or run again. Expects some slow starts, and says so.
+- step: assigner-stops
+  first: The server that knows which environments are free stops. What do callers see?
+  push:
+  - A machine you gave up on was only cut off, and is still running a customer's code. What then?
+  good: A standby that hears the same news takes over in a few seconds. It may be a little out of date, and the hosts
+    correct it. A number that goes up at each handover shuts the old one out. The list can be rebuilt from the hosts. A machine
+    that is cut off stops its own work after {{host_silence_s}}, and its late reports are ignored.
+- step: new-version
+  first: A customer uploads new code while calls are running. Which code does each call get?
+  good: Everything is keyed by version. Running calls finish on the old code, and new ones move over within seconds. Starts
+    some of the new version first, so a busy function doesn't start cold all at once.
+- step: exact-bill
+  first: A usage record turns up after the bill for that hour was added up. What do you do?
+  push:
+  - An event ran at 10:59, and its repeat at 14:00. How do you make sure only one is charged?
+  good: Puts each record on the bill of the hour its event was accepted, so a repeat always meets the first run's record.
+    Keeps that hour open for a day, longer than any of its events can wait, then closes it. A later record isn't charged. Checks
+    the log against the hosts' own counts, to notice lost records.
+wrong_roads:
+- says: Run all customers' functions in containers on shared machines
+  exposes: They share one kernel, so one bug in it opens every customer on the machine.
+  shows: walls@first
+- says: Send each call to any machine with a load balancer
+  exposes: Few machines hold an environment for that function, so most calls wait for a new one.
+- says: Add machines when they are full
+  exposes: They take {{host_join_min}} to join. Until then every new environment pushes out a paused one, which is a slow
+    start later. When no paused ones are left, calls fail.
+  shows: spare-room@late
+- says: Protect customers with a cap each, and nothing else
+  exposes: The usual caps add up to {{caps_total}}. One that guarantees room is {{equal_cap}} each, useless to a big
+    customer.
+- says: Promise that each function runs exactly once
+  exposes: After a silence nobody can tell whether the work was done.
+  shows: stamps@one
+- says: Count each customer's use on the host, and send the total in
+  exposes: A dead host loses its totals, and a total sent twice counts twice.
+levels:
+  mid: Runs each function in a place of its own and reuses it. Puts routers in front of many hosts, with something that
+    knows which environments are free. Saves an event before accepting it, and tries again after a failure.
+  senior: Explains why containers are thin for strangers. Splits the start into parts and does the shared ones early. Sizes
+    the empty room by how long a machine takes to join. Shares places so a small customer is served first, and makes
+    repeats harmless with an id.
+  staff: 'Holds the whole promise together: which repeats are free, what the bill does when its log is slow, and which
+    parts can stop while orders still go through. Sizes the buildings so any two are enough, and keeps that room from a
+    surge. Says plainly what the platform can''t promise.'
+rubric:
+- dimension: requirements
+  strong: Asks who waits, how long functions run, whether a call may run twice, and what an exact bill means. Treats waiting
+    calls and events as two promises.
+  weak: Designs one path for every call, and never asks about repeats or the bill.
+  level:
+    mid: Asks how long functions run and whether callers wait.
+    senior: Asks what may be repeated, and who pays for a repeat.
+    staff: Also asks what must keep working when a building fails, before designing.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: a start against a call, calls running at once, the room for one join,
+    one customer''s surge.'
+  weak: Opens with long arithmetic that decides nothing, or never says how many calls run at once.
+  level:
+    mid: Turns calls a second into calls running at once.
+    senior: Sizes the empty room from the growth and the time to join.
+    staff: Works out what the other buildings need when one is lost, and what that costs.
+- dimension: architecture
+  strong: Routers, an in-memory owner of each function's environments, hosts with some started early, one part that places
+    new ones, a durable queue with claims, and a log of usage records.
+  weak: A load balancer over identical servers that all run anybody's code.
+  level:
+    mid: Reaches routers, hosts and a list of free environments, with help on who owns it.
+    senior: Gives each function's list one owner, and separates finding a free environment from placing a new one.
+    staff: Shows which parts an order needs, and keeps the others off its path.
+- dimension: deepDive
+  strong: Claims an environment in one step, and lets the host refuse. Walks through a run that dies after its work and
+    before its report, for both the stamp and the bill.
+  weak: Says "retry" without saying what a retry can repeat.
+  level:
+    mid: Sees that two calls could take the same environment, once shown.
+    senior: Makes the repeat harmless with an id saved in the same transaction as the work.
+    staff: Handles two runs alive at once, and an old owner that comes back.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: memory for paused environments, idle machines, refusals for the big customer, a few
+    milliseconds for each record.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of keeping environments once asked.
+    senior: Weighs one call at a time against many, and says when each fits.
+    staff: Names a cost for every choice unasked, and says when a customer is better off without functions.
+- dimension: communication
+  strong: Starts with one server, and names what breaks before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, one problem at a time.
+    staff: Keeps time across phases, and steers toward the hardest open promise.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the problem, such as what two
+  functions on one machine still share. The good answers above are for judging, not for saying. A candidate who picks
+  containers can go on, once they have said what is shared and why they accept it. So can one who runs many calls in one
+  environment, if they say what a crash then costs. Listen for "exactly once". If they promise it, ask what a machine that
+  died just after its work looks like from outside. Splitting the free room equally and giving it to the first to ask both
+  fail: the first leaves room empty while the big customer is refused, the second leaves the small one with nothing. If they
+  size nothing, ask how many calls run at one moment. Push on a lost building only once the core works. Judge by what the
+  candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on
+  when a phase runs out, so every phase gets asked.'
