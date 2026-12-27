@@ -1,0 +1,361 @@
+# Sam's lesson for LinkedIn: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: at-open
+  frame: We're building the home feed of a professional network. Omar opens it about twenty times a week.
+    Hana looks in once a month. They follow the same four accounts. One is Ines, who has just posted
+    that she has a new job.
+  ask: Omar follows four accounts and opens the app. What's the simplest way to show him their newest
+    posts?
+  answers:
+    right:
+    - Store the posts and the follows. When he opens the app, look up the newest posts of each account
+      he follows, and merge them.
+    - Build the feed at open, from a posts table and a follows table.
+    wrong:
+    - says: Keep a finished feed ready for every member
+      breaks: Not yet. Every post would have to be copied for every follower, and we haven't counted
+        whether that's less work. Start with the least we can store.
+    - says: Show him every post on the site, newest first
+      breaks: He'd see strangers' posts. We need to know whom he follows.
+  hint: What do you need to know about Omar, and about the posts, to answer him the moment he asks?
+  beats:
+  - say: Two tables are enough. A post store holds each post, with its author and its time. A follow
+      store has a row for each follow, such as Omar follows Ines.
+    note: post store, follow store
+  - say: When Omar opens the app, the feed service asks whom he follows. It looks up the newest posts
+      of each, and merges them, newest first for now.
+    board: map@at-open
+  - say: One machine can't hold every post, so posts are split by author. Then one account's newest posts
+      are one lookup, on one machine.
+  - say: 'Posting costs one write. The rest is done when somebody looks. That''s fan-out on read: a feed
+      is put together when its reader opens it.'
+    note: 'fan-out on read: built at open'
+  - say: Let's keep a bill for the week. Omar opens twenty times and follows four accounts. That's 80
+      lookups. Hana opens once, so hers is 4.
+    board: bill@at-open
+  - say: The four accounts posted only ten times all week. So most of Omar's 80 lookups found nothing
+      new.
+  term: fan-out-on-read
+- step: at-post
+  frame: Now our size. An average member follows {{follows}}. At the peak, building every feed at open
+    is {{pull_lookups}}, and each open waits for the slowest of its lookups.
+  ask: Omar opens twenty times a week, and most of those lookups find nothing new. When else could we
+    do that work?
+  answers:
+    right:
+    - When the post is made. Keep a list of post ids for each member, and add each new post to its followers'
+      lists.
+    - Copy the post's id to every follower at post time, so an open reads one list.
+    wrong:
+    - says: Save each finished feed for ten minutes
+      breaks: Omar opens at 8:55 and again at 9:01. The second time he gets the first feed, without Ines's
+        post. We promised {{fresh_s}}.
+    - says: Add more copies of the post store
+      breaks: Each open still waits for the slowest of {{follows}}. The lookups are shared out, not avoided.
+    - says: Only copy for members who open often
+      breaks: That can't be decided yet. We haven't seen what copying costs either of them. Keep the idea,
+        we'll need it in two steps.
+  hint: The four accounts posted ten times all week. What if we did the work ten times, not eighty?
+  beats:
+  - say: Do it when the post is made. Keep a feed list for each member, with the ids of the newest {{list_len}}.
+      It lives in a cache, which is a fast store in memory, such as Redis.
+    note: a list of ids per member
+  - say: 'When Ines posts, her post''s id goes into each follower''s list. That''s fan-out on write: a
+      new post is copied into every follower''s list when it''s made.'
+    note: 'fan-out on write: copied at post'
+  - say: An open now reads one list, then loads those posts in one go. Many followers load the same posts,
+      so their text sits in a second cache, the post cache.
+    board: map@at-post
+  - say: Here's the week again. We count a write and a lookup as the same work. Omar falls from 80 to
+      30. That's ten ids written, and twenty reads. Hana rises from 4 to 11.
+    board: bill@at-post
+  - say: For everyone together, copying is {{push_writes}}, against {{pull_lookups}}. Either can be built,
+      but copying is far less work.
+    board: two-loads
+  - say: So we take it for now, and keep Hana's bill in mind. Her list is written whether or not she comes.
+  term: fan-out-on-write
+- step: answer-first
+  frame: Ines has about {{followers_per_post}}. One cache machine is restarting when she posts. Her request
+    waits for the lists on it, and times out. She presses Post again, and now there are two posts.
+  ask: Ines presses Post while one cache machine is restarting. What has to be done before we tell her
+    "posted"?
+  answers:
+    right:
+    - Only that her post is saved, along with a note that it still has to be copied. The copying happens
+      after, from a queue.
+    - Save the post and a message, answer her, and let workers fill the lists.
+    wrong:
+    - says: Write all the lists first, so nobody misses it
+      breaks: One slow cache machine holds up her request, and it times out though her post is saved.
+    - says: Answer her, then copy from the same server's memory
+      breaks: If that server restarts, the copying stops halfway, and nobody knows.
+  hint: What does Ines need to be sure of, and what can happen a few seconds later?
+  beats:
+  - say: She needs to know her post is safe, not that everyone has it. So the post service saves the post
+      together with a "new post" message. It answers once two machines have both, so losing one loses nothing.
+    board: answer-first@saved
+  - say: 'Then the message goes to a message queue, such as Kafka: a list of jobs kept safe until a worker
+      has done each one.'
+    note: 'message queue: jobs kept until done'
+  - say: Copy workers take the messages. A worker asks who follows Ines, and adds the id to their lists.
+      Say it dies halfway.
+    board: answer-first@copied
+  - say: The message isn't done within {{retry_s}}, so another worker gets it, and does every list again. Adding
+      an id that's already there changes nothing. So everyone has it once.
+    board: answer-first@again
+  - say: A long list of followers is cut into parts, so many workers share one post. And the app gives
+      each post its own key, so pressing Post twice saves one post.
+  - say: Followers now see it a few seconds later. That fits our {{fresh_s}} only while the workers keep
+      up. So for now we need enough of them for more than {{push_writes}}.
+    board: map@answer-first
+  term: message-queue
+- step: away
+  frame: That's a big fleet, and it writes to every list, read or not. Hana hasn't opened the app for
+    three weeks. At ten posts a week, that's about 30 ids written for her. Building her feed once takes
+    4 lookups.
+  ask: Hana was last here three weeks ago, and we've written her list all that time. When should we have
+    stopped?
+  answers:
+    right:
+    - When the writes had cost as much as building her feed once.
+    - After about {{active_days}} for an average member, since {{arrivals_day}} arrive and a build looks
+      up {{follows}}.
+    wrong:
+    - says: Never, or her feed is slow when she returns
+      breaks: We'd pay a write for every post, all month, to save one slower open. And most members are
+        like Hana.
+    - says: As soon as she misses a day
+      breaks: Too soon. Anyone who skips a weekend would be rebuilt on Monday morning, our busiest hour.
+    - says: Guess when she'll be back
+      breaks: Nobody knows that well enough. We want a rule that's never far wrong, even when the guess
+        would be.
+  hint: How many wasted writes would you accept to save one build?
+  beats:
+  - say: Take an average member. One build looks up {{follows}}. A ready list costs a write a post, and
+      {{arrivals_day}} arrive.
+    board: break-even@costs
+  - say: 'So after {{active_days}}, the writes have cost as much as one build. That''s the break-even
+      point: where going on has cost as much as the other choice would. We stop there.'
+    board: break-even@stop
+    note: 'break-even: writes = one build'
+  - say: Why there? Say she returns the day after. We've paid the wasted writes plus one build. That's
+      about twice the better choice, and for an average member it's never worse than that. Hana's accounts
+      post more, so her own line would come earlier. One line for everybody is simpler.
+  - say: 'Workers know whom to skip from an active set: one bit for each member, {{active_set_bytes}} in
+      all. The feed service sets the bit when someone opens the app, and a nightly job clears old ones.'
+    board: map@away
+  - say: We assume {{away_share}} of members are away that long. So the copying falls to {{push_writes_active}}.
+      A fleet that does {{fanout_capacity}} has plenty of room.
+  - say: And the lists shrink from {{lists_all_bytes}} of memory to {{lists_active_bytes}}.
+  - say: Our two readers now cost 30 and 4. That's 34, against 84 and 41 before. Hana pays with one slower
+      open, while her list is built.
+    board: bill@away
+  - say: So Ines's posts are copied for Omar, and looked up for Hana. That's half of our table.
+    board: four-pairs@away
+  term: break-even-point
+- step: big-accounts
+  frame: Now Delphine. She has {{top_followers}}. Even without the members who are away, one post of hers
+    is {{big_writes}}.
+  ask: Delphine posts, and even without the members who are away that's {{big_writes}} at once. What would
+    you do with her post?
+  answers:
+    right:
+    - Don't copy it. Look up her newest posts when a follower opens the app, and merge them with their
+      list.
+    - Treat very big accounts differently, and read their posts at open.
+    wrong:
+    - says: Add workers
+      breaks: Enough to copy it in {{fresh_s}} would be {{big_fleet}}, and most of them would stand idle
+        nearly all day.
+    - says: Put her posts in a slower queue of their own
+      breaks: That protects Ines, but Delphine's last followers get her post late. We promised {{fresh_s}},
+        whoever posted.
+      shows: big-post@copied
+    - says: Keep her posts on every feed server
+      breaks: That skips a question. First decide not to copy them to followers at all. Where the lookup
+        goes is the next step.
+  hint: You already have a way to show a post without copying it. When did we use it?
+  beats:
+  - say: Everyone else's posts take {{push_writes_active}} of the workers' {{fanout_capacity}}. With the rest,
+      copying hers takes {{big_push_s}}, and we promised {{fresh_s}}. Put every worker on it, and it still takes
+      {{big_all_s}}, while Ines's post waits behind it.
+    board: big-post@copied
+  - say: So don't copy her posts. An account with more than {{big_line}} is marked big, and workers skip
+      it.
+    note: 'big account: don''t copy'
+  - say: When Omar opens the app, we read his list, look up the few big accounts he follows, and merge
+      the two. Her post is there on the next open.
+    board: big-post@looked-up
+  - say: 'That''s a hybrid fan-out: ordinary authors'' posts are copied, and the biggest authors'' are
+      looked up at open.'
+    board: four-pairs@big-accounts
+    note: hybrid fan-out
+  - say: Why that line? One post by an account that size is {{line_writes}}. That's about one second of
+      the workers' spare time.
+  - say: By count alone, it's more work. Her week is {{big_reads_week}}, against {{big_writes_week}} if
+      we copied. The promise decides here, not the count.
+    board: map@big-accounts
+  term: hybrid-fan-out
+- step: shared-lists
+  frame: A member follows about {{big_follows}}. At the peak those add {{big_lookups}}, and every open waits
+    for one more trip. The post store could take it. But look at what they ask for.
+  ask: Everyone who follows Delphine looks up the same short list at every open. How could we do less work?
+  answers:
+    right:
+    - Keep the big accounts' newest posts in memory on every feed server. There are few of them, and everyone
+      shares them.
+    - Cache those lists right where the feed is built.
+    wrong:
+    - says: Go back to copying, the count is lower
+      breaks: The count is lower, but it's all due at once, and it misses the {{fresh_s}} we promised.
+      shows: big-post@copied
+    - says: Keep every account's newest posts on every feed server
+      breaks: There are too many accounts to fit, and most would hardly ever be asked for.
+    - says: Put them on one shared cache
+      breaks: Every open still makes the extra trip. It's a fair choice, but we can save the trip too.
+  hint: How many accounts are this big? Would their lists fit on one machine?
+  beats:
+  - say: Every feed server asks the same question, over and over.
+    board: shared-lists@asking
+  - say: There are only about {{big_accounts}} this big. The ids of their newest posts fit in {{big_lists_bytes}}.
+      So every feed server keeps them all in its own memory.
+    board: shared-lists@kept
+  - say: 'That''s replication: keeping the same data on several machines. It''s not forced on us. It buys
+      a shorter open.'
+    note: 'replication: same data, many machines'
+  - say: 'When a big account posts, a copy worker adds the post to one small log: a list that only grows,
+      where each entry gets the next number. Every feed server reads that log in order.'
+    board: shared-lists@told
+  - say: How does a server know it missed nothing? It remembers the last number it read, and asks for the
+      next. And a small job adds a "still here" entry every {{heartbeat_s}}, so a quiet log never looks
+      like a broken one.
+  - say: A server that reads nothing for {{silent_s}} uses the post store until it has caught up. A new
+      server loads the lists, then reads on from the number the log had, and only then takes members.
+    board: map@shared-lists
+  term: replication
+- step: order
+  frame: Every follower now has the post in time. But Hana opens on Monday, for the first time in four
+    weeks. There are ten posts from this week. Newest first, Ines's new job is on page four. Hana reads
+    one page and leaves.
+  ask: Hana is back after four weeks and reads one page. Which posts should be on it?
+  answers:
+    right:
+    - The ones that matter most to her among recent posts. Score each by who wrote it, what it is and
+      how old it is.
+    - A close colleague's big news first, even if it's a few days old.
+    wrong:
+    - says: The newest
+      breaks: Ines's new job is on page four, and Northbeam's notices fill the top.
+      shows: monday-feed@newest
+    - says: The most important, however old
+      breaks: The same big news would sit on top for weeks, and nothing new could pass it.
+    - says: Score each post once, when it's copied
+      breaks: A post Omar has already seen can't drop. And Delphine's posts are never copied, so they'd
+        have no score.
+  hint: What makes Ines's post matter more than Northbeam's notice? And what should happen to it in a
+    month?
+  beats:
+  - say: Here's her page by time. Ines is out of sight.
+    board: monday-feed@newest
+  - say: Give each post a score for this reader. It starts with points for who wrote it and what it is.
+      Then the points halve every {{half_life}}.
+    note: points, halved with age
+  - say: Ines's new job starts at 40. Six days old, it's halved twice, to 10. Delphine's essay is 12,
+      halved once, to 6. Northbeam's fresh notice is 4.
+    board: monday-feed@scored
+  - say: 'A score that shrinks with age is called time decay. It''s why Ines won''t win for ever: in another
+      week her post is down to about 2.'
+    board: score-fade
+    note: time decay
+  - say: A nightly job works out how close a member is to each account, from what they've opened and replied
+      to. It's saved with the follow, and a copy beside the member's list.
+    board: map@order
+  - say: Each list entry now carries the post's author, kind and time too. So one read brings everything
+      the scores need. We merge in the big accounts' posts, keep the newest {{list_len}}, and score those.
+  - say: That's {{scores_peak}} at the peak. Each is a few multiplications, so a handful of processor cores
+      do it.
+  term: time-decay
+- step: pages
+  frame: The order now depends on when you ask. On Friday at 8:59, Omar reads page one, posts A, B and
+    C. At 9:00 Delphine publishes D, and for him it scores highest.
+  ask: Omar has read three posts, and a new one lands on top. What should page two be?
+  answers:
+    right:
+    - The next three of the order he started with. Save that order when he opens, and page through it.
+    - Whatever came fourth when page one was made.
+    wrong:
+    - says: Skip the first three
+      breaks: The new post moved everything down one, so he sees C twice.
+      shows: page-two@skipping
+    - says: Everything older than the last post he saw
+      breaks: The feed isn't in time order, so newer posts with lower scores would never show.
+    - says: Send the whole order to the app
+      breaks: Every kind of app must then keep it, and a reload loses it. It can work, but we'd rather
+        keep it on our side.
+  hint: What changed between page one and page two? Could it have stayed still?
+  beats:
+  - say: Skip three, in the new order, and C comes back.
+    board: page-two@skipping
+  - say: 'So order the feed once for each visit. The first open saves the ordered ids, under a visit id.
+      That''s a snapshot: a saved copy of how something stood at one moment.'
+    note: 'snapshot: order saved per visit'
+  - say: Page two reads that order, from the fourth place on. It never changes, so nothing repeats and
+      nothing is skipped.
+    board: page-two@saved
+  - say: D doesn't push in. The app shows a "New posts" button, and tapping it starts a new visit.
+  - say: Orders live in a cache for {{order_ttl_min}}, about {{orders_bytes}} at the peak. Come back later,
+      or lose that machine, and the feed starts again from the top. Omar may see a few posts twice then.
+    board: map@pages
+  term: snapshot
+- step: take-back
+  frame: A week later, Northbeam publishes its results a day early, by mistake, and deletes the post. Its
+    id is already in thousands of lists, and in Omar's saved order.
+  ask: Northbeam deletes a post whose id is already in thousands of lists. What do we change?
+  answers:
+    right:
+    - One place. Mark the post as deleted where its text is kept, and check that whenever a page is built.
+    - Mark it in the post store and the post cache, and leave the ids alone.
+    wrong:
+    - says: Remove it from every list
+      breaks: That's as many writes as posting it, and followers keep seeing it until the last one is
+        done.
+    - says: Delete the row in the post store, and nothing else
+      breaks: The post cache still has the text, and goes on serving it.
+    - says: Let it expire from the cache by itself
+      breaks: Until then everyone still sees it. They asked for it to be gone within seconds.
+  hint: The lists hold no text. Where does the text come from each time a page is built?
+  beats:
+  - say: Lists and saved orders hold no text. The text comes from the post cache each time a page is built,
+      or from the post store behind it.
+  - say: 'So the delete puts a mark in both. A mark left in place of deleted data is called a tombstone.'
+    board: take-back@deleted
+    note: 'tombstone: a deleted mark'
+  - say: Omar scrolls. His saved order still has the id. The feed service finds the mark, and leaves the
+      post out.
+    board: take-back@scrolled
+  - say: The mark can't wait behind other people's posts. So the post service writes it itself. And
+      it saves the mark with a message, as with a new post. If it dies in between, a small job repeats the
+      message until the cache has the mark.
+  - say: And each post has a version. So a server that loaded the old text just before can't put it back
+      over the mark.
+  - say: Edits work the same way. A page can come up one post short, so we load a few extra. A page already
+      on someone's screen stays until the next one.
+    board: map@take-back
+  term: tombstone
+recap:
+- say: Here's the whole system. We kept a bill for two readers, and let it choose.
+  board: map
+- say: Building at open is cheap for Hana. Copying at post is cheap for Omar. So each gets their own way,
+    and the line is where the wasted writes equal one build.
+  board: bill@away
+- say: Delphine is looked up for everyone, because copying her posts would be late. Every feed server keeps
+    those few lists.
+  board: four-pairs@big-accounts
+- say: A post goes out through a queue, after its author has her answer.
+  board: flow-post
+- say: An open is one read, a score by who, what and age, and an order saved for the visit. A deleted post
+    is marked once, and checked on every page.
+  board: flow-open
+- say: 'If you remember one thing, make it this: ask who should do the work, count it for each kind of
+    reader, and draw the line where the two costs meet.'
