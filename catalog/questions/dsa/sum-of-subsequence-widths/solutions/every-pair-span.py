@@ -5,6 +5,10 @@ def sum_subseq_widths(nums: list[int]) -> int:
     total = 0
     for i in range(n):
         for j in range(i + 1, n):
-            # Any subset of the values strictly between positions i and j can join the pair.
-            total += (nums[j] - nums[i]) * pow(2, j - i - 1, MOD)
+            low, high = nums[i], nums[j]
+            width = high - low
+            between = j - i - 1
+            ways = pow(2, between, MOD)  # each value between them is in or out
+            added = width * ways
+            total += added
     return total % MOD

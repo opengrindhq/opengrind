@@ -1,8 +1,12 @@
-The width of a group of numbers is its largest value minus its smallest value.
+You are given a list of integers, `nums`.
 
-A subsequence keeps the order of the array but may skip any elements. Two subsequences that use different positions count as different, even when their values match.
+A subsequence is any choice of one or more positions, read in their original order. Two subsequences that use different positions count as different, even when their values match.
 
-Add up the width of every non-empty subsequence of `nums`. That total can get very large, so return it modulo `10^9 + 7`.
+The width of a subsequence is its largest value minus its smallest value. A subsequence of one value has width 0.
+
+Return the sum of the widths of all the subsequences, modulo `10^9 + 7`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 - `1 <= nums.length <= 10^5`
