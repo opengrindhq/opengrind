@@ -1,0 +1,395 @@
+# Sam's lesson for Resource Pool Allocation: one entry per outline step, in its order, written
+# ahead for speech. Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-list
+  frame: Lena is on the Speech team. Every day she retrains Echo, its voice model. Echo needs 4 GPUs, the
+    chips that do the heavy sums, and 200 GB of memory, all on one machine. Let's find it one.
+  ask: Echo needs 4 GPUs and 200 GB. What must we write down to find it a machine?
+  answers:
+    right:
+    - For each machine, how many GPUs and how much memory it has free. And a list of the jobs that wait.
+    - A row per machine with what is free, and a row per job with what it needs.
+    wrong:
+    - says: The total free in the pool
+      breaks: The total can be enough while no single machine has 4 GPUs and 200 GB together.
+      shows: fit@ask
+    - says: Nothing. Ask every machine each time
+      breaks: That's a call to every machine for each job, and the first answers are old before the last one
+        arrives.
+  hint: Could the pool have plenty free, and still have no place for Echo?
+  beats:
+  - say: Three machines share the pool. A has 4 GPUs free but only 100 GB. B has 300 GB but only 2 GPUs. C has
+      both.
+    board: fit@ask
+  - say: Echo needs both in one place. So it goes to C.
+    board: fit@choice
+    note: one machine must have it all
+  - say: The program that decides this is the scheduler. It keeps a database, with a row for each job and a
+      row for each machine.
+    board: map@one-list
+    note: 'scheduler: which job, which machine'
+  - say: It takes the oldest waiting job, and the first machine where everything fits. Then it saves a hold, a
+      record of which job has what on which machine. If nothing fits, the job waits.
+  - say: Each machine runs an agent, a small program that asks the scheduler what to run. It starts Echo with
+      only its own GPUs and memory in reach.
+  - say: Lena's request carries an id. So if she sends it twice, it's still one job.
+  term: scheduler
+- step: never-twice
+  frame: We're updating the scheduler. For a few seconds the old copy and the new one both run. Echo wants
+    4 GPUs. A job from the Search team, called Index, wants 3.
+  ask: Both schedulers read that Machine C has 4 GPUs free, and both hand them out. How do we make that impossible?
+  answers:
+    right:
+    - Take the GPUs in one update that only works if they are still free.
+    - Let the database do the check and the change together, in one step.
+    wrong:
+    - says: Read the count again just before writing
+      breaks: Both can read again before either one writes. The gap is shorter, and still there.
+      shows: race@writes
+    - says: Make sure only one scheduler runs
+      breaks: A frozen copy can wake up after its replacement has started. Then two are running anyway.
+    - says: Give each scheduler its own machines
+      breaks: Two copies of the same scheduler think they own the same machines, so it doesn't help here.
+  hint: The trouble is the time between the read and the write. Who could do both at once?
+  beats:
+  - say: Here's what happens. Both read 4 free. One gives them to Echo, the other gives 3 to Index. That's 7
+      GPUs on a machine with 4.
+    board: race
+  - say: 'So make the check and the change one step. That''s a conditional update: a change the database makes
+      only if something is still true.'
+    board: guarded@updates
+    note: take 4, only if 4 are free
+  - say: The database runs updates to one row one after another. The second one finds none free, and changes
+      nothing. Its scheduler looks elsewhere.
+    board: guarded@loser
+  - say: There's a second trap. The two could start Echo itself twice, on C and on A, where both have room. So
+      the same transaction marks Echo as running, only if it's still waiting.
+    note: Echo must still be waiting
+  - say: A transaction is a group of changes saved together, or not at all.
+    board: map@never-twice
+  - say: The way out has the same guard. The agent may say twice that Echo ended. The hold is closed only if
+      it's still open, so its GPUs are given back once.
+  term: conditional-update
+- step: take-back
+  frame: Hardware comes back when an agent says its job has ended. Now Machine C loses its power at 10:00,
+    with Echo on it. Nobody is left to say anything.
+  ask: Machine C goes silent. What can the scheduler safely do, and when?
+  answers:
+    right:
+    - After a few minutes of silence, start Echo on another machine, but don't reuse C's GPUs until C is back.
+    - Give the machine a time limit it must keep renewing. When it runs out, put its jobs back in line.
+    wrong:
+    - says: Give C's GPUs to the next job
+      breaks: C is dead or cut off, so the next job can't start there. And Echo may still be running on them.
+      shows: silence@quiet
+    - says: Restart Echo at the first missed check-in
+      breaks: One lost message, and two copies of Echo are running, on twice the GPUs.
+    - says: Wait for C to come back
+      breaks: A dead machine never does, and Echo waits for ever.
+    - says: Let the agent stop its jobs when it can't reach us
+      breaks: Then every job in the pool stops when our own scheduler is down for a few minutes.
+  hint: From outside, can you tell a dead machine from one that is only cut off?
+  beats:
+  - say: 'Give each job a lease on its hardware: a hold that runs out unless it is renewed. The agent renews it
+      by checking in, every {{beat_s}}.'
+    note: 'lease: runs out unless renewed'
+  - say: After {{lost_after_min}} of silence, the scheduler calls the machine lost. One transaction marks C as lost,
+      closes the holds there, and puts Echo back in line as attempt 2.
+  - say: But C may only be cut off, with attempt 1 still running. So taking GPUs also checks that the
+      machine isn't lost. The mark is cleared only when the agent is back and has stopped the old attempt.
+    board: silence@rules
+  - say: So two copies of Echo can run for a while. That's safe if they can't spoil each other's work.
+  - say: Jobs save their progress in shared storage, which every machine can reach. Each attempt saves under
+      its own number, so a late save from attempt 1 can't replace one from attempt 2.
+    board: map@take-back
+    note: each attempt saves apart
+  - say: The agent's messages carry the attempt number too. So a late "ended" from attempt 1 can't close the hold
+      of attempt 2. A job that can't save starts from the beginning, and writes its results under its own number.
+  - say: A shorter wait would restart Echo sooner, and restart healthy jobs more often. And a job that hangs is
+      ended by its agent at its time limit.
+  term: lease
+- step: guarantee
+  frame: Hardware is safe now, going out and coming back. But who gets it? On Monday at 8:55, Search sends 40
+    jobs of one GPU and six hours each. Twelve start, and fill the pool. Lena sends Echo at 9:00.
+  ask: Search sent 40 jobs five minutes before Lena sent one. How do we keep room for Lena?
+  answers:
+    right:
+    - Give each team a share of the GPUs it may hold, and a queue of its own.
+    - Limit how much of the pool one team can hold at once.
+    wrong:
+    - says: Take turns, one job from each team
+      breaks: All 12 GPUs are already taken for six hours when Echo arrives. A turn doesn't free any.
+      shows: crowd@first-come
+    - says: Limit each team to the same number of jobs
+      breaks: One job may hold 1 GPU or 4. The same number of jobs isn't the same share.
+    - says: Let her take GPUs back from Search
+      breaks: Not yet. We have no rule that says which of Search's jobs are over its share, or that Search has
+        a share.
+  hint: What did management promise each team?
+  beats:
+  - say: Search's 12 jobs fill the pool, and Echo stands behind 28 more.
+    board: crowd@first-come
+  - say: 'Give each team a quota: the share of the pool it is promised. Search gets 6 GPUs, Speech 4, Maps 2.'
+    note: 'quota: 6, 4 and 2'
+  - say: The one list becomes a queue for each team. The team orders its own queue. And a team at its quota
+      waits there, in nobody's way.
+    board: map@guarantee
+  - say: Now Search stops at 6, and Echo starts at once.
+    board: crowd@quotas
+  - say: The transaction that takes the GPUs also raises the team's count, only if it stays within the quota.
+      Closing a hold lowers it.
+  - say: The quotas can't add up to more than the pool. A real pool promises a little less, because some
+      machines are always broken.
+  term: quota
+- step: lend-idle
+  frame: Quotas keep room for Lena, but they waste hardware. One night, Speech and Maps have nothing to run.
+    Search holds its 6 GPUs, with more jobs waiting. The other 6 stand idle.
+  ask: May Search use their GPUs?
+  answers:
+    right:
+    - Yes, but only with jobs that can be stopped when the owner comes back.
+    - Yes, as a loan we can end.
+    wrong:
+    - says: Yes, any job, if the GPUs are free
+      breaks: A job that can't be stopped may sit on Speech's GPUs all day when Lena needs them.
+    - says: No, a quota is a quota
+      breaks: Then 6 of the 12 GPUs stand idle all night while jobs wait. Every promise is kept, at a high price.
+  hint: What would have to be true of a job, for Lena not to mind it being there?
+  beats:
+  - say: So change what a quota means. It's the least a team can count on, not the most it may hold.
+    note: the least, not the most
+  - say: A job that fits inside its team's quota always goes first. When none of those can start, a team may go
+      above its quota. That's called borrowing.
+    note: 'borrowing: above your quota'
+  - say: Each job says whether it may be stopped. One that saves its progress may be. The others are fixed, and
+      run to their end.
+  - say: A team's fixed jobs must fit inside its own quota. So only jobs that may be stopped run on borrowed
+      GPUs.
+    board: loan@lent
+  - say: That's what the transaction now checks. Not all the GPUs a team holds, only those of its fixed jobs.
+    board: map@lend-idle
+  - say: A fixed job larger than its team's whole quota could never start, so we refuse it when it's sent. One that
+      may be stopped is let in with no promise, and runs only when enough stands idle.
+  - say: The cost is that a team with only fixed jobs can never borrow.
+  term: borrowing
+- step: give-back
+  frame: It's 9:00, and Lena sends Echo. All 12 GPUs are busy with Search's jobs. We promised that lent
+    hardware goes back within {{promise_min}}.
+  ask: What happens to Search's jobs?
+  answers:
+    right:
+    - Enough borrowed jobs on one machine save their progress and stop, and Echo takes their place.
+    - The scheduler stops the jobs that are above Search's quota, on a machine where that makes room for Echo.
+    wrong:
+    - says: They finish first, then Lena gets her GPUs
+      breaks: They run for six hours. The owner's promise would be as slow as the borrower's longest job.
+    - says: Stop any 4 of Search's jobs
+      breaks: Echo needs 4 GPUs on one machine. And some of Search's jobs are fixed, inside its own quota.
+      shows: loan@lent
+    - says: End them at once
+      breaks: Search loses all the work since its last saves, for a few minutes that Lena can spare.
+  hint: Which machine could be emptied without breaking a promise to Search?
+  beats:
+  - say: Stopping a job to make room for one with a better claim is called preemption.
+    note: 'preemption: save, stop, make room'
+  - say: We stop a team's jobs only while it's above its quota, and never a fixed job. Here Machine C runs four
+      that qualify.
+    board: loan@lent
+  - say: If the last one stopped is large, the team can end a little below its quota. We allow that, because the
+      owner's promise comes first.
+  - say: So the scheduler keeps C for Echo, and tells the four to save and stop. They go back to the front of
+      Search's queue, and carry on from their saves.
+    board: loan@returned
+  - say: Now count the time. Deciding and telling the agent takes seconds. The jobs get {{save_min}} to save.
+      The machine cleans up and reports at once. One more decision and check-in start Echo. That's {{handback}}
+      at the longest.
+    board: handback
+  - say: The promise has a limit. It holds when stopping borrowers can free the room on one machine. We'll meet
+      the day when it can't.
+    board: map@give-back
+  term: preemption
+- step: team-first
+  frame: So far only Search wanted the spare GPUs. In the evening Speech is idle, and its 4 GPUs can be lent.
+    Search holds its 6, Maps its 2, and both want more. Search has marked all its jobs urgent.
+  ask: Who gets each of the 4 GPUs?
+  answers:
+    right:
+    - Each one goes to the team that holds the least for its quota. The label only orders Search's own queue.
+    - Compare what each team holds with what it was promised, and give the next GPU to the lowest.
+    wrong:
+    - says: Urgent jobs first, whichever team they are from
+      breaks: Search takes all 4 by changing a label. Tomorrow every team marks every job urgent.
+    - says: Split them equally, 2 and 2
+      breaks: Maps ends at twice its quota, and Search at 8 of 6. The team that was promised more gains less.
+    - says: Whoever has waited longest
+      breaks: Then the team that sends the most jobs gets the most GPUs.
+  hint: Search was promised three times what Maps was. How would you compare the two fairly?
+  beats:
+  - say: Jobs inside their team's quota still go first. After that, ask two questions. Whose turn is it? And
+      which of its jobs?
+    note: pick the team, then its job
+  - say: It's the turn of the team that holds the least for its quota. GPUs held, divided by GPUs promised.
+      That's weighted fair sharing.
+    note: held ÷ promised, lowest first
+  - say: Both start at one. Search's job has waited longer, so it gets the first GPU. Now it holds 7 of 6.
+    board: turns@first
+  - say: Maps is lower, and gets the second. Then Search is lower, twice.
+    board: turns@fourth
+  - say: They end at 9 and 3. That's three to one, the same as their quotas.
+  - say: A priority orders a team's own queue, and can't push past another team's. That's why the label won
+      nothing.
+    board: map@team-first
+  term: fair-share
+- step: many-resources
+  frame: We've counted only GPUs. One night Maps sends jobs that need 100 GB of memory each, and no GPU.
+  ask: What goes wrong, and what should we count?
+  answers:
+    right:
+    - Maps looks like it holds nothing, so it keeps getting turns until memory is full. Count every resource,
+      and use the team's largest share.
+    - Compare teams by whichever resource each one uses the most of.
+    wrong:
+    - says: Add up GPUs and gigabytes
+      breaks: Then 100 GB counts as much as 100 GPUs. Whoever picks the units picks the winner.
+    - says: Give GPU jobs their own machines
+      breaks: It saves some memory for them, but each group of machines can stand idle while the other is full.
+    - says: Nothing goes wrong, Maps uses no GPUs
+      breaks: Its jobs fill the memory. Then no Search job fits, and 10 GPUs stand idle.
+      shows: shares@gpus-only
+  hint: By our count, how much does Maps hold when its jobs fill the memory of all three machines?
+  beats:
+  - say: Maps always holds 0 of 2 GPUs. So once Search holds one, every turn goes to Maps. It fills the memory,
+      and 10 GPUs stand idle.
+    board: shares@gpus-only
+  - say: So give each team a quota for each resource. For each one, divide what the team holds by what it's
+      promised, and keep the largest.
+  - say: That's its dominant share. The rule for turns stays the same, and uses this number.
+    note: 'dominant share: the largest one'
+  - say: One Search job is 1 of 6 GPUs, about 0.17. One Maps job is 100 of 200 GB, or a half. So Search gets
+      about three jobs for each one of Maps's.
+  - say: At 12 Search jobs and 4 Maps jobs, both are at 2, and every GPU is in use. The memory left over goes
+      to two more from Maps.
+    board: shares@larger
+  - say: A job is now inside its quota only if it's inside for everything it asks for. Processor cores are one
+      more resource in the same sum.
+    board: map@many-resources
+  term: dominant-share
+- step: big-job
+  frame: The turns are fair. But on Thursday at 10:00 it's Echo's turn, and four GPUs are free on three
+    different machines. Search and Maps are inside their quotas, so nobody can be stopped.
+  ask: Echo is first in line and never fits. How do we make sure it starts?
+  answers:
+    right:
+    - Pick the machine that will be empty soonest, and start nothing there that would still be running then.
+    - Keep one machine for it, and let the free GPUs gather there.
+    wrong:
+    - says: It's first in line, so it will start when 4 GPUs are free
+      breaks: Four are free now. Small jobs take each new gap before 4 gather on one machine.
+      shows: scattered@pool
+    - says: Raise its priority
+      breaks: It's already first. What it lacks is room on one machine.
+    - says: Move the small jobs together
+      breaks: These jobs are fixed. They can't be stopped, so they can't be moved.
+    - says: Start nothing until Echo fits
+      breaks: Echo may start a little sooner, but the free GPUs on all three machines stand idle until it does. One
+        kept machine wastes less.
+  hint: Every job comes with a time limit. What do the limits tell you about each machine?
+  beats:
+  - say: Each time a GPU comes free, a job with one GPU takes it. So Echo is always first, and never starts.
+    board: scattered@pool
+  - say: Look at the limits. C will be empty by 11:00, before A and B.
+    board: scattered@ends
+  - say: 'So give Echo a reservation: a machine kept for one job until enough of it is free. We do that once a
+      job has stood first for {{reserve_after_min}}.'
+    note: 'reservation: keep C for Echo'
+  - say: Nothing new starts on C unless its own limit ends before 11:00. A job of 30 minutes can use the gap. A
+      job of two hours can't.
+    board: reserved
+  - say: Each team gets one reservation at a time, so a long queue doesn't empty many machines.
+  - say: Echo's wait depends on those limits. So no job runs for more than {{run_max_h}} at a stretch. One that may
+      be stopped saves, stops, and lines up again. A fixed job that asks for more is refused when it's sent.
+    board: map@big-job
+  term: reservation
+- step: plan-in-memory
+  frame: All the rules are in place, on three machines. The real pool has {{machines}}. The {{waiting_jobs}}
+    that wait come in about {{shapes}}, so we try each size once. With a query for each size, the
+    database reads all the machines every time. That's {{size_checks}}.
+  ask: Those queries take about {{read_s}}, and we want a new plan every second. How do we look over all of it?
+  answers:
+    right:
+    - Read everything once, plan in memory, and let the database check each start.
+    - Keep a copy in the scheduler's memory, bring it up to date each round, and plan from that.
+    - Plan in memory, and save each start with the same update as before.
+    wrong:
+    - says: Add an index on free GPUs
+      breaks: It doesn't cover the rest. It finds one gap fast, but turns, stops and kept machines still need the
+        whole picture every time.
+    - says: Keep everything in memory and drop the database
+      breaks: When the scheduler dies, nobody knows who holds what.
+    - says: Run many schedulers
+      breaks: No single one sees every team, so turns are only roughly fair. The GPUs stay safe, so it's a trade.
+  hint: Does the plan have to be right, if something checks it before it counts?
+  beats:
+  - say: So read it all once. The machines, and the jobs that wait or run, are {{copy_rows}}. That takes about
+      {{load_ms}}. The checks in memory take {{plan_ms}} more.
+    board: one-pass
+  - say: We could read it all again every round. But few rows change, so the scheduler keeps its copy and brings it
+      up to date. That's a trade. There's less to read, and the copy can miss a change.
+  - say: Either way, the copy can be a second old. So the plan is only a proposal, and the database has the last word. Here
+      a job called Atlas is refused, because B is full. It's planned again next round.
+    board: propose
+    note: memory plans, the database decides
+  - say: One database can keep up. At the peak it saves {{starts_peak}}, and as many ends. It takes about
+      {{db_saves}}.
+  - say: Each team's count is one row, so a
+      round's changes for one team are saved together. Check-ins stay in the scheduler's memory.
+  - say: One scheduler can die. So a standby, a second one that waits, takes over after {{takeover_s}} of silence.
+      It reads the database and carries on.
+    board: map@plan-in-memory
+    note: 'standby: waits, then takes over'
+  - say: Until then nothing new starts, and running jobs don't notice. The new scheduler gives every machine a
+      full {{lost_after_min}} before it calls any of them lost. And it chooses again which machines to keep.
+  - say: The database has a second copy too, and a save counts only when both have it.
+  term: standby
+- step: usage
+  frame: The pool runs itself. But managers decide next quarter's quotas, and they can't see any of it.
+  ask: A manager asks how much of the pool Speech used last month. Where does that number come from?
+  answers:
+    right:
+    - From the start and end records we already save. Add up GPUs held, times how long.
+    - Add up the records once an hour for each team, and let the report read the totals.
+    wrong:
+    - says: From how busy each GPU was
+      breaks: A team that holds 4 GPUs and does nothing shows zero, though nobody else could use them.
+    - says: From a count of finished jobs
+      breaks: A job may hold 1 GPU for a minute or 4 for a day.
+    - says: Ask every machine once a minute who is on it
+      breaks: Short jobs are missed or counted too long, and a lost answer is a gap in the report.
+  hint: What do we already save each time hardware is taken or freed?
+  beats:
+  - say: Every hold has a start and an end, saved with the hardware itself. So the report can't disagree with
+      what was held.
+  - say: 'The unit is the GPU-hour: one GPU held for one hour. On Friday Echo holds 4 GPUs from 9:30 to 11:30.
+      That''s 2, then 4, then 2. Eight in all.'
+    board: echo-hours
+    note: 'GPU-hour: one GPU for one hour'
+  - say: A usage job runs {{report_wait_min}} after each hour, and saves a row for each team. By then a machine
+      that went silent just before the hour has been called lost.
+    board: map@usage
+  - say: Here's one hour. Search held 8 and was promised 6, so it borrowed 2. Memory is counted too, or Maps
+      would show as nothing.
+    board: report
+  - say: The report also says how long jobs waited, from the time each was sent. And how busy the GPUs really were.
+      The agents add that up for each job, and the scheduler saves it on the hold, at each hour and at the end.
+  term: gpu-hour
+recap:
+- say: Here's the whole system. The database takes hardware only if it's still free, for a job that's still
+    waiting. A silent machine's GPUs go to nobody until it's back.
+  board: map
+- say: A quota is what a team can count on. Idle hardware is lent to jobs that may be stopped, and comes back
+    when the owner returns.
+  note: quota, lend, take back
+- say: The team lowest for its quota goes next, by its dominant share. A large job that never fits gets a
+    machine kept for it.
+- say: The scheduler plans in memory, and the database decides. The same records tell managers who used what.
+  note: memory plans, the database decides

@@ -1,0 +1,226 @@
+# The interviewer's notes for Resource Pool Allocation, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: A company has one large pool of machines, with memory and GPUs, and many teams send jobs to it. Design
+  the system that decides which job runs where, takes the hardware back, and tells managers how it was used.
+clarifications:
+- ask: What does a job ask for?
+  answer: Some GPUs, processor cores and memory, all on one machine, and the longest it may run.
+- ask: What is each team promised?
+  answer: A share of the pool, agreed by management. The shares never add up to more than we have.
+- ask: May a team use more than its share?
+  answer: Yes, when the hardware would stand idle. But the owner should have it back within {{promise_min}} of
+    asking.
+- ask: Can a running job be stopped?
+  answer: Some save their progress and can carry on later. Others can't, and their owners say so.
+- ask: What do managers want to see?
+  answer: What each team held, how much of it was really used, and how long its jobs waited. An hour behind is
+    fine.
+- ask: How large is the pool?
+  answer: '{{machines}}, and about {{waiting_jobs}} waiting at a busy hour.'
+  shows: question
+- ask: How long do jobs run?
+  answer: Most are short, about {{avg_job_min}} on average. Some run for many hours.
+- ask: Can one job spread over many machines?
+  answer: Not now. Every job runs on one machine.
+- ask: What if our own servers fail?
+  answer: Jobs that are running should carry on.
+path:
+- phase: Scope
+  minutes: 5
+  steps: []
+- phase: 'One job, one machine: a safe start and a silent machine'
+  minutes: 10
+  steps: [one-list, never-twice, take-back]
+- phase: 'Teams: shares, idle hardware, and owners who return'
+  minutes: 13
+  steps: [guarantee, lend-idle, give-back]
+- phase: Turns, several resources, and the large job
+  minutes: 10
+  steps: [team-first, many-resources, big-job]
+- phase: The real size, and the report
+  minutes: 7
+  steps: [plan-in-memory, usage]
+probes:
+- step: never-twice
+  first: You're updating the scheduler, and two copies run for a few seconds. What can go wrong?
+  push:
+  - Both copies see the same job waiting, and two machines have room. What happens?
+  - An agent tells you twice that a job has ended. What does your free count say?
+  good: The check and the change are one step in the database, on both the machine and the job. The second copy
+    changes nothing and looks again. A hold is closed only once, so a repeated message frees nothing more.
+- step: take-back
+  first: A machine stops answering. What do you do with its jobs, and with its hardware?
+  push:
+  - What if the machine is fine and only its network failed?
+  - Your own scheduler is down for ten minutes. What happens to the jobs that are running?
+  good: After about {{lost_after_min}} of silence the jobs go back in line and start elsewhere. The machine's
+    hardware goes to nobody until its agent is back and has stopped the old attempts. The step that takes
+    hardware checks for that. Each attempt saves apart, and a hold is closed by job and attempt, so an old one can't spoil the new one. Running jobs carry on when our servers are down.
+- step: guarantee
+  first: One team sends 40 jobs a few minutes before another team sends one. What does the second team see?
+  push:
+  - Would the same number of jobs for each team fix it?
+  good: Each team has a share it can count on and a queue of its own, counted in hardware and not in jobs. The
+    count is checked in the same step that takes the hardware.
+- step: lend-idle
+  first: At night two of your three teams have nothing to run. What does the third one get?
+  push:
+  - Which of its jobs would you allow there?
+  - A team promised 2 GPUs sends a job that needs 4. What do you tell it?
+  good: Idle hardware is lent, but only to jobs that may be stopped. Jobs that can't be stopped must fit inside
+    their own team's share. One larger than the whole share could never start, so it's refused when it's sent. If
+    it may be stopped, it runs only when enough stands idle, and its owner is told there's no promise.
+- step: give-back
+  first: The owner comes back in the morning, and every GPU is busy. Walk me through the next few minutes.
+  push:
+  - Which jobs do you stop, and on which machine?
+  - How long can it take, at worst?
+  good: Finds one machine where stopping jobs above their team's share makes enough room, tells them to save,
+    ends them after {{save_min}}, and starts the owner's job. Adds the parts up to about {{handback}}. Never
+    stops a job that can't be stopped.
+- step: team-first
+  first: Two teams want the same spare GPUs, and one of them marks every job urgent. Who gets them?
+  push:
+  - One team was promised three times as much as the other. Does that change your answer?
+  good: Picks the team first, by what it holds against what it was promised, then that team's own first job. A
+    label orders only its own team's jobs.
+- step: many-resources
+  first: One team's jobs use a lot of memory and no GPUs. What does your rule do?
+  push:
+  - How do you compare a team that needs memory with one that needs GPUs?
+  good: Sees that counting one resource lets that team fill the machines. Gives a share for each resource,
+    and compares teams by the largest of theirs.
+- step: big-job
+  first: A job needs a whole machine, and there's always a little free on each. When does it start?
+  push:
+  - Can anything else use that machine in the meantime?
+  - What limits how long it waits?
+  good: Keeps the machine that will be empty soonest, by the jobs' time limits, and lets only jobs that end in
+    time use the gap. A limit of {{run_max_h}} on every job caps the wait. A job that may be stopped saves and
+    lines up again. One that can't is refused if it asks for more. Says how many machines may be kept.
+- step: plan-in-memory
+  first: With {{machines}} and {{waiting_jobs}} waiting, how do you make a new plan every second?
+  push:
+  - Your copy in memory is a second old. What stops it from giving out hardware twice?
+  - The scheduler dies. What does the next one need to know?
+  good: Reads the pool once and not once for each job, tries each different size in memory, and saves the starts in
+    the database with the same check. A
+    second scheduler reads the database and takes over. It gives every machine a full wait before it calls
+    any of them lost.
+- step: usage
+  first: A team says it never gets its share. How do you check?
+  push:
+  - A team holds GPUs all day and does nothing with them. What does the report say?
+  - Where is each of those numbers saved?
+  good: Adds up the start and end records once an hour, for each team and each resource. Shows what was held
+    against what was promised that hour, how busy it was, and how long jobs waited. The time a job was sent is
+    in its row, and busy time is saved with its record, each hour and at the end.
+- step: own-failures
+  first: The scheduler freezes, is replaced, and wakes up a minute later. What can it still do?
+  good: Nothing that counts. Each scheduler has a number, higher than the last, sent with every save and every
+    order. The database and the agents refuse the old one.
+- step: many-leases
+  first: A power cut takes a whole room of machines. What does your scheduler do next?
+  good: It doesn't refill the queues for hardware that is gone. Above a set number of silent machines, such as
+    {{mass_lost}}, it stops calling machines lost and calls a person, since a network fault looks the same.
+- step: over-time
+  first: One team borrowed all week and another never did. Should they get equal turns today?
+  good: Says the simple rule treats them the same. Counting recent use, with old hours fading, fixes that for
+    spare hardware, and must not touch what a team was promised.
+- step: waiting-too-long
+  first: A job on spare hardware has been stopped five times. Does it ever finish?
+  good: It keeps its saves, so each run moves it forward. After a few stops it goes to the end of the list of jobs
+    to stop. A job that keeps losing its machine is a different case, and is set aside after {{max_tries}}.
+- step: emergency
+  first: The company's main product is down, and the fix needs 20 GPUs now. How does that job get in?
+  good: Emergencies get a small share of their own, lent out while it's idle and taken back like any other. Only a
+    few people may use it, and the report shows each time. It costs the other teams a little of their share. A
+    label anyone can set wouldn't work.
+- step: larger-pool
+  first: The pool grows ten times larger. What breaks first?
+  good: The database, since starts and ends grow to about what one takes. Splits into a few pools, each with its
+    own scheduler and database, and says that fairness then holds only inside each.
+wrong_roads:
+- says: Read the free count, then write the new one
+  exposes: Two schedulers can both read the same count before either writes.
+  shows: race
+- says: Give a silent machine's hardware to the next job
+  exposes: The machine is dead or cut off, and the old job may still be running on it.
+  shows: silence@quiet
+- says: Give each team its own machines
+  exposes: One team's machines stand idle while another team's jobs wait. It works, and it wastes a lot.
+  shows: two-ways@separate
+- says: One order of priority for the whole company
+  exposes: Calling a job urgent costs nothing, so soon every job is.
+- says: The large job is first in line, so it will start
+  exposes: Small jobs take each free GPU before enough gather on one machine.
+  shows: scattered@pool
+- says: Report how busy each GPU was
+  exposes: A team that holds hardware and does nothing shows as using none.
+levels:
+  mid: Records what each machine has free and who holds it, and makes the check and the change one step once
+    pushed. Gives each team a share and a queue. Puts a dead machine's jobs back in line after a time limit.
+  senior: Finds the double start without a push, and keeps a silent machine's hardware until it's back. Lends
+    idle hardware only to jobs that may be stopped, and adds up how long giving it back takes. Picks the team
+    before the job.
+  staff: Compares teams that need different resources, and gets a large job started without emptying the pool.
+    Plans in memory while the database keeps the last word, and says what a new scheduler must not assume.
+    Covers an old scheduler that wakes up and a room that goes silent. Names what each choice costs.
+rubric:
+- dimension: requirements
+  strong: Asks what a job needs, what a team is promised, whether teams may use more, and which jobs may be
+    stopped, before designing.
+  weak: Designs a job queue, and never asks what teams were promised.
+  level:
+    mid: Asks what a job needs and how teams share the pool.
+    senior: Also asks whether running jobs may be stopped, and sees that lending depends on it.
+    staff: Also asks what happens to running jobs when our own servers fail, and what managers will decide from
+      the report.
+- dimension: estimation
+  strong: Keeps to a tiny pool for the rules, then uses the real size where it decides something, such as how long
+    one look over the pool takes.
+  weak: Opens with sizes that decide nothing, or never checks whether planning keeps up.
+  level:
+    mid: Sees that trying every job on every machine is a lot of work.
+    senior: Adds up how long it takes to give hardware back, part by part.
+    staff: Works out the time for one plan, with a query for each job size and with one read, and the saves a second.
+- dimension: architecture
+  strong: A scheduler that plans in memory, a database that records every start and end, an agent on each machine,
+    shared storage for saved work, and an hourly usage job.
+  weak: A queue with workers that pull the next job, with no record of who holds what.
+  level:
+    mid: Has a scheduler, a record of what is free, and a queue for each team.
+    senior: Adds agents that check in, saved work, and one record behind both safety and reports.
+    staff: Adds a second scheduler and a second copy of the database, and says what each can lose.
+- dimension: deepDive
+  strong: Shows why no GPU is given twice, even with two schedulers or a stale plan. Walks through a silent machine
+    that comes back.
+  weak: Says a lock or a single scheduler makes it safe, and stops there.
+  level:
+    mid: Fixes the race once it's pointed out.
+    senior: Finds the race and the returning machine alone.
+    staff: Covers the old scheduler that wakes up, and many machines lost at once.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: work lost when a job is stopped, GPUs that stand idle for a large job,
+    half a minute with no new starts.'
+  weak: Presents fairness and full use as if they came together for free.
+  level:
+    mid: Names the cost of strict shares once asked.
+    senior: Weighs idle hardware against a slower way back for its owner.
+    staff: Names a cost for every rule, and says when they'd choose differently.
+- dimension: communication
+  strong: Uses one small example throughout, and shows each conflict before its rule.
+  weak: Lists scheduling terms without showing what problem each one solves.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads from one conflict to the next, and checks each rule on the same example.
+    staff: Keeps time across phases, and steers to the conflict that is hardest to settle.
+notes: 'Never hand over a rule. When a candidate is stuck, give them the small case: three machines with 4 GPUs
+  each, and three teams promised 6, 4 and 2. Listen for two things above all. Does the hardware of a silent
+  machine stay unused until the machine is back? And can every loan be ended? Two ideas both fail for a silent
+  machine: reusing its hardware at once, and waiting for it for ever. If a candidate has agents stop their own
+  jobs when they hear nothing, that is safe for the hardware, but ask what it does when our own scheduler is
+  down. If they run many schedulers over one database, that is a fair choice; ask who sees every team. A
+  candidate who keeps strict shares and says what they waste is at mid level, not wrong. Judge by what the
+  candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes,
+  so every phase gets asked.'

@@ -1,0 +1,167 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the system that shares one pool of machines, memory and GPUs between many teams' jobs. It decides
+  who gets what, takes the hardware back, and reports how it was used. The pool has {{machines}}, with about
+  {{waiting_jobs}} waiting at a busy hour. For the small cases, use three machines with 4 GPUs each, and three
+  teams promised 6, 4 and 2 of them.
+plan:
+- part: 'Scope: what jobs need, what teams are promised, which jobs may stop'
+  minutes: 5
+- part: One job, one machine, and a machine that goes silent
+  minutes: 10
+- part: Shares, lending, and giving back
+  minutes: 13
+- part: Whose turn it is, several resources, and the large job
+  minutes: 10
+- part: The real size, and the usage report
+  minutes: 7
+checkpoints:
+- id: enough-in-total
+  case: The pool has 10 GPUs free, spread as 4, 2 and 4. Echo needs 4 GPUs and 200 GB together. How does your
+    design know where it fits?
+  passes: It keeps what is free on each machine, for GPUs and for memory, and looks for one machine with both.
+  steps: [one-list]
+  hints:
+  - Is the total enough to decide?
+  - One machine must have everything the job asks for.
+  - Keep a row for each machine with its free GPUs and memory, and take the first where all of it fits.
+- id: same-gpus
+  case: Two schedulers both read that Machine C has 4 GPUs free. One wants 4 and the other 3. What does C end up
+    running?
+  passes: One of the two jobs. The other scheduler's update changes nothing, and it looks elsewhere.
+  steps: [never-twice]
+  hints:
+  - What can happen between the read and the write?
+  - The check and the change must be one step.
+  - Let the database take the GPUs only if enough are still free.
+- id: same-job
+  case: The same two schedulers both pick Echo. One puts it on C, the other on A, and both machines have room. How
+    many copies run?
+  passes: One. The start also marks Echo as running, only if it is still waiting, and rolls back otherwise.
+  steps: [never-twice]
+  hints:
+  - Both machines pass their check. What else could be checked?
+  - The job itself has a state.
+  - Change the job from waiting to running in the same transaction, or save nothing.
+- id: ended-twice
+  case: An agent says that Echo ended, gets no answer, and says it again. How many GPUs does C show free?
+  passes: Four. The record is closed only if it is still open, and only closing it frees anything.
+  steps: [never-twice]
+  hints:
+  - What does each message add?
+  - The second message should find nothing left to do.
+  - Close the record only once, and free the hardware in the same transaction.
+- id: cut-off
+  case: Machine C is silent from 10:00, and comes back at 10:20 with Echo still running. Where did Echo's second
+    attempt start, and who got C's GPUs?
+  passes: On another machine, after about {{lost_after_min}}. C's GPUs went to nobody until its agent had stopped the
+    old attempt.
+  steps: [take-back]
+  hints:
+  - Can you tell a dead machine from one that is cut off?
+  - Restarting the job and reusing the hardware are two separate decisions.
+  - Restart the job elsewhere after a few minutes, and hold the hardware until the machine is back.
+- id: our-outage
+  case: Your scheduler is down for ten minutes. What happens to the jobs that are running, and what does the next
+    scheduler do first?
+  passes: They carry on. The next scheduler gives every machine a full wait before it calls any of them lost.
+  steps: [plan-in-memory, take-back]
+  hints:
+  - Do the agents need the scheduler to keep a job running?
+  - After ten minutes, every machine looks silent.
+  - Leave the jobs alone, and start every machine's wait again from the takeover.
+- id: forty-jobs
+  case: Search sends 40 jobs at 8:55, and Lena sends Echo at 9:00. When does Echo start?
+  passes: At once. Search stops at its 6 GPUs, and Speech's 4 are still there.
+  steps: [guarantee]
+  hints:
+  - Whose jobs hold the pool when Echo arrives?
+  - Limit what a team holds, not how many jobs it sends.
+  - Give each team a share of the GPUs, and a queue of its own.
+- id: idle-night
+  case: Two teams have nothing to run all night. Can the third use their GPUs, and with which jobs?
+  passes: Yes, with jobs that may be stopped. Those that can't be stopped stay inside the team's own share.
+  steps: [lend-idle]
+  hints:
+  - What must be true in the morning?
+  - Every loan needs a way to end it.
+  - Lend only to jobs that save their progress and may be stopped.
+- id: owner-returns
+  case: Lena sends Echo at 9:00, and all 12 GPUs run jobs from Search. How long does she wait, part by part?
+  passes: About {{handback}} at most. Four borrowed jobs on one machine save and stop, the machine is cleaned, and
+    Echo starts.
+  steps: [give-back]
+  hints:
+  - Which machine could be emptied without breaking a promise?
+  - Deciding, telling the agent, saving, cleaning up and starting each take time.
+  - Stop the borrowed jobs on one machine, give them {{save_min}} to save, and add up the parts.
+- id: all-urgent
+  case: Search marks every job urgent. Four spare GPUs can go to Search or Maps, promised 6 and 2. Who gets them?
+  passes: Three go to Search and one to Maps, the same as without the label.
+  steps: [team-first]
+  hints:
+  - What does it cost a team to call a job urgent?
+  - Pick the team before you look at its jobs.
+  - Give each GPU to the team that holds the least for what it was promised.
+- id: memory-only
+  case: Maps sends jobs that need 100 GB each and no GPU. Do 10 GPUs end up idle in your design?
+  passes: No. Memory counts too, so Maps soon stands above its share, and Search gets its turns.
+  steps: [many-resources]
+  hints:
+  - How much does Maps hold, by your count?
+  - Work out a share for each resource.
+  - Compare teams by the largest of their shares.
+- id: never-fits
+  case: Four GPUs are free, on three machines, and nobody has borrowed. Echo is first and needs 4 together. When does
+    it start?
+  passes: When the machine that empties soonest is empty. It's kept for Echo, and only jobs that end in time use
+    the gap.
+  steps: [big-job]
+  hints:
+  - What happens to each GPU that comes free?
+  - Every job has a time limit, so you know when each machine will be empty.
+  - Keep that machine for Echo, and start nothing there that would still be running.
+- id: stale-plan
+  case: The plan puts Atlas on Machine B, but B filled up a moment ago. What does your design save?
+  passes: Nothing for Atlas. The database refuses the start, and the next plan tries again.
+  steps: [plan-in-memory]
+  hints:
+  - Which copy has the last word?
+  - A plan can be wrong, if something checks it.
+  - Save each start with the same check as before, and plan the refused ones again.
+- id: who-used-what
+  case: Echo holds 4 GPUs from 9:30 to 11:30. What does the report say for the hour from 10:00?
+  passes: Four GPU-hours, from the start and end records, in a row that is saved soon after 11:00.
+  steps: [usage]
+  hints:
+  - What do you already save when hardware is taken and freed?
+  - Cut each record at the hour.
+  - Multiply the GPUs held by the time held in that hour, and save a row for each team.
+self_check:
+  mid:
+  - I asked what jobs need, what teams are promised, and which jobs may be stopped.
+  - I kept a record of what each machine has free and who holds it.
+  - I gave each team a share and a queue of its own.
+  - I put a dead machine's jobs back in line.
+  senior:
+  - I made the check and the change one step, for the machine and for the job.
+  - I kept a silent machine's hardware unused until the machine was back.
+  - I lent idle hardware only to jobs that may be stopped, and timed how it comes back.
+  - I picked the team before its job.
+  staff:
+  - I compared teams that need different resources.
+  - I got a large job started, and limited what that wastes.
+  - I planned in memory, and let the database have the last word.
+  - I covered an old scheduler that wakes up, and a room of machines that goes silent.
+variants:
+- id: many-machines
+  title: One job on many machines
+  change: A training job now needs 64 GPUs on 16 machines, and can't start until it has all of them. What changes in
+    how you reserve, and what happens when one machine dies?
+- id: pay-for-it
+  title: Teams that pay
+  change: Instead of a fixed share, each team has a monthly budget, and busy hours cost more. What replaces the
+    quota, and what stops a rich team from taking everything?
+- id: rent-more
+  title: Renting when the pool is full
+  change: When jobs have waited too long, the system may rent machines from outside. Which jobs go there, and when do
+    you give the machines back?
