@@ -44,6 +44,6 @@ The counts are ready, but the map is in no useful order. Sort the names by two r
 
 ### Cost
 
-There is a loop inside a loop, but `left` only moves forward. Each event comes in once and leaves at most once, so counting takes O(n) time. Sorting `d` different names takes O(d log d) more. The map holds one entry for each name in the window, so the space is O(d).
+There is a loop inside a loop, but `left` only moves forward. Each event comes in once and leaves at most once, so counting takes O(n) time with a hash map. The C++ code uses an ordered map, where each update takes O(log d) instead. Sorting `d` different names takes O(d log d) more. The map holds one entry for each name in the window, so the space is O(d).
 
 If you only need the answer once, at the end, you can also count backwards from the last event and stop at the cutoff. The window does more: its counts are right after every event, which is what a live stream needs.
