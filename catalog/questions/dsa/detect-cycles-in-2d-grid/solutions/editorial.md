@@ -22,7 +22,7 @@ One search covers one piece of linked cells. A grid can have many pieces, so sca
 
 ### Why it's correct
 
-A search never reports a false loop. When it stops, two different routes lead from its start to one cell, and those routes together contain a loop.
+A search never reports a false loop. When it reports a loop, two different routes lead from its start to one cell, and those routes together contain a loop.
 
 It never misses one either. The links it uses to reach new cells form a tree: one way in to each cell, and no loop. So a piece with a loop has at least one more link. The search looks along every link of the piece, so it finds that one.
 
