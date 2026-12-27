@@ -1,0 +1,224 @@
+# The interviewer's notes for Online Judge, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a service that judges code. Programmers send solutions to coding problems, and we run each
+  one against hidden tests and say whether it's right and how long it took. It also runs contests, with live standings.
+  How would you build it?
+clarifications:
+- ask: How big is the biggest contest?
+  answer: '{{contestants}}. In the opening rush, about {{contest_peak}}, for several minutes.'
+  shows: question
+- ask: How many submissions come on an ordinary day?
+  answer: About {{quiet_rate}}.
+- ask: How soon do people want the verdict?
+  answer: Most within {{verdict_target}}, in the rush too. A heavy program may take longer, if the page shows it moving.
+- ask: How long does one submission take to judge?
+  answer: A usual one needs {{compile_s}} to compile, then runs {{tests}} of about {{test_s}} each, on one core.
+- ask: What are the limits on a program?
+  answer: Each problem sets its own. A typical one allows {{time_limit}} and {{memory_limit}} on each test.
+- ask: What may a program use?
+  answer: Its input, its output and its language's standard library. No network, and no files of ours.
+- ask: Do we run every test when one fails?
+  answer: No. Stop at the first failed test, and say which number it was.
+- ask: How is a contest ranked?
+  answer: Most problems solved. A tie goes to the lower penalty, the minutes to each solve plus 20 for each wrong try
+    before it.
+- ask: What machines do we have, and how fast can we add one?
+  answer: Machines with {{judge_cores}} each. A new one takes {{judge_start}} to be ready.
+- ask: Do we build the editor, or look for copied solutions?
+  answer: Not now.
+path:
+- phase: Scope, and the sizes that matter
+  minutes: 5
+  steps: []
+- phase: 'One submission on one server, kept in check'
+  minutes: 8
+  steps:
+  - one-server
+  - limits
+  - sandbox
+- phase: 'The rush: taking submissions and judging them'
+  minutes: 8
+  steps:
+  - queue
+- phase: 'The machines: walls, fair timing and how many'
+  minutes: 14
+  steps:
+  - own-kernel
+  - own-core
+  - calendar
+- phase: 'A lost machine, the verdict and the standings'
+  minutes: 10
+  steps:
+  - lease
+  - show-verdict
+  - standings
+probes:
+- step: one-server
+  first: One person sends one program. Walk me through how you decide it's right.
+  good: Compiles it, runs it on hidden tests, compares the output and stops at the first mismatch. Reports the test's
+    number and the slowest test's time.
+- step: limits
+  first: Someone sends a program that never ends. What happens in your design?
+  push:
+  - What if it starts copies of itself before you stop it?
+  - What else can a program use up besides time?
+  good: Kills it from outside at the problem's time limit. Caps the whole group of processes on memory and on number, and
+    caps the output, so nothing it started outlives it.
+- step: sandbox
+  first: A program finishes instantly and passes every test, without solving the problem. How could that happen?
+  push:
+  - How do you know there isn't another way for it to get them?
+  - Is compiling safe?
+  good: The program read the expected answers. Runs it where only its own files and one input exist, with no network, and compares
+    outside. Compiles with the same walls and with limits, and wipes what a program leaves between tests.
+- step: queue
+  first: The contest opens. What does one server do with {{peak_rate}}?
+  push:
+  - A web server crashes just after it answers. What happens to that submission?
+  - Two machines ask for work at the same moment. What does each get?
+  - The page never hears back, and sends the same code again. What do you store?
+  good: Works out that a server with {{judge_cores}} judges about {{server_rate}}. Saves first and answers at once, and lets separate machines
+    pull the oldest. Marks a row taken in one atomic step. Saved and queued are one write, or a sweep covers the gap. A resend
+    carries the same id, and the database allows only one row with it.
+- step: own-kernel
+  first: One of these programs finds a hole in the operating system underneath it. What does it get?
+  push:
+  - What does your fix add to the time each submission takes?
+  - Suppose it gets past that wall too. What's on the machine?
+  good: Sees that everything on that machine shares one kernel. Gives each submission its own, in a small virtual machine that starts
+    in about {{microvm_start}}, against {{vm_start}} for a full one, and throws it away after. Keeps the database password off these machines,
+    trusts a report only from the machine named on that submission's row, and limits which tests and how much work one machine can ask for.
+- step: own-core
+  first: A correct program takes 1.8 seconds alone, and 4.6 seconds on a busy machine. The limit is {{time_limit}}. What do you tell the
+    contestant?
+  push:
+  - Your new number reads 2.3 seconds on the busy machine. Where do the extra tenths come from?
+  - A program sleeps for an hour. Does anything stop it?
+  good: Counts only the seconds a core spent on the program, then sees that sharing a core still slows it through the shared cache. Gives
+    each run a whole physical core, keeps the machines identical with the clock speed fixed, and keeps a longer stopwatch for programs that sleep. Says the
+    price is idle cores.
+- step: calendar
+  first: How many machines does the contest need, and when do you start them?
+  push:
+  - One of them dies in the first minute. Is that number still enough?
+  - What if whatever starts them fails before the contest?
+  good: 'Works it out: {{peak_rate}} at {{core_hold}} of a core keeps {{busy_cores}} busy. At {{judge_slots}} a machine and at most {{target_busy}} busy, that''s {{contest_judges}}.
+    Starts them before the contest, since adding them in the rush leaves about {{late_backlog}} waiting. Has someone called if they aren''t ready some minutes before. Accept other sizes when
+    the sum holds.'
+- step: lease
+  first: A machine drops off the network halfway through a submission. What happens next?
+  push:
+  - It comes back a minute later with a verdict. What do you do with it?
+  - What if it's the submission that brings machines down?
+  good: The machine held the work for a set time, such as {{lease_length}}, and stopped renewing. Another gets it, because the search for work also finds rows whose
+    time ran out. The row then has a new machine and attempt number. The database refuses a report that doesn't match, in the same step that saves. Stops after a few attempts, with no penalty.
+- step: show-verdict
+  first: The verdict is in your database. How does the contestant see it?
+  push:
+  - Work out how many requests that is in the rush.
+  - What does the person see while a heavy program runs, and what does that cost you?
+  good: The page asks every second while it waits. {{peak_rate}} for about {{usual_wait}} is {{poll_rate}}, which one database answers. Pushing is fine too, if they say
+    what it needs and what happens to a missed message. Showing progress means saving it, about {{progress_writes}} at most.
+- step: standings
+  first: Two people solve the same problem. The one who sent first gets a verdict second. Who's ahead?
+  push:
+  - Two verdicts for one person land at the same moment. Is the score still right?
+  - Everyone opens the standings at once. What does each load do?
+  good: Scores by the time sent, stamped by one clock. Works the score out again from the saved submissions, with that person's row locked,
+    so order and repeats don't matter. Shows a copy that's a few seconds old. Final only once everything sent in time is judged.
+- step: near-limit
+  first: A correct program lands just over the limit, once. What do you do?
+  good: Says how far over counts as just over, such as {{near_margin}}. Runs that test again a couple of times on a machine given no other work, and
+    keeps the best, since noise only adds time. Knows that ties up a machine. Sets limits well above the
+    slowest correct solution.
+- step: slow-judge
+  first: One of your machines runs a little slower than the rest. How would you find out?
+  good: Runs a program with a known time on each machine when it joins and every few minutes. Takes a slow one out, finds its time limit
+    verdicts from the rows, and judges those again. Its Accepted verdicts stand.
+- step: rejudge
+  first: After the contest, one hidden test turns out to be wrong. What now?
+  good: Knows which version of the tests each row was judged on. Judges those again in a second line that only gets spare cores, saves each new
+    result beside the old one, and shows the new results all together.
+- step: probing
+  first: Could someone work out a hidden test from the verdicts?
+  good: Yes, a fact at a time, by crashing on purpose. A cap per person and penalties slow it down. Large tests make it hopeless. Nothing stops
+    it completely.
+- step: database-down
+  first: The database stops in the middle of the contest. What does a contestant see?
+  good: New submissions aren't confirmed, and the page sends them again by itself. A second database already has every confirmed row and takes
+    over. Machines hold their verdicts and report again. Doesn't lend everything out again at once.
+wrong_roads:
+- says: Run the code on the web server, with a list of forbidden words
+  exposes: There's always another way to write a forbidden call, and the program sits beside our passwords.
+- says: A container for each submission is all the isolation we need
+  exposes: Containers on one machine share a kernel. One hole in it opens everything there. It can still be a choice, if they name that risk
+    and say why they accept it.
+- says: Raise the time limits during contests
+  exposes: Slow programs that should fail then pass, and how many depends on the load.
+- says: Pack more programs onto each machine when the line is long
+  exposes: Programs on one core slow each other, so correct ones fail exactly when it matters most.
+- says: Add machines when the line grows
+  exposes: They need {{judge_start}} to be ready. By then thousands are waiting, and most of the rush has missed its promise.
+- says: Judge again after a timeout, and save the last verdict
+  exposes: A machine that was only cut off reports late, and a verdict the contestant has seen can change.
+- says: Rank by when each verdict arrived
+  exposes: A slow or broken machine then costs the contestant places.
+levels:
+  mid: Runs the code against hidden tests in a sandbox, with time and memory limits. Saves submissions as a line, and has separate judges take the
+    oldest. Has the page ask for the verdict. Finds the need for fair timing and for retries once pushed.
+  senior: Sees without a push that one shared kernel, one shared core and one lost judge each break a promise. Gives each submission a microVM and a
+    core. Works out how many judges a contest needs, and starts them before it. Uses a lease and an attempt number.
+  staff: 'Treats the verdict as a measurement: CPU time read from outside, whole physical cores, identical judges checked with a known program, and near
+    misses run again. Says what an attacker gets past each wall. Covers scoring by time sent, judging again after a wrong test, and the database
+    failing mid-contest. Names what the idle cores cost.'
+rubric:
+- dimension: requirements
+  strong: Asks about contest size, how soon verdicts are due, the limits on a program and how a contest is ranked. Sees that the code is hostile and that
+    the verdict must not depend on load.
+  weak: Treats it as a website that runs code, and never asks about contests, limits or who writes the code.
+  level:
+    mid: Asks about contest size and the limits.
+    senior: Says early that the code can't be trusted, and that timing must be fair.
+    staff: Also asks how ties are broken and what a contestant is promised when something fails.
+- dimension: estimation
+  strong: 'Does two sums where they decide something: one server against the rush, and the judges a contest needs with room to spare.'
+  weak: Sizes storage at length, and never works out how many machines the rush needs.
+  level:
+    mid: Compares the rush with what one server judges, once given the cost of a run.
+    senior: Works out the judges for the rush, and leaves room for a lost one.
+    staff: Also works out the line that builds while late machines start, and what the idle ones cost.
+- dimension: architecture
+  strong: Web servers that save and answer, waiting rows, a dispatcher, judges with no database access, and a program walled in on its own core.
+  weak: Web servers that run the code themselves, or judges that hold the database password.
+  level:
+    mid: Reaches a line of submissions with separate judges that pull from it.
+    senior: Keeps the judges away from the database, and gives each submission its own kernel.
+    staff: Limits what a captured judge can do, down to which reports are believed.
+- dimension: deepDive
+  strong: Explains why CPU time alone isn't enough, why a kernel each matters, and how a late report from a lost judge is refused.
+  weak: Says "use Docker" and "add retries", without saying what each one leaves open.
+  level:
+    mid: Explains why limits must cover the whole group of processes.
+    senior: Finds the shared cache behind the slow run, or the late report, without being told.
+    staff: Goes on to near misses, slow judges, or judging thousands again without hurting today's line.
+- dimension: tradeoffs
+  strong: 'Names what each choice costs: idle cores for fair timing, idle judges for a ready contest, a second of delay for asking.'
+  weak: Presents every choice as free, or picks a tool by name only.
+  level:
+    mid: Compares asking with pushing for the verdict.
+    senior: Weighs a small virtual machine against a shared kernel and a full machine, on start time and risk.
+    staff: Says when they'd choose otherwise, such as practice runs that could share cores.
+- dimension: communication
+  strong: Follows one submission from page to verdict, and says what breaks before each change.
+  weak: Lists parts without saying why each is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, one failure at a time.
+    staff: Keeps time across the phases, and steers toward the hardest open question.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such as what else is on that machine. The good answers above are
+  for judging, not for saying. Three moments tell the most. First, whether they see the code as hostile without being told. Second, the 4.6 seconds: many stop at counting
+  the program''s own seconds, so offer the 2.3 and wait. Third, the machine that comes back late: many add a timeout and never refuse the old report. If they put the
+  line in a message queue, that''s fine; ask what happens when a crash falls between saving and queueing. If they push verdicts, that''s fine too; ask about a missed
+  message. A separate container per submission works at a cost: ask what one hole in the kernel opens, and accept a reasoned choice. Give the cost of a run and the size of a
+  machine when asked, so they can do the sums. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes,
+  so every phase gets asked.'
