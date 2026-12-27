@@ -10,5 +10,6 @@ class TweetCounts:
         counts = []
         for chunk_start in range(start_time, end_time + 1, size):
             chunk_end = min(chunk_start + size - 1, end_time)
-            counts.append(sum(1 for name, t in self.posts if name == tweet_name and chunk_start <= t <= chunk_end))
+            inside = [t for name, t in self.posts if name == tweet_name and chunk_start <= t <= chunk_end]
+            counts.append(len(inside))
         return counts

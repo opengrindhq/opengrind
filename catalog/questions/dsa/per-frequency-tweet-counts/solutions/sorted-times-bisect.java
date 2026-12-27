@@ -5,16 +5,20 @@ class TweetCounts {
 
     public void recordTweet(String tweetName, int time) {
         List<Integer> list = times.computeIfAbsent(tweetName, k -> new ArrayList<>());
-        list.add(lowerBound(list, time), time);
+        int place = lowerBound(list, time);  // how many times are earlier
+        list.add(place, time);
     }
 
     public List<Integer> getTweetCountsPerFrequency(String freq, String tweetName, int startTime, int endTime) {
         long size = freq.equals("minute") ? 60 : freq.equals("hour") ? 3600 : 86400;
         List<Integer> list = times.getOrDefault(tweetName, Collections.emptyList());
         List<Integer> counts = new ArrayList<>();
-        for (long s = startTime; s <= endTime; s += size) {
-            long e = Math.min(s + size - 1, endTime);
-            counts.add(lowerBound(list, e + 1) - lowerBound(list, s));
+        for (long chunkStart = startTime; chunkStart <= endTime; chunkStart += size) {
+            long chunkEnd = Math.min(chunkStart + size - 1, endTime);
+            int first = lowerBound(list, chunkStart);    // the first time in the chunk or later
+            int after = lowerBound(list, chunkEnd + 1);  // the first time after the chunk
+            int count = after - first;
+            counts.add(count);
         }
         return counts;
     }
