@@ -9,6 +9,7 @@
 
 import { addressed } from "./address.js";
 import { derived } from "./derive.js";
+import { measure as shippedMeasure } from "./layout/measure.js";
 import { resolve } from "./resolve.js";
 import { statesOf } from "./state.js";
 
@@ -69,42 +70,108 @@ export function stagedResolve(figure, session, resolveFn = resolve) {
 
 /**
  * The staged figure laid out. A layout that keeps every state's words (laid.texts) takes all the states at once. One that keeps
- * only the first state's (a network) is laid out with each changed name at its longest, so every stage's words fit, and each
- * state's words are read from that state laid out alone: a text by its part and its place among that part's texts.
+ * only the first state's (a network) is laid out with each changed name at its longest and every changed text measured as all
+ * it says at any stage (roomForAll), so every stage's words fit. Each state's words are then set in the lines the shared layout
+ * has, a block of text by its part and how it is drawn (a name and its note apart). What a state says is read from the figure
+ * where the block's text says which words it is. Where it doesn't, that state is laid out alone, which is most of the work.
+ * Words a stage has no line for are listed in laid.lost, [{state, part, text}], for the page builder to refuse.
  */
-export function laidStaged(staged, layout, options) {
+export function laidStaged(staged, layout, options = {}) {
+  const { measure = shippedMeasure } = options;
   const laid = layout(staged.list, options);
   if (laid.refuse || staged.list.length < 2 || laid.texts || !staged.wide) return laid;
-  const base = layout([staged.wide], options);
+  const room = roomForAll(staged, measure);
+  const base = layout([staged.wide], { ...options, measure: room.measure });
   if (base.refuse) return laid;
-  const keyed = (items) => {
-    const seen = new Map();
-    return items.map((item) => {
-      if (item.t !== "text") return null;
-      const n = seen.get(item.part) ?? 0;
-      seen.set(item.part, n + 1);
-      return `${item.part}#${n}`;
-    });
-  };
-  const baseKeys = keyed(base.items);
-  const words = staged.list.map((r) => {
-    const alone = layout([r], options);
-    if (alone.refuse) return new Map();
-    const keys = keyed(alone.items);
-    const out = new Map(alone.items.flatMap((item, i) => (keys[i] ? [[keys[i], item.text]] : [])));
-    out.parts = new Set(alone.items.filter((item) => item.t === "text").map((item) => item.part));
-    return out;
-  });
+  const blocks = blocksOf(base);
+  const parts = new Set([...blocks.values()].map((b) => b.part));
   const texts = {};
-  base.items.forEach((item, i) => {
-    if (!baseKeys[i]) return;
-    // A part whose words wrap to fewer lines at a state leaves its other lines empty there.
-    const each = words.map((w) => w.get(baseKeys[i]) ?? (w.parts?.has(item.part) ? "" : item.text));
-    if (each.some((w) => w !== item.text)) texts[i] = each;
+  const lost = [];
+  const known = new Map([...blocks].map(([key, { lines }]) => [key, room.said(lines)]));
+  const alone = [...known.values()].every(Boolean) ? null : staged.list.map((r) => layout([r], options));
+  staged.list.forEach((_, state) => {
+    if (alone?.[state].refuse) return;
+    const drawn = alone ? blocksOf(alone[state]) : null;
+    for (const [key, { at, part, lines }] of blocks) {
+      // A part laid out alone with no words here says nothing at this state.
+      const own = known.get(key)?.[state] ?? drawn.get(key)?.lines.join(" ") ?? "";
+      const now = own === lines.join(" ") ? lines : (room.set(own, lines) ?? drawn?.get(key)?.lines ?? [own]);
+      if (now.length > at.length) lost.push({ state, part, text: now.slice(at.length).join(" ") });
+      at.forEach((i, line) => {
+        (texts[i] ??= staged.list.map(() => base.items[i].text))[state] = now[line] ?? "";
+      });
+    }
+    for (const [key, { part, lines }] of drawn ?? []) if (!blocks.has(key) && parts.has(part)) lost.push({ state, part, text: lines.join(" ") });
   });
+  for (const i of Object.keys(texts)) if (texts[i].every((w) => w === base.items[i].text)) delete texts[i];
   // The geometry is the widest state's; until a stage changes them, its words are the first state's.
   const items = base.items.map((item, i) => (texts[i] ? { ...item, text: texts[i][0] } : item));
-  return { ...base, items, ...(Object.keys(texts).length ? { texts } : {}) };
+  return { ...base, items, ...(Object.keys(texts).length ? { texts } : {}), ...(lost.length ? { lost } : {}) };
+}
+
+/** A layout's texts as blocks: a part's words drawn alike, {part, at: the items, lines: their words}, by key. */
+function blocksOf(laid) {
+  const blocks = new Map();
+  laid.items.forEach((item, i) => {
+    if (item.t !== "text") return;
+    const key = `${item.part} ${item.font} ${item.color}`;
+    const block = blocks.get(key) ?? { part: item.part, at: [], lines: [] };
+    block.at.push(i);
+    block.lines.push(item.text);
+    blocks.set(key, block);
+  });
+  return blocks;
+}
+
+/**
+ * A measurer that wraps a changed text as all its stages at once: as many lines as the stage with the most, each the widest any
+ * stage has there. The longest text by its letters may take fewer lines than a shorter one, or narrower ones.
+ *
+ * said(lines) is what each state says where the layout drew those lines, or null when they don't tell: no wrap made them, or
+ * two texts of the figure read alike at their longest and differ at a stage. set(own, lines) is one state's words in the lines
+ * a wrap made, wrapped as wide as those were, or null when they don't fit.
+ */
+function roomForAll(staged, measure) {
+  // Each line of text in the figure with its longest values, and the ways the states say it.
+  const says = new Map();
+  const walk = (wide, now) => {
+    if (typeof wide === "string") {
+      const each = now.map((n) => String(n ?? "").split("\n"));
+      wide.split("\n").forEach((line, i) => {
+        const ways = says.get(line) ?? new Map();
+        const way = each.map((e) => e[i] ?? "");
+        says.set(line, ways.set(way.join("\n"), way));
+      });
+    } else if (wide && typeof wide === "object") for (const key of Object.keys(wide)) walk(wide[key], now.map((n) => n?.[key]));
+  };
+  // Its values and its groups hold the same words, and nothing is drawn from there.
+  const drawnFrom = ({ data, reveal, say, ...figure }) => figure;
+  walk(drawnFrom(staged.wide.figure), staged.list.map((r) => drawnFrom(r.figure)));
+  const made = new Map();
+  const widest = (options) => (a, b) => (measure.text(b, options).w > measure.text(a, options).w ? b : a);
+  const wrap = (text, options) => {
+    const all = [...new Set([String(text), ...[...(says.get(String(text))?.values() ?? [])].flat()])].map((t) => measure.wrap(t, options));
+    const lines = Array.from({ length: Math.max(...all.map((l) => l.length)) }, (_, i) => all.flatMap((l) => (l[i] === undefined ? [] : [l[i]])).reduce(widest(options)));
+    const key = lines.join("\n");
+    const before = made.get(key) ?? [];
+    if (!before.some((m) => m.text === String(text) && m.options.max === options.max && m.options.size === options.size && m.options.font === options.font)) made.set(key, [...before, { text: String(text), options }]);
+    return lines;
+  };
+  const said = (lines) => {
+    const wraps = made.get(lines.join("\n"));
+    const from = new Set(wraps ? wraps.map((m) => m.text) : [lines.join(" ")]);
+    const ways = new Map([...from].flatMap((text) => [...(says.get(text) ?? [[null, null]])]));
+    const [way] = ways.values();
+    // Words no wrap made can't be set in another stage's lines, so they tell only where no stage changes them.
+    return ways.size === 1 && way && (wraps || way.every((w) => from.has(w))) ? way : null;
+  };
+  const set = (own, lines) => {
+    if (!own) return [];
+    const wraps = (made.get(lines.join("\n")) ?? []).map(({ options }) => ({ options, now: measure.wrap(own, options) }));
+    const fits = ({ options, now }) => now.length <= lines.length && now.every((line, i) => measure.text(line, options).w <= measure.text(lines[i], options).w);
+    return wraps.find(fits)?.now ?? null;
+  };
+  return { measure: { ...measure, wrap }, said, set };
 }
 
 /** The group each part leaves at, by key: its own group's drop, or the earliest of what it hangs on. */

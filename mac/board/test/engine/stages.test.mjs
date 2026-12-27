@@ -4,7 +4,8 @@ import fs from "node:fs";
 import { test } from "node:test";
 
 import { sketch } from "../../page/sketch.js";
-import { goneAt, stagedResolve } from "../../src/engine/stages.js";
+import { layout } from "../../src/engine/layout/index.js";
+import { goneAt, laidStaged, stagedResolve, wordsAt } from "../../src/engine/stages.js";
 
 const example = (name) => JSON.parse(fs.readFileSync(new URL(`../../../../formats/examples/figures/${name}`, import.meta.url), "utf8"));
 const session = { room: "page", facts: null, values: { estimates: {} } };
@@ -50,4 +51,27 @@ test("a figure that borrows a part calls it what the other figure ends up callin
     sequence: { actors: [{ id: "client", of: "diagram" }, { id: "api", of: "diagram" }], messages: [{ from: "client", to: "api", label: "asks" }] } };
   const { list } = stagedResolve(flow, { ...session, figures: [diagram, flow] });
   assert.deepEqual(list[0].figure.sequence.actors.map((a) => a.label), ["Browser", "Two services"]);
+});
+
+/** The words of one box at each of its stages, where it is called each of `names` in turn, by the colour they are drawn in. */
+function boxWords(names, note) {
+  const fig = { format: 1, id: "diagram", form: "network", made: "writer", title: "All of it", data: { given: { api: names[0] } },
+    reveal: names.map((api, i) => ({ id: `s${i}`, role: "answer", ...(i ? { given: { api } } : {}) })),
+    network: { style: "system", nodes: [{ id: "client", label: "Browser" }, { id: "api", label: "{{given.api}}", note }], edges: [{ from: "client", to: "api" }] } };
+  const laid = laidStaged(stagedResolve(fig, session), layout, { room: "page" });
+  assert.equal(laid.lost, undefined);
+  return names.map((_, s) => wordsAt(laid, s).items.filter((it) => it.t === "text" && it.part === "api"));
+}
+
+test("a name that wraps to more lines at one stage than at the stage with the longest name keeps all its words", () => {
+  const [first, then] = boxWords(["Commands awaiting", "List of fills till"], "kept for days");
+  assert.deepEqual(first.map((it) => it.text), ["Commands", "awaiting", "kept for days"]);
+  assert.deepEqual(then.map((it) => it.text), ["List of fills till", "", "kept for days"]);
+});
+
+test("a note stays the note when the name over it takes fewer lines", () => {
+  const [first, then] = boxWords(["Orders database", "Orders and their items"], "kept for days");
+  const note = (items) => items.find((it) => it.text === "kept for days");
+  assert.equal(note(first).color, note(then).color);
+  assert.equal(note(first).y, note(then).y);
 });
