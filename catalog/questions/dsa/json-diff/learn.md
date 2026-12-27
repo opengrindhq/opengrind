@@ -25,7 +25,7 @@ A key in both objects must be in the first one. So one pass over the first objec
 - **Treating 0 as missing.** Writing `if other` in Python or JavaScript skips a key whose value in the second object is 0. Let them run `unsorted-output`, where the key zz is lost.
 - **Forgetting to sort.** The keys come out in the order the first object lists them. Let them run `unsorted-output`, which then gives zz before m.
 - **Losing the minus sign.** Reading only the digits makes -4 and 4 equal. Let them run `example-2`.
-- **Splitting an empty object.** `{}` still leaves one empty piece, and reading a number from it fails. Let them run `example-3`.
+- **Splitting an empty object.** `{}` still leaves one empty piece, and in Python reading a number from it crashes. Let them run `example-3`.
 
 ## Prerequisites
 

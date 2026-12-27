@@ -17,7 +17,7 @@ The picture below does this to both strings of the fourth example. Watch one pie
 Two details matter here:
 
 - The minus sign is part of the value. A reader that keeps only the digits turns `-4` into 4, and on the second example it reports nothing.
-- `{}` still gives one piece, and that piece is empty. It has no colon, so skip it. Without that check, the third example crashes.
+- `{}` still gives one piece, and that piece is empty. It has no colon, so skip it. Without that check, the Python code crashes on the third example.
 
 ### Compare key by key
 
