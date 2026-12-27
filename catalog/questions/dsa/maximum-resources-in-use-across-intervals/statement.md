@@ -1,6 +1,10 @@
-Each interval `i` runs from time `starts[i]` up to, but not including, time `ends[i]`. While it runs, it uses `counts[i]` resources.
+You are given one or more intervals, in any order. Interval `i` runs from time `starts[i]` up to, but not including, time `ends[i]`. While it runs, it uses `counts[i]` resources.
 
-Return the largest total number of resources in use at any single moment. Two intervals that only touch, where one stops at the moment the other starts, are not in use together at that moment.
+<figure data-figure="question"></figure>
+
+Return the largest total number of resources in use at any single moment.
+
+If one interval stops at the moment another starts, the two are not in use together.
 
 ## Constraints
 
