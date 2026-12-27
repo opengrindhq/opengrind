@@ -1,15 +1,17 @@
-Given a string `text` that holds one JSON-like value, such as an object or a list, return the text split into indented lines.
+`text` holds one JSON-like value, such as an object or a list, written on a single line. Split it into indented lines and return them in order.
 
-The text has no spaces. Every opening brace `{` or bracket `[` has a matching closing `}` or `]`, and no quoted value contains a comma, brace or bracket.
+Read `text` from left to right:
 
-Apply these rules, reading `text` from left to right:
-- An opening `{` or `[` stays at the end of the current line. The next line starts one level deeper.
-- A closing `}` or `]` starts its own line, one level shallower than the lines inside it.
-- A comma stays at the end of the current line and ends it. The next line stays at the same level.
-- Any other character is copied, in order, onto the current line.
-- One level of indent is four spaces. Never return an empty line.
+- An opening `{` or `[` ends the current line. What follows it is one level deeper.
+- A closing `}` or `]` starts a new line, one level shallower than what it closes. So it lines up with the line that opened it.
+- A comma ends the current line and stays on it, even right after a closing `}` or `]`. The level doesn't change.
+- Any other character is added to the current line.
 
-Return the lines in order.
+Each level is indented by four spaces. Never return an empty line: `{}` gives just two lines, `{` and `}`.
+
+<figure data-figure="question"></figure>
+
+Every opening brace or bracket has its matching closing one. Every comma, brace and bracket is part of the structure, never part of a quoted value.
 
 ## Constraints
 
