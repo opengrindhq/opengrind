@@ -1,10 +1,15 @@
-A virus is spreading across a grid. Each cell is either infected (`1`) or clean (`0`). Two cells are neighbours when they share a side: up, down, left or right. An infected region is a group of infected cells that can reach each other through neighbours.
+A virus is spreading across a grid. Each cell is infected (`1`) or clean (`0`). Two cells are neighbours when they share a side: up, down, left or right. A region is a group of infected cells joined through neighbours.
 
-Every night, the virus spreads from each infected cell to its clean neighbours, unless a wall stops it. You may place a wall on any side shared by two neighbouring cells, with at most one wall per side.
+<figure data-figure="question"></figure>
 
-Each day you can wall in one region. That means placing a wall on every side between the region and a clean cell, so the region can't spread any more. You pick the region that would infect the most clean cells the next night. If two regions would infect the same number of clean cells, pick the one whose first cell comes earlier when you read the grid row by row from the top left. The other regions keep spreading.
+A wall stands on the side between two neighbouring cells, and the virus can't cross it. Each day goes like this:
 
-Return the total number of walls placed. Stop when no infected region would infect any clean cell.
+1. **By day, you wall in one region.** Put a wall on every side it shares with a clean cell. From then on it never spreads, and it never joins another region.
+2. **At night, every other region spreads.** It infects all of its clean neighbours at the same time.
+
+You must pick the region that would infect the most clean cells that night. If regions tie, pick the one whose first cell comes earliest when you read the grid row by row, left to right.
+
+Stop when no region would infect a clean cell. Return the total number of walls placed.
 
 ## Constraints
 

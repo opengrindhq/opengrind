@@ -11,13 +11,13 @@ class Solution {
         while (true) {
             boolean[][] seen = new boolean[rows][cols];
             List<List<int[]>> cellsOf = new ArrayList<>();
-            List<Set<Integer>> threatsOf = new ArrayList<>();
+            List<Set<Integer>> threatenedOf = new ArrayList<>();
             List<Integer> wallsOf = new ArrayList<>();
             for (int r = 0; r < rows; r++) {
                 for (int c = 0; c < cols; c++) {
                     if (grid[r][c] == 1 && !seen[r][c]) {
                         List<int[]> cells = new ArrayList<>();
-                        Set<Integer> threats = new HashSet<>();
+                        Set<Integer> threatened = new HashSet<>();
                         int walls = 0;
                         Deque<int[]> stack = new ArrayDeque<>();
                         stack.push(new int[] {r, c});
@@ -31,7 +31,7 @@ class Solution {
                                     continue;
                                 }
                                 if (grid[ny][nx] == 0) {
-                                    threats.add(ny * cols + nx);
+                                    threatened.add(ny * cols + nx);
                                     walls++;
                                 } else if (grid[ny][nx] == 1 && !seen[ny][nx]) {
                                     seen[ny][nx] = true;
@@ -40,15 +40,15 @@ class Solution {
                             }
                         }
                         cellsOf.add(cells);
-                        threatsOf.add(threats);
+                        threatenedOf.add(threatened);
                         wallsOf.add(walls);
                     }
                 }
             }
             int best = -1;
-            for (int i = 0; i < threatsOf.size(); i++) {
-                if (!threatsOf.get(i).isEmpty()
-                        && (best < 0 || threatsOf.get(i).size() > threatsOf.get(best).size())) {
+            for (int i = 0; i < threatenedOf.size(); i++) {
+                if (!threatenedOf.get(i).isEmpty()
+                        && (best < 0 || threatenedOf.get(i).size() > threatenedOf.get(best).size())) {
                     best = i;
                 }
             }
@@ -59,9 +59,9 @@ class Solution {
             for (int[] cell : cellsOf.get(best)) {
                 grid[cell[0]][cell[1]] = 2;
             }
-            for (int i = 0; i < threatsOf.size(); i++) {
+            for (int i = 0; i < threatenedOf.size(); i++) {
                 if (i != best) {
-                    for (int code : threatsOf.get(i)) {
+                    for (int code : threatenedOf.get(i)) {
                         grid[code / cols][code % cols] = 1;
                     }
                 }
