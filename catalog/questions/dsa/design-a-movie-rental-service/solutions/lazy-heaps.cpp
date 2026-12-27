@@ -38,7 +38,8 @@ public:
             Pair top = heap.top();
             heap.pop();
             long long k = key(top.second, movie);
-            if (rented.count(k)) {
+            bool isRented = rented.count(k) > 0;
+            if (isRented) {
                 inAvailable.erase(k);
                 continue;
             }
@@ -69,7 +70,8 @@ public:
             Rental top = rentedHeap.top();
             rentedHeap.pop();
             long long k = key(get<1>(top), get<2>(top));
-            if (!rented.count(k)) {
+            bool isFree = rented.count(k) == 0;
+            if (isFree) {
                 inRented.erase(k);
                 continue;
             }
