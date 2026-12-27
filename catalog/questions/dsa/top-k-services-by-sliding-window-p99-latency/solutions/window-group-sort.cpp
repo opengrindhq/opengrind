@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <map>
 #include <string>
+#include <unordered_map>
 #include <vector>
 using namespace std;
 
@@ -13,7 +14,7 @@ public:
         for (size_t i = 0; i < timestamps.size(); i++) {
             if (timestamps[i] > cutoff) groups[services[i]].push_back(latencies[i]);
         }
-        map<string, int> p99;
+        unordered_map<string, int> p99;
         for (auto &entry : groups) {
             vector<int> &values = entry.second;
             sort(values.begin(), values.end());
