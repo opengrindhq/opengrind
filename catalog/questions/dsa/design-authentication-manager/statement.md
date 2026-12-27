@@ -19,5 +19,5 @@ The picture shows the calls of the fourth example, where `timeToLive` is 5.
 - `1 <= currentTime <= 10^8`
 - `1 <= tokenId.length <= 5`, and `tokenId` has only lowercase letters.
 - Every `generate` call uses an id that no earlier `generate` call used.
-- The `currentTime` of each call is larger than that of the call before it.
+- The `currentTime` of each call is at least that of the call before it. Two calls can come in the same second.
 - There are at most 2000 calls in total, the constructor included.

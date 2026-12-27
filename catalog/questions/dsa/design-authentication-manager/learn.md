@@ -4,7 +4,7 @@ A queue of expiry times beside a dictionary. The queue says what may have run ou
 
 ## Key insight
 
-Every life has the same length and calls come in time order, so each new expiry is later than all before it. Only the front can have run out. A renewal leaves an old entry behind, and the dictionary shows it is out of date.
+Every life has the same length and calls come in time order, so no new expiry is earlier than the ones before it. Only the front can have run out. A renewal leaves an old entry behind, and the dictionary shows it is out of date.
 
 ## Questions that lead there
 

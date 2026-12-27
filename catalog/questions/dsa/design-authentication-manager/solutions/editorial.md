@@ -4,7 +4,7 @@ The count can drop when nothing is called. Tokens run out as time passes, and no
 
 The simplest way is to keep each token's expiry time in a dictionary, a table that finds a token's entry in one step. To count, go through every token and compare its expiry with the current time. That is right, and fast enough for 2,000 calls. But each count takes O(n) time for `n` tokens, and most of them were nowhere near running out. We would like to look only at the ones that could have.
 
-Two facts help. Every life lasts the same number of seconds, and each call comes later than the one before. So a life that starts later also ends later. The expiry times come to us already in order.
+Two facts help. Every life lasts the same number of seconds, and no call comes earlier than the one before. So a life that starts later never ends sooner. The expiry times come to us already in order.
 
 The picture below shows the tokens of the fourth example, up to its first renewal. A life lasts 5 seconds. Watch where each new bar ends.
 
@@ -12,7 +12,7 @@ The picture below shows the tokens of the fourth example, up to its first renewa
 
 So put each new expiry at the back of a row, and the soonest one is always at the front. Adding at the back and taking from the front is a queue. No sorting is needed.
 
-Before a renew or a count, look at the front. While its expiry time has been reached, take it off. When the front is still in the future, stop: everything behind it expires later.
+Before a renew or a count, look at the front. While its expiry time has been reached, take it off. When the front is still in the future, stop: nothing behind it expires sooner.
 
 A renewal leaves the token's old entry in the queue. Finding it there would be slow, so we let it wait. When it reaches the front, compare it with the dictionary:
 
@@ -27,7 +27,7 @@ The picture below runs the whole example. Watch the crossed-out entry, and what 
 
 ### Why it's correct
 
-Every valid token has an entry in the queue with its real expiry. That entry is taken off only when its time comes, and then the token leaves the dictionary too. The queue is in order, so once the front is in the future, no token behind it can have run out. Old entries never remove anything, because a renewal always gives a different, later expiry.
+Every valid token has an entry in the queue with its real expiry. That entry is taken off only when its time comes, and then the token leaves the dictionary too. The queue is in order, so once the front is in the future, no token behind it can have run out. An old entry never removes a token too soon. A renewal gives a later expiry, so the old one no longer matches the dictionary. A renewal in the same second gives the same expiry, and then both entries run out together.
 
 Four near-misses break this:
 
