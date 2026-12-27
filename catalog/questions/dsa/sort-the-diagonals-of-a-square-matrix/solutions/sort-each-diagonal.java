@@ -5,14 +5,16 @@ class Solution {
         for (int r = 0; r < n; r++) result[r] = grid[r].clone();
         // Diagonal d holds the cells where column minus row is d.
         for (int d = -(n - 1); d < n; d++) {
-            int r0 = Math.max(0, -d), c0 = Math.max(0, d);
+            // It starts in the first column when d is negative, and in the first row otherwise.
+            int row = Math.max(0, -d), col = Math.max(0, d);
             List<Integer> values = new ArrayList<>();
-            for (int r = r0, c = c0; r < n && c < n; r++, c++) values.add(grid[r][c]);
-            Collections.sort(values);
-            // On or below the main diagonal the values do not increase; above it they do not decrease.
-            if (d <= 0) Collections.reverse(values);
+            for (int r = row, c = col; r < n && c < n; r++, c++) values.add(grid[r][c]);
+            List<Integer> ordered = new ArrayList<>(values);
+            Collections.sort(ordered);
+            // On or below the main diagonal (d <= 0) the largest comes first; above it the smallest does.
+            if (d <= 0) Collections.reverse(ordered);
             int k = 0;
-            for (int r = r0, c = c0; r < n && c < n; r++, c++) result[r][c] = values.get(k++);
+            for (int r = row, c = col; r < n && c < n; r++, c++) result[r][c] = ordered.get(k++);
         }
         return result;
     }
