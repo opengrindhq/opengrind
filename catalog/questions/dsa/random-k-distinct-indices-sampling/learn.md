@@ -25,7 +25,7 @@ A repeat is possible only while a used index can still be drawn. One swap moves 
 - **Keeping repeats.** Ask what stops the same index being drawn twice. Twelve draws with no check almost never give twelve different indices. Let them run `full-range-trap`.
 - **Never letting a spot pick itself.** Ask what the last spot could swap with when all twelve are needed. Let them run `full-range-trap`. Then ask whether index 0 could ever come first.
 - **Returning the whole list.** Only the first k spots are the answer. Let them run `empty-range`.
-- **Picking from the whole list every time.** The answers are still valid, so no test catches this. Ask how many runs two picks make, and whether 66 pairs can share them evenly.
+- **Swapping with any spot in the whole list.** The answers are still valid, so no test catches this. Ask how many runs two picks make, and whether 66 pairs can share them evenly.
 
 ## Prerequisites
 

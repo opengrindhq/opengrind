@@ -36,7 +36,7 @@ The first pick has 12 equally likely choices, the next has 11, and so on. For `k
 
 A tempting mistake is to pick `j` from the whole list every time. The indices still come out different, so every test passes. But two picks then make 12 × 12 = 144 runs, shared among 66 possible pairs. 144 doesn't divide by 66, so some pairs come up more often than others.
 
-The count has a trap too. Python's `randrange(low, high)` stops one short of `high`. The test `full-range-trap` asks for exactly 12, leaves that call nothing to pick from, and it crashes.
+The count has a trap too. Python's `randrange(low, high)` stops one short of `high`. The test `full-range-trap` asks for exactly 12. That call then has nothing to pick from, and it crashes.
 
 ### Cost
 
