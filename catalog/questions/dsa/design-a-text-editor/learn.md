@@ -22,9 +22,9 @@ Every call works right next to the cursor. Keep the text on each side apart, and
 
 ## Traps
 
-- **Returning the whole left side.** Ask: "How many letters may the answer have?" Let them run `cap-ten-mid`, then step through `whole-side`.
+- **Returning the whole left side.** Ask: "How many letters may the answer have?" Let them run `cap-ten-mid`, then step through the picture of returning the whole left side.
 - **Moving past the front or the end.** Ask: "What does the loop take when that side is already empty?" Let them run `empty-start-moves`.
-- **Returning `k` from a delete.** Ask: "How many letters were there to remove?" Let them run `delete-past-start`.
+- **Returning k from a delete.** Ask: "How many letters were there to remove?" Let them run `delete-past-start`.
 - **Taking letters back from the wrong end of the right side.** Ask: "Two letters crossed. Which one is next to the cursor now?" Let them run `example-1`.
 - **Giving the last letters backwards.** Ask: "In which order does the left list hold its letters?" Let them run `cap-ten-mid`.
 
