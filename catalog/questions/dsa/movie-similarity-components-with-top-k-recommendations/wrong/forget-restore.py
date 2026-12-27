@@ -13,15 +13,15 @@ class RecommendationIndex:
         return x
 
     def add_similarity(self, a: int, b: int) -> bool:
-        ra, rb = self._find(a), self._find(b)
-        if ra == rb:
+        large, small = self._find(a), self._find(b)
+        if large == small:
             return False
-        if len(self.heaps[ra]) < len(self.heaps[rb]):
-            ra, rb = rb, ra
-        for item in self.heaps[rb]:
-            heapq.heappush(self.heaps[ra], item)
-        self.heaps[rb] = []
-        self.parent[rb] = ra
+        if len(self.heaps[large]) < len(self.heaps[small]):
+            large, small = small, large
+        for key, moved in self.heaps[small]:
+            heapq.heappush(self.heaps[large], (key, moved))
+        self.heaps[small] = []
+        self.parent[small] = large
         return True
 
     def recommend(self, movie: int, k: int) -> list[int]:
