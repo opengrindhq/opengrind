@@ -43,7 +43,7 @@ With 3,000 nodes, the scans above read about 9 million counts, just to find the 
 
 Each time a node's count falls, push the new count and the node onto the heap. A count can fall more than once, so an old entry may still be in there. When an entry comes out higher than its node's count, it is out of date. Skip it.
 
-The picture below runs the same example. Watch the entry 8 for node 2: it goes in first, comes out last, and is skipped.
+The picture below runs the same example. Watch the entry 8 for node 2: it goes in at the first step, comes out last, and is skipped.
 
 <figure data-figure="heap"></figure>
 
