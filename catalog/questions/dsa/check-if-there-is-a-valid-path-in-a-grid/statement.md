@@ -1,4 +1,4 @@
-A city is laid out as a grid of `m` rows and `n` columns. Each cell holds one street piece, numbered from 1 to 6. A piece opens toward two of the four sides of its cell:
+A city is laid out as `grid`, with `m` rows and `n` columns. `grid[i][j]` is the street piece in row `i`, column `j`, counting from 0. It is a number from 1 to 6. A piece opens toward two of the four sides of its cell:
 
 - 1 opens left and right.
 - 2 opens up and down.
