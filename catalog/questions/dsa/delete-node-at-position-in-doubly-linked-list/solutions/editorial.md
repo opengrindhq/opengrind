@@ -15,7 +15,7 @@ Turn both past the node, and no walk can reach it. The node itself tells us wher
 
 ### Finding the node
 
-All we get is the head, so we walk. The picture below runs the whole code: `position` moves along `next`, then the two pointers.
+All we get is the head, so we walk. The picture below runs the whole code: `node` walks along `next` to that position, then the two pointers change.
 
 <figure data-figure="walk"></figure>
 

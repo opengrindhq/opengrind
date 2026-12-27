@@ -18,7 +18,7 @@ Only two pointers lead to a node: the `next` of its left neighbour and the `prev
 8. Suppose you change only the left neighbour's `next`. Read the list from both ends. Show `one-way`, then step through it.
 9. What leads to the node at position 0? Which node should the function return? Show `front`, then step through it.
 10. What is missing when you remove the last node? Show `last`, then step through it.
-11. A list has one node, and it is removed. Which of the two changes still happens?
+11. A list has one node, and it is removed. Is there any pointer to set? What still changes?
 12. What takes time here: finding the node, or turning the pointers?
 
 ## Traps
