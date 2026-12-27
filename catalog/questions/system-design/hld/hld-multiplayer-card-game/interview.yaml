@@ -1,0 +1,225 @@
+# The interviewer's notes for Multiplayer Card Game, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the backend for an online card game. Up to six people sit at a virtual table, take turns,
+  and see each card as it's played. Nobody may see another player's cards, and a game must finish even if someone
+  quits. Where would you start?
+clarifications:
+- ask: Which card game is it?
+  answer: Any one with turns, a shared pile, a deck and private hands. Take a simple one. Match the top card's suit
+    or number, or draw a card. First out of cards wins. Keep the design open to others.
+  shows: question@ask
+- ask: How long may a player think?
+  answer: Up to {{turn_s}}. After that the table must move on.
+- ask: What happens when someone quits?
+  answer: They lose. The others play on, and the game still ends with a winner.
+- ask: What if a player's signal drops?
+  answer: They can come back at any time until the game ends.
+- ask: How fast must a played card show up?
+  answer: Within about half a second. Nobody races anybody.
+- ask: How do people get to a table?
+  answer: They tap Play and sit with whoever is there, or join a friend's private table with a code.
+- ask: How many people play at once?
+  answer: About {{peak_players}} at the busiest hour, around four to a table, with a move every {{move_gap_s}} or so.
+- ask: What can one machine take?
+  answer: Say a server holds {{conn_per_server}} at most, and a store node takes {{store_writes}}.
+- ask: Do we need money, chat, tournaments, or matching by skill?
+  answer: Not now. People sit at any open table.
+- ask: Can other people watch a game?
+  answer: Not at first. We may come back to it.
+path:
+- phase: Scope, and what makes this hard
+  minutes: 5
+  steps: []
+- phase: One table on a server, and what each phone is sent
+  minutes: 8
+  steps:
+  - one-table
+  - private-views
+- phase: Turns, lost signals and quitters
+  minutes: 12
+  steps:
+  - turns
+  - turn-timer
+  - come-back
+  - quit
+- phase: Finding a table, and many of them
+  minutes: 7
+  steps:
+  - fill-table
+  - many-tables
+- phase: Servers that die, and clearing up
+  minutes: 13
+  steps:
+  - save-first
+  - take-over
+  - clear-up
+probes:
+- step: one-table
+  first: Where does the deck live, and who decides that a move counts?
+  push:
+  - What if one player has changed the app on their phone?
+  good: Keeps the deck, the hands and the turn on one server, which shuffles, checks every move and pushes the result. Phones
+    only send what the player wants to do. Rules out a player's phone as host, because it could read every hand.
+- step: private-views
+  first: Nadia draws a card. Walk me through every message that goes out.
+  push:
+  - Vik can read everything his phone receives. What does he learn?
+  - Next month a colleague adds a field to the table. Who can see it?
+  good: Sends each seat its own message. Nadia's names the card, the others only count it. Builds each one from empty rather
+    than taking secrets out of a copy, in one function, so a new field isn't shown by accident. Can test that no message holds a
+    card its seat may not see.
+- step: turns
+  first: Nadia's app gets no answer and sends her tap again. What can go wrong?
+  push:
+  - The second copy arrives four turns later, when it's her turn again. What happens?
+  - Two actions reach one table in the same millisecond. What happens?
+  good: Handles one action at a time for each table, and has every move name its turn, so a late copy is refused. Checks the
+    turn, the player and the rules, in the server. A refused move changes nothing, and the phone gets its own current table back.
+- step: turn-timer
+  first: It's Nadia's turn, and her train goes into a tunnel. What do the others see?
+  push:
+  - Her tap and the end of her time reach the server together. Which one counts?
+  good: Ends the turn after {{turn_s}} by the server's clock, with a simple move such as drawing a card, or passing if there's nothing
+    to draw. The forced move goes the same way as any other and names its turn, so whichever is taken first counts, and the other changes nothing.
+- step: come-back
+  first: Nadia's phone is back after two missed turns. What do you send it?
+  push:
+  - How do you know it's really Nadia's seat?
+  - Someone thinks for twenty seconds and sends nothing. Does your server take them for lost?
+  - An old message arrives after the new one. What does her phone show?
+  good: Sends her whole view as it is now, once, built like any other, and finds the seat from her login. Uses a version number so an older
+    message is dropped. Doesn't store missed messages for each seat. Has both ends send
+    something small every couple of seconds, so a long think isn't taken for a lost signal.
+- step: quit
+  first: Omar leaves for good. How does the game finish?
+  push:
+  - What may whoever plays his cards see?
+  - A player who only lost their signal comes back ten minutes later. Is it still their seat?
+  good: Lets a simple computer player take the seat, seeing only what Omar could see, through the same path as any player. Tells quitting,
+    which loses the seat, from going quiet, which doesn't. Says who wins if the empty seat runs out of cards first.
+- step: fill-table
+  first: Two people tap Play, and one seat is left. Who gets it?
+  push:
+  - Someone taps Play twice. Where do they end up?
+  - Their game is over, or the table was full. What lets them join another?
+  good: Lets the table itself decide, one action at a time. The service that lists tables only suggests, so its list may be a little
+    old. The person turned away gets another table. A record of where each player was sent stops a double tap, and is changed or cleared when they're
+    turned away, leave or finish. Has a rule for when the game starts, and keeps friends' tables off the list.
+- step: many-tables
+  first: There are {{peak_players}}. How do you spread them over servers?
+  push:
+  - How does a phone find the right server?
+  - Why not let any server take any move?
+  good: Splits by table, so everything about one table is on one server. Keeps a list of which server has which table, and gives the phone an
+    address and something signed to show there. Sizes the servers with room for one to die. A shared cache with a lock or a version check is acceptable if its cost is named.
+- step: save-first
+  first: A server dies in the middle of Nadia's move. What do the players see when they're back?
+  push:
+  - Walk me through it dying at every point between her tap and the last phone.
+  - What if the store loses the copy it was writing to?
+  good: Saves the table before showing the move, because a card people have seen can't be hidden again. Saves the deck's order too. Counts a save
+    as done once two copies have it, and needs the copy that takes over to be one of those. Sizes the saves against one node and splits by table.
+- step: take-over
+  first: How do you know a table server is dead, and what if you're wrong?
+  push:
+  - The old server wakes up with a move still waiting. What happens to it?
+  - A frozen server doesn't close its connections. How do the phones get away?
+  good: Uses a right that runs out unless it's renewed, and a claim that moves the table's version on. The store refuses the old server's save in
+    the same step as the write. Phones give up on silence by themselves. Adds the waits up to about {{outage_s}}, and names what a shorter wait would cost.
+- step: clear-up
+  first: How does a table go away? Think about the ones nobody finishes.
+  push:
+  - The server dies right after the last card. Is the result kept?
+  good: Gives every state of a table an end time, and runs a small job for what dead servers left. Saves the result in the same write as the last card, and
+    copies it on before the row goes. Knows a healthy game saves something at least every {{turn_s}}, so silence for {{stuck_after}} means broken, and says who
+    notices and how the phones get moved.
+- step: fair-shuffle
+  first: Could a player work out the deck without ever being sent it?
+  good: 'Sees that a shuffle from a 32-bit number has only {{seed_decks}}, and that a player''s own cards leave about {{decks_left}}. Uses the system''s
+    secure random numbers, enough of them to reach any order, and never logs the deck.'
+- step: store-pause
+  first: A save times out. Did it land?
+  good: Doesn't know, so sends the same save again with the same condition, and reads the row if it's refused. Shows nothing until it's sure. Pauses the table
+    and its time limit if the store can't save. Keeps the servers' signs of life apart from the tables, so losing part of the store stops only the tables in it. After a full outage, waits before judging any server dead.
+- step: update-server
+  first: You release new code every week. What do the players notice?
+  good: Almost nothing. Stops new tables going to a server, lets its games finish, then hands the rest over between two moves. Phones reconnect after a random
+    delay, and new code can read tables that the old code saved.
+- step: watchers
+  first: Now a popular game has thousands of people watching. What do you send them?
+  good: One more kind of view, with the pile and the counts and no hands, built once and passed on by other servers. Knows a delay doesn't make showing hands safe, since a
+    card can stay in a hand all game.
+wrong_roads:
+- says: Send the whole table to every phone, and let the app hide the cards
+  exposes: Anyone can read the messages their own phone receives.
+  shows: one-draw@same-message
+- says: One player's phone runs the game for the others
+  exposes: That phone holds every hand and the deck, and the game ends when its owner leaves.
+- says: Check only whose turn it is
+  exposes: A copy from an old turn passes when that player's turn comes round again.
+  shows: late-tap@no-number
+- says: Show the move at once, and save the table in the background
+  exposes: If the server dies in between, a card everyone has seen goes back into a hand.
+  shows: shown-then-lost@show-first
+- says: End the game when someone quits
+  exposes: Anyone about to lose can press Leave, and take the win from someone else.
+- says: Each server checks that it's still in charge before it saves
+  exposes: It can freeze between the check and the save. The store has to check as it writes.
+  shows: frozen-server
+- says: Put any phone on any server
+  exposes: Two people at one table land on different servers. It only works if every server shares the table, with a lock or a version check for each move.
+levels:
+  mid: Keeps the table on a server that checks every move, and sends each player only their own cards. Ends a turn after a time limit, and lets a dropped player come back. Has some
+    answer for a quitter, and saves the table somewhere.
+  senior: Refuses a late copy by its turn number, and handles one action at a time for each table. Splits by table over many servers, with a way to find each one. Saves a move before showing it, and
+    can say why. Tells a quitter from someone who lost their signal.
+  staff: Walks one move through every point where a server can die. Shows what stops a server that wakes up after it was replaced, and adds up how long players wait. Covers the quieter leaks, such as
+    a guessable shuffle, refusals and logs. Plans for updates and for a store that can't save, and names what each choice costs.
+rubric:
+- dimension: requirements
+  strong: Asks what quitting means against a lost signal, how long a turn lasts, and who may see what. Sees that secrecy and finishing are the hard parts.
+  weak: Starts with servers and databases, and never asks what happens to an empty seat.
+  level:
+    mid: Asks about turn time and quitting.
+    senior: Separates quitting from a dropped signal, and says what each player may see.
+    staff: Also asks who might cheat and how, and what must survive a server's death.
+- dimension: estimation
+  strong: Does two short sums, connections against one server and saves against one store node, and concludes that the load is modest.
+  weak: Spends minutes on storage that decides nothing, or designs for millions of moves a second.
+  level:
+    mid: Works out that one server can't hold every connection.
+    senior: Sizes the servers and the store with room for one to die.
+    staff: Adds up the wait after a server dies, and the time from tap to screen.
+- dimension: architecture
+  strong: One true table on one server, a view for each seat, one queue for each table, a list of tables to servers, and a store that holds whole tables.
+  weak: Phones that hold the state, or a table spread over servers with nothing keeping its moves in order.
+  level:
+    mid: Reaches a server that decides, with connections it can push on.
+    senior: Keeps each table whole on one server, and saves it outside.
+    staff: Has every part's failure covered, the table-finding service included.
+- dimension: deepDive
+  strong: Takes one card and shows, at each point, who may know it. Shows why a move is saved before it's shown, and why the store must refuse an old server.
+  weak: Says "we encrypt it" or "we use a lock", with no case that shows it works.
+  level:
+    mid: Explains why hiding cards in the app isn't enough.
+    senior: Finds the late copy that lands on the same player's next turn, and the crash between showing and saving.
+    staff: Finds the freeze between a check and a save, and a leak that no message shows.
+- dimension: tradeoffs
+  strong: 'Names what each choice costs: a wait after a crash, a forced move, a weak stand-in player, a save in every move.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of a time limit once asked.
+    senior: Weighs saving whole tables against saving only the moves.
+    staff: Says when a shared cache or a layer that only holds connections would be the better pick.
+- dimension: communication
+  strong: Follows one move from tap to screen, then breaks it on purpose, one point at a time.
+  weak: Draws every box first, and can't say which one keeps a card secret.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, and says what's wrong with it before being asked.
+    staff: Keeps time across phases, and steers toward failures rather than scale.
+notes: 'Listen for secrecy first. Many candidates send the whole table and hide it in the app. Ask what a player who reads their own messages would learn, and let them find it. Never hand over a fix. When
+  a candidate is stuck, ask a smaller question about the case: which turn was this tap for, or what does the store hold if the server dies now. If they give each tap an id to drop repeats, that''s fine for copies; ask about
+  a first copy that arrives very late. If they save only the moves and replay them, that''s also right; ask how recovery works. If they use a shared cache with a lock or a version check, accept it, and ask what happens when the
+  lock''s holder freezes. Both ending the game on a quit and letting the server play with every hand visible fail, so don''t say either could work. The scale is modest, so don''t let it eat the time. Judge by what the candidate
+  reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so the failures get asked.'
