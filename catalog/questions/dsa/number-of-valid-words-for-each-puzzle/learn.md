@@ -21,7 +21,7 @@ Whether a word fits depends only on its set of letters. A puzzle allows just 64 
 
 ## Traps
 
-- **Forgetting the first letter.** The loop looks up the six-letter sets alone. Ask: "Which letter does every valid word have?" Let them run `missing-first-letter`.
+- **Forgetting the first letter.** The loop looks up each set of the other six letters without adding the first one. Ask: "Which letter does every valid word have?" Let them run `missing-first-letter`.
 - **Stopping too early.** A loop that ends when the set is empty never looks up the first letter by itself. Let them run `same-puzzle-twice`.
 - **Counting different words only.** Every copy counts. Let them run `duplicate-words`.
 - **Taking one off and keeping the extra letters.** Without the AND, sets with letters from outside get in, and some sets come up more than once. Let them run `example-4`.
