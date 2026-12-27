@@ -15,8 +15,9 @@ class Solution {
                 free.add(new int[]{servers[done], done});
             }
             int server = free.poll()[1];
+            long finish = now + tasks[j];
+            busy.add(new long[]{finish, server});
             answers[j] = server;
-            busy.add(new long[]{now + tasks[j], server});
         }
         return answers;
     }

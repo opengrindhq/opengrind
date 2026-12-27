@@ -18,14 +18,15 @@ public:
             now = max(now, (long long)j);  // the task arrives at second j, or later if it waited
             if (freeServers.empty()) now = max(now, busy.top().first);
             while (!busy.empty() && busy.top().first <= now) {
-                int i = busy.top().second;
+                int done = busy.top().second;
                 busy.pop();
-                freeServers.push({servers[i], i});
+                freeServers.push({servers[done], done});
             }
             int server = freeServers.top().second;
             freeServers.pop();
+            long long finish = now + tasks[j];
+            busy.push({finish, server});
             answers.push_back(server);
-            busy.push({now + tasks[j], server});
         }
         return answers;
     }
