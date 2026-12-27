@@ -8,8 +8,10 @@ function adjacentSwapPath(source, target) {
     const s = source.split('');
     const states = [source];
     for (let i = 0; i < target.length; i++) {
-        let j = i;
-        while (s[j] !== target[i]) j++;
+        const ch = target[i];
+        let found = i;
+        while (s[found] !== ch) found++;
+        let j = found;
         while (j > i) {
             [s[j - 1], s[j]] = [s[j], s[j - 1]];
             j--;

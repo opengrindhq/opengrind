@@ -9,8 +9,10 @@ class Solution {
         char[] s = source.toCharArray();
         states.add(source);
         for (int i = 0; i < target.length(); i++) {
-            int j = i;
-            while (s[j] != target.charAt(i)) j++;
+            char ch = target.charAt(i);
+            int found = i;
+            while (s[found] != ch) found++;
+            int j = found;
             while (j > i) {
                 char t = s[j - 1];
                 s[j - 1] = s[j];
