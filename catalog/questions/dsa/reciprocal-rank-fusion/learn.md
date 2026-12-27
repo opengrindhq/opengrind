@@ -22,7 +22,7 @@ An entry already names its document and its rank. So nothing has to be searched 
 ## Traps
 
 - **Ranks from zero.** Ask: "What rank does the first document in a list have?" Let them run `rank-offset-trap`.
-- **Sorting by score alone.** Ask: "Two documents score the same. Which one comes first, and does your sort know that?" Let them run `example-4`.
+- **Sorting by score alone.** Ask: "Two documents score the same. Which one comes first, and does your sort know that?" Let them run `ties-at-each-rank`, where three documents tie at every rank.
 - **Keeping only the best rank.** Ask: "Should two second places count for more than one?" Let them run `example-4`, where a score from the best rank alone puts A last.
 - **Adding up ranks, lowest first.** Ask: "What does a document that is missing from a list add to that sum, and does that help it or hurt it?" Let them run `example-1`.
 
