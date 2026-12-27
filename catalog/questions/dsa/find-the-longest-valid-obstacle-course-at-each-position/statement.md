@@ -2,11 +2,15 @@ You are given `obstacles`, a list of heights. Position `i` holds an obstacle of 
 
 For each position `i`, build an obstacle course that follows these rules:
 
-- It uses obstacles from positions `0` through `i`, kept in their original order.
+- It uses obstacles from positions `0` through `i`, kept in their original order. It may skip some.
 - It must include the obstacle at position `i`.
-- Every obstacle in the course, except the first, is at least as tall as the obstacle before it.
+- Every obstacle in the course, except the first, is at least as tall as the one before it. Equal heights are allowed.
 
-Return a list whose `i`-th value is the length of the longest course that fits position `i`.
+Return a list whose `i`-th value is the length of the longest course for position `i`.
+
+The picture shows the obstacles of the last example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

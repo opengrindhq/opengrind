@@ -3,10 +3,11 @@
  * @return {number[]}
  */
 function longestObstacleCourseAtEachPosition(obstacles) {
-    // tails[L]: the smallest height that ends a course of length L + 1 seen so far.
+    // tails[k]: the lowest height that can end a course of length k + 1.
     const tails = [];
     const answer = [];
     for (const h of obstacles) {
+        // pos: the first kept height taller than h. Heights equal to h are passed: h can follow them.
         let lo = 0, hi = tails.length;
         while (lo < hi) {
             const mid = (lo + hi) >> 1;
@@ -16,12 +17,13 @@ function longestObstacleCourseAtEachPosition(obstacles) {
                 hi = mid;
             }
         }
-        if (lo === tails.length) {
+        const pos = lo;
+        if (pos === tails.length) {
             tails.push(h);
         } else {
-            tails[lo] = h;
+            tails[pos] = h;
         }
-        answer.push(lo + 1);
+        answer.push(pos + 1);
     }
     return answer;
 }
