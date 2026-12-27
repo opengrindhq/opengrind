@@ -42,7 +42,7 @@ Eight boxes were enough, where checking every set of seven nodes would take 128.
 
 At a busy node, both cases are tried, and there is no third. At a node with one edge, the swap shows that some smallest cover takes the neighbour. So the smallest total always survives.
 
-Both halves of the second case matter. All the neighbours must be counted, not one. On a triangle, counting one gives 1 instead of 2.
+In the second case, all the neighbours must be counted, not one. On a triangle, counting one gives 1 instead of 2.
 
 ### Cost
 
