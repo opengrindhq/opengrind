@@ -1,0 +1,652 @@
+# Monolith to microservices: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml;
+# a picture is an id in figures.yaml (map:<step> is the growing map's stage for that step;
+# <figure>:<group> is a staged figure shown up to that group).
+#
+# The numbers, all assumptions or sums of them:
+#   given: changes_per_release 40, one change in 100 is bad, 3 changes in a release of Reviews alone,
+#     review_rows 400 million, 2 KB a review, copied at 20 MB a second, 5 new or edited reviews a second on average,
+#     48 lamps on a list page, 5 ms a call, page_budget 200 ms, read_timeout 100 ms, the old app's slow answer 80 ms, handover_limit 10 seconds, call_off_after 7 seconds, lag_limit 30 seconds,
+#     own_read_time 60 seconds, canary_loads 20,000 loads, 1 load in 1,000 fails on a normal day, turn back at 1 in 100,
+#     quiet_time 35 days (longer than any month, so a month-end always falls inside), stuck_after 2 minutes.
+#   sums: bad_release = 1 - 0.99^40, about 33%. small_release = 1 - 0.99^3, about 3%.
+#     copy_hours = 400 million x 2 KB / 20 MB a second, about 11 hours. two_day_reviews = 5 x 172,800 = 864,000.
+#     calls_time = 48 x 5 = 240 ms. usual_fails = 20,000 / 1,000 = 20. hold_fails = 2 x 20 = 40. trip_fails = 20,000 / 100 = 200. fallback_time = 100 + 80 = 180 ms.
+outline: 1
+question: hld-monolith-to-microservices-migration
+
+hard: >-
+  Moving the code is the easy part. The old app's features share one database, so
+  a page can join any two tables, and one transaction can save an order and take
+  the last lamp. Split the database and both are gone. And the shop stays open for
+  the whole move, so at every moment each piece of data needs exactly one owner,
+  and each step needs a way back.
+
+way_in:
+  main: follow-one-thing
+  also: [break-every-step, grow-by-pressure]
+  why: >-
+    "Split a big app" is too large to picture. One small piece leaving it isn't. So
+    after two short steps on why and how to split, we pick one piece, product
+    reviews. We follow it from the first tidy-up inside the old app to the day its
+    old tables are deleted. A part is added wherever the move gets stuck: the
+    copy goes stale, the answers differ, two apps both take a review, going back
+    would lose two days. Reviews is easy on purpose. Nobody loses money while a
+    newcomer learns the path. Then the last step sends Stock down the same path, and meets
+    the one thing Reviews never had: a transaction shared with the checkout. Step 1 shows
+    the two gifts of a shared database, the join and the transaction. Step 11
+    pays for the first, and step 12 for the second.
+
+example:
+  story: >-
+    Asha buys a blue lamp from an online shop and gives it 5 stars. Weeks later it
+    cracks, and she changes that to 2 stars. We follow her review as the Reviews
+    piece leaves the old app: the change is made behind the copy, then read, then
+    handed over, then nearly lost on the way back. At the end Stock leaves too. One lamp is left, and Asha and Ben both want it.
+  small: >-
+    The blue lamp has four reviews people can see, 2, 5, 5 and 4 stars, with Asha's
+    now at 2. Their average is 4.0. A fifth review, 1 star, was hidden by the shop as spam.
+    The old app leaves it out. The new service, first version, doesn't, and says
+    3.4. For the copy: Asha's review was saved with 5 stars at position 310 of the
+    old database's log. The standby has applied the log up to 315 when the copy reads it, still 5 stars. She changes it to 2 at 318.
+  values:
+    customer: Asha
+    other_customer: Ben
+    product: blue lamp
+    order: 7001
+    other_order: 7002
+    visible_stars: [2, 5, 5, 4]
+    hidden_stars: 1
+    right_average: 4.0
+    wrong_average: 3.4
+    review_saved_at: 310
+    copy_noted: 315
+    review_changed_at: 318
+    lamps_left: 1
+
+scope:
+  asks:
+    - you: What hurts today? Why split at all?
+      them: Every team ships in the same release. One team's mistake sends everybody's work back.
+    - you: May the shop close, even for an hour?
+      them: No. Customers order and pay the whole time. Posting a review may wait a few seconds, once.
+    - you: Must the old app go away completely?
+      them: Yes, over a few years, a piece at a time. Take first what teaches us most for the least risk.
+    - you: How does the Buy button work today?
+      them: One transaction saves the order and takes the item from stock. Then the app charges the card through an outside card provider, which won't charge twice for the same order id.
+    - you: Do reviews have web addresses of their own?
+      them: Yes. The product page asks for its reviews in a separate request.
+    - you: Can we read the old database's change log?
+      them: Yes.
+    - you: Does any other page need the reviews?
+      them: The list page. People sort lamps by their stars, and the list must still show when reviews are down.
+  must:
+    - Move the old app's features into services that are released on their own, one piece at a time.
+    - Each service ends up as the only owner of its data.
+    - Customers can order and pay during the whole move.
+    - A piece that misbehaves can go back to the old app without losing what customers saved.
+  well:
+    - 'The first piece holds {{review_rows}}.'
+    - 'A change of owner makes nobody wait more than {{handover_limit}}.'
+  not_now:
+    - Redesigning the shop. The new services do what the old app did, and improve later.
+    - Building the machines, the build system or the network that services run on. They exist.
+    - Moving the card provider. It's outside, and stays.
+
+numbers_that_matter:
+  - n: bad_release
+    decides: 'Whether splitting is worth it. A release shared by every team is taken back too often.'
+  - n: copy_hours
+    decides: 'That reviews will change while we copy them, so a copy alone is not enough.'
+  - n: two_day_reviews
+    decides: 'That going back needs every new review in the old tables too, from the first minute.'
+
+steps:
+  - id: one-app
+    title: Start from the shop as it is
+    reason:
+      kind: requirement
+      says: 'Customers must be able to order and pay, and today one app and one database do it all.'
+    idea: >-
+      All the shop's features live in one program, a monolith, with one database.
+      That gives two things for free. A page can join any tables: the list of lamps, sorted by their average stars, is one query. And one transaction can change any
+      tables: Asha's order and the lamp taken from stock are saved together or not
+      at all. The trouble is the release. All the teams' changes go
+      out together, about {{changes_per_release}} at a time. If one is bad, all of them are taken back. If
+      one change in a hundred is bad, that happens to {{bad_release}} of releases. A part
+      released alone, with three changes, is taken back {{small_release}} of the time, and
+      only its own team waits.
+    moves: [simplest-design, breaking-number]
+    cost: The mistakes are no rarer when the app is split. Each one just stops fewer people, and we give up the join and the transaction for that.
+    leaves_open: We want parts that are released on their own. How do we get there with the shop open?
+    numbers: [changes_per_release, bad_release, small_release]
+    term: monolith
+    pictures: [map:one-app, two-gifts, one-release]
+    ask: One app, one database, many teams. What does the shop get for free from that, and what does it pay?
+    wrong:
+      - says: 'It can''t handle the traffic, so it must be split'
+        breaks: 'more copies of the same app can take more traffic, and nothing we were told says traffic is the problem'
+      - says: 'Nothing is wrong, just test more before each release'
+        works_at_a_cost: 'fewer bad changes help every design, but one that slips through still holds up every team'
+    exit: Which two things does the shared database give for free, and why do we still want to split?
+
+  - id: front-door
+    title: Replace it a piece at a time
+    reason:
+      kind: example
+      says: >-
+        The obvious plan is to write a new shop and switch over one night. The old shop
+        keeps changing for the two years that takes, so the new one is always behind.
+        And its first real order comes on the night every order depends on it.
+    idea: >-
+      Put a front door before the old app: a routing layer that every request passes through.
+      It looks at the address and picks who answers. On day one it sends
+      everything to the old app, so nothing changes for anyone. Later it sends one
+      kind of request to a new service, then another, until nothing reaches the
+      old app and we switch it off. This is the strangler fig pattern, after a plant that grows around
+      a tree until the tree is gone. To undo a step, send the request to the old app again. That works while the old app still owns the data, and step 10 handles what comes after. The addresses customers and phone apps use never change.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Write a new shop and switch in one night'
+        verdict: breaks
+        why: 'nothing is proven until everything depends on it, and the question rules out one risky cutover'
+      - try: 'Stop all new features until the split is done'
+        verdict: 'works at a cost'
+        why: 'the target stands still, but the business waits years for anything new'
+      - try: 'Route requests, and move one piece at a time'
+        verdict: 'our pick'
+    cost: Every request makes one more hop. The front door runs as several copies on several machines, because if it stops, the shop stops.
+    leaves_open: One piece at a time. Which one goes first?
+    numbers: []
+    term: strangler-fig
+    pictures: ['two-plans', map:front-door]
+    ask: Why not write the new shop beside the old one and switch over one night?
+    wrong:
+      - says: 'We could, if we test it well'
+        breaks: 'tests cover what we remembered, and years of small rules in the old app are what nobody remembers'
+      - says: 'Split everything into services at once'
+        breaks: 'every join and every shared transaction breaks in the same month, with no working path to fall back on'
+    exit: What does the front door do on its first day, and why is that useful?
+
+  - id: first-piece
+    title: Choose the first piece
+    reason:
+      kind: requirement
+      says: 'Only one piece goes first, and the whole path is new to us. We have to say which piece, and why.'
+    idea: >-
+      Look at the data, not the code. For each area of the shop, ask three things.
+      Who else touches its tables? Does it share a transaction with the checkout? What
+      do customers lose if it fails? Then ask what we gain: does its team release often? A good piece keeps a business idea whole, with
+      its own rules and words. That edge is called a bounded context. Reviews is a good first piece. Few others touch its
+      tables, no checkout transaction does, and if it fails people can still buy. It also
+      has real data with a constant stream of changes, so it teaches us the whole path.
+    worked: >-
+      Four areas side by side. Reviews: two others read its tables and one script
+      hides spam in them, no shared transaction, and a failure hides the stars. Stock: the checkout writes it in
+      the same transaction as the order, and a failure stops sales. Payments: tied to
+      every order, and a failure costs money. Help pages: nobody else touches them, and
+      they hardly change, so moving them teaches us nothing about data.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Checkout, because it hurts most'
+        verdict: breaks
+        why: 'every order would ride on a path nobody has tried once'
+      - try: 'Help pages, because they are easiest'
+        verdict: 'works at a cost'
+        why: 'it tries out the front door, but the hard part, moving live data, stays untried'
+      - try: 'Reviews'
+        verdict: 'our pick'
+    cost: The business sees little from the first piece. What we get is a path we trust.
+    leaves_open: A few other parts of the app reach straight into the review tables. They would break the day the tables move.
+    numbers: []
+    term: bounded-context
+    pictures: [who-touches, map:first-piece]
+    ask: Reviews, Stock, Payments or Help pages. Which would you move first, and what would you look at to decide?
+    wrong:
+      - says: 'Payments, it''s the most valuable'
+        breaks: 'every order waits on it, so our first mistake would stop sales'
+      - says: 'Split by layer: one service for the pages, one for the logic, one for the data'
+        breaks: 'one change to reviews then needs all three released together, which is the problem we started with'
+    exit: Name two reasons Reviews goes before Stock.
+
+  - id: line-inside
+    title: Draw the line inside the old app first
+    reason:
+      kind: example
+      says: >-
+        The list page joins products to the review tables. A nightly script hides spam in
+        them. A month-end report reads them. If the tables move today, all three break, and
+        the report tells us four weeks later.
+    idea: >-
+      Move nothing yet. Watch the database for a month, until a month-end has passed, to learn who touches the
+      review tables. Then put all review code behind one module, with a short list of calls,
+      such as "save this review" and "hide this review". The script and the report
+      call the module. The list page sorts by stars, so it still needs a join. For now the
+      module gives it one read-only view, product and average stars, until step 11. The whole app shares one database login, so
+      the module first gets its own. Then take away every other login's right to
+      those tables, so a new shortcut fails at once, in testing.
+      An app cut into modules like this is a modular monolith. Each part keeps its own tables, but they are
+      all released together.
+    moves: [wrong-answer-failing]
+    cost: Weeks of work that customers never see, and still one release for everyone. But a mistake here is cheap, because everything is still in one app and one database.
+    leaves_open: The line is drawn. Now something new can stand on the other side of it.
+    numbers: []
+    term: modular-monolith
+    pictures: ['inside:reaching-in', 'inside:one-way-in', map:line-inside]
+    ask: The list page, a nightly script and a month-end report all use the review tables directly. What do you do before moving anything?
+    wrong:
+      - says: 'Search the code for the table names'
+        works_at_a_cost: 'a good start, but it misses scripts and reports kept somewhere else'
+      - says: 'Move the tables and fix whatever breaks'
+        breaks: 'the month-end report breaks four weeks later, long after anyone remembers why'
+    exit: Why watch until a month-end has passed, and why take away the other logins' rights?
+
+  - id: own-database
+    title: Give the service its own database
+    reason:
+      kind: example
+      says: >-
+        We build a Reviews service and let it use the old review tables. Its team renames the column
+        "stars" to "rating". The old app still asks for "stars", and every product page
+        fails. The two must be released together again.
+    idea: >-
+      A service that shares tables isn't separate. So Reviews gets a database of its own, which
+      only it can touch, and others ask the service. From here we keep one rule for every piece:
+      at any moment one side owns the data and takes all its writes. The other side
+      holds a copy, which can be thrown away and made again. For now the old app is the
+      owner, and the new database is the copy. A copier fills it. It reads the old reviews in small batches from
+      a standby, a spare copy of the old database, so the shop doesn't slow down. On the way it changes the
+      old layout into the new one, so the old names stop there.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Both use the old tables'
+        verdict: 'works at a cost'
+        why: 'fine for a short while, but neither side can change a table alone'
+      - try: 'The service asks the old app for its data'
+        verdict: 'works at a cost'
+        why: 'the names are hidden, but the service is only up when the old app is'
+      - try: 'A database of its own, filled by a copier'
+        verdict: 'our pick'
+    cost: 'Two copies of the same reviews. And copying {{review_rows}} takes about {{copy_hours}}.'
+    leaves_open: Asha changes her review from 5 stars to 2 while the copy is running, after hers was copied.
+    numbers: [review_rows, copy_hours]
+    term: database-per-service
+    pictures: ['renamed-column', map:own-database]
+    ask: The new Reviews service needs the reviews. Why not let it read the tables that are already there?
+    wrong:
+      - says: 'It can share them, as long as both teams are careful'
+        breaks: 'renaming one column then needs both released at the same moment, which is what we wanted to end'
+      - says: 'Move the tables and point the old app at the new database'
+        breaks: 'they still share tables, only in a new place'
+    exit: What is the one rule about owners and copies, and who is the owner at this step?
+
+  - id: follow-changes
+    title: Keep the copy up to date
+    reason:
+      kind: number
+      n: copy_hours
+      says: 'The copy takes {{copy_hours}}, and people post all day. Asha''s review was copied with 5 stars, and now says 2. The new database will never hear of it.'
+    idea: >-
+      The old database writes every change to its own log, in order, to recover from a
+      crash. The copier reads that log too, and repeats each review change in the new
+      database. This is change data capture. It starts before the first batch is read, so no change falls between the two. The copier saves its place in the
+      log, so a restart goes on from there. Now a slow batch and a newer change can reach the same review. So each row carries a log position. A change has its own. Before each batch the copier notes how far the standby has applied the log, not where the old database's log has got to, because the standby may be behind. The batch's rows carry that position, and the new database takes a row only
+      if its position is higher than the one it has. The check and the write are one step.
+      A deleted review leaves a small marker with its position, so a late batch can't bring it back.
+    worked: >-
+      The standby has applied the log up to 315. The copier notes 315, then reads Asha's review: 5 stars. She changes it to 2
+      stars, at 318. The change arrives first: the row says 2 stars, 318. Then the batch arrives with
+      5 stars, 315. 315 is lower, so it is refused.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'The old app saves each review in both databases'
+        verdict: breaks
+        why: 'it saves the first, crashes, and the second never happens, with no error left behind'
+      - try: 'Copy everything again each night'
+        verdict: 'works at a cost'
+        why: 'simple, but the copy is up to a day old, so nobody can be sent to it'
+      - try: 'Follow the old database''s log'
+        verdict: 'our pick'
+    cost: The copy is always a moment behind. And while the copier is stopped, the old database must keep its log, so a long stop fills its disk. We raise an alarm well before.
+    leaves_open: The copy has every review. Does the new service say the same things about them as the old app?
+    numbers: [copy_hours]
+    term: change-data-capture
+    pictures: ['late-batch', map:follow-changes]
+    ask: Asha changes her review after it was copied. How does the new database find out?
+    wrong:
+      - says: 'Have the old app write to both'
+        breaks: 'a crash between the two writes leaves them different, and nothing reports it'
+      - says: 'Stop reviews until the copy is done'
+        breaks: 'the copy takes {{copy_hours}}, and we were allowed a few seconds'
+    exit: The change to 2 stars arrives before the copied batch with 5. Which one stays, and why?
+
+  - id: compare-answers
+    title: Compare the answers before anyone sees them
+    reason:
+      kind: example
+      says: >-
+        Every row was copied correctly. The old app says the blue lamp has 4.0 stars, and the new
+        service says 3.4. A fifth review was hidden as spam. The old code leaves hidden reviews out, and nobody had
+        written that rule down.
+    idea: >-
+      The front door sends each request to read reviews to both. The customer gets the old app's
+      answer. The new one is compared in the background, and thrown away. This is shadow
+      traffic. Real requests find the rules that live only in the old code. A
+      difference can also be a change still on its way, so we ask both again a little
+      later, and keep only the differences that stay. Each one is a bug to fix in the new
+      service, or an old bug we agree to leave behind. A second check compares all the
+      rows, since some reviews are never asked for.
+      Only reads are sent twice. A write sent twice could email the seller twice.
+    worked: >-
+      The four reviews people can see: 2, 5, 5 and 4 stars. Together 16, so 4.0. With the hidden 1 star: 17 over
+      five reviews, so 3.4.
+    moves: [tiny-example, wrong-answer-failing]
+    cost: >-
+      Every read is done twice for some weeks. No page waits for the second answer. The new service's code for saving is not tried yet. Before
+      the hand-over it gets a rehearsal of its own, on recorded saves and a throwaway database (try-writes).
+    leaves_open: The answers agree. But no customer has depended on the new service yet.
+    numbers: []
+    term: shadow-traffic
+    pictures: ['two-answers', map:compare-answers]
+    ask: All the rows are copied correctly. How do you find out whether the new service gives the same answers as the old code?
+    wrong:
+      - says: 'Compare the rows, and if they match we are done'
+        breaks: 'the rows did match, and the stars were still 3.4 against 4.0'
+      - says: 'Run the old app''s tests against the new service'
+        works_at_a_cost: 'worth doing, but nobody wrote a test for a rule nobody remembered'
+    exit: The rows match and the answers differ. Where is the difference hiding?
+
+  - id: move-reads
+    title: Send a few readers first
+    reason:
+      kind: example
+      says: >-
+        Send every product page to the new service at once, and suppose it slows down at the evening
+        peak. Now every page waits for its reviews, for every customer.
+    idea: >-
+      Add stage settings: one small record for each piece, saying which stage it is at
+      and what share of customers read from the new service. The front door reads it every few seconds. Start with one
+      customer in a hundred, chosen by customer id, or by a cookie for a visitor who hasn't signed in, so each person stays on one side. Then ten, fifty, all. This is a
+      canary release. Turning back is one change to a setting, with no release. If the new service fails, or takes longer than {{read_timeout}}, the front door asks the old app, which is still the owner and keeps room for all the reads. That still fits in {{page_budget}}. If too many requests fail, the share goes back to zero without waiting for a person.
+    why_enough: >-
+      At every share, count in blocks of {{canary_loads}}. On a normal day {{usual_fails}} in a block fail or are too slow, and chance moves that by about five.
+      Near that the share may grow, from {{hold_fails}} it stays while someone looks, and at {{trip_fails}} it goes back to zero at once. If nearly everything fails, that comes within the first few hundred loads.
+    moves: [options-with-verdicts, deciding-number]
+    options:
+      - try: 'Send everybody at once'
+        verdict: 'works at a cost'
+        why: 'if it goes wrong, every customer has the problem at the same time'
+      - try: 'Send one request in a hundred, at random'
+        verdict: 'works at a cost'
+        why: 'the same page can change each time it is reloaded'
+      - try: 'One customer in a hundred, then more'
+        verdict: 'our pick'
+    cost: >-
+      The copy is a moment behind, so Asha could post a review and not see it. The reply to a save sets a cookie with the time, so any copy of the front door knows. For {{own_read_time}} her reads go to the old app. That is longer than the copier may lag: if it falls more than {{lag_limit}} behind, everyone reads from the old app.
+    leaves_open: Everyone now reads from the new service. Every new review is still saved by the old app.
+    numbers: [read_timeout, page_budget, canary_loads, usual_fails, hold_fails, trip_fails, own_read_time, lag_limit]
+    term: canary-release
+    pictures: ['read-share', map:move-reads]
+    ask: The answers match. How do you let real customers depend on the new service, and still limit a mistake?
+    wrong:
+      - says: 'Put the switch in the code and release it'
+        works_at_a_cost: 'it works, but turning back then takes a whole release of the old app, the slowest thing we have'
+      - says: 'Move the writes at the same time'
+        works_at_a_cost: 'one step fewer, but going back is then no longer a simple setting, because new reviews are on the new side'
+    exit: Why can we still go back in seconds at this step?
+
+  - id: hand-over
+    title: Hand over the writes, with one owner
+    reason:
+      kind: example
+      says: >-
+        Change the setting so new reviews go to the service. The copies of the front door don't
+        all see it at once. One sends Asha's new words to the old app while another sends the shop's reply to the new service. Now both have taken a write, and neither row is complete.
+    idea: >-
+      Close one side before opening the other. Each database keeps a small record that says whether it takes review writes: the old one
+      says open, the new one closed. Every review write checks it in the same transaction, and holds a shared lock on it until it commits. Closing needs the
+      exclusive lock, so it waits for the writes in flight, and the mark it leaves in the log really is behind the last one. Later writes are refused,
+      whoever sends them. The copier works through the log in order, so when it reaches the mark, the new database has everything. Only
+      then does the new side open. In between, nobody owns reviews for a moment, and never two. The front door holds a refused save, reads the settings again and
+      retries. The module inside the old app now passes its own writes on to the service. Every product page reads from the
+      service, Asha's too, since it is now the newer side. The list page and the report still read the old tables, whose stars would freeze here. Step 10 turns the
+      copier round at this same moment, so they don't. All the reviews move in one go.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      Anyone who saves a review in those seconds waits, up to {{handover_limit}}.  A watcher, a second job on another machine, calls off a hand-over older than {{call_off_after}} by the settings' clock and opens the old side again, so a dead job can't block saves. "Taken over" and "called off" change one record in the stage settings, each only if it still says "handing over", so only one wins. Orders and payments never notice.
+    leaves_open: The new service is the owner. The old tables stopped changing at the mark.
+    numbers: [handover_limit, call_off_after]
+    term: single-writer
+    pictures: ['two-owners', 'mark:closed', 'mark:reached', map:hand-over]
+    ask: The copies of the front door learn about the change at slightly different times. How do you make sure only one side takes a review?
+    wrong:
+      - says: 'Change the setting everywhere at the same moment'
+        breaks: 'one copy is slow to read it, and goes on sending reviews to the old app'
+      - says: 'Let both take writes for a while and merge them'
+        breaks: 'the old row has Asha''s new words, the new row has the shop''s reply, and copying either over the other loses one'
+      - says: 'Close the old side, wait five seconds, open the new one'
+        breaks: 'if the copier is six seconds behind, the last reviews are missing when the new side opens'
+    exit: How does the new service know it has every review before it takes the first new one?
+
+  - id: way-back
+    title: Keep the way back open
+    reason:
+      kind: number
+      n: two_day_reviews
+      says: 'Two days later the new service starts failing every evening. The old tables stopped at the mark. Going back now would lose {{two_day_reviews}} new and changed reviews.'
+    idea: >-
+      At the hand-over, turn the copier round. It now reads the new database's log and writes each change into the old tables. They stay closed to everyone else. The new service is the owner, and the old
+      tables are the copy, a moment behind and ready. This is reverse replication. Going
+      back is the same hand-over in the other direction: close the new side, let the mark travel, open the old
+      one. Before a side opens, its id counter moves past the copied rows. The copier starts on each side's log where that side opened. Nothing saved is lost, as long as the new database can still send its log. The parts of the old app
+      that read the old tables also go on working.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Send requests back to the old app and accept the gap'
+        verdict: breaks
+        why: 'two days of customers'' reviews disappear'
+      - try: 'Never go back, fix the new service'
+        verdict: 'works at a cost'
+        why: 'often the quicker fix, but we don''t want it to be the only choice on a bad evening'
+      - try: 'Copy the other way from the first minute'
+        verdict: 'our pick'
+    cost: >-
+      Until we give up the way back, the new service may only store what the old tables can hold. A
+      review with a video has to wait. And going back doesn't repair a wrong row, because
+      that was copied back as well.
+    leaves_open: The old tables are still there, and the old app still reads them. Until they go, we run everything twice.
+    numbers: [two_day_reviews]
+    term: reverse-replication
+    pictures: ['turned-round:stopped', 'turned-round:back', map:way-back]
+    ask: The new service has been the owner for two days, and tonight you want to go back. What must already be in place?
+    wrong:
+      - says: 'Restore the old tables from last night''s backup'
+        breaks: 'the old tables stopped two days ago, so last night''s backup of them has the same gap'
+      - says: 'Have the new service save to both databases'
+        breaks: 'a crash between the two writes leaves them different, as in step 6'
+    exit: Which way does the copier run after the hand-over, and what does that make possible?
+
+  - id: last-readers
+    title: Move the last readers and delete the old tables
+    reason:
+      kind: requirement
+      says: >-
+        The list page must sort every lamp by its stars, and must still show when Reviews is down. Today it joins to
+        the old review tables. We want to delete them, and a call to the service gives the page neither.
+    idea: >-
+      This pays for the lost join. The old app keeps a small table of its own: product, average
+      stars, number of reviews. When a product's stars change, the Reviews service sends a message with the product's version, and the old app updates its row if the version is higher. Once that runs, the service sends every product's stars once, to fill the table. The message is saved in the same transaction as the review, so none is lost. This is a read model, a copy shaped for one reader. The page joins to it in place of the view, sorts by it, and makes no calls. The month-end report gets a file from the
+      service. Now delete, in three moves. Take away every right to the old
+      tables but the copier's. Wait {{quiet_time}}, so a month-end passes and anything forgotten that runs monthly or more often shows itself while the tables can still be opened again. Going back during the wait first gives the rights back, and points the list page and the report at the old tables again, because the small table hears only from the service. Then store an archived copy, and delete the old tables and the old code. Only now is the piece
+      done.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Ask the service about each lamp'
+        verdict: breaks
+        why: '{{calls_time}} in turn, more than the {{page_budget}} the page has'
+      - try: 'One call for the lamps on the page'
+        verdict: breaks
+        why: 'quick, but it can''t sort every lamp in the shop by stars, and the list is empty of stars when Reviews is down'
+      - try: 'Keep a small copy, updated by messages'
+        verdict: 'our pick'
+    cost: >-
+      The stars on a list can be a few seconds old. And deleting closes the way back, so it is a decision
+      with a name and a date. From then on, if Reviews is down, the product page shows the lamp without reviews, and Buy still works.
+    leaves_open: One piece is out. Reviews never shared a transaction with the checkout. Stock does.
+    numbers: [calls_time, page_budget, lamps_shown, quiet_time]
+    term: read-model
+    pictures: ['small-copy', map:last-readers]
+    ask: The list page sorts every lamp by its stars, and must show even when Reviews is down. The review tables are about to go. Where does the page get the stars?
+    wrong:
+      - says: 'Call the Reviews service for each lamp'
+        breaks: 'on a page of {{lamps_shown}} that takes {{calls_time}}, more than the whole page may take, and it still can''t sort the ones not shown'
+      - says: 'Leave the old tables, they do no harm'
+        breaks: 'someone starts reading them again, the copier runs for ever, and the old app never gets smaller'
+    exit: Why take away the rights and wait before deleting the tables?
+
+  - id: split-checkout
+    title: Cut the checkout's transaction in two
+    reason:
+      kind: example
+      says: >-
+        Stock takes the same path. But the checkout saved the order and took the lamp in one
+        transaction. Now it saves order 7001, calls Stock, and hears nothing. Was the last lamp taken or not?
+    idea: >-
+      One transaction becomes a chain of small ones, each with a way to undo it: a saga. Save
+      the order as "pending". Ask Stock to hold one lamp for order 7001. Change the order to "charging" in one step, and charge the card for order 7001. From then on only the provider's answer can cancel it. Then mark the order
+      paid, and tell Stock the lamp is sold. If the card is declined, cancel the order and tell Stock to let the lamp go. Every call carries the order id, and
+      a repeat with the same id changes nothing, so when we hear nothing we ask again. The order keeps each step's answer, Stock's last one too. If the app dies anywhere, a job finds any order whose last step has no recorded answer after {{stuck_after}}, and carries on from there. We change
+      the checkout like this inside the old app first, while Stock is still a module there. Then Stock moves, and
+      every Buy waits out its hand-over, up to {{handover_limit}}, in a quiet hour. An order is cancelled for lack of Stock's answer only after {{stuck_after}}. The Buy button still goes to the
+      old app, so here the stock module, not the front door, reads the stage settings and calls the service.
+    worked: >-
+      One lamp is left. Order 7001, Asha's, holds it. Ben's order 7002 asks for one, and Stock says none
+      is free. Asha's card is declined, so her order is cancelled and the hold is let go. The lamp is on sale again, and
+      Ben can buy it.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'One transaction over both databases, with a coordinator'
+        verdict: 'works at a cost'
+        why: 'it is exact, but both keep rows locked while they wait for each other, and if the coordinator stops, so do sales of that lamp'
+      - try: 'Leave Stock and Orders in one piece'
+        verdict: 'works at a cost'
+        why: 'often right for a long time, but then the two teams still share a release'
+      - try: 'Small steps, each with an undo'
+        verdict: 'our pick'
+    cost: >-
+      An order can now be seen half done, so the page says "we're confirming your order". And someone has to write and test every undo. The undo of a charge is a refund.
+    leaves_open: Nothing new. The other pieces take the same path, the checkout last, and the old app is switched off when its last table is gone.
+    numbers: [stuck_after, handover_limit]
+    term: saga
+    pictures: ['chain', 'no-answer', 'last-lamp', map:split-checkout]
+    ask: The order is saved, the call to Stock gets no answer, and there is one lamp left. What do you do?
+    wrong:
+      - says: 'Cancel the order'
+        breaks: 'Stock may have taken the lamp, and then it is held for an order that no longer exists'
+      - says: 'Let every hold run out after a few minutes'
+        works_at_a_cost: 'it clears forgotten holds, but a slow payment can go through after Ben has been given the lamp'
+      - says: 'Check the stock first, then save the order'
+        breaks: 'Asha and Ben both see one lamp left, and both orders are saved'
+    exit: The app dies after the order is marked paid, and before Stock hears the lamp is sold. Who finishes the order, and how?
+
+final:
+  picture: map:split-checkout
+  flows:
+    - id: flow-buy
+      title: An order, with Stock in its own service
+      lines:
+        - A customer presses Buy, and the front door sends the request to the old app.
+        - The old app saves the order as pending.
+        - It asks the Stock service to hold one item for this order id.
+        - It charges the card through the card provider, with the same order id.
+        - It marks the order paid, and the customer sees it.
+        - It tells the Stock service the item is sold, and records the answer.
+    - id: flow-piece
+      title: The next piece, from start to finish
+      lines:
+        - The team puts the piece behind a module in the old app, with its own tables.
+        - The copier fills the service's database and follows the old log.
+        - The front door, or the module, sends each read to both, and the answers are compared.
+        - The team raises the share of readers in the stage settings, from one in a hundred to all.
+        - After a rehearsal of the writes, the old side closes, the mark travels down the log, and the service becomes the owner.
+        - The copier turns round and keeps the old tables up to date.
+        - The last readers move, the old tables are locked for {{quiet_time}}, and then deleted.
+  stored: path
+
+recap:
+  picture: map:split-checkout
+  check_yourself: from-exits
+
+go_deeper:
+  - id: worth-it
+    title: 'Is it worth splitting at all?'
+    covers: >-
+      Modules inside one app give clear lines without the network, and for a small company that is often the right end.
+      What a split costs: more machines, calls that fail, no joins. How to order the pieces that follow Reviews, and why the checkout goes last.
+  - id: try-writes
+    title: 'Trying the writes before the hand-over'
+    covers: >-
+      The review module records a day's saves, the script's too, each in the same transaction as the save, so the log gives their order. A second copy of the service, with its own throwaway database and with emails switched
+      off, runs them again in order. The rows it ends with are compared with the rows the old app saved. Saves only go to customers' real data once that comparison is clean.
+    pictures: ['rehearsal']
+  - id: stuck-handover
+    title: 'A hand-over that gets stuck'
+    covers: >-
+      The copier stops, or the job dies, with the mark still on its way. The settings' one record decides, a side opens only after it, and the watcher calls off a try that is too old. Each try has a number, so a late "open" or "close" from an old one is
+      refused. If the settings can't be reached, both sides stay closed, and reviews can be read but not saved.
+    pictures: ['one-winner']
+  - id: wrong-rows
+    title: 'When the new service saved wrong rows'
+    covers: >-
+      Going back changes who answers, not what was stored, and the wrong rows were copied back too. Keep every change, before and after, in files for as long as the way back is open. List what the bad version wrote, repair those rows
+      through the owner, and leave alone any row a customer has changed since.
+  - id: safe-messages
+    title: 'Messages that can''t be lost'
+    covers: >-
+      Save the message in the same transaction as the review, in a table the sender reads (an outbox), so a crash can't lose it. It may arrive twice or late, so each
+      carries a version per product. Filling the small table again. The other direction: Reviews keeps a small copy of names and purchases.
+    pictures: ['outbox']
+  - id: half-checkout
+    title: 'A checkout that stops halfway'
+    covers: >-
+      The card provider doesn't answer: send the same charge again. Charging and cancelling both start from pending, so one wins. A charge on a cancelled order is refunded. "Sold" is repeated until answered. A cancel that reaches
+      Stock before its hold leaves a note, so the late hold is refused. Stock down at the hold: cancelled after {{stuck_after}}, customer told.
+  - id: many-moves
+    title: 'Running several moves at once'
+    covers: >-
+      The path as a tool every team uses: the stage settings allow only the next stage or the one before, and check first (copier close behind, no open differences, the way back tried). Few pieces on the move at once. What a new service needs before its first customer:
+      alarms, time limits, and one id that follows a request everywhere. If the settings are down, the front door keeps the last it read.
+
+pictures:
+  - {id: question, shows: 'One shop app and one database, with one piece on its way out while customers buy', kind: 'question picture', look: sketch, where: question}
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-app, front-door, line-inside, own-database, follow-changes, compare-answers, move-reads, hand-over, way-back, last-readers, split-checkout]
+    note: >-
+      first-piece shows the stage before. The copier is one box between the two databases. way-back drops its arrows and draws them the other way, never both. last-readers drops the copier's
+      arrows and adds a message queue. split-checkout adds the Stock service, its database, and the copier running from it to the old database.
+  - {id: two-gifts, shows: 'One query that joins lamps to stars, and one transaction that saves the order and takes the lamp', kind: 'hand-made drawing', look: sketch, where: one-app}
+  - {id: one-release, shows: 'One release with every team''s changes, one of them bad', kind: 'hand-made drawing', look: sketch, where: one-app}
+  - {id: two-plans, shows: 'A switch in one night, and a piece at a time: when each is first used by customers', kind: 'bands on a time axis', look: clean, where: front-door}
+  - {id: who-touches, shows: 'Four areas: who else touches the tables, the shared transaction, what a failure costs', kind: 'grid, a row per area', look: sketch, where: first-piece}
+  - {id: inside, shows: 'The list page, the script and the report: into the review tables, then through the module', kind: 'hand-made drawing, two stages', look: sketch, where: line-inside, stages: [reaching-in, one-way-in]}
+  - {id: renamed-column, shows: 'Two apps on one table, after "stars" is renamed', kind: 'hand-made drawing', look: sketch, where: own-database}
+  - {id: late-batch, shows: 'Asha''s change at 318, then the batch from 315', kind: sequence, look: sketch, where: follow-changes}
+  - {id: two-answers, shows: 'One request for the lamp''s stars, sent to both: 4.0 and 3.4', kind: 'hand-made drawing', look: sketch, where: compare-answers}
+  - {id: read-share, shows: 'The share of customers who read from the new service, stage by stage', kind: 'four bars', look: sketch, where: move-reads}
+  - {id: two-owners, shows: 'Two copies of the front door with different settings, and one review written twice', kind: 'hand-made drawing', look: sketch, where: hand-over}
+  - {id: mark, shows: 'The closing mark in the log, behind the last review, until the copier reaches it', kind: 'row of log entries, two stages', look: sketch, where: hand-over, stages: [closed, reached]}
+  - {id: turned-round, shows: 'Two days of reviews: only in the new database, then in both', kind: 'hand-made drawing, two stages', look: sketch, where: way-back, stages: [stopped, back]}
+  - {id: small-copy, shows: 'A message about the blue lamp''s stars updates one row of the old app''s small table', kind: 'hand-made drawing', look: sketch, where: last-readers}
+  - {id: chain, shows: 'The checkout as a chain of steps, each with its undo', kind: 'hand-made drawing', look: sketch, where: split-checkout}
+  - {id: rehearsal, shows: 'Recorded saves run into a throwaway database, and the rows compared', kind: 'hand-made drawing', look: sketch, where: try-writes}
+  - {id: no-answer, shows: 'The order is saved, and the call to Stock gets no answer', kind: sequence, look: sketch, where: split-checkout}
+  - {id: last-lamp, shows: 'The last lamp: held for Asha, refused to Ben, then free again', kind: 'hand-made drawing', look: sketch, where: split-checkout}
+  - {id: flow-buy, shows: 'An order, with Stock in its own service', kind: 'numbered flow', look: sketch, where: final}
+  - {id: flow-piece, shows: 'The next piece, from start to finish', kind: 'numbered flow', look: sketch, where: final}
+  - {id: path, shows: 'Each stage of a move: who answers reads, who takes writes, and the way back', kind: table, look: clean, where: final}
+  - {id: one-winner, shows: 'Taking over and calling off, both trying to change one record', kind: sequence, look: sketch, where: stuck-handover}
+  - {id: outbox, shows: 'The review and its message, saved in one transaction', kind: 'hand-made drawing', look: sketch, where: safe-messages}
