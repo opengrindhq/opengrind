@@ -21,7 +21,7 @@ Each join changes the list, so it changes the pairs. Count again on the new list
 
 ## Traps
 
-- **Skipping past a pair while counting.** Ask how many pairs start inside `aaa`. A counter that jumps two places finds one, and never joins anything. Let them run `example-1`.
+- **Skipping past a pair while counting.** Ask how many pairs start inside three equal letters. A counter that jumps two places finds one, and never joins anything. Let them run `example-1`.
 - **Moving one place after a join.** The second token of the pair gets used twice. Ask which tokens are used up after a join. Let them run `all-same-run`.
 - **Breaking a tie by the alphabet.** The ids come out swapped. Ask what decides which pair gets the smaller id. Let them run `tie-order-trap`.
 - **Counting only once.** Joining the pairs of the starting list never finds a pair made from a joined token. Let them run `nested-merges`.
