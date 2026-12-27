@@ -12,15 +12,17 @@ function value(cells, turn) {
     const won = winner(cells);
     if (won === 'X') return 1;
     if (won === 'O') return -1;
-    const replies = [];
+    let full = true;
+    let best = turn === 'X' ? -2 : 2;  // outside any real score
     for (let i = 0; i < 9; i++) {
         if (cells[i] !== '_') continue;
+        full = false;
         cells[i] = turn;
-        replies.push(value(cells, turn === 'X' ? 'O' : 'X'));
+        const reply = value(cells, turn === 'X' ? 'O' : 'X');
         cells[i] = '_';
+        best = turn === 'X' ? Math.max(best, reply) : Math.min(best, reply);
     }
-    if (replies.length === 0) return 0;  // the board is full: a draw
-    return turn === 'X' ? Math.max(...replies) : Math.min(...replies);
+    return full ? 0 : best;  // a full board with no line is a draw
 }
 
 function bestMove(board) {

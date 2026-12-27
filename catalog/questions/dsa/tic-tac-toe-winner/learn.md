@@ -24,7 +24,7 @@ A finished board has a score by the rules. Any other board is worth the best sco
 ## Traps
 
 - **Hoping O makes a mistake.** Taking the highest score on O's turns too makes the bottom middle look like a win. Ask: "Would O really play there?" Let them run `example-1`.
-- **Looking only one move ahead.** Win now, else block, else take a corner. Ask what happens when nobody has a threat yet. Let them run `centre-start`.
+- **Looking only one move ahead.** Win now, else block, else take a corner. Ask what O does after the corner is taken. Let them run `corner-loses`.
 - **Taking the quick win.** A win now and a win later both score 1, so the smaller row decides. Let them run `double-threat-left`.
 - **Replacing the best move on an equal score.** Ask which of two equal moves is met first. Let them run `empty-board`.
 - **Leaving the tried move on the board.** Ask what the next try would see. Let them run `empty-board`.

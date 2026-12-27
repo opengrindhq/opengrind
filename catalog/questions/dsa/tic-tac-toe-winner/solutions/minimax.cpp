@@ -30,15 +30,17 @@ private:
         char won = winner(cells);
         if (won == 'X') return 1;
         if (won == 'O') return -1;
-        vector<int> replies;
+        bool full = true;
+        int best = turn == 'X' ? -2 : 2;  // outside any real score
         for (int i = 0; i < 9; i++) {
             if (cells[i] != '_') continue;
+            full = false;
             cells[i] = turn;
-            replies.push_back(value(cells, turn == 'X' ? 'O' : 'X'));
+            int reply = value(cells, turn == 'X' ? 'O' : 'X');
             cells[i] = '_';
+            best = turn == 'X' ? max(best, reply) : min(best, reply);
         }
-        if (replies.empty()) return 0;  // the board is full: a draw
-        return turn == 'X' ? *max_element(replies.begin(), replies.end()) : *min_element(replies.begin(), replies.end());
+        return full ? 0 : best;  // a full board with no line is a draw
     }
 
     static char winner(const string& cells) {

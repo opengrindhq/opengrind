@@ -2,14 +2,14 @@
 
 You can't tell how good a move is from the board it leaves. It depends on what O does next, and then on what X does after that.
 
-Simple rules fall short. "Win if you can, block if you must, else take a corner" looks only one move ahead. On `["_O_", "_X_", "___"]` nobody threatens anything, so that rule sees nothing. Yet X can force a win from there.
+Simple rules fall short. "Win if you can, block if you must, else take a corner" looks only one move ahead. On `["XXO", "O__", "___"]` nobody can win or needs a block, so that rule takes a corner, say the bottom left. O replies at the middle right and has two ways to win, and X can block only one. The centre would have been a win for X.
 
 Some boards are easy, though. When the game is over, the rules give the score: 1 if X won, -1 if O won, 0 for a draw. Every other board gets its score from the boards one move later:
 
 - When X moves, the board is worth the highest of their scores.
 - When O moves, it is worth the lowest, because O plays to hurt X.
 
-So score the finished boards first and pass the scores up. The picture below does this for every game that can follow the first example. Watch the two boards where O moves. Each has a better reply for X below it, and O never picks it.
+So score the finished boards first and pass the scores up. The picture below does this for every game that can follow the first example. Watch the two boards where O moves. Under each is a reply that would be better for X, and O never picks it.
 
 <figure data-figure="games"></figure>
 
