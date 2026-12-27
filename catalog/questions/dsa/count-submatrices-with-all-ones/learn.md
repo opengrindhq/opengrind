@@ -22,7 +22,7 @@ The nearest shorter column splits the rectangles that end at a corner. After it,
 ## Traps
 
 - **Counting only strips.** Runs along rows and down columns miss every block that is wide and tall. Let them run `two-by-two-block`: they get 8, not 9.
-- **Carrying from the column next door.** Ask: "Is that column shorter than this one? Do its tall rectangles still fit here?" Let them run `staircase`: they get 20, not 15.
+- **Carrying from the column next door.** Ask: "Is that column shorter than this one? Do its tall rectangles still fit here?" Let them run `staircase`: adding the corner's height to the neighbour's count gives 20, not 15.
 - **Using the full width of the row.** The block starts after the shorter column. Let them run `one-row-run`: they get 7, not 4.
 - **Forgetting what is carried.** The block alone misses the rectangles that pass through the shorter column. Let them run `example-4`: they get 19, not 23.
 - **Not resetting a height at a 0.** Let them run `one-column-run`: they get 8, not 4.
