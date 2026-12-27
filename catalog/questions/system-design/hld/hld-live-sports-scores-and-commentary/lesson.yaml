@@ -1,0 +1,363 @@
+# Sam's lesson for live scores: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-score
+  frame: Larkfield are playing Stonebridge. Tom, our scout, is in the stadium. Nadia is on a train, and wants to know the score. Nothing connects the two yet.
+  ask: What's the least we need so Nadia can open a page and see the score Tom is reporting?
+  answers:
+    right:
+    - One service and one database, with a row for each match that holds its goals.
+    - Tom's tablet tells a server, the server saves the score, and the page reads it.
+    wrong:
+    - says: Start with a queue, a stream processor and a database split into shards
+      breaks: That solves a problem we don't have. All the matches together write {{updates_rate}}, which one database takes easily.
+    - says: Give each fan an open connection from the start
+      breaks: Not yet. First there has to be a score to send. We'll come to open connections once the score is right.
+  hint: Who writes the score, who reads it, and what sits between them?
+  beats:
+  - say: Here's Nadia's screen three times. A goal goes in, and a minute and a half later it's gone. By the end, you'll know how each screen gets there.
+    board: question
+  - say: Start small. One score service takes in events and answers pages. One database has a row for each match.
+    board: map@one-score
+    note: one service, one database
+  - say: Duarte scores. Tom taps "Goal, Larkfield", and the service adds one to Larkfield's goals.
+    board: match-row
+  - say: Priya, one of our writers, types a line about it, and we save that too. Nadia opens the page, and the service reads the row and the latest lines.
+  - say: The row holds the score, but not which goals it counted. That's fine while every tap arrives once and every goal stands.
+- step: match-log
+  frame: Tom's tablet sends the goal, loses the reply, and sends it again. Then the referee rules the goal out. The row says two to one, and the real score is one all.
+  ask: The goal was sent twice, and then ruled out. The row is wrong, and can't say why. What should we have stored?
+  answers:
+    right:
+    - Every event, in a log. The score is the number of goals that aren't cancelled.
+    - The events themselves, each with an id, and rulings that name the goal they cancel.
+    wrong:
+    - says: Let an editor set the score by hand
+      breaks: Somebody has to notice first. And nothing shows which goal was wrong, so it can happen again.
+    - says: Give each tap an id, and still add one to the row
+      breaks: That stops the double count. But the row still can't say which goals it includes when one is ruled out.
+      shows: score-row@row
+  hint: '"Add one" leaves no trace. What would you need to look back at?'
+  beats:
+  - say: Watch the row. The goal adds one, the resend adds one more, and the ruling takes one off. Nothing in it says what went wrong.
+    board: score-row@row
+  - say: 'So keep what happened, not the total. The match log is a table with one row for each event, only ever added to. Each row gets the next number in its match.'
+    board: map@match-log
+    note: 'match log: one row per event'
+  - say: The tablet gives every tap an id. The resend has the same id, so the log refuses it.
+  - say: The ruling is a row as well. Forty-five cancels forty-two. The score is the goals that nobody cancelled.
+    board: score-row@events
+    note: 45 cancels 42
+  - say: Keeping every event, and working the state out from them, is called event sourcing.
+    note: event sourcing
+  - say: Two taps can arrive together. So taking the next number, checking the id and adding the row are one transaction. All of it happens, or none of it. We count the goals in there too.
+  - say: The match's own row stays, but now it holds the last number given out. After a restart, everything is worked out from the log again.
+  term: event-sourcing
+- step: many-feeds
+  frame: We can't send a scout to every match, so data providers send us theirs. Big matches have both. Tom's goal has one id, and the provider's has another. The log counts two goals.
+  ask: Two feeds cover the match, and each reports Duarte's goal with its own id. How do we count it once, without waiting?
+  answers:
+    right:
+    - Pick one lead feed for the match. Only its events go into the log, and the other is a standby.
+    - Trust one source at a time, and keep the other's events aside.
+    wrong:
+    - says: Refuse repeated ids, as we already do
+      breaks: The two feeds use different ids for the same goal, so neither is a repeat.
+      shows: one-goal@both
+    - says: Wait until both feeds agree
+      breaks: Every goal is then as late as the slower feed, often {{feed_lag_s}} behind. We promised {{promise_s}}.
+    - says: Match the two reports by minute and scorer
+      breaks: In the first seconds, feeds disagree on both. Some goals would count twice, and some would vanish. Pairing works later, when there's time, and we'll use it at the end.
+  hint: Do we need to hear about a goal from both of them?
+  beats:
+  - say: Two reports, two ids, one goal. The log can't tell.
+    board: one-goal@both
+  - say: So each match has one lead feed. Only the lead's events go into the match log.
+    board: one-goal@lead
+    note: one lead per match
+  - say: The other is a standby. We save all it sends in a feed store, next to the lead's own events. It just doesn't change the score.
+    board: map@many-feeds
+  - say: Every feed has its own format and names. So each gets an adapter, a small program that turns what it sends into our form.
+    note: 'adapter: their format into ours'
+  - say: Priya's commentary comes from our own desk. It's the only source of written lines, so it can't clash.
+  - say: The cost is trust. If the lead goes silent, or gets a goal wrong, so do we. Hold on to that. We come back to it in the last two steps.
+  term: adapter
+- step: push
+  frame: The goal is in the log at 15:46:05. Nadia's page still says one all, until she refreshes. She should see the goal within {{promise_s}}.
+  ask: The goal is in our log. How does it get onto Nadia's screen without her touching the phone?
+  answers:
+    right:
+    - Her page keeps a connection open, and the server sends each update down it.
+    - Server-sent events, or a WebSocket, so the server can push.
+    - The page asks every few seconds. That works too, at a cost.
+    wrong:
+    - says: Send a phone notification
+      breaks: Phone makers deliver those when they choose, and many fans have them off.
+    - says: The browser can watch our database for changes
+      breaks: A database holds a small number of connections, and it isn't open to the internet. Something in between has to hold the fans.
+  hint: A normal request ends when the answer arrives. What if it didn't end?
+  beats:
+  - say: The page could ask a server every {{poll_s}}. That can keep the promise, since the save and the network fit in what's left. It's a fair answer. But across all our fans, {{poll_empty}} of the requests find nothing new.
+    board: ask-or-listen@asking
+  - say: Or the page opens one connection, and listens. The goal arrives when it's saved, not at the next request.
+    board: ask-or-listen@listening
+  - say: The other end is a gateway, a server whose job is to hold connections. The score service hands it each update, and it writes to everyone watching the match.
+    board: map@push
+    note: 'gateway: holds connections'
+  - say: Fans only listen here. So server-sent events fit. It's an ordinary web request whose answer never ends.
+    note: server-sent events
+  - say: A WebSocket works as well. It lets both sides talk, and we'd write the reconnecting ourselves.
+  - say: A new connection needs a starting point, since the last goal may be long past. So the first message is always the score as it stands. For now, the gateway reads it from the log.
+  - say: Push is a trade. It saves the wait and the empty requests, and it costs an open connection for every fan.
+  term: server-sent-events
+- step: many-gateways
+  frame: This match alone has {{big_match_fans}}. One gateway can hold {{conn_capacity}}.
+  ask: How does one goal reach fans spread over many gateways?
+  answers:
+    right:
+    - Publish the update once to a channel for the match. Every gateway with a fan of it subscribes.
+    - Pub/sub. The score service sends one message, and the gateways do the copying.
+    wrong:
+    - says: Give each match its own gateway
+      breaks: This match has more fans than any gateway holds. And most matches would leave theirs nearly empty.
+    - says: Split the match log across databases
+      breaks: 'Writing was never the problem. It''s {{updates_rate}} for every match together.'
+    - says: Each gateway asks the log every second
+      breaks: It would fit our numbers. But each goal waits up to a second longer, and we'd like that second back.
+  hint: The score service shouldn't have to know which fan is on which gateway. Who does know?
+  beats:
+  - say: Run many gateways, and let any fan connect to any of them. A load balancer spreads new connections over them. For every match together, we need {{gateways}}, with room to spare.
+    note: any fan, any gateway
+  - say: Now, one update. The score service saves it to the log, and then publishes it once, to a channel for this match.
+    board: two-layers@once
+  - say: A channel is a named stream of messages that servers can listen to. Every gateway with a fan of the match has subscribed, so each one gets a copy.
+    board: two-layers@gateways
+  - say: This is pub/sub, publish and subscribe. Redis has it built in, for example.
+    note: 'pub/sub: publish once'
+  - say: Then each gateway writes to its own fans. So the copying happens in two layers, and the heavy one is spread out.
+    board: two-layers@fans
+  - say: A channel keeps nothing. A gateway that isn't listening at that moment misses the update, and nothing tells it so. Remember that one.
+    board: map@many-gateways
+  term: pub-sub
+- step: refresh-spike
+  frame: Duarte's goal brings in everyone else. Omar hears the cheer and opens the page, and so does a crowd. That's {{spike_rate}}, and one database answers about {{db_reads}}.
+  ask: They all want the same match. How much of that crowd should our database see?
+  answers:
+    right:
+    - Almost none. Make the page once, and let a CDN hand out copies.
+    - Cache one copy of the match for a second, near the fans.
+    wrong:
+    - says: Add more gateways
+      breaks: Gateways send new updates. Omar first needs the page, with the score and the lines so far.
+    - says: Keep the page in the CDN for a minute
+      breaks: He'd open it and see the score from before the goal, for up to a minute.
+    - says: Add read copies of the database
+      breaks: It takes {{read_copies}} at least, all working out the same page, and idle until the next goal.
+      shows: spike@crowd
+    - says: Clear the CDN's copy on every update
+      breaks: Every city's copy goes just as the crowd arrives. And a clear that fails leaves an old score up.
+  hint: How different is Omar's page from the next fan's?
+  beats:
+  - say: Here's the crowd against one database, to scale. But everyone wants the same page.
+    board: spike@crowd
+  - say: 'So make it once. A snapshot is the match as it stands: the score, the last {{recent_n}}, and the number of the newest one.'
+    note: 'snapshot: the match as it stands'
+  - say: A CDN is a set of servers in many cities that keep copies of our pages. It answers each fan from the nearest city, and keeps each snapshot for {{hold_s}}.
+  - say: When that's up, the city lets one request through to us. The others wait for its answer.
+    board: one-goes-through
+  - say: So however big the crowd, this match brings us at most {{edge_rate}}. One from each city.
+    board: spike@through
+  - say: The gateways mustn't read the log for each new fan either. Each one remembers the last score it sent. A new connection's first message comes from there.
+    board: map@refresh-spike
+  - say: The cost is age. A snapshot can be up to {{stale_s}} old when it leaves the CDN.
+  term: snapshot
+- step: newest-wins
+  frame: Omar's connection opens, and says two to one. A moment later his snapshot arrives. It was made just before the goal, so it says one all.
+  ask: Which one should his page show, and how does it know?
+  answers:
+    right:
+    - The newer one. Each score carries the number of the newest update in it, and the page keeps the higher number.
+    - Put a version on every score, and ignore anything older than what's shown.
+    wrong:
+    - says: Keep the higher score, since goals only add up
+      breaks: It fails when the goal is ruled out. The page would stay on two to one.
+    - says: Compare the time each one was sent
+      breaks: That says when the message left, not how old the score inside it is. A snapshot made before the goal can be sent after the goal's message.
+    - says: Show whatever arrived last
+      breaks: That's what the page does now, and the goal just vanished.
+      shows: two-answers@arrival
+    - says: Load the snapshot first, then open the connection
+      breaks: The page waits longer. And two updates sent close together can still arrive swapped.
+  hint: The log already gives every update a number.
+  beats:
+  - say: The page shows what came last, so the goal vanishes.
+    board: two-answers@arrival
+  - say: So every copy of the score says how new it is. Its version is the number of the newest update counted in it.
+    note: 'version: newest update counted'
+  - say: The page keeps the version it shows, and ignores anything lower. Forty-one is below forty-two, so two to one stays.
+    board: two-answers@numbered
+  - say: Ninety seconds later, the ruling brings one all, at version forty-five. That's higher. So the score goes down, as it should.
+  - say: The numbers come from the log, one at a time. So we never compare two clocks.
+  - say: This only works because each message carries the whole score, never "add one".
+  term: version
+- step: missed-lines
+  frame: Not every phone was listening when the goal went out. Nadia's train was in a tunnel for 45 seconds. When it comes out, her page connects again and says two to one. But the goal's own line, and Priya's line about it, never reached her.
+  ask: What does her phone have to tell us when it's back?
+  answers:
+    right:
+    - The last line it has with no gap before it. The gateway sends everything after that.
+    - Forty-one, the last update it has. We send forty-two and forty-three.
+    wrong:
+    - says: 'Nothing: the next update carries the whole score'
+      breaks: The score is right already. But the goal's own line would be missing from her page.
+      shows: tunnel@gap
+    - says: The version of the score she's showing
+      breaks: That's forty-two or higher already, from the first message. We'd think she had the goal's line, and she doesn't.
+    - says: Keep a queue of unsent lines for every fan
+      breaks: That's millions of queues, all holding the same lines.
+    - says: Reload the whole page
+      breaks: The page does come right, and we do this after a long absence. But here it resends {{recent_n}} to deliver two.
+  hint: The lines are numbered. Which number says where her gap begins?
+  beats:
+  - say: Here's her gap. A score needs only the newest message, but commentary needs every line.
+    board: tunnel@gap
+  - say: So her page keeps two numbers. One is the version of its score. The other is the last line it has with no gap before it. That's forty-one.
+    note: 'two numbers: score, and last line'
+  - say: It puts the second one in the request that opens the connection. The gateway sends everything after it, before anything new. That's called backfill.
+    board: tunnel@filled
+    note: 'backfill: send what was missed'
+  - say: The gateway answers from memory. It keeps the last {{recent_n}} of each match its fans follow. After a restart, it reads them from the log again.
+  - say: It subscribes to the channel first, and then reads the log. The other way round, an update could fall in between.
+  - say: If she was away for longer than that, the page just loads a fresh snapshot.
+  - say: A gap can open at other times. The open connection only runs one way, so the page asks with an ordinary request.
+  term: backfill
+- step: take-back
+  frame: So far everything carries a goal out. At 15:47:35 it's ruled out, and has to come back. The score drops to one all.
+  ask: What should change on Nadia's screen, besides the score?
+  answers:
+    right:
+    - The goal's line. Cross it out, and say why.
+    - The page should show that the goal was cancelled, and keep the line so it makes sense.
+    wrong:
+    - says: Only the score
+      breaks: The page would still say "Goal, Duarte", under a score that doesn't count it.
+      shows: ruled-out@score-only
+    - says: Remove the goal's line
+      breaks: The page agrees with itself. But a fan who saw the goal is left wondering where it went.
+    - says: Delete the goal's row from the log
+      breaks: The numbers would have a hole. And a page that already shows the line would never hear about it.
+  hint: Look further down her page. What does it still say?
+  beats:
+  - say: With only the score changed, the page argues with itself.
+    board: ruled-out@score-only
+  - say: The ruling travels the same road as the goal. It's update forty-five, and it says that it cancels forty-two.
+    note: 45 cancels 42
+  - say: So the page finds line forty-two, crosses it out, and gives the reason. Anyone who opens the page later gets it already crossed out.
+    board: ruled-out@crossed
+  - say: Any correction works this way. A wrong scorer is a new update that names the old one.
+  - say: One rule for the writers. Never type the score into a line of commentary. A correction would have to find every line after the goal.
+- step: lost-ruling
+  frame: Nadia's gateway loses its link to the channel for 20 seconds. It misses the ruling, and half-time. Then nothing happens for 15 minutes, and {{gateway_match_fans}} on that gateway look at two to one.
+  ask: A gateway missed the ruling, and no more updates are coming. How does anyone find out?
+  answers:
+    right:
+    - The gateway checks the log's newest number every couple of seconds, and tells its fans what it has checked.
+    - Don't wait for news. Compare with the log on a timer.
+    wrong:
+    - says: The next update carries the whole score, so it fixes itself
+      breaks: The next update is the second half, 15 minutes away.
+      shows: half-time@missed
+    - says: Use a channel that never loses a message
+      breaks: It covers the dropped link. It doesn't cover an update the service never published, or a phone that lost its own connection.
+    - says: Have every phone confirm every update
+      breaks: That's millions of replies after each one, and someone has to track who hasn't answered.
+  hint: Silence looks the same whether nothing happened or something was lost. Who could you ask?
+  beats:
+  - say: The ruling is lost on the way to the gateway, and there's no later number to show a gap.
+    board: half-time@missed
+  - say: So don't wait. Every {{check_s}}, each gateway asks the log for the newest number of its matches. If it's behind, it reads the rest and sends them on.
+    board: half-time@checked
+    note: check the log, not the channel
+  - say: It asks the log, not the channel. So it also finds an update that was saved but never published.
+    board: map@lost-ruling
+  - say: 'Now the last stretch, to the phone. Every {{beat_s}}, the gateway sends a heartbeat: a small "still here", with the newest number it has checked.'
+    note: 'heartbeat: still here, at 46'
+  - say: If the page's last line is lower, it asks for the rest. If the gateway has had no answer from the log for {{beat_s}}, the heartbeat says so, and the page marks its score unconfirmed.
+  - say: And if no heartbeat comes for {{grey_s}}, the page turns the score grey, and connects again. So within that time, a screen is checked, or says it isn't.
+  - say: One query covers every match a gateway follows. So all those checks are {{check_rate}}, and the database hardly notices.
+  term: heartbeat
+- step: silent-feed
+  frame: The second half. At 16:20, Tom's tablet loses its signal. Three seconds later Stonebridge score. Every screen agrees with the log, and the log says one all.
+  ask: No updates have come from Tom's tablet for a while. Is the match quiet, or is the feed dead?
+  answers:
+    right:
+    - We can't tell from events alone. Ask the feeds for heartbeats, and switch to the standby when the lead goes silent.
+    - Make each feed say "still here" on a timer.
+    wrong:
+    - says: Switch if no event has come for a minute
+      breaks: Half-time is 15 minutes without one, and nothing is wrong.
+    - says: Take events from both feeds while the lead is unsure
+      breaks: That's the goal counted twice again, under two ids.
+      shows: one-goal@both
+    - says: The standby has a goal the lead doesn't, so switch
+      breaks: That happens for some seconds after every goal, since one feed is always first. We'll use that difference in the next step, with more care.
+  hint: How did a phone tell a quiet match from a dead connection?
+  beats:
+  - say: Feeds send heartbeats too, one every {{beat_s}}. The adapters save them in the feed store, stamped by one clock, the store's own.
+    board: two-clocks@silence
+  - say: A small feed watcher reads them. When the lead has been silent for {{silent_s}} and the standby hasn't, it makes the standby the lead.
+    board: two-clocks@switch
+    note: '{{silent_s}} silent: switch the lead'
+  - say: A standby taking over is called a failover.
+    board: map@silent-feed
+    note: failover
+  - say: Then Tom's tablet comes back, and sends its saved taps. The log checks who leads as it takes the next number. Tom doesn't, so they're refused.
+    note: the log checks who leads
+  - say: The late taps still go to the feed store. We'll need them.
+  - say: 'What if both feeds are silent, or a match has only one? Then there''s nothing to switch to. The watcher calls a person, and has one more update added to the log: "updates paused". Every page shows it.'
+    note: 'no feed left: "updates paused"'
+  term: failover
+- step: feeds-differ
+  frame: The provider leads now. But it reported Stonebridge's goal while it was still the standby. So the goal is in the feed store, not in the log, and every screen still says one all.
+  ask: How do we find every goal like that, and what do we do with it?
+  answers:
+    right:
+    - Pair the two feeds' goals, and look at what's left over. Add the lead's, and ask a person when they still disagree.
+    - Compare the feed store with the log, goal by goal.
+    wrong:
+    - says: Look only for goals that one feed has and the other doesn't
+      breaks: It misses a ruling that only one feed has. Both have the goal, so nothing is left over, and a wrong score stays up.
+    - says: Copy everything the new lead ever sent into the log
+      breaks: Its goals from before the switch are in the log already, under Tom's ids. They'd count twice.
+    - says: Believe whichever feed reported it first
+      breaks: Being first doesn't make it right. The faster feed can type the wrong team too.
+    - says: Always believe the lead
+      breaks: No person needed. But the lead's mistakes stay up until it corrects them itself.
+  hint: Put the two lists of goals side by side. Which goal has no partner?
+  beats:
+  - say: Put the goals side by side. Two are a pair when they're for the same team, in the same order, and close in time. Ruled-out goals are paired too, or one feed's third goal could line up with the other's second.
+    board: pairs@left-over
+  - say: One is left over. The lead has it, and the log doesn't. So the score service adds it, and every screen goes to one, two.
+    board: pairs@added
+    note: 'lead has it, log doesn''t: add it'
+  - say: Pairs guard the switch too. Say Tom's tablet logs a goal and dies, and the provider reports it after taking over, with a new id. So for a few minutes after a switch, we look for a pair first. If it's in the log already, we add nothing.
+    note: 'after a switch: look for a pair first'
+  - say: Later, the provider reports a goal for Larkfield. Tom's tablet is back as the standby, and has none. Right after a goal that's normal, so wait {{differ_s}}.
+    board: pairs@doubt
+  - say: Then a new update marks the goal "being checked" on every page, and somebody at our desk decides. Their answer is one more update.
+    note: 'after {{differ_s}}: a person decides'
+  - say: A pair can differ too. One feed has ruled the goal out, and the other hasn't. That gets the same wait, the same mark and the same person.
+  - say: Comparing two records of the same thing, and settling what doesn't match, is reconciliation.
+    board: map@feeds-differ
+    note: reconciliation
+  - say: The cost is that a wrong goal looks like any other at first. And somebody has to be at the desk.
+  term: reconciliation
+recap:
+- say: Here's the whole system. We followed one goal from a tablet to a train, and then back again.
+  board: map
+- say: Out in the stadium, one lead feed writes to one match log. Every event gets a number, and a ruling cancels a goal by its number.
+- say: On the way out, one update becomes a copy for each gateway, and each gateway writes to its own fans. The CDN takes the crowd that opens the page.
+  board: flow-goal
+- say: Then we made it safe. A page keeps the newest version, asks for the lines it missed, and says so when it can't be sure.
+- say: And behind the log, we watch the feeds. One takes over when the other goes silent, and a person settles what they can't.
+- say: If you remember one thing, make it this. Keep one record that's right, number everything in it, and let every copy say how far it has got.
