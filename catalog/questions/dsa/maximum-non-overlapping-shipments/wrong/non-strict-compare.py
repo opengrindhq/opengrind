@@ -4,9 +4,11 @@ def max_shipments(weight: list[int]) -> int:
     last_end = -1
     count = 0
     for r in range(len(weight)):
-        while stack and weight[stack[-1]] < weight[r]:
+        w = weight[r]
+        while stack and weight[stack[-1]] < w:
             stack.pop()
-        if stack and stack[-1] > last_end:
+        start = stack[-1] if stack else -1
+        if start > last_end:
             count += 1
             last_end = r
         stack.append(r)

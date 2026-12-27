@@ -1,8 +1,10 @@
-Here is a row of `n` whole numbers called `weight`. Each number is how heavy one parcel is, and the parcels keep their order.
+Parcels stand in a row. `weight[i]` is the weight of the parcel at position `i`.
 
-A block is any unbroken stretch of neighbouring values from the row. You may choose several blocks, but no position in the row can belong to two chosen blocks. A block counts only when its final value is smaller than the biggest value inside that block.
+A shipment is a contiguous subarray: one or more parcels next to each other, in the order they stand. It is valid when its last parcel is strictly lighter than its heaviest parcel.
 
-Return the greatest number of counted blocks you can choose.
+<figure data-figure="question"></figure>
+
+Choose valid shipments so that no parcel is in two of them. Some parcels may be left out. Return the largest number of shipments you can choose, or 0 if none is valid.
 
 ## Constraints
 

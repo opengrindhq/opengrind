@@ -1,9 +1,12 @@
 function maxShipments(weight) {
-    const stack = [];
-    let lastEnd = -1, count = 0;
+    const stack = []; // positions that can still be the nearest heavier one; the lightest is on top
+    let lastEnd = -1; // where the last taken shipment ends
+    let count = 0;
     for (let r = 0; r < weight.length; r++) {
-        while (stack.length && weight[stack[stack.length - 1]] <= weight[r]) stack.pop();
-        if (stack.length && stack[stack.length - 1] > lastEnd) {
+        const w = weight[r];
+        while (stack.length && weight[stack[stack.length - 1]] <= w) stack.pop();
+        const start = stack.length ? stack[stack.length - 1] : -1; // the nearest heavier position before r
+        if (start > lastEnd) {
             count++;
             lastEnd = r;
         }

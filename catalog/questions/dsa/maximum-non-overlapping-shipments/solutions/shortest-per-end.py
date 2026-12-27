@@ -1,11 +1,13 @@
 def max_shipments(weight: list[int]) -> int:
-    stack = []
-    last_end = -1
+    stack = []  # positions that can still be the nearest heavier one; the lightest is on top
+    last_end = -1  # where the last taken shipment ends
     count = 0
     for r in range(len(weight)):
-        while stack and weight[stack[-1]] <= weight[r]:
+        w = weight[r]
+        while stack and weight[stack[-1]] <= w:
             stack.pop()
-        if stack and stack[-1] > last_end:
+        start = stack[-1] if stack else -1  # the nearest heavier position before r
+        if start > last_end:
             count += 1
             last_end = r
         stack.append(r)
