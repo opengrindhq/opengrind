@@ -10,8 +10,10 @@ class RateLimiter {
     }
 
     public boolean allow(int time) {
-        while (head < times.size() && times.get(head) <= time - window) head++;
-        if (times.size() - head < maxCalls) {
+        int cutoff = time - window;
+        while (head < times.size() && times.get(head) <= cutoff) head++;
+        int inWindow = times.size() - head;
+        if (inWindow < maxCalls) {
             times.add(time);
             return true;
         }

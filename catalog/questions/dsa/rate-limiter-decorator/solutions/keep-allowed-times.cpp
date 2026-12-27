@@ -4,12 +4,14 @@ using namespace std;
 class RateLimiter {
     int maxCalls, window;
     vector<int> times;
-    size_t head = 0;
+    int head = 0;
 public:
     RateLimiter(int maxCalls, int window) : maxCalls(maxCalls), window(window) {}
     bool allow(int time) {
-        while (head < times.size() && times[head] <= time - window) head++;
-        if (times.size() - head < (size_t)maxCalls) {
+        int cutoff = time - window;
+        while (head < (int)times.size() && times[head] <= cutoff) head++;
+        int inWindow = (int)times.size() - head;
+        if (inWindow < maxCalls) {
             times.push_back(time);
             return true;
         }
