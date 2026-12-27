@@ -1,0 +1,192 @@
+# The interviewer's notes for LinkedIn Connections, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design connections for a professional network. Members send, accept and withdraw connection requests, and each member has a list of their connections. On search pages, everyone gets a badge that says how far away they are, 1st, 2nd or 3rd. How would you build it?
+clarifications:
+- ask: Must both people agree to connect?
+  answer: Yes. One asks, the other accepts or declines. Until then, the one who asked can withdraw. Later, either can remove the connection.
+- ask: When a request is accepted, how soon must both see it?
+  answer: On each other's profile, at once. In their lists, within a few seconds. Never on one side for good.
+- ask: How far do we count degrees?
+  answer: 1st, 2nd and 3rd. Anyone further gets no badge.
+- ask: How fresh must the badges be?
+  answer: A member's own changes should show within seconds. Changes between two other people can take up to an hour.
+- ask: What does a block do?
+  answer: It ends any request or connection between the two, and stops new ones, from the moment it's confirmed. Each person can lift only their own.
+- ask: What limits are there?
+  answer: '{{weekly_limit}} sent in any seven days, and {{connection_cap}} for one member.'
+- ask: How many members, and how many connections each?
+  answer: About {{members}}, with {{per_member}} each on average.
+  shows: question
+- ask: How many changes do we get?
+  answer: In a day, {{sends_day}} sent, {{accepts_day}} and about {{other_day}} of other kinds. Take the peak as three times the average.
+- ask: How often are badges shown, and how fast?
+  answer: '{{pages_rate}} at peak, with ten people on a search page. A visit is about {{visit_pages}}. The badges have {{badge_budget}}, for 99 pages in 100.'
+- ask: What can one machine do?
+  answer: One database takes about {{db_writes}} and holds {{db_bytes}} comfortably. One machine reads about {{list_rate}} from memory, and one read takes about {{list_read_ms}}.
+- ask: Do we build search, messages or suggestions?
+  answer: No. Search finds the ten people. We only give each one a badge.
+path:
+- phase: Scope and sizes
+  minutes: 5
+  steps: []
+- phase: 'One pair: requests, races, retries and blocks'
+  minutes: 14
+  steps:
+  - one-table
+  - one-pair
+  - two-taps
+  - old-accept
+  - block
+- phase: 'Many machines: lists, crashes and limits'
+  minutes: 12
+  steps:
+  - two-lists
+  - both-lists
+  - weekly-limit
+- phase: 'The degree: one profile, then a page, then changes'
+  minutes: 14
+  steps:
+  - both-ends
+  - one-set
+  - old-set
+probes:
+- step: one-table
+  first: What do you store for a request, and what do you store for a connection?
+  push:
+  - Which of the two people may make each change?
+  good: One record with a state, where an accepted request is the connection. Says who may accept, decline, withdraw and remove.
+- step: one-pair
+  first: Two people tap Connect on each other in the same moment. What's in your tables a second later?
+  push:
+  - Walk me through both servers, line by line.
+  - One of them withdrew last month. What happens when they ask again?
+  good: One row for the pair, with the ids in a fixed order and a unique key, so one insert wins. The second Connect counts as an accept. Asking again updates the same row, only if nothing is pending or accepted.
+- step: two-taps
+  first: She withdraws while he accepts. What does each of them see?
+  push:
+  - Your server read the state a moment ago. Is it still true when you write?
+  - How does the server know its tap didn't get through?
+  good: Checks and changes in one statement, so one of the two changes no row. The server sees that from the row count, reads the row again and tells the person what's true now. A row lock is also right, at the cost of holding it across a round trip.
+- step: old-accept
+  first: His phone never got the reply to an accept, so it sends it again two minutes later. What could have happened in between?
+  push:
+  - Suppose she removed him and asked again in those two minutes.
+  - Does your fix still let two crossing Connects end in a connection?
+  good: 'Numbers the row''s changes, and the app sends back the number it showed. An old accept changes nothing, and an ordinary repeat gets the same answer as the first. A crossing Connect still counts when the row is exactly one change on and pending from the other person.'
+- step: block
+  first: He blocks her while her request is on its way. What happens?
+  push:
+  - What if both have blocked each other, and one lifts it?
+  good: Keeps the block in the pair's row, one mark for each person, and adds the row if there isn't one. Every other move checks both marks in its update. A block wins from any state and ends what was there.
+- step: two-lists
+  first: The connections don't fit one database. How do you split them?
+  push:
+  - How many machines answer when he opens his list?
+  - How do you show a list of thousands?
+  good: 'Works out that the pairs take {{pair_bytes}}. Keeps a row for each pair as the truth, and a list for each member on one machine. Reads a long list a page at a time, from the last row shown.'
+- step: both-lists
+  first: The server dies halfway through an accept. Which records are wrong, and who fixes them?
+  push:
+  - What if the program that repairs it dies halfway too?
+  - An older change arrives after a newer one. What does the list show?
+  good: 'Saves a note of the work in the same transaction as the pair row, and a worker fills both lists from it. Repeats and late notes are safe because a list row takes only a higher number, and removed people keep a marked row with their number.'
+- step: weekly-limit
+  first: A script with one request left this week fires hundreds at once. How many get through?
+  push:
+  - The request is refused after you've counted it. Do you give it back?
+  - What if you never hear whether it was written?
+  good: Takes a place first, in one transaction on that member's own shard. Gives it back only when the pair row proves the request was never made, and keeps it when no answer comes. So a request that was made always holds a place.
+- step: both-ends
+  first: She opens a stranger's profile. How do you find out whether they're within three steps?
+  push:
+  - How many lists does that read, for someone with {{per_member}}?
+  - Does your way ever miss a path of three?
+  good: 'Two steps from one person and one from the other, which reads {{ends_lists}} instead of {{walk_lists}}. Says why the last person before the end is always in both groups.'
+- step: one-set
+  first: Now it's ten people on a page, and {{pages_rate}}. Does that still work?
+  push:
+  - What's different between her first page and her second?
+  - What does she see while the first page is still working it out?
+  good: 'Keeps the viewer''s two-step set in one server''s memory for the visit, and reads one list for each stranger. Sizes it, about {{set_bytes}} each and {{sets_total}} in all. Says what serves the list reads and who has the same lists if that machine dies, and lets a page go out without late badges.'
+- step: old-set
+  first: She removes someone and searches again. What do her badges say?
+  push:
+  - Suppose you were still working out her badges when she removed him.
+  - Two other people part. When does she notice?
+  good: 'Gives her list a number, and compares it with the one her set was built from on every page. Uses an expiry, inside the agreed hour, for changes between other people.'
+- step: connection-cap
+  first: He accepts, and one of them already has {{connection_cap}}. What happens?
+  good: Takes a place in both people's counts before the accept, and gives the first back if the second is full. Does the same for two Connects that cross. Frees the places once when the connection is removed or blocked. After a crash, makes the slow accept fail before freeing the places it held.
+- step: big-lists
+  first: What about a viewer with {{connection_cap}}?
+  good: Works from the other people's end until the set is ready, or leaves 3rd badges off. Sees that both ends can be long.
+- step: breaks-first
+  first: One of the servers that holds these sets dies at peak. What happens next?
+  good: 'Its viewers move and need new sets at once. The other servers keep memory free for those sets. Limits how many are built at a time, lets pages go out with fewer badges, and checks that the list reads have room to spare.'
+- step: sweep
+  first: How would you find out that a connection shows on one side only?
+  good: A job compares both lists with the pair row, repairs the list and never the pair, and counts repairs. More than zero means a bug.
+wrong_roads:
+- says: Store the connection only in the two members' lists
+  exposes: No single record decides when both act at once, and a crash between two writes leaves one side.
+  shows: three-writes@half-done
+- says: Read the state, check it in the server, then write
+  exposes: Two servers can both read "pending" and both write. Each person is told something different.
+  shows: same-second@both-told-yes
+- says: Keep blocks in a table of their own and check it first
+  exposes: The block can land between the check and the write.
+  shows: block-meets-ask@two-places
+- says: Work out every pair's degree ahead of time
+  exposes: Each member has up to tens of millions of people within three steps, and one change touches a huge number of them.
+- says: Pick a graph database, and let it find the path
+  exposes: It still reads a list for each person it passes. Ask how many that is, and from which end it starts.
+- says: Give a place back whenever sending fails
+  exposes: A timeout may hide a request that was made. Then it's live and holds no place, so a script can go over the limit.
+levels:
+  mid: Models a request with states and says who may make each move. Reaches one row for each pair and an update that checks the state, with a push. Keeps a list for each member once the data is split, and finds that walking three steps out reads too much.
+  senior: Finds the races without being shown them, and closes each in one statement. Saves the list work with the pair row and explains why doing it twice is safe. Starts the degree from both people, and keeps the viewer's side between pages.
+  staff: 'Numbers the changes, and uses that one idea for late taps, late notes and old sets. Says exactly when a weekly place may go back. Works out what the list reads need, what a page shows when badges are late, and what happens when a server full of sets dies. Names what they''d watch.'
+rubric:
+- dimension: requirements
+  strong: Asks who must agree, how soon both must see it, how far degrees go, how fresh badges are, and what a block and the limits mean.
+  weak: Starts with tables or a graph, and never asks what both people must see.
+  level:
+    mid: Asks who may do what to a request.
+    senior: Separates what must be right at once, the pair, from what may lag, the lists and badges.
+    staff: Also settles whose changes must show within seconds, and what a block must stop.
+- dimension: estimation
+  strong: Sees that the changes fit one database and the pairs don't. Counts the lists that a three-step walk reads.
+  weak: Works out storage that decides nothing, or says the graph is "too big" with no number.
+  level:
+    mid: Works out the size of the pairs, or the changes a second.
+    senior: Counts the lists read from one end and from both, without a push.
+    staff: Sizes the kept sets and the machines the list reads need, with room to spare.
+- dimension: architecture
+  strong: Pair rows as the truth, lists filled from saved notes, places on the member's own shard, and degree servers with a set for each viewer.
+  weak: One service that writes everywhere, or a graph database that's expected to do it all.
+  level:
+    mid: Reaches a pair row and a list for each member.
+    senior: Adds the saved note and the worker, and a separate path for reading degrees.
+    staff: Ties each part to what it protects, and says which data is only a copy.
+- dimension: deepDive
+  strong: Walks through two servers line by line, finds the gap, and closes it. Does the same for retries, blocks, places and crashes.
+  weak: Says "use a transaction" or "use a lock" without saying what's inside it.
+  level:
+    mid: Closes the withdraw and accept race once shown it.
+    senior: Finds the late accept or the half-done accept alone.
+    staff: Handles a place whose request got no answer, and a set built while the list changed.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: old rows that must stay, lists that lag, a place that may be lost, badges that can be half an hour old.'
+  weak: Presents every choice as free.
+  level:
+    mid: Knows that lists can lag behind the pair.
+    senior: Weighs a transaction over three machines against notes and a worker.
+    staff: Names a cost for every choice unasked, and who feels it.
+- dimension: communication
+  strong: Uses two named people and one request, and says what each of them sees.
+  weak: Talks about consistency in general, and never says what a person is told.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with the case that breaks before each fix.
+    staff: Keeps time across the two halves of the question, and steers to the hardest open point.
+notes: 'The question has two halves, the pair and the degree. Many candidates rush to the graph and never say who wins when two people act at once, so spend the first phase there. Never hand over a fix. When a candidate is stuck, ask them to walk through two servers one line at a time, or ask what each person sees. If they lock the row, that is correct: ask what happens when the server that holds the lock dies, and move on. If they use one transaction over three machines, that works at a cost: ask what an accept does when one of the three is down. Deleting the set on a change and only letting it expire both fail for Maya''s own changes, so neither is a full answer. If they use a log or a queue between the pair and the lists, that is fine as long as the message can''t be lost in a crash. Don''t give the list counts until they have tried to work them out. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so that both halves get asked.'

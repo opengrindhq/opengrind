@@ -1,0 +1,132 @@
+# LinkedIn Connections' numbers. Every given is an assumption, and each shows only where it
+# decides something; the outline names which step shows which.
+given:
+- {id: members, label: Members, value: 1000000000, unit: members}
+- {id: per_member, label: Connections one member has on average, value: 400, unit: connections}
+- {id: sends_day, label: Requests sent in a day, value: 100000000, unit: requests}
+- {id: accepts_day, label: Requests accepted in a day, value: 40000000, unit: accepts}
+- {id: other_day, label: 'Withdrawals, removals and blocks in a day', value: 10000000, unit: changes}
+- {id: peak_factor, label: The busiest second against the average one, value: 3, unit: times}
+- {id: db_writes, label: Writes a second one database takes, value: 10000, unit: writes a second}
+- {id: row_bytes, label: 'Bytes for one row, of a pair or of a list', value: 40, unit: bytes}
+- {id: db_bytes, label: What one database holds comfortably, value: 2000000000000, unit: bytes}
+- {id: weekly_limit, label: Requests one member may send in any seven days, value: 100, unit: requests}
+- {id: connection_cap, label: Most connections one member may have, value: 30000, unit: connections}
+- {id: claim_s, label: How long a list worker's claim on a note lasts, value: 30, unit: seconds}
+- {id: pages_rate, label: Pages with badges at peak, value: 50000, unit: pages a second}
+- {id: people_page, label: People on one search page, value: 10, unit: people}
+- {id: visit_pages, label: Pages with badges in one visit, value: 20, unit: pages}
+- {id: badge_budget, label: 'What a page has for its badges, for 99 pages in 100', value: 200, unit: ms}
+- {id: badge_wait, label: How long a page waits for badges before it goes without, value: 150, unit: ms}
+- {id: list_read_ms, label: 'Time to read one list, slow reads included', value: 2, unit: ms}
+- {id: reads_at_once, label: Lists one degree server reads at once for a viewer, value: 100, unit: lists}
+- {id: list_rate, label: Lists one machine reads from memory in a second, value: 20000, unit: lists a second}
+- {id: id_bytes, label: 'Bytes for one id in a sorted set, stored as the gap to the last', value: 2, unit: bytes}
+- {id: set_ttl, label: How long a viewer's set lives, value: 30, unit: minutes}
+- {id: server_sets, label: Memory for sets on one degree server, value: 64000000000, unit: bytes}
+- {id: spare_factor, label: Degree servers we run against what the sets need, value: 1.3, unit: times}
+
+sums:
+- id: changes_peak
+  label: Changes a second at peak
+  formula: (sends_day + accepts_day + other_day) / DAY * peak_factor
+  unit: changes a second
+  how: '{{sends_day}}, {{accepts_day}} and {{other_day}} in a day, spread over its seconds, and {{peak_factor}} that at the peak'
+- id: pair_bytes
+  label: Every connection, stored once
+  formula: members * per_member / 2 * row_bytes
+  unit: bytes
+  how: '{{members}} with {{per_member}} each, halved since two people share one, times {{row_bytes}}'
+- id: list_bytes
+  label: 'Every connection again, in both members'' lists'
+  formula: 2 * pair_bytes
+  unit: bytes
+  how: 'the {{pair_bytes}} of pairs, once for each of the two people'
+- id: two_steps
+  label: People two steps from one member, about
+  formula: per_member * per_member
+  unit: people
+  how: each of a member's {{per_member}} has {{per_member}} of their own
+- id: walk_lists
+  label: Lists read to walk three steps out from one person
+  formula: 1 + per_member + two_steps
+  unit: lists
+  how: 'their own list, one for each of {{per_member}}, and one for each of {{two_steps}}'
+- id: walk_time
+  label: Time to walk three steps out
+  formula: walk_lists / reads_at_once * list_read_ms / 1000
+  unit: seconds
+  how: '{{walk_lists}}, read {{reads_at_once}} at a time, each round taking {{list_read_ms}}'
+- id: ends_lists
+  label: Lists read when we start from both people
+  formula: 2 + per_member
+  unit: lists
+  how: both people's lists, and one for each of the viewer's {{per_member}}
+- id: ends_time
+  label: Time to start from both people
+  formula: (1 + ceil(per_member / reads_at_once)) * list_read_ms
+  unit: ms
+  how: 'both lists in one round, then {{per_member}} read {{reads_at_once}} at a time, each round taking {{list_read_ms}}'
+- id: walk_reads
+  label: Lists read a second if every page starts afresh
+  formula: pages_rate * (1 + per_member + people_page)
+  unit: lists a second
+  how: '{{pages_rate}}, each reading the viewer''s list, those of {{per_member}}, and those of {{people_page}}'
+- id: visits_rate
+  label: Visits that start in a second
+  formula: pages_rate / visit_pages
+  unit: visits a second
+  how: '{{pages_rate}}, at {{visit_pages}} in a visit'
+- id: set_reads
+  label: Lists read a second with a set kept for each viewer
+  formula: pages_rate * (1 + people_page) + visits_rate * (1 + per_member)
+  unit: lists a second
+  how: 'each page reads the viewer''s list and those of {{people_page}}; each of {{visits_rate}} builds one set'
+- id: walk_machines
+  label: Machines to read the lists if every page starts afresh
+  formula: ceil(walk_reads / list_rate)
+  unit: machines
+  how: '{{walk_reads}}, at {{list_rate}} for one machine'
+- id: set_machines
+  label: Machines to read the lists with a set for each viewer
+  formula: ceil(set_reads / list_rate)
+  unit: machines
+  how: '{{set_reads}}, at {{list_rate}} for one machine'
+- id: list_machines
+  label: 'Machines we run for the list copies, each list on two of them'
+  formula: 2 * set_machines
+  unit: machines
+  how: 'the {{set_machines}} the peak needs, and a second one with the same lists for each'
+- id: set_bytes
+  label: One viewer's set, about
+  formula: two_steps * id_bytes
+  unit: bytes
+  how: '{{two_steps}} at {{id_bytes}} each'
+- id: sets_total
+  label: Every set in memory at once
+  formula: visits_rate * set_ttl * 60 * set_bytes
+  unit: bytes
+  how: '{{visits_rate}}, each keeping {{set_bytes}} for {{set_ttl}}'
+- id: all_sets
+  label: A set for every member
+  formula: members * set_bytes
+  unit: bytes
+  how: '{{members}} at {{set_bytes}} each'
+- id: degree_servers
+  label: Degree servers to hold the sets
+  formula: ceil(sets_total / server_sets)
+  unit: degree servers
+  how: '{{sets_total}}, at {{server_sets}} for one server'
+- id: degree_run
+  label: Degree servers we run, so the rest can take in a dead one's sets
+  formula: ceil(degree_servers * spare_factor)
+  unit: degree servers
+  how: '{{spare_factor}} the {{degree_servers}} that the sets need'
+- {id: ends_page, label: Lists read to do a whole page from the other people's end, formula: people_page * per_member, unit: lists, aside: true, how: 'the connections of each of {{people_page}} on the page'}
+- {id: ends_page_time, label: Time to do a whole page from the other people's end, formula: ceil(ends_page / reads_at_once) * list_read_ms, unit: ms, aside: true, how: '{{ends_page}}, read {{reads_at_once}} at a time'}
+- {id: big_set, label: 'People in the set of a member at the cap, about', formula: connection_cap * per_member, unit: people, aside: true, how: 'each of {{connection_cap}} has {{per_member}} of their own'}
+- {id: big_set_time, label: Time to read the lists for a set at the cap, formula: ceil(connection_cap / reads_at_once) * list_read_ms, unit: ms, aside: true, how: '{{connection_cap}}, read {{reads_at_once}} at a time'}
+- {id: lost_reads, label: 'Lists read to rebuild every set one degree server held, at most', formula: visits_rate * set_ttl * 60 / degree_run * (1 + per_member), unit: lists, aside: true, how: 'the sets one of {{degree_run}} held, each needing its viewer''s list and those of {{per_member}}'}
+- {id: spare_reads, label: Lists a second the list copies have to spare at peak, formula: list_machines * list_rate - set_reads, unit: lists a second, aside: true, how: 'what {{list_machines}} can read, less the {{set_reads}} the peak uses'}
+- {id: rebuild_s, label: Time to rebuild them with everything the copies can spare, formula: lost_reads / spare_reads, unit: seconds, aside: true, how: '{{lost_reads}} at {{spare_reads}}'}
+- {id: old_rows_year, label: Pair rows a year of requests nobody accepted, formula: (sends_day - accepts_day) * 365 * row_bytes, unit: bytes, aside: true, how: 'the requests a day that aren''t accepted, for a year, at {{row_bytes}} each'}
