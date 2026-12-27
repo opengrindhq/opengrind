@@ -20,7 +20,7 @@ In alphabetical order, every word between two words shares at least the letters 
 
 ## Traps
 
-- **Looking only at the word above.** Ask: "Could the word below share more?" Show `above-only`, then let them run `next-neighbour-trap`.
+- **Looking only at the word above.** Ask: "Could the word below share more?" Show the picture of checking only the word above, then let them run `next-neighbour-trap`.
 - **Returning answers in alphabetical order.** Ask which word the first answer belongs to. Let them run `example-1`.
 - **Returning only the shared letters.** Ask whether another word still starts with that prefix. Let them run `two-words-share-one`.
 - **Reading past the ends of the list.** The first word has none above it and the last has none below. Ask what happens with one word, and let them run `single-word`.
