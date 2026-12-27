@@ -49,7 +49,7 @@ A group has to beat every smaller value in its rows and columns. The largest kep
 
 - **Giving all equal values one rank** fails on `example-1`, the grid with rows 3, 1, 2 and 1, 3, 9. The lower 3 gets rank 3, but it has only 1s to beat, so it should be 2.
 - **Keeping the joins for the next value** gives the lower 3 in `example-1` the same wrong rank. The joins left by the 1s still tie its row and column to those of the top 3.
-- **Matching a cell only with its direct neighbours in the tie** gives the top-left 5 in `linked-ties` rank 2. The 3 it must match is two links away.
+- **Matching a cell only with its direct neighbours in the tie** gives the top-left 5 in `linked-ties` rank 2. The bottom 5, which needs rank 3, is two links away.
 
 ### Cost
 

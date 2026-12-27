@@ -17,7 +17,7 @@ From the smallest value up, a cell only has to beat the largest rank already giv
 7. Go back to the grid in `question`. Which 5s must match? Do the top-left one and the bottom one share a line? Show the first stage of `links`.
 8. What does one cell tell you about its row and its column? Show the lines, then the groups.
 9. One group covers several rows and columns. Which rank must it beat? Show `by-value`, then step through it.
-10. The 5s joined rows 0 and 2. Should that still hold when you reach the 8s?
+10. The 5s joined row 1 to column 1. Should that still hold when you reach the 8s?
 
 ## Traps
 
