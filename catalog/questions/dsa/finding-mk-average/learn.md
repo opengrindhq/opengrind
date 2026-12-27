@@ -24,7 +24,7 @@ The middle needs no sorted list. The window's total, minus the sum of the k smal
 
 ## Traps
 
-- **Keeping old numbers.** Ask: "Which numbers still count after the fifth add?" Let them run `old-numbers-stay-in`.
+- **Keeping old numbers.** Ask: "Which numbers still count after the fifth add?" Let them run `example-1`.
 - **Taking the newest number out of the tree.** The one that leaves is the front of the queue. Let them run `old-numbers-stay-in`.
 - **Taking every copy of the last value.** Only the places still empty are filled. Ask: "How many of the 3s do you need?" Let them run `duplicates-split-by-trim`.
 - **Starting the walk with too small a step.** Then large values are never reached. Ask: "How far can all your steps get you in total?" Let them run `largest-values`.
