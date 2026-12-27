@@ -1,8 +1,18 @@
-You are given `values`, the values of a singly linked list in order from the head, and `pos`. Build the list yourself with one node per value. Node `i` links to node `i + 1`. The last node links to nothing, unless `pos` is at least 0. In that case the last node links back to node `pos`, which makes a loop.
+You are given `values`, the values of a singly linked list from the head to the last node, and `pos`. First build the list, with one node for each value:
 
-Detect whether the list has a cycle. If it does, remove the cycle by breaking the one link that closes it, so the last node links to nothing. If there is no cycle, change nothing.
+- Each node links to the next one.
+- If `pos` is `0` or more, the last node links back to node `pos`, counting from 0 at the head. The list then has a cycle: following the links goes round for ever.
+- If `pos` is `-1`, the last node links to nothing, and there is no cycle.
 
-Return the values of the list from the head, one value for each node, in order. The tests check only this returned list, which always equals `values`, so they cannot see whether the cycle was really cut. Cut it anyway, and list exactly one value per node by walking the list from the head.
+Find out from the links whether the list has a cycle. If it does, remove it by cutting the one link that closes it, so the last node links to nothing. If it doesn't, change nothing.
+
+<figure data-figure="question"></figure>
+
+Return the values of the list from the head, one for each node, in order.
+
+The last node can link back to any node: the head, one in the middle, or itself. Values can repeat, and two nodes with the same value are still different nodes.
+
+The returned list always equals `values`, so the tests can't see whether you really cut the cycle. Cut it anyway, and read the values by walking the list from the head.
 
 ## Constraints
 
