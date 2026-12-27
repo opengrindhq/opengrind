@@ -17,7 +17,8 @@ def round_robin(arrival: list[int], burst: list[int], quantum: int) -> list[int]
             p += 1
         i = line.popleft()
         run = min(quantum, remaining[i])
-        now += run
+        start = now
+        now = start + run
         remaining[i] -= run
         while p < n and arrival[order[p]] <= now:
             line.append(order[p])

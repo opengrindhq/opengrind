@@ -22,7 +22,8 @@ public:
             int i = line.front();
             line.pop_front();
             int run = min(quantum, remaining[i]);
-            now += run;
+            int start = now;
+            now = start + run;
             remaining[i] -= run;
             while (p < n && arrival[order[p]] <= now) line.push_back(order[p++]);
             if (remaining[i] > 0) line.push_back(i);

@@ -1,13 +1,15 @@
-There are `n` processes, numbered from 1 to `n`. Process `i` arrives at time `arrival[i - 1]` and needs `burst[i - 1]` units of CPU time in total.
+One CPU runs `n` processes, numbered from 1 to `n`. Process `i` arrives at time `arrival[i - 1]` and needs `burst[i - 1]` units of CPU time in total. Arrival times can be in any order, and they can repeat.
 
-The CPU runs processes in slices. When it picks a process, that process runs for at most `quantum` units. If it still needs CPU time, it waits to be picked again. Time starts at 0. A process can be picked only after it has arrived. The CPU sits idle only when no process is waiting.
+Time starts at 0. The CPU runs one process at a time, in slices. A slice lasts `quantum` units, or less if the process finishes sooner. A process that still needs time after its slice goes back to waiting. The CPU starts the next slice at once, and it is idle only when no process is waiting.
 
-When events happen at the same moment, these rules apply:
-- Processes that arrive at the same time join the wait in order of lower number first.
-- A new arrival joins the wait before a process that has just finished a slice and still needs time.
-- Otherwise, processes are picked in the order they started waiting.
+The CPU always picks the process that started waiting first. A process starts waiting when it arrives, and again after each slice it doesn't finish in. When two start waiting at the same moment:
 
-Return a list where entry `i` is the time at which process `i + 1` finishes all of its CPU time.
+- Of two that arrive together, the lower number goes first.
+- A process that arrives goes ahead of one whose slice has just ended.
+
+<figure data-figure="question"></figure>
+
+Return a list where entry `i`, counting from 0, is the time at which process `i + 1` finishes.
 
 ## Constraints
 
