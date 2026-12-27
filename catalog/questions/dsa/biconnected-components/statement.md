@@ -1,8 +1,18 @@
-You are given an undirected graph with `n` nodes, numbered from 1 to `n`, and a list of `edges`. Each edge joins two nodes.
+You are given an undirected graph with `n` nodes, numbered from 1 to `n`, and a list of `edges`. Each edge `[u, v]` joins nodes `u` and `v`, both ways.
 
-Two edges are in the same biconnected component when they lie on a common simple cycle, or when a chain of such pairs links them. Every edge belongs to exactly one biconnected component. An edge that lies on no cycle, such as a lone bridge, is a component on its own.
+A simple cycle leaves a node and comes back to it without using any other node, or any edge, twice. Two edges are in the same biconnected component when some simple cycle uses both of them.
 
-Return how many biconnected components the graph has. Nodes with no edges are not counted.
+- Every edge belongs to exactly one component.
+- An edge that lies on no cycle is a component on its own.
+- Two components can share a node, but never an edge.
+- A node with no edges is in no component.
+- The graph may be in several separate pieces.
+
+Return how many biconnected components the graph has.
+
+The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

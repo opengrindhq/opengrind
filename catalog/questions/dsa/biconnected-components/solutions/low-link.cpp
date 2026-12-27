@@ -5,7 +5,7 @@ using namespace std;
 class Solution {
     vector<vector<int>> adj;
     vector<int> disc, low;
-    int timer, blocks;
+    int timer, count;
 
     void dfs(int u, int parent) {
         disc[u] = low[u] = ++timer;
@@ -14,7 +14,7 @@ class Solution {
             if (disc[v] == 0) {
                 dfs(v, u);
                 low[u] = min(low[u], low[v]);
-                if (low[v] >= disc[u]) blocks++;
+                if (low[v] >= disc[u]) count++;
             } else {
                 low[u] = min(low[u], disc[v]);
             }
@@ -31,10 +31,10 @@ public:
         disc.assign(n + 1, 0);
         low.assign(n + 1, 0);
         timer = 0;
-        blocks = 0;
+        count = 0;
         for (int s = 1; s <= n; s++) {
             if (disc[s] == 0 && !adj[s].empty()) dfs(s, 0);
         }
-        return blocks;
+        return count;
     }
 };
