@@ -1,4 +1,4 @@
-A text may contain HTML entities. An entity is a short code that stands for one special character. This parser knows six of them:
+A text may hold HTML entities. An entity is a short code that stands for one character. In this question there are six:
 
 - `&quot;` stands for a double quote, `"`.
 - `&apos;` stands for an apostrophe, `'`.
@@ -7,9 +7,15 @@ A text may contain HTML entities. An entity is a short code that stands for one 
 - `&lt;` stands for a less-than sign, `<`.
 - `&frasl;` stands for a slash, `/`.
 
-Replace every one of these codes in `text` with the character it stands for, and return the new string. Any other text stays exactly as it is. That includes codes that are not on the list, and a code that is missing its semicolon. Decoding happens in a single pass: a character that a replacement produces is never read as the start of another code.
+Given a string `text`, replace each of these codes with its character and return the new string.
+
+<figure data-figure="question"></figure>
+
+- Everything else stays as it is, including codes that are not on the list, such as `&copy;`.
+- A code must match exactly: small letters, with the semicolon at the end. `&AMP;` and `&amp` are plain text.
+- Each code is replaced once. A character that comes from a replacement is never part of another code, so `&amp;quot;` becomes `&quot;` and not `"`.
 
 ## Constraints
 
 - `1 <= text.length <= 10^5`
-- Every character in `text` has a code from 0 to 255.
+- The numeric value of every character in `text` is from 0 to 255.

@@ -13,10 +13,11 @@ function entityParser(text) {
         let matched = false;
         if (text[i] === "&") {
             for (let size = 4; size <= 7 && !matched; size++) {
-                const piece = text.slice(i, i + size);
+                const end = i + size;
+                const piece = text.slice(i, end);
                 if (codes.has(piece)) {
                     out.push(codes.get(piece));
-                    i += size;
+                    i = end;
                     matched = true;
                 }
             }

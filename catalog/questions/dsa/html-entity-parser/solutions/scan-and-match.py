@@ -3,16 +3,17 @@ def entity_parser(text: str) -> str:
     out = []
     i = 0
     while i < len(text):
+        matched = False
         if text[i] == "&":
             for size in range(4, 8):  # every code is 4 to 7 characters long
-                if text[i:i + size] in codes:
-                    out.append(codes[text[i:i + size]])
-                    i += size
+                end = i + size
+                piece = text[i:end]
+                if piece in codes:
+                    out.append(codes[piece])
+                    i = end
+                    matched = True
                     break
-            else:
-                out.append("&")
-                i += 1
-        else:
+        if not matched:
             out.append(text[i])
             i += 1
     return "".join(out)
