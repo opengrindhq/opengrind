@@ -2,8 +2,8 @@ function numberWays(hats) {
     const MOD = 1000000007;
     const n = hats.length;
     const likes = Array.from({length: 41}, () => []);  // hat -> the people who like it
-    hats.forEach((options, p) => {
-        for (const hat of options) likes[hat].push(p);
+    hats.forEach((options, person) => {
+        for (const hat of options) likes[hat].push(person);
     });
 
     const full = (1 << n) - 1;
@@ -11,12 +11,16 @@ function numberWays(hats) {
     const ways = new Array(full + 1).fill(0);
     ways[0] = 1;
     for (let hat = 1; hat <= 40; hat++) {
+        if (likes[hat].length === 0) continue;  // nobody can take it
+        // largest first, so ways[mask] doesn't count this hat yet
         for (let mask = full; mask >= 0; mask--) {
             if (ways[mask] === 0) continue;
-            for (const p of likes[hat]) {
-                if (((mask >> p) & 1) === 0) {
-                    const next = mask | (1 << p);
-                    ways[next] = (ways[next] + ways[mask]) % MOD;
+            for (const person of likes[hat]) {
+                if (((mask >> person) & 1) === 0) {
+                    const nxt = mask | (1 << person);
+                    const before = ways[nxt];
+                    const total = (before + ways[mask]) % MOD;
+                    ways[nxt] = total;
                 }
             }
         }
