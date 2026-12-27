@@ -33,7 +33,7 @@ Look at the first copy at the end. It holds both 0s and 2s. The box came back to
 
 A list is finished only when no walk adds anything new to it. So every state that needs `k` pushes is done before any state that needs `k + 1`. The first time the box is on the target, no smaller count could have put it there. If both lists run out, every state in reach was tried, and the answer is -1.
 
-The order must follow pushes, not steps. A plain queue that counts a walk like a push finds a short route, which may push more. Test `fewer-steps-more-pushes` catches this: that search returns 4, but the answer is 2.
+The order must follow pushes, not steps. A plain queue takes walks and pushes in the same order, so it finds the route with the fewest steps. That route may push more, even if only its pushes are reported. Test `fewer-steps-more-pushes` catches this: that search returns 4, but the answer is 2.
 
 ### Cost
 
