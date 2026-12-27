@@ -9,7 +9,7 @@ The picture shows the first example: three records, then three queries.
 
 <figure data-figure="question"></figure>
 
-There can be many queries, so reading every record on each one is too slow. The tests check only the answers and a time limit. Aim for about `O(log n)` per query, where `n` is how many records are stored.
+There can be many queries, so reading every record on each one is too slow. Aim for about `O(log n)` per query, where `n` is how many records are stored.
 
 ## Constraints
 
