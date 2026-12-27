@@ -38,7 +38,7 @@ Building each answer from earlier ones like this is called dynamic programming. 
 
 ### The traps
 
-Leaving the boxes as they were given loses stacks. The picture below does that on `[[2, 2, 5], [5, 3, 2]]`.
+Leaving the boxes as they were given loses stacks. The picture below does that on `[[2, 2, 5], [5, 3, 2]]`, taking the widest box first.
 
 <figure data-figure="as-given"></figure>
 

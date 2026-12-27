@@ -1,5 +1,7 @@
 You are given some rectangular boxes. Box `i` has three sides, `cuboids[i] = [w, l, h]`: its width, its length and its height as it stands now. You may turn any box, so that any of its three sides becomes the width, the length or the height.
 
+The picture below shows the boxes of the first example.
+
 <figure data-figure="question"></figure>
 
 Stack some of the boxes one on top of another, in any order. Box `a` can sit directly on box `b` when, after both are turned, all three hold:
