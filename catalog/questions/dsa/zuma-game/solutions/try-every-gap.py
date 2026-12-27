@@ -1,11 +1,12 @@
 import re
 
-GROUP = re.compile(r"(.)\1\1+")  # three or more of one color, side by side
+# (.) is any one ball, and \1\1+ is that same color two or more times again: three or more side by side.
+GROUP = re.compile(r"(.)\1\1+")
 
 
 def collapse(row: str) -> str:
     while True:
-        shorter = GROUP.sub("", row, count=1)
+        shorter = GROUP.sub("", row, count=1)  # take out only the first such group
         if shorter == row:
             return row
         row = shorter  # the two sides now touch, so look again
