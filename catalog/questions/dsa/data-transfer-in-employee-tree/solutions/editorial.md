@@ -36,7 +36,7 @@ No node is reached twice. A tree has only one path between two nodes, so the onl
 
 ### Two ways to get it wrong
 
-**Walking only into children.** It works from the root and fails from anywhere else. The picture below shows the second example, which starts at the bottom of the tree.
+**Walking only into children.** It works from the root, but from anywhere else it never reaches the parent's side. The picture below shows the second example, which starts at the bottom of the tree.
 
 <figure data-figure="only-down"></figure>
 
