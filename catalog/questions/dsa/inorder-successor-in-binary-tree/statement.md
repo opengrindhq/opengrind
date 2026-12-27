@@ -10,4 +10,3 @@ Return the value of the node visited right after the target. If the target is th
 
 - The tree has between 1 and 100,000 nodes. It can be one long chain.
 - Each value is an integer from 1 to 1,000,000,000.
-- `target` is always the value of a node in the tree.

@@ -2,7 +2,7 @@
 
 The next node can be below the target or far above it. The target has no link to its parent, so we can't climb from it.
 
-The plain way is to do the traversal the question describes and write every value down. Visit a node's left side, then the node, then its right side. A pile called `pending` holds the nodes still waiting for their left side to finish. The last node put on is the first taken off, which makes it a stack.
+The plain way is to do the traversal the question describes and write every value down. Visit a node's left side, then the node, then its right side.
 
 When the list is complete, find the target in it. The answer is the value after it, or -1 if the target is last.
 
@@ -16,7 +16,9 @@ It is correct, because the list is the traversal itself. But it stores all `n` v
 
 The answer is the first node visited after the target, so we don't need the list. We only need to remember whether the target has been visited.
 
-Walk the tree the same way, with one flag, `found`, that starts as false. Each time a node comes off `pending`, do two things in this order:
+Walk the tree the same way. A pile called `pending` holds the nodes still waiting for their left side to finish. The last node put on is the first taken off, which makes it a stack.
+
+Add one flag, `found`, that starts as false. Each time a node comes off `pending`, do two things in this order:
 
 1. If `found` is true, this node is the answer. Return its value.
 2. If this node is the target, set `found` to true.
