@@ -17,4 +17,5 @@ Return the paths of the folders that remain, in any order. The top level itself 
 - Each folder name is 1 to 10 lowercase English letters.
 - The total number of names in all paths, `sum(paths[i].length)`, is at most 2 * 10^5.
 - No path appears twice.
+- The paths can come in any order.
 - Every path's parent (the path without its last name) is also in `paths`, unless the path has only one name.
