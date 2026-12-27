@@ -3,11 +3,14 @@ function pathInZigZagTree(label) {
   let node = label;
   while (node > 1) {
     const row = node.toString(2).length;
-    // Position of the node as if its row ran left to right.
-    const normal = row % 2 === 1 ? node : (3 << (row - 1)) - 1 - node;
-    let parent = Math.floor(normal / 2);
-    // The parent's row may run right to left, so turn its position back into a label.
-    if ((row - 1) % 2 === 0) parent = (3 << (row - 2)) - 1 - parent;
+    // Row r runs from 2^(r-1) to 2^r - 1, so its two ends add up to 3 * 2^(r-1) - 1.
+    const ends = (3 << (row - 1)) - 1;
+    const endsAbove = (3 << (row - 2)) - 1;
+    // The number this spot would have if every row ran left to right.
+    const plain = row % 2 === 1 ? node : ends - node;
+    const above = Math.floor(plain / 2);
+    // The row above may run right to left, so turn the plain number back into a label.
+    const parent = (row - 1) % 2 === 1 ? above : endsAbove - above;
     node = parent;
     path.push(node);
   }
