@@ -10,8 +10,9 @@ public:
         for (int i = 0; i < n; i++) {
             int x = nums[i];
             while (!waitingSecond.empty() && nums[waitingSecond.back()] < x) {
-                answer[waitingSecond.back()] = x;
+                int j = waitingSecond.back();
                 waitingSecond.pop_back();
+                answer[j] = x;
             }
             moved.clear();
             while (!waitingFirst.empty() && nums[waitingFirst.back()] < x) {

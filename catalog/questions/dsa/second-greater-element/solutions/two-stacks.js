@@ -9,7 +9,8 @@ function secondGreaterElement(nums) {
     for (let i = 0; i < nums.length; i++) {
         const x = nums[i];
         while (waitingSecond.length && nums[waitingSecond[waitingSecond.length - 1]] < x) {
-            answer[waitingSecond.pop()] = x;
+            const j = waitingSecond.pop();
+            answer[j] = x;
         }
         const moved = [];
         while (waitingFirst.length && nums[waitingFirst[waitingFirst.length - 1]] < x) {

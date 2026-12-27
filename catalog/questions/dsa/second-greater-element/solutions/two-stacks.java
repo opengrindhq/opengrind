@@ -11,7 +11,8 @@ class Solution {
         for (int i = 0; i < n; i++) {
             int x = nums[i];
             while (secondSize > 0 && nums[waitingSecond[secondSize - 1]] < x) {
-                answer[waitingSecond[--secondSize]] = x;
+                int j = waitingSecond[--secondSize];
+                answer[j] = x;
             }
             int movedCount = 0;
             while (firstSize > 0 && nums[waitingFirst[firstSize - 1]] < x) {
