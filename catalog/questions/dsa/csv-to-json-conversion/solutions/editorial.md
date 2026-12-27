@@ -14,7 +14,7 @@ The picture below does that. Compare the blank line with `cup,`. Both have somet
 
 Now the names. Every row lists its fields in the header's order. So the field at place 1 always belongs to the name at place 1. Cut the header at its commas once. Then cut each row the same way, and walk the two lists side by side. This walk is often called a zip.
 
-The picture below builds both objects. Watch the last step, where the field is empty but its place is not.
+The picture below builds both objects. Watch the last step, where the field is empty but still has its place.
 
 <figure data-figure="pair-up"></figure>
 
@@ -26,7 +26,7 @@ The filter removes only pieces with no characters, and those are exactly the bla
 
 ### Two traps
 
-**Losing empty fields.** Some split calls drop empty pieces at the end of a line. In Java, `"cup,".split(",")` gives one field, not two, so `qty` has no value. Passing `-1` as a second argument keeps them. Test `empty-edges` has an empty field at each end of a row.
+**Losing empty fields.** Some split calls drop empty pieces at the end of a line. In Java, `"cup,".split(",")` gives one field, not two, so `qty` has no value. Passing `-1` as a second argument keeps them. Test `empty-edges` has one row that starts with an empty field and one that ends with one.
 
 **Writing numbers without quotes.** Every value is a string. In test `leading-zeros`, the code `007` would lose its zeros if it were turned into a number.
 

@@ -1,6 +1,6 @@
 Given the text of a CSV file, convert it to a JSON string.
 
-The first line is the header, and it holds the names. Every later line is a row. Commas separate the names in the header and the fields in a row, and every row has exactly as many fields as the header has names.
+The first line is the header, and it holds the names. Every later line that isn't blank is a row. Commas separate the names in the header and the fields in a row, and every row has exactly as many fields as the header has names.
 
 <figure data-figure="question"></figure>
 
@@ -14,7 +14,7 @@ Return one string holding a JSON array of these objects, in row order. Add no sp
 - An object is `{`, then its `"key":"value"` pairs with one comma between them, then `}`.
 - If there are no rows, return `[]`.
 
-A newline character separates lines. Ignore every blank line, meaning a line with no characters. A newline at the end of the text leaves one too.
+A newline character separates lines. Ignore every blank line, meaning a line with no characters. A newline at the end of the text leaves a blank last line.
 
 Names and fields never contain commas, double quotes, backslashes or newlines, so nothing needs escaping.
 
