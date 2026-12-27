@@ -1,14 +1,17 @@
-Picture a row of colored balls laid out on a board. Every ball is one of five colors, coded as `R` for red, `Y` for yellow, `B` for blue, `G` for green and `W` for white. Besides the row, you carry extra balls in your hand.
+You have a row of colored balls and a few more balls in your hand. Each ball is red (`R`), yellow (`Y`), blue (`B`), green (`G`) or white (`W`).
 
-On a turn, take one ball from your hand and insert it into the row, in any gap between two balls or at either end. Then, while the row has three or more balls of one color in a row, take that run away. Taking a run can bring balls that were apart next to each other, so keep taking runs away until none of three or more remains.
+On each turn, take one ball from your hand and insert it into the row: between two balls, or at either end. Then clear the row:
 
-Once the row is empty, the board is cleared. Return the fewest balls you must insert from your hand to clear the board, or `-1` if the hand cannot clear it.
+1. If three or more balls of one color stand together, remove that whole group. The balls on its two sides now touch.
+2. Repeat until no such group is left.
 
-The row you start with has no run of three or more balls of one color.
+<figure data-figure="question"></figure>
+
+Return the fewest balls you must insert to empty the row. Return `-1` if your hand can't empty it.
 
 ## Constraints
 
 - `1 <= board.length <= 16`
 - `1 <= hand.length <= 5`
-- `board` and `hand` use only the characters `R`, `Y`, `B`, `G` and `W`.
-- `board` has no run of three or more balls of one color at the start.
+- `board` and `hand` hold only the letters `R`, `Y`, `B`, `G` and `W`. Letters may repeat.
+- `board` starts with no three balls of one color together.
