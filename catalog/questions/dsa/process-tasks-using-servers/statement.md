@@ -1,4 +1,4 @@
-You have a list of servers and a list of tasks. Server `i` has weight `servers[i]`. Task `j` takes `tasks[j]` seconds.
+You have a list of servers and a list of tasks. Server `i` has weight `servers[i]`. Task `j` takes `tasks[j]` seconds. A server runs one task at a time.
 
 <figure data-figure="question"></figure>
 
