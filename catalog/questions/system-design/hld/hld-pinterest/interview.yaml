@@ -1,0 +1,204 @@
+# The interviewer's notes for Pinterest, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design an app where people save pictures to boards. They follow other people's boards, scroll a feed of ideas, and search by words or by a photo. Some boards are secret. How would you build it?
+clarifications:
+- ask: How many people use it?
+  answer: About {{dau}} open it each day, with about {{opens}} of the feed each.
+  shows: question
+- ask: How much is saved?
+  answer: About {{saves_per_day}} a day. By now there are {{images}}, behind {{pins}}.
+- ask: How fresh must the feed be?
+  answer: It's ideas, not news. A pin can take a few minutes to show up.
+- ask: Is the feed only the boards a person follows?
+  answer: Mostly. It should also bring ideas like the ones they've saved, from boards they don't follow.
+- ask: How many boards does a person follow?
+  answer: About {{boards_followed}}. A save lands on a board with about {{followers_per_save}} who opened the app lately. A few boards have millions.
+- ask: Must a photo search find the very same picture?
+  answer: No. Things that look alike, best first, within about a second. Missing one now and then is fine. We get about {{photo_day}} a day.
+- ask: Who may see a secret board?
+  answer: Its owner and the people they invite. When we tell the owner it's secret, it must already be hidden.
+- ask: If a board turns secret, what about other people's saves of its pictures?
+  answer: They stay. Those are other people's pins, on their own boards.
+- ask: How big are the pictures?
+  answer: About {{original_bytes}} as uploaded. A copy sized for the feed is about {{small_bytes}}, and a page shows {{page_size}}.
+- ask: Do we rank the feed?
+  answer: Not today. Show me where a ranking model would go.
+- ask: Do we train the model that compares pictures?
+  answer: No. You can use one that's already trained. It gives {{dims}} for a picture.
+path:
+- phase: Scope, and who may see what
+  minutes: 5
+  steps: []
+- phase: The pin, the picture, and getting it to a phone
+  minutes: 9
+  steps:
+  - save-pin
+  - one-picture
+  - small-copies
+  - viral
+- phase: The home feed, both ways
+  minutes: 8
+  steps:
+  - home-feed
+- phase: 'Finding pictures: by words, by photo, and for the feed'
+  minutes: 14
+  steps:
+  - word-search
+  - looks-alike
+  - neighborhoods
+  - more-ideas
+- phase: Secret boards
+  minutes: 9
+  steps:
+  - public-only
+  - last-check
+probes:
+- step: save-pin
+  first: Someone saves a picture from a shop's page. What do you store?
+  push:
+  - The shop deletes the picture next month. What does the board show?
+  good: A small row with the board, the note and the source link, and our own copy of the file in object storage. The fetch has a time limit, and a failed one tells the person and saves nothing.
+- step: one-picture
+  first: Ten thousand people save that same picture. What does each save add?
+  push:
+  - Two people upload the same new file in the same second. What happens?
+  - When may the file be deleted?
+  good: One file and one picture row, with a small pin row per save. Uses a fingerprint of the bytes as the picture's id, so one insert wins. Keeps a list or a count of all pins, secret ones too, so the file goes only when none is left.
+- step: small-copies
+  first: Those uploads are {{original_bytes}} each. What reaches a phone's grid?
+  push:
+  - What does the person who saved it wait for?
+  good: Small copies made once, in the background, after the save is answered. {{page_originals}} a page becomes {{page_small}}. A repeated event does no harm.
+- step: viral
+  first: One picture gets {{viral_views}} from everywhere at once. What happens?
+  push:
+  - What if you just add servers?
+  - The picture turns out to be stolen. How fast is it gone?
+  good: A CDN. Says honestly that two or three servers would carry {{viral_traffic}}, and that distance and the next viral picture are the reasons. The file never changes, so copies can stay. Knows a removal must reach every city.
+- step: home-feed
+  first: Someone who follows a hundred boards opens the app. Walk me through what happens.
+  push:
+  - Now do it the other way round. Which costs less?
+  - A board with five million followers gets a new pin. What happens?
+  - One of the machines holding those lists is slow. What does the person see?
+  good: Weighs both ways, {{board_reads}} against {{follower_writes}}, sees they're close, and picks for other reasons. One list per board serves everyone, big boards cost no more, and a pin may be late. Waits about {{list_wait}}, then goes on without the late lists.
+- step: word-search
+  first: Someone searches for two words, and one picture has thousands of pins with those words. What do they see?
+  push:
+  - Where do the words for a picture come from?
+  good: One entry per picture in an inverted index, built from its pins' words, and a result that shows one pin with its board and link. Workers fill it from the same events, so it's some seconds behind.
+- step: looks-alike
+  first: Now they search with a photo they took themselves. How do you find the same lamp?
+  push:
+  - Would the fingerprint you used for uploads help?
+  good: A trained model gives every picture an embedding, and the same model runs on the photo. Closest means most alike. Each stored picture is worked out once, in the background.
+- step: neighborhoods
+  first: You have {{images}} to compare with. How long does one search take?
+  push:
+  - Could you just use more machines?
+  - How do you know you aren't missing good matches?
+  good: Works out that a full scan keeps one machine busy for {{scan_time}}, so {{scan_machines}} at peak. Groups pictures and checks only the closest few groups, about {{index_machines}} of work. Picks those groups once per search, not on every index machine. Comparing with all the centers is another {{center_machines}}. Checks more than one group because of the borders, and measures misses against a full scan.
+- step: more-ideas
+  first: The boards someone follows have nothing new. What fills the feed?
+  push:
+  - They like two very different things. Does that still work?
+  - How often do you do that work?
+  good: Looks near a few recent saves, never near their average. Works out each picture's similar pictures once and stores them, since searching at every open would be {{idea_lookups}}. Keeps finding apart from ordering, and says where ranking goes.
+- step: public-only
+  first: Someone saves a gift idea to a secret board, with a note. What happens to that note?
+  push:
+  - The pin itself never shows in results. Is that enough?
+  - What if it's the only pin of that picture?
+  good: Nothing of a secret pin goes into a shared index, not even its words, because a match alone gives it away. The picture stays if it has a public pin, and is in no index if it doesn't. The board's own list still serves invited people.
+- step: last-check
+  first: A public board turns secret. Thirty seconds later, a follower opens the feed. What do they see?
+  push:
+  - When do you tell the owner it's done?
+  - What if the store you check against is down?
+  - A background job read the board just before it changed. What does it write?
+  good: Checks each pin against the board's current row as the page leaves, and swaps in another public pin or drops the picture. Tells the owner only once the database and the cache have the change. Shows nothing it can't check. Uses versions so an older read can't win, and cleans the indexes up later.
+- step: events
+  first: Your server saves a pin, then crashes. Does search ever find that pin?
+  push:
+  - Two people save to one board in the same second, and two workers handle it. What ends up in the board's list?
+  good: Writes the event in the same transaction as the pin, and a relay sends it. Repeats are harmless because a worker rebuilds an entry rather than adding to it. Each board has a number that goes up with every save or delete, so an older list, or one from a worker already replaced, is refused. Deletes and board changes send events too.
+- step: near-copies
+  first: The same picture shows twice in a feed, once cropped. What do you do?
+  good: Their embeddings are nearly the same, so it groups close ones and shows one per page. Doesn't merge them, because a wrong match would put the wrong picture on someone's pin.
+- step: new-model
+  first: You get a better picture model. How do you switch to it?
+  good: Knows numbers from two models can't be compared. Builds a second index beside the first, sends new pictures to both, works through the old ones in about {{backfill_days}}, compares on real searches, then moves over with a way back.
+- step: index-size
+  first: One machine of your picture index dies at peak. What do people notice?
+  good: Almost nothing. Pictures are spread at random, so one machine holds under one in a hundred, and the search answers without it. The rest have room, since none is more than about half busy. A new machine loads the lost share from stored files, since working out every picture's numbers again takes {{backfill_days}}. Losing the model is worse, since photo search stops, and the app says so and offers words.
+- step: leaks
+  first: The secret pin is never shown. Can someone still find out about it?
+  good: Names a save count that moves, a message to the other person, a picture's own web address, or an upload that's too quick. Has a fix for each one named.
+- step: scrolling
+  first: Someone scrolls for ten minutes while their boards keep changing. Do they see repeats?
+  good: Picks a few hundred pins at the first open, keeps that list for the session, and pages through it. Keeps a limited list of pictures seen lately.
+wrong_roads:
+- says: Store a file for every pin
+  exposes: It's {{copies_storage}} against {{images_storage}}, for the same pictures.
+  shows: storage-bars
+- says: Copy each pin to every follower, because that's how feeds are built
+  exposes: It isn't wrong, but here it saves no work, and it bursts for big boards. Ask for the numbers.
+  shows: feed-work
+- says: Search photos by comparing fingerprints of the files
+  exposes: A new photo of the same thing shares no bytes, so nothing matches.
+- says: Compare the photo with every picture, on enough machines
+  exposes: Each search is quick, but it keeps {{scan_machines}} busy at peak.
+  shows: scan-bars
+- says: Put all pins in the index and filter out the secret ones at the end
+  exposes: The secret note still helps the picture match, so a search on its words gives it away.
+- says: Clean the indexes when a board turns secret, and trust them after that
+  exposes: Cleaning takes minutes, and one lost event leaves a pin on show for good.
+  shows: turn-secret@indexes-only
+levels:
+  mid: Splits the pin from the picture and stores each picture once. Makes small copies in the background and serves them from a CDN. Builds a feed that works one way, and can say what the other way would cost once asked. Keeps secret pins out of results.
+  senior: Works out both ways to build the feed, and picks with reasons that fit this app. Turns pictures into numbers, sees that a full scan is far too much, and checks only close groups. Keeps a secret pin's words out of the index, and checks each pin again as a page leaves.
+  staff: 'Stores similar pictures once per picture and reuses them for the feed. Follows a board turning secret end to end: when the owner is told, the older read that loses, what happens when the check can''t answer. Finds the smaller leaks, plans a model change, and says how misses are measured.'
+rubric:
+- dimension: requirements
+  strong: Asks how fresh the feed must be, what "similar" means, and exactly who sees a secret board and when. Separates a pin from a picture early.
+  weak: Treats secret as a flag to add later, and never asks about freshness.
+  level:
+    mid: Asks about size and freshness once the opening is given.
+    senior: Asks when a board turned secret must be hidden, and what happens to other people's saves.
+    staff: Also asks what may be missed or late, and uses the answers to pick designs.
+- dimension: estimation
+  strong: 'Does the sums that decide something: a file per pin against a file per picture, both ways to build the feed, and one full scan of the pictures'' numbers.'
+  weak: Lists daily totals that decide nothing, or claims one feed design is cheaper without working it out.
+  level:
+    mid: Works out the storage saved by keeping each picture once.
+    senior: Compares both feed designs, and sizes a full scan.
+    staff: Sizes the picture index with room for a lost machine, and the cost of searching at every feed open.
+- dimension: architecture
+  strong: Pins and pictures apart, workers behind a queue, a CDN, one list per board, two indexes with one entry per picture, related lists, and one check in front of every page.
+  weak: One database that every feed and search queries directly.
+  level:
+    mid: Reaches the save path, small copies, the CDN and a working feed.
+    senior: Adds both indexes, fed by the same events, and the check at the end.
+    staff: Reuses the picture index for the feed, and shows which stores can be built again from which.
+- dimension: deepDive
+  strong: Explains why one neighborhood isn't enough and how misses are measured. Shows why filtering at the end still leaks words, and why cleaning indexes alone isn't safe.
+  weak: Names a vector database or a privacy filter without saying how either works.
+  level:
+    mid: Explains how two pictures can be compared by numbers, with help.
+    senior: Explains the borders, and both halves of keeping a secret pin secret.
+    staff: Handles the races when a board changes, and a change of model.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a wide read for the feed, misses for picture search, age for related lists, a lookup on every page for safety.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the CDN or the feed once asked.
+    senior: Says when copying at save would win, and what checking more groups costs.
+    staff: Names a cost for every choice unasked, and what they'd watch to change their mind.
+- dimension: communication
+  strong: Follows one picture through the system, and says what goes wrong before each new part.
+  weak: Draws every box first, and can't say why each is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming the problem before each change.
+    staff: Keeps time across the phases, and steers toward secret boards before being asked.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the problem, such as what two people''s saves have in common. The good answers above are for judging, not for saying. On the feed, either design can score well: the two cost about the same here, so listen for the sums and for reasons that fit an app of ideas, not for the choice. On picture search, any index that skips most pictures is fine, such as a graph of close pictures. Ask what it misses and how they''d know. On secret boards there are two separate faults: words that reach the index, and copies that outlive a change. A candidate who fixes only one should be asked about the other by a case, not by name. If they say they''d filter at the end, ask about a search on the secret note''s words. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so secret boards always get their time.'

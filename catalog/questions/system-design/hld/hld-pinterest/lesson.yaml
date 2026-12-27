@@ -1,0 +1,321 @@
+# Sam's lesson for Pinterest: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: save-pin
+  frame: We're building an app where people save pictures to boards. We'll follow one green lamp. It's 9:00, and Mia finds it on a shop's page. She wants it on her board, Reading corner, with a way back to the shop.
+  ask: What do we have to keep, so her pin still works next year?
+  answers:
+    right:
+    - Our own copy of the picture, and a small row with the board, her note and the link to the page.
+    - The file in object storage, and a pin row that names it and keeps the source link.
+    wrong:
+    - says: Keep only the link to the shop's picture
+      breaks: The lamp sells out, the shop takes the picture down, and Mia's board has a hole.
+    - says: Put the picture inside the database row
+      breaks: It crowds out the small rows a database is good at. Big files that never change have a cheaper home.
+    - says: Store each picture once, however many people save it
+      breaks: Nothing to share yet. There's only one save so far. Hold on to that, it's the very next step.
+  hint: Next year the lamp may have sold out. What's left on the shop's page?
+  beats:
+  - say: A pin is one person's save of a picture. It's a small row. Which picture, which board, a note, and the link to the page it came from.
+    note: 'pin: one person''s save'
+  - say: We keep our own copy of the picture, because the shop may take theirs down. It goes in object storage, such as S3. That's cheap storage for big files, each kept whole under a name.
+    board: pin-rows@save-pin
+    note: 'object storage: big files, whole'
+  - say: One server, the pin service, fetches the picture, stores the file and writes the pin. A board is a row too, with its name, its owner, and whether it's secret.
+    board: map@save-pin
+  - say: When someone taps the pin, an image server sends our copy, and the link leads back to the shop.
+  - say: The cost is that Mia waits while we fetch. After a few seconds we give up, tell her, and save nothing.
+  term: object-storage
+- step: one-picture
+  frame: Omar saves the same lamp, to a secret board called Leo's birthday. Then thousands of other people save it too.
+  ask: What's new for each save, and what's the same?
+  answers:
+    right:
+    - The picture is the same. The board, the note and the person are new. So store the picture once, and let each pin point at it.
+    - One file and one picture row, and a small pin row for every save.
+    wrong:
+    - says: Copy the file for each pin, storage is cheap
+      breaks: It costs {{copies_storage}}, against {{images_storage}} with one file per picture. That's a huge bill for the same pictures, stored over and over.
+      shows: storage-bars
+    - says: Point Omar's pin at Mia's pin
+      breaks: Mia deletes her pin, and Omar's breaks with it.
+  hint: Put Mia's pin beside Omar's. Which parts would you copy word for word?
+  beats:
+  - say: Here's the price of a file per pin, beside a file per picture.
+    board: storage-bars
+  - say: So split them. A picture gets one row and one file. Each pin only points at it. The lock marks a secret pin. It's on Omar's pin, never on the picture.
+    board: pin-rows@one-picture
+    note: one picture, many pins
+  - say: Someone else may save the lamp straight from the shop. To spot the same file, we work out a content hash. That's a short fingerprint of the bytes. The same bytes always give the same hash.
+    note: 'content hash: a fingerprint of the bytes'
+  - say: That hash is the picture's id. So two people saving the same new file at once land on the same row. One insert wins, and the other uses it.
+  - say: A file may go only when no pin points at it, secret ones included. So beside each picture we keep a list of all its pins, and only the cleanup job reads it.
+  - say: One more thing. {{pins}} are more rows than one database holds. So pins are split by board over many databases, called shards. A board's page still reads just one.
+    board: map@one-picture
+  term: content-hash
+- step: small-copies
+  frame: Leo opens Mia's board on his phone. The files are as large as the shop made them. A page of {{page_size}} would be {{page_originals}}.
+  ask: Leo's phone shows a grid of small pictures. What should we send it, and who makes that?
+  answers:
+    right:
+    - Small copies, made once per picture by background workers after Mia gets her answer.
+    - Put an event on a queue when a pin is saved, and let workers shrink the picture.
+    wrong:
+    - says: Shrink the picture each time someone asks for it
+      breaks: It repeats the same work for every view, for a picture that never changes.
+    - says: Shrink it before answering Mia
+      breaks: She waits for work she doesn't need, and a burst of saves makes everyone wait.
+    - says: Put copies in a CDN, near the viewers
+      breaks: The files would still be far too big for a phone. Closer copies come next, once they're small.
+  hint: The picture never changes. How many times does it need to be shrunk?
+  beats:
+  - say: Send small copies. The page drops from {{page_originals}} to {{page_small}}.
+    board: page-weight
+  - say: 'Mia shouldn''t wait for that. So the pin service saves her pin, puts a "new pin" event on a queue, and answers her. A queue, such as Kafka, is a line of messages waiting for someone to read them.'
+    note: 'queue: a line of messages'
+  - say: Image workers read from the queue, make the small copies, and store them beside the original. A worker is just a server that does jobs in the background.
+    board: map@small-copies
+  - say: If the same event comes twice, the copies are already there, so nothing happens.
+  - say: For a few seconds there's no small copy. Mia's app shows the picture it already has. Other people see a plain colored box.
+  - say: And if the event got lost? Then that box would stay. There's a proper fix, an outbox, in the part called Go deeper.
+  term: queue
+- step: viral
+  frame: The lamp goes viral. {{viral_views}}, from all over the world. That's {{viral_traffic}} of one small file, and one image server sends {{server_traffic}}.
+  ask: Where should those requests go?
+  answers:
+    right:
+    - To copies close to the viewers, on a CDN. Only the first request in each place comes back to us.
+    - A CDN, since the file never changes and can be kept for months.
+    wrong:
+    - says: Add image servers
+      breaks: Far-away viewers still wait {{trip_ms}} for every trip. Two or three would carry the bytes, but they'd all sit in one place.
+      shows: viral-copies@far
+    - says: Split the pictures over more storage machines
+      breaks: It's one picture, so all its views still land on the same place.
+  hint: Think of someone on the other side of the world. What are they waiting for?
+  beats:
+  - say: More servers would carry the bytes. What they can't fix is distance. Someone far away waits {{trip_ms}} for each trip.
+    board: viral-copies@far
+  - say: So keep copies near the viewers. A CDN is a network of servers in many cities that hold files close to people. A trip there takes about {{near_ms}}.
+    board: viral-copies@near
+    note: 'CDN: copies near people'
+  - say: Only the first request in each place goes on to our storage. If a thousand phones ask at once, the CDN fetches the file once and they share it.
+  - say: A picture's file never changes, so a copy can stay for months and never be out of date.
+  - say: We pay for each byte it sends. And a picture we want gone, such as a stolen photo, must be cleared from every city. Our own image server isn't needed any more.
+    board: map@viral
+  term: cdn
+- step: home-feed
+  frame: The lamp loads fast now. But Leo doesn't open boards one by one. He follows three, and wants one feed of their newest pins. Many people follow {{boards_followed}}.
+  ask: Do we gather the pins when someone opens the app, or copy each pin to every follower when it's saved?
+  answers:
+    right:
+    - Gather at open. Keep one short list per board in memory, read the lists of his boards, and merge. A pin can be a few minutes late, so nothing needs pushing.
+    - Either way costs about the same here, so pick reading at open, since a big board then costs no more to save to.
+    wrong:
+    - says: Copy each new pin into every follower's list, as a news feed does
+      breaks: It gains us nothing here. It's about the same work, plus a burst of writes for every big board.
+      shows: feed-work
+    - says: Query the pin database for the newest pins of all his boards
+      breaks: Each open would ask many databases and wait for the slowest, because pins are split by board.
+    - says: Mix in ideas from boards he doesn't follow
+      breaks: We have no way to find those yet. First his own boards. The ideas come in step 9.
+  hint: 'Work out both. How many list reads a second at open, and how many list writes at save?'
+  beats:
+  - say: Keep one short list per board, with its newest pins. The lists live in a cache, a fast store that keeps answers ready in memory.
+    board: feed-merge@lists
+    note: 'cache: answers ready in memory'
+  - say: 'When Mia saves, a pin worker reads the "new pin" event and loads her board''s list again.'
+  - say: Two workers may do that at once for one board, and the slower one has an older list. So each board has a change number that goes up with every save or delete. The cache refuses a list with a lower number.
+    note: 'change number: older lists refused'
+  - say: When Leo opens the app, the feed service finds the boards he follows, reads their lists in one batch, and merges them. The lamp is on two boards, and shows once.
+    board: feed-merge@merged
+  - say: That's fan-out on read, building the feed when it's opened.
+    note: 'fan-out on read: build at open'
+  - say: Counting doesn't settle it. {{board_reads}} one way, {{follower_writes}} the other. About the same.
+    board: feed-work
+  - say: So other things do. One list serves all of a board's followers. A board with millions of them costs no more to save to. And an unfollow counts at the next open.
+  - say: The cost is a wide read, for someone with {{boards_followed}}. So we wait {{list_wait}} at most, and build the page from the lists that came. Nobody notices one missing board.
+  - say: With our own work, the trip to a far-away phone, and the first pictures from the CDN, a page takes {{feed_total}}. We promised a second.
+    board: map@home-feed
+  term: fan-out-on-read
+- step: word-search
+  frame: A week later, Leo remembers the green lamp. It's far down his feed. So he types "green lamp". Thousands of people pinned that lamp, each with their own note.
+  ask: What should one search result be?
+  answers:
+    right:
+    - One entry per picture, built from the words on all of its pins. The result shows one of those pins.
+    - A picture, found by looking its words up in an index.
+    wrong:
+    - says: One result per pin
+      breaks: The first page is the same lamp, over and over.
+    - says: Scan the notes for the words
+      breaks: It would read {{pins}} for each search.
+    - says: Find pictures that look like it
+      breaks: Leo has only words so far, no picture to compare. That's the next step.
+  hint: Imagine the first page of results, with thousands of pins of one lamp.
+  beats:
+  - say: 'Turn it around. For each word, keep a list of the pictures it describes. That''s an inverted index.'
+    board: word-lists@lists
+    note: 'inverted index: word to pictures'
+  - say: '"Green" gives one list, "lamp" gives another. The pictures on both are the answer.'
+    board: word-lists@both
+  - say: The words come from the picture's pins. Titles, notes and board names. A word many people used counts for more.
+  - say: Pin workers already read each new pin. Now they also keep a search table, each picture's pins and their words, and build the entry from it.
+    board: map@word-search
+  - say: The result still shows a pin, so Leo gets a board and a link to the shop. The cost is one more table, and a few seconds before a new pin can be found.
+  term: inverted-index
+- step: looks-alike
+  frame: Leo sees the lamp in a cafe. He doesn't know what it's called, so he takes a photo. The light is different, and so is the angle.
+  ask: His photo and our picture show the same lamp, and share no bytes. How can a computer tell they're alike?
+  answers:
+    right:
+    - A trained model turns each picture into a list of numbers. Pictures that look alike get numbers that are close.
+    - Turn both into positions, and find the closest ones.
+    wrong:
+    - says: Compare the content hashes
+      breaks: One changed pixel gives a different hash, and this is a different photo.
+    - says: Have a model write words for the photo, and search those
+      breaks: '"Green lamp" fits a great many lamps, and the look of this one is lost.'
+    - says: Compare the pictures pixel by pixel
+      breaks: A new angle moves every pixel, so two photos of one lamp look nothing alike that way.
+  hint: What if every picture had a place on a map, and similar pictures sat close together?
+  beats:
+  - say: 'We use a trained model, a program that has learned from many pictures. It turns a picture into an embedding: a list of numbers that acts as a position.'
+    note: 'embedding: a position for a picture'
+  - say: Pretend it's only two numbers. That's a place on a sheet of paper. Here are seven pictures. The lamp is at 5, 8, and the boots are far away.
+    board: looks-sheet@places
+  - say: Leo's photo goes through the same model, and lands at 4, 8. The lamp is 1 away. The vase and the bottle are a little over 2 away. So the lamp comes first.
+    board: looks-sheet@photo
+  - say: A real one has {{dims}}, and no single number means "green" or "round". Distance works the same way.
+  - say: An embedding worker gives each new picture its numbers once, and keeps them in a visual index. We don't keep Leo's photo.
+    board: map@looks-alike
+  - say: The cost is that the model decides what "alike" means. It will be wrong sometimes, and a new model means working out every picture's numbers again.
+  term: embedding
+- step: neighborhoods
+  frame: We compared Leo's photo with every picture. All their numbers fill {{embedding_bytes}}, and one machine needs {{scan_time}} just to read them. At peak there are {{photo_searches}}.
+  ask: Which pictures could we skip without looking at them?
+  answers:
+    right:
+    - The ones in far-away parts of the sheet. Group the pictures ahead of time, and compare only with the closest few groups.
+    - Sort pictures into neighborhoods with a center each, find the closest centers, and look only there.
+    wrong:
+    - says: Split the scan over many machines
+      breaks: It keeps {{scan_machines}} busy at peak. Each search is quick, but nearly all that work reads pictures that could never match.
+      shows: scan-bars@every
+    - says: Look only in the closest neighborhood
+      breaks: The lamp sits just across a border, so it's missed.
+      shows: looks-sheet@closest-one
+  hint: Look at the sheet. Was it ever worth comparing his photo with the boots?
+  beats:
+  - say: Sort the pictures into neighborhoods ahead of time. Each has a center, and a picture joins the closest one. To search, compare the photo with the centers first.
+  - say: His photo is closest to the center of the vase and the bottle. If we check only that one, we miss the lamp. It's just across the border.
+    board: looks-sheet@closest-one
+  - say: So check the closest few. With two, we compare five pictures of seven, and find the lamp.
+    board: looks-sheet@closest-two
+    note: check a few, not one
+  - say: The real index has {{neighborhoods}}. The search service compares the photo with all the centers, just once, and picks the closest {{checked}}. At peak that's only {{center_machines}} of work.
+  - say: Then we compare with the pictures in those. That's {{compared}}, out of {{images}}. Now {{index_machines}} are busy at peak, before any spares.
+    board: scan-bars
+  - say: That's approximate nearest neighbor search. Almost always the closest pictures, for far less work.
+    note: approximate nearest neighbor
+  - say: To know it's good enough, run some real searches both ways, and count how many of the truly closest ones the short way finds. If it's too few, check more neighborhoods.
+  - say: The index is split over machines, and each holds a share of every neighborhood. They're all told which ones to look in, and search at once, so no neighborhood lands on one machine.
+    board: map@neighborhoods
+  term: approximate-nearest-neighbor
+- step: more-ideas
+  frame: Leo has seen everything new on his boards. The feed should also bring ideas from boards he doesn't follow. He has saved a lamp and some hiking boots.
+  ask: How do we find him new pictures he'd like?
+  answers:
+    right:
+    - Take a few of his recent saves, and find what looks like each one. That's the same for everyone, so work it out once per picture and store it.
+    - Keep a related list for each picture, and read the lists of the ones he saved lately.
+    wrong:
+    - says: Average his saves into one point and search there
+      breaks: The middle of a lamp and boots returns a chair first, and Leo saved no chair.
+      shows: taste@average
+    - says: Show whatever is most saved today
+      breaks: It's the same feed for everyone. It's a fine start for someone new, but it ignores what Leo saved.
+    - says: Search near his saves each time he opens the app
+      breaks: That adds {{idea_lookups}}, and keeps {{idea_machines}} busy at peak. What looks like the lamp hardly changes, so why ask each time?
+  hint: Look at where the lamp and the boots sit on the sheet. What's near each one, and what's in the middle?
+  beats:
+  - say: Don't average. The middle of a lamp and boots is where the chair sits.
+    board: taste@average
+  - say: Look near each save instead. The vase and the bottle are near the lamp, and the rucksack is near the boots.
+    board: taste@each
+  - say: Searching at every open would add {{idea_lookups}}. People's own picture searches are only {{photo_searches}}.
+  - say: But what looks like the lamp is the same for everyone. So find it once, in the background, and store it as the lamp's related list.
+    board: map@more-ideas
+    note: a related list per picture
+  - say: A pin worker keeps a short list of each person's recent saves. A feed open reads that, then a few related lists. It searches for nothing.
+  - say: 'Finding what he may like is candidate generation. Putting it in order is a separate job. Our rule is one idea after every four pins from his boards. A ranking model would replace that rule.'
+    note: 'candidate generation: find, then order'
+  - say: Someone new picks a few topics instead. And a list more than a month old is made again when it's used.
+  term: candidate-generation
+- step: public-only
+  frame: Omar's secret pin sits behind the same picture. His note says "Leo's birthday, don't tell". Right now those words go into the lamp's search entry.
+  ask: What should the lamp's search entry be made from?
+  answers:
+    right:
+    - Only its public pins. Before using a pin, the worker reads the board's row, and a secret pin adds nothing.
+    - Only what anyone may see. The lamp stays, because Mia's pin is public.
+    wrong:
+    - says: Take the picture out if any of its pins is secret
+      breaks: One secret save would hide a lamp that thousands pinned in public. And its vanishing would be a hint.
+    - says: Index everything, and mark the secret pins
+      breaks: Omar's words would still help the lamp match, so a search for "birthday" gives him away.
+    - says: Check who may see each pin when the results are shown
+      breaks: That isn't enough on its own. It hides his pin, but his words would already have helped the lamp match. We'll want that check too, in the next step.
+  hint: If Leo searches "birthday", should this lamp come up?
+  beats:
+  - say: Only from what anyone may see. A pin on a secret board adds no words, doesn't count as a save, and never goes in the search table.
+    board: one-lamp@public-only
+    note: public pins only
+  - say: The lamp stays, because Mia's pin is public. And nothing of Omar's is in its entry.
+  - say: So a picture can be found from its first public pin until its last. A photo Omar uploads only to his secret board is in no index at all.
+    board: first-public-pin
+  - say: His secret saves stay off his recent saves too, so his feed doesn't fill with gift ideas.
+  - say: The board's own cached list still gets the pin. The people he invited follow that board, and should see it.
+  - say: The cost is that Omar's secret pins need their own small search. It reads just the few secret boards he's part of.
+    board: map@public-only
+- step: last-check
+  frame: That checks a board when a pin is saved. But at 18:00, Mia makes Reading corner secret. Copies of its pins sit in lists and indexes everywhere, and cleaning them takes minutes. Leo opens his feed at 18:01.
+  ask: What makes those copies safe at 18:01?
+  answers:
+    right:
+    - One check as each page leaves. For every pin, may this person see its board right now? The lists and indexes are only hints.
+    - Filter at read time against the board's current state, and clean the indexes up later.
+    wrong:
+    - says: Delete the pins from every index at once
+      breaks: There's no "at once" over that many machines, and one lost delete leaves a pin on show.
+    - says: Have the app hide them
+      breaks: The pin has already reached his phone by then.
+    - says: Make Mia wait until every index is clean
+      breaks: She'd wait minutes for a big board, and one lost event would still leave a pin on show.
+  hint: You can't fix every copy by 18:01. Where's the one place that every page passes through?
+  beats:
+  - say: Here's the gap. The old copies are still being cleaned up when Leo opens his feed.
+    board: turn-secret@indexes-only
+  - say: So treat every list and index as a hint, never as permission. Before a page leaves, one check asks about each pin. Is it still there, and may this person see its board now?
+    board: turn-secret@checked
+    note: 'read-time filter: check as the page leaves'
+  - say: That's a read-time filter. For the lamp, it tries another public pin, the one on Small flats. If none were left, a spare result would take its place. We always fetch a few extra.
+    board: one-lamp@last-check
+  - say: The check reads board rows from the cache. Mia's change goes to the database, then to that cache. Until both have it, her app says it's still working.
+  - say: Each row carries a version, so an older one can't replace a newer one. A slow worker that read "public" earlier is refused the same way.
+  - say: Her words may still help the lamp match for a few minutes. We accept that. They were public until 18:00, and the pin shown is someone else's. Omar's never were.
+  - say: The cost is one batch of lookups on every page. If we can't check a pin, we don't show it.
+    board: map@last-check
+  term: read-time-filter
+recap:
+- say: Here's the whole system. We followed one lamp, and asked each time whether something belongs to the picture or to the pin.
+  board: map
+- say: The picture has one file, small copies near people, its numbers, one search entry, and one related list.
+  board: flow-save
+- say: The pin has the board, the note, the link, and who may see it.
+- say: The feed is merged at open, from one list per board and a few related lists. Nothing is searched.
+  board: flow-feed
+- say: Picture search compares numbers, and skips almost every picture by looking only in the closest neighborhoods.
+  board: flow-photo
+- say: If you remember one thing, make it this. Only public pins go into the indexes, and every page is checked again before it leaves.
