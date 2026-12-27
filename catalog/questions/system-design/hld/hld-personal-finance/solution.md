@@ -82,7 +82,7 @@ The purchases are at the bank, behind Maya's sign-in. We need a way in that she 
 
 The tempting answer is to ask for her bank password and sign in as her. Encrypting the password doesn't save us. We'd have to decrypt it to use it, so a break-in still gives it away. Whoever has it can do all she can, including move money.
 
-So send her to the bank's own page. She signs in there and agrees that we may read her purchases. The bank then gives us an **access token**: a long secret that stands for "may read this account". The standard for this exchange is **OAuth**, a set of agreed steps for letting one app into an account at another without the password.
+So send her to the bank's own page. She signs in there and agrees that we may read her purchases. The bank then gives us an **access token**: a long secret that stands for "may read this account". The standard for this exchange is OAuth, a set of agreed steps for letting one app into an account at another without the password.
 
 {{figure: sign-in}}
 
