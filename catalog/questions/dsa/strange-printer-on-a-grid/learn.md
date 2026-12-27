@@ -21,7 +21,7 @@ A layer is a solid rectangle, so it covers at least the smallest rectangle round
 
 ## Traps
 
-- **Reading only the outline of each rectangle.** Ask: "Where could another colour sit without touching the edge?" Let them run `inner-ring-trap`, then show the picture of the outlines.
+- **Reading only the outline of each rectangle.** Ask: "Where could another colour sit without touching the edge?" Let them run `inner-ring-trap`, then show the picture named outline.
 - **Counting the same arrow once for every cell.** Ask: "Colour 3 fills four cells of the layer of colour 1. How many colours is it waiting for because of that?" Let them run `example-4`.
 - **Looking only for two colours that wait for each other.** Ask: "Could four colours be stuck in a ring, with no pair stuck?" Let them run `pinwheel`.
 - **Comparing the printed count with the largest colour number.** Ask: "How many colours are in a grid that holds a single 7?" Let them run `one-cell`.
