@@ -32,7 +32,7 @@ The picture below fills in the count for every drop. The board shows the last dr
 
 <figure data-figure="every-drop"></figure>
 
-Two turns at left column 9 clear two rows. The piece as it was given clears only one.
+After two quarter turns, the drop at left column 9 clears two rows. The piece as it was given clears only one.
 
 ### Why it's correct
 
