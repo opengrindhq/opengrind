@@ -2,25 +2,30 @@ import heapq
 
 
 def reachable_nodes(edges, max_moves, n):
+    INF = float("inf")
     adj = [[] for _ in range(n)]
     for u, v, cnt in edges:
         adj[u].append((v, cnt + 1))  # crossing an edge takes cnt + 1 steps through its chain
         adj[v].append((u, cnt + 1))
-    dist = [float("inf")] * n
+    dist = [INF] * n
     dist[0] = 0
     heap = [(0, 0)]
     while heap:
-        d, u = heapq.heappop(heap)
-        if d > dist[u]:
-            continue
-        for v, w in adj[u]:
-            if d + w < dist[v]:
-                dist[v] = d + w
-                heapq.heappush(heap, (d + w, v))
+        d, node = heapq.heappop(heap)
+        if d > dist[node]:
+            continue  # out of date: a shorter route to this node was found after the push
+        for nxt, steps in adj[node]:
+            arrival = d + steps
+            if arrival < dist[nxt]:
+                dist[nxt] = arrival
+                heapq.heappush(heap, (arrival, nxt))
     reachable = sum(1 for d in dist if d <= max_moves)
     for u, v, cnt in edges:
-        # The chain's new nodes are reached from both ends, and there are only cnt of them.
-        from_u = max(0, max_moves - dist[u])
-        from_v = max(0, max_moves - dist[v])
-        reachable += min(cnt, from_u + from_v)
+        # Each end walks into the chain with the steps it has left, and there are only cnt new nodes.
+        left_u = max(0, max_moves - dist[u])
+        left_v = max(0, max_moves - dist[v])
+        from_u = min(cnt, left_u)
+        from_v = min(cnt, left_v)
+        added = min(cnt, from_u + from_v)
+        reachable += added
     return reachable
