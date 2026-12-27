@@ -5,4 +5,7 @@ def count_errors(lines: list[str]) -> list[str]:
         level, message = rest.split(': ', 1)
         if level == 'ERROR':
             counts[message] = counts.get(message, 0) + 1
-    return [f'{counts[message]} {message}' for message in sorted(counts)]
+    result = []
+    for key in sorted(counts):
+        result.append(f'{counts[key]} {key}')
+    return result
