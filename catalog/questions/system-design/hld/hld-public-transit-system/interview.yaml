@@ -1,0 +1,236 @@
+# The interviewer's notes for Public Transit System, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the app behind a city's buses and trains. Riders see where vehicles are and when the next one reaches their
+  stop. They plan journeys across lines, and pay by tapping a phone as they get on and off. Where would you start?
+clarifications:
+- ask: How big is the city?
+  answer: '{{vehicles}} out at rush hour, {{stops}}, and {{riders}} a day.'
+  shows: question
+- ask: How often does a vehicle report, and how?
+  answer: Every {{report_s}}, over a mobile link. The link drops for minutes at a time, sometimes for an hour.
+- ask: Do we have a timetable?
+  answer: Yes. The city writes it, and it says when each trip is due at each stop.
+- ask: How good must an arrival time be?
+  answer: Within a minute or so when the bus is close. If a time isn't live, say so.
+- ask: How many people look at arrivals at once?
+  answer: About {{open_apps}} at rush hour, and an open app asks again every {{refresh_s}}.
+- ask: How many journeys are planned?
+  answer: About {{plan_rate}} at rush hour.
+- ask: What makes one journey better than another?
+  answer: Getting there first. Fewer changes can come later.
+- ask: How do fares work?
+  answer: Tap on and tap off. A bus ride alone is 2.00 dollars, a metro ride 2.40, and one journey with a change 3.00. There's a cap
+    for the day.
+- ask: How long can a change take and still be one journey?
+  answer: Up to {{change_window}} between the tap off and the next tap on.
+- ask: Can a rider be refused when the reader has no link?
+  answer: Not for that reason. A bus can't wait at the stop for us.
+- ask: How fast must a reader answer?
+  answer: Within {{tap_budget_ms}}.
+- ask: When must the money move?
+  answer: By the next morning is fine. The app should show the day so far.
+path:
+- phase: 'Scope: how big, how good a time, how riders pay'
+  minutes: 5
+  steps: []
+- phase: 'A first design: the timetable, and where each bus is'
+  minutes: 5
+  steps: [timetable, live-map]
+- phase: Arrival times, for everyone at once
+  minutes: 12
+  steps: [delay, last-buses, ready-boards]
+- phase: Journeys with a change
+  minutes: 8
+  steps: [plan, live-plan]
+- phase: A bus that goes quiet
+  minutes: 5
+  steps: [quiet-bus]
+- phase: Taps, fares and the charge
+  minutes: 10
+  steps: [tap, journey, charge]
+probes:
+- step: live-map
+  first: Two reports from the same bus arrive in the wrong order. What does the map show?
+  push:
+  - How do you stop two of them being written at the same moment?
+  good: Keeps one row per bus, and replaces it only with a report measured later, checked in the same statement that writes. Knows
+    {{report_rate}} is well within one database's {{db_writes}}.
+- step: delay
+  first: A bus is at Mill Road at 17:43, and the timetable had it there at 17:38. What do you tell someone two stops on, due at 17:44?
+  push:
+  - It's 17:45 now. Is that bus still on the board?
+  - What do you say for the last stop on the line?
+  good: Adds the 5 minutes to every stop ahead, so 17:49. Sorts and filters by the corrected time, so a late bus doesn't vanish. Says
+    the delay won't stay the same all the way.
+- step: last-buses
+  first: There are roadworks on one street tonight. How does your arrival time learn about them?
+  push:
+  - At four in the morning, no bus has been there for hours. What then?
+  - Why not train a model?
+  good: Saves how long each bus takes between two stops, a row for each day and trip, and adds up the stretches ahead at what the last few buses took. Falls back to
+    the usual time for that hour. Takes a model only if it beats this on saved evenings.
+- step: ready-boards
+  first: At rush hour the apps ask {{board_reads}}. What does each of those cost you?
+  push:
+  - What makes a board change?
+  - A bus runs two minutes early and has passed. Does it come back?
+  - A report is sent again, and lands behind a newer one. What happens to the boards?
+  good: Compares asks with {{report_rate}}, and works each time out once, as the report comes in. Writes a row on each board ahead, about
+    {{row_writes}}, in memory, and only over a row from a report measured earlier, checked in the same step. Lays live rows over the timetable's trips, and keeps a row for a bus that has passed. A short cache per stop
+    is also sound if its cost is said.
+- step: plan
+  first: Someone at Elm Street wants to get to Harbour, with a change on the way. How do you find the best journey?
+  push:
+  - Where does the wait at a change come in?
+  - How much data does one plan read?
+  good: Searches by time, not on a fixed map. One pass over the day's hops in leaving order, or Dijkstra by arrival time, with time to
+    change and none for staying aboard. The day fits in memory at {{day_hops_bytes}}, and an hour of it reads in {{scan_ms}}, so {{plan_cores}}
+    are kept busy.
+- step: live-plan
+  first: The first bus is running 8 minutes late. What happens to the rest of the journey?
+  push:
+  - How old can the times in a plan be?
+  good: Puts predicted times into the planner's data, so a missed train costs the wait for the next, not the same 8 minutes. Rebuilds the
+    list beside the old one every {{rebuild_s}} or so, and asks again while the rider travels.
+- step: quiet-bus
+  first: A bus was last heard from four minutes ago. What does the board say?
+  push:
+  - And twenty minutes after its last report?
+  - What if the fault is ours, and nothing is updating anything?
+  - The bus comes back and sends 44 minutes of old places. What do you do with them?
+  good: Keeps the prediction, marked with its age, then falls back to the timetable. The service that answers decides from the row's age, so
+    no job has to notice. Old places change no board, but still say how long each stretch took,
+    in measured order, and the jump across the gap is never timed. The map draws the quiet bus in grey.
+- step: tap
+  first: A rider taps on a bus that has no link. Walk me through the next half second.
+  push:
+  - The power fails just after the light turns green. Is the ride lost?
+  - How does the reader know the card isn't a copy?
+  good: The reader checks a fresh signature and a downloaded blocked list, saves the tap on its disk, then shows green. It sends the tap later
+    and keeps it until told it's safe. A tap id means a second copy adds nothing. Names the cost, about a day of fares from a card that can't
+    pay.
+- step: journey
+  first: The rider's two bus taps reach you half an hour after her two train taps. What does she pay?
+  push:
+  - What did the app show her before they came?
+  - Why did we ignore old places, and not old taps?
+  good: Keeps every tap, sorts by when each was made, pairs and joins them, and works it out again. Shows 2.40 so far, then 3.00 dollars.
+    Says a newer place replaces an older one, and nothing replaces a tap.
+- step: charge
+  first: When do you take the money?
+  push:
+  - The payment provider doesn't answer. Now what?
+  - It's two days later, and still no answer. Do you ask again?
+  - A tap lands the day after you charged. What happens?
+  good: Closes the day at 4:00, when links are back, and writes one charge row with the taps it counted, on both copies before asking for
+    money. Asks again with the same key, but only while the provider remembers it, often a day. After that, looks the charge up. A late tap
+    leads to a new row for the difference, with its own key, since the old key would only return the old result.
+- step: wrong-trip
+  first: A driver starts the wrong trip on the bus's computer. What do riders see, and who notices?
+  good: Compares places with the trip's route. After a few minutes off it, stops predicting, so boards turn to the timetable. Asks the control
+    room to swap trips. A cancelled trip must be marked, since silence alone can't show it.
+- step: good-times
+  first: How would you know if your arrival times are any good?
+  push:
+  - This bus ends its trip ten minutes late. What about the next trip it runs?
+  good: Compares saved predictions with when buses came, by how far ahead they were made. Treats too late as worse than too early. Starts the
+    next trip from the bus's predicted end. Beats the simple rules before trusting a model.
+- step: worker-dies
+  first: One of the machines that works out the times stops. What do riders notice?
+  push:
+  - The machine is still up, but stuck. Who notices?
+  good: Another takes its buses after about 20 seconds of silence. A worker counts as alive only while it keeps taking reports, so a stuck one
+    is noticed too. The new one reads on from the log. Boards stay under {{live_s}} old. Late writes from the
+    first are refused by measured time. If the boards are lost, the timetable shows while reports refill them.
+- step: forgot-tap
+  first: Someone never taps off. What do they pay?
+  push:
+  - One reader on that line has been silent all evening. Does that change anything?
+  good: The highest fare on that line, at the close. If a reader on the line has been silent since the tap on, the day waits one more night
+    first. A tap off that comes even later gives the difference back. The app lets her say
+    where she got off, a few times a year.
+- step: ten-times
+  first: Nine more cities of this size join, and it's one system. What breaks first?
+  push:
+  - Which of your stores no longer fits on one machine?
+  - What grows faster than the number of riders?
+  good: Boards take {{big_ops}}, so they split by stop over at least {{big_stores}}, each with a copy, and one or two to spare. Reports reach
+    {{big_reports}}, more than one database's {{db_writes}}, so the newest places move into memory, on a machine of their own with a copy. One
+    list for all ten would make planning a hundred times the work, {{big_cores}}. Separate cities keep their own planners and lists, so it's a hundred
+    cores. Taps and hop times still fit where they are.
+wrong_roads:
+- says: Work out each arrival time when a rider asks, from the bus's place
+  exposes: At {{board_reads}}, the same bus's times are added up over and over. It can be made to work with copies or a short cache, so ask what it
+    costs.
+  shows: reads-reports
+- says: Divide the distance left by the bus's speed
+  exposes: At a stop or a red light the speed is zero, and the bus never arrives.
+- says: Go straight back to the timetable when a bus goes quiet
+  exposes: The timetable time of a late bus has passed, so the bus vanishes minutes before it comes.
+  shows: elm-board@live
+- says: Find journeys with a shortest path on a map of the lines
+  exposes: The wait at a change depends on the minute you arrive, so no fixed time on a link is right.
+  shows: two-ways
+- says: Ask the server on every tap
+  exposes: The link can be down for an hour, and the rider is at the door now.
+- says: Charge the card at each tap off
+  exposes: The bus's taps come later, so she pays 2.40 and then 2.00 more for a journey that costs 3.00.
+  shows: tap-arrivals
+levels:
+  mid: Starts from a timetable, keeps each bus's newest place, and adds its delay to the stops ahead. Keeps boards ready once shown the two rates.
+    Lets a reader accept a tap with no link, and works out a fare from a tap on and a tap off.
+  senior: Orders reports by when they were measured, and learns from the buses just ahead. Plans by time, with the wait at a change. Says what a
+    board shows as a report grows old. Keeps every tap and works the fare out again when a late one lands, and asks for money safely twice.
+  staff: Keeps the timetable underneath everything, so the boards stay honest when our own workers stop. Puts live times in the planner and names how
+    old they can be. Handles a tap that lands after the day is charged, a dead worker's late writes, and how to measure whether the times are any
+    good.
+rubric:
+- dimension: requirements
+  strong: Asks how good a time must be, what happens with no link, how fares treat a change, and when money must move.
+  weak: Never asks about lost links, or treats fares as one flat price.
+  level:
+    mid: Asks about size and how riders pay.
+    senior: Asks what a reader must do with no link, and what a board should say when a time isn't live.
+    staff: Also asks when the money must move, and uses the answer to wait for late taps.
+- dimension: estimation
+  strong: Sets the asks against the reports, and lets that decide when times are worked out. Sizes the day's hops for the planner.
+  weak: Opens with long sums that decide nothing, or never compares the two rates.
+  level:
+    mid: Works out reports a second.
+    senior: Compares asks with reports unasked, and draws the conclusion.
+    staff: Also sizes the board writes and the planning, and says which grows fastest.
+- dimension: architecture
+  strong: Reports on a log, workers that keep boards ready, a timetable underneath, a planner with the hops in memory, and taps in an account.
+  weak: One database that every rider's phone and every bus reads and writes, with nothing said about the load.
+  level:
+    mid: Reaches services for places, arrivals and taps, with help on keeping boards ready.
+    senior: Splits reports by vehicle, keeps boards by stop, and keeps taps apart from places.
+    staff: Lays live rows over the timetable, so losing any live part leaves an answer.
+- dimension: deepDive
+  strong: Works one bus from its place to a time at each stop, and one rider from four taps to one fare, with the late ones.
+  weak: Says a model predicts the times, and can't say what it's fed.
+  level:
+    mid: Adds a delay to the stops ahead.
+    senior: Uses the last few buses, and works a fare out again from sorted taps.
+    staff: Handles staying aboard, a bus that has passed, and a correction after the close with its own key.
+- dimension: tradeoffs
+  strong: 'Names what each choice costs: many small writes, plans a little behind, estimates that may be wrong, a day of unpaid fares.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names a cost once asked.
+    senior: Weighs a short cache per stop against boards kept ready.
+    staff: Says how long a wrong estimate may stand, and what would change that number.
+- dimension: communication
+  strong: Follows one rider through, and says what's missing before adding each part.
+  weak: Draws every box first, and can't say why each is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads, with one example carried from start to end.
+    staff: Keeps time across arrivals, journeys and fares, and picks where to go deep.
+notes: "Never hand over a fix. When a candidate is stuck, ask what the rider sees at that moment. The good answers above are for judging, not for
+  saying. There are three parts here, arrivals, journeys and fares, so watch the clock and move on when a phase runs out. Listen for two late
+  messages treated two ways: an old place can be ignored, and an old tap can't. Many candidates pick one rule for both. For the quiet bus, don't
+  accept 'fall back to the timetable' without asking what the timetable says for a bus that's already late. Two roads both work for busy boards:
+  a short cache per stop, and times worked out as reports come in. Accept either if they say what it costs. Dijkstra by arrival time is as right as
+  one pass over the hops. A fixed-time shortest path is not. If they charge cards at once, give the bus's taps at 18:30 and let them see it.
+  Judge by what the candidate reached alone."
