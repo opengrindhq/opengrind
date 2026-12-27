@@ -24,7 +24,7 @@ A move of one step now carries one letter across. The picture below shows the mo
 
 <figure data-figure="crossing"></figure>
 
-The next picture runs the fourth example again, one call per step. Compare it with the first picture: `add_text("ab")` copied three old letters there, and touches none here.
+The next picture runs the fourth example again, one call per step. Compare it with the picture of the single string: `add_text("ab")` copied three old letters there, and touches none here.
 
 <figure data-figure="two-stacks"></figure>
 
