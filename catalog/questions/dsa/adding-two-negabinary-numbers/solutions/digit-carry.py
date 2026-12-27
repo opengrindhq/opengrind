@@ -11,7 +11,7 @@ def add_negabinary(arr1, arr2):
             j -= 1
         digit = total % 2
         digits.append(digit)
-        # The carry moves up one place, where it is worth -2 times as much.
+        # A 1 in the next place to the left counts as -2 in this place.
         carry = -((total - digit) // 2)
     while len(digits) > 1 and digits[-1] == 0:
         digits.pop()
