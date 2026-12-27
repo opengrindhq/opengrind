@@ -7,7 +7,7 @@ def max_resources(starts: list[int], ends: list[int], counts: list[int]) -> int:
     events.sort()
     current = 0
     best = 0
-    for _, _, delta in events:
+    for time, kind, delta in events:
         current += delta
         best = max(best, current)
     return best
