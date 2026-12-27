@@ -1,9 +1,14 @@
-A strip is 2 cells high and `n` cells wide, so it has 2 x `n` cells. Cover every cell with pieces that don't overlap and don't stick out past the strip. The pieces are:
-- A domino: both cells of one column. It only stands upright, so it never lies flat across two columns.
-- A square: a 2 by 2 block of four cells.
-- An L-tromino: a 2 by 2 block with one corner cell left out. All four rotations are allowed, one for each corner left out.
+A strip has 2 rows and `n` columns. Cover every cell with these pieces, using as many of each as you like:
 
-Count the ways to cover the strip. Two tilings are different if one places a piece that the other doesn't. Return the count modulo `10^9 + 7`.
+- A **domino** covers both cells of one column. It always stands upright and never lies flat across two columns.
+- A **square** covers a 2 by 2 block of four cells.
+- An **L-tromino** covers a 2 by 2 block with one corner cell left out. Any of the four corners can be the one left out.
+
+<figure data-figure="question"></figure>
+
+Pieces can't overlap or stick out of the strip.
+
+Count the ways to cover the strip. Two ways are different if some piece sits in one of them but not in the other. The count can be very large, so return the remainder when it is divided by `10^9 + 7`.
 
 ## Constraints
 
