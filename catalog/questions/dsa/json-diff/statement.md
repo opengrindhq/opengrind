@@ -4,7 +4,7 @@ You are given two strings, `a` and `b`. Each holds one flat JSON object, with qu
 
 Return the keys that appear in both objects with different values, sorted in ascending alphabetical order. If there are none, return an empty list.
 
-Each object is written as `{"key": value, "key": value}`, with one space after each colon and each comma. An object with no entries is written `{}`. The entries can be in any order, and the same key can sit at a different place in each object.
+Each object is written as `{"key": value, "key": value}`, with one space after each colon and each comma. An object with no entries is written `{}`. The entries can be in any order.
 
 ## Constraints
 

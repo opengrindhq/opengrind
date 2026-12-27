@@ -43,6 +43,6 @@ Zero is a value too. In Python, `if other` is false both for a missing key and f
 
 Let `n` be the number of entries in the larger object. Reading the strings takes O(n) time, because each entry is at most a few characters long. The walk does one lookup per key, each constant time on average. Sorting up to `n` keys takes O(n log n), so that is the total.
 
-The C++ version uses a map that keeps its keys in order. Each lookup there costs O(log n), but the keys come out sorted, so the total is the same.
+The C++ version uses a map that keeps its keys in order. Each insert and lookup there costs O(log n), but the keys come out sorted, so the total is the same.
 
 The two tables take O(n) space.
