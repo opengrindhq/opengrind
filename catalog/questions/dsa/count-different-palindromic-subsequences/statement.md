@@ -1,6 +1,10 @@
-Given a string `s`, count the palindromes you can make by deleting zero or more letters from it. A palindrome reads the same forwards and backwards.
+You are given a string `s`. Delete zero or more of its letters, keeping the rest in order. Count the different palindromes you can be left with.
 
-Two palindromes are different when their letters differ, so a palindrome that can be made in several ways counts once. The empty string does not count.
+A palindrome reads the same forwards and backwards. A single letter is one; the empty string does not count.
+
+Two palindromes are different when their letters differ. A palindrome that can be made in several ways counts once.
+
+<figure data-figure="question"></figure>
 
 Return the count modulo `10^9 + 7`.
 
