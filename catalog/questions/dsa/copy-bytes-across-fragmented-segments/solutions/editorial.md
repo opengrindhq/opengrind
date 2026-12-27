@@ -25,7 +25,7 @@ So move all of those bytes at once. Keep a position in each list, `i` and `j`, a
 
 The smaller amount is as far as we can go before something is used up. Add it to `copied`, and subtract it from both `avail` and `room`. Whichever reaches 0 is used up, so that side moves to its next segment. The other side keeps its leftover.
 
-The picture below runs this on the fourth example. It gives every byte a box, and every free place a box below it. The braces show `avail` and `room` at the start of each step. Both begin at the same place, and the copy goes to the end of the shorter one.
+The picture below runs this on the fourth example. It gives every byte a box, and every free place a box below it. The braces show `avail` and `room` at the start of each step that moves bytes. Both begin at the same place, and the copy goes to the end of the shorter one.
 
 <figure data-figure="walk"></figure>
 
