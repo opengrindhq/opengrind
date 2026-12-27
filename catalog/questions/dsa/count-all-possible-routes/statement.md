@@ -1,4 +1,4 @@
-There are `n` cities on a straight road, and `locations[i]` is the position of city `i`. No two cities share a position, and they can be listed in any order.
+There are `n` cities on a straight road, and `locations[i]` is the position of city `i`. The cities can be listed in any order.
 
 You start in city `start` with `fuel` units of fuel. A move takes you from city `i` to any other city `j`. It costs `|locations[i] - locations[j]|` fuel, and you can't make a move that costs more than you have left.
 
@@ -14,8 +14,8 @@ Return the number of different routes from `start` to `finish`, modulo `10^9 + 7
 
 ## Constraints
 
-- `2 <= locations.length <= 100`
+- `2 <= n <= 100`
 - `1 <= locations[i] <= 10^9`
 - All values in `locations` are distinct.
-- `0 <= start, finish < locations.length`
+- `0 <= start, finish < n`
 - `1 <= fuel <= 200`

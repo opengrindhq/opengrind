@@ -10,7 +10,7 @@ The picture below uses cities at positions 1, 2 and 3. We start in city 0 with 3
 
 Four boxes are green, so there are 4 routes. Every move that fits is tried, so none is missed. Every move burns at least 1 fuel, so the recursion always ends.
 
-The trouble is the pair of orange boxes. Two different routes stand in city 2 with 1 fuel left, and the same work follows each. With 3 fuel that wastes two boxes. With 200 it is almost all the work.
+The trouble is the pair of orange boxes. Two different routes stand in city 2 with 1 fuel left, and the same work follows each. Here it costs little: 8 boxes for 5 different pairs of city and fuel. With 200 fuel it is almost all the work.
 
 Each city has up to `n - 1` moves, and a route has at most `fuel` of them. That is O(n^fuel) time. The call stack takes O(fuel) space.
 
