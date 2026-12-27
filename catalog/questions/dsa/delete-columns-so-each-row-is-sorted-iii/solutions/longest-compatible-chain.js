@@ -3,15 +3,16 @@ function minDeletionSize(strs) {
   const longest = new Array(m).fill(1);
   for (let j = 0; j < m; j++) {
     for (let i = 0; i < j; i++) {
-      let ok = true;
+      let fits = true;
       for (const row of strs) {
         if (row[i] > row[j]) {
-          ok = false;
+          fits = false;
           break;
         }
       }
-      if (ok) longest[j] = Math.max(longest[j], longest[i] + 1);
+      if (fits) longest[j] = Math.max(longest[j], longest[i] + 1);
     }
   }
-  return m - Math.max(...longest);
+  const most = Math.max(...longest);
+  return m - most;
 }
