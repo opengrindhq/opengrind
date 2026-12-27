@@ -1,7 +1,7 @@
 #include <algorithm>
 #include <functional>
 #include <numeric>
-#include <unordered_set>
+#include <set>
 #include <vector>
 using namespace std;
 
@@ -12,7 +12,8 @@ public:
         sort(this->jobs.begin(), this->jobs.end(), greater<int>());
         this->k = k;
         long long total = accumulate(jobs.begin(), jobs.end(), 0LL);
-        lower = max<long long>(this->jobs[0], (total + k - 1) / k);  // no split can finish sooner than this
+        long long share = (total + k - 1) / k;  // an equal share of all the work, rounded up
+        lower = max<long long>(this->jobs[0], share);  // no split can finish sooner than this
         loads.assign(k, 0);
         best = total;  // one worker doing every job
         place(0, 0);
@@ -31,7 +32,7 @@ private:
             best = busiest;
             return;
         }
-        unordered_set<long long> tried;
+        set<long long> tried;
         for (int w = 0; w < k; w++) {
             long long load = loads[w];
             // Workers with the same total are interchangeable, so one try is enough.

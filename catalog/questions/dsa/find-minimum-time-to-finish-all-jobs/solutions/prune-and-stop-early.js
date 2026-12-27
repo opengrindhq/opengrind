@@ -7,7 +7,8 @@ function minimumTimeRequired(jobs, k) {
     const sorted = [...jobs].sort((a, b) => b - a);
     const n = sorted.length;
     const total = sorted.reduce((a, b) => a + b, 0);
-    const lower = Math.max(sorted[0], Math.ceil(total / k)); // no split can finish sooner than this
+    const share = Math.ceil(total / k); // an equal share of all the work, rounded up
+    const lower = Math.max(sorted[0], share); // no split can finish sooner than this
     const loads = new Array(k).fill(0);
     let best = total; // one worker doing every job
 

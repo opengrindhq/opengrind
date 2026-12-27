@@ -2,7 +2,8 @@ def minimum_time_required(jobs: list[int], k: int) -> int:
     jobs = sorted(jobs, reverse=True)
     n = len(jobs)
     total = sum(jobs)
-    lower = max(jobs[0], -(-total // k))  # no split can finish sooner than this
+    share = -(-total // k)  # an equal share of all the work, rounded up
+    lower = max(jobs[0], share)  # no split can finish sooner than this
     loads = [0] * k
     best = total  # one worker doing every job
 

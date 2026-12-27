@@ -17,7 +17,8 @@ class Solution {
             total += jobs[i];
         }
         this.k = k;
-        lower = Math.max(this.jobs[0], (total + k - 1) / k);  // no split can finish sooner than this
+        long share = (total + k - 1) / k;  // an equal share of all the work, rounded up
+        lower = Math.max(this.jobs[0], share);  // no split can finish sooner than this
         loads = new long[k];
         best = total;  // one worker doing every job
         place(0, 0);
