@@ -1,11 +1,17 @@
-Picture an endless row of plate stacks, numbered from `0` on the left. Every stack holds at most `capacity` plates. Build a class `DinnerPlates` with these calls.
+Picture a row of plate stacks, numbered from `0` on the left. The row starts with no stacks. Every stack holds at most `capacity` plates.
 
-- `DinnerPlates(capacity)` starts with no stacks at all. Every stack it creates has the same limit, `capacity`.
-- `push(val)` puts a plate with value `val` on the leftmost stack that still has room. When every existing stack is full, a new stack is added at the right end of the row and the plate goes on it.
-- `pop()` removes the top plate of the rightmost stack that holds any plates, and returns its value. If every stack is empty, it returns `-1`.
-- `pop_at_stack(index)` removes the top plate of the stack numbered `index` and returns its value. If that stack holds no plates, or does not exist yet, it returns `-1` and changes nothing.
+Build a class `DinnerPlates` with these calls.
 
-A stack that becomes empty is not removed. It stays in its place in the row, so an empty stack can sit between full ones, or at the far right.
+- `DinnerPlates(capacity)` starts the empty row.
+- `push(val)` puts a plate with value `val` on the leftmost stack that has room. When every stack is full, it adds a new stack at the right end and puts the plate there.
+- `pop()` takes the top plate from the rightmost stack that holds any plates, and returns its value. When there are no plates, it returns `-1`.
+- `pop_at_stack(index)` takes the top plate from stack `index` and returns its value. When that stack is empty or does not exist, it returns `-1`.
+
+An empty stack keeps its place and its number, so a later push can fill it again. Several plates may have the same value.
+
+The picture below lists the calls of the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

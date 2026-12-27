@@ -22,22 +22,30 @@ public:
     DinnerPlates(int capacity) : capacity(capacity) {}
 
     void push(int val) {
-        while (!hasRoom.empty() && (int)stacks[hasRoom.top()].size() == capacity)
-            hasRoom.pop();
-        if (hasRoom.empty()) {
-            stacks.push_back({});
-            hasRoom.push((int)stacks.size() - 1);
+        int leftmost = 0;
+        while (!hasRoom.empty()) {
+            leftmost = hasRoom.top();
+            int filled = (int)stacks[leftmost].size();
+            if (filled < capacity) break;
+            hasRoom.pop();  // full now, so it has no room
         }
-        int i = hasRoom.top();
-        stacks[i].push_back(val);
-        hasPlates.push(i);
+        if (hasRoom.empty()) {
+            leftmost = (int)stacks.size();
+            stacks.push_back({});
+            hasRoom.push(leftmost);
+        }
+        stacks[leftmost].push_back(val);
+        hasPlates.push(leftmost);
     }
 
     int pop() {
-        while (!hasPlates.empty() && stacks[hasPlates.top()].empty())
-            hasPlates.pop();
-        if (hasPlates.empty()) return -1;
-        return take(hasPlates.top());
+        while (!hasPlates.empty()) {
+            int rightmost = hasPlates.top();
+            int plates = (int)stacks[rightmost].size();
+            if (plates > 0) return take(rightmost);
+            hasPlates.pop();  // empty now, so it has no plates
+        }
+        return -1;
     }
 
     int popAtStack(int index) {
