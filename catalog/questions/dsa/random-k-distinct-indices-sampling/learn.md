@@ -21,7 +21,7 @@ A repeat is possible only while a used index can still be drawn. One swap moves 
 
 ## Traps
 
-- **Leaving out the upper bound of the count.** Ask what is left to pick from when low and high are equal. In Python, `randrange` from low to high then has no value to give. Let them run `full-range-trap`.
+- **Leaving out the upper bound of the count.** Ask what is left to pick from when low and high are equal. A Python range that stops short of high then has no value to give. Let them run `full-range-trap`.
 - **Keeping repeats.** Ask what stops the same index being drawn twice. Twelve draws with no check almost never give twelve different indices. Let them run `full-range-trap`.
 - **Never letting a spot pick itself.** Ask what the last spot could swap with when all twelve are needed. Let them run `full-range-trap`. Then ask whether index 0 could ever come first.
 - **Returning the whole list.** Only the first k spots are the answer. Let them run `empty-range`.
