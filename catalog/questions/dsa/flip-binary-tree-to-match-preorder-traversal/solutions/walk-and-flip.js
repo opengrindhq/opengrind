@@ -8,8 +8,9 @@ function flipMatchVoyage(root, voyage) {
     let position = 0;
     const walk = (node) => {
         if (node === null) return true;
-        // The walk must reach this node at the next place in the voyage.
-        if (node.val !== voyage[position]) return false;
+        // The walk stands at this node, so the voyage must want its value here.
+        const wanted = voyage[position];
+        if (node.val !== wanted) return false;
         position++;
         // Only a present left child that is not next forces a flip.
         if (node.left !== null && node.left.val !== voyage[position]) {

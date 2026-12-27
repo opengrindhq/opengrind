@@ -8,8 +8,9 @@ class Solution {
 
     private boolean walk(TreeNode node, int[] voyage, int[] position, List<Integer> flips) {
         if (node == null) return true;
-        // The walk must reach this node at the next place in the voyage.
-        if (node.val != voyage[position[0]]) return false;
+        // The walk stands at this node, so the voyage must want its value here.
+        int wanted = voyage[position[0]];
+        if (node.val != wanted) return false;
         position[0]++;
         // Only a present left child that is not next forces a flip.
         if (node.left != null && node.left.val != voyage[position[0]]) {

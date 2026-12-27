@@ -14,8 +14,9 @@ public:
 private:
     bool walk(TreeNode* node, vector<int>& voyage, int& position, vector<int>& flips) {
         if (node == nullptr) return true;
-        // The walk must reach this node at the next place in the voyage.
-        if (node->val != voyage[position]) return false;
+        // The walk stands at this node, so the voyage must want its value here.
+        int wanted = voyage[position];
+        if (node->val != wanted) return false;
         position++;
         // Only a present left child that is not next forces a flip.
         if (node->left != nullptr && node->left->val != voyage[position]) {

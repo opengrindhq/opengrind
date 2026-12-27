@@ -6,8 +6,9 @@ def flip_match_voyage(root: TreeNode, voyage: list[int]) -> list[int]:
         nonlocal position
         if node is None:
             return True
-        # The walk must reach this node at the next place in the voyage.
-        if node.val != voyage[position]:
+        # The walk stands at this node, so the voyage must want its value here.
+        wanted = voyage[position]
+        if node.val != wanted:
             return False
         position += 1
         # Only a present left child that is not next forces a flip; with no fitting child, the walk fails below.
