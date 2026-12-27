@@ -2,7 +2,7 @@ A service limits how often each user may send requests. Request `i` is sent by u
 
 Decide each request in turn. Let `now` be its time. Count this request and the same user's earlier requests in the list whose time is greater than `now - window`. A request exactly `window` seconds old no longer counts.
 
-- If the count is at most `limit`, the request is allowed.
+- If the count is at most `limit` and the user has never been refused, the request is allowed.
 - If the count is over `limit`, the request is refused, and so is every later request from that user, however long they wait.
 
 <figure data-figure="question"></figure>
