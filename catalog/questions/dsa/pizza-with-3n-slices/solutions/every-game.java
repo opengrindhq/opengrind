@@ -6,7 +6,8 @@ class Solution {
         // Try every slice as this round's pick, then play every game on the slices left.
         for (int first = 0; first < m; first++) {
             int size = slices[first];
-            // Alice takes slice (first - 1 + m) % m and Bob takes slice (first + 1) % m.
+            int alice = (first - 1 + m) % m;
+            int bob = (first + 1) % m;
             // What is left, clockwise, starting just after Bob's slice.
             int[] left = new int[m - 3];
             for (int k = 2; k < m - 1; k++) left[k - 2] = slices[(first + k) % m];
