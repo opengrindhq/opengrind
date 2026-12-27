@@ -1,0 +1,156 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a system that watches the error lines of a large company's services, up to {{peak_lines}}. It rings the right engineer's
+  phone about a second after a real problem starts, once for each incident. It also tells teams about errors nobody has seen, and lets
+  them write their own rules.
+plan:
+- part: 'Scope: what counts as a problem, and when the clock starts'
+  minutes: 5
+- part: One server that counts, tells failures apart and pages once
+  minutes: 12
+- part: New errors, and teams' own rules
+  minutes: 6
+- part: A million lines a second, and one flood
+  minutes: 10
+- part: One cause, a dead machine and a storm
+  minutes: 12
+checkpoints:
+- id: just-after-a-check
+  case: A failure starts one second after your system last looked at its counts. When does the page leave?
+  passes: About a second after the line that crosses the limit. The count is checked on every line, not on a timer.
+  steps: [too-many-errors, the-second]
+  hints:
+  - What sets off a check in your design?
+  - A timer makes a failure wait for the next tick.
+  - Keep a slot for each second, and add them up after every line.
+- id: five-lines
+  case: Three card gateway timeouts arrive, each with its own order number. Does your system see one failure or three?
+  passes: One. The order number and the time are blanked out, so all three have the same fingerprint.
+  steps: [which-failure, good-patterns]
+  hints:
+  - Which parts of the three lines are the same?
+  - Grouping by whole text makes three groups of one.
+  - Blank out the parts that vary, and make a fingerprint from what's left and from where the error came from.
+- id: wobble
+  case: A pattern's count goes 28, 31, 29, 33, 27, 32 around a limit of 30. How many pages go out?
+  passes: One. The first crossing opens an incident, and it stays open until {{quiet_min}} have passed below the limit.
+  steps: [still-failing]
+  hints:
+  - What does the system remember after the first page?
+  - Closing at the first dip makes the next climb a new page.
+  - Open an incident at the first crossing, and close it only after some quiet minutes.
+- id: busy-evening
+  case: Client hung up is usually at 25 in ten seconds, and reaches 50 every evening. Does anyone get paged?
+  passes: No. It's over the fixed limit, but only at twice its own usual level.
+  steps: [own-usual]
+  hints:
+  - Is 50 a lot for this pattern?
+  - One limit for every pattern can't fit both a noisy one and a quiet one.
+  - Ask for two things, a minimum count and a big jump over the pattern's own usual.
+- id: new-after-deploy
+  case: A message nobody has seen appears once, right after a deploy. What happens at that first line, and what if it grows?
+  passes: The first line posts a message. It pages only if it reaches a lower limit, since it has no usual level yet.
+  steps: [never-seen]
+  hints:
+  - How would your system know it has never seen this one?
+  - Every known pattern fits in memory.
+  - Keep a table of known patterns, post a message at first sight, and set a lower limit for the first day.
+- id: rule-change
+  case: A team changes one of {{rules}} at noon. What work happens then, and what work does each line cause?
+  passes: Only the patterns that rule can cover are matched again. A line is checked only against its pattern's own short list.
+  steps: [team-rules]
+  hints:
+  - Can two lines of one pattern match different rules?
+  - The match can be remembered with the pattern.
+  - Match once for each pattern, keep the list with its count, and match again when a rule changes.
+- id: whole-counts
+  case: Thirty timeouts arrive at different machines within a second. Which machine sees thirty?
+  passes: The one counter that owns the pattern. Any collector can read a line, and the fingerprint decides where it's counted.
+  steps: [million-lines]
+  hints:
+  - What must be true for a count to be whole?
+  - A line's pattern is only known after reading it.
+  - Use two stages. Read anywhere, then send each line to the counter that owns its pattern.
+- id: one-pattern-floods
+  case: One pattern jumps to {{flood_rate}}. How many messages a second does its counter get?
+  passes: A few hundred, however big the flood. Each collector sends one sum for the pattern every {{sum_ms}}.
+  steps: [one-flood]
+  hints:
+  - Do more counters help here?
+  - The counter needs a number, not the lines.
+  - Add up each pattern at the collectors for a short time, and send one message.
+- id: four-services
+  case: The card gateway fails. Checkout, refunds and subscriptions time out, and orders fails because it calls checkout. Who gets a phone call?
+  passes: One engineer, at once. Later alerts join the incident, because they name the same target or a service already in it.
+  steps: [one-cause]
+  hints:
+  - Which part of your design sees all four alerts?
+  - Waiting to group them makes the page late.
+  - Page on the first, and join later alerts that name the same target or each other's service.
+- id: unrelated-minute-later
+  case: One minute into the gateway's failure, refunds writes "Ledger out of balance". Does anyone's phone ring?
+  passes: Yes. That line names no target, and no alert in the incident names refunds. So it isn't linked, and it opens an incident of its own.
+  steps: [one-cause]
+  hints:
+  - What would happen if you joined everything that starts together?
+  - Refunds is already in the open incident. Is this line linked to it?
+  - Link by the target on the line, not by the time or the service alone.
+- id: counter-dies
+  case: The counter that owns a pattern dies one second before that pattern fails. When does the page leave, and how many pages are there?
+  passes: On time, and one. A twin has the same counts, and the incident service ignores a second alert.
+  steps: [counter-dies]
+  hints:
+  - How long would a replacement take to get the counts back?
+  - What if two counters were already counting?
+  - Run two for each partition, let both send alerts, and open one incident for each pattern.
+- id: rare-in-a-storm
+  case: Lines arrive faster than you can read them, and a rare error writes three. Does its page still go out on time?
+  passes: Yes, if it has a place of its own in the code. The first lines from each place go whole, and the rest are counted.
+  steps: [too-fast]
+  hints:
+  - What happens to those three if you keep one line in ten at random?
+  - A failure's first line tells you more than its thousandth.
+  - Send the first few lines of each place whole each second, and a count for the rest, all to one collector so it knows what the count is of.
+- id: crash-before-the-call
+  case: The part that sends pages writes the incident, then dies before it calls. Does the phone ring?
+  passes: Yes, some seconds late. The row says its page is still owed, and the standby sends it with the incident's id.
+  steps: [still-failing, other-deaths]
+  hints:
+  - What does the next copy find in the table?
+  - An open incident alone looks as if the page had gone.
+  - Write that the page is owed, and mark it sent only after the call.
+- id: ten-minutes-late
+  case: A data center is cut off for ten minutes, then sends all its lines at once. What does your system do with them?
+  passes: It counts them in the seconds they were written, so they don't look like a new failure. If an old window crossed its limit, it
+    pages with the real time.
+  steps: [late-lines]
+  hints:
+  - Which time on the line says when the failure happened?
+  - Counting by arrival makes a false jump.
+  - Put each line in the slot of the second it was written, and check that old window too.
+self_check:
+  mid:
+  - I asked what counts as a problem, and when the clock starts and stops.
+  - I counted in a sliding window, checked on every line.
+  - I counted each pattern on its own, with the details blanked out.
+  - I paged once while a failure lasts.
+  senior:
+  - I compared each pattern with its own usual level, and kept a fixed limit too.
+  - I split the work by pattern, and said why every count stays whole.
+  - I added up a flood before it reached its counter.
+  - I matched rules once for each pattern.
+  - I paged once for one cause, without waiting.
+  staff:
+  - I summed the whole path against the second.
+  - I covered a dead counter without a gap, and a crash before the call.
+  - I chose what to leave out in a storm, and said what that can hide.
+  - I said how we'd know that our own system is down.
+variants:
+- id: small-company
+  title: Ten services, not hundreds
+  change: The company has ten services and a thousand lines a second. Which parts would you leave out, and what would you keep?
+- id: slow-replies
+  title: Page on slow replies too
+  change: Teams also want a page when replies get slow, and slow replies write no error line. What changes, and what stays the same?
+- id: many-customers
+  title: Sell it to other companies
+  change: Hundreds of companies send their lines to one system you run. How do you stop one company's storm from making another's pages late?

@@ -1,0 +1,220 @@
+# The interviewer's notes, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a system that watches the error logs of a large company's services. When something really breaks, the right engineer's
+  phone should ring within a second or so. Most errors are noise, or repeats of the same failure. Where would you start?
+clarifications:
+- ask: How many error lines arrive?
+  answer: Up to {{peak_lines}} at a busy hour. Most are harmless, or repeats of one failure. A very bad day can bring more.
+  shows: question
+- ask: What does "within a second" cover?
+  answer: From the moment the line that proves the problem is written, to the moment we hand the page to the paging service.
+- ask: What's worse, a missed failure or an extra page?
+  answer: A missed one. But engineers who get twenty pages for one failure stop reading them, so that's nearly as bad.
+- ask: What should count as a problem?
+  answer: A known error that jumps well above its usual level, and an error nobody has seen before. Teams also want rules of their own.
+- ask: How many rules are there?
+  answer: About {{rules}}, across all the teams.
+- ask: Do we store every line, for searching?
+  answer: No. Another system does that. An alert needs a count, an example line and a link.
+- ask: Who decides whose phone rings?
+  answer: A paging service we already have. It knows who's on call, and calls the next person if nobody answers.
+- ask: What's on an error line?
+  answer: The service, the host, the time, the message, the place in the code that wrote it, and the service it failed to reach, if there was one.
+- ask: How many different kinds of error are there?
+  answer: About {{known_patterns}} in a month, once order numbers and the like are ignored.
+- ask: How many hosts write these lines?
+  answer: About {{hosts}}.
+path:
+- phase: 'Scope: what counts, and when the clock starts'
+  minutes: 5
+  steps: []
+- phase: 'One server that gets it right: counts, failures told apart, one page'
+  minutes: 12
+  steps: [too-many-errors, which-failure, still-failing, own-usual]
+- phase: New errors, and teams' own rules
+  minutes: 6
+  steps: [never-seen, team-rules]
+- phase: A million lines a second, and one flood
+  minutes: 10
+  steps: [million-lines, one-flood]
+- phase: One cause, a dead machine and a storm
+  minutes: 12
+  steps: [one-cause, counter-dies, too-fast]
+probes:
+- step: too-many-errors
+  first: Take one service and one server. How does it notice that errors are piling up?
+  push:
+  - A failure starts just after you last looked. How long until the page leaves?
+  - What exactly do you keep in memory?
+  good: Counts lines by the second they were written, over about the last {{window_s}}, and checks the total on every line. No timer decides
+    when a page can leave. {{limit}} in the window is a fair limit.
+- step: which-failure
+  first: Here are five lines from checkout. How would a program know which of them belong together?
+  push:
+  - What if a message has a customer's name in it?
+  - Two failures have the same message. Can you still tell them apart?
+  good: Blanks out the parts that vary, then uses the service, the kind of error, the blanked message and the functions it came through as one
+    short code. Leaves out line numbers. Says blanking can miss both ways, and caps new patterns from one service.
+- step: still-failing
+  first: A count goes 28, 31, 29, 33, 27, 32 around a limit of 30. What does the engineer get?
+  push:
+  - When is that failure over?
+  - The server restarts in the middle of it. What happens?
+  good: One page. The first crossing opens a row in a table, in one step that can't happen twice, and it closes after about {{quiet_min}} below the
+    limit. The table is on disk, so a restart doesn't page again.
+- step: own-usual
+  first: One harmless error doubles every evening. Another is nearly always silent, and 30 of it is a disaster. What's your rule?
+  push:
+  - A failure goes on for two days. What does your system think is normal by then?
+  - What can your rule not see?
+  good: Asks for a minimum count and a jump over the pattern's own usual level, about {{times_usual}} as much. Freezes that level while a failure
+    lasts. Says a small failure in a noisy pattern, and a slow climb, are missed.
+- step: never-seen
+  first: A deploy brings an error nobody has seen, three lines so far. What do you do with it?
+  push:
+  - How much memory does it take to know that something is new?
+  - Would you wake someone for it?
+  good: Remembers every known pattern exactly, since {{known_patterns}} at about a kilobyte are only {{known_bytes}}. Posts a message at the first
+    line, and pages at a lower limit, such as {{new_limit}}.
+- step: team-rules
+  first: Teams write {{rules}}. What does one line have to be checked against?
+  push:
+  - A team changes a rule. What has to happen, and how soon?
+  - What could a rule in your design never ask about?
+  good: Keeps rules as data, matches them once for each pattern, and stores the short list with its count. Rematches only what a changed rule can
+    cover. Knows a rule can't see values that were blanked out.
+- step: million-lines
+  first: Now the whole company sends its lines, {{peak_lines}}. One server reads about {{collector_rate}}. What changes?
+  push:
+  - Walk me through thirty lines of one failure. Which machine sees thirty?
+  - What did you have to know about a line before you could send it on?
+  good: Reads lines on any of about {{collectors}}, then sends each by its pattern to the one counter that owns it, through a queue. Sees that
+    everything remembered belongs to one pattern, so the one-server logic is unchanged.
+- step: one-flood
+  first: One failure alone writes {{flood_rate}}, and a counting machine takes {{counter_rate}}. What happens?
+  push:
+  - Would more machines help?
+  - What does the counting machine need to know about those lines?
+  good: Sees that one machine still gets all of that pattern. Adds up each pattern at the collectors for about {{sum_ms}}, so the counter gets
+    {{flood_sums}} at any size. Says what a collector's crash costs.
+- step: one-cause
+  first: A card provider goes down. Four of our services fail within seconds, each in its own words. Who gets called?
+  push:
+  - How long does the first call wait for the others?
+  - A second, unrelated failure starts a minute later. What happens to it?
+  good: Pages on the first alert, and joins later ones that name the same failed service, or a service already in the incident, within about
+    {{join_min}}. Keeps unrelated failures apart. Says it's a guess that can page the wrong team or hide a second
+    failure, and which is worse. If the caller's alert comes first, still pages the team of the service it names.
+- step: counter-dies
+  first: The machine counting one pattern dies, a second before that pattern fails. What does the engineer notice?
+  push:
+  - How long is nobody watching that pattern?
+  - Does your answer make the phone ring twice?
+  good: Works out that a restart from a saved copy leaves a gap of up to {{single_gap_s}}. Runs two that both count and both send, and lets the
+    incident service ignore the second alert.
+- step: too-fast
+  first: On a very bad day, {{storm_lines}} arrive, and you can read {{collector_capacity}}. What happens to your one second?
+  push:
+  - One team's error writes only three lines that day. Do they get their page?
+  - What can your choice hide?
+  good: Sees that waiting makes every page late, {{storm_wait_s}} after one minute. Keeps the first {{whole_lines}} a second from each place in the
+    code, and counts the rest. Says how a bare count finds its pattern, such as an agent staying with one collector for each second.
+    Says counts become estimates, and a rare error in a busy place can stay hidden.
+- step: the-second
+  first: Take me along the whole path, from the line to the paging service. Where does the time go?
+  good: Adds the slow case of every part, not one hop. About {{path_ms}} in all, with the handover to the paging service the biggest, and about
+    {{storm_path_ms}} in a storm.
+- step: other-deaths
+  first: The part that sends pages writes down the problem, then crashes before it calls. What happens?
+  push:
+  - Could the engineer now be called twice?
+  good: The row says the page is still owed. A standby takes over in about ten seconds and sends it, with the incident's id so a repeat can be
+    dropped. An old copy that wakes up is refused by the table.
+- step: missed-by-limits
+  first: A bug breaks one order in a thousand, a few lines a minute. Does anyone find out?
+  good: Not from a ten-second window. Keeps a second window of about an hour for each pattern, with its own limit. Adds a total for each service,
+    for failures spread thin over many patterns.
+- step: watch-us
+  first: It's been quiet all night. How do you know this system is still working?
+  good: Made-up errors go through the whole path, one for each partition every minute. A small watcher outside our own machines calls us when
+    one partition misses twice, or when nothing arrives for ten seconds. One test line for the whole system would miss a single dead partition.
+wrong_roads:
+- says: Save every line in a database, and query it every minute
+  exposes: A failure just after a query waits most of a minute, and the same lines are read again for every rule.
+- says: Count the errors of a service as one total
+  exposes: The harmless lines are in it, so it pages for nothing or hides a real failure.
+  shows: ten-slots@before
+- says: Spread the lines evenly over the counting machines
+  exposes: Thirty lines become two or three on each machine, and nobody is paged.
+  shows: split-by-pattern@any-counter
+- says: Wait half a minute and group the alerts before paging
+  exposes: The groups are good, but every page is half a minute late.
+  shows: four-services@alerts
+- says: Drop lines at random when there are too many
+  exposes: A rare error with three lines is probably dropped whole. The chance is {{drop_miss}} when one line in ten is kept.
+- says: Let the queue grow, and catch up later
+  exposes: Nothing is lost, but every page is late, and later each minute.
+  shows: waiting-line
+levels:
+  mid: Counts errors over a sliding window, checked on every line. Groups lines by a blanked message once shown that whole text fails, and pages
+    once while a failure lasts. Puts a queue in front of several counting machines, and splits by pattern with a nudge.
+  senior: Gets one server right before scaling it, with a usual level for each pattern and a table of known ones. Splits by pattern without a
+    push, and says why every count stays whole. Finds the flood of one pattern, and adds it up early. Pages once for one cause without waiting.
+  staff: Sums the whole path against the second. Works out the gap a single counter leaves, and removes it. Chooses what to leave out in a storm,
+    and says what that can hide. Names which way each guess can be wrong, and says how we'd know the system itself is down.
+rubric:
+- dimension: requirements
+  strong: Asks what counts as a problem, when the clock starts and stops, and whether a missed failure or an extra page is worse. Separates a
+    phone call from a message.
+  weak: Starts drawing a pipeline without asking what should page anyone.
+  level:
+    mid: Asks about the rate and the time limit.
+    senior: Asks what counts as a problem, and which mistake is worse.
+    staff: Also fixes where the clock starts and stops, and leaves search and on-call schedules out.
+- dimension: estimation
+  strong: Does each sum where it decides something, such as the machines that read lines, the memory for known patterns, one pattern's flood,
+    and the wait in a storm.
+  weak: Lists daily totals and storage that decide nothing here.
+  level:
+    mid: Compares the lines a second with what one server reads.
+    senior: Sizes the known patterns, and sees one flood is more than one counter takes.
+    staff: Adds up the whole path against the second, and the gap that a restart leaves.
+- dimension: architecture
+  strong: Collectors that read any line, a queue split by pattern, counters that own patterns, and one service that opens incidents and pages.
+    Each part has a reason.
+  weak: A search store with a query on a timer, or machines that each see a random share of the lines.
+  level:
+    mid: Reaches a queue and several counting machines, with help on the split.
+    senior: Splits by pattern unprompted, in two stages, and keeps paging in one place.
+    staff: Shows that the one-server logic carries over unchanged, and why.
+- dimension: deepDive
+  strong: Shows why one failure makes one page, at each place it could repeat. That covers repeated lines, a wobble, twin counters and linked
+    services.
+  weak: Says duplicates are removed, without saying where or by what.
+  level:
+    mid: Keeps an open incident so that repeats don't page.
+    senior: Handles a wobble around the limit, and links alerts by the service they failed to reach.
+    staff: Also covers a crash between writing and calling, and an old copy that wakes up.
+- dimension: tradeoffs
+  strong: Says what each choice costs, such as a tenth of a second for adding up, twice the counters, or an extra page when the link is missed.
+    Leans toward paging, and says so.
+  weak: Presents every choice as free.
+  level:
+    mid: Names a cost when asked.
+    senior: Weighs a late page against an extra one, and picks.
+    staff: Says what the storm mode can hide, and why that's still the better choice.
+- dimension: communication
+  strong: Starts with one service and one server, and follows one failure through every change.
+  weak: Draws the whole pipeline first, and can't say what any part remembers.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design, and says what breaks before each change.
+    staff: Keeps to the time, and steers to the hardest open question.
+notes: "Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such as what the counting machine needs from a
+  line. The good answers above are for judging, not for saying. Many candidates open with a queue and boxes; ask what one server would remember,
+  and let them build from there. Counting the busy lines at the collectors, or splitting a busy pattern and adding its parts, can both work; the
+  second must say who adds the parts and when. Counting on the hosts also works, if they say what it costs a host that is failing. A Bloom filter for
+  known patterns is not wrong, but ask what happens when it errs. A stream processor for the counters is fine; ask how long it takes to recover.
+  Limits such as 30 lines or five minutes are examples, so accept any with a reason. Waiting to group alerts and joining everything that starts
+  together both fail here, so don't say either could work. Judge by what the candidate reached alone. A step reached after a nudge counts a level
+  lower. Keep to the phase minutes, so every phase gets asked."
