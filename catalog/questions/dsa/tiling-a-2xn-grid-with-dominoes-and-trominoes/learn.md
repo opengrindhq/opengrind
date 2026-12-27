@@ -18,7 +18,7 @@ The leftmost column is covered by a domino, a square, or an L. An L forces a sec
 8. How many tilings does an empty strip have, and why isn't it zero?
 9. So what is the sum for any width? Show `counts`, then step through it. Which earlier total does each share come from?
 10. How large can one sum get when every earlier count is just under the modulus?
-11. Suppose dominoes could also lie flat. How many more tilings would a strip 4 columns wide have? Show `flat-domino`.
+11. Suppose there were no squares, but a domino could lie flat. How many tilings would a strip 4 columns wide have, and which ones are new? Show `flat-domino`.
 
 ## Traps
 

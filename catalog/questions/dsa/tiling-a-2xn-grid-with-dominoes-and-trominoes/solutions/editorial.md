@@ -37,7 +37,7 @@ Each tiling has exactly one start, so it falls in exactly one group. None is mis
 
 ### The formula that almost fits
 
-A similar puzzle also lets dominoes lie flat. Its formula is `2 × f(n - 1) + f(n - 3)`, and many people remember it. It gives the right answers here up to `n = 3`. At `n = 4` it gives 11, but the answer is 9. These are the two extra tilings:
+A similar puzzle has no squares, but lets dominoes lie flat. Its formula is `2 × f(n - 1) + f(n - 3)`, and many people remember it. It gives the right answers here up to `n = 3`. At `n = 4` it gives 11, but the answer is 9. These are the two extra tilings:
 
 <figure data-figure="flat-domino"></figure>
 
