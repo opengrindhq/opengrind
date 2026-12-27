@@ -1,42 +1,42 @@
-def explore(grid, r, c, seen):
+STEPS = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+
+def explore(grid, start, seen):
     rows, cols = len(grid), len(grid[0])
     cells, threatened, walls = [], set(), 0
-    stack = [(r, c)]
-    seen[r][c] = True
+    stack = [start]
+    seen.add(start)
     while stack:
         y, x = stack.pop()
         cells.append((y, x))
-        for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
-            if 0 <= ny < rows and 0 <= nx < cols:
-                if grid[ny][nx] == 0:
-                    threatened.add((ny, nx))
-                    walls += 1  # one wall per shared side
-                elif grid[ny][nx] == 1 and not seen[ny][nx]:
-                    seen[ny][nx] = True
-                    stack.append((ny, nx))
+        for ny, nx in [(y + dy, x + dx) for dy, dx in STEPS if 0 <= y + dy < rows and 0 <= x + dx < cols]:
+            if grid[ny][nx] == 0:
+                threatened.add((ny, nx))
+                walls += 1  # one wall per shared side
+            elif grid[ny][nx] == 1 and (ny, nx) not in seen:
+                seen.add((ny, nx))
+                stack.append((ny, nx))
     return cells, threatened, walls
 
 
 def contain_virus(is_infected: list[list[int]]) -> int:
     grid = [row[:] for row in is_infected]
-    rows, cols = len(grid), len(grid[0])
     total = 0
     while True:
-        seen = [[False] * cols for _ in range(rows)]
         # Regions come out in reading order of their first cell.
-        regions = []
-        for r in range(rows):
-            for c in range(cols):
-                if grid[r][c] == 1 and not seen[r][c]:
-                    regions.append(explore(grid, r, c, seen))
+        infected = [(r, c) for r, row in enumerate(grid) for c, value in enumerate(row) if value == 1]
+        seen, regions = set(), []
+        for start in infected:
+            if start not in seen:
+                regions.append(explore(grid, start, seen))
         best = -1
         for i, (_, threatened, _) in enumerate(regions):
             if threatened and (best < 0 or len(threatened) > len(regions[best][1])):
                 best = i
         if best < 0:
             return total
-        cells, _, walls = regions[best]
-        total += walls
+        cells, _, needed = regions[best]
+        total += needed
         for r, c in cells:
             grid[r][c] = 2  # walled in: it no longer spreads
         for i, (_, threatened, _) in enumerate(regions):

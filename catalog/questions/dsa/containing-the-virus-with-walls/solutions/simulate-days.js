@@ -43,7 +43,8 @@ function containVirus(isInfected) {
       }
     }
     if (best < 0) return total;
-    total += regions[best].walls;
+    const needed = regions[best].walls;
+    total += needed;
     for (const [y, x] of regions[best].cells) grid[y][x] = 2;
     regions.forEach((reg, i) => {
       if (i !== best) {
