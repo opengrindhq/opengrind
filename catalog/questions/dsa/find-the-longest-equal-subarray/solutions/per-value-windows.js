@@ -4,20 +4,23 @@
  * @return {number}
  */
 function longestEqualSubarray(nums, k) {
-    const spots = new Map();
-    nums.forEach((value, i) => {
-        if (!spots.has(value)) spots.set(value, []);
-        spots.get(value).push(i);
+    const positions = new Map();
+    nums.forEach((num, i) => {
+        if (!positions.has(num)) positions.set(num, []);
+        positions.get(num).push(i);
     });
     let best = 0;
-    for (const at of spots.values()) {
+    for (const spots of positions.values()) {
         let left = 0;
-        for (let right = 0; right < at.length; right++) {
-            // The other values between the window's ends are the deletions it needs.
-            while ((at[right] - at[left] + 1) - (right - left + 1) > k) {
+        for (let right = 0; right < spots.length; right++) {
+            let kept = right - left + 1;
+            let deleted = spots[right] - spots[left] + 1 - kept; // the other values in the stretch
+            while (deleted > k) {
                 left++;
+                kept = right - left + 1;
+                deleted = spots[right] - spots[left] + 1 - kept;
             }
-            best = Math.max(best, right - left + 1);
+            best = Math.max(best, kept);
         }
     }
     return best;

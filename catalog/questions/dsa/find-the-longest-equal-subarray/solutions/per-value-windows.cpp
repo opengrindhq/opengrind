@@ -6,20 +6,22 @@ using namespace std;
 class Solution {
 public:
     int longestEqualSubarray(vector<int>& nums, int k) {
-        unordered_map<int, vector<int>> spots;
+        unordered_map<int, vector<int>> positions;
         for (int i = 0; i < (int)nums.size(); i++) {
-            spots[nums[i]].push_back(i);
+            positions[nums[i]].push_back(i);
         }
         int best = 0;
-        for (auto& entry : spots) {
-            vector<int>& at = entry.second;
+        for (auto& [value, spots] : positions) {
             int left = 0;
-            for (int right = 0; right < (int)at.size(); right++) {
-                // The other values between the window's ends are the deletions it needs.
-                while ((at[right] - at[left] + 1) - (right - left + 1) > k) {
+            for (int right = 0; right < (int)spots.size(); right++) {
+                int kept = right - left + 1;
+                int deleted = spots[right] - spots[left] + 1 - kept;  // the other values in the stretch
+                while (deleted > k) {
                     left++;
+                    kept = right - left + 1;
+                    deleted = spots[right] - spots[left] + 1 - kept;
                 }
-                best = max(best, right - left + 1);
+                best = max(best, kept);
             }
         }
         return best;

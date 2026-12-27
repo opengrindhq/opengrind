@@ -1,13 +1,16 @@
 def longest_equal_subarray(nums: list[int], k: int) -> int:
     positions = {}
-    for i, value in enumerate(nums):
-        positions.setdefault(value, []).append(i)
+    for i, num in enumerate(nums):
+        positions.setdefault(num, []).append(i)
     best = 0
-    for spots in positions.values():
+    for value, spots in positions.items():
         left = 0
         for right in range(len(spots)):
-            # The other values between the window's ends are the deletions it needs.
-            while (spots[right] - spots[left] + 1) - (right - left + 1) > k:
+            kept = right - left + 1
+            deleted = spots[right] - spots[left] + 1 - kept  # the other values in the stretch
+            while deleted > k:
                 left += 1
-            best = max(best, right - left + 1)
+                kept = right - left + 1
+                deleted = spots[right] - spots[left] + 1 - kept
+            best = max(best, kept)
     return best
