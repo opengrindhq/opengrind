@@ -1,0 +1,191 @@
+# The interviewer's notes for Reddit, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: "Let's design a site like Reddit. People join communities, post links and text, vote posts up or down, and reply to each other. Each person has a front page with the best posts from the communities they joined. How would you build it?"
+clarifications:
+- ask: What decides the order of the front page?
+  answer: Votes and age together. A good post should rise fast, and be gone in a day or two.
+  shows: orders
+- ask: Does everyone see the same front page?
+  answer: No. Each person's page mixes the communities they joined, usually about {{joined}}. A community's own page is the same for everyone.
+- ask: How exact must a vote count be?
+  answer: One person has one vote, always. The number shown may run a few seconds behind.
+- ask: May a vote be lost if a machine dies?
+  answer: Not once we've told the person it was saved.
+- ask: How large do communities get?
+  answer: From ten members to {{big_members}}. The largest holds {{big_posts}}.
+- ask: How much traffic is there?
+  answer: At peak, {{home_opens}}. A breaking story can draw {{viral_votes}} on one post.
+  shows: question
+- ask: How long does a thread get?
+  answer: A big story can reach {{big_thread}}.
+- ask: What can a moderator do?
+  answer: Set rules for their own community, ban people from it, and remove posts and comments there. A removal should show within a few seconds.
+- ask: How many votes a second does one database save?
+  answer: About {{db_saves}}, spread over many posts.
+- ask: Do we need search, chat or pictures?
+  answer: Not now. A post keeps a link to its picture.
+path:
+- phase: Scope and sizes
+  minutes: 5
+  steps: []
+- phase: Posts, and one vote per person
+  minutes: 5
+  steps: [save-votes]
+- phase: Ranking a community and a front page
+  minutes: 12
+  steps: [fade, fixed-score, merge-lists, level-communities]
+- phase: The evening peak and a burst of votes
+  minutes: 11
+  steps: [lists-in-memory, vote-burst]
+- phase: Comments in a very large thread
+  minutes: 7
+  steps: [store-comments, best-comments, big-thread]
+- phase: Rules, moderators and removals
+  minutes: 5
+  steps: [community-rules, take-down]
+probes:
+- step: save-votes
+  first: A phone loses the reply and sends the same vote again. What happens?
+  push:
+  - What if both copies arrive at the same moment?
+  - And if the person changes from up to down?
+  good: "One row per post and person, under a unique key. One transaction makes sure the row exists, locks it, reads the old vote, writes the new one, and adds the difference: 0 for a repeat, minus 2 for up to down."
+- step: fade
+  first: How do you order a community's page?
+  push:
+  - A post from yesterday has ten times the votes of one from this morning. Which goes first?
+  good: Combines votes with age, and works a small example. Sees that newest first and most votes both fail.
+- step: fixed-score
+  first: Time passes for every post. How often do you work out the order again?
+  push:
+  - The largest community has {{big_posts}}. What do you do on each open?
+  - Does your order hold an hour from now, with no new votes?
+  good: Sees that a fixed fading rate never swaps two posts, so a score with a head start for the posting time can be saved and indexed, and only a vote changes it. If they divide by a power of age, knows that saved scores go stale and rescores recent posts often.
+- step: merge-lists
+  first: Someone joined {{joined}}. How do you build their page?
+  push:
+  - Would you prepare it before they open it?
+  good: Merges the tops of the communities' sorted lists at open. Says why ready pages fail here. Scores change with every vote, and one change in a large community would touch millions of pages.
+- step: level-communities
+  first: One of those communities is enormous, and one is tiny. What does the page look like?
+  push:
+  - Does your fix change the order inside a community?
+  good: Compares each post with what's usual in its own community, and applies it while merging, so each list keeps its order. Guards against a tiny community winning with two votes.
+- step: lists-in-memory
+  first: "It's the evening peak. What does the database see?"
+  push:
+  - What exactly is in memory, and how many copies of it?
+  - What happens when you lose it?
+  good: Works out {{list_reads}} against about {{db_reads}} for one database. Keeps one sorted list per community and the posts by id, not a page per person. The database stays right, and lists are built from it again.
+- step: vote-burst
+  first: A story breaks, and one post gets {{viral_votes}}. What breaks first?
+  push:
+  - Does adding databases help?
+  - Your worker dies halfway through. What happened to the votes?
+  good: "Sees that every vote locks one row, which takes about {{row_updates}}. Saves the vote with a note of the change in ups and in downs, and adds the notes up once a second. The total changes and the notes go in one transaction, so a crash loses nothing and counts nothing twice."
+- step: store-comments
+  first: How do you store replies to replies?
+  push:
+  - How many reads does it take to open a deep thread?
+  good: A row per comment with its parent and its post, indexed by post. One read brings the thread, and the tree is built in memory. Can say what a stored path or one document per thread would cost.
+- step: best-comments
+  first: Two comments. One has 90 up and 10 down. The other has 2 up. Which goes first?
+  push:
+  - What about one with 300 up and 200 down?
+  good: Rejects up minus down and the plain share. Trusts a share less when few people voted, such as by its lower bound. The name of the formula isn't needed.
+- step: big-thread
+  first: A thread has {{big_thread}}. What do you send?
+  push:
+  - How do you choose them without showing a reply on its own?
+  - Thousands open it every second. Do you choose again for each of them?
+  good: Sends about {{page_comments}}, chosen best first from the top of the tree, so a parent always comes before its reply. Builds that page once and shares it for a few seconds. Loads more replies on a tap.
+- step: community-rules
+  first: Each community has its own rules. Where do they live, and where are they checked?
+  push:
+  - Could someone get around that check?
+  good: Rules and roles are data, checked on the server before a save. Someone can be a moderator in one community and a member in another. Slow checks run after the post is up.
+- step: take-down
+  first: A moderator removes a post. Who can still see it a second later?
+  push:
+  - A page has already read the list with that post in it. What does it show?
+  - Could an old copy come back?
+  good: Marks the row removed and replaces its one cached copy. Every page checks posts by id just before sending. A version number stops an old copy from coming back, and a retry mark is cleared only if the version hasn't moved on.
+- step: next-page
+  first: Someone scrolls to the second page, and the order has changed. What do they see?
+  good: Knows that a page number repeats and skips posts. Keeps the first {{kept_ids}} for {{kept_min}}, carries on from there, and can say what that costs in memory.
+- step: everyone-reads
+  first: Everyone opens the same thread at once. Can the machine that holds it keep up?
+  good: "Checks the size first. {{comet_opens}} at {{first_page_bytes}} each is {{comet_traffic}}, more than one cache machine sends. Keeps the page on each thread server for a second, with one rebuild at a time."
+- step: split-database
+  first: When is one database not enough, and how do you split it?
+  good: "Votes a second or total size. Works out about {{shards}}. Splits by post, so a post, its votes and its comments stay together. Says the cost: a community's list has to ask every part. A person's arrows are looked up by post and person, for one page of posts."
+- step: machine-stops
+  first: The database dies in the middle of the burst. What's lost, and what do people see?
+  good: Nothing we said yes to, since a save waits for a second machine. Pages still load from memory. New votes fail for about half a minute, and the app sends them again. A vote's key makes the repeat safe, and a post or comment is sent again with the id the app first gave it.
+- step: fake-votes
+  first: Someone runs a thousand accounts. What do you do?
+  good: Looks for accounts that move together, keeps their votes without counting them, and doesn't tell them. Can take a counted vote out later, and marks its row so it can't be taken out twice.
+wrong_roads:
+- says: Sort by votes in the database on every open
+  exposes: Old favorites never leave, and each open reads far more than it shows.
+  shows: orders
+- says: Keep a ready front page for every person, updated on each vote
+  exposes: One vote in a community of {{big_members}} could change millions of pages.
+- says: Update the post's total inside every vote, at any rate
+  exposes: One row takes about {{row_updates}}, and this post gets {{viral_votes}}.
+  shows: one-row@gap
+- says: Count votes only in memory
+  exposes: A dead machine loses votes that people were told were saved.
+- says: Rank comments by the share of up votes
+  exposes: Two votes out of two beat 90 out of 100.
+- says: Send the whole thread and let the app sort it
+  exposes: "{{thread_bytes}} takes {{thread_wait}} on a good phone."
+  shows: thread-size@whole
+levels:
+  mid: Stores posts, votes and comments, with one vote per person. Orders by votes and age together. Merges the communities' lists at open, and puts them in memory once the peak is worked out. Pages a long thread.
+  senior: Saves a score that only votes change, and can say why it stays right. Finds the single busy row without being told, and counts votes in batches that survive a crash. Shares one list per community and one first page per thread. Removes a post where every page looks.
+  staff: Levels large and small communities without re-sorting. Closes the gap between the database and memory, and stops old copies from coming back. Splits by post and names the cost. Says what people see while the database, the counter or a cache machine is down.
+rubric:
+- dimension: requirements
+  strong: Asks what orders the page, who sees which page, how exact votes are, and what a moderator may do.
+  weak: Starts drawing boxes, and never asks how posts are ranked.
+  level:
+    mid: Asks what decides the order, and how large things get.
+    senior: Separates one vote per person, which is exact, from the number shown, which may lag.
+    staff: Also asks whether a saved vote may be lost, and how fast a removal must show.
+- dimension: estimation
+  strong: Does a sum only where it decides something, such as list reads against one database, votes against one row, and the size of a thread.
+  weak: Opens with storage arithmetic that changes nothing, or never sizes the burst.
+  level:
+    mid: Multiplies page opens by communities joined, and compares it with one database.
+    senior: Compares the votes on one post with what one row takes, unprompted.
+    staff: Also checks one thread's bytes against what one machine can send.
+- dimension: architecture
+  strong: Separate reading and writing, sorted lists in memory with the database as the truth, and a counter that adds votes up in batches.
+  weak: One service that sorts in the database on every open.
+  level:
+    mid: Reaches a merged page from lists in memory, with some help.
+    senior: Adds batched vote counting and a shared first page for threads.
+    staff: Splits the data by post, with a second copy of everything promised.
+- dimension: deepDive
+  strong: Explains why a saved score stays right as posts age, and why a crash of the counter neither loses nor repeats a vote.
+  weak: Quotes a ranking formula without saying when the order changes.
+  level:
+    mid: Combines votes and age, and works a small example.
+    senior: Shows that time alone never swaps two posts, and uses it.
+    staff: Handles old copies, two counters at once, and a page already being built.
+- dimension: tradeoffs
+  strong: "Says what each choice costs: list reads at open, a total a second behind, a thread page a few seconds old."
+  weak: Presents every choice as free.
+  level:
+    mid: Names what a cached list may get wrong.
+    senior: Weighs building at open against building ahead, for this product.
+    staff: Says when they'd choose differently, such as a log for votes or a different fading rule.
+- dimension: communication
+  strong: Uses a few example posts, and says what breaks before each new part.
+  weak: Names products, and can't say why each one is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with a small example, and builds from it.
+    staff: Keeps time across phases, and steers to the ranking and the burst.
+notes: "Listen for two moments. First, whether they see that the order changes only when someone votes. Many candidates rescore everything on a timer. Ask what changed in a quiet community, and let them find it. Second, whether they notice that every vote on one post changes one row. Many add a cache or more databases, and miss it. Don't name either idea for them. Two candidate ideas both fall short in the burst: more databases leaves the row where it is, and counting only in memory loses saved votes. A log, such as Kafka, is a fair answer, and so are part totals. Ask what each costs. For the page, fading by a power of age is fine if they know saved scores go stale. Keep to the phase minutes, and move on when one runs out. A step reached only after a nudge counts a level lower."
