@@ -7,7 +7,7 @@ The first element has nothing on its left, and the last has nothing on its right
 
 <figure data-figure="question"></figure>
 
-Return the index of the pivot, counting from 0. If there are several, return the leftmost one's index. If there is none, return -1.
+Return the index of a pivot, counting from 0. If there are several, return the leftmost one's index. If there is none, return -1.
 
 ## Constraints
 

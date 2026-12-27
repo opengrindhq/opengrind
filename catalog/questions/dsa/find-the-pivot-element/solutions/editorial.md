@@ -18,7 +18,7 @@ Let `suffix_min[i]` be the smallest value from index `i` to the end. It is the s
 
 <figure data-figure="from-the-right"></figure>
 
-The smallest value **after** index `i` is then `suffix_min[i + 1]`. The array has one extra box at the end, holding infinity. With it, the last index has a right side that always passes.
+The smallest value **after** index `i` is then `suffix_min[i + 1]`. `suffix_min` has one extra box at the end, holding infinity. With it, the last index has a right side that always passes.
 
 ### The walk
 
