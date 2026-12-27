@@ -4,6 +4,7 @@ def is_valid(code):
     i = 0
     n = len(code)
     while i < n:
+        end = i
         if code[i] != "<":
             i += 1
             continue
