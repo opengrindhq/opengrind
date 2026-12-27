@@ -22,7 +22,7 @@ The value that leaves is harder. It can sit anywhere in the heap, and a heap has
 
 The values we list are different. They may be among the largest in the next window too, so they go back into the heap.
 
-In the picture below, the heap hands out the tallest blue column each time. Watch the 4, then the 7, come out too late and get crossed out.
+In the picture below, the heap hands out the tallest column it holds each time. Watch the 4, then the 7, come out too late and get crossed out.
 
 <figure data-figure="lazy-heap"></figure>
 
