@@ -8,10 +8,11 @@ class Solution {
         }
         for (int i = 0; i < pairs.length; i++) {
             int a = pairs[i][0], b = pairs[i][1];
+            double back = 1.0 / rates[i];
             to.get(a).add(b);
             factor.get(a).add(rates[i]);
             to.get(b).add(a);
-            factor.get(b).add(1.0 / rates[i]);
+            factor.get(b).add(back);
         }
         double[] amount = new double[n];
         Arrays.fill(amount, -1.0);
@@ -23,8 +24,10 @@ class Solution {
             if (cur == target) return amount[cur];
             for (int k = 0; k < to.get(cur).size(); k++) {
                 int nxt = to.get(cur).get(k);
+                double buys = factor.get(cur).get(k);
+                double bought = amount[cur] * buys;
                 if (amount[nxt] < 0) {
-                    amount[nxt] = amount[cur] * factor.get(cur).get(k);
+                    amount[nxt] = bought;
                     queue.add(nxt);
                 }
             }
