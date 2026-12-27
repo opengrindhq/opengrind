@@ -8,7 +8,8 @@ def find_num_of_valid_words(words: list[str], puzzles: list[str]) -> list[int]:
     counts = {}
     for word in words:
         mask = letter_mask(word)
-        counts[mask] = counts.get(mask, 0) + 1
+        copies = counts.get(mask, 0) + 1
+        counts[mask] = copies
 
     answer = []
     for puzzle in puzzles:
@@ -17,7 +18,10 @@ def find_num_of_valid_words(words: list[str], puzzles: list[str]) -> list[int]:
         total = 0
         sub = rest
         while True:
-            total += counts.get(sub | first, 0)
+            candidate = sub | first
+            if candidate in counts:
+                found = counts[candidate]
+                total += found
             if sub == 0:
                 break
             sub = (sub - 1) & rest

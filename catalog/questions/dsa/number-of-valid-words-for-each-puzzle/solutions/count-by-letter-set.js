@@ -15,7 +15,8 @@ function findNumOfValidWords(words, puzzles) {
     const counts = new Map();
     for (const word of words) {
         const mask = letterMask(word);
-        counts.set(mask, (counts.get(mask) || 0) + 1);
+        const copies = (counts.get(mask) || 0) + 1;
+        counts.set(mask, copies);
     }
 
     return puzzles.map((puzzle) => {
@@ -24,7 +25,11 @@ function findNumOfValidWords(words, puzzles) {
         let total = 0;
         let sub = rest;
         while (true) {
-            total += counts.get(sub | first) || 0;
+            const candidate = sub | first;
+            if (counts.has(candidate)) {
+                const found = counts.get(candidate);
+                total += found;
+            }
             if (sub === 0) break;
             sub = (sub - 1) & rest;
         }

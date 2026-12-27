@@ -5,7 +5,10 @@ def find_num_of_valid_words(words: list[str], puzzles: list[str]) -> list[int]:
         allowed = set(puzzle)
         count = 0
         for word in words:
-            if first in word and set(word) <= allowed:
+            letters = set(word)
+            extra = letters - allowed
+            has_first = first in letters
+            if has_first and not extra:
                 count += 1
         answer.append(count)
     return answer
