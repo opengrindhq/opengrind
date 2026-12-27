@@ -4,14 +4,15 @@ class Solution {
         List<Integer> top = new ArrayList<>();
         List<List<Integer>> out = new ArrayList<>();
         for (int x : nums) {
-            int c = counts.merge(x, 1, Integer::sum);
+            int count = counts.merge(x, 1, Integer::sum);
+            // Only x changed. Lift it out: the numbers left are still in the right order.
             top.remove(Integer.valueOf(x));
             int pos = 0;
             while (pos < top.size()) {
-                int t = top.get(pos);
-                int ct = counts.get(t);
-                if (ct > c || (ct == c && t < x)) {
-                    pos++;
+                int other = top.get(pos);
+                int otherCount = counts.get(other);
+                if (otherCount > count || (otherCount == count && other < x)) {
+                    pos++; // other still ranks ahead of x
                 } else {
                     break;
                 }

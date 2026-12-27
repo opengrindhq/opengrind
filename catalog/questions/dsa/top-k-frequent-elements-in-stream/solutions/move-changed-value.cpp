@@ -10,14 +10,15 @@ public:
         vector<int> top;
         vector<vector<int>> out;
         for (int x : nums) {
-            int c = ++counts[x];
+            int count = ++counts[x];
+            // Only x changed. Lift it out: the numbers left are still in the right order.
             auto it = find(top.begin(), top.end(), x);
             if (it != top.end()) top.erase(it);
             size_t pos = 0;
             while (pos < top.size()) {
-                int t = top[pos];
-                int ct = counts[t];
-                if (ct > c || (ct == c && t < x)) pos++;
+                int other = top[pos];
+                int otherCount = counts[other];
+                if (otherCount > count || (otherCount == count && other < x)) pos++; // other still ranks ahead of x
                 else break;
             }
             top.insert(top.begin() + pos, x);

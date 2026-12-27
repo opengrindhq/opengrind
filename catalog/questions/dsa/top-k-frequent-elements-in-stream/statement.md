@@ -1,8 +1,10 @@
-A stream of numbers arrives one at a time. Given the numbers `nums` in arrival order and a value `k`, report after each number the `k` numbers that have appeared most often so far.
+Integers arrive one at a time. You get them in arrival order as `nums`, and a number `k`. After each one arrives, report the `k` values that have appeared most often so far.
 
-Rank the numbers by how many times each has appeared so far, most first. Ties go to the smaller number. If fewer than `k` different numbers have appeared, the answer lists them all.
+Rank the values by how many times each has appeared so far, most first. Ties go to the smaller value. If fewer than `k` different values have appeared, report them all.
 
-Return one entry for each number: entry `i` is the ranked list after the first `i + 1` numbers arrived.
+Return a list with one report for each arrival. Report `i`, counting from 0, is the ranked list after the first `i + 1` integers have arrived.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
