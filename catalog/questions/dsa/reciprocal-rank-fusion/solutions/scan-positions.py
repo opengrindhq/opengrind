@@ -1,12 +1,14 @@
 def fuse_rankings(rankings: list[list[str]], k: int) -> list[str]:
-    docs = set()
-    for ranking in rankings:
-        docs.update(ranking)
-    scores = {}
+    docs = list(dict.fromkeys(doc for ranking in rankings for doc in ranking))
+    scores: dict[str, float] = {}
     for doc in docs:
         total = 0.0
         for ranking in rankings:
+            weight = 0.0  # a document missing from this list adds nothing
             if doc in ranking:
-                total += 1 / (k + ranking.index(doc) + 1)
+                rank = ranking.index(doc) + 1
+                weight = 1 / (k + rank)
+            total += weight
         scores[doc] = total
-    return sorted(docs, key=lambda doc: (-scores[doc], doc))
+    ranked = sorted(docs, key=lambda doc: (-scores[doc], doc))
+    return ranked

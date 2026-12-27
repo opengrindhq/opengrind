@@ -8,15 +8,21 @@ class Solution {
 public:
     vector<string> fuseRankings(vector<vector<string>>& rankings, int k) {
         unordered_map<string, double> scores;
-        for (auto& ranking : rankings)
-            for (int i = 0; i < (int)ranking.size(); i++)
-                scores[ranking[i]] += 1.0 / (k + i + 1);
-        vector<string> docs;
-        for (auto& entry : scores) docs.push_back(entry.first);
-        sort(docs.begin(), docs.end(), [&](const string& a, const string& b) {
+        for (auto& ranking : rankings) {
+            int rank = 0;
+            for (auto& doc : ranking) {
+                rank++;
+                double weight = 1.0 / (k + rank);
+                double before = scores[doc];  // 0 for a new document
+                scores[doc] = before + weight;
+            }
+        }
+        vector<string> ranked;
+        for (auto& entry : scores) ranked.push_back(entry.first);
+        sort(ranked.begin(), ranked.end(), [&](const string& a, const string& b) {
             if (scores[a] != scores[b]) return scores[a] > scores[b];
             return a < b;
         });
-        return docs;
+        return ranked;
     }
 };
