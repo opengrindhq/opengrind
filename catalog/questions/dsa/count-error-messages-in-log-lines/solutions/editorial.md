@@ -42,4 +42,4 @@ Cutting at the last `: ` looks just as good, but it breaks on the line `00:09:00
 
 ### Cost
 
-Say the log has n lines. Each line is at most 200 characters long, so cutting it and updating one count takes constant time on average. If every line is a different error, there are n messages to sort. That makes O(n log n) time. The counts can hold n messages, so the space is O(n).
+Say the log has n lines. Each line is at most 200 characters long, so cutting it takes constant time. Updating one count in a hash map takes constant time on average. If every line is a different error, there are n messages to sort. That makes O(n log n) time. With a sorted map, each update takes O(log n) time instead, so the total is the same. The counts can hold n messages, so the space is O(n).
