@@ -1,0 +1,213 @@
+# The interviewer's notes for the Messaging API Platform, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a platform that businesses use to send chat messages to their customers. A clinic offers one patient
+  a free slot, and a shop sends its sale to millions, through the same API. The customers can reply. How would you build it?
+clarifications:
+- ask: Who carries the messages to people's phones?
+  answer: A chat network we don't own. We call its API. It takes {{network_rate}} from us, for all our businesses together.
+- ask: How many businesses share the platform?
+  answer: About {{businesses}}.
+  shows: question
+- ask: How big is the biggest send?
+  answer: One sale can be {{sale}}. One call may carry up to {{call_max}}.
+- ask: What may a business send?
+  answer: To start a chat, only a template the network has approved, with the blanks filled in. After the customer writes, free text
+    for a day.
+- ask: What must a business know about each message?
+  answer: 'For each person: sent, delivered, read or failed.'
+- ask: If we call the network twice with one message, does it drop the repeat?
+  answer: Don't count on it. But you may attach your own id to a message, and every receipt for it carries that id back.
+- ask: How soon must a single message go out?
+  answer: Within {{send_goal}} while the network is healthy. A sale may take longer.
+- ask: What does a plan limit?
+  answer: How fast a business may hand us messages, and how many it may send in a month.
+- ask: Does a bigger plan get more when the network is busy?
+  answer: Yes, a bigger share of the network when several businesses are waiting.
+- ask: How many writes can one database take?
+  answer: Assume about {{db_writes}}.
+- ask: Do two messages to one customer have to arrive in order?
+  answer: Not strictly. Leave that out for now.
+path:
+- phase: Scope, and who owns the network
+  minutes: 5
+  steps: []
+- phase: One message out, answered early, safe to repeat
+  minutes: 10
+  steps:
+  - one-message
+  - accept-first
+  - once
+- phase: Receipts and replies back
+  minutes: 8
+  steps:
+  - receipts
+  - replies
+- phase: A big sale beside one small message
+  minutes: 14
+  steps:
+  - split-store
+  - fair-share
+  - weights
+- phase: Limits, and a slow network
+  minutes: 8
+  steps:
+  - rate-limit
+  - quota
+  - slow-network
+probes:
+- step: one-message
+  first: A business calls you with a list of people. What do you save?
+  push:
+  - One of them has read the message and another's phone is off. What do you show?
+  good: A row for each person, with the business, the filled text and a status, since each person's status is their own. The template's
+    blanks are filled at the call, and a missing value is refused there.
+- step: accept-first
+  first: The network takes ten seconds to answer today. What does the clinic's call see?
+  push:
+  - Your server crashes right after it answered. What happens to the message?
+  - Two workers pick up the same message. What does the patient get?
+  good: Saves the row, queues its id, then answers "accepted". A worker claims the row in one atomic update before it sends, so an id queued
+    twice is sent once. Says that "accepted" is not "sent".
+- step: once
+  first: The clinic never got your answer, so it calls again. What does the patient see?
+  push:
+  - The two calls arrive at the same moment, at two servers. Walk me through it.
+  good: The business sends its own reference and repeats it. A unique index on business, customer and reference makes the insert the check,
+    and the second call gets the first row's id.
+- step: receipts
+  first: The news about a message arrives twice, and out of order. What does the row end up saying?
+  push:
+  - You saved the news, then crashed before telling the business. Now what?
+  good: The status only moves forward, in one conditional update, so a late or repeated receipt changes nothing. The same write marks the row as not
+    yet told, so a worker posts it after a crash.
+- step: replies
+  first: The patient types YES. How does it get back to the clinic?
+  push:
+  - The shop wrote to him two minutes later. Does your answer still hold?
+  good: Each business has its own number, so the number replied to names the business and the sender's number names the customer. The reply is saved
+    before the network is answered, with one copy kept by the network's id for it.
+- step: split-store
+  first: The sale is going out. What does your message database see?
+  push:
+  - How do you decide which database a message goes to?
+  - The clinic repeats a call after your split. Do you still catch it?
+  good: About {{writes_per_message}} per message, so {{store_writes}} against {{db_writes}} for one database. Splits by business and customer together, so the
+    sale spreads and a repeat meets the same index. The id says where a receipt's row lives. A write counts only once a copy has it.
+- step: fair-share
+  first: The shop's whole sale is waiting. The clinic sends one message. When does it leave?
+  push:
+  - The network won't go faster. What can you change?
+  - Now every business sends at once. How long does the clinic wait?
+  good: In one line it waits {{sale_wait}}. With a queue for each business and one message a turn, a round is {{businesses}} at {{network_rate}}, so {{round_wait}}.
+    Empty queues are skipped, so the network is never idle while anyone waits.
+- step: weights
+  first: The shop pays for a bigger plan. How does it get more?
+  push:
+  - What does that do to the clinic?
+  good: More messages in each of its turns, by a small number set by the plan. Says that everyone's round gets a little longer, about {{weighted_round}} with {{big_plans}}
+    on the big plan, and that a share is not a finishing time.
+- step: rate-limit
+  first: A small customer's bug calls you in a loop with full lists. What suffers first?
+  push:
+  - Where do you stop it, and what do you count?
+  good: The shared store, since every message is saved before it joins a queue. A limit for each business at the API, counted in messages, that allows a short burst. It
+    must hold at least one full call of {{call_max}}, and all servers share it.
+- step: quota
+  first: The clinic has one message left this month, and two of its calls arrive together. What happens?
+  push:
+  - A message fails later. Does it still count?
+  - Your counter crashed and came back a little behind. What do you bill?
+  good: One atomic step that adds only if the total stays within the plan, taken before the row is saved and given back once if the message fails. Bills from the rows, and corrects the counter from them, without taking a given-back message off twice.
+- step: slow-network
+  first: The network suddenly takes only {{slow_rate}}, and it doesn't tell you. What happens in your system?
+  push:
+  - Where are the clinic's messages waiting now?
+  - The network says "not now" to a message. What happens to it?
+  good: Limits the calls open at once, about {{open_calls}} on a normal day and {{open_limit}} at most, so the waiting stays in the businesses' queues. A refused message goes back to wait,
+    and refusals slow the sending. Says what the clinic sees, up to {{slow_wait}}.
+- step: lost-answer
+  first: You called the network, and no answer ever came. Did the patient get the message?
+  good: Nobody knows yet. Waits for a receipt with our id, then sends again or marks it failed, as the business chose. Says that neither is free. Refuses a late write from an old attempt.
+- step: queues-lost
+  first: The machine that holds your queues dies. What's lost?
+  good: No messages, since the rows are the truth. A sweep finds accepted rows that no queue holds and puts them back, even when the queue came back empty. A standby hands out the turns within {{lease}}, so one message can be late by that much.
+- step: urgent
+  first: The shop's own login codes are stuck behind its own sale. What do you do?
+  good: Two queues for each business that share its one turn, urgent first. Marking everything urgent then hurts only that business.
+- step: business-down
+  first: Someone posts a fake "delivered" to your public address. What do you do with it?
+  good: Drops it, because the network signs its posts with a shared secret. Signs its own posts to businesses the same way. Puts many changes in one post, so a sale's news keeps up.
+- step: opt-out
+  first: A customer writes STOP while the shop's sale is still going out. Does he get the sale message?
+  good: Not if it's still waiting. The stop is saved with that business and customer, and checked again when the message is claimed. A sale called off is saved and checked the same way. The clinic can still write to him.
+wrong_roads:
+- says: Put every message on one shared queue and add workers
+  exposes: The network takes no more a second, so one message still waits behind the whole sale.
+  shows: waiting@one-queue
+- says: Give each business a fixed part of the network's rate
+  exposes: The sale takes {{capped_sale_days}}, even while the network sits idle. Either extreme fails, so ask what happens when only one business is sending.
+- says: Send every reply to the business that wrote last
+  exposes: The shop wrote last, so the clinic's YES goes to the shop.
+  shows: whose-yes@shared-number
+- says: Split the message database by business
+  exposes: The whole sale lands on one database.
+- says: Call again whenever the network times out
+  exposes: A network that can't keep up gets more calls, and the customer may get the message twice.
+- says: Read the month's count, compare it, then add one
+  exposes: Two servers read the same count, and both say yes.
+  shows: last-one@read-then-add
+levels:
+  mid: Saves a row for each person, answers before the network does, and sends from a queue. Makes a repeated call harmless with a reference once pushed. Keeps a status for each person,
+    and gives each business its own number for replies. Limits how fast a business may call.
+  senior: Sees without a push that one queue lets a sale block everyone, and works out the wait. Serves a queue for each business in turns, with a bigger share for a bigger plan. Splits the store
+    so the sale spreads and a repeat is still caught. Makes the claim, the status and the month's count each one atomic step.
+  staff: Keeps the waiting where the turns are taken when the network slows, and sizes the limit on open calls. Says what each guard protects, and what the business sees when each one acts. Covers the call that
+    never got an answer, lost queues, STOP during a sale, and counts that drift from the rows.
+rubric:
+- dimension: requirements
+  strong: Asks who owns the network and what it takes, whether it drops repeats, what a business must know about each message, and what a plan limits.
+  weak: Designs a chat app, and never asks what the network allows or who shares it.
+  level:
+    mid: Asks what a business may send, and what it needs to know afterwards.
+    senior: Asks for the network's limit, and how soon a small message must leave beside a big one.
+    staff: Also asks what happens to a repeat at the network, and what a bigger plan buys.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: the wait behind a sale, the row writes, one full round, the calls open at once.'
+  weak: Opens with long arithmetic about storage, and never works out the small message's wait.
+  level:
+    mid: Works out how long a sale takes at the network's rate.
+    senior: Works out the row writes against one database, and the length of a full round.
+    staff: Works out the calls open at once, and what the clinic sees in the bad hour.
+- dimension: architecture
+  strong: An API that saves and answers, a queue for each business, a part that takes turns, workers that claim a row, a receiver, and a worker that tells the business.
+  weak: The API calls the network while the business waits, or one queue feeds everything.
+  level:
+    mid: Reaches a store, a queue, workers and a receiver for the news coming back.
+    senior: Adds a queue for each business served in turns, and a store split by business and customer.
+    staff: Ties each guard to the shared thing it protects, and keeps the rows as the one truth.
+- dimension: deepDive
+  strong: Shows that a repeat, a late receipt and the month's last message are each settled by one atomic step, and walks the race that breaks the two-step way.
+  weak: Says "we remove duplicates" or "we lock it" without saying where or how.
+  level:
+    mid: Catches a repeated call by a reference once shown the lost answer.
+    senior: Finds the look-then-insert race alone, and moves a status only forward.
+    staff: Handles the call with no answer, and says why exactly once isn't on offer.
+- dimension: tradeoffs
+  strong: 'Names the price of each choice: accepted isn''t sent, a sale is slower when others send, questions about a whole business ask every shard.'
+  weak: Presents every choice as free.
+  level:
+    mid: Says what "accepted" does and doesn't promise.
+    senior: Weighs fixed caps against turns, with both waits.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one message out and back before adding the sale, and says what breaks before each fix.
+  weak: Draws every box first, and can't say why each is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, and names what goes wrong before each change.
+    staff: Keeps time across the phases, and steers toward the slow network and the lost answer.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what the clinic or the patient sees. The good answers above are for judging, not for saying. Listen for the difference between fair turns and a limit
+  on calls: many candidates offer the limit when asked about the sale. A limit alone doesn''t help the clinic once the sale is already waiting, and turns alone don''t protect the store. Both are needed, so don''t
+  say either could work alone. If a candidate splits the store by message id, ask them to repeat a call. For the call with no answer, neither sending again nor marking it failed is right by itself; look for the choice
+  being the business''s. A candidate who keeps one shared number and reads the quoted message has a partial answer; ask what happens when the customer just types. Judge by what the candidate reached alone: a step
+  reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out.'

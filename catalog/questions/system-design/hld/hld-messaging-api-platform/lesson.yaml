@@ -1,0 +1,387 @@
+# Sam's lesson for the Messaging API Platform: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-message
+  frame: We're building a platform that sends chat messages for many businesses. Here's one of them. Lark Clinic
+    has a free slot at 16:00, and wants to offer it to a patient, Ravi. A chat network we don't own carries the
+    message.
+  ask: Lark wants to offer Ravi the slot. What must its call carry, and what do we do with it?
+  answers:
+    right:
+    - A key that says who's calling, an approved template with its values, and Ravi's number. We save a row, then
+      call the network.
+    - The template's name, the values for the blanks and who it goes to. We fill it in, save it and send it.
+    wrong:
+    - says: Let Lark send whatever text it likes
+      breaks: The network refuses a first message that isn't from an approved template.
+      shows: template-fill@parts
+    - says: One row for the call, with a list of people in it
+      breaks: One person has read it and another's phone is off, so one status can't be true for both.
+    - says: Put it on a queue and send it later
+      breaks: Nothing is slow yet, so there's no reason to add a part. Let's see it work in one go first, then see
+        where it gets stuck.
+  hint: The network only takes a first message that it approved in advance. So what's left for Lark to say?
+  beats:
+  - say: Lark names a template the network has approved, and gives the values for its blanks. Ravi's name, and the
+      time.
+    board: template-fill@parts
+  - say: We fill it in. That's the message Ravi will see.
+    board: template-fill@filled
+    note: template + values = message
+  - say: Lark's call also carries a key, a secret string. We look up which business owns it, so we know who's calling.
+  - say: Then we save a row in the message store, which is a database. It holds the business, the customer, the text and
+      a status. We call the network, and answer Lark.
+    board: map@one-message
+  - say: A business that shares a system with others is called a tenant. Every row carries its tenant, so no business
+      reads another's messages.
+    note: 'tenant: one of many who share it'
+  - say: One call may carry a list of up to {{call_max}}. Each person gets a row, because one may have read it while another's
+      phone is off.
+    note: a row for each person
+  - say: For now, all messages leave from one phone number, ours. Keep that in mind. It'll cause trouble later.
+  term: tenant
+- step: accept-first
+  frame: One morning the network takes ten seconds to answer, not a fraction of one. Lark's call to us stays open
+    for ten seconds too. Our API servers fill up with waiting calls, and nobody else gets in.
+  ask: The network takes ten seconds to answer. How do we stop Lark from waiting with us?
+  answers:
+    right:
+    - Save the message, put it on a queue, and answer Lark. Workers call the network afterwards.
+    - Answer "accepted" once the row is saved, and send in the background.
+    wrong:
+    - says: Add more API servers
+      breaks: Each call still waits for the network, so Lark's own call is no faster. A slower network fills the
+        new servers too.
+      shows: slow-call@waiting
+    - says: Answer Lark at once and save the message afterwards
+      breaks: A crash in between loses a message we had said yes to.
+    - says: Give up on the network after a second and tell Lark it failed
+      breaks: The network may have taken it already. Ravi gets the offer while Lark thinks he didn't.
+  hint: What's the least we must do before we can honestly say yes to Lark?
+  beats:
+  - say: Split taking a message from sending it. The API server saves the row as accepted.
+  - say: Then it puts the message's id on a queue. A queue is a waiting line of work. One part adds to it, and another
+      takes from it.
+    note: 'queue: a waiting line of work'
+  - say: Only then does it answer Lark. "Accepted", with our id. Lark can ask for the status by that id at any time.
+    board: slow-call@answered
+  - say: A group of workers, the senders, take ids off the queue and call the network. If the network is slow, a sender
+      waits, and Lark doesn't.
+    board: map@accept-first
+  - say: An id can be on the queue twice. So a sender claims the row first. It turns accepted into sending, in one update
+      that only one sender can win.
+    note: claim the row, then send
+  - say: The row is the truth. The queue only says what to look at next. If the queue loses an id, a small job called the sweep finds the row in the store, and puts its id back.
+  - say: And be honest about the word. "Accepted" is a promise to try. It isn't "sent".
+    note: accepted is not sent
+  term: queue
+- step: once
+  frame: We save Lark's offer, but our answer gets lost on the way back. Lark's software does the sensible thing
+    and calls again. Now there are two rows, and Ravi gets two offers.
+  ask: Lark never got our answer, so it calls again with the same offer. How does Ravi get it only once?
+  answers:
+    right:
+    - Lark puts its own reference on the message and repeats it. We keep one row for each reference.
+    - An idempotency key with a unique index, so the second insert fails and we return the first row's id.
+    wrong:
+    - says: Look for the same text to the same person in the last few minutes
+      breaks: Two honest reminders with the same words look like a repeat. And a late retry doesn't look like one.
+    - says: Look up the reference first, then insert if it isn't there
+      breaks: Two calls at the same moment both look, both find nothing, and both insert.
+    - says: Tell Lark not to call again
+      breaks: Then a message that never reached us is lost, and Lark can't know.
+  hint: Only one side knows whether this call is a repeat. Which one, and how could it tell us?
+  beats:
+  - say: Only Lark knows if a call is a repeat. So Lark puts its own reference on each message, such as offer-418.
+    board: called-twice@lost
+    note: Lark's reference on every message
+  - say: When it calls again, it sends the same reference. That's called an idempotency key.
+    note: 'idempotency key: a repeat does no harm'
+  - say: The store has a unique index, a rule that refuses a second row with the same business, customer and reference.
+      So the second insert fails, and we answer with the first row's id.
+    board: called-twice@again
+  - say: The insert is the check. There's no gap between looking and saving.
+  - say: If the first row is still only accepted, we queue its id again, in case a crash skipped that. The claim makes the
+      extra id harmless.
+  - say: This covers calls to us. Our own call to the network can lose its answer too. That one is harder, and it's in Go
+      deeper.
+  term: idempotency-key
+- step: receipts
+  frame: The offer has left, once. Now the network tells us what happened to it, a piece at a time. Delivered, then
+    read. But the pieces travel separately, and "read" gets here first.
+  ask: '"Read" reaches us before "delivered". What should Ravi''s row say after both?'
+  answers:
+    right:
+    - Read. A status only moves forward, so the late "delivered" changes nothing.
+    - Read. Give the statuses an order, and update only if the row's is earlier.
+    wrong:
+    - says: Save whatever arrived last
+      breaks: The late "delivered" wipes out "read".
+      shows: status-order@last-saved
+    - says: Go by the receipt's time stamp
+      breaks: Two receipts in the same second tie, and it leans on the network's clocks agreeing. The order of the
+        statuses is simpler, and we already know it.
+  hint: Can a message be read before it's delivered? So which of the two says more?
+  beats:
+  - say: First, how a receipt gets here. We give the network a webhook, a web address it calls when something happens.
+    note: 'webhook: an address they call'
+  - say: A small service there, the receiver, finds the row by our id. We attached that id when we sent the message.
+  - say: Now the order. Accepted, sending, sent, failed, delivered, read. The update says, set this status only if the row's
+      is earlier.
+    note: only ever forward
+  - say: So "read" stays. A late or repeated receipt changes nothing.
+    board: status-order@forward
+  - say: Lark hears the same way. It gives us a webhook of its own, and a worker called the notifier posts to it.
+    board: map@receipts
+  - say: The write that changes the status also marks the row "not yet posted". So a crash between saving and telling can't
+      drop the news. The mark goes once Lark answers. One post can carry many changes.
+    note: 'mark: not yet posted'
+  - say: The cost is writes. Five statuses, and a mark cleared three times, once Lark knows of sent, delivered and read. That's {{writes_per_message}} for each
+      message.
+  term: webhook
+- step: replies
+  frame: A receipt finds its row because it carries our id. A reply doesn't. Ravi types YES. But every business sends
+    from our one number, and Bazaar, a big shop, wrote to him from it at 10:02. "Reply YES for 10% off."
+  ask: Ravi types YES. Both Lark and Bazaar wrote to him this morning. How do we know whose YES it is?
+  answers:
+    right:
+    - Give each business its own number. The number Ravi replied to names the business.
+    - From the pair of numbers. One names the business, and the other names Ravi.
+    wrong:
+    - says: Give it to the business that wrote to him last
+      breaks: Bazaar wrote last, so the clinic never learns he took the slot.
+      shows: whose-yes@shared-number
+    - says: Ask customers to start with the business's name
+      breaks: People type YES.
+    - says: Look at which message he replied to
+      breaks: That only helps when he taps "reply" on the message. When he just types, it's a guess.
+  hint: What does a reply always carry, whatever Ravi types?
+  beats:
+  - say: With one shared number, the YES could be for either.
+    board: whose-yes@shared-number
+  - say: So give each business a number of its own. Now the reply says where it belongs.
+    board: whose-yes@own-number
+    note: a number for each business
+  - say: It carries two numbers. The one it was sent to names the business. The one it came from names Ravi. Together they're
+      the conversation.
+    note: 'conversation: a business + a customer'
+  - say: The receiver saves the reply there, and only then answers the network. The network may post it twice, so we keep one
+      copy by the network's id for it.
+    board: map@replies
+  - say: The notifier takes it to Lark, like a receipt. If Lark's server is down, the reply waits in the store.
+  - say: The cost is that each new business needs a number registered before its first message.
+  - say: And that's the round trip. One offer out, one YES back. Now let's see who else is on the platform.
+  term: conversation
+- step: split-store
+  frame: Bazaar sends its sale to 3 million people. While it goes out at full speed, the network takes {{network_rate}},
+    and each message writes its row {{writes_per_message}}. That's {{store_writes}}. One database takes about {{db_writes}}.
+  ask: The rows must be split over several databases. What should decide which one a message goes to?
+  answers:
+    right:
+    - The business and the customer together. The sale spreads, and a repeated call still meets the first row.
+    - A hash of the conversation, so one chat stays in one place.
+    wrong:
+    - says: The business
+      breaks: Bazaar's whole sale lands on one database. That's the overload we started with.
+    - says: Our message id
+      breaks: Lark's repeated call gets a new id. So it lands elsewhere, and the unique index never sees it.
+    - says: The time the message came in
+      breaks: Everything new goes to the newest database, so it takes the whole sale.
+  hint: Two things must be true. The sale has to spread out, and Lark's repeated call has to land where the first one did.
+  beats:
+  - say: Here's the sale against one database, to scale.
+    board: store-load@gap
+  - say: So split the rows over {{shards}}, called shards. Each runs at most half full, which leaves room for busy moments.
+    board: store-load@split
+  - say: What decides the shard is the shard key. Ours is the conversation. We hash the business and the customer together, which
+      turns the pair into a number that picks the shard.
+    note: 'shard key: business + customer'
+  - say: Bazaar's messages go to different customers, so they spread. Lark's chat with Ravi sits whole on one shard.
+    board: find-the-shard@chats
+  - say: A receipt only knows our id. So the id itself starts with a short piece of the hash, enough to find the shard.
+    board: find-the-shard@receipt
+  - say: Shards die. So each has a full copy on two other machines, and a write counts only once one of them has it too. Then nothing
+      we accepted is lost when a copy takes over.
+    note: a write counts once a copy has it
+  - say: It costs a few milliseconds a write. And a question about a whole business now asks every shard.
+    board: map@split-store
+  term: shard-key
+- step: fair-share
+  frame: The store keeps up. But the network still takes only {{network_rate}}. Bazaar has just handed in its sale, and Lark
+    has another slot to offer. With {{sale}} ahead of it, Lark's one message waits {{sale_wait}}. We promised {{send_goal}}.
+  ask: Lark's one message is behind {{sale}} from Bazaar, and the network won't go any faster. What do we change?
+  answers:
+    right:
+    - Give each business its own queue, and take turns between them.
+    - Serve the businesses round robin, not in the order messages came in.
+    wrong:
+    - says: Add senders
+      breaks: The network takes the same number a second, however many of us call it.
+    - says: Let urgent messages go first
+      breaks: Each business decides what's urgent. A shop can mark its whole sale urgent, and Lark is behind it again.
+    - says: Give each business a fixed cap
+      breaks: Caps small enough to add up to the network's rate leave it idle, while the sale crawls for {{capped_sale_days}}.
+    - says: Limit how fast Bazaar can call our API
+      breaks: That slows the sale's way in. But whatever is already in the queue is still ahead of Lark. We'll need such a
+        limit for another reason, later.
+  hint: Lark's wait depends on how much Bazaar sends. What if it depended only on how many businesses are waiting?
+  beats:
+  - say: Ten messages are waiting. Six from Bazaar, three from Pip Games, a small studio, and one from Lark. In one queue, Lark's
+      goes tenth.
+    board: waiting@one-queue
+  - say: Now give each business a queue, and take one message from each in turn. Lark's goes third. Bazaar's six still all
+      go out.
+    board: waiting@turns
+    note: a queue each, served in turns
+  - say: The part that goes round is the dispatcher. It never goes faster than the network's rate, and it skips empty queues.
+      So when only Bazaar is sending, Bazaar gets the whole network.
+    board: map@fair-share
+  - say: Even if every business had something waiting, that's one message from each of {{businesses}}. At {{network_rate}}, a round takes {{round_wait}}.
+    note: 'a full round: {{round_wait}}'
+  - say: One user of a shared system who slows down everyone else is a noisy neighbor. The turns make sure Bazaar isn't one.
+    note: noisy neighbor
+  - say: The dispatcher is one copy with a standby. The queues hold only ids, so we can build them again from the rows.
+  term: noisy-neighbor
+- step: weights
+  frame: Bazaar pays for a bigger share of the network when it's busy. But when Pip Games sends a long list too, equal turns give
+    both the same speed.
+  ask: Bazaar pays for a bigger share than Pip Games. What's the smallest change to the turns that gives it one?
+  answers:
+    right:
+    - Let Bazaar send more messages in each of its turns.
+    - Give each plan a weight, the number of messages a business may send in one turn.
+    wrong:
+    - says: Serve the bigger plans first, then the rest
+      breaks: While the sale is waiting, nobody on a small plan sends anything.
+    - says: Give Bazaar three queues
+      breaks: It gets three turns, but we'd have to deal its messages out over three queues. One number does the same.
+  hint: The dispatcher takes one message from each queue. Does it have to be one?
+  beats:
+  - say: Let the plan set how many messages a business may send in one turn. That's its weight. Bazaar gets three, the others
+      one.
+    note: 'weight: messages in one turn'
+  - say: The same ten messages again. Lark's goes fifth now. That's two places later than before, and still five ahead of the single
+      queue.
+    board: waiting@weights
+  - say: Going round in turns is called round robin, so this is weighted round robin. A queue that runs dry gives up the rest of its turn, and saves nothing for later.
+    note: weighted round robin
+  - say: What does it cost Lark? With {{big_plans}} on the big plan, a full round grows from {{round_wait}} to {{weighted_round}}.
+      Still well inside {{send_goal}}.
+  - say: Keep weights small. A weight in the thousands brings the long wait back. And it buys a share, never a finishing time.
+  term: weighted-round-robin
+- step: rate-limit
+  frame: The network is shared fairly. The front door isn't. Pip Games ships a bug that calls us in a loop, each time with a
+    full list. That's {{loop_rate}}, and each one is a new row.
+  ask: Pip Games' bug sends us {{loop_rate}}. The turns at the network are already fair. What still breaks, and where do we stop it?
+  answers:
+    right:
+    - The store everyone shares fills up with new rows. Limit how fast each business may call, before anything is saved.
+    - A token bucket for each business at the API, counted in messages.
+    wrong:
+    - says: Its queue gets long, but the turns are fair, so nobody else notices
+      breaks: Each message is saved first. So the store that everyone shares runs out of room.
+    - says: Count calls in each clock second, and refuse past the limit
+      breaks: A caller can use a whole limit at the end of one second, and another at the start of the next. That's double, in a
+        moment.
+    - says: Limit the number of calls, not messages
+      breaks: The loop is only {{loop_calls}}. It looks harmless, but each call carries {{call_max}}.
+  hint: Follow one of those messages. What does it touch before it ever joins a queue?
+  beats:
+  - say: While a sale goes out, the store has room for {{store_spare}} more. The loop needs {{loop_rate}}, one write each. So the store
+      falls behind for everyone.
+  - say: So stop it at the front door, before anything is saved. Each business gets a token bucket. It refills at a steady rate,
+      and holds only so much.
+    board: bucket@full
+    note: 'token bucket: refills, holds only so much'
+  - say: Here's a small one. It holds five, and gains one a second. Six calls come at once. Five get in, and the sixth gets a 429,
+      too many requests.
+    board: bucket@six
+  - say: A second later one token is back, and the sixth gets in.
+    board: bucket@later
+  - say: A message takes one token. So a call to {{call_max}} takes that many, and every bucket must hold at least one full call.
+      Otherwise such a call could never get in.
+    note: count messages, not calls
+  - say: Pip Games' plan refills {{small_limit}}. After one bucketful, that's all of the loop that gets in.
+  - say: Every API server must see the same bucket. So the buckets live in a fast shared store, such as Redis, and taking tokens is one step there. One more bucket covers all the list calls together, so several sales at once can't fill the store.
+    board: map@rate-limit
+  term: token-bucket
+- step: quota
+  frame: A slow, steady sender never empties its bucket, and can still go past what it paid for. Lark's plan is 1,000 messages a
+    month, and it has used 999. Two of its calls arrive together, at two servers.
+  ask: Lark has one message left this month, and two of its calls arrive at the same moment. How do we let exactly one through?
+  answers:
+    right:
+    - One counter, and one atomic step that adds only if the total stays within the plan.
+    - Reserve the message before accepting it, and give it back if the message fails.
+    wrong:
+    - says: Read the count, compare it with the plan, then add one
+      breaks: Both servers read 999 before either adds. Both say yes, and the month ends at 1,001.
+      shows: last-one@read-then-add
+    - says: Count this month's rows on every call
+      breaks: Both counts find 999, for the same reason. And each count asks every shard.
+    - says: Count at night, and bill for the extra
+      breaks: That's fine if the plan allows extra. But nothing stops a business that only wanted to pay for 1,000.
+  hint: Both servers looked before either one wrote. What if looking and writing were the same step?
+  beats:
+  - say: Here's the trouble. A reads 999. B reads 999. Then both add.
+    board: last-one@read-then-add
+  - say: So make it one step. Add this many, if the total stays within the plan. A gets the last one, and B is refused.
+    board: last-one@one-step
+    note: add only if it fits
+  - say: Taking your share before you use it is a reservation. We take it after the bucket, and before the row.
+    note: 'reservation: take first, give back if unused'
+  - say: We give it back when the row was already there, or when the message fails. Only the update that turned it to failed gives it
+      back, so a repeated receipt can't do it twice.
+  - say: What if the call that took the last message is repeated? The counter is full. So before we refuse, we look for a row with that
+      reference, and answer with it.
+  - say: The counter only guards the door. The bill is counted from the rows. Each day keeps a tally of what we reserved, less what we gave back. When the day is over, a job counts its rows. Where the two differ, it corrects the counter.
+    board: map@quota
+    note: the rows are right, the counter follows
+  term: reservation
+- step: slow-network
+  frame: One thing is left that we don't control. The network has a bad hour, and can only take {{slow_rate}}. Nobody tells us, so we still
+    release {{network_rate}}. If no call ever timed out, {{pile_up}} would be stuck in open calls after a minute, ahead of Lark's next one.
+  ask: The network can suddenly take only {{slow_rate}}, and nobody tells us. Where should the waiting messages wait?
+  answers:
+    right:
+    - In the businesses' queues, where turns are taken. Limit how many calls to the network can be open at once.
+    - Not with the senders. Only release a message when a call is free.
+    wrong:
+    - says: With the senders, ready to go
+      breaks: What the senders hold is past the turns. So Lark is behind the sale again.
+      shows: open-calls@no-limit
+    - says: Try again whenever a call times out
+      breaks: That adds calls to a network that can't keep up. And a call that timed out may have been delivered.
+    - says: Stop everything until the network recovers
+      breaks: That's right if it's down. Here it wastes what a slow network can still carry.
+    - says: Slow down when the network tells us to
+      breaks: We do, when it refuses a send. But today it only gets slower, and says nothing.
+  hint: We never hear that it's slow. But what do we notice about each call we've opened?
+  beats:
+  - say: A pile in the senders is the worst place to wait. Turns are already over there.
+    board: open-calls@no-limit
+  - say: So limit the open calls. On a normal day a call takes {{call_time}}. At {{network_rate}}, that's {{open_calls}} open at once.
+    note: 'rate x time = calls open'
+  - say: We allow {{open_limit}}, a bit more, so a small delay doesn't hold us back. A sender asks for a message only when one of its calls
+      is free.
+    board: open-calls@limit
+  - say: Now when the network slows, calls come free slowly, so we release slowly. Nobody had to tell us. That's called backpressure.
+    note: 'backpressure: slow part slows those before'
+  - say: If the network refuses a send at once, that's a clear answer. The sender sets the row back to accepted, with a time to try next, and the sweep queues it again then. The wait grows each time. Refusals also slow the dispatcher.
+  - say: What does Lark see? If everyone is waiting, {{slow_round}} for its turn and {{slow_call}} for the call. That's {{slow_wait}}, about twice
+      what we promised for a healthy network.
+    note: 'bad hour: {{slow_wait}} at most'
+  - say: Two bounds. A plan has a longest queue, and past it a call gets a 429. And an offer can have a last useful time. After that it's
+      marked failed, not sent.
+    board: map@slow-network
+  term: backpressure
+recap:
+- say: Here's the whole design. A business calls, we check its limits, save a row, queue its id, and answer "accepted".
+  board: map@final
+- say: The dispatcher goes round the businesses' queues in turns, with more in each turn for a bigger plan. A sender claims the row and calls
+    the network.
+- say: Receipts and replies come back to the receiver. A receipt finds its row by our id. A reply finds its conversation by its two numbers.
+- say: Everything that waits, waits in a business's own queue. That's why one shop's sale never holds up one clinic's message.
+  note: wait where the turns are taken
+- say: If you remember one thing, remember the three guards. The turns protect the network, the bucket protects the store, and the count protects the
+    plan.
