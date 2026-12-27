@@ -3,9 +3,15 @@ function countErrors(lines) {
     for (const line of lines) {
         const rest = line.slice(line.indexOf(' ') + 1);
         const sep = rest.indexOf(': ');
-        if (rest.slice(0, sep) !== 'ERROR') continue;
+        const level = rest.slice(0, sep);
         const message = rest.slice(sep + 2);
-        counts.set(message, (counts.get(message) || 0) + 1);
+        if (level === 'ERROR') {
+            counts.set(message, (counts.get(message) || 0) + 1);
+        }
     }
-    return [...counts.keys()].sort().map(message => `${counts.get(message)} ${message}`);
+    const result = [];
+    for (const key of [...counts.keys()].sort()) {
+        result.push(`${counts.get(key)} ${key}`);
+    }
+    return result;
 }
