@@ -1,6 +1,10 @@
-Given a string `s`, count the different strings you can spell by deleting some letters from `s` (or none) and keeping the rest in their original order. Two picks that spell the same string count once. The empty string does not count.
+You are given a string `s`. Delete any of its letters, or none, and keep the rest in their original order. The letters left spell a string.
 
-Return the count modulo 10^9 + 7.
+Count the different strings you can spell this way. Two ways that spell the same string count once. The empty string does not count.
+
+<figure data-figure="question"></figure>
+
+The count can be very large, so return it modulo `10^9 + 7`.
 
 ## Constraints
 
