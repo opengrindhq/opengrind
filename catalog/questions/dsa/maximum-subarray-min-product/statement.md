@@ -1,8 +1,14 @@
-The min-product of a list is its smallest value multiplied by the sum of all its values.
+A **subarray** is one or more neighbouring values of an array. Its **min-product** is its smallest value times the sum of all its values.
 
-Given an array `nums`, pick any non-empty contiguous part of it and compute its min-product. Find the largest min-product over all such parts. Find that largest value before taking the remainder, then return it modulo `10^9 + 7`.
+You are given an array of positive integers, `nums`. Values may repeat. Find the largest min-product of any subarray.
 
-Every test is built so that the largest min-product, before the remainder is taken, fits in a 64-bit signed integer.
+The answer can be very large, so return its remainder after dividing by `10^9 + 7`. Compare the full products first, and take the remainder only of the largest one.
+
+In the picture, which subarray would you choose?
+
+<figure data-figure="question"></figure>
+
+The largest min-product, before the remainder, always fits in a signed 64-bit integer.
 
 ## Constraints
 
