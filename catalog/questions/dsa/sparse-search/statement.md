@@ -1,4 +1,4 @@
-You are given an array of strings `words` and a string `target`. Some strings in `words` may be empty, and those can be anywhere in the array. The others are words. The words are all different and in alphabetical order, so `ca` comes before `cat`.
+You are given an array of strings `words` and a string `target`. Any number of strings in `words`, even all of them, may be empty, anywhere in the array. The others are words. The words are all different and in alphabetical order, so `ca` comes before `cat`.
 
 <figure data-figure="question"></figure>
 
