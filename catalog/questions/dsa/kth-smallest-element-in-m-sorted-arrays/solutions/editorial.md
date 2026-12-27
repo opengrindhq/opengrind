@@ -12,7 +12,7 @@ This is correct, and for 100,000 values it is fast enough. With `N` values in to
 
 ## Heap over the array fronts
 
-Start with an easier question: which value is the smallest of all? Call the first value of an array that we have not taken yet its front. An array never goes down, so nothing in it is smaller than its front. The picture below crosses out every value that rules out.
+Start with an easier question: which value is the smallest of all? Call the first value of an array that we have not taken yet its front. An array never goes down, so nothing in it is smaller than its front. The picture below crosses out every value this rules out.
 
 <figure data-figure="fronts"></figure>
 
