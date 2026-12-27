@@ -1,6 +1,6 @@
-There are `n` people, numbered from 0 to `n - 1`. No two have the same amount of money, and no two are equally quiet.
+There are `n` people, numbered from 0 to `n - 1`. No two have the same amount of money.
 
-Each pair `[a, b]` in `richer` means person `a` has more money than person `b`. The pairs carry through: if `a` is richer than `b`, and `b` is richer than `c`, then `a` is richer than `c`. The pairs never contradict each other.
+Each pair `[a, b]` in `richer` means person `a` has more money than person `b`. The pairs carry through: if `a` is richer than `b`, and `b` is richer than `c`, then `a` is richer than `c`.
 
 `quiet[x]` is the quietness level of person `x`. A lower level means a quieter person.
 
