@@ -11,7 +11,7 @@ One structure can hold both the order and the membership. Each waiting value is 
 1. Show `question`. Follow the calls by hand. Which enqueue is refused, and what does each dequeue return?
 2. How would you build this with only a list? Show `search-line`, then step through it.
 3. Which calls read the waiting values, and which one never does? Why does enqueue have to look at all?
-4. How many reads is that with 50,000 values waiting and 50,000 lookups?
+4. How many reads is that with nearly 50,000 values waiting and 50,000 lookups?
 5. What finds a value in one step, without reading the others? What does a plain set of values forget?
 6. Could one structure remember both? Show `one-lookup`, then step through it.
 7. In that picture, what does `contains(60)` read now, and what did it read before?

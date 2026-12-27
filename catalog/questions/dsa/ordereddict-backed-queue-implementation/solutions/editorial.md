@@ -10,7 +10,7 @@ The picture below runs the third example, one call per step. The brace shows how
 
 Every answer is right. But an `enqueue` that succeeds, or a `contains` that finds nothing, reads the whole queue.
 
-That is O(n) time per call, where `n` is the number of values waiting. With 50,000 values waiting and 50,000 lookups, it can take over two billion reads. The list also keeps values that have left, so its space is O(m) for the `m` values that ever joined.
+That is O(n) time per call, where `n` is the number of values waiting. With nearly 50,000 values waiting and 50,000 lookups, it can take over two billion reads. The list also keeps values that have left, so its space is O(m) for the `m` values that ever joined.
 
 ## Ordered map queue
 
@@ -22,9 +22,9 @@ The picture below runs the same calls. Watch `contains(60)`: it read four values
 
 <figure data-figure="one-lookup"></figure>
 
-Inside, the keys are joined in a doubly linked list: each one links to the key before it and the key after it. To remove the front, the map changes the links beside it. No other key has to move.
+Python calls this map `OrderedDict`, and Java has `LinkedHashSet` for keys alone. Inside both, the keys are joined in a doubly linked list: each one links to the key before it and the key after it. To remove the front, the map changes the links beside it. No other key has to move.
 
-Python calls this map `OrderedDict`, and Java has `LinkedHashSet` for keys alone. A JavaScript `Map` keeps its keys in order too. C++ has no such map, so its code keeps a queue for the order and a hash set for the lookup. Every change must then be made to both.
+A JavaScript `Map` keeps its keys in order too. C++ has no such map, so its code keeps a queue for the order and a hash set for the lookup. Every change must then be made to both.
 
 ### Why it's correct
 
