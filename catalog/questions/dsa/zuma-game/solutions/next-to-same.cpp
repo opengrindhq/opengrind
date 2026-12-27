@@ -38,11 +38,16 @@ class Solution {
             char ball = rest[k];
             string left = rest.substr(0, k) + rest.substr(k + 1);
             for (size_t pos = 0; pos <= row.size(); pos++) {
-                bool touches = (pos > 0 && row[pos - 1] == ball) || (pos < row.size() && row[pos] == ball);
+                string placed = row.substr(0, pos) + ball + row.substr(pos);
+                bool onLeft = pos > 0 && row[pos - 1] == ball;
+                bool onRight = pos < row.size() && row[pos] == ball;
+                bool touches = onLeft || onRight;
                 bool splitsPair = pos > 0 && pos < row.size() && row[pos - 1] == row[pos];
-                if (!touches && !splitsPair) continue;
-                string next = collapse(row.substr(0, pos) + ball + row.substr(pos));
-                best = min(best, 1 + solve(next, left));
+                if (!touches && !splitsPair) continue;  // the ball would join nothing and hold nothing apart
+                string after = collapse(placed);
+                int below = solve(after, left);
+                int turns = 1 + below;
+                best = min(best, turns);
             }
         }
         memo[key] = best;

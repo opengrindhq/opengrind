@@ -33,12 +33,16 @@ class Solution {
             char ball = rest.charAt(k);
             String left = rest.substring(0, k) + rest.substring(k + 1);
             for (int pos = 0; pos <= row.length(); pos++) {
-                boolean touches = (pos > 0 && row.charAt(pos - 1) == ball)
-                        || (pos < row.length() && row.charAt(pos) == ball);
+                String placed = row.substring(0, pos) + ball + row.substring(pos);
+                boolean onLeft = pos > 0 && row.charAt(pos - 1) == ball;
+                boolean onRight = pos < row.length() && row.charAt(pos) == ball;
+                boolean touches = onLeft || onRight;
                 boolean splitsPair = pos > 0 && pos < row.length() && row.charAt(pos - 1) == row.charAt(pos);
-                if (!touches && !splitsPair) continue;
-                String next = collapse(row.substring(0, pos) + ball + row.substring(pos));
-                best = Math.min(best, 1 + solve(next, left));
+                if (!touches && !splitsPair) continue;  // the ball would join nothing and hold nothing apart
+                String after = collapse(placed);
+                int below = solve(after, left);
+                int turns = 1 + below;
+                best = Math.min(best, turns);
             }
         }
         memo.put(key, best);

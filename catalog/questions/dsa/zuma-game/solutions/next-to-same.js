@@ -32,10 +32,16 @@ function findMinStep(board, hand) {
             const ball = rest[k];
             const left = rest.slice(0, k) + rest.slice(k + 1);
             for (let pos = 0; pos <= row.length; pos++) {
-                const touches = (pos > 0 && row[pos - 1] === ball) || (pos < row.length && row[pos] === ball);
+                const placed = row.slice(0, pos) + ball + row.slice(pos);
+                const onLeft = pos > 0 && row[pos - 1] === ball;
+                const onRight = pos < row.length && row[pos] === ball;
+                const touches = onLeft || onRight;
                 const splitsPair = pos > 0 && pos < row.length && row[pos - 1] === row[pos];
-                if (!touches && !splitsPair) continue;
-                best = Math.min(best, 1 + solve(collapse(row.slice(0, pos) + ball + row.slice(pos)), left));
+                if (!touches && !splitsPair) continue;  // the ball would join nothing and hold nothing apart
+                const after = collapse(placed);
+                const below = solve(after, left);
+                const turns = 1 + below;
+                best = Math.min(best, turns);
             }
         }
         memo.set(key, best);
