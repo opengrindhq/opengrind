@@ -1,8 +1,8 @@
-You are given a singly linked list of integers. Remove its last node and insert that node at the front of the list, so the other nodes keep their order.
+You are given the head of a singly linked list of integers. Move its last node to the front. All the other nodes keep their order.
 
-If the list is empty, return an empty list. If it has one node, it stays as it is.
+<figure data-figure="question"></figure>
 
-Return the head of the new list.
+Return the head of the new list. An empty list stays empty, and a list with one node stays as it is. Values may repeat.
 
 ## Constraints
 
