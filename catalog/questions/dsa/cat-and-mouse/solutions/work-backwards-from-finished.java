@@ -3,66 +3,61 @@ class Solution {
 
     public int catMouseGame(int[][] graph) {
         int n = graph.length;
-        int[] result = new int[2 * n * n];
-        int[] movesLeft = new int[2 * n * n];
+        // A position is turn, mouse, cat. Turn 0: the mouse moves next; turn 1: the cat moves next.
+        int[][][] result = new int[2][n][n];
+        ArrayDeque<int[]> pending = new ArrayDeque<>();
+        // The chase is over once the mouse is in the hole or both share a node, whoever moves next.
         for (int mouse = 0; mouse < n; mouse++) {
             for (int cat = 1; cat < n; cat++) {
-                movesLeft[stateIndex(n, mouse, cat, 0)] = graph[mouse].length;
-                int catMoves = 0;
-                for (int x : graph[cat]) {
-                    if (x != 0) catMoves++;
+                if (mouse != 0 && mouse != cat) continue;
+                for (int turn = 0; turn < 2; turn++) {
+                    result[turn][mouse][cat] = mouse == 0 ? MOUSE_WINS : CAT_WINS;
+                    pending.add(new int[] {mouse, cat, turn});
                 }
-                movesLeft[stateIndex(n, mouse, cat, 1)] = catMoves;
             }
         }
-        ArrayDeque<int[]> pending = new ArrayDeque<>();
-        for (int cat = 1; cat < n; cat++) {
-            for (int turn = 0; turn < 2; turn++) {
-                result[stateIndex(n, 0, cat, turn)] = MOUSE_WINS;
-                pending.add(new int[] {0, cat, turn});
+        // The cat may never enter the hole, so that neighbor is not one of its moves.
+        List<List<Integer>> catMoves = new ArrayList<>();
+        for (int[] neighbors : graph) {
+            List<Integer> moves = new ArrayList<>();
+            for (int node : neighbors) {
+                if (node != 0) moves.add(node);
             }
+            catMoves.add(moves);
         }
-        for (int mouse = 1; mouse < n; mouse++) {
-            for (int turn = 0; turn < 2; turn++) {
-                result[stateIndex(n, mouse, mouse, turn)] = CAT_WINS;
-                pending.add(new int[] {mouse, mouse, turn});
+        int[][][] movesLeft = new int[2][n][n];
+        for (int mouse = 0; mouse < n; mouse++) {
+            for (int cat = 0; cat < n; cat++) {
+                movesLeft[0][mouse][cat] = graph[mouse].length;
+                movesLeft[1][mouse][cat] = catMoves.get(cat).size();
             }
         }
         while (!pending.isEmpty()) {
-            int[] state = pending.poll();
-            int mouse = state[0], cat = state[1], turn = state[2];
-            int outcome = result[stateIndex(n, mouse, cat, turn)];
+            int[] position = pending.poll();
+            int mouse = position[0], cat = position[1], turn = position[2];
+            int outcome = result[turn][mouse][cat];
             if (turn == 1) {
+                // The mouse moved into `mouse` from `previous`, so that earlier position had the mouse to move.
                 for (int previous : graph[mouse]) {
-                    int i = stateIndex(n, previous, cat, 0);
-                    if (result[i] != UNDECIDED) continue;
-                    if (outcome == MOUSE_WINS) {
-                        result[i] = MOUSE_WINS;
-                        pending.add(new int[] {previous, cat, 0});
-                    } else if (--movesLeft[i] == 0) {
-                        result[i] = CAT_WINS;
+                    if (result[0][previous][cat] != UNDECIDED) continue;
+                    movesLeft[0][previous][cat]--;
+                    if (outcome == MOUSE_WINS || movesLeft[0][previous][cat] == 0) {
+                        result[0][previous][cat] = outcome;
                         pending.add(new int[] {previous, cat, 0});
                     }
                 }
             } else {
-                for (int previous : graph[cat]) {
-                    if (previous == 0) continue;
-                    int i = stateIndex(n, mouse, previous, 1);
-                    if (result[i] != UNDECIDED) continue;
-                    if (outcome == CAT_WINS) {
-                        result[i] = CAT_WINS;
-                        pending.add(new int[] {mouse, previous, 1});
-                    } else if (--movesLeft[i] == 0) {
-                        result[i] = MOUSE_WINS;
+                // The cat moved into `cat` from `previous`, so that earlier position had the cat to move.
+                for (int previous : catMoves.get(cat)) {
+                    if (result[1][mouse][previous] != UNDECIDED) continue;
+                    movesLeft[1][mouse][previous]--;
+                    if (outcome == CAT_WINS || movesLeft[1][mouse][previous] == 0) {
+                        result[1][mouse][previous] = outcome;
                         pending.add(new int[] {mouse, previous, 1});
                     }
                 }
             }
         }
-        return result[stateIndex(n, 1, 2, 0)];
-    }
-
-    private static int stateIndex(int n, int mouse, int cat, int turn) {
-        return (mouse * n + cat) * 2 + turn;
+        return result[0][1][2];
     }
 }
