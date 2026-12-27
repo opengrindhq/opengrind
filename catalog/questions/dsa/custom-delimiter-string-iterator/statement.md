@@ -1,13 +1,25 @@
-Write an iterator over the pieces of a string.
+Write a class `SplitIterator` that returns the pieces of a text one at a time.
 
-Build it from a text and a single delimiter character. The pieces are the parts of the text between delimiter characters, read from left to right. Each call to next returns the next piece as a string, and has_next tells whether a piece is left.
+The delimiter is a single character. It splits the text wherever it appears, and the pieces are the parts left between, in order from left to right. No piece contains the delimiter.
 
-The class is SplitIterator. has_next returns true while at least one piece has not been returned yet. next returns the next piece. Call next only when has_next is true.
+- `SplitIterator(text, delimiter)` makes the iterator.
+- `has_next()` returns true if at least one piece has not been returned yet, and false otherwise. It uses up no piece.
+- `next()` returns the next piece as a string. It is called only when a piece is left.
 
-Each delimiter splits the text, so consecutive delimiters give empty pieces, and so does a delimiter at the start or at the end. Text with no delimiter has one piece, the whole text. Empty text has one piece, the empty string.
+A piece can be empty:
+
+- Two delimiters in a row have an empty piece between them.
+- A delimiter at the start has an empty piece before it, and one at the end has an empty piece after it.
+- Empty text has one piece, the empty string.
+
+Text without the delimiter is one piece, the whole text.
+
+The picture below shows the text of the fourth example, `ab,,c,`, and the calls of `next` made on it.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `0 <= text.length <= 10^5`
 - `delimiter` is a single character.
-- `text` may contain any characters, including the delimiter.
+- `text` may contain any characters, including spaces and the delimiter.
