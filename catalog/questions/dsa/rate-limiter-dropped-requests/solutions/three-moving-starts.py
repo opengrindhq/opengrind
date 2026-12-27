@@ -1,13 +1,17 @@
 def count_dropped(timestamps: list[int]) -> int:
-    limits = [(1, 3), (10, 20), (60, 60)]
-    lows = [0, 0, 0]
+    widths = [1, 10, 60]
+    limits = [3, 20, 60]
+    lows = [0, 0, 0]  # where each window starts in the list
+    counts = [0, 0, 0]
     dropped = 0
     for i, t in enumerate(timestamps):
         over = False
-        for k, (width, limit) in enumerate(limits):
-            while timestamps[lows[k]] <= t - width:
+        for k in range(3):
+            # A time too old for this request is too old for every later one.
+            while timestamps[lows[k]] <= t - widths[k]:
                 lows[k] += 1
-            if i - lows[k] + 1 > limit:
+            counts[k] = i - lows[k] + 1
+            if counts[k] > limits[k]:
                 over = True
         if over:
             dropped += 1
