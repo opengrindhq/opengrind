@@ -17,7 +17,7 @@ After some number of full rounds, each customer holds that many units, or their 
 7. So how many units do 3 full rounds need? If that is more than the stock, what about 4 rounds?
 8. Which number of rounds would you test first, and what does one test settle? Show `count-rounds`, then step through it.
 9. Two full rounds use 5 of the 6 units. Who gets the last one? Show `last-units`, then step through it.
-10. Customer 1 is reached after the stock is gone. Why are they not in the answer?
+10. A fourth customer bids 2 and asks for 0 units. The stock is gone before anyone reaches them. Are they short?
 
 ## Traps
 

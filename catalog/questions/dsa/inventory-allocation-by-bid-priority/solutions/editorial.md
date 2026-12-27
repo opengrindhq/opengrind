@@ -40,7 +40,7 @@ That last unit matters. Customer 0 asked for 3, and the full rounds give only 2.
 
 The full rounds give each customer the same units as dealing them would. The extra units go to the same customers, in the same order. So everyone ends with the same amount, and the same people are short.
 
-Once the stock is empty, every later bid can pay for 0 rounds and has no extra units. Everyone there who asked for a unit is short. A customer who asked for 0 is not, as with customer 1 in this example.
+Once the stock is empty, every later bid can pay for 0 rounds and has no extra units. Everyone there who asked for a unit is short. A customer who asked for 0 is not. Customer 1 in the last example is one: they asked for nothing, so they miss nothing.
 
 Bids are served from high to low, so the short customers are found in that order. Sort their indices before returning them.
 
