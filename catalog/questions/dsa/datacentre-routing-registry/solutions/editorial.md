@@ -31,7 +31,7 @@ Now go through the regions once and keep the closest so far. Before measuring a 
 
 <figure data-figure="one-pass"></figure>
 
-Hamar and Vyborg are equally far, so the name decides. Code that only replaces the best on a shorter distance keeps whichever came first in the map. That fails `same-spot-three`, where three regions share one spot.
+Hamar and Vyborg are equally far, so the name decides. In a map that keeps the order regions were added, code that only replaces the best on a shorter distance keeps the first one added. That fails `same-spot-three`, where three regions share one spot.
 
 ### Why it is correct
 
@@ -39,4 +39,4 @@ Every region is either skipped by the rules or compared with the best so far. So
 
 ### Cost
 
-`nearest` looks at each of the `n` regions once, so it takes O(n) time. With 300 regions and 1000 calls, that is at most 300,000 distances. The other two methods take O(1) time on average. The map holds one entry for each region, so it uses O(n) space.
+`nearest` looks at each of the `n` regions once, so it takes O(n) time. With 300 regions and 1000 calls, that is at most 300,000 distances. The other two methods take O(1) time on average. The C++ code uses a map sorted by name instead: those two take O(log n) there, and a tie falls to the earlier name by itself. The map holds one entry for each region, so it uses O(n) space.
