@@ -1,12 +1,17 @@
 class Solution {
     public String firstDuplicateWithin(int[] ids, int[] times) {
-        Map<Integer, Integer> last = new HashMap<>();
+        Map<Integer, Integer> last = new HashMap<>(); // ID -> the time of its latest use so far
         for (int i = 0; i < ids.length; i++) {
-            Integer prev = last.get(ids[i]);
-            if (prev != null && times[i] - prev <= 10) {
-                return String.valueOf(ids[i]);
+            int x = ids[i], t = times[i];
+            Integer before = last.get(x);
+            if (before != null) {
+                int gap = t - before;
+                if (gap <= 10) {
+                    return String.valueOf(x);
+                }
             }
-            last.put(ids[i], times[i]);
+            // Later transactions are closer to t than to any older use of x.
+            last.put(x, t);
         }
         return "NONE";
     }
