@@ -1,10 +1,12 @@
-A grid has `row` rows and `col` columns. At the start every cell is dry. Rows are numbered from 1 at the top to `row` at the bottom, and columns from 1 on the left to `col` on the right.
+A grid has `row` rows and `col` columns. Rows are numbered from 1 at the top, and columns from 1 on the left. At the start, on day 0, every cell is dry.
 
-Cells flood one per day. `cells[i] = [r, c]` means the cell in row `r` and column `c` floods on day `i + 1`, and it stays flooded from then on. Every cell of the grid appears in `cells` exactly once.
+One cell floods each day. `cells[i] = [r, c]` means that the cell in row `r` and column `c` floods on day `i + 1`. It stays flooded from then on. Every cell of the grid appears in `cells` exactly once.
 
-A walk crosses the grid when it starts on a dry cell in the top row, ends on a dry cell in the bottom row, and moves one step at a time, up, down, left or right, through dry cells only.
+You can cross the grid if there is a walk that starts on any cell of the top row and ends on any cell of the bottom row. Each step goes one cell up, down, left or right, and every cell on the walk must be dry.
 
-Return the last day on which a crossing still exists, where day 0 means that no cell has flooded yet. A crossing always exists on day 0.
+Return the last day on which you can still cross, counting that day's flood. If you can't cross even after day 1, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
