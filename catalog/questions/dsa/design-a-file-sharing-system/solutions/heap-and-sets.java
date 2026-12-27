@@ -1,7 +1,10 @@
 class FileSharing {
-    private int nextId = 1;
+    private int nextId = 1;  // smallest ID never given out
+    // IDs given back and not yet reused, smallest on top.
     private final PriorityQueue<Integer> freeIds = new PriorityQueue<>();
+    // User ID -> the chunks that user owns.
     private final Map<Integer, Set<Integer>> owned = new HashMap<>();
+    // Chunk -> the users who own it, the same facts the other way round.
     private final Map<Integer, Set<Integer>> owners = new HashMap<>();
 
     public FileSharing(int m) {}
@@ -17,9 +20,9 @@ class FileSharing {
     }
 
     public void leave(int userId) {
-        Set<Integer> mine = owned.remove(userId);
-        if (mine != null) {
-            for (int chunk : mine) {
+        Set<Integer> givenUp = owned.remove(userId);
+        if (givenUp != null) {
+            for (int chunk : givenUp) {
                 owners.get(chunk).remove(userId);
             }
         }
@@ -27,6 +30,7 @@ class FileSharing {
     }
 
     public int[] request(int userId, int chunkId) {
+        // Read the owners before adding the user who asks.
         Set<Integer> holders = owners.getOrDefault(chunkId, new TreeSet<>());
         int[] result = new int[holders.size()];
         int i = 0;
