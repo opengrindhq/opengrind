@@ -42,6 +42,6 @@ The loops inside the main loop look slow. The last picture shows the same run on
 
 <figure data-figure="few-looks"></figure>
 
-A number moves once and is answered once, so its row has at most two successful looks. A new number has at most one failed look for each stack. That makes at most four looks for each number, however long the list is. The whole run is O(n) time.
+A number moves at most once and is answered at most once, so its row has at most two successful looks. A new number has at most one failed look for each stack. That makes at most four looks for each number, however long the list is. The whole run is O(n) time.
 
 Each position sits on at most one stack at a time, so the space is O(n).
