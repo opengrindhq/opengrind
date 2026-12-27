@@ -4,6 +4,10 @@ A vertex `s` reaches a vertex `t` when you can follow the roads from `s` to `t`.
 
 Return the smallest vertex that reaches every vertex of the graph. If no vertex reaches all of them, return `-1`.
 
+The picture below shows the fourth example.
+
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= n <= 10^5`

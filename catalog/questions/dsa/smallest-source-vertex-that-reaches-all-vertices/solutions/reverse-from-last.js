@@ -50,8 +50,10 @@ function smallestSourceVertex(n, edges) {
         return mark;
     };
 
-    if (!reach(last, out).every(Boolean)) return -1;
+    const forward = reach(last, out);
+    if (!forward.every(Boolean)) return -1;
     // Every vertex that reaches the candidate also reaches everything, so the smallest one is the answer.
     const canReach = reach(last, back);
-    return canReach.indexOf(true);
+    const smallest = canReach.indexOf(true);
+    return smallest;
 }
