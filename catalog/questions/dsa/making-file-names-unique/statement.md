@@ -1,8 +1,13 @@
-A file system creates folders one name at a time. Each time you ask for a name, the system checks it against every name it has already handed out. If the name is free, the folder keeps it. If the name is taken, the system adds the smallest suffix of the form `(k)` that makes the name free, where `k` is a positive whole number. The suffix is added to the name you asked for, so a name that already carries brackets gets a new pair after them.
+A file system creates folders one at a time. `names` holds the name asked for each folder, in order.
 
-Names that were handed out stay taken for good. Only names given before the current request count as taken, so a name that shows up later in the list does not block an earlier one.
+- If no earlier folder has that name, the new folder keeps it.
+- If the name is taken, the system adds a suffix `(k)` to the end of it. `k` is the smallest positive whole number that gives a name no earlier folder has.
 
-Given the names in the order you ask for them, return the name each folder actually gets.
+A name that already ends in brackets is treated like any other: if `doc(2)` is taken, the next one to try is `doc(2)(1)`. A name given to a folder stays taken for good. Names later in the list don't count as taken yet.
+
+<figure data-figure="question"></figure>
+
+Return the name each folder gets, in the same order.
 
 ## Constraints
 

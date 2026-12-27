@@ -16,7 +16,8 @@ public:
                 result.push_back(name);
                 continue;
             }
-            int k = nextK.count(name) ? nextK[name] : 1;
+            int start = nextK.count(name) ? nextK[name] : 1;
+            int k = start;
             string candidate = name + "(" + to_string(k) + ")";
             while (taken.count(candidate)) {
                 k++;

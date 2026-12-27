@@ -9,7 +9,8 @@ class Solution {
                 result.add(name);
                 continue;
             }
-            int k = nextK.getOrDefault(name, 1);
+            int start = nextK.getOrDefault(name, 1);
+            int k = start;
             String candidate = name + "(" + k + ")";
             while (taken.contains(candidate)) {
                 k++;

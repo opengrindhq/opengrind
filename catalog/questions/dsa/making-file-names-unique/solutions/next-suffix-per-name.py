@@ -8,7 +8,8 @@ def get_folder_names(names: list[str]) -> list[str]:
             result.append(name)
             continue
         # A suffix that is taken stays taken, so the search can resume where it stopped.
-        k = next_k.get(name, 1)
+        start = next_k.get(name, 1)
+        k = start
         while f"{name}({k})" in taken:
             k += 1
         new_name = f"{name}({k})"

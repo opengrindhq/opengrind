@@ -8,7 +8,8 @@ function getFolderNames(names) {
             result.push(name);
             continue;
         }
-        let k = nextK.has(name) ? nextK.get(name) : 1;
+        const start = nextK.has(name) ? nextK.get(name) : 1;
+        let k = start;
         let candidate = `${name}(${k})`;
         while (taken.has(candidate)) {
             k++;
