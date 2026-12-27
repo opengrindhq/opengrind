@@ -1,0 +1,382 @@
+# Sam's lesson: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: too-many-errors
+  frame: "Tansy is an online shop, built from many small services. Checkout is the one that takes payments, and
+    Mina is on call for it. When checkout starts failing, her phone should ring about a second later. We start small:
+    one server, watching only checkout."
+  ask: Checkout starts failing. How does one server notice within a second?
+  answers:
+    right:
+    - Count the error lines from the last ten seconds, check after every line, and page when the count reaches a limit.
+    - Keep a slot for each second, add them up as lines arrive, and page once the total is too high.
+    wrong:
+    - says: Check the count once a minute
+      breaks: A failure that starts just after a check waits nearly a minute. We have about a second.
+    - says: Page on every error line
+      breaks: Harmless errors arrive all day, so the phone would never stop.
+    - says: Count each kind of error on its own
+      breaks: Not needed yet to answer this one. We do need it soon, because one total mixes everything. Let's see it go wrong first.
+  hint: If you look only when a timer rings, how long might a failure wait? What could set off the check instead?
+  beats:
+  - say: Checkout sends its error lines to the server as it writes them. The server counts the ones from the last {{window_s}}.
+    board: map@too-many-errors
+  - say: It keeps ten slots, one for each second. A line adds one to the slot of the second it was written.
+    board: ten-slots@before
+    note: a slot for each second
+  - say: After every line, it adds up the ten slots. When the total climbs to {{limit}}, it calls the paging service, which rings a phone.
+  - say: Now the card gateway stops answering. That's the service, outside the shop, that charges cards. At 14:00:03 the first
+      timeouts are written, the total reaches the limit, and Mina is paged.
+    board: ten-slots@page
+  - say: "That's a sliding window: a stretch of time that moves forward all the time. There's no timer. The line that reaches
+      the limit sends the page."
+    note: "sliding window: always the last ten seconds"
+  - say: The count lives in this one server's memory, and we'll come back to that. There's a nearer problem. One total stands
+      for everything that can go wrong in checkout.
+  - say: Here are five of checkout's lines. Look at them for a moment. We'll need them next.
+    board: five-lines@lines
+  term: sliding-window
+- step: which-failure
+  frame: The picture caught a quiet moment. Usually checkout writes about 25 "Client hung up" lines in ten seconds, from shoppers who closed
+    the browser. Add six ordinary odds and ends, and the total is 31. Mina is paged for nothing. Now look at the five lines.
+  ask: These five lines came from checkout. How many failures are they, and how could a program tell?
+  answers:
+    right:
+    - Two. Blank out the parts that change, such as order numbers, and group by what's left.
+    - Two kinds. Compare the message without its ids and times, with the service and the place in the code.
+    wrong:
+    - says: Group lines with the same text
+      breaks: Every line has its own order number or session. Five lines make five groups of one.
+      shows: five-lines@by-text
+    - says: Group by service
+      breaks: That's the one total again, with the harmless lines in it.
+    - says: Raise the limit
+      breaks: A real failure then has to climb over all that noise before anyone hears.
+  hint: Put two of the timeout lines side by side. What's the same, and what's different?
+  beats:
+  - say: Group them by their whole text, and you get five groups of one. Every line has its own order or session.
+    board: five-lines@by-text
+  - say: But two lines of one failure differ only in their details. So blank out the details, and keep the rest. That's the
+      line's pattern.
+    board: five-lines@by-pattern
+    note: "pattern: the line with its details blanked out"
+  - say: "From the pattern we make a fingerprint: a short code worked out from the service, the kind of error, the blanked message
+      and the functions it came through. Same fingerprint, same failure."
+    note: "fingerprint: same code, same failure"
+  - say: A hash makes that code. It's a function that always turns the same input into the same short code. We leave out line
+      numbers in the code, since every deploy moves them.
+  - say: Each fingerprint gets its own ten slots and its own total.
+    board: map@which-failure
+  - say: The blanking can miss both ways. Leave a customer's name in, and one failure becomes thousands of tiny patterns. Blank
+      out too much, and two failures become one.
+  - say: One more thing goes wrong. Here's the timeout pattern at 11:20, when the gateway is shaky.
+    board: wobble@crossings
+  term: fingerprint
+- step: still-failing
+  frame: Each pattern now pages when it reaches the limit. It's 11:20, and the card gateway is shaky. The count wobbles around the
+    limit, and climbs over it three times. Mina gets three pages for one failure.
+  ask: The timeouts wobble around the limit, and Mina has three pages in six seconds. What should the server remember?
+  answers:
+    right:
+    - That this failure is already known. Page when it starts, and not again until it has been quiet for a while.
+    - Keep an open record for the pattern. While it's open, more lines don't page.
+    wrong:
+    - says: Wait a minute to be sure, then page
+      breaks: Every real failure is then paged a minute late. The wobble is gone, but so is our second.
+    - says: Close it as soon as the count drops below the limit
+      breaks: It drops and climbs again a second later, and that's a new page.
+      shows: wobble@crossings
+    - says: Stay quiet for ten minutes after a page
+      breaks: An hour-long failure still pages six times.
+  hint: After the first page, what does the server know that it didn't know before?
+  beats:
+  - say: "When a pattern reaches its limit, the server opens an incident: a row in a table that says this pattern is failing.
+      It pages only if it was the one to add the row."
+    board: map@still-failing
+    note: "incident: a row that stays open"
+  - say: Adding the row and checking for one is a single step in the database. So two lines at the same moment can't both open one.
+  - say: While the row is open, more lines raise its count, and nothing else happens. Treating repeats of one thing as one is
+      called deduplication.
+    note: deduplication
+  - say: It closes only after {{quiet_min}} in a row below the limit, not at the first dip.
+    board: wobble@incident
+  - say: The table is on disk, so a restarted server doesn't page again for the same failure. The row also says whether its page
+      has gone, in case the server crashes in between.
+  - say: The cost is that a failure that comes back within {{quiet_min}} makes no second page.
+  term: deduplication
+- step: own-usual
+  frame: More people shop in the evening, so more of them close the browser. "Client hung up" reaches 50 in ten seconds every night,
+    and every night it pages. Card gateway timeout is usually at 1.
+  ask: Client hung up reaches 50 every evening and is harmless. Card gateway timeout at 30 is a disaster. What rule fits both?
+  answers:
+    right:
+    - Compare each pattern with its own usual level, and ask for a big jump as well as a minimum count.
+    - Page when it's well over what's normal for that pattern, and over a fixed limit too.
+    wrong:
+    - says: Raise the limit to 60
+      breaks: A pattern that usually shows once now needs sixty lines before anyone hears of it.
+    - says: Page at five times the usual, with no fixed limit
+      breaks: A pattern seen about once in ten seconds would page whenever it happens five times.
+    - says: Turn off Client hung up
+      breaks: If browsers start failing for a real reason, that pattern is how we'd know.
+  hint: What does 30 mean for a pattern that's usually at 25? And for one that's usually at 1?
+  beats:
+  - say: "Compare each pattern with itself. The server keeps its usual level: an average of its ten-second counts over about the
+      last day. That's its baseline."
+    board: usual-levels@now
+    note: "baseline: its own usual level"
+  - say: A pattern pages when two things are both true. At least {{limit}} in the window, and at least {{times_usual}} its usual.
+    board: usual-levels@tests
+  - say: Client hung up is over the limit, but only at twice its usual. No page. The timeouts are at thirty times theirs. Page.
+  - say: Both tests are needed. The jump alone would page for a pattern that goes from one line to six.
+  - say: While an incident is open, the average is frozen. Otherwise a long failure would teach us that failing is usual.
+    board: map@own-usual
+  - say: The cost is that a small failure can hide inside a noisy pattern. A team can set a tighter rule for that, and we'll get
+      to rules.
+  term: baseline
+- step: never-seen
+  frame: At 10:30, a new version of checkout goes out. A line shows up that nobody has seen, "Missing currency", 3 times in ten
+    seconds. That's nowhere near the limit, and it has no usual level.
+  ask: Missing currency appears for the first time, three lines after a deploy. How do we know it's new, and should we page?
+  answers:
+    right:
+    - Keep a list of every pattern we've seen. If it isn't there, post a message, and page only if it grows.
+    - Look its fingerprint up among the known ones. Tell the team at once, with a lower limit for paging.
+    wrong:
+    - says: Page on the first line of anything new
+      breaks: Every deploy brings a few new messages, most of them harmless. People would learn to ignore the phone.
+    - says: Wait for it to reach 30 like the others
+      breaks: A bug that hits one order in a thousand may never reach 30, and nobody hears of it.
+    - says: Use a Bloom filter to remember what we've seen
+      breaks: It's sometimes wrong, and says "seen" about a new error. Remembering them all exactly takes only {{known_bytes}}.
+  hint: To say "I've never seen this", what must the server have kept? And is there something gentler than a phone call?
+  beats:
+  - say: Keep a patterns table, with a row for every fingerprint seen in the last month. The server holds the list in memory, and
+      looks up each line. If it isn't there, it's new.
+    board: map@never-seen
+    note: "patterns table: every one we know"
+  - say: Can we afford that? {{known_patterns}}, at about a kilobyte each, come to {{known_bytes}}. It fits in one server's memory.
+  - say: The first line of a new pattern posts a message in the team's channel, at once. A message isn't a page. No phone rings.
+    board: first-sight@message
+    note: first line, a message
+  - say: For its first day, it also has a lower limit, {{new_limit}} in the window. Missing currency gets there at 10:30:17, and
+      Mina is paged.
+    board: first-sight@page
+  - say: The table lives on disk, with a copy. If we lost it, all the old errors would look new at once.
+- step: team-rules
+  frame: So far we chose every limit. The refunds team has a rare, serious error called "Ledger out of balance", and wants a page on
+    the first one. Every team will want a few rules of its own. Across the company, that's {{rules}}.
+  ask: There are {{rules}}. A line arrives. How do we avoid comparing it with all of them?
+  answers:
+    right:
+    - Match the rules once, when a pattern is first seen, and keep the ones that fit next to its count.
+    - Every line of a pattern matches the same rules, so remember the match for the pattern.
+    wrong:
+    - says: Run every rule as a query each second
+      breaks: That's thousands of queries a second, most of them reading the same lines.
+    - says: Look up just the rules for the line's service
+      breaks: It repeats work. A hundred thousand repeats get the same answer worked out a hundred thousand times. It's better
+        than checking them all, though.
+  hint: Take two lines of the same pattern. Could one match a rule that the other doesn't?
+  beats:
+  - say: A rule is data, not code. It says which lines it covers, what must be true, and whether to page or post. A team changes
+      a row, and nothing is deployed.
+    board: map@team-rules
+  - say: A rule looks at the service and the blanked message. Those are the same for every line of a pattern.
+    board: match-once@new
+  - say: So match once, when a pattern is first seen. Keep its short list of rules next to its count.
+    board: match-once@matched
+    note: match once for each pattern
+  - say: After that, a line is checked against two or three rules, not {{rules}}.
+    board: match-once@later
+  - say: When a rule changes, we match again, but only the patterns it can cover. A change to the default covers them all, so it
+      runs in the background.
+  - say: The cost is that a rule sees only what the pattern keeps. It can't ask about one order number. A new rule can also run in
+      watch mode first, where it only records the pages it would have sent.
+- step: million-lines
+  frame: All of this works on one server, for a few services. Now the whole company moves in. Turning a line into a pattern is the
+    heavy part, and one server manages {{collector_rate}}.
+  ask: One server reads {{collector_rate}}. We get {{peak_lines}}. How do we split the work so that every count stays whole?
+  answers:
+    right:
+    - Read the lines on any server, then send each one to the server that owns its pattern.
+    - Two stages. The first works out the pattern, and the second counts, split by fingerprint.
+    wrong:
+    - says: Spread the lines evenly over many servers
+      breaks: The thirty timeouts are split over all of them, so no server sees thirty.
+      shows: split-by-pattern@any-counter
+    - says: Split by service
+      breaks: The biggest services are too much for one server, though counts do stay whole.
+    - says: Have each host send its lines by pattern
+      breaks: The heavy reading then takes processor time from services that may already be failing. It can work, at that cost.
+  hint: Look at what the one server remembers. What does each piece of it belong to?
+  beats:
+  - say: Look at what we remember. The ten slots, the usual level, the first sight, the matched rules. Every one belongs to a single
+      pattern. So give each pattern to one server, and nothing we built has to change.
+    note: everything belongs to one pattern
+  - say: But we only know a line's pattern after reading it. So there are two stages. Collectors read lines, and any of them can take
+      any line. Counters do the rest, each for its own patterns.
+    board: split-by-pattern@by-pattern
+  - say: "Between them is a queue, such as Kafka. It holds messages until they're read, and keeps them a few days in case we must
+      read them again."
+    board: map@million-lines
+  - say: The queue is cut into slices called partitions, and each counter reads its own. The fingerprint picks the partition, so it's
+      the partition key.
+    note: "partition key: the fingerprint"
+  - say: On each host, a small program called an agent sends new lines to any collector, every tenth of a second. We run {{collectors}},
+      enough for the peak and half as many again.
+  - say: Now the bill. With a message for every line, {{counters}} get {{counter_full}} each at the peak. That's all one can take.
+  term: partition-key
+- step: one-flood
+  frame: At 14:00:03, every checkout host times out, and tries again, and times out again. It's all one pattern, so it all goes to one
+    counter.
+  ask: "{{flood_rate}} of one pattern, and the counter that owns it takes {{counter_rate}}. What do we do?"
+  answers:
+    right:
+    - Add the lines up at the collectors first, and send the counter one number for each pattern.
+    - Combine repeats before the queue, so the counter gets counts and not lines.
+    wrong:
+    - says: Add more counters
+      breaks: All of this pattern's lines still go to the same one.
+      shows: flood@rates
+    - says: Split the busy pattern over several counters
+      breaks: Each holds only part of the count, so someone must add the parts before any rule can be checked.
+    - says: Keep one line in a hundred
+      breaks: An error with three lines would probably disappear, though the flood does shrink.
+  hint: What does the counter need from those lines? All of them, or something about them?
+  beats:
+  - say: "The timeout pattern is a hot key: one key that sends its machine more than it can take."
+    board: flood@rates
+    note: "hot key: one pattern, too much for its counter"
+  - say: But a counter doesn't need the lines, only how many there were. So each collector adds up its lines for {{sum_ms}}, then sends
+      one message for each pattern.
+    board: tenth-of-a-second@sum
+  - say: The message says which pattern, which second, how many, and gives one example line.
+  - say: However big the flood, each collector sends one message for it every tenth of a second. From all of them, that's {{flood_sums}}.
+    board: flood@summed
+  - say: On a busy hour, a counter's load falls to {{counter_sums}}. The counters have room again.
+    board: map@one-flood
+  - say: The cost is a tenth of our second. And a collector now holds lines that would die with it. So it answers an agent only when
+      the sums are on the queue. With no answer, the agent sends again.
+  term: hot-key
+- step: one-cause
+  frame: One pattern now makes one page, at any size. But when the card gateway fails, it's more than one pattern. Checkout times out, and so do
+    refunds and subscriptions. Orders fails because it calls checkout.
+  ask: The gateway fails, and four services page within seconds. How do we send one page, without waiting to see who else fails?
+  answers:
+    right:
+    - Page on the first alert, and join later ones to it when they failed to reach the same service.
+    - Use the service each error couldn't reach to link them, and add later alerts to the open incident.
+    wrong:
+    - says: Wait half a minute and group what came in
+      breaks: Every page is then half a minute late. The groups would be good, though.
+    - says: Join everything that fails at the same moment
+      breaks: A ledger error at 14:01 would sit silently inside the gateway's incident.
+      shows: four-services@ledger
+  hint: Read a timeout line again. Which other service does it mention?
+  beats:
+  - say: No counter can see all four, since each pattern has its own. So counters stop paging. They send an alert to one new part, the
+      incident service.
+    board: map@one-cause
+    note: "incident service: sees every alert"
+  - say: "The first alert opens an incident, and pages at once. Later ones may join it. The link is on the line itself: its target, the
+      service it failed to reach."
+    board: four-services@alerts
+  - say: Two alerts are linked when they name the same target, or when one names the other's service. A later one joins if it's linked,
+      and comes within {{join_min}} of the start.
+    board: four-services@joined
+    note: same target, or one names the other
+  - say: So Mina's phone rings, and the other teams get a message. That's alert grouping.
+    note: alert grouping
+  - say: At 14:01, refunds writes "Ledger out of balance". That line names no target, and no alert in the incident names refunds.
+      So it isn't linked. It opens its own incident, and the refunds engineer is paged.
+    board: four-services@ledger
+  - say: New patterns come here too. The service posts a message only if it was the one to add the pattern to the table. One copy decides
+      open or join, one alert at a time, and a standby waits. The calls themselves go out side by side.
+  - say: A counter also reports when its pattern has gone quiet. The incident closes when all its patterns are quiet.
+  - say: It's a guess, and it can be wrong. Say orders' alert comes first. It opens the incident, and the orders engineer is paged. Checkout
+      then joins, because orders named it, and Mina gets only a message.
+  - say: So we add a rule. When a service joins an incident that names it as a target, its team is paged too. That's one call more, and the
+      team nearest the cause hears.
+    note: a named service that joins is paged too
+  - say: The other mistake is a hidden failure. Two faults behind one shared database would join, and the second only posts a message. So a
+      team's rule can say "always page".
+  term: alert-grouping
+- step: counter-dies
+  frame: Everything works while every machine does. Suppose that at 14:00:02 the counter that owns Card gateway timeout dies. Its counts
+    were in memory.
+  ask: The counter for Card gateway timeout dies one second before the timeouts start. Who pages Mina?
+  answers:
+    right:
+    - A second counter that was reading the same messages all along, and sends the alert too.
+    - Run two counters for each partition. Both count and both send.
+    wrong:
+    - says: A new counter reads the queue again from a saved copy
+      breaks: It's late. The counts come out right, but its patterns can go unwatched for {{single_gap_s}}.
+    - says: A spare that takes over when the first one dies
+      breaks: It stays silent until someone notices the death, some seconds later.
+    - says: Two counters would page her twice
+      breaks: They would, if counters paged. The incident service opens one incident for the pattern, and ignores the second alert.
+  hint: Which part of the design already ignores a second alert for the same pattern?
+  beats:
+  - say: Run two counters for every partition, on different machines. Both read the same messages, keep the same counts, and send every
+      alert.
+    board: map@counter-dies
+    note: two for every partition
+  - say: Mina's phone still rings once. The incident service already ignores an alert for a pattern with an open incident.
+  - say: When one dies, the other goes on. Nobody has to notice first.
+    board: twins@alert
+  - say: Two live copies that both do the work all the time are called active-active.
+    note: active-active
+  - say: The dead one still needs replacing. A new one loads the counts its twin saved in the last minute, and reads on from there. In
+      about half a minute it has caught up.
+  - say: The cost is twice the counters. That's cheap, because adding up at the collectors left them little to do.
+  term: active-active
+- step: too-fast
+  frame: It's four in the afternoon, and a database that everyone shares fails. The whole company writes {{storm_lines}}. Our collectors,
+    all together, read {{collector_capacity}}.
+  ask: "{{storm_lines}} arrive, and we can read {{collector_capacity}}. Which lines do we leave out?"
+  answers:
+    right:
+    - The repeats. Keep the first few lines from each place in the code, and only count the rest.
+    - Send the first lines whole and a count for the others, so rare errors still get through.
+    wrong:
+    - says: None. Let them queue until we catch up
+      breaks: A failure that starts one minute in is paged {{storm_wait_s}} late, and the next one later still.
+      shows: waiting-line
+    - says: Drop lines at random
+      breaks: A rare, serious error with three lines will probably be dropped whole.
+    - says: Add more collectors
+      breaks: New machines take minutes, and the storm is now. We do add them, but they can't be the whole answer.
+  hint: What does a failure's first line tell you? And its thousandth?
+  beats:
+  - say: If nothing is left out, lines wait. One minute in, a line waits {{storm_wait_s}} to be read. It gets worse every minute.
+    board: waiting-line
+  - say: "Leaving some work out on purpose, to keep the rest on time, is load shedding. The choice is what to leave out."
+    note: load shedding
+  - say: Random is dangerous. Keep one line in ten, and the chance that all three ledger lines are dropped is {{drop_miss}}.
+  - say: So when a line's wait passes {{wait_ms}}, the collectors tell the agents to switch to a short form. Every line names
+      its place, the line of code that wrote it. For each place, send the first {{whole_lines}} of each second whole, and a count for the rest.
+    board: short-form@sent
+    note: first lines whole, then a count
+  - say: A count alone doesn't say which pattern it belongs to. So an agent stays with one collector for the whole second. That collector saw
+      the first lines from the place, so it knows which pattern to add the count to.
+    note: one second, one collector
+  - say: Over {{hosts}}, with about ten places each, that's {{short_lines}}. The collectors keep up. And the ledger error has a place of
+      its own, so its first line gets through.
+    board: map@too-fast
+  - say: The cost is that counts become estimates, since one place can write several patterns and the count is shared between them.
+      And a rare error that shares a busy place can stay hidden until the storm ends. So the
+      short form is only for storms.
+  term: load-shedding
+recap:
+- say: Here's the whole system. We started with one server and one count, and each step fixed a page that was wrong, late or missing.
+  board: map
+- say: Getting it right on one server came first. A sliding window, a count for each fingerprint, one incident while a failure lasts, a usual
+    level, new patterns, and teams' own rules.
+- say: All of that belonged to one pattern. So splitting by pattern carried it to full size, with sums at the collectors for a flood.
+  board: flow-page
+- say: One cause can break many services, so the incident service joins alerts that name the same target.
+  board: flow-join
+- say: Two counters cover a death, and the short form covers a storm.
+- say: If you remember one thing, make it this. Find what each piece of memory belongs to, and split the work by that.
