@@ -1,6 +1,10 @@
-You are given a string `text` made of lowercase English letters. You may swap two of its characters, at most once, or leave the text as it is.
+You are given a string `text` of lowercase English letters. You may swap the letters at any two positions, once, or leave the text as it is.
 
-Return the length of the longest substring whose characters are all the same letter, after the best choice. A swap can bring in a letter from any position in the text, however far away, and a letter used by the swap is no longer where it was.
+Return the length of the longest substring that can then be made of one repeated letter. A substring is a run of neighbouring positions.
+
+The two positions can be any distance apart. A swap only moves letters: each one leaves its old position, and no new letters are added.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
