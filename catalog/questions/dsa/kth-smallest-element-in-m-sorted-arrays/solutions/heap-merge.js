@@ -4,7 +4,7 @@
  * @return {number}
  */
 function kthSmallest(arrays, k) {
-    // Each entry is [value, array index, position in that array].
+    // The front of an array is its first value not taken yet: [value, array, position].
     const heap = [];
     const push = (item) => {
         heap.push(item);
@@ -37,9 +37,12 @@ function kthSmallest(arrays, k) {
     arrays.forEach((arr, i) => push([arr[0], i, 0]));
     let value = 0;
     for (let step = 0; step < k; step++) {
-        const [v, ai, pos] = pop();
-        value = v;
-        if (pos + 1 < arrays[ai].length) push([arrays[ai][pos + 1], ai, pos + 1]);
+        const [taken, i, j] = pop();
+        value = taken;
+        if (j + 1 < arrays[i].length) {
+            const following = arrays[i][j + 1];
+            push([following, i, j + 1]);
+        }
     }
     return value;
 }

@@ -7,7 +7,7 @@ using namespace std;
 class Solution {
 public:
     int kthSmallest(vector<vector<int>>& arrays, int k) {
-        // Each entry is (value, array index, position in that array).
+        // The front of an array is its first value not taken yet: (value, array, position).
         using Entry = tuple<int, int, int>;
         priority_queue<Entry, vector<Entry>, greater<Entry>> heap;
         for (int i = 0; i < (int)arrays.size(); i++) {
@@ -18,9 +18,10 @@ public:
             auto top = heap.top();
             heap.pop();
             value = get<0>(top);
-            int arrayIndex = get<1>(top), pos = get<2>(top);
-            if (pos + 1 < (int)arrays[arrayIndex].size()) {
-                heap.push(make_tuple(arrays[arrayIndex][pos + 1], arrayIndex, pos + 1));
+            int i = get<1>(top), j = get<2>(top);
+            if (j + 1 < (int)arrays[i].size()) {
+                int following = arrays[i][j + 1];
+                heap.push(make_tuple(following, i, j + 1));
             }
         }
         return value;
