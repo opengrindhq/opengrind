@@ -1,6 +1,6 @@
 A wall of bricks is drawn on a grid. A cell holding `1` is a brick, and a cell holding `0` is empty. Row 0 is the top row.
 
-A brick is stable when it is in the top row, or when at least one of its four neighbours (up, down, left or right) is a stable brick. Every brick in the starting grid is stable.
+A brick is stable when it is in the top row, or when a chain of bricks joins it to the top row. Each brick in the chain touches the next one up, down, left or right. Every brick in the starting grid is stable.
 
 You also get `hits`, a list of cells hit one after another. Each hit is `[row, col]`:
 

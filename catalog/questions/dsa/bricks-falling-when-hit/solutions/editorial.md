@@ -12,7 +12,7 @@ The easy slip is to count the fallen bricks but leave them on the grid. The pict
 
 <figure data-figure="left-behind"></figure>
 
-Done right, this is correct, but each hit may search the whole grid. On the largest one, 40,000 hits times 40,000 cells is 1.6 billion cells read. That is O(hits · m · n) time, and O(m · n) space for the copy of the grid and the search.
+Done right, this is correct, but each hit may search the whole grid. On the largest one, 40,000 hits times 40,000 cells is up to 1.6 billion cells read. That is O(hits · m · n) time, and O(m · n) space for the copy of the grid and the search.
 
 ## Reverse the hits and join groups
 
