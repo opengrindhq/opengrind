@@ -9,8 +9,10 @@ def btree_game_winning_move(root, n: int, x: int) -> bool:
         right = subtree_size(node.right)
         if node.val == x:
             sides["left"], sides["right"] = left, right
-        return 1 + left + right
+        size = 1 + left + right
+        return size
 
     subtree_size(root)
     above = n - 1 - sides["left"] - sides["right"]
-    return n > 1 and max(sides["left"], sides["right"], above) >= n // 2
+    biggest = max(sides["left"], sides["right"], above)
+    return n > 1 and biggest >= n // 2
