@@ -20,9 +20,11 @@ public:
                 vector<long long> above, left;
                 if (r > 0) above = {best[r - 1][c], worst[r - 1][c]};
                 if (c > 0) left = {best[r][c - 1], worst[r][c - 1]};
-                vector<long long> products;
-                for (long long x : above) products.push_back(x * v);
-                for (long long x : left) products.push_back(x * v);
+                vector<long long> from_above, from_left;
+                for (long long x : above) from_above.push_back(x * v);
+                for (long long x : left) from_left.push_back(x * v);
+                vector<long long> products = from_above;
+                products.insert(products.end(), from_left.begin(), from_left.end());
                 best[r][c] = *max_element(products.begin(), products.end());
                 worst[r][c] = *min_element(products.begin(), products.end());
             }

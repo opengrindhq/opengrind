@@ -43,7 +43,7 @@ Two details break a near-miss:
 - **Cells outside the grid.** The top row has nothing above it, so compare only the products that exist. Reading a missing cell as 0 makes `[[-1, 2]]` return 0, but the answer is -1.
 - **The modulo.** Apply it once, at the end. A remainder no longer says which of two products is larger.
 
-The product has at most 29 numbers of size 4, so it stays below 2^58 and fits in a 64-bit integer. JavaScript needs `BigInt` to hold it exactly.
+The product has at most 29 numbers of size 4, so it is at most 2^58 and fits in a 64-bit integer. JavaScript needs `BigInt` to hold it exactly.
 
 ### Cost
 

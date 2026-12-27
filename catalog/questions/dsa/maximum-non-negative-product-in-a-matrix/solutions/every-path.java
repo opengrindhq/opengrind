@@ -7,8 +7,8 @@ class Solution {
         n = grid[0].length;
         best = Long.MIN_VALUE;
         walk(grid, 0, 0, grid[0][0]);
-        if (best < 0) return -1;
-        return (int) (best % 1_000_000_007L);
+        long result = best < 0 ? -1 : best % 1_000_000_007L;
+        return (int) result;
     }
 
     private void walk(int[][] grid, int r, int c, long product) {

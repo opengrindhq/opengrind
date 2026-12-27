@@ -11,7 +11,7 @@ def max_product_path(grid: list[list[int]]) -> int:
                 best = product
             return
         if r + 1 < m:
-            move = "down"
+            move = "down"  # The move's name, for the picture.
             walk(r + 1, c, product * grid[r + 1][c])
         if c + 1 < n:
             move = "right"

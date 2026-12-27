@@ -19,5 +19,6 @@ function maxProductPath(grid) {
     }
 
     walk(0, 0, BigInt(grid[0][0]));
-    return best < 0n ? -1 : Number(best % 1000000007n);
+    const result = best < 0n ? -1 : Number(best % 1000000007n);
+    return result;
 }

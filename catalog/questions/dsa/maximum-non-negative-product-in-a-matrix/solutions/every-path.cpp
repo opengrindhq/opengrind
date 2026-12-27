@@ -24,7 +24,7 @@ public:
         n = grid[0].size();
         best = LLONG_MIN;
         walk(grid, 0, 0, grid[0][0]);
-        if (best < 0) return -1;
-        return (int)(best % 1000000007LL);
+        long long result = best < 0 ? -1 : best % 1000000007LL;
+        return (int)result;
     }
 };
