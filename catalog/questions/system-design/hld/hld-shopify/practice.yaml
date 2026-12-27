@@ -1,0 +1,189 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a platform that hosts {{stores}}. Most are tiny, and a few are big brands with huge sales. Together they
+  get {{peak_views}} on the busiest evening. One store must never slow another or see its data. Merchants add apps
+  made by others, and we charge a fee on each sale.
+plan:
+- part: 'Scope: store sizes, sales, apps, and how we charge'
+  minutes: 5
+- part: Stores sharing one app, kept apart
+  minutes: 8
+- part: The busy evening, and a noon sale
+  minutes: 12
+- part: Apps made by others
+  minutes: 7
+- part: One order, from stock to invoice
+  minutes: 13
+checkpoints:
+- id: new-store
+  case: Someone opens a store that sells two mugs a month. What does it cost you to host?
+  passes: A few rows. It shares the app and the database, and its domain says which store it is.
+  steps:
+  - one-app
+  hints:
+  - What sits idle if this store has its own server?
+  - Many stores can share one app and one set of tables.
+  - Put a store id on every row, and map each domain to a store.
+- id: missed-filter
+  case: A new report forgets the store filter. Pia opens it. Whose orders does she see?
+  passes: Only Wick's. The database adds the filter itself, from the store set at the start of the request.
+  steps:
+  - no-leak
+  hints:
+  - Someone will forget one day. What would catch it?
+  - Every query passes through the database.
+  - Set the store at the start of each transaction, and let a rule in the database filter every table.
+- id: same-path
+  case: Wick and Rally both have a page at /products/new. Noor opens Wick's, then Ada opens Rally's. What does Ada
+    get?
+  passes: Rally's page. A copy is named by its domain and its path.
+  steps:
+  - pages
+  hints:
+  - What name does the first copy get?
+  - The servers that hold copies serve every store.
+  - Put the domain in the copy's name, not only the path.
+- id: database-down
+  case: One of your databases stops. How many of the {{stores}} notice?
+  passes: One group in {{pods}}. Each store lives whole in one group, with its own servers and database.
+  steps:
+  - pods
+  - pod-fails
+  hints:
+  - What did you split the data by?
+  - If a store's rows are spread everywhere, every failure touches it.
+  - Split by store, and run more groups than the load needs.
+- id: noon-sale
+  case: Rally's crowd sends {{drop_rate}}, each holding a worker for {{request_ms}}. The shared servers have {{pod_workers}}.
+    Does Noor's checkout at Wick get one?
+  passes: Yes. Rally may hold only a few workers on each server, so some stay free.
+  steps:
+  - noisy
+  hints:
+  - How many workers does the crowd want?
+  - Adding servers takes minutes. What can you do at once?
+  - Cap the workers one store may hold, and turn away the rest before they take one.
+- id: slow-database
+  case: The shared database slows down, and every request takes twice as long. How many workers can Rally hold now?
+  passes: The same few as before. The limit counts workers held, not requests a second.
+  steps:
+  - noisy
+  hints:
+  - What does your limit count?
+  - The same requests a second now hold twice the workers.
+  - Limit how many requests of one store are being handled at the same time.
+- id: planned-sale
+  case: Rally tells you a week ahead. How does it get more room without closing, and what happens to a checkout during
+    the switch?
+  passes: It's copied while open to machines of its own, enough for the {{drop_workers}} its crowd wants. At the switch, a checkout waits a few seconds and tries again.
+  steps:
+  - move
+  hints:
+  - The copy takes hours, but the switch doesn't have to.
+  - Keep sending the changes across while the store sells.
+  - Stop writes, send the last changes, compare, then change the row that says where Rally lives.
+- id: move-crash
+  case: The job that moves Rally dies just after the old side stopped taking writes. May the old side simply open again?
+  passes: Not until the move is marked cancelled in the one place that decides. Otherwise two sides could sell the
+    same stock.
+  steps:
+  - move
+  hints:
+  - What might the dead job have been about to do?
+  - One place decides where Rally lives.
+  - Cancel the move in that place first, so the switch can no longer happen. Then open the old side.
+- id: app-reach
+  case: Threefold has a token from Pia. It asks for Wick's orders, then for Rally's products. What does it get?
+  passes: Neither. Orders aren't on its list, and its token names only Wick.
+  steps:
+  - app-access
+  hints:
+  - What does the token say?
+  - It should name a store and a list of allowed actions.
+  - Take the store from the token, never from the request, and check the list on each call.
+- id: endless-loop
+  case: Threefold's discount code never finishes. Noor is at checkout. What does she see?
+  passes: The full price, a moment later. The code is stopped at {{app_budget_ms}}, and checkout goes on.
+  steps:
+  - sandbox
+  hints:
+  - Whose worker does the loop hold?
+  - Run the code where it can be stopped.
+  - Give it a time limit, and go on without the discount when it runs out.
+- id: two-buyers
+  case: One pair is left. Ines and Jun press buy at the same moment. Who gets it, and what does the other see?
+  passes: The first update takes it. The second changes nothing, and that shopper is told it's sold out.
+  steps:
+  - last-pair
+  hints:
+  - What can happen between reading the stock and saving it?
+  - The database can check and change in one statement.
+  - Take one only if at least one is left, and look at whether a row changed.
+- id: lost-reply
+  case: The provider charges Noor, the reply is lost, and your server dies. She presses Pay again. How many charges
+    are there, and who finds out?
+  passes: One. Her second press finds the same try, and a job asks the provider about it.
+  steps:
+  - pay-once
+  hints:
+  - What did you save before calling the provider?
+  - Both presses should carry the same name.
+  - Save a key first, send it each time, and let a job ask about tries left open.
+- id: late-yes
+  case: Ines's hold ends and Jun buys the last pair. Then the provider says Ines paid. What does your design do?
+  passes: Her order can't become paid, because it's no longer held. It finds no stock, so a refund is saved and sent until it's
+    confirmed.
+  steps:
+  - pay-once
+  - late-yes
+  hints:
+  - What does the order say when the yes comes?
+  - Two things want to change that order, the yes and the end of the hold.
+  - Mark it paid only if it's still held. Otherwise take stock again, or save that a refund is owed, in the same transaction.
+- id: lost-fee
+  case: The server saves Noor's order as paid, then dies. Later the fee is sent twice. What does Wick owe?
+  passes: 80 cents. The fee was saved with the order, and the second copy has an id that billing already has.
+  steps:
+  - meter
+  hints:
+  - What else could go in the transaction that marks the order paid?
+  - Save the fee there, and send it later.
+  - Make the fee's id from the order and the word "sale", so a copy is ignored.
+- id: july-return
+  case: June's invoice has gone out. On 3 July, Noor returns the candles. What does June add up to now?
+  passes: The same as before. The refund is a new line in July.
+  steps:
+  - invoice
+  - month-close
+  hints:
+  - Would you be able to explain June's invoice next year?
+  - A list that only grows never changes the past.
+  - Add minus 80 cents, dated 3 July, with an id of its own.
+self_check:
+  mid:
+  - I put a store id on every row, and used the domain to find the store.
+  - I kept page copies near shoppers, named by domain and path.
+  - I split the data by store.
+  - I took stock in one statement.
+  senior:
+  - I made a forgotten store filter harmless.
+  - I worked out how many workers the sale wants, and capped each store.
+  - I gave the app a token for one store, and ran its code with strict limits.
+  - I saved each payment try before calling the provider, and the fee with the order.
+  staff:
+  - I moved a big store while it was open, and said what happens if the job dies.
+  - I handled a yes that comes after the hold has ended.
+  - I closed the month with counts from both sides, and covered a store that moved.
+  - I said where my cap stops protecting, and what each choice costs.
+variants:
+- id: food-orders
+  title: A platform for restaurants
+  change: Host online ordering for thousands of restaurants. Everyone orders at the same hour. What does that do to the
+    idle room you counted on?
+- id: bring-region
+  title: Stores that must keep data in one country
+  change: Some merchants must keep their customers' data in their own country. Which parts of the design already help,
+    and what is still shared?
+- id: many-places
+  title: One brand, many shops
+  change: A brand sells the same stock online and in fifty shops with tills that sometimes lose their connection. What
+    happens to the last pair?
