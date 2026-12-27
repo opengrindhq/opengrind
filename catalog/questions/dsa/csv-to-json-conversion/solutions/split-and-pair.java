@@ -1,21 +1,24 @@
 class Solution {
     public String csvToJson(String text) {
+        String[] pieces = text.split("\n", -1);
         List<String> lines = new ArrayList<>();
-        for (String line : text.split("\n")) {
-            if (!line.isEmpty()) lines.add(line);
+        for (String piece : pieces) {
+            if (!piece.isEmpty()) lines.add(piece);
         }
+
         String[] header = lines.get(0).split(",", -1);
-        StringBuilder out = new StringBuilder("[");
-        for (int r = 1; r < lines.size(); r++) {
-            String[] values = lines.get(r).split(",", -1);
-            if (r > 1) out.append(",");
-            out.append("{");
+        List<String> objects = new ArrayList<>();
+        for (String row : lines.subList(1, lines.size())) {
+            // Without the -1, split drops empty fields at the end, so a row ending in a comma comes out short.
+            String[] values = row.split(",", -1);
+            List<String> pairs = new ArrayList<>();
             for (int c = 0; c < header.length; c++) {
-                if (c > 0) out.append(",");
-                out.append("\"").append(header[c]).append("\":\"").append(values[c]).append("\"");
+                String key = header[c];
+                String value = values[c];
+                pairs.add("\"" + key + "\":\"" + value + "\"");
             }
-            out.append("}");
+            objects.add("{" + String.join(",", pairs) + "}");
         }
-        return out.append("]").toString();
+        return "[" + String.join(",", objects) + "]";
     }
 }

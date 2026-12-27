@@ -1,18 +1,25 @@
 Given the text of a CSV file, convert it to a JSON string.
 
-The first line is the header. It names the keys. Every later line is a data row, and each data row becomes one object. Fields are separated by commas, and each row has the same number of fields as the header.
+The first line is the header, and it holds the names. Every later line that isn't blank is a row. Commas separate the names in the header and the fields in a row, and every row has exactly as many fields as the header has names.
 
-Each object uses the header names as its keys, in header order, with the row's fields as its values. Every value is a string, even when it looks like a number. An empty field gives an empty string.
+<figure data-figure="question"></figure>
 
-Return one string holding a JSON array, written without any spaces:
-- The array starts with `[` and ends with `]`, and its objects are separated by one comma.
-- Each object starts with `{`, holds `"key":"value"` pairs separated by commas, and ends with `}`.
-- If there are no data rows, the result is `[]`.
+Each row becomes one object. Its keys are the header's names, in header order, and its values are the row's fields.
+- Every value is a string, even when it looks like a number.
+- An empty field becomes an empty string.
+- Spaces inside a name or a field are kept.
 
-Lines are separated by a newline character. Blank lines are ignored, including one at the end of the text. Fields never contain commas, double quotes or line breaks, so no escaping is needed.
+Return one string holding a JSON array of these objects, in row order. Add no spaces of your own:
+- The array is `[`, then the objects with one comma between them, then `]`.
+- An object is `{`, then its `"key":"value"` pairs with one comma between them, then `}`.
+- If there are no rows, return `[]`.
+
+A newline character separates lines. Ignore every blank line, meaning a line with no characters. A newline at the end of the text leaves a blank last line.
+
+Names and fields never contain commas, double quotes, backslashes or newlines, so nothing needs escaping.
 
 ## Constraints
 
 - `1 <= text.length <= 100,000`
-- The first line is never blank and has at least one name.
-- Every data row has exactly as many fields as the header.
+- The first line is never blank.
+- The header's names are all different.

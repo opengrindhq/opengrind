@@ -17,25 +17,37 @@ static vector<string> splitOn(const string& s, char sep) {
     return parts;
 }
 
+static string joinWithCommas(const vector<string>& parts) {
+    string joined;
+    for (size_t i = 0; i < parts.size(); i++) {
+        if (i > 0) joined += ",";
+        joined += parts[i];
+    }
+    return joined;
+}
+
 class Solution {
 public:
     string csvToJson(string text) {
+        vector<string> pieces = splitOn(text, '\n');
         vector<string> lines;
-        for (const string& line : splitOn(text, '\n')) {
-            if (!line.empty()) lines.push_back(line);
+        for (const string& piece : pieces) {
+            if (!piece.empty()) lines.push_back(piece);
         }
+
         vector<string> header = splitOn(lines[0], ',');
-        string out = "[";
+        vector<string> objects;
         for (size_t r = 1; r < lines.size(); r++) {
-            vector<string> values = splitOn(lines[r], ',');
-            if (r > 1) out += ",";
-            out += "{";
+            const string& row = lines[r];
+            vector<string> values = splitOn(row, ',');
+            vector<string> pairs;
             for (size_t c = 0; c < header.size(); c++) {
-                if (c > 0) out += ",";
-                out += "\"" + header[c] + "\":\"" + values[c] + "\"";
+                string key = header[c];
+                string value = values[c];
+                pairs.push_back("\"" + key + "\":\"" + value + "\"");
             }
-            out += "}";
+            objects.push_back("{" + joinWithCommas(pairs) + "}");
         }
-        return out + "]";
+        return "[" + joinWithCommas(objects) + "]";
     }
 };
