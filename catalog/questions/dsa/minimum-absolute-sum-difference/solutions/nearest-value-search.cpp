@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <climits>
+#include <cstdlib>
 #include <vector>
 using namespace std;
 
@@ -8,24 +10,28 @@ public:
         const long long MOD = 1000000007LL;
         vector<int> ordered(nums1);
         sort(ordered.begin(), ordered.end());
-        long long total = 0, bestDrop = 0;
-        for (size_t i = 0; i < nums1.size(); i++) {
-            long long gap = (long long)nums1[i] - nums2[i];
-            if (gap < 0) gap = -gap;
+        int n = ordered.size();
+        long long total = 0;
+        int bestSaving = 0;
+        for (int i = 0; i < n; i++) {
+            int value = nums1[i], target = nums2[i];
+            int gap = abs(value - target);
             total += gap;
-            long long target = nums2[i];
-            auto at = lower_bound(ordered.begin(), ordered.end(), nums2[i]);
-            long long nearest = gap;
-            if (at != ordered.end()) {
-                long long d = (long long)*at - target;
-                nearest = min(nearest, d < 0 ? -d : d);
+            // Find the first value at or above the target. lo ends at n when there is none.
+            int lo = 0, hi = n;
+            while (lo < hi) {
+                int mid = lo + (hi - lo) / 2;
+                if (ordered[mid] >= target) hi = mid;
+                else lo = mid + 1;
             }
-            if (at != ordered.begin()) {
-                long long d = (long long)*(at - 1) - target;
-                nearest = min(nearest, d < 0 ? -d : d);
-            }
-            bestDrop = max(bestDrop, gap - nearest);
+            // A side with no value counts as endlessly far away.
+            int belowGap = lo > 0 ? target - ordered[lo - 1] : INT_MAX;
+            int aboveGap = lo < n ? ordered[lo] - target : INT_MAX;
+            int nearest = min(belowGap, aboveGap);
+            int saving = gap - nearest;
+            bestSaving = max(bestSaving, saving);
         }
-        return (int)((total - bestDrop) % MOD);
+        // Take the saving off first: the remainder alone can be smaller than the saving.
+        return (int)((total - bestSaving) % MOD);
     }
 };
