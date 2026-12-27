@@ -1,8 +1,12 @@
-You are given the head of a singly linked list. Split its nodes, in order, into groups. The first group holds 1 node, the second holds 2 nodes, the third holds 3 nodes, and so on. The last group takes whatever nodes are left, so it may be shorter than its full size. Judge the last group by the number of nodes it actually holds: reverse it only if that number is even.
+You are given the head of a singly linked list. Split its nodes, in order, into groups. The first group has room for 1 node, the second for 2, the third for 3, and so on. The last group takes the nodes that are left, so it may hold fewer than it has room for.
 
-Reverse the nodes of every group whose length is even. Then return the head of the list.
+Reverse the nodes of every group that really holds an even number of nodes, the last group too. Leave the other groups as they are. The groups themselves stay in the same order.
+
+Return the head of the changed list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- The number of nodes is in the range `[1, 10^5]`.
-- `0 <= Node.val <= 10^5`
+- The list has `n` nodes, with `1 <= n <= 10^5`.
+- `0 <= Node.val <= 10^5`. Values may repeat.
