@@ -1,3 +1,4 @@
+// JavaScript has no built-in heap, so this keeps a small binary heap, best entry first.
 class MinHeap {
   constructor(less) {
     this.items = [];
@@ -6,6 +7,10 @@ class MinHeap {
 
   get size() {
     return this.items.length;
+  }
+
+  peek() {
+    return this.items[0];
   }
 
   push(item) {
@@ -42,6 +47,7 @@ class MinHeap {
   }
 }
 
+// The better entry goes first: higher count, then the smaller name.
 function ratingBefore(x, y) {
   if (x.count !== y.count) return x.count > y.count;
   return x.movie < y.movie;
@@ -50,7 +56,9 @@ function ratingBefore(x, y) {
 class TopMovies {
   constructor(k) {
     this.k = k;
+    // movie -> its number of ratings now, always up to date
     this.counts = new Map();
+    // One entry for every rating, best entry in front. Some are out of date.
     this.heap = new MinHeap(ratingBefore);
   }
 
@@ -63,9 +71,14 @@ class TopMovies {
   top() {
     const kept = [];
     while (this.heap.size > 0 && kept.length < this.k) {
-      const entry = this.heap.pop();
-      if (this.counts.get(entry.movie) === entry.count) kept.push(entry);
+      const entry = this.heap.peek();
+      const stored = entry.count;
+      const now = this.counts.get(entry.movie);
+      this.heap.pop();
+      // An entry is up to date only if it holds the movie's count now.
+      if (stored === now) kept.push(entry);
     }
+    // The kept entries are still good, so they go back for the next call.
     for (const entry of kept) this.heap.push(entry);
     return kept.map((entry) => entry.movie);
   }

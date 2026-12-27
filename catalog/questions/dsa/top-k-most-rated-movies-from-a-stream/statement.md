@@ -1,11 +1,19 @@
-Build a class `TopMovies` that tracks movie ratings as they arrive.
+Build a class `TopMovies` that counts movie ratings as they arrive and reports the most rated movies.
 
-The class is created with a number `k`. Each call to `rate(movie)` records one rating for that movie and returns nothing. Each call to `top()` returns up to `k` movie names with the most ratings so far. A movie with no ratings never appears.
+- `TopMovies(k)` starts with no ratings. `k` is the most movies one answer may hold.
+- `rate(movie)` records one rating for `movie`. It returns nothing.
+- `top()` returns the names of the `k` movies with the most ratings so far. If fewer than `k` movies have been rated, it returns all of them. With no ratings yet, it returns an empty list.
 
-Order the list by number of ratings, highest first. Movies with the same number of ratings are ordered by name in ascending order (plain character order, so digits come before letters). If fewer than `k` movies have been rated, return all of them. `top()` may be called at any time, including before any rating, and it does not change the ratings.
+Put the movie with the most ratings first. Movies with the same number of ratings go in dictionary order of their names, with digits before letters. So `"1917"` comes before `"alien"`, and `"a"` before `"ab"`.
+
+A rating has no score: only the number of ratings matters. Calling `top()` does not change any count.
+
+The picture shows the first example: the calls the test makes, in order.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= k <= 100`
-- At most 100,000 calls in total, counting both `rate` and `top`.
-- Each movie name has between 1 and 20 characters, using only lowercase letters and digits.
+- At most `100,000` calls in total to `rate` and `top`.
+- Each movie name has 1 to 20 characters, all lowercase English letters or digits.
