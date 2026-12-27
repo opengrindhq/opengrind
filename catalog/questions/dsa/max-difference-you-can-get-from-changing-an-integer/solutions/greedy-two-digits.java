@@ -3,7 +3,8 @@ class Solution {
         String s = String.valueOf(num);
         String high = s, low = s;
         // Largest: the first digit that is not 9 becomes 9, everywhere it appears.
-        for (char up : s.toCharArray()) {
+        for (int i = 0; i < s.length(); i++) {
+            char up = s.charAt(i);
             if (up != '9') {
                 high = s.replace(up, '9');
                 break;

@@ -8,7 +8,8 @@ public:
         string s = to_string(num);
         string high = s, low = s;
         // Largest: the first digit that is not 9 becomes 9, everywhere it appears.
-        for (char up : s) {
+        for (size_t i = 0; i < s.size(); i++) {
+            char up = s[i];
             if (up != '9') {
                 replace(high.begin(), high.end(), up, '9');
                 break;

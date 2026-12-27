@@ -6,7 +6,8 @@ function maxDiff(num) {
     const s = String(num);
     let high = s, low = s;
     // Largest: the first digit that is not 9 becomes 9, everywhere it appears.
-    for (const up of s) {
+    for (let i = 0; i < s.length; i++) {
+        const up = s[i];
         if (up !== '9') {
             high = s.split(up).join('9');
             break;
