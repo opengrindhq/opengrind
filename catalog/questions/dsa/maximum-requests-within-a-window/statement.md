@@ -1,8 +1,10 @@
-Each request has a time, given as a whole number. You get the times of all requests in `timestamps`, in any order, and a window size `window`.
+You are given the times of some requests in `timestamps`, in any order. Several requests can share a time. You are also given a window length, `window`.
 
-A window that starts at time `s` covers every time from `s` up to `s + window`, with both ends included. Pick a window, then count the requests whose times it covers.
+A window that starts at time `s` covers every time from `s` to `s + window`, both ends included. So a window of length 0 covers one moment.
 
-Return the largest count that any single window covers.
+<figure data-figure="question"></figure>
+
+Place one window anywhere. Return the largest number of requests it can cover.
 
 ## Constraints
 
