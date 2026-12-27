@@ -1,6 +1,6 @@
 ## Try every root
 
-The range can hold numbers of up to 18 digits. Checking each number in it is hopeless. But a special number has a whole square root, and the roots are far fewer: a number of 18 digits has a root of at most 9.
+The range can hold numbers of up to 18 digits. Checking each number in it is hopeless. But a super palindrome has a whole square root, and the roots are far fewer: a number of 18 digits has a root of at most 9.
 
 So walk over the roots instead. Start at 1, and square each root while the square is at most `right`. Count the square if it is at least `left` and both the root and the square are palindromes.
 
@@ -8,7 +8,7 @@ The picture below does this for the range 1 to 100. Watch which of the two numbe
 
 <figure data-figure="every-root"></figure>
 
-This is correct, because every special number is the square of some root, and no root is skipped. But for the largest range there are about a billion roots. The time is O(√right), which is too slow. The space is O(1), not counting the text of one number.
+This is correct, because every super palindrome is the square of some root, and no root is skipped. But for the largest range there are about a billion roots. The time is O(√right), which is too slow. The space is O(1), not counting the text of one number.
 
 ## Try only the roots that are palindromes
 
@@ -38,7 +38,7 @@ One case is missing from this example. For the range 100 to 10,000, root 33 give
 
 ### Why it's correct
 
-Every special number has a palindrome as its root, and the root has at most 9 digits. The list holds all of those, each one once. Squares grow with their roots, so nothing after the first square above `right` can count.
+Every super palindrome has a palindrome as its root, and the root has at most 9 digits. The list holds all of those, each one once. Squares grow with their roots, so nothing after the first square above `right` can count.
 
 Two slips are easy to make. A square below `left` must be skipped, not end the loop. For the range 100 to 700, ending there returns 0, because the first square is 1. And both ends belong to the range. For 121 to 484, leaving out `left` itself returns 1, but the answer is 2.
 

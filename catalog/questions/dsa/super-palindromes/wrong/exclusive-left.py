@@ -10,7 +10,7 @@ def palindromes_up_to(limit: int) -> list[int]:
 
 
 def superpalindromes_in_range(left: str, right: str) -> int:
-    # Wrong on purpose: the left end is excluded, so a special number equal to it is missed.
+    # Wrong on purpose: the left end is excluded, so a super palindrome equal to it is missed.
     low, high = int(left), int(right)
     count = 0
     for root in palindromes_up_to(10**9):
