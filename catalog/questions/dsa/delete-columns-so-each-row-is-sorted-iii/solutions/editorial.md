@@ -6,7 +6,7 @@ The plain way is to try every set of columns to keep, and check that each row st
 
 ### Which two columns can both stay?
 
-Start with only two columns. They can both stay when no row falls between them: in each row, the earlier letter is no later in the alphabet than the later one. Equal letters are fine. Say then that the two columns fit.
+Start with only two columns. They can both stay when no row falls between them: in each row, the earlier letter is no later in the alphabet than the later one. Equal letters are fine. We then say the two columns fit.
 
 The picture below tests every pair in the first example. Watch the second pair: the top row is in order, but the bottom row falls. One falling row is enough to separate two columns.
 
