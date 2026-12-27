@@ -1,18 +1,23 @@
-There are `n` items, numbered from 0 to `n - 1`, and `m` groups, numbered from 0 to `m - 1`. Item `i` belongs to group `group[i]`, or to no group when `group[i]` is -1. A group may have no items.
+There are `n` items, numbered from 0 to `n - 1`, and `m` groups, numbered from 0 to `m - 1`. Item `i` belongs to group `group[i]`. When `group[i]` is -1, the item has no group. A group may have no items.
 
-`before_items[i]` lists the items that must appear before item `i` in the final line-up. Such a list may be empty.
+`before_items[i]` lists the items that must come before item `i`. It may be empty.
 
 Line up all `n` items so that:
 
-- The items of each group form one unbroken block. Items without a group are not bound by this rule.
-- Every item comes after all of the items listed for it in `before_items`.
+- The items of each group stand together in one unbroken block. An item with no group can stand anywhere that doesn't split a block.
+- Every item comes after all the items in its `before_items` list.
 
-Return one valid line-up as a list. If no line-up can satisfy both rules, return an empty list. When several line-ups are valid, any one of them is accepted.
+Return the line-up as a list. If several line-ups work, return any one of them. If none works, return an empty list.
+
+The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= m <= n <= 3 * 10^4`
-- `group.length == n`
+- `1 <= n <= 3 * 10^4`
+- `1 <= m <= 3 * 10^4`
+- `group.length == before_items.length == n`
 - `-1 <= group[i] <= m - 1`
 - `0 <= before_items[i].length <= n - 1`
 - `0 <= before_items[i][j] <= n - 1`
