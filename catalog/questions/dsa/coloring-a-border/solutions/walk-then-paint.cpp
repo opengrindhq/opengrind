@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <queue>
 #include <utility>
 #include <vector>
@@ -8,29 +9,31 @@ public:
     vector<vector<int>> colorBorder(vector<vector<int>>& grid, int row, int col, int color) {
         int m = grid.size(), n = grid[0].size();
         int start = grid[row][col];
-        int dr[] = {1, -1, 0, 0};
-        int dc[] = {0, 0, 1, -1};
+        int dr[] = {-1, 1, 0, 0};
+        int dc[] = {0, 0, -1, 1};
         vector<vector<bool>> seen(m, vector<bool>(n, false));
         vector<pair<int, int>> border;
-        queue<pair<int, int>> q;
-        q.push({row, col});
+        queue<pair<int, int>> waiting;
+        waiting.push({row, col});
         seen[row][col] = true;
-        while (!q.empty()) {
-            int r = q.front().first, c = q.front().second;
-            q.pop();
-            bool onBorder = false;
+        while (!waiting.empty()) {
+            auto [r, c] = waiting.front();
+            waiting.pop();
+            vector<int> sides;  // the color above, below, left and right; 0 is off the grid
             for (int k = 0; k < 4; k++) {
                 int nr = r + dr[k], nc = c + dc[k];
-                if (nr < 0 || nr >= m || nc < 0 || nc >= n || grid[nr][nc] != start) {
-                    onBorder = true;
-                } else if (!seen[nr][nc]) {
+                int side = nr >= 0 && nr < m && nc >= 0 && nc < n ? grid[nr][nc] : 0;
+                sides.push_back(side);
+                if (side == start && !seen[nr][nc]) {
                     seen[nr][nc] = true;
-                    q.push({nr, nc});
+                    waiting.push({nr, nc});
                 }
             }
-            if (onBorder) border.push_back({r, c});
+            int same = count(sides.begin(), sides.end(), start);
+            if (same < 4) border.push_back({r, c});
         }
-        for (auto& cell : border) grid[cell.first][cell.second] = color;
+        // Paint only after the walk, so every check above saw the original colors.
+        for (auto& [i, j] : border) grid[i][j] = color;
         return grid;
     }
 };
