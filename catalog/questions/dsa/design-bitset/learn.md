@@ -26,10 +26,10 @@ After a flip, the old row still holds all the information. It only has to be rea
 
 - **Counting a repeated fix.** The bit was already 1, so nothing was gained. Ask: "How many bits are set now?" Let them run `repeat-fix`.
 - **Taking one away on every unfix.** The same mistake in the other direction, on a bit that is already 0. Let them run `example-2`.
-- **Storing the plain value after a flip.** A fix that stores 1 while `inverted` is 1 leaves a bit that reads as 0. Let them run `fix-after-flip`.
+- **Storing the plain value after a flip.** A fix that stores 1 after an odd number of flips leaves a bit that reads as 0. Let them run `fix-after-flip`.
 - **Checking the stored bit, not the real one.** After a flip, the two are opposite, so a fix that is needed gets skipped. Let them run `fix-after-flip`.
 - **Flipping without correcting the count.** Ask what the old zeros are now. Let them run `fill-then-flip`.
-- **Joining the stored bits in to_string.** It must swap each one while `inverted` is 1. Let them run `all-zeros`.
+- **Joining the stored bits in to_string.** It must swap each one while the flag says the row is swapped. Let them run `all-zeros`.
 
 ## Prerequisites
 
