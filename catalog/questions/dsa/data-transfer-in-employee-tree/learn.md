@@ -9,7 +9,7 @@ The parent is a neighbour like any child, so pick the tree up by the start. Then
 ## Questions that lead there
 
 1. Show `question`. The data starts at the node with value 4. Which nodes can it move to first?
-2. Which of the three gets it, and which node comes third?
+2. Which of them gets it, and which node comes third?
 3. The value 9 is bigger than 6 and 8. Why does it come before them?
 4. Imagine lifting the tree by the start. Where does the old parent hang now? Show `picked-up`, up to the lifted tree, then the sides.
 5. How would you store the tree so that going up is as easy as going down?
@@ -17,11 +17,12 @@ The parent is a neighbour like any child, so pick the tree up by the start. Then
 7. Which structure gives back the last thing you put in? So which neighbour goes in first? Show `walk`, then step through it.
 8. At a node in the middle of the walk, which neighbour must we leave out? Why is one enough in a tree?
 9. The next query has the same start and another `k`. What can we reuse? Show `read-off`.
-10. How many walks are there at most, and what does each one cost?
+10. What if the walk went only to children? Show `only-down`.
+11. How many walks are there at most, and what does each one cost?
 
 ## Traps
 
-- **Walking only into children.** Ask whether the data can go up. Show `only-down`, or let them run `rooted-trap`.
+- **Walking only into children.** Ask whether the data can go up. Show the walk that only goes down, then let them run `rooted-trap`.
 - **Taking the smallest value waiting anywhere.** Ask whether the current side is finished yet. Let them run `example-2`.
 - **Sorting by node number.** Ask what the question compares, the number or the value. Let them run `example-4`.
 - **Pushing the smallest neighbour first.** Ask which one is on top after the pushes. Let them run `example-1`.
