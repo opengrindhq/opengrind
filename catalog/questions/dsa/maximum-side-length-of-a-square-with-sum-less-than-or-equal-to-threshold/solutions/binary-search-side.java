@@ -4,7 +4,9 @@ class Solution {
         long[][] prefix = new long[m + 1][n + 1];
         for (int i = 0; i < m; i++) {
             for (int j = 0; j < n; j++) {
-                prefix[i + 1][j + 1] = mat[i][j] + prefix[i][j + 1] + prefix[i + 1][j] - prefix[i][j];
+                long up = prefix[i][j + 1], back = prefix[i + 1][j], both = prefix[i][j];
+                long stored = mat[i][j] + up + back - both;
+                prefix[i + 1][j + 1] = stored;
             }
         }
         int low = 0, high = Math.min(m, n);
@@ -23,7 +25,9 @@ class Solution {
         for (int top = 0; top + side <= m; top++) {
             for (int left = 0; left + side <= n; left++) {
                 int bottom = top + side, right = left + side;
-                long total = prefix[bottom][right] - prefix[top][right] - prefix[bottom][left] + prefix[top][left];
+                long whole = prefix[bottom][right], above = prefix[top][right];
+                long beside = prefix[bottom][left], corner = prefix[top][left];
+                long total = whole - above - beside + corner;
                 if (total <= threshold) {
                     return true;
                 }
