@@ -1,3 +1,4 @@
+# Each cell is (rows up, columns right) from the piece's bottom left corner.
 BASE = {
     'I': [(0, 0), (0, 1), (0, 2), (0, 3)],
     'O': [(0, 0), (0, 1), (1, 0), (1, 1)],
@@ -10,37 +11,29 @@ BASE = {
 
 
 def rotations(cells):
-    out = []
+    turns = []
     for _ in range(4):
-        cells = [(c, -r) for r, c in cells]
-        min_r = min(r for r, _ in cells)
-        min_c = min(c for _, c in cells)
-        cells = [(r - min_r, c - min_c) for r, c in cells]
-        out.append(cells)
-    return out
+        turned = [(c, -r) for r, c in cells]
+        min_r = min(r for r, _ in turned)
+        min_c = min(c for _, c in turned)
+        cells = [(r - min_r, c - min_c) for r, c in turned]
+        turns.append(cells)
+    return turns
 
 
 def max_lines_cleared(board: list[list[int]], piece: str) -> int:
     width = 12
     height = len(board)
-    top = [0] * width
-    for c in range(width):
-        for r in range(height):
-            if board[r][c]:
-                top[c] = r + 1
-    filled = [sum(row) for row in board]
+    top = [max([r + 1 for r in range(height) if board[r][c]], default=0) for c in range(width)]
+    filled = [sum(row) for row in board] + [0] * 4  # four empty rows above the stack
     best = 0
     for cells in rotations(BASE[piece]):
         span = max(c for _, c in cells)
+        adds = [[r for r, _ in cells].count(row) for row in range(4)]
+        cleared = []
         for x in range(width - span):
-            base = max(top[x + c] - r for r, c in cells)
-            added = {}
-            for r, _ in cells:
-                added[base + r] = added.get(base + r, 0) + 1
-            lines = 0
-            for row, k in added.items():
-                have = filled[row] if row < height else 0
-                if have + k == width:
-                    lines += 1
-            best = max(best, lines)
+            rests = [top[x + c] - r for r, c in cells]
+            base = max(rests)
+            cleared.append(sum([filled[base + row] + adds[row] == width for row in range(4)]))
+        best = max(best, max(cleared))
     return best
