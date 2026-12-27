@@ -8,11 +8,13 @@ public:
     vector<string> ipsWithServerErrors(vector<string>& lines) {
         unordered_set<string> found;
         for (const string& line : lines) {
-            string ip = line.substr(0, line.find(' '));
-            size_t open = line.find('"');
-            size_t close = line.find('"', open + 1);
-            size_t status = line.find_first_not_of(' ', close + 1);
-            if (line[status] == '5') found.insert(ip);
+            size_t open = line.find('"'), close = line.find('"', open + 1); // the only two quotes are around the request
+            string before = line.substr(0, open), after = line.substr(close + 1);
+            string ip = before.substr(0, before.find(' '));
+            size_t start = after.find_first_not_of(' ');
+            string status = after.substr(start, after.find(' ', start) - start);
+            bool serverError = status[0] == '5';
+            if (serverError) found.insert(ip);
         }
         return vector<string>(found.begin(), found.end());
     }
