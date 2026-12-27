@@ -14,7 +14,7 @@ The picture below plays every start on the second example. Watch the node just a
 
 Only one start wins, the 2. Every other start above the red node leaves the 2 free, and red takes it on the next move.
 
-There are `n - 1` starts. Each can take up to `n` rounds, and a round looks at up to `n` nodes. That is O(n³) time at worst, and O(n) space. It is fast enough for 100 nodes, but nearly all of those games are lost before they begin.
+There are `n - 1` starts. Each can take up to `n` rounds, and a round looks at up to `n` nodes. That is O(n³) time at worst, and O(n) space. It is fast enough for 100 nodes. But it plays out every game, when one count can tell you who wins.
 
 ## Count the three parts around x
 

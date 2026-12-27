@@ -1,4 +1,4 @@
-A binary tree has `n` nodes, and `n` is odd. Each node has its own value, from 1 to `n`.
+A binary tree has `n` nodes, and `n` is odd. Each node has its own value, from 1 to `n`. The tree is given level by level, with `null` where a child is missing.
 
 Two players color the nodes of this tree. Player 1 picks a value `x` and colors that node red. Then player 2 picks a different value `y` and colors that node blue.
 
