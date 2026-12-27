@@ -1,0 +1,193 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a service that decides which internet addresses may reach a shop's websites and APIs, from abuse reports and staff
+  rules. It checks {{peak_requests}} at peak, in {{data_centres}}. A change must work everywhere within {{spread_promise_s}}. And a
+  customer who's blocked by mistake must be found and let back in.
+plan:
+- part: 'Scope: who blocks, how fast, which mistake is worse'
+  minutes: 5
+- part: A first design, and a fast check
+  minutes: 8
+- part: Reaching every data centre
+  minutes: 10
+- part: Reports, and addresses that people share
+  minutes: 12
+- part: Finding and undoing a wrong block
+  minutes: 10
+checkpoints:
+- id: partner-inside
+  case: You deny 203.0.113.0/24 because a bot moves around in it. A partner sends from 203.0.113.200. Do they get in?
+  passes: Yes. An allow covers the partner's one address, and an allow beats any deny.
+  steps:
+  - ranges
+  hints:
+  - Which of your rules cover the partner's address?
+  - Two rules cover it, so you need an order between them.
+  - Add an allow for the one address, and let an allow always win.
+- id: no-trip
+  case: '{{peak_requests}} arrive. What does your check ask, and what if that thing is down?'
+  passes: Nothing. Each edge server looks in its own memory, where it holds the whole list.
+  steps:
+  - local-copy
+  hints:
+  - How many lookups a second does one database answer?
+  - How big is a list of {{rules_live}}?
+  - Keep the whole list in every edge server's memory, as a tree that branches on the address.
+- id: missed-change
+  case: A server restarts just as a new rule is sent. How does it get the rule?
+  passes: Changes are numbered. The server asks for everything after the last number it has.
+  steps:
+  - changes
+  hints:
+  - How would the server know that it missed something?
+  - Give every change the next number.
+  - Let each server ask for what comes after its own number.
+- id: cut-off
+  case: Singapore is cut off for three minutes, and one of its servers restarts. What do its customers and its bots see?
+  passes: The same as before, except for changes made during the cut, which arrive when the link is back. Servers use the last
+    list, and the restarted one gets a copy inside Singapore first.
+  steps:
+  - cut-off
+  hints:
+  - How wrong is a list that's three minutes old?
+  - The restarted server needs a copy that isn't behind the broken link.
+  - Carry on with the last list, and keep copies on two small servers in each data centre.
+- id: quiet-link
+  case: No change has arrived in Singapore for a minute. Is it a quiet day, or a dead link?
+  passes: The servers can tell. A "still here" with the latest number comes every second, and silence means a dead link.
+  steps:
+  - cut-off
+  - five-seconds
+  hints:
+  - What would tell the two apart?
+  - Something has to arrive even when nothing changed.
+  - Send the latest number every second, and open a new link after {{silence_s}} of silence.
+- id: spread-tries
+  case: One address gets {{block_reports}} of failed sign-ins in an hour, each through a different server. Does your service notice?
+  passes: Yes. Every report about an address reaches the same decider, so its count is whole.
+  steps:
+  - reports
+  hints:
+  - How many failures does each server see?
+  - The counting has to happen in one place.
+  - Send reports to a queue, and give all of one address's reports to one decider.
+- id: decider-dies
+  case: The service that counts reports crashes at 9:55. What happens to its counts, and to the blocks already made?
+  passes: Blocks still work. Within seconds another decider takes over, and reads the last hour of reports again.
+  steps:
+  - reports
+  hints:
+  - Which part of a check needs the decider?
+  - Where can the reports still be found?
+  - Keep the reports in the queue for longer than the hour you count.
+- id: next-owner
+  case: A stranger gets a home address that a hacked computer used last week. Can they open the shop?
+  passes: Yes. The block had an end time, and every server dropped it on its own.
+  steps:
+  - expire
+  hints:
+  - Did the address attack you, or the computer?
+  - A block should end without anyone sending a message.
+  - Put the end time in the rule, and let each server apply it.
+- id: ordinary-mistakes
+  case: '{{shared_customers}} share one address, and one in a hundred mistypes a password this hour. Does your service deny it?'
+  passes: No. It sees that customers were at the address, so it never saves a deny for it.
+  steps:
+  - customer-count
+  hints:
+  - How many failed sign-ins is that?
+  - The limit alone can't tell a bot from a crowd.
+  - Before a deny, count the customers seen signed in there over the last week.
+- id: wide-typo
+  case: Someone on staff types /2 for /24. What happens next?
+  passes: The tool counts the customers the rule would hit, and holds it until a second person agrees.
+  steps:
+  - customer-count
+  hints:
+  - How many addresses does a /2 cover?
+  - In a few seconds it would be live everywhere.
+  - Show how many customers a rule would hit before it's saved, and ask a second person.
+- id: mina-and-bot
+  case: Mina and a bot share one address. She's reading her orders, and it's guessing passwords. What does each one see?
+  passes: Mina sees her orders. The bot gets a puzzle on the sign-in page, and another after ten tries.
+  steps:
+  - narrow
+  hints:
+  - What does Mina's browser send that the bot doesn't have?
+  - Her session is older than the attack. And the bot wants only one page.
+  - Challenge new sign-ins from that address, and let sessions from before the attack through.
+- id: bot-returns
+  case: The bot guesses one password on the shared address, and signs in. The rule ends, and it comes back an hour later. Is it a
+    customer now?
+  passes: No. The address keeps its first safe time, so a session or a sighting from after it proves nothing.
+  steps:
+  - customer-count
+  - narrow
+  hints:
+  - When was that session made, before or after the attack began?
+  - What would happen if you worked out a new safe time for the second block?
+  - Keep the first safe time with the address, until it has gone a week with no new block.
+- id: omar-arrives
+  case: Omar is handed an address you blocked twenty minutes ago. He says nothing, and leaves. Do you find out?
+  passes: Yes. His request carried an old session, so the rule shows up on a list that a person reads.
+  steps:
+  - find
+  hints:
+  - What do you know about the requests you refuse?
+  - Omar signed in last week, and his browser still says so.
+  - Count the customers with old sessions that each deny turns away, and review those rules.
+- id: blocked-again
+  case: Staff end Omar's block at 10:25. He mistypes his password at 10:27. Is he blocked again?
+  passes: No. The release also restarted the count for his address, so that's one report.
+  steps:
+  - release
+  hints:
+  - Which reports are still in the last hour at 10:27?
+  - Ending the rule doesn't remove what caused it.
+  - In one save, end the rule and write the time to count from.
+- id: late-deny
+  case: Staff press Release while the decider is about to save another deny for the same address. Who wins?
+  passes: The release. The deny is checked against the new count-from time in the same transaction, and refused.
+  steps:
+  - release
+  hints:
+  - Which reports is that deny made from?
+  - The check and the save must be one step.
+  - Lock the address's row, read when its count starts, and save only if newer reports reach the limit.
+- id: our-own-proxy
+  case: You put a CDN in front of the shop. A bot comes through it. Which address do you block?
+  passes: The bot's, from the part of the header the CDN wrote. The CDN's own addresses can't be denied.
+  steps:
+  - real-address
+  hints:
+  - Whose address does the connection have now?
+  - A header can hold the visitor's address, but anyone can write a header.
+  - Believe the header only from the CDN's own addresses, and only the entry the CDN added.
+self_check:
+  mid:
+  - I let a rule cover a range, and said which rule wins.
+  - I checked requests from memory, not from a database.
+  - I sent changes out, and didn't reload the whole list.
+  - I gave every block an end.
+  senior:
+  - A server that missed a change can find out and catch up.
+  - A data centre that's cut off keeps checking.
+  - I counted reports for each address in one place.
+  - I asked who else uses an address before denying it.
+  - I told a bot from its neighbours by their sessions.
+  staff:
+  - I found a wrongly blocked customer who never complained.
+  - My release restarts the count, and a late deny can't undo it.
+  - I added up where the seconds go, with a dead link in the path.
+  - I said what counting addresses can't catch.
+variants:
+- id: accounts
+  title: Block accounts, not addresses
+  change: Block accounts that break the rules, everywhere within seconds. What stays the same, and what no longer applies?
+- id: customers-own-rules
+  title: Rules for thousands of shops
+  change: You run this for thousands of shops, and each sets its own rules. What happens to the size of the list, and to one shop's
+    mistake?
+- id: files
+  title: Block harmful files
+  change: Decide which uploaded files may be opened, by their hash. Hashes have no ranges and are never handed on. What gets
+    simpler?
