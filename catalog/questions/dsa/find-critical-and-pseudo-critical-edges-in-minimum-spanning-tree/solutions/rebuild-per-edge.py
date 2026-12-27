@@ -1,8 +1,8 @@
 def find_critical_and_pseudo_critical_edges(n: int, edges: list[list[int]]) -> list[list[int]]:
     order = sorted(range(len(edges)), key=lambda i: edges[i][2])
 
-    def cheapest(skip: int = -1, first: int = -1) -> float:
-        # Total weight of a spanning tree that leaves out `skip`, and that starts with `first` if given.
+    def cheapest(skip: int = -1, first: int = -1) -> list[list[int]]:
+        # The edges of a cheapest tree that leaves out `skip`, and that starts with `first` if given.
         parent = list(range(n))
 
         def find(x: int) -> int:
@@ -11,28 +11,35 @@ def find_critical_and_pseudo_critical_edges(n: int, edges: list[list[int]]) -> l
                 x = parent[x]
             return x
 
-        total, used = 0, 0
+        kept = []
         if first >= 0:
-            a, b, w = edges[first]
-            parent[find(a)] = find(b)
-            total += w
-            used += 1
+            parent[find(edges[first][0])] = find(edges[first][1])
+            kept.append(edges[first])
         for i in order:
             if i == skip or i == first:
                 continue
-            a, b, w = edges[i]
-            ra, rb = find(a), find(b)
+            ra, rb = find(edges[i][0]), find(edges[i][1])
             if ra != rb:
                 parent[ra] = rb
-                total += w
-                used += 1
-        return total if used == n - 1 else float("inf")
+                kept.append(edges[i])
+        return kept
 
-    base = cheapest()
+    def weight(tree: list[list[int]]) -> float:
+        # Fewer than n - 1 edges can't connect every vertex, so that is no tree at all.
+        if len(tree) < n - 1:
+            return float("inf")
+        return sum(edge[2] for edge in tree)
+
+    base = weight(cheapest())
     critical, pseudo = [], []
     for i in range(len(edges)):
-        if cheapest(skip=i) > base:
+        without = cheapest(skip=i)
+        weight_without = weight(without)
+        if weight_without > base:
             critical.append(i)
-        elif cheapest(first=i) == base:
+            continue
+        forced = cheapest(first=i)
+        weight_forced = weight(forced)
+        if weight_forced == base:
             pseudo.append(i)
     return [critical, pseudo]
