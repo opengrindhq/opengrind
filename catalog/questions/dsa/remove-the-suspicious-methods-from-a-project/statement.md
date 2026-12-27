@@ -1,8 +1,12 @@
-Methods are numbered from `0` to `n - 1`. Each pair `[a, b]` in `invocations` means method `a` calls method `b`. No pair is listed twice, and no method calls itself.
+A project has `n` methods, numbered from `0` to `n - 1`. Each pair `[a, b]` in `invocations` means that method `a` calls method `b`.
 
-Method `k` has a known bug. Method `k` and every method it calls, directly or through other calls, are suspicious. You want to cut all suspicious methods out. That is allowed only when every call into the suspicious group comes from inside it.
+Method `k` has a known bug. Method `k` and every method it calls, directly or through other calls, are suspicious.
 
-Return the methods that remain, in any order. If the suspicious methods cannot all be cut out under that rule, cut none and return every method.
+<figure data-figure="question"></figure>
+
+You want to cut all the suspicious methods. That is allowed only if no other method calls any of them.
+
+Return the methods that remain, in any order. If the cut is not allowed, cut nothing and return every method. If every method is suspicious, the answer is an empty list.
 
 ## Constraints
 
