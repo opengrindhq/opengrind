@@ -1,6 +1,13 @@
-Given an array of distinct integers `nums`, return the index of the leftmost element that has every element to its left smaller than it and every element to its right greater than it.
+You are given an array `nums` of distinct integers. An element is a pivot when both of these hold:
 
-Return -1 if no element has this property.
+- Every element to its left is smaller than it.
+- Every element to its right is greater than it.
+
+The first element has nothing on its left, and the last has nothing on its right. An empty side always passes.
+
+<figure data-figure="question"></figure>
+
+Return the index of a pivot, counting from 0. If there are several, return the leftmost one's index. If there is none, return -1.
 
 ## Constraints
 
