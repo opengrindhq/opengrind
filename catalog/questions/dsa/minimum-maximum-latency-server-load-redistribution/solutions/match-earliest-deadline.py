@@ -8,20 +8,20 @@ def min_max_latency(capacities: list[int], loads: list[int]) -> int:
 
     def feasible(limit: int) -> bool:
         needs = deque()  # [server, units still to place], earliest server first
-        free = deque()   # [server, units still free], earliest server first
+        room = deque()   # [server, spare units still free], earliest server first
         for p in range(n):
             if needs and needs[0][0] + limit < p:
                 return False
-            while free and free[0][0] + limit < p:
-                free.popleft()
+            while room and room[0][0] + limit < p:
+                room.popleft()
             if excess[p] > 0:
                 left = excess[p]
-                while left > 0 and free:
-                    take = min(left, free[0][1])
-                    free[0][1] -= take
+                while left > 0 and room:
+                    take = min(left, room[0][1])
+                    room[0][1] -= take
                     left -= take
-                    if free[0][1] == 0:
-                        free.popleft()
+                    if room[0][1] == 0:
+                        room.popleft()
                 if left > 0:
                     needs.append([p, left])
             if spare[p] > 0:
@@ -33,7 +33,7 @@ def min_max_latency(capacities: list[int], loads: list[int]) -> int:
                     if needs[0][1] == 0:
                         needs.popleft()
                 if left > 0:
-                    free.append([p, left])
+                    room.append([p, left])
         return not needs
 
     if not feasible(n - 1):

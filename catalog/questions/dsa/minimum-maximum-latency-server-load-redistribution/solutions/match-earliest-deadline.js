@@ -6,18 +6,18 @@ function minMaxLatency(capacities, loads) {
         spare.push(Math.max(0, capacities[i] - loads[i]));
     }
     const feasible = (limit) => {
-        const needs = [], freeRoom = [];
-        let nh = 0, fh = 0;
+        const needs = [], room = [];
+        let nh = 0, rh = 0;
         for (let p = 0; p < n; p++) {
             if (nh < needs.length && needs[nh][0] + limit < p) return false;
-            while (fh < freeRoom.length && freeRoom[fh][0] + limit < p) fh++;
+            while (rh < room.length && room[rh][0] + limit < p) rh++;
             if (excess[p] > 0) {
                 let left = excess[p];
-                while (left > 0 && fh < freeRoom.length) {
-                    const take = Math.min(left, freeRoom[fh][1]);
-                    freeRoom[fh][1] -= take;
+                while (left > 0 && rh < room.length) {
+                    const take = Math.min(left, room[rh][1]);
+                    room[rh][1] -= take;
                     left -= take;
-                    if (freeRoom[fh][1] === 0) fh++;
+                    if (room[rh][1] === 0) rh++;
                 }
                 if (left > 0) needs.push([p, left]);
             }
@@ -29,7 +29,7 @@ function minMaxLatency(capacities, loads) {
                     left -= take;
                     if (needs[nh][1] === 0) nh++;
                 }
-                if (left > 0) freeRoom.push([p, left]);
+                if (left > 0) room.push([p, left]);
             }
         }
         return nh >= needs.length;

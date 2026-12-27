@@ -20,18 +20,18 @@ class Solution {
     private boolean feasible(int[] excess, int[] spare, int limit) {
         int n = excess.length;
         ArrayDeque<int[]> needs = new ArrayDeque<>();
-        ArrayDeque<int[]> freeRoom = new ArrayDeque<>();
+        ArrayDeque<int[]> room = new ArrayDeque<>();
         for (int p = 0; p < n; p++) {
             if (!needs.isEmpty() && needs.peekFirst()[0] + limit < p) return false;
-            while (!freeRoom.isEmpty() && freeRoom.peekFirst()[0] + limit < p) freeRoom.pollFirst();
+            while (!room.isEmpty() && room.peekFirst()[0] + limit < p) room.pollFirst();
             if (excess[p] > 0) {
                 int left = excess[p];
-                while (left > 0 && !freeRoom.isEmpty()) {
-                    int[] front = freeRoom.peekFirst();
+                while (left > 0 && !room.isEmpty()) {
+                    int[] front = room.peekFirst();
                     int take = Math.min(left, front[1]);
                     front[1] -= take;
                     left -= take;
-                    if (front[1] == 0) freeRoom.pollFirst();
+                    if (front[1] == 0) room.pollFirst();
                 }
                 if (left > 0) needs.addLast(new int[]{p, left});
             }
@@ -44,7 +44,7 @@ class Solution {
                     left -= take;
                     if (front[1] == 0) needs.pollFirst();
                 }
-                if (left > 0) freeRoom.addLast(new int[]{p, left});
+                if (left > 0) room.addLast(new int[]{p, left});
             }
         }
         return needs.isEmpty();
