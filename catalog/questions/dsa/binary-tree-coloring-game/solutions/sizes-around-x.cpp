@@ -7,8 +7,10 @@ public:
     bool btreeGameWinningMove(TreeNode* root, int n, int x) {
         int leftSize = 0, rightSize = 0;
         subtreeSize(root, x, leftSize, rightSize);
+        // Whatever is not x and not below x is in the third piece.
         int above = n - 1 - leftSize - rightSize;
-        return max({leftSize, rightSize, above}) > n / 2;
+        int biggest = max({leftSize, rightSize, above});
+        return biggest > n / 2;
     }
 
     int subtreeSize(TreeNode* node, int x, int& leftSize, int& rightSize) {
@@ -19,6 +21,7 @@ public:
             leftSize = left;
             rightSize = right;
         }
-        return 1 + left + right;
+        int size = 1 + left + right;
+        return size;
     }
 };

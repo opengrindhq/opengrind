@@ -8,9 +8,12 @@ function btreeGameWinningMove(root, n, x) {
             sides.left = left;
             sides.right = right;
         }
-        return 1 + left + right;
+        const size = 1 + left + right;
+        return size;
     };
     subtreeSize(root);
+    // Whatever is not x and not below x is in the third piece.
     const above = n - 1 - sides.left - sides.right;
-    return Math.max(sides.left, sides.right, above) > Math.floor(n / 2);
+    const biggest = Math.max(sides.left, sides.right, above);
+    return biggest > Math.floor(n / 2);
 }
