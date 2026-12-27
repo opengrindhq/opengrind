@@ -33,13 +33,14 @@ def hit_bricks(grid: list[list[int]], hits: list[list[int]]) -> list[int]:
                 if c > 0 and board[r][c - 1] == 1:
                     join(cell, cell - 1)
 
-    # Put the hit bricks back in reverse order. The growth of the roof group, less the restored brick, is the fall.
+    # Put the hit bricks back in reverse order. The roof group's growth, less the restored brick, is what fell.
     result = [0] * len(hits)
+    after = size[find(roof)]
     for i in range(len(hits) - 1, -1, -1):
         r, c = hits[i]
         if grid[r][c] == 0:
             continue
-        before = size[find(roof)]
+        before = after
         board[r][c] = 1
         cell = r * cols + c
         if r == 0:
@@ -47,5 +48,6 @@ def hit_bricks(grid: list[list[int]], hits: list[list[int]]) -> list[int]:
         for nr, nc in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
             if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] == 1:
                 join(cell, nr * cols + nc)
-        result[i] = max(0, size[find(roof)] - before - 1)
+        after = size[find(roof)]
+        result[i] = max(0, after - before - 1)
     return result

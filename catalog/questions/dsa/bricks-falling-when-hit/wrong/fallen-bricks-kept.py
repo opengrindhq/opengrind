@@ -20,5 +20,6 @@ def hit_bricks(grid: list[list[int]], hits: list[list[int]]) -> list[int]:
                 if 0 <= nx < rows and 0 <= ny < cols and board[nx][ny] == 1 and (nx, ny) not in held:
                     held.add((nx, ny))
                     queue.append((nx, ny))
-        result.append(sum(1 for x in range(rows) for y in range(cols) if board[x][y] == 1 and (x, y) not in held))
+        fallen = [(x, y) for x in range(rows) for y in range(cols) if board[x][y] == 1 and (x, y) not in held]
+        result.append(len(fallen))
     return result
