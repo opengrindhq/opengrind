@@ -1,13 +1,13 @@
 def inorder_successor(root, target):
     order = []
-    stack = []
+    pending = []
     node = root
-    while stack or node:
+    while pending or node:
         while node:
-            stack.append(node)
+            pending.append(node)
             node = node.left
-        node = stack.pop()
-        order.append(node.val)
-        node = node.right
+        visited = pending.pop()
+        order.append(visited.val)
+        node = visited.right
     i = order.index(target)
     return order[i + 1] if i + 1 < len(order) else -1

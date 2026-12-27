@@ -1,11 +1,13 @@
-You are given the root of a binary tree and the value of one node in it. Every node has a different value. The tree is not a search tree, so values can appear in any order, and nodes have no links to their parents.
+You are given `root`, the root of a binary tree, and `target`, the value of one of its nodes. No two nodes hold the same value. The tree is not a search tree, so values can sit in any order. Nodes have no links to their parents.
 
-Find the node that comes right after the given node in an inorder traversal. An inorder traversal visits the left subtree first, then the node itself, then the right subtree. Return the value of that next node. If the given node is last in the traversal, return -1, since there is no next node.
+An inorder traversal visits a node's whole left subtree, then the node, then its whole right subtree. The same rule applies inside each subtree.
 
-The given value always belongs to a node in the tree.
+Return the value of the node visited right after the target. If the target is the last node visited, return -1.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= number of nodes <= 10^5`
-- Node values are unique integers from `1` to `10^9`.
-- The target value is the value of a node in the tree.
+- The tree has between 1 and 100,000 nodes. It can be one long chain.
+- Each value is an integer from 1 to 1,000,000,000.
+- `target` is always the value of a node in the tree.
