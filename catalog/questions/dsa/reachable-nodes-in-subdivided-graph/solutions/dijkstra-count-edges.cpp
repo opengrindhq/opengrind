@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <functional>
 #include <queue>
 #include <utility>
@@ -21,14 +22,13 @@ public:
             pair<long long, int> top = heap.top();
             heap.pop();
             long long d = top.first;
-            int u = top.second;
-            if (d > dist[u]) continue;
-            for (auto& edge : adj[u]) {
-                int v = edge.first;
-                long long nd = d + edge.second;
-                if (nd < dist[v]) {
-                    dist[v] = nd;
-                    heap.push({nd, v});
+            int node = top.second;
+            if (d > dist[node]) continue;  // out of date: a shorter route to this node was found after the push
+            for (auto& [nxt, steps] : adj[node]) {
+                long long arrival = d + steps;
+                if (arrival < dist[nxt]) {
+                    dist[nxt] = arrival;
+                    heap.push({arrival, nxt});
                 }
             }
         }
@@ -36,9 +36,14 @@ public:
         for (int i = 0; i < n; i++)
             if (dist[i] <= maxMoves) reachable++;
         for (auto& e : edges) {
-            long long fromU = max(0LL, maxMoves - dist[e[0]]);
-            long long fromV = max(0LL, maxMoves - dist[e[1]]);
-            reachable += min<long long>(e[2], fromU + fromV);
+            // Each end walks into the chain with the steps it has left, and there are only cnt new nodes.
+            long long cnt = e[2];
+            long long leftU = max(0LL, maxMoves - dist[e[0]]);
+            long long leftV = max(0LL, maxMoves - dist[e[1]]);
+            long long fromU = min(cnt, leftU);
+            long long fromV = min(cnt, leftV);
+            long long added = min(cnt, fromU + fromV);
+            reachable += added;
         }
         return (int)reachable;
     }

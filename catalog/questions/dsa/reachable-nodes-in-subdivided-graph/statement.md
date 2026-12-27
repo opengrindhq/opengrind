@@ -1,8 +1,14 @@
-You have an undirected graph of `n` nodes, numbered from `0` to `n - 1`. Each edge is turned into a chain of new nodes, and the number of new nodes can differ from edge to edge. An edge with no new nodes stays as it is.
+You are given an undirected graph with `n` nodes, numbered from `0` to `n - 1`. Each edge is written as `[u, v, cnt]`.
 
-The edges are given as `[u, v, cnt]`. An edge between `u` and `v` gets `cnt` new nodes placed along it, which splits it into `cnt + 1` pieces, each one step long. Every node of the original graph stays in place, and so do the new nodes, so a new node sits on exactly one original edge.
+Every edge is then stretched into a chain. `cnt` new nodes are placed along the edge between `u` and `v`, so crossing it takes `cnt + 1` steps. With `cnt = 0`, the edge stays as it is and takes one step.
 
-Starting from node `0`, a node counts as reachable if the shortest route to it through this new graph takes at most `max_moves` steps. Return how many nodes are reachable. Count the original nodes and the new nodes together, and count node `0` itself.
+You start at node `0`. A node is reachable if you can get to it in at most `max_moves` steps.
+
+Return how many nodes are reachable, original and new ones together. Node `0` always counts.
+
+<figure data-figure="question"></figure>
+
+The graph may have no edges, and some nodes may have no route from node `0`.
 
 ## Constraints
 

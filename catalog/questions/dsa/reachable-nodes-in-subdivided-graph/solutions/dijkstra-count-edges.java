@@ -7,23 +7,24 @@ class Solution {
             adj.get(e[0]).add(new long[]{e[1], e[2] + 1});
             adj.get(e[1]).add(new long[]{e[0], e[2] + 1});
         }
-        long inf = 1L << 60;
+        long INF = 1L << 60;
         long[] dist = new long[n];
-        Arrays.fill(dist, inf);
+        Arrays.fill(dist, INF);
         dist[0] = 0;
         PriorityQueue<long[]> heap = new PriorityQueue<>(Comparator.comparingLong(a -> a[0]));
         heap.add(new long[]{0, 0});
         while (!heap.isEmpty()) {
             long[] top = heap.poll();
             long d = top[0];
-            int u = (int) top[1];
-            if (d > dist[u]) continue;
-            for (long[] edge : adj.get(u)) {
-                int v = (int) edge[0];
-                long nd = d + edge[1];
-                if (nd < dist[v]) {
-                    dist[v] = nd;
-                    heap.add(new long[]{nd, v});
+            int node = (int) top[1];
+            if (d > dist[node]) continue; // out of date: a shorter route to this node was found after the push
+            for (long[] edge : adj.get(node)) {
+                int nxt = (int) edge[0];
+                long steps = edge[1];
+                long arrival = d + steps;
+                if (arrival < dist[nxt]) {
+                    dist[nxt] = arrival;
+                    heap.add(new long[]{arrival, nxt});
                 }
             }
         }
@@ -32,9 +33,14 @@ class Solution {
             if (d <= maxMoves) reachable++;
         }
         for (int[] e : edges) {
-            long fromU = Math.max(0L, maxMoves - dist[e[0]]);
-            long fromV = Math.max(0L, maxMoves - dist[e[1]]);
-            reachable += Math.min((long) e[2], fromU + fromV);
+            // Each end walks into the chain with the steps it has left, and there are only cnt new nodes.
+            long cnt = e[2];
+            long leftU = Math.max(0L, maxMoves - dist[e[0]]);
+            long leftV = Math.max(0L, maxMoves - dist[e[1]]);
+            long fromU = Math.min(cnt, leftU);
+            long fromV = Math.min(cnt, leftV);
+            long added = Math.min(cnt, fromU + fromV);
+            reachable += added;
         }
         return (int) reachable;
     }

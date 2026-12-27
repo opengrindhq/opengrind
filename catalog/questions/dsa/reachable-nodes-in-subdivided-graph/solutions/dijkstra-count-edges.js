@@ -42,31 +42,37 @@ class MinHeap {
 }
 
 function reachableNodes(edges, maxMoves, n) {
+    const INF = Infinity;
     const adj = Array.from({ length: n }, () => []);
     for (const [u, v, cnt] of edges) {
         // Crossing an edge takes cnt + 1 steps through its chain.
         adj[u].push([v, cnt + 1]);
         adj[v].push([u, cnt + 1]);
     }
-    const dist = new Array(n).fill(Infinity);
+    const dist = new Array(n).fill(INF);
     dist[0] = 0;
     const heap = new MinHeap();
     heap.push([0, 0]);
     while (heap.size > 0) {
-        const [d, u] = heap.pop();
-        if (d > dist[u]) continue;
-        for (const [v, w] of adj[u]) {
-            if (d + w < dist[v]) {
-                dist[v] = d + w;
-                heap.push([dist[v], v]);
+        const [d, node] = heap.pop();
+        if (d > dist[node]) continue; // out of date: a shorter route to this node was found after the push
+        for (const [nxt, steps] of adj[node]) {
+            const arrival = d + steps;
+            if (arrival < dist[nxt]) {
+                dist[nxt] = arrival;
+                heap.push([arrival, nxt]);
             }
         }
     }
     let reachable = dist.filter((d) => d <= maxMoves).length;
     for (const [u, v, cnt] of edges) {
-        const fromU = Math.max(0, maxMoves - dist[u]);
-        const fromV = Math.max(0, maxMoves - dist[v]);
-        reachable += Math.min(cnt, fromU + fromV);
+        // Each end walks into the chain with the steps it has left, and there are only cnt new nodes.
+        const leftU = Math.max(0, maxMoves - dist[u]);
+        const leftV = Math.max(0, maxMoves - dist[v]);
+        const fromU = Math.min(cnt, leftU);
+        const fromV = Math.min(cnt, leftV);
+        const added = Math.min(cnt, fromU + fromV);
+        reachable += added;
     }
     return reachable;
 }
