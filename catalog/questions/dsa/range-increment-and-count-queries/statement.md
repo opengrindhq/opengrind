@@ -1,8 +1,10 @@
-There are n boxes numbered from 0 to n - 1, and all of them are empty at the start.
+There are `n` boxes in a row, numbered from `0` to `n - 1`. They all start empty.
 
-You are given ranges, a list of operations to apply in order. Each operation is a pair [left, right] that adds one coin to every box from left to right, both included.
+You are given a list `ranges`. Each entry is a pair `[left, right]`: add one coin to every box from `left` to `right`, both included. Ranges can overlap and repeat.
 
-After all the operations, you are given queries. For each value x in queries, count the boxes that hold at least x coins. Return the counts in the same order as the queries.
+Then you are given a list `queries`. For each value `x` in it, count the boxes that hold at least `x` coins once every range has been applied. Return the counts in the same order as `queries`. A count is `0` when no box holds that many.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

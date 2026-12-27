@@ -7,8 +7,9 @@ public:
         int m = ranges.size();
         vector<int> marks(n + 1, 0);
         for (auto& r : ranges) {
-            marks[r[0]]++;
-            marks[r[1] + 1]--;
+            int left = r[0], past = r[1] + 1;
+            marks[left]++;
+            marks[past]--;
         }
         vector<int> freq(m + 2, 0);
         int coins = 0;
@@ -17,12 +18,14 @@ public:
             freq[coins]++;
         }
         vector<int> atLeast(m + 2, 0);
-        for (int x = m; x >= 0; x--) {
-            atLeast[x] = atLeast[x + 1] + freq[x];
+        for (int top = m; top >= 0; top--) {
+            int more = atLeast[top + 1];
+            atLeast[top] = freq[top] + more;
         }
         vector<int> out;
         for (int x : queries) {
-            out.push_back(x <= m ? atLeast[x] : 0);
+            int count = x <= m ? atLeast[x] : 0;
+            out.push_back(count);
         }
         return out;
     }
