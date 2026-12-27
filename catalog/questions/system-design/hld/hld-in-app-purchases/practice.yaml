@@ -1,0 +1,186 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the purchase system for a mobile game. Players buy coins, single items and a monthly pass through their phone's
+  app store. Each paid purchase is granted once and never lost, on every device, and a refund takes it back. There are {{daily_players}},
+  with {{peak_purchases}} on a busy evening.
+plan:
+- part: 'Scope: who takes the money, and what is sold'
+  minutes: 5
+- part: 'A first design: coins on a server, checked and granted'
+  minutes: 12
+- part: Purchases whose phone goes quiet
+  minutes: 10
+- part: Coin history and refunds
+  minutes: 10
+- part: The pass, a second store, and what was missed
+  minutes: 8
+checkpoints:
+- id: other-device
+  case: Maya buys 500 coins on her phone, then opens the game on her tablet. What does the tablet show, and where does it
+    read it?
+  passes: 500. Both devices read her coins from our server, never from their own files.
+  steps:
+  - sell-coins
+  hints:
+  - What can both devices reach?
+  - The phone's files are only on the phone.
+  - Keep a row per player on the server, and have every device read it.
+- id: false-claim
+  case: Leo's changed game sends "Leo bought 500 coins", and he never paid. What does your server do?
+  passes: It asks the store about the purchase, the store has never heard of it, and Leo gets nothing.
+  steps:
+  - ask-the-store
+  hints:
+  - Leo controls everything on his phone.
+  - Who else knows whether money moved?
+  - Send proof from the phone, and check it with the store from your server.
+- id: copied-receipt
+  case: Leo sends a real receipt, but it's a copy of Maya's. Who gets the coins?
+  passes: Maya. The store's answer names the player the purchase was made for.
+  steps:
+  - ask-the-store
+  hints:
+  - The receipt is real, so "is it paid?" isn't enough.
+  - The game can attach something when it opens the payment sheet.
+  - Attach the player's id at payment, and grant to the player the store names.
+- id: sent-twice
+  case: The receipt for P-81 reaches two of your servers at the same moment. How many coins does Maya get?
+  passes: 500. The database allows the purchase id once, and the coins are saved in the same transaction.
+  steps:
+  - grant-once
+  hints:
+  - What do both servers see if they look first?
+  - Let the database refuse the second one.
+  - Insert the purchase id, allowed once, and add the coins in the same transaction.
+- id: crash-between
+  case: Your server crashes just after it writes the purchase and before it adds the coins. What does Maya have when it's
+    back?
+  passes: Neither was saved, so the next try saves both. She ends with 500.
+  steps:
+  - grant-once
+  hints:
+  - Could the two ever be saved apart?
+  - A half-saved grant looks finished, and nobody fixes it.
+  - Put both changes in one transaction.
+- id: tunnel
+  case: Maya pays, and the phone shuts the game before it can reach you. She opens the game an hour later. What happens?
+  passes: The purchase is still open with the store, so the game sends its receipt again, and she gets her coins.
+  steps:
+  - close-last
+  hints:
+  - What does the store's software on the phone still know?
+  - It forgets the purchase once the game closes it.
+  - Close a purchase only after your server says it's granted.
+- id: broken-phone
+  case: The phone breaks right after Maya pays, and her tablet uses another store. How do the coins reach her?
+  passes: The store's own message reaches our server, a worker asks the store about P-81, and grants it to Maya.
+  steps:
+  - store-calls-us
+  hints:
+  - Three parties took part. Which two are left?
+  - The store can call your server.
+  - Save the store's message, answer it, then check the purchase and grant it.
+- id: worker-dies
+  case: A worker grants P-81 and dies before it marks the message as done. What happens to the message?
+  passes: Another worker takes it after {{lease_min}}, finds P-81 already granted, and changes nothing.
+  steps:
+  - store-calls-us
+  - grant-once
+  hints:
+  - Who notices that the message isn't done?
+  - A message can be handled twice, if the second time is harmless.
+  - Give each message back after a time limit, and rely on the purchase id.
+- id: where-coins-went
+  case: Maya paid for 500 coins and has 100. Can support show her where 400 went?
+  passes: Yes. The ledger has plus 500 for P-81 and minus 400 for the sword, and they add up to her balance.
+  steps:
+  - coin-history
+  hints:
+  - Does your balance say how it came to be?
+  - Save each change, with its reason.
+  - Keep a ledger of rows that are never edited, and update the balance in the same transaction.
+- id: spent-refund
+  case: The store refunds P-81 after Maya spent 400 of the 500 coins. What's her balance, and can she get a free sword every
+    week?
+  passes: Minus 400. She can't spend until she's above zero. Refunding again can still win an item, so repeat refunders are
+    stopped from buying.
+  steps:
+  - refund
+  hints:
+  - What happens if you stop at zero?
+  - Could she owe you coins?
+  - Take back all 500 with a new row, and let the balance go below zero.
+- id: refund-twice
+  case: Two workers handle the same refund at once. How many coins are taken?
+  passes: 500. Only one of them can change the purchase from granted to refunded, and only that one adds the row.
+  steps:
+  - refund
+  hints:
+  - If both look first, what do both see?
+  - Make the look and the change one step.
+  - Update the purchase only where it still says granted, and add the row only if that changed it.
+- id: lost-ending
+  case: Maya cancels her pass, and the store's message about it never arrives. When does the pass stop?
+  passes: Within a minute or so of its paid-until date. A job asks the store then, and marks the pass ended. If the store can't
+    be reached, the pass lasts at most {{quiet_margin}} more.
+  steps:
+  - pass-until
+  hints:
+  - A yes or no stays as it is until somebody changes it.
+  - Store something that runs out by itself.
+  - Store the date it's paid until, and compare it with the server's clock.
+- id: same-id
+  case: Noor buys coins in the second store, and that store's id for the purchase is also P-81. Does she get her coins?
+  passes: Yes. The key is the store and the purchase id together, so it's a different purchase from Maya's.
+  steps:
+  - second-store
+  hints:
+  - What does your table say about P-81 already?
+  - Each store hands out its own ids.
+  - Make the store part of the key.
+- id: lost-weekend
+  case: A bad release answers the store's messages for a weekend and throws them away. When do you find the refunds?
+  passes: The next night. A job compares what each store lists for the last {{compare_days}}, its refunds or its past messages, with
+    our rows. It sends what differs to the workers.
+  steps:
+  - compare-lists
+  hints:
+  - Will anybody tell you again?
+  - The store keeps lists you can fetch.
+  - Compare those lists with your rows every night, over several days.
+- id: store-down
+  case: The store doesn't answer your server for ten minutes. What does a player who just paid see, and what do they have?
+  passes: A message that their receipt is being checked, and no coins yet. A worker keeps asking until the store answers.
+  steps:
+  - store-silent
+  hints:
+  - How long should a player watch a spinner?
+  - Don't grant before you've checked.
+  - Stop waiting after a few seconds, save the receipt, and keep trying in the background.
+self_check:
+  mid:
+  - I kept coins on the server, so every device agrees.
+  - I asked the store before granting, and trusted nothing the phone says.
+  - I granted each purchase id once, in one transaction with the coins.
+  - I closed the purchase with the store last.
+  senior:
+  - I heard from the store as well as the phone, and saved each message before answering.
+  - I kept a row for every change to a player's coins.
+  - I picked a rule for a refund of spent coins, and said what it costs.
+  - I stored a paid-until date for the pass, not a yes or no.
+  staff:
+  - I led every path to one check and one grant.
+  - I compared the store's lists with ours, and said what they can't show.
+  - I refused an old answer that's saved late.
+  - I said what the standby must have before we reply.
+variants:
+- id: gifts
+  title: Gifts between friends
+  change: A player can buy a pack for a friend. Who does the store say bought it, who gets the coins, and what happens when
+    it's refunded?
+- id: own-web-shop
+  title: Our own web shop
+  change: The game also sells coins on its own website, through a card processor. Which parts stay the same, and what do we
+    now do ourselves?
+- id: family-pass
+  title: One pass for a family
+  change: One VIP pass covers up to five accounts. What do you store, and what happens when the buyer cancels?
