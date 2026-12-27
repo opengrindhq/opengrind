@@ -1,0 +1,179 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design an online auction site. Sellers list items with a starting price and a fixed end time, and buyers
+  place rising bids. The highest bid in time wins, everyone watching sees a new price within a second, and every
+  bid is kept for disputes. The site gets {{daily_bids}}, and a star item has {{star_watchers}} open on it at
+  the end.
+plan:
+- part: 'Scope: a valid bid, the end, fresh prices, disputes'
+  minutes: 5
+- part: One small auction that's always right
+  minutes: 15
+- part: Showing the price to everyone
+  minutes: 8
+- part: A crowd on one item
+  minutes: 8
+- part: The last second, and a dead worker
+  minutes: 9
+checkpoints:
+- id: same-price
+  case: The price is $200. Grace bids $210 and Anil $205 in the same moment. Can the price end at $205?
+  passes: No. The check and the change are one step, so Anil's bid is checked against $210 and refused.
+  steps:
+  - same-moment
+  hints:
+  - What price is each bid checked against?
+  - Nothing may happen between the check and the write.
+  - Change the row in one statement, only where the price is still low enough.
+- id: ignored-bid
+  case: Anil says he bid $205 before Grace bid at all. What does your record show?
+  passes: Both bids, numbered in the order they were judged. His has the answer he got and the price it was judged
+    against.
+  steps:
+  - every-bid
+  hints:
+  - Was his bid kept, though it was refused?
+  - Two servers' clocks can't prove an order.
+  - Number each bid from a counter on the auction's row, and save it in the same transaction.
+- id: crash-after-yes
+  case: Grace is told she leads at $210. A second later the database's machine dies. Does she still lead?
+  passes: Yes. She was told only once a second machine had her bid on disk.
+  steps:
+  - two-copies
+  hints:
+  - What does the copy that takes over know?
+  - Look at when you say yes.
+  - Wait for one of two copies to have the bid before you answer.
+- id: second-tap
+  case: Anil's $220 is taken, but the reply is lost. He taps again. What does he read?
+  passes: That his $220 was taken, even if someone has passed him since. The second tap carries the same id, and gets the
+    saved answer.
+  steps:
+  - resend
+  hints:
+  - How would you know it's the same bid?
+  - His page can make an id before the first send.
+  - Allow each id once, and answer a repeat with what you saved.
+- id: saved-at-the-end
+  case: Anil's $240 is being saved as the clock reaches 8:00. How many people are told they won?
+  passes: One. The end waits for the same lock as the bid, so it sees his $240.
+  steps:
+  - close
+  hints:
+  - What could the job that ends auctions read too early?
+  - Make the end a change to the row, not a read.
+  - Close the auction under the row's lock, and refuse any bid after that.
+- id: no-bids
+  case: Nobody bids on an item. What happens at its end time?
+  passes: It ends unsold, and the seller is told. Nothing goes to payments.
+  steps:
+  - close
+  hints:
+  - Who leads when nobody has bid?
+  - The job that ends auctions still finds it.
+  - Give the row a state for "unsold", as well as "sold".
+- id: open-pages
+  case: '{{open_pages}} are open at the peak. How many requests do they make while no price changes?'
+  passes: Almost none. Prices are sent when they change, over a connection each page keeps open.
+  steps:
+  - live
+  hints:
+  - What would most of the answers say if pages kept asking?
+  - Let the server speak first.
+  - Hold a connection for each page, and send a price only when it changes.
+- id: lost-message
+  case: The message with the last price never reaches Grace's page. How long does she see the old one?
+  passes: A few seconds at most. The servers that hold connections check the database every {{resync_s}}, and send
+    what's missing.
+  steps:
+  - live
+  hints:
+  - Would her page know that it missed something?
+  - The database always has the real price.
+  - Every few seconds, ask which prices changed, and send any a page lacks.
+- id: fifty-prices
+  case: The guitar's price changes {{star_changes}}, and {{star_watchers}} are open on it. What does each page get?
+  passes: The newest price, a couple of times a second. The ones in between are skipped, never the last.
+  steps:
+  - latest-price
+  hints:
+  - Can anyone read that many prices?
+  - The price only goes up, so what does an older one add?
+  - Send one at once, wait {{send_gap_ms}}, then send only the newest.
+- id: star-second
+  case: One item gets {{star_bids}}. One row takes {{row_rate}}. Does your design keep up?
+  passes: Yes. The bids line up, and one worker judges all that wait and saves them together.
+  steps:
+  - line
+  hints:
+  - Which part of taking a bid is slow?
+  - The bids must stay in one line, but they can share a save.
+  - Judge the waiting bids in memory, then save all their answers in one transaction.
+- id: three-bids
+  case: 'Three bids join the line: $230 at 7:59:59.7, $240 at 7:59:59.9 and $300 at 8:00:00.1. The last two are
+    judged after 8:00. Who wins?'
+  passes: The $240. Its stamp is before the end, and the $300 is the first entry past it.
+  steps:
+  - in-time
+  hints:
+  - Which moment is fair to the bidder, joining the line or being read?
+  - One clock has to say when each bid joined.
+  - Use the stamp the log gives, and end at the first entry stamped at or after 8:00.
+- id: quiet-end
+  case: Nobody bids after 8:00. How does a design that reads bids from a line know that the auction is over?
+  passes: A job adds a close entry to the same line once the time is up. If it's slow, the winner is still the same.
+  steps:
+  - in-time
+  - close
+  hints:
+  - What would the worker be waiting for?
+  - Something has to join the line after the end.
+  - Let the job that looks for due auctions add a close entry.
+- id: early-riser
+  case: A frozen worker wakes up before its replacement has saved anything, and saves its batch. What happens?
+  passes: Nothing changes. The save carries an old owner number, so the database refuses it.
+  steps:
+  - worker-dies
+  hints:
+  - Has the place in the line moved yet?
+  - Taking over has to leave a mark, before the new worker judges anything.
+  - Raise an owner number at each takeover, and check it in every save.
+- id: line-down
+  case: The machine that takes the camera's bids dies at 7:59:58, for five seconds. What do bidders see, and who
+    wins?
+  passes: Pages say "not sent yet", then that the result is on hold. Nobody is told they won until it's settled whether
+    to open the auction again.
+  steps:
+  - line-outage
+  hints:
+  - Which bids can't join, and do they know it?
+  - The rule says late is late, but whose fault was it?
+  - Have the line record when the outage began and ended, and hold the result if the end fell in it.
+self_check:
+  mid:
+  - I asked what a valid bid is, and whether the end can move.
+  - I checked and changed the price in one step.
+  - I kept every bid, refused ones too, in order.
+  - I sent prices to open pages instead of having them ask.
+  senior:
+  - I said yes only once a second machine had the bid.
+  - I gave a repeated bid its saved answer.
+  - I ended the auction under the same lock as a bid.
+  - I compared one star auction's bids with what one row takes, then batched the saves.
+  - I went by when a bid joined the line, not when I judged it.
+  staff:
+  - I said which auctions need the line, and which don't.
+  - I refused a replaced worker's save, even if it wakes early.
+  - I said how long a page can show an old price, and why.
+  - I had an answer for an outage that falls on the end.
+variants:
+- id: outbid-message
+  title: Tell people they've been outbid
+  change: Send a message to a bidder who has left the page when someone passes them. A star auction passes someone
+    many times a second. What do you send, and when?
+- id: sealed-bids
+  title: Sealed bids
+  change: Nobody sees the price until the end, and each bidder bids once. Which parts can you take out?
+- id: falling-price
+  title: A price that falls
+  change: The price starts high and drops every minute, and the first person to say yes wins. What does the crowd
+    do now, and what decides who was first?
