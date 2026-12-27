@@ -22,7 +22,7 @@ Every valid shipment with the same last parcel contains the shortest one, which 
 
 ## Traps
 
-- **Counting an equal weight as heavier.** Ask: "Is 5 lighter than 5?" Let them run `all-equal`, then show `equal-weights` and step through it.
+- **Counting an equal weight as heavier.** Ask: "Is 5 lighter than 5?" Let them run `all-equal`, then step through the picture of four equal weights.
 - **Letting two shipments share a parcel.** A shipment that starts on the parcel where the last one ended uses that parcel twice. Ask what the check must compare. Let them run `decreasing`.
 - **Taking the longest shipment.** Starting at the earliest heavier parcel uses up the room others need. Let them run `shortest-wins`.
 - **Calling it quadratic.** There is a loop inside a loop. Ask how many times one position can come off the stack.
