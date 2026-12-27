@@ -15,7 +15,7 @@ A chain of quotes gives a rate: multiply once for each quote. The quotes agree, 
 5. Show `both-ways`, then step through it. Which new arrow fixes the stuck walk?
 6. You start with one unit of the source. What do you do to the amount when you follow an arrow?
 7. Show `carry`, then stop when currency 2 is taken. What amount does it bring to currency 3? Why is it safe to skip it?
-8. The target has a quote of its own. Can it still be out of reach? Show `no-chain`, then step through it.
+8. What does it mean when no currency is left waiting and you never took the target? Show `no-chain`. Could a target that has a quote also be out of reach?
 9. How do you know, at the end, that no chain was missed?
 
 ## Traps

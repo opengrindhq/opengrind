@@ -32,9 +32,11 @@ This is a breadth-first search: a walk that takes currencies in the order they w
 
 ### When there is no chain
 
-The target may have quotes of its own and still be out of reach. The picture below runs the fifth example.
+In the third example the only quote joins 0 and 1, and the target is 2. The walk takes 0, then 1, and has nothing left to take. The picture below shows where it ends.
 
 <figure data-figure="no-chain"></figure>
+
+A target with quotes of its own can be out of reach too, when those quotes only lead to each other. That is the test `no-path`.
 
 ### Why it's correct
 
@@ -42,7 +44,7 @@ Each amount is the true rate from the source, because each step multiplies a tru
 
 A source equal to the target needs no special case. It is taken first, with the amount 1.
 
-The skip also makes the walk end. Every quote has an arrow back, so without it two linked currencies would keep adding each other. The test `no-path` then never finishes.
+The skip also makes the walk end. Every quote has an arrow back, so without it two linked currencies would keep adding each other. On `no-path` the code then never finishes.
 
 ### Cost
 
