@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <utility>
 #include <vector>
 using namespace std;
 
@@ -23,14 +22,21 @@ public:
         for (auto& q : queries) {
             int start = q[0], k = q[1];
             if (orders[start].empty()) {
-                vector<pair<int, int>> stack = {{start, -1}};
+                vector<int> cameFrom(n, -1);
+                vector<int> stack;
+                stack.push_back(start);
                 while (!stack.empty()) {
-                    int node = stack.back().first, cameFrom = stack.back().second;
+                    int node = stack.back();
                     stack.pop_back();
+                    int back = cameFrom[node];  // the neighbour that passed the data here
                     orders[start].push_back(values[node]);
+                    // Push the largest neighbour first so the smallest is popped next.
                     for (int i = (int)adj[node].size() - 1; i >= 0; i--) {
                         int nxt = adj[node][i];
-                        if (nxt != cameFrom) stack.push_back({nxt, node});
+                        if (nxt != back) {
+                            cameFrom[nxt] = node;
+                            stack.push_back(nxt);
+                        }
                     }
                 }
             }
