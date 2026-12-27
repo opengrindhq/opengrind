@@ -21,7 +21,7 @@ The values a new value can follow are scattered through the list, but as numbers
 
 ## Traps
 
-- **Ignoring the limit on the step.** Ask whether 9 may follow 2 when `k` is 3. Let them run `gap-trap`.
+- **Ignoring the limit on the step.** Ask whether 9 may follow 2 when k is 3. Let them run `gap-trap`.
 - **Letting a value follow itself.** The range must stop just under the new value. Let them run `example-2`.
 - **Starting the range one too high.** A step of exactly k is allowed. Let them run `steps-of-exactly-k`.
 - **Overwriting the circles on the climb.** Ask what a circle promises about the boxes under it. Let them run `small-length-over-larger`.
