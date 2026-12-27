@@ -1,0 +1,195 @@
+# The interviewer's notes for the hybrid cloud orchestrator, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: A shop chain runs thousands of apps. Some are in its own data center in Frankfurt, and the rest are on rented servers from two clouds, in Paris, Milan and Virginia. Design the system that decides where each app runs, moves it when needed, and keeps the company going when a site is lost. It should also show, in one place, what runs where.
+clarifications:
+- ask: What counts as a site?
+  answer: One of our own data centers, or one region of a cloud. We have about a dozen. Each already has a cluster that runs apps on its own servers.
+  shows: question
+- ask: How many apps are there?
+  answer: '{{apps}}. A usual one needs {{servers_per_app}}. Paris is the biggest site, with {{paris_share}} of the apps.'
+- ask: What do the data rules look like?
+  answer: Mostly where data may be. Shoppers' data stays in the EU, for example. The legal team writes them, and a rule beats price and uptime.
+- ask: When a site is lost, what has to come back, and how fast?
+  answer: The vital apps, within {{recovery_limit_min}}. That's {{vital_share}} of the apps. The rest can wait.
+- ask: May an app lose any data?
+  answer: Never in a move we planned. In a sudden loss, most apps can bear losing the last minute. A few can't bear any.
+- ask: If the system we're designing is down, what may stop?
+  answer: Placing and moving. Nothing that already runs, while its own site is fine.
+- ask: How big is an app's data, and how fast is the link between sites?
+  answer: Loyalty, the points app, has {{db_size}}. A copy may use {{copy_rate}} of the link. A trip from Paris to Frankfurt and back takes {{road_rtt}}.
+- ask: Must we survive two sites failing at once?
+  answer: Not two unrelated ones. But tell me what still runs if one whole cloud fails.
+- ask: How fresh must the page be?
+  answer: Half a minute old is fine, as long as people can tell.
+path:
+- phase: 'Scope: sites, rules, what must come back, what may be lost'
+  minutes: 5
+  steps: []
+- phase: 'Placing an app: rules, cost, data and room'
+  minutes: 10
+  steps: [one-request, obey-rules, keep-together, hold-room]
+- phase: Cut links, the page, and the orchestrator's own site
+  minutes: 8
+  steps: [run-alone, one-view, three-copies]
+- phase: Moving an app, and losing a site
+  minutes: 14
+  steps: [live-move, second-copy, one-writer, second-yes]
+- phase: Room for the bad day, and the time it all takes
+  minutes: 8
+  steps: [spare-room]
+probes:
+- step: one-request
+  first: A team brings an app that needs 12 servers. Walk me from their request to the app running.
+  push:
+  - Which part picks the server, and which part picks the site?
+  good: One service picks the site from price and free room, and hands the app to that site's own cluster, which picks servers and replaces dead ones. Doesn't stretch one cluster over distant sites.
+- step: obey-rules
+  first: The cheapest site is one the app's data may not go to. How does your system treat it?
+  push:
+  - Every allowed site is full tonight. What does your system do?
+  - Who can change a rule, and how would an auditor check last month's decisions?
+  good: Removes forbidden sites before ranking, so no price can win them back. An app with no allowed site waits, and its team hears why. The legal team owns the rules, and each decision keeps the version it used.
+- step: keep-together
+  first: The points database is in Frankfurt, and Paris is cheaper. Where do the app's servers go?
+  push:
+  - A sale makes {{reads_per_sale}}, one after another. A till waits {{till_limit_ms}}. Does that change your answer?
+  good: Works out that the reads take {{road_ms}} across the two cities, more than a till waits. Places servers and data together, so the app stays in Frankfurt until both can move.
+- step: hold-room
+  first: Frankfurt has 20 free servers. Two apps ask for 12 each at the same moment. What happens?
+  push:
+  - An app takes its place and then its team never starts it. What happens to that room?
+  - The cloud refuses the servers you counted on. What then?
+  good: Checks and holds the room in one transaction, so the second app sees 8. Each hold is written down with its app and its end, so unused ones run out after {{hold_min}}, and a request sent twice holds room once. A refusal from the cloud frees the hold and tries the next site. The table is compared with each site's real count.
+- step: run-alone
+  first: A site's link is cut for an hour, and a new version comes out meanwhile. What happens in that site, during the cut and after?
+  push:
+  - A server dies there during the cut. Who replaces it, and what does it need?
+  good: The site keeps running and replaces dead servers from what it holds locally, its program copies and passwords included. It reads what should run once the link is back, instead of replaying orders.
+- step: one-view
+  first: Someone opens the page while one site is silent. What do they see?
+  push:
+  - A report gets lost on the way. How would you ever know?
+  good: Shows what should run, what was last reported, and how old that is. Never says "stopped" for a silent site. Numbers the reports, so a gap shows. Doesn't place apps from the page.
+- step: three-copies
+  first: Your own system runs somewhere too. What if that site is the one we lose?
+  push:
+  - Why that number of copies?
+  - How many decisions a second can it make, and is that enough?
+  good: Three copies in sites with different owners, and a decision counts when two have it. Rejects a late-updated spare. Notes that one leader makes about {{placer_rate}}, far more than the loss of Paris needs.
+- step: live-move
+  first: Move the points app from Frankfurt to Paris. The online shop never closes.
+  push:
+  - When exactly may Paris take its first change?
+  - Halfway through, you want to call it off. Can you?
+  good: Copies while Frankfurt serves and sends the changes after it. Then Frankfurt stops, the last changes arrive and are confirmed, Paris opens, and the front door turns. The front door runs in several sites behind one address, and keeps on disk where each app is. Says the pause is about {{cutover_s}}, and that it can be called off until Paris takes a change.
+- step: second-copy
+  first: Paris loses power with no warning. What do shoppers lose?
+  push:
+  - How would you explain that loss to the shop chain?
+  good: Only what hadn't yet reached the second site, a few seconds on a normal day. That includes points earned and points spent. The second site obeys the same rules as the first, and so do the backups.
+- step: one-writer
+  first: Paris has gone quiet. When do you let Frankfurt take changes?
+  push:
+  - What if Paris is still running, and nobody outside it can reach it?
+  - Your own program in Paris has crashed. Does anything still stop the writes there?
+  good: Doesn't trust silence. Gives the right to write for {{lease_s}} at a time, checked by the database itself as it saves each change. Waits it out with a margin before Frankfurt starts. Puts a number on the right that goes up when it moves to another site, so late changes are refused. May note that a freeze between the check and the save, longer than the margin, is the hole that stays. Says up to {{loss_max_s}} of changes can stay behind.
+- step: second-yes
+  first: A bad release stops your whole system, everywhere. What happens at the tills in the next minute?
+  push:
+  - How do you fix that without letting both sites take changes?
+  - Paris still reaches Frankfurt, and only its link to you is cut. What moves, and when?
+  - Paris answers you, but every till there gets an error. What then?
+  good: Sees that apps whose right to write comes only from the orchestrator would stop. Lets the second site renew it too, so writing needs two of three. Explains that whoever said yes to Paris can't help Frankfurt until that yes has run out. So the leader waits {{lease_s}} and {{lease_margin_s}} more of silence, then asks Frankfurt, and changes the app list only once Frankfurt agrees. If Paris still reaches Frankfurt, Frankfurt refuses and nothing moves. For a site that is alive but failing its tills, a person forces the move, and both stop saying yes and wait it out first.
+- step: spare-room
+  first: Paris is gone, and its vital apps need servers now. Where do they come from?
+  push:
+  - Walk me through the time, from the last word of Paris to points at a till.
+  - Both sites of one cloud fail together. What still runs?
+  good: Room held beforehand in each app's second site, for vital apps only, lent to work that can stop. Adds the path up to about {{recovery_s}}, the pick of a new leader included. For a whole cloud, the orchestrator keeps two of three copies and the data is safe, but held room may run short, so apps start in a chosen order.
+- step: bad-change
+  first: Your system writes a wrong list, and half the apps are missing from it. What do the sites do?
+  good: A change that touches many apps reaches one site first. Each site refuses to remove more than a few apps at once without a person, and keeps its own copy if the list comes back empty.
+- step: rule-changes
+  first: The legal team removes Milan from the allowed sites for shoppers' data. Apps already run there. What now?
+  good: Checks running apps, second copies and backups against the new rule, lists what breaks it, and moves them before a date the legal team sets. The site checks the rule again before it starts anything.
+- step: no-loss
+  first: Card payments can't lose one change. What do you do differently for them?
+  good: Keeps three copies in allowed sites and answers when two have the change. Knows two copies aren't enough, since losing one stops the other, and that each payment waits about {{road_rtt}} more.
+- step: half-move
+  first: Your leader crashes in the middle of a move. Who carries on, and from where?
+  good: The stage of the move is saved with the decisions, so a new leader reads it. Before the first change in Paris, the move can be called off and Frankfurt takes changes again.
+- step: site-returns
+  first: Paris comes back two days later. What about the changes it still holds?
+  good: Frankfurt refuses them, because they carry the old number. They're set aside for a person. Paris throws away its old changes, becomes the second site, and nothing moves home by itself.
+wrong_roads:
+- says: One big cluster stretched over every site
+  exposes: A cluster expects its servers close by. One cut link leaves the far ones with no manager.
+- says: Make a forbidden site look very expensive
+  exposes: When the allowed sites are full, the forbidden one is picked anyway, whatever the charge.
+  shows: full-sites@full
+- says: Servers in the cheap site, database left where it is
+  exposes: A sale makes many reads in a row, and each crosses between two cities. The till gives up.
+- says: Two copies of the orchestrator, one a spare
+  exposes: A spare that is updated later can miss the last holds, and a cut link leaves both in charge. Two copies that must both agree stop when either is lost.
+- says: Take over as soon as a site stops reporting
+  exposes: The site may be alive with only its link cut, and then the same points are spent in both.
+  shows: points-twice@cut
+- says: Rent servers from another cloud when a site is lost
+  exposes: Everyone who lost that site is asking at the same moment, and nothing was promised to us.
+levels:
+  mid: Places an app by removing forbidden sites, then ranking by cost. Sees that an app belongs beside its data. Moves it by copying while it runs, with a short stop at the end. Keeps a copy of the data in a second site, and with a nudge sees that silence doesn't prove a site is dead.
+  senior: Holds room as it chooses, and lets each site work from its own copy of what should run. Runs three copies of the orchestrator and says why. Gives the right to write for a short time, so a cut-off site stops by itself. Holds room for vital apps in their second sites, and adds up the time to recover.
+  staff: Asks what happens when the orchestrator itself is down, and lets the second site renew the right to write without two writers. Says what each failure loses, in seconds. Limits the damage of a wrong list. Covers a whole cloud failing, a changed rule, and a site that comes back with old changes.
+rubric:
+- dimension: requirements
+  strong: Asks what a site is, who writes the rules, what must come back and how fast, what may be lost, and what may stop when the orchestrator is down.
+  weak: Starts placing apps without asking what a rule beats, or what a lost site may cost.
+  level:
+    mid: Asks about the rules and the number of sites.
+    senior: Separates vital apps from the rest, and planned moves from sudden losses.
+    staff: Also asks what may stop when the orchestrator itself is down.
+- dimension: estimation
+  strong: 'Works out a sum only where it decides something: a sale''s reads across cities, the hours to copy, the servers to hold, the time to recover.'
+  weak: Counts requests a second that decide nothing, or gives a recovery time with no parts.
+  level:
+    mid: Works out the reads across two cities once given the trip time.
+    senior: Finds the copy takes hours, and sizes the held room for vital apps.
+    staff: Adds up the whole path to recovery, the new leader included, against the promise.
+- dimension: architecture
+  strong: A service that picks sites, clusters that pick servers, a list with an agent in each site, three copies of the orchestrator, a front door, and nothing of ours on the path of a sale.
+  weak: One cluster over every site, or an orchestrator that every request passes through.
+  level:
+    mid: Separates picking the site from picking the server, and draws a second copy of the data.
+    senior: Has sites work from their own copy of the list, and survives losing the orchestrator's site.
+    staff: Keeps apps running when the whole orchestrator is down, and limits what a wrong list can do.
+- dimension: deepDive
+  strong: Explains exactly when Frankfurt may write, who stops Paris, and why both can't write at once. Gives the order of a move, and why it loses nothing.
+  weak: Fails over when reports stop, and never considers that the site is alive.
+  level:
+    mid: Orders the end of a move correctly once asked.
+    senior: Makes a cut-off site stop by itself, with a margin for clocks.
+    staff: Has the database enforce it, and shows that three votes keep it safe when the orchestrator is silent.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: an app left waiting, a dearer site beside the data, seconds lost, room paid for, stoppable work that is late.'
+  weak: Promises no loss, no pause and no extra cost.
+  level:
+    mid: Names the cost of waiting for the second site on every change.
+    senior: Weighs seconds of loss against slower sales, and picks per app.
+    staff: Names a cost for every choice unasked, and says which apps would choose differently.
+- dimension: communication
+  strong: Follows one app through the design, and names what goes wrong before each new part.
+  weak: Lists parts and products, with no reason for each.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads, and says what fails before each change.
+    staff: Steers toward the silent site early, and keeps time for it.
+notes: >-
+  Listen for the moment a site goes silent. Many candidates start the app elsewhere at once. Ask what they
+  really know about the silent site, and let them find the danger. Don't describe a right that runs out,
+  and don't say who should enforce it. Two ideas both fail there: telling the silent site to stop, and
+  letting it carry on when it can't reach you. If a candidate wants a person to decide, that's safe but
+  slow, so ask whether it fits the promised time. Ask what happens when their own system is down only once
+  they have an answer for the silent site. A candidate who answers each change only when the second site
+  has it is not wrong; ask what it costs, and what happens when the second site is lost. Judge by what the
+  candidate reached alone. A step reached only after a nudge counts a level lower. Keep to the phase
+  minutes, so the last phase gets asked.
