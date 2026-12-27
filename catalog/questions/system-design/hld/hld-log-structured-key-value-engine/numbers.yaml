@@ -1,0 +1,273 @@
+# The engine's numbers. Every value given is an assumption for this question. Each one shows only
+# where it decides something; the outline names which step shows which.
+given:
+  - id: peak_writes
+    label: Writes a second at peak
+    value: 50000
+    unit: writes a second
+  - id: avg_writes
+    label: Writes a second over a whole day
+    value: 20000
+    unit: writes a second
+  - id: record_bytes
+    label: One line, with a shopper's key and the whole cart
+    value: 200
+    unit: bytes
+  - id: live_keys
+    label: Carts the engine holds
+    value: 1000000000
+    unit: carts
+  - id: memory_bytes
+    label: Memory of the machine
+    value: 32000000000
+    unit: bytes
+  - id: spare_bytes
+    label: Memory kept for the operating system and everything else
+    value: 2000000000
+    unit: bytes
+  - id: flush_ms
+    label: One flush of the log to the disk
+    value: 1
+    unit: milliseconds
+  - id: index_entry
+    label: Memory for one key and its place in a map
+    value: 60
+    unit: bytes
+  - id: block_bytes
+    label: One block of a sorted file
+    value: 4000
+    unit: bytes
+  - id: block_entry
+    label: Memory for one block's first key and its place
+    value: 40
+    unit: bytes
+  - id: memtable_bytes
+    label: Size of the log at which its table in memory is frozen
+    value: 256000000
+    unit: bytes
+  - id: replay_rate
+    label: Speed of reading a log back into memory
+    value: 100000000
+    unit: bytes/s
+  - id: disk_write
+    label: What the disk can write
+    value: 1000000000
+    unit: bytes/s
+  - id: disk_read
+    label: What the disk can read
+    value: 1000000000
+    unit: bytes/s
+  - id: top_files
+    label: New files on top before they are merged down
+    value: 4
+    unit: new files
+  - id: level_one
+    label: Size of level 1
+    value: 2000000000
+    unit: bytes
+  - id: level_growth
+    label: How much bigger each level is than the one above it
+    value: 10
+    unit: times
+  - id: lower_levels
+    label: Levels below the new files
+    value: 3
+    unit: levels
+  - id: bits_per_key
+    label: Filter bits for each key
+    value: 10
+    unit: bits
+  - id: filter_hashes
+    label: Bits each key turns on in a filter
+    value: 7
+    unit: bits
+  - id: slow_files
+    label: New files on top at which writes are slowed
+    value: 8
+    unit: new files
+  - id: hold_files
+    label: New files on top at which writes are held
+    value: 12
+    unit: new files
+  - id: page_bytes
+    label: One page of a tree that is changed in place
+    value: 8000
+    unit: bytes
+  - id: rated_per_day
+    label: What a disk is rated to be written, every day of its life
+    value: 4000000000000
+    unit: bytes/day
+  - id: tier_files
+    label: Files of one size that are merged together, when merging by size
+    value: 4
+    unit: files
+
+sums:
+  - id: flush_rate
+    label: Writes a second with one flush each
+    formula: 1000 / flush_ms
+    unit: writes a second
+    how: "a second is a thousand milliseconds, and each write takes {{flush_ms}}"
+  - id: writes_per_flush
+    label: Writes that share one flush at peak
+    formula: peak_writes / flush_rate
+    unit: writes
+    how: "{{peak_writes}} shared over a thousand flushes a second"
+  - id: confirm_wait
+    label: Longest wait for a confirm, when no flush stalls
+    formula: 2 * flush_ms
+    unit: milliseconds
+    how: "the flush it just missed, and then its own"
+  - id: write_bytes_peak
+    label: New bytes a second at peak
+    formula: peak_writes * record_bytes
+    unit: bytes/s
+    how: "{{peak_writes}}, each {{record_bytes}}"
+  - id: log_per_day
+    label: New lines in a day
+    formula: avg_writes * record_bytes * DAY
+    unit: bytes
+    how: "{{avg_writes}} on average, each {{record_bytes}}, for a day"
+  - id: live_bytes
+    label: All live carts
+    formula: live_keys * record_bytes
+    unit: bytes
+    how: "{{live_keys}}, each {{record_bytes}}"
+  - id: index_bytes
+    label: A map with an entry for every cart
+    formula: live_keys * index_entry
+    unit: bytes
+    how: "{{live_keys}}, each {{index_entry}} of memory"
+  - id: block_index_bytes
+    label: An index with an entry for every block
+    formula: live_bytes / block_bytes * block_entry
+    unit: bytes
+    how: "{{live_bytes}} cut into blocks of {{block_bytes}}, each with an entry of {{block_entry}}"
+  - id: memtable_fill
+    label: Time until the table in memory is frozen, at peak
+    formula: round(memtable_bytes / write_bytes_peak)
+    unit: seconds
+    how: "a log of {{memtable_bytes}}, filled at {{write_bytes_peak}}"
+  - id: replay_time
+    label: Time to read back two logs
+    formula: round(2 * memtable_bytes / replay_rate)
+    unit: seconds
+    how: "two logs of {{memtable_bytes}} at most, read back at {{replay_rate}}"
+  - id: files_per_day
+    label: Sorted files written in a day
+    formula: log_per_day / memtable_bytes
+    unit: files
+    how: "{{log_per_day}} of log, and one file for each {{memtable_bytes}} of it"
+  - id: merge_all_time
+    label: Time to rewrite every cart
+    formula: live_bytes / disk_write
+    unit: seconds
+    how: "{{live_bytes}} at {{disk_write}}"
+  - id: merge_all_rate
+    label: Writing needed to merge everything for each new file at peak
+    formula: live_bytes * write_bytes_peak / memtable_bytes
+    unit: bytes/s
+    how: "{{live_bytes}} rewritten every {{memtable_fill}}"
+  - id: rewrite_times
+    label: Times each byte is written, at worst
+    formula: 2 + (1 + level_one / (top_files * memtable_bytes)) + (lower_levels - 1) * (1 + level_growth)
+    unit: times
+    how: "once in the log, once in a new file, about 3 into level 1, then 11 for each of two more levels"
+  - id: background_rate
+    label: What the disk writes at peak, merges and log included
+    formula: rewrite_times * write_bytes_peak
+    unit: bytes/s
+    how: "{{write_bytes_peak}}, each byte written {{rewrite_times}}"
+  - id: files_per_read
+    label: Most files one read looks in
+    formula: top_files + lower_levels
+    unit: files
+    how: "{{top_files}}, then one file in each of {{lower_levels}}"
+  - id: filter_bytes
+    label: Filters for every cart
+    formula: live_keys * bits_per_key / 8
+    unit: bytes
+    how: "{{live_keys}}, {{bits_per_key}} each, and 8 bits to a byte"
+  - id: filter_miss
+    label: Files without the key that the filter still lets through
+    formula: round(1000 / 2 ** filter_hashes) / 10
+    unit: '%'
+    how: "about half the bits are on, and all {{filter_hashes}} asked about must be on by chance"
+  - id: index_filter_bytes
+    label: Block indexes and filters together
+    formula: block_index_bytes + filter_bytes
+    unit: bytes
+    how: "{{block_index_bytes}} of block indexes and {{filter_bytes}} of filters"
+  - id: tables_bytes
+    label: Two tables in memory, the open one and the frozen one
+    formula: 2 * memtable_bytes
+    unit: bytes
+    how: "two of {{memtable_bytes}} at most, since a table holds no more than its log"
+  - id: cache_bytes
+    label: Memory left for the cache of blocks
+    formula: memory_bytes - tables_bytes - index_filter_bytes - spare_bytes
+    unit: bytes
+    how: "{{memory_bytes}}, less {{tables_bytes}} of tables, {{index_filter_bytes}} of indexes and filters, and {{spare_bytes}} kept free"
+  - id: upper_bytes
+    label: The new files and levels 1 and 2
+    formula: top_files * memtable_bytes + level_one * (1 + level_growth)
+    unit: bytes
+    how: "{{top_files}} of {{memtable_bytes}}, level 1 at {{level_one}}, and level 2 at {{level_growth}} that"
+  - id: load_time
+    label: Time to load the indexes and filters at a start
+    formula: round(index_filter_bytes / disk_read)
+    unit: seconds
+    how: "{{index_filter_bytes}} read at {{disk_read}}"
+  - id: start_time
+    label: Time to start after a crash
+    formula: replay_time + load_time
+    unit: seconds
+    how: "{{load_time}} for the indexes and filters, then {{replay_time}} for the logs"
+  - id: page_rate
+    label: Writing at peak when each cart rewrites a page
+    formula: peak_writes * page_bytes
+    unit: bytes/s
+    how: "{{peak_writes}}, each rewriting a page of {{page_bytes}}"
+    aside: true
+  - id: cart_rewrites
+    label: Bytes our engine writes for one cart, at worst
+    formula: record_bytes * rewrite_times
+    unit: bytes
+    how: "{{record_bytes}}, written {{rewrite_times}}"
+    aside: true
+  - id: written_per_day
+    label: What our engine writes in a day, at worst
+    formula: log_per_day * rewrite_times
+    unit: bytes/day
+    how: "{{log_per_day}} of new lines, each byte written {{rewrite_times}}"
+    aside: true
+  - id: tiers
+    label: Sizes of file, when merging by size
+    formula: ceil(log2(live_bytes / memtable_bytes) / log2(tier_files))
+    unit: sizes
+    how: "from {{memtable_bytes}} up to {{live_bytes}}, each size {{tier_files}} of the one before"
+    aside: true
+  - id: tier_rewrites
+    label: Times each byte is written, when merging by size
+    formula: 2 + tiers
+    unit: times
+    how: "once in the log, once in a new file, then once for each of {{tiers}}"
+    aside: true
+  - id: tier_per_day
+    label: What merging by size writes in a day
+    formula: log_per_day * tier_rewrites
+    unit: bytes/day
+    how: "{{log_per_day}} of new lines, each byte written {{tier_rewrites}}"
+    aside: true
+  - id: mix_rewrites
+    label: Times each byte is written, at worst, with the two ways mixed
+    formula: round(2 + (tiers - 2) + 1 + live_bytes / (tier_files ** (tiers - 1) * memtable_bytes))
+    unit: times
+    how: "once in the log, once in a new file, once for each of three more sizes, then about 4 to merge four of the biggest into {{live_bytes}}"
+    aside: true
+  - id: mix_per_day
+    label: What the mix writes in a day, at worst
+    formula: log_per_day * mix_rewrites
+    unit: bytes/day
+    how: "{{log_per_day}} of new lines, each byte written {{mix_rewrites}}"
+    aside: true

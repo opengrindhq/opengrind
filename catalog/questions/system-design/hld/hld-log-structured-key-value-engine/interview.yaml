@@ -1,0 +1,257 @@
+# The interviewer's notes for the engine, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the storage engine inside a database. Picture an online shop that keeps each shopper's
+  cart in it. Small writes arrive at a very high rate, recent carts must be read quickly, and a write we've
+  confirmed must survive a crash a moment later. How would you store the carts on one machine?
+clarifications:
+- ask: How many writes arrive?
+  answer: About {{peak_writes}} at peak, and {{avg_writes}} on average.
+  shows: question
+- ask: How big is a write?
+  answer: About {{record_bytes}}, a shopper's key and the whole cart.
+- ask: What does "confirmed" promise?
+  answer: If the client got its answer, the write survives the engine crashing or the power failing a moment
+    later.
+- ask: How long may a confirm take?
+  answer: Up to 10 milliseconds in normal running. A rare stall of the disk may take longer.
+- ask: Which carts are read?
+  answer: Mostly carts changed in the last minutes. But any cart can be asked for, and many shoppers have
+    none yet.
+- ask: How many carts are there, and how much memory?
+  answer: '{{live_keys}} on the machine, and {{memory_bytes}} of memory.'
+- ask: How fast is the disk?
+  answer: One flush takes about {{flush_ms}}. It can write {{disk_write}} in long runs.
+- ask: Are carts overwritten and deleted?
+  answer: All the time. A cart is saved again with each change, and deleted when its owner pays.
+- ask: What if the disk is lost, or the machine?
+  answer: The database above keeps copies on other machines. Design the engine for one machine.
+- ask: How fast must it restart?
+  answer: By itself, in about ten seconds.
+- ask: Do we need to change several carts at once, all or nothing?
+  answer: Not now. One key at a time.
+path:
+- phase: Scope, and what "confirmed" promises
+  minutes: 5
+  steps: []
+- phase: Making one write safe, then many
+  minutes: 10
+  steps:
+  - append
+  - safe-line
+  - share-flush
+- phase: Finding a cart, and starting again after a crash
+  minutes: 12
+  steps:
+  - remember-where
+  - sorted-file
+  - sort-in-memory
+  - restart
+- phase: Old values, deletes, and keeping reads short
+  minutes: 13
+  steps:
+  - merge
+  - delete
+  - levels
+  - skip-files
+- phase: A crash in the middle of the work
+  minutes: 5
+  steps:
+  - swap-files
+probes:
+- step: append
+  first: One shopper adds an item. What exactly does your engine write, and where?
+  push:
+  - What does the next shopper's write touch?
+  good: Adds one line with the key and the whole new value at the end of a file, and changes nothing already
+    written. Says that the last line for a key wins, and that reads pay for this.
+- step: safe-line
+  first: At what moment do you tell the client that the write is saved?
+  push:
+  - Which crashes does that survive, and which doesn't it?
+  - The client never got an answer. What does it do, and is that safe?
+  good: Answers only after the log is flushed to the disk. Knows that the operating system's memory survives
+    a crash of the engine but not a power cut. A repeated write does no harm, since it holds the whole cart
+    and the client repeats it before it sends a newer one.
+- step: share-flush
+  first: One flush takes {{flush_ms}}. How do you keep up with {{peak_writes}}?
+  push:
+  - How long can one write wait, when the disk is healthy?
+  - What happens to that wait when traffic doubles?
+  good: "One flush covers every write waiting for it, about {{writes_per_flush}} at peak. The longest wait
+    is the flush just missed plus its own, {{confirm_wait}}, unless the disk stalls. When traffic doubles, each flush carries more
+    lines, and the wait hardly changes."
+- step: remember-where
+  first: A shopper comes back after a week. How do you find her cart?
+  push:
+  - How much memory does that take for every cart we hold?
+  good: "Starts with a map from each key to its place, then sizes it: about {{index_entry}} for each of {{live_keys}},
+    which is {{index_bytes}} against {{memory_bytes}}. Says it would be fine if the keys did fit."
+- step: sorted-file
+  first: Your map of every key doesn't fit in memory. What would have to be true of the file to keep far
+    fewer entries?
+  push:
+  - How do you show that a key isn't in a file?
+  good: Sorts the file by key and keeps the first key of each block, {{block_index_bytes}} in all. One block
+    read finds the key, or proves that it isn't in that file.
+- step: sort-in-memory
+  first: Writes come in any order. Where does a sorted file come from?
+  push:
+  - A key may now be in several places. Which one do you believe?
+  - What happens if memory fills again before the last file is written?
+  good: Keeps a sorted table in memory beside the log, and writes it out in one run once its log reaches
+    about {{memtable_bytes}}.
+    Reads go from newest to oldest and stop at the first hit. Holds writes rather than keep a third table.
+- step: restart
+  first: The power fails now. Walk me through the next start.
+  push:
+  - The last line of your file is cut in half. What do you do with it, and why is that right?
+  - You're open again. Where does the next line go, and what does the restart after that one see?
+  - What sets how long the restart takes? What if the same few carts were saved over and over?
+  good: Reads the log back into memory, and stops at the first line whose checksum fails, since its flush
+    never ended and nobody was told it was saved. Cuts the bad end off before adding new lines, so that the
+    next restart doesn't stop there. The size of the logs sets the time, overwritten lines included, about {{replay_time}}
+    for two logs of {{memtable_bytes}}.
+- step: merge
+  first: It's been a day. How many files are there, and what's in them?
+  push:
+  - Reads are still arriving while you tidy up. What do they use?
+  good: "Up to {{files_per_day}}, with many old values. Merges sorted files in one pass, keeps the newer value,
+    and lets reads use the old files until the new one is ready."
+- step: delete
+  first: The shopper pays, and her cart must go. What do you write?
+  push:
+  - When is the space really free?
+  - The law says that her data must be gone within 30 days. Does your design promise that?
+  good: Writes a line that says the key is deleted, and keeps it until no older file could hold the key. For
+    a deadline, merges files with old delete lines on a timer.
+- step: levels
+  first: Which files do you merge together, and how often?
+  push:
+  - How many times is one byte written to the disk over its life?
+  - How many files does a read open in the worst case?
+  good: Cuts the data into key ranges and merges a file only with the files below that share its keys. Says
+    that each byte is written up to {{rewrite_times}}, for {{files_per_read}} at most in a read. Or merges files
+    of similar size, and says what that costs in reads and space.
+- step: skip-files
+  first: Someone with no cart opens the shop. How many disk reads is that?
+  push:
+  - Can your answer ever say a cart isn't there when it is?
+  - And a cart that changed five minutes ago. Where is that read from?
+  good: Gives each file a small set of bits in memory that says "no" for certain or "maybe". The false alarms
+    are under one in a hundred. Uses the rest of the memory, about {{cache_bytes}}, to keep blocks of the
+    newest files, so that recent carts need no disk read.
+- step: swap-files
+  first: You've merged three files into one, and you're deleting the old ones. The power fails halfway. What
+    does the next start see?
+  push:
+  - What single write makes the new file count?
+  - Your engine has just switched to a new log. Could the next start miss it?
+  good: Keeps a small log of which files count, and flushes one line that adds the new file and drops the old
+    ones. Deletes only after that. Adds a new log to the list before confirming any write in it.
+- step: change-in-place
+  first: Most databases change a page in place instead. When would you pick that?
+  good: "When reads or key ranges matter most, or every answer must take about the same time. Knows that the
+    bytes written are of the same order here, {{page_rate}} against {{background_rate}} at peak, and that the
+    difference is long runs against small scattered writes that must first read the page."
+- step: fewer-rewrites
+  first: The disk is rated for {{rated_per_day}}. Are you inside that?
+  good: Works out {{written_per_day}} at worst, so not for certain. Measures the real ratio first, then merges
+    by size in the upper levels, about {{mix_per_day}}, or buys a disk rated for more.
+- step: falling-behind
+  first: A peak lasts for hours, and your background work can't keep up. What do clients see?
+  good: New files pile up and reads slow down. Slows writes a little, then holds them. Clients see late confirms
+    and timeouts, and nothing confirmed is lost. Watches the backlog, not only the errors.
+- step: memtable-access
+  first: Can a read look in memory while a write is changing it?
+  good: Yes, with a sorted structure where a new entry is made whole and then linked in with one step, such
+    as a skip list. One thread adds the writes, and reads take no lock.
+- step: bad-disk
+  first: Your flush returns an error. Do you try again?
+  good: No. The operating system may have dropped the lines, so a second flush can succeed without them. Stops
+    confirming, and lets a copy on another machine take over.
+wrong_roads:
+- says: Answer the client as soon as the line is written to the file
+  exposes: The line may still be in the operating system's memory, and a power cut loses it after we said it
+    was saved.
+  shows: power-cut@early
+- says: Keep an entry in memory for every key
+  exposes: '{{live_keys}} at {{index_entry}} each is {{index_bytes}}, and the machine has {{memory_bytes}}.'
+  shows: index-memory@every-key
+- says: Take a deleted key out of memory and be done
+  exposes: An older file still has the cart, and the next read finds it.
+  shows: deleted-cart@removed
+- says: Merge every new file into one big file
+  exposes: Each merge rewrites {{live_bytes}} and takes {{merge_all_time}}. At peak the next file comes after
+    {{memtable_fill}}.
+  shows: merge-load@everything
+- says: Use every file found on the disk after a restart
+  exposes: A crash in the middle of deleting merged files can leave an old cart without the line that says it
+    was deleted.
+  shows: half-swap@folder
+levels:
+  mid: Adds changes to the end of a log, and flushes before the answer once asked about a power cut. Keeps
+    a sorted table in memory, writes it out as sorted files, and merges them in the background. Reads the
+    log back after a crash.
+  senior: Lets many writes share a flush, and gives the longest wait. Sizes the map of every key, and sorts
+    the file to shrink it. Merges a key range at a time, keeps delete markers long enough, and uses filters
+    and a cache to keep reads short.
+  staff: Makes a merge switch over in one flushed line, and lists each new log before using it. Counts how
+    often each byte is written against the speed and the life of the disk. Says what happens when merging
+    falls behind, when a flush fails, and when changing pages in place would be the better pick.
+rubric:
+- dimension: requirements
+  strong: Asks what "confirmed" promises, how many writes arrive, which carts are read, and what's left to
+    the database above.
+  weak: Starts drawing files without asking what a confirmed write must survive.
+  level:
+    mid: Asks about the rate of writes and what must survive a crash.
+    senior: Also asks which keys are read, and how long a confirm may take.
+    staff: Separates an engine crash, a power cut and a lost disk before designing.
+- dimension: estimation
+  strong: 'Does a sum when it decides something: flushes against writes, an entry for each key against memory,
+    a merge of everything against the time to the next file.'
+  weak: Gives sizes that decide nothing, or never checks whether the index fits.
+  level:
+    mid: Sees that one flush for each write can't keep up.
+    senior: Sizes the index in memory without being asked.
+    staff: Works out how often each byte is written, and holds it against the disk.
+- dimension: architecture
+  strong: A log, a sorted table in memory, sorted files in levels, filters, a cache, background merges and
+    a list of the files that count.
+  weak: One file changed in place with no log, or everything kept in memory.
+  level:
+    mid: Reaches the log, the table in memory and sorted files, with some help.
+    senior: Adds merging by key range, filters and a cache, each for a reason.
+    staff: Adds the list of files and its order of writes, and says how it all starts again.
+- dimension: deepDive
+  strong: Walks a crash through each step and shows that nothing confirmed is lost, and that nothing deleted
+    comes back.
+  weak: Says that the log takes care of crashes, and can't say what happens to a torn line.
+  level:
+    mid: Reads the log back and drops a torn last line.
+    senior: Explains why a delete marker must outlive the older files.
+    staff: Finds the crash in the middle of a merge alone, and fixes it with one flushed line.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a wait for the shared flush, a longer restart for a bigger table,
+    more rewriting for shorter reads.'
+  weak: Presents merging as free.
+  level:
+    mid: Knows that merging rewrites data that didn't change.
+    senior: Weighs merging by level against merging by size.
+    staff: Says when changing pages in place would win, and what would make them switch.
+- dimension: communication
+  strong: Starts from one file, and names what breaks before adding each part.
+  weak: Lists the parts of a known engine, and can't say why each one is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design, and follows one cart through it.
+    staff: Keeps time, and steers toward the crashes that are easy to miss.
+notes: 'Many candidates know the names of the parts. Ask what breaks without each one, and give credit for
+  the reason, not the name. Never hand over a fix. When someone is stuck, name a moment, such as "the power
+  fails now", and ask what is on the disk. A map of every key is a good first answer, so let them size it.
+  Merging files of similar size is a fine choice too, if they say that reads look in more files and that
+  old values take more space. Merging everything each time, or never touching the big old files, both fail.
+  Listen for two easy misses: dropping a delete marker too soon, and trusting whatever files are on the disk
+  after a crash. The sizes are assumptions, so accept others that are reasoned. Copies on other machines are
+  out of scope; bring them back only for a broken disk. Keep to the phase minutes, so that the crash in the
+  middle of a merge gets asked.'
