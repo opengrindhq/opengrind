@@ -2,22 +2,24 @@ from itertools import combinations
 
 
 def min_number_of_semesters(n: int, relations: list[list[int]], k: int) -> int:
-    # need[c] holds, one bit each, the courses that must be finished before course c + 1.
-    need = [0] * n
+    # A set of courses is one number: course c is the bit 1 << (c - 1).
+    bit = {c: 1 << (c - 1) for c in range(1, n + 1)}
+    need = {c: 0 for c in bit}  # the set of courses that must be finished before course c
     for before, after in relations:
-        need[after - 1] |= 1 << (before - 1)
+        need[after] |= bit[before]
     full = (1 << n) - 1
     unreached = n + 1
-    best = [unreached] * (1 << n)  # fewest semesters that finish exactly the courses in the mask
+    best = [unreached] * (1 << n)  # fewest semesters that finish exactly this set
     best[0] = 0
-    for done in range(1 << n):
-        here = best[done]
-        if here == unreached:
+    for done in range(full):
+        if best[done] == unreached:
             continue
-        free = [1 << c for c in range(n) if not done >> c & 1 and need[c] & done == need[c]]
-        # Finishing more courses never hurts later, so a semester takes as many open courses as it allows.
-        for pick in combinations(free, min(k, len(free))):
-            after = done + sum(pick)
-            if here + 1 < best[after]:
-                best[after] = here + 1
+        open_courses = [c for c in bit if not done & bit[c] and need[c] & done == need[c]]
+        take = min(k, len(open_courses))  # finishing more courses never hurts, so fill the semester
+        semesters = best[done] + 1
+        for pick in combinations(open_courses, take):
+            after = done
+            for c in pick:
+                after |= bit[c]
+            best[after] = kept = min(best[after], semesters)
     return best[full]

@@ -11,6 +11,7 @@ def min_number_of_semesters(n: int, relations: list[list[int]], k: int) -> int:
     while len(done) < n:
         open_courses = [c for c in range(1, n + 1) if c not in done and needs[c] <= done]
         open_courses.sort(key=lambda c: (-unlocks[c], c))
-        done.update(open_courses[:k])
+        taken = open_courses[:k]
+        done.update(taken)
         semesters += 1
     return semesters
