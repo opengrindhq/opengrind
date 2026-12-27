@@ -51,8 +51,9 @@ function assignTasks(servers, tasks) {
             free.push([servers[done], done]);
         }
         const [, server] = free.pop();
+        const finish = now + tasks[j];
+        busy.push([finish, server]);
         answers.push(server);
-        busy.push([now + tasks[j], server]);
     }
     return answers;
 }
