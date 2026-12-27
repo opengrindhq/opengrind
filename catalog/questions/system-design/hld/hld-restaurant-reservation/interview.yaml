@@ -1,0 +1,226 @@
+# The interviewer's notes for Restaurant Reservation, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a service for booking tables at restaurants. Diners pick a time and a party size, and restaurants
+  run their floor on it. It also has a waiting list, and a way to deal with people who don't show up. Where would you start?
+clarifications:
+- ask: Does a diner choose a table?
+  answer: No. A restaurant, a day, a start time on the half hour, and how many people. They're told the table's size,
+    never its number.
+  shows: question
+- ask: How long does a party keep a table?
+  answer: The restaurant sets it. Take an hour and a half for one or two people, and two hours for more.
+- ask: What happens when the evening is full?
+  answer: Diners can join a waiting list, with the earliest and latest start that suit them. When a table frees up, the
+    first in line it can seat gets the first chance.
+- ask: Who decides that someone didn't come?
+  answer: The restaurant. But a diner must not be marked by mistake with no way to put it right.
+- ask: Do restaurants still take people at the door?
+  answer: Yes, all evening, from the same tables.
+- ask: How big is it?
+  answer: About {{restaurants}}, each with {{bookings_per_restaurant}} a day. People book up to {{days_ahead}} ahead.
+- ask: How many people are only searching?
+  answer: About {{searches_per_booking}} for each booking. A results page shows {{restaurants_per_page}}, each with its
+    free times. Take the busiest time as five times the average.
+- ask: Can a time shown as free be a little old?
+  answer: Yes, by a few seconds. A confirmed booking may not be wrong.
+- ask: Do we take payments?
+  answer: A payment service exists. It can take a deposit when your rule asks for one.
+path:
+- phase: Scope, and one evening at one restaurant
+  minutes: 5
+  steps: []
+- phase: 'A first design: is a table free, and which one'
+  minutes: 8
+  steps:
+  - the-book
+  - pick-table
+- phase: Two people at once, and the waiting list
+  minutes: 14
+  steps:
+  - same-moment
+  - waiting-list
+  - offer-ends
+  - one-at-a-time
+- phase: Texts that must arrive
+  minutes: 5
+  steps:
+  - messages
+- phase: Free times in search
+  minutes: 6
+  steps:
+  - search
+- phase: The door, the empty table and the mark
+  minutes: 7
+  steps:
+  - the-door
+  - nobody-came
+  - fair-count
+probes:
+- step: the-book
+  first: A party of six wants to come at 18:00, and twelve seats are free then. How do you decide?
+  push:
+  - What do you store to answer that?
+  good: Looks for one table that seats six and is free for the whole two hours, not for free seats at one minute. Keeps
+    each table's size, and each booking's table, start and end.
+- step: pick-table
+  first: Two people want 18:00. A table for two and a table for four are both free. Which one do they get?
+  push:
+  - The restaurant wants to swap two parties' tables at the last minute. Is that a problem?
+  good: Gives them the smallest table that fits, keeps it with the booking, and tells the diner only a size and a time,
+    so the restaurant can still swap.
+- step: same-moment
+  first: One diner wants 19:00 and another wants 20:00. One table is left for both, and they tap in the same instant. What happens?
+  push:
+  - They start at different times. What exactly gets refused?
+  - Why not have the database refuse overlapping time ranges?
+  good: Shows that checking again doesn't help. Has the database refuse the second, with a row per table and half hour
+    that can't repeat, or with a range rule where the database has one. The loser is shown the next start that fits.
+- step: waiting-list
+  first: A table frees up on Thursday evening, and people are waiting for it. Walk me through the next second.
+  push:
+  - Someone who never waited is looking at that restaurant right now. What do they see?
+  - The first in line would take any start from 19:00 to 20:00. Which one do they get?
+  good: Matches the list inside the same transaction as the cancel, in the order people joined, so the table is never on
+    show in between. The first who fits gets an offer, not a booking, for the earliest start that fits.
+- step: offer-ends
+  first: The first person in line doesn't answer. What now?
+  push:
+  - They say yes at the same moment as you give up on them. Who gets the table?
+  - The program that gives up on offers has stopped. Does a very late yes still count?
+  good: A deadline of {{offer_min}}, then the next in line. A yes and an ending each check that the offer is open, and
+    which side of the deadline the database's clock is on, so only one takes effect. A no ends the offer at once. A yes checks the time itself, so
+    it's right even if the worker is down.
+- step: messages
+  first: The offer is saved, and the machine dies before the text goes out. What does the diner see?
+  push:
+  - Could the same text go out twice? Does that matter?
+  - The text service is down all evening. How long is that table kept?
+  good: Saves the text as a row in the same transaction, and a sender sends what is due, so a crash loses nothing. Each
+    sender takes a row before sending it, so a second copy goes out only when one dies halfway. Sets a latest end of
+    {{offer_limit_h}} when the offer is made, and {{offer_min}} once the text is handed over. After the latest end the table
+    goes to someone not yet asked for it, and the diner keeps their place for the next one.
+- step: one-at-a-time
+  first: Someone joins the waiting list at the very instant the last offer for a table runs out. Can the two miss each
+    other?
+  push:
+  - How many changes a second can one evening take, done your way?
+  good: Sees that one writes the list and the other frees the table, each on an old view, and nothing is refused. Makes
+    changes to one evening take turns, reading only after its turn has started. At about {{lock_ms}} each, that's
+    {{evening_rate}}, far more than one evening needs.
+- step: search
+  first: A results page shows free times for {{restaurants_per_page}}. How do you get them?
+  push:
+  - How often does one evening change, compared with how often it's shown?
+  - The page says 19:00 is free, and it isn't. What does the diner see?
+  good: Compares {{page_lookups}} with {{peak_changes}}, and writes each evening's free times again when it changes. Reads
+    them from a cache in search, and never books from them. A stale time leads to a refusal with the times that are left.
+- step: the-door
+  first: Two people walk in, and the host seats them. How do we make sure that table isn't given away online?
+  push:
+  - The host is busy, and forgets to tell the system that a party left. What happens?
+  good: The host's tablet writes to the same page under the same rules, and a walk-in is a booking that starts now. Admits
+    that a forgotten tap makes the page wrong, and that only the restaurant can fix it.
+- step: nobody-came
+  first: It's a quarter past, and the party isn't here. Who frees the table?
+  push:
+  - The diner cancels in the same second as the host marks them. Which one counts?
+  - The freed table was booked from 19:00. What do you offer to someone waiting?
+  good: Keeps the table for a wait the diner was told about, then lets the host decide, because software can't see the room.
+    Each change starts from one status, so only the first takes effect. Offers the start that's still ahead, 19:30.
+- step: fair-count
+  first: The diner says they rang to cancel, and the host never wrote it down. What does your system do?
+  push:
+  - Neither side can prove it. Who wins?
+  - Someone cancels one minute before the meal. Does that escape your rule?
+  good: The mark waits {{contest_days}} before it counts, the diner can contest it, and the restaurant has to answer in time. A
+    history of changes helps, but can't show a call nobody wrote down, so there's a stated rule for a draw. Late
+    cancels count too, and only {{strikes}} bring a deposit.
+- step: new-date
+  first: A famous restaurant opens a new date, and {{rush_taps}} arrive at once. What happens?
+  good: Sees that they'd all queue for one evening. Refuses early from the free-times sheet once it's full, caps how many
+    may wait, and offers a draw as the fairer choice.
+- step: database-fails
+  first: The database's machine dies a moment after you told a diner yes. Is the booking safe?
+  good: Yes, if a change counts as saved only once a second machine has it. Keeps two copies, so losing one doesn't stop
+    bookings, and makes sure the old machine can't say yes after the switch. Bookings pause during the switch, and open offers
+    get the lost minutes back.
+wrong_roads:
+- says: Check the table again just before saving
+  exposes: Both requests can check before either one saves.
+- says: Refuse bookings with the same table and start time
+  exposes: 19:00 and 20:00 differ, and the meals still overlap.
+  shows: overlap@omar
+- says: Free the table, and text everyone waiting
+  exposes: A stranger who is only looking can book it before any of them.
+  shows: handover@stranger
+- says: Lock the whole service for each change
+  exposes: Restaurants that share no tables would wait for each other.
+- says: Free the table automatically when the wait is over
+  exposes: The party may be sitting there, if the host forgot to say so.
+- says: Split the database to spread the bookings
+  exposes: There are {{peak_changes}} at the busiest time, and one database takes {{db_changes}}. Reading is the load.
+levels:
+  mid: Checks that a table is free for the whole meal, and picks the smallest that fits. Stops two overlapping bookings with
+    a rule in the database, once shown the case. Has a waiting list in order, with a deadline on each offer.
+  senior: Sees without a push that different start times can still clash. Matches the list inside the cancel, handles a
+    late yes, and saves each text with its change. Compares looks with changes, and gives search its own ready answers.
+  staff: 'Finds the case where a new name on the list and an ending offer miss each other, and makes one evening''s changes take
+    turns. Bounds every wait, including a text that never leaves. Gives the door, the no-show and the late cancel one fair
+    rule, and says what the restaurant''s data can''t prove.'
+rubric:
+- dimension: requirements
+  strong: Asks whether a diner picks a table, how long a meal lasts, how the waiting list is ordered, and who marks a
+    no-show.
+  weak: Starts drawing with a table booked for a single moment, and never asks how long people stay.
+  level:
+    mid: Asks how long a party keeps a table, and what happens when it's full.
+    senior: Also asks about people at the door, and how old a shown time may be.
+    staff: Also asks how a diner can put a wrong mark right, before designing one.
+- dimension: estimation
+  strong: Shows that changes are few and looks are many, and uses that to leave the database whole and give search ready
+    answers.
+  weak: Splits the database for write load that isn't there, or never compares the two.
+  level:
+    mid: Works out the changes a second when asked.
+    senior: Compares free times shown with changes made, and draws a conclusion from it.
+    staff: Also checks what one evening alone can take, and what a rush does to it.
+- dimension: architecture
+  strong: One page for each evening that every change goes through, with a sender for texts, a worker for offers, and
+    free times kept ready for search.
+  weak: Separate lists for online, the door and the waiting list, matched now and then.
+  level:
+    mid: Reaches a booking service, a database, a waiting list and something that sends texts.
+    senior: Adds ready free times for search, and texts saved with each change.
+    staff: Puts the restaurant's tablet on the same page, and says what still works when each part is down.
+- dimension: deepDive
+  strong: Walks through two overlapping bookings, a yes that meets a deadline, and a list that meets an ending offer, and says what the
+    database refuses in each.
+  weak: Says "use a transaction" without saying what is refused, or when each side reads.
+  level:
+    mid: Explains why checking again doesn't help, once shown the case.
+    senior: Handles overlapping times and the late yes alone.
+    staff: Finds a race where nothing is refused, and closes it.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: strict order against a full table, a wait against an empty one, a sheet a second
+    behind, a fee against a wrong tap.'
+  weak: Presents every choice as free, or lets software decide who came.
+  level:
+    mid: Names the cost of waiting for each person in line, once asked.
+    senior: Weighs strict order against the fastest yes, and picks one.
+    staff: Names what fairness costs both sides, and who should set each limit.
+- dimension: communication
+  strong: Uses one evening with a few tables and names, and runs every case on it.
+  weak: Talks about slots and services in general, with no example to check them on.
+  level:
+    mid: Gives an example when asked for one.
+    senior: Leads with an example, and names what breaks before each change.
+    staff: Keeps time across the phases, and steers to the hardest case left.
+notes: "Never hand over a fix. When a candidate is stuck, ask a smaller question about one evening, such as which half hours each
+  party needs. Listen for the length of the meal. Many candidates store one time for each booking, and then two meals
+  that start an hour apart don't clash. A rule on time ranges in the database is as good as a row per half hour. A
+  candidate who locks the evening from the start is fine too. Ask what still protects a table if some code forgets the lock,
+  and don't push the case where a list and an offer miss each other as if it were open. Letting everyone answer an offer at once
+  is a choice, not a mistake, if they say who loses by it. More copies of the database for search also works; ask what those copies
+  spend their time on. Limits such as the wait, the days and the number of marks are the business's to set. Judge
+  whether they have one, not which value. Judge by what the candidate reached alone: a step reached only after a nudge counts a
+  level lower. Keep to the phase minutes, so every phase gets asked."
