@@ -1,6 +1,10 @@
 def rank_documents(documents: list[str], keywords: list[str]) -> list[int]:
-    scores = []
-    for doc in documents:
+    scores = [0] * len(documents)
+    for i, doc in enumerate(documents):
         words = doc.split()
-        scores.append(sum(words.count(k) for k in keywords))
-    return sorted(range(len(documents)), key=lambda i: (-scores[i], i))
+        for keyword in keywords:
+            found = words.count(keyword)  # reads every word of the document
+            scores[i] += found
+    order = list(range(len(documents)))
+    order.sort(key=lambda d: (-scores[d], d))  # highest score first, lowest index first on ties
+    return order
