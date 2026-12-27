@@ -10,7 +10,7 @@ The picture below runs this on the fourth example, `aaabab`. Watch the second st
 
 It is correct, because no start and no half is skipped. The last start matters. On `xabab`, a loop that stops one start early never sees `abab`, which ends on the last letter.
 
-The cost is in comparing whole pieces. A text of 2,000 letters has a million cells, and the pieces hold up to 1,000 letters each. That is O(n³) time. Storing the echoes as text takes at most O(n³) space.
+The cost is in comparing whole pieces. A text of 2,000 letters has a million cells, and the pieces hold up to 1,000 letters each. That is O(n³) time. The set holds at most one text for each cell, so O(n³) is a safe bound on the space.
 
 ## Scan matching runs with hashes
 
