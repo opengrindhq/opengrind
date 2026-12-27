@@ -9,31 +9,37 @@ def winner(cells):
 
 
 def value(cells, turn):
-    w = winner(cells)
-    if w == 'X':
-        return 1
-    if w == 'O':
-        return -1
-    empty = [i for i in range(9) if cells[i] == '_']
-    if not empty:
-        return 0
-    results = []
-    for i in empty:
-        cells[i] = turn
-        results.append(value(cells, 'O' if turn == 'X' else 'X'))
-        cells[i] = '_'
-    return max(results) if turn == 'X' else min(results)
+    # The score X ends with from this board, when both players play perfectly.
+    won = winner(cells)
+    left = cells.count('_')
+    if won == 'X':
+        result = 1
+    elif won == 'O':
+        result = -1
+    elif left == 0:
+        result = 0
+    else:
+        replies = []
+        for i in range(9):
+            if cells[i] == '_':
+                cells[i] = turn
+                replies.append(value(cells, 'O' if turn == 'X' else 'X'))
+                cells[i] = '_'
+        result = max(replies) if turn == 'X' else min(replies)
+    return result
 
 
 def best_move(board: list[str]) -> list[int]:
     cells = list(''.join(board))
-    best_score, best_pos = None, None
-    for i in range(9):
-        if cells[i] != '_':
-            continue
-        cells[i] = 'X'
+    empty = [spot for spot in range(9) if cells[spot] == '_']
+    best_score = None
+    for spot in empty:
+        row, col = spot // 3, spot % 3
+        cells[spot] = 'X'
         score = value(cells, 'O')
-        cells[i] = '_'
+        cells[spot] = '_'
+        # Only a higher score replaces the best, so a tie keeps the earlier square.
         if best_score is None or score > best_score:
-            best_score, best_pos = score, i
-    return [best_score, best_pos // 3, best_pos % 3]
+            best_score, best_row, best_col = score, row, col
+    answer = [best_score, best_row, best_col]
+    return answer

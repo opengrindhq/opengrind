@@ -1,10 +1,18 @@
-A 3x3 tic-tac-toe game is in progress. Each cell is `X`, `O`, or `_` for empty. It is X's turn, and both players play perfectly from here on.
+A 3x3 game of tic-tac-toe is in progress. Each cell of `board` is `X`, `O`, or `_` for empty. X moves next, then the players take turns, and both play perfectly from here on.
 
-Play goes on until someone completes a line of three (a row, a column or a diagonal), or the board fills up. Scores are from X's side: a win for X is 1, a draw is 0, and a win for O is -1.
+The game ends when a player completes a line of three (a row, a column or a diagonal), or when the board is full. Its score is counted for X:
 
-Choose the move for X that gives the best score. Return the score X can force, and that move's row and column, counted from 0 at the top left. If several moves give the best score, prefer the smallest row, then the smallest column.
+- `1` if X completes a line
+- `0` for a draw, a full board with no line
+- `-1` if O completes a line
 
-Return `[score, row, column]`.
+How soon a win comes makes no difference: winning now and winning later both score `1`.
+
+<figure data-figure="question"></figure>
+
+Find X's best move, the one with the highest score X can be sure of. If several moves share it, choose the smallest row, then the smallest column.
+
+Return `[score, row, column]`: that score, and the row and column of the move, counted from 0 at the top left.
 
 ## Constraints
 
