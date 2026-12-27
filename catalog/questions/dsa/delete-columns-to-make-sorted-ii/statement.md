@@ -1,12 +1,15 @@
-You are given `n` words, all of the same length. Picture them as rows of letters, where column `c` is the letter at position `c` of every word.
+You are given `strs`, a list of n words, all of the same length. Stack them one above another, so that each word is a row of letters. Column c then holds the letter at position c of every word.
 
-You may delete any set of columns. Deleting a column removes it from every word. After the deletions, the words must be in lexicographic (dictionary) order: each word is less than or equal to the word after it.
+<figure data-figure="question"></figure>
 
-Deleting every column leaves empty words, which count as in order. Return the fewest columns you must delete.
+You may delete any set of columns. Deleting a column removes that letter from every word. The letters left in each word keep their order.
+
+Afterwards the words must be in dictionary order from top to bottom, without moving any word. Each word must come before the next one or be equal to it.
+
+Return the fewest columns you must delete. It can be 0. Deleting every column is allowed, because empty words are equal.
 
 ## Constraints
 
-- `1 <= strs.length <= 100`
-- `1 <= strs[i].length <= 100`
-- Every word has the same length.
-- Each word uses only lowercase English letters.
+- 1 <= n <= 100, where n is the number of words
+- 1 <= length of each word <= 100
+- Every word uses only the lowercase letters a to z
