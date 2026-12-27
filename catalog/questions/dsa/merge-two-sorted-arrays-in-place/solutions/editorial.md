@@ -44,15 +44,19 @@ Color the values that belong in `first` blue and the rest orange. Each array is 
 
 <figure data-figure="passes"></figure>
 
-A pass with gap `g` swaps an orange value with a blue one `g` places to its right. The mixed stretch keeps its shape, orange then blue. If it was at most `2g` long, it is at most `g` long afterwards.
+Why does a pass always shorten it that much? Say the gap is `g` and the mixed stretch is at most `2g` long. Cut it into two lines of `g` places, one above the other. Now each pair the pass compares is one column. Watch which line ends up with one colour.
 
-The first gap is at least half the row, and each later gap is at least half the one before. So the rule holds in every pass. After gap 1 the stretch is at most one place long, and one place can't be mixed.
+<figure data-figure="fold"></figure>
+
+So the stretch is at most `g` long afterwards. Pairs that reach outside the stretch change no colours, because everything before it is blue and everything after it is orange.
+
+The first gap is at least half the row, and each later gap is at least half the one before. So the stretch is never longer than `2g` when a pass starts. Before the last pass it is at most two places, one orange beside one blue. One sweep over neighbours swaps them.
 
 Nothing here depends on where we split blue from orange. Every split ends up unmixed, so the whole row is sorted.
 
 ### Where it breaks
 
-- **Rounding down.** A gap of 3 would be followed by 1, which is less than half of 3. On `first = [-5, -1, 3]` and `second = [-4, 0, 2, 8]`, `first` ends as `[-5, -1, -4]`.
+- **Rounding down.** A gap of 3 would be followed by 1, which is less than half of 3. On the second example, `first` ends as `[2, 1]`.
 - **Stopping at 2.** Neighbours are never compared. The second example ends with `first = [1, 3]`.
 - **Never stopping.** Half of 1, rounded up, is 1 again. The code must end the loop itself after gap 1.
 
