@@ -1,0 +1,184 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a service where people upload pictures and share them by link. The same picture is stored once, however many people upload it,
+  and each person can still delete their own. There are {{uploads_day}} a day and {{peak_views}} at peak, from all over the world. A deleted
+  link must stop working everywhere within about a minute.
+plan:
+- part: 'Scope: what is the same, who may open it, what a delete means'
+  minutes: 5
+- part: A first design with one upload and one link
+  minutes: 5
+- part: One file for many people, and deletes that meet uploads
+  minutes: 15
+- part: The split, viewers far away, and deletes in caches
+  minutes: 15
+- part: The storage bill
+  minutes: 5
+checkpoints:
+- id: half-upload
+  case: An upload server dies halfway through Maya's upload. Can she end up with a link that opens nothing?
+  passes: No. The file is saved before the row, so the worst left behind is a file nobody uses.
+  steps:
+  - own-copy
+  hints:
+  - Two things are saved for each upload. Which one can people see?
+  - If only one of them survives, which one does no harm alone?
+  - Save the file first, and the row that points at it second.
+- id: second-copy
+  case: Omar uploads the very file Maya uploaded yesterday. What does your system store for him?
+  passes: Only a new link row, with him as its owner. The file is found by a hash of its bytes, and isn't stored again.
+  steps:
+  - by-content
+  hints:
+  - You can't compare his file with billions of others.
+  - Work out something short from the bytes, the same for the same bytes.
+  - Hash the file on the server, look the hash up, and add only a link.
+- id: lying-phone
+  case: A phone says its picture has Goat's hash, but sends a different picture. Who ever sees the wrong one?
+  passes: Nobody. The server works out the hash from the bytes it received.
+  steps:
+  - by-content
+  - hash-only
+  hints:
+  - Whose word is the hash?
+  - What would the next person who uploads the real Goat get?
+  - Never use a hash that a phone worked out as the name of a picture.
+- id: one-deletes
+  case: Maya deletes Goat, and Omar still shares it. What does each of their links do?
+  passes: Hers says "not found". His opens as before, because the file stays while any link needs it.
+  steps:
+  - count-links
+  hints:
+  - Which of the things you stored belongs to Maya alone?
+  - You need to know how many links lead to the file.
+  - Remove her link, take one off the picture's count, and keep the file until it's zero.
+- id: twice-deleted
+  case: Maya's phone sends her delete twice. What is the picture's count after that?
+  passes: One lower, not two. The second try finds no link row, so it takes nothing off.
+  steps:
+  - count-links
+  hints:
+  - What does the second try find?
+  - The count should move only when a link row does.
+  - Change the link's row and the count in one transaction, and stop if no link row was removed.
+- id: same-second
+  case: Omar deletes the last link in the same second as Priya uploads Goat. Does her link open?
+  passes: Yes, in both orders. Her server adds one without looking first, and if no row changed, it stores her file as a new picture.
+  steps:
+  - same-moment
+  hints:
+  - Write the two people's actions one after another, then swap them.
+  - What if her server looked just before his delete?
+  - Make the change first, and read how many rows it changed.
+- id: late-removal
+  case: A request to remove the old Goat arrives after Priya's new copy is stored. Which file goes?
+  passes: Only the old one. Each stored file has a place of its own, so the request can't name hers.
+  steps:
+  - delete-file
+  hints:
+  - What does the late request ask for, exactly?
+  - It does harm only if both files share a name.
+  - Give every stored file a new random place, and let the picture's row say which is in use.
+- id: forgotten-file
+  case: A server stores a file and dies before saving any row. Who removes that file, and when?
+  passes: The cleaner, {{file_wait}} later. The place was on the delete list before the file was stored. If the server was only slow, it finds its place marked or gone, and
+    stores the file again at a new one.
+  steps:
+  - delete-file
+  hints:
+  - Nobody can clean up what nobody wrote down.
+  - When could you write the place down, so that a crash can't come first?
+  - List the place before storing the file, and take it off when a row uses it.
+- id: split-count
+  case: Your rows are on many databases. Omar uploads a copy of Goat. How many databases does that one upload have to change together?
+  passes: One. Rows are split by picture, so Goat's row and every link to it are in one shard.
+  steps:
+  - split-database
+  hints:
+  - Which two rows have to agree after the upload?
+  - They need to live on the same database.
+  - Split by the picture's hash, and start each link with characters that name its part.
+- id: dead-shard
+  case: The machine that holds Goat's rows dies a second after Omar's delete was confirmed. Does his link come back?
+  passes: No. A standby had saved and applied the delete before it was confirmed, and takes over. Views go on, while uploads and deletes wait.
+  steps:
+  - split-database
+  hints:
+  - Where else was the delete saved when he was told it worked?
+  - A copy made a little later could have missed it.
+  - Confirm a change only once a second machine has saved it too.
+- id: sydney
+  case: Lena opens a link in Sydney, {{round_trip}} away from your servers. Roughly how long until she sees the picture?
+  passes: About {{near_load}} when the site in Sydney has it and her connection is fast. From your own servers it would be {{far_load}}. A slow
+    phone line adds its own time to both.
+  steps:
+  - near-viewers
+  hints:
+  - Loading a picture takes more than one trip.
+  - Count {{load_trips}}. What decides how long each one takes?
+  - Keep copies in caches in many cities, so that the trips are short.
+- id: cached-delete
+  case: Priya deletes her link while Sydney has the picture. When does it stop opening there, and what happens to Maya's link to the same picture?
+  passes: Hers stops within about {{link_ttl}}. Maya's goes on, and the bytes don't have to be fetched again.
+  steps:
+  - check-link
+  hints:
+  - The site keeps something for each link, and something for the picture.
+  - One of those should run out quickly. The other never changes.
+  - Keep the link's answer for a minute, and the bytes for long under the file's place.
+- id: browser-copy
+  case: Lena opened Priya's link just before the delete, and her browser has the picture. She opens the link again two minutes later. What does she see?
+  passes: '"Not found". The browser asks the site before showing its copy, and the site''s answer has run out by then.'
+  steps:
+  - check-link
+  hints:
+  - Which cache is the closest to Lena?
+  - It may keep the bytes, as long as it asks first.
+  - Tell the browser to check with the site every time.
+- id: old-and-busy
+  case: Goat was first stored two years ago, and today a new link to it is on a busy forum. Does it sit in cheap storage?
+  passes: No. Files move by when they were last asked for, so the first read brings it back.
+  steps:
+  - cheaper-store
+  hints:
+  - Is the file as new as the link?
+  - What tells you a file is busy, if its age doesn't?
+  - Move files by their last read, not by their upload.
+- id: viral-row
+  case: One picture is {{viral_share}} of all uploads at peak. Can its one row take that?
+  passes: Yes. That's {{viral_uploads}}, and one row takes about {{row_changes}}. Beyond that, add several people's links in one transaction.
+  steps:
+  - same-moment
+  - busy-row
+  hints:
+  - Changes to one row happen one after another.
+  - How long does each change hold the row?
+  - Compare the picture's uploads a second with a thousand milliseconds over that time.
+self_check:
+  mid:
+  - I asked what counts as the same picture, and how fast a delete must work.
+  - I found copies by hashing the bytes on the server.
+  - I gave each person their own link row, apart from the picture's row.
+  - I kept a count, so one person's delete leaves the others alone.
+  - I put caches near the viewers.
+  senior:
+  - I closed the gap between the last delete and a new upload, in both orders.
+  - I gave each file its own place, and wrote down what to clean up.
+  - I split the rows by picture, and could find the shard from a link.
+  - I made a delete reach every cache within about a minute.
+  - I moved files to cheaper storage by last read.
+  staff:
+  - I checked what a crash leaves behind at every point.
+  - I sized the link checks, and gave the worst case.
+  - I said what a dead machine and a dark region cost each promise.
+  - I covered take-downs, wrong counts, and what "already here" gives away.
+variants:
+- id: private-albums
+  title: Pictures only friends may open
+  change: A link is no longer enough. Each picture has a list of people who may open it. What does the site in Sydney now have to check, and what
+    can it still keep?
+- id: end-dates
+  title: Links that end by themselves
+  change: Each link can have an end date. Who removes it, what happens to the picture's count, and what do the caches need to know?
+- id: big-files
+  title: Any file, up to 50 GB
+  change: People share videos and disk images as well. What changes about the upload, the hash, and storing parts that two files have in common?
