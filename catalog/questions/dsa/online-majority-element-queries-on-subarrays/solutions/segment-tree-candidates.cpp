@@ -7,22 +7,25 @@ using namespace std;
 
 class MajorityChecker {
     int size;
-    // Each node holds a candidate value and a count from pairing off different values inside its range.
-    vector<int> value, count;
+    // Each node keeps what is left of its stretch after pairing off different values:
+    // one value, and how many extra copies of it. The children of a node are 2 * node and 2 * node + 1.
+    vector<int> value, extra;
+    // Where each value appears, in increasing order.
     unordered_map<int, vector<int>> positions;
 
-    static pair<int, int> merge(int v1, int c1, int v2, int c2) {
-        if (c1 == 0) return {v2, c2};
-        if (c2 == 0) return {v1, c1};
-        if (v1 == v2) return {v1, c1 + c2};
-        if (c1 >= c2) return {v1, c1 - c2};
-        return {v2, c2 - c1};
+    // Equal values add up. Different values cancel one for one, and the larger side keeps the rest.
+    static pair<int, int> merge(int v1, int e1, int v2, int e2) {
+        if (e1 == 0) return {v2, e2};
+        if (e2 == 0) return {v1, e1};
+        if (v1 == v2) return {v1, e1 + e2};
+        if (e1 >= e2) return {v1, e1 - e2};
+        return {v2, e2 - e1};
     }
 
+    // Fills a node from its two children.
     void pull(int node) {
-        auto [v, c] = merge(value[2 * node], count[2 * node], value[2 * node + 1], count[2 * node + 1]);
-        value[node] = v;
-        count[node] = c;
+        int a = 2 * node, b = 2 * node + 1;
+        tie(value[node], extra[node]) = merge(value[a], extra[a], value[b], extra[b]);
     }
 
 public:
@@ -30,34 +33,38 @@ public:
         size = 1;
         while (size < (int)arr.size()) size *= 2;
         value.assign(2 * size, 0);
-        count.assign(2 * size, 0);
+        extra.assign(2 * size, 0);
         for (int i = 0; i < (int)arr.size(); i++) {
             value[size + i] = arr[i];
-            count[size + i] = 1;
+            extra[size + i] = 1;
             positions[arr[i]].push_back(i);
         }
         for (int node = size - 1; node >= 1; node--) pull(node);
     }
 
     int query(int left, int right, int threshold) {
-        int v = 0, c = 0;
+        int candidate = 0, candidateExtra = 0;
         int lo = left + size, hi = right + size + 1;
+        // Climb from the leaves. Take a node whole when its parent would reach outside the window.
         while (lo < hi) {
-            if (lo & 1) {
-                tie(v, c) = merge(v, c, value[lo], count[lo]);
+            if (lo % 2 == 1) {
+                int taken = lo;
+                tie(candidate, candidateExtra) = merge(candidate, candidateExtra, value[taken], extra[taken]);
                 lo++;
             }
-            if (hi & 1) {
+            if (hi % 2 == 1) {
                 hi--;
-                tie(v, c) = merge(v, c, value[hi], count[hi]);
+                int taken = hi;
+                tie(candidate, candidateExtra) = merge(candidate, candidateExtra, value[taken], extra[taken]);
             }
-            lo >>= 1;
-            hi >>= 1;
+            lo /= 2;
+            hi /= 2;
         }
-        auto it = positions.find(v);
-        if (it == positions.end()) return -1;
-        const vector<int>& pos = it->second;
-        int occurrences = upper_bound(pos.begin(), pos.end(), right) - lower_bound(pos.begin(), pos.end(), left);
-        return occurrences >= threshold ? v : -1;
+        // No other value can reach the threshold, so counting this one settles it.
+        const vector<int>& pos = positions[candidate];
+        int first = lower_bound(pos.begin(), pos.end(), left) - pos.begin();
+        int past = upper_bound(pos.begin(), pos.end(), right) - pos.begin();
+        int occurrences = past - first;
+        return occurrences >= threshold ? candidate : -1;
     }
 };
