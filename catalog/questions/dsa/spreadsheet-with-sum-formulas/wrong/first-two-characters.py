@@ -4,16 +4,21 @@ class Spreadsheet:
         self.cells = {}
 
     def set_cell(self, cell: str, value: int) -> None:
-        self.cells[cell[:2]] = value
+        key = cell[:2]
+        self.cells[key] = value
 
     def reset_cell(self, cell: str) -> None:
-        self.cells.pop(cell[:2], None)
+        key = cell[:2]
+        self.cells.pop(key, None)
 
     def get_value(self, formula: str) -> int:
+        terms = formula[1:].split("+")
         total = 0
-        for term in formula[1:].split("+"):
+        for term in terms:
             if term[0].isdigit():
-                total += int(term)
+                number = int(term)
             else:
-                total += self.cells.get(term[:2], 0)
+                key = term[:2]
+                number = self.cells.get(key, 0)
+            total += number
         return total

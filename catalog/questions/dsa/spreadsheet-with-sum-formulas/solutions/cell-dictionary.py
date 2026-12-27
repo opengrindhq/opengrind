@@ -10,10 +10,13 @@ class Spreadsheet:
         self.cells.pop(cell, None)
 
     def get_value(self, formula: str) -> int:
+        # Drop the "=", then split "X+Y" into its two terms.
+        terms = formula[1:].split("+")
         total = 0
-        for term in formula[1:].split("+"):
+        for term in terms:
             if term[0].isdigit():
-                total += int(term)
+                number = int(term)
             else:
-                total += self.cells.get(term, 0)
+                number = self.cells.get(term, 0)
+            total += number
         return total

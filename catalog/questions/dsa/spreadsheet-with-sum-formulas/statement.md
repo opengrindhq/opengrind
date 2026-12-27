@@ -1,18 +1,20 @@
-Build a spreadsheet that stores integers in named cells and answers two-term sum formulas.
+Build a spreadsheet that keeps a number in each cell and works out sums of two terms.
 
-The sheet has 26 columns, lettered `A` to `Z`, and a number of rows chosen when it is created. Every cell starts at 0. A cell name is one column letter followed by a row number counted from 1, such as `B7`. Each cell holds a whole number from 0 up to 100000.
+The sheet has 26 columns, lettered `A` to `Z`, and its rows are numbered from 1. A cell's name is its column letter followed by its row number, such as `B7` or `C12`. Every cell starts at 0.
 
-Implement the Spreadsheet class:
+Implement the class `Spreadsheet`:
 
-- `Spreadsheet(rows)` creates a sheet with the given number of rows, where every cell starts at 0.
-- `set_cell(cell, value)` stores `value` in the named cell, replacing whatever was there.
-- `reset_cell(cell)` puts the named cell back to 0.
-- `get_value(formula)` takes a formula with two terms, written `=X+Y`. Each term is a cell name or a plain number, and the method returns the total. A cell that was never set, or was reset, contributes 0.
+- `Spreadsheet(rows)` creates a sheet with `rows` rows.
+- `set_cell(cell, value)` stores `value` in the named cell, replacing the number that was there.
+- `reset_cell(cell)` puts the named cell back to 0. The cell may already be 0.
+- `get_value(formula)` returns the total of a formula written `=X+Y`. Each of `X` and `Y` is a cell name or a plain number. Both may name the same cell. The formula is not stored in the sheet.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= rows <= 10^3`
 - `0 <= value <= 10^5`
-- Each formula is `=X+Y`, where each term is a valid cell name or a plain number from 0 to `10^5`
-- A cell name is a capital letter from `A` to `Z`, followed by a row number from 1 to `rows`
-- At most `10^4` calls in total are made to `set_cell`, `reset_cell` and `get_value`
+- A cell name is a capital letter from `A` to `Z`, followed by a row number from 1 to `rows`.
+- A plain number in a formula is a whole number from 0 to `10^5`.
+- At most `10^4` calls in total are made to `set_cell`, `reset_cell` and `get_value`.

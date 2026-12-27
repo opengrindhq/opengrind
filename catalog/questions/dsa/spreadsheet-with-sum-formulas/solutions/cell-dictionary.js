@@ -29,13 +29,17 @@ class Spreadsheet {
      * @return {number}
      */
     getValue(formula) {
+        // Drop the "=", then split "X+Y" into its two terms.
+        const terms = formula.slice(1).split("+");
         let total = 0;
-        for (const term of formula.slice(1).split("+")) {
+        for (const term of terms) {
+            let number;
             if (term[0] >= "0" && term[0] <= "9") {
-                total += Number(term);
+                number = Number(term);
             } else {
-                total += this.cells.get(term) ?? 0;
+                number = this.cells.get(term) ?? 0;
             }
+            total += number;
         }
         return total;
     }
