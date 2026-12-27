@@ -1,10 +1,13 @@
-A plane has `n` seats. Passenger `i` holds the ticket for seat `i`, for every `i` from 1 to `n`.
+A plane has `n` seats and `n` passengers. Seat `i` belongs to passenger `i`, for every `i` from 1 to `n`.
 
-Passenger 1 has misplaced the ticket and walks to a seat chosen uniformly at random from all `n` seats, their own included.
+The passengers board one at a time, in order, from 1 to `n`:
 
-Passengers 2 through `n` then board one at a time. Each one goes to their assigned seat when it is free. When that seat is already taken, they choose uniformly at random among the free seats.
+- Passenger 1 has lost their ticket. They sit in a seat picked uniformly at random from all `n` seats, their own included.
+- Each passenger after that sits in their own seat if it is free. If it is taken, they pick uniformly at random from the free seats.
 
-Return the probability that passenger `n` ends up in their assigned seat.
+Return the probability that passenger `n` sits in their own seat.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
