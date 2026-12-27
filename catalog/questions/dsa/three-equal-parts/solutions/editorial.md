@@ -4,7 +4,7 @@ Three parts must read the same number, but we don't know where any of them ends.
 
 The simplest way is to try every pair of cuts. Read the three parts as binary numbers and compare them. Return the first pair where all three are equal.
 
-The picture below walks the first example. The grid has a cell for every pair of cuts: the row is `i`, the end of the first part, and the column is `j`, the start of the third. Each step fills one row.
+The picture below walks the first example. The grid has a cell for every pair of cuts: the row is `i`, the end of the first part, and the column is `j`, the start of the third. Each step tries one row, and the last one stops at the pair that works.
 
 <figure data-figure="every-cut"></figure>
 
