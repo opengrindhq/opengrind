@@ -49,15 +49,16 @@ private:
             int square = q.front();
             q.pop();
             int r = square / cols, c = square % cols;
+            int moves = dist[square] + 1;
             for (int k = 0; k < 8; k++) {
                 int nr = r + dr[k], nc = c + dc[k];
                 if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
                 int nxt = nr * cols + nc;
                 if (dist[nxt] == -1) {
-                    dist[nxt] = dist[square] + 1;
+                    dist[nxt] = moves;
                     parents[nxt].push_back(square);
                     q.push(nxt);
-                } else if (dist[nxt] == dist[square] + 1) {
+                } else if (dist[nxt] == moves) {
                     parents[nxt].push_back(square);
                 }
             }

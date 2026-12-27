@@ -47,12 +47,13 @@ class KnightRoutes:
             square = queue[head]
             head += 1
             r, c = divmod(square, self.cols)
+            moves = dist[square] + 1
             for dr, dc in MOVES:
                 nr, nc = r + dr, c + dc
                 if 0 <= nr < self.rows and 0 <= nc < self.cols:
                     nxt = nr * self.cols + nc
                     if dist[nxt] == -1:
-                        dist[nxt] = dist[square] + 1
+                        dist[nxt] = moves
                         parents[nxt].append(square)
                         queue.append(nxt)
         return dist, parents

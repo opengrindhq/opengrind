@@ -46,15 +46,16 @@ class KnightRoutes {
         for (let head = 0; head < queue.length; head++) {
             const square = queue[head];
             const r = Math.floor(square / this.cols), c = square % this.cols;
+            const moves = dist[square] + 1;
             for (let k = 0; k < 8; k++) {
                 const nr = r + DR[k], nc = c + DC[k];
                 if (nr < 0 || nr >= this.rows || nc < 0 || nc >= this.cols) continue;
                 const nxt = nr * this.cols + nc;
                 if (dist[nxt] === -1) {
-                    dist[nxt] = dist[square] + 1;
+                    dist[nxt] = moves;
                     parents[nxt].push(square);
                     queue.push(nxt);
-                } else if (dist[nxt] === dist[square] + 1) {
+                } else if (dist[nxt] === moves) {
                     parents[nxt].push(square);
                 }
             }
