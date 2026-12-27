@@ -1,8 +1,12 @@
-Given a calendar date (a year, a month and a day) and a number of days `days`, return the date that comes `days` days later, in the Gregorian calendar. Do not use any built-in date or time functions; work it out with plain arithmetic.
+You are given a calendar date, as a `year`, a `month` and a `day`, and a number of days, `days`. Return the date that comes `days` days later in the Gregorian calendar, the one in everyday use. If `days` is 0, return the same date.
 
-Return the answer as a list of three integers: `[year, month, day]`.
+<figure data-figure="question"></figure>
 
-A year is a leap year when it is divisible by 4, except that a year divisible by 100 is not a leap year unless it is also divisible by 400. February has 29 days in a leap year and 28 otherwise. The answer's year may be greater than 9999.
+Do not use any built-in date or time functions. Work it out with plain arithmetic.
+
+Return the answer as a list of three integers: `[year, month, day]`. Its year may be greater than 9999.
+
+February has 29 days in a leap year and 28 in any other year. A year divisible by 4 is a leap year, with one exception: a year divisible by 100 is a leap year only if it is also divisible by 400.
 
 ## Constraints
 
