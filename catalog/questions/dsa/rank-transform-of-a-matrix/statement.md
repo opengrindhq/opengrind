@@ -1,14 +1,13 @@
-You are given a grid of integers with `m` rows and `n` columns. Replace every value with a rank: an integer, starting at 1, that says how large the value is compared with the other values in its row and its column.
+You are given a grid of integers with `m` rows and `n` columns. Replace each value with its **rank**, an integer that is at least 1. The ranks must follow two rules for any two cells in the same row or the same column:
 
-For any two cells that share a row or a column:
-
-- A smaller value gets a smaller rank.
+- The smaller value gets the smaller rank.
 - Equal values get equal ranks.
-- A larger value gets a larger rank.
 
-Two cells that share neither a row nor a column have no rule between them. Give every cell the smallest rank it can have while all of these rules hold.
+Two cells that share neither a row nor a column have no rule between them, even if their values are equal.
 
-Return the new grid, with the same size as the input.
+Give every cell the smallest rank these rules allow. Return the ranks as a new grid of the same size.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

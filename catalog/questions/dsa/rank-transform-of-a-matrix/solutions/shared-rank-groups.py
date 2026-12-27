@@ -14,22 +14,26 @@ def matrix_rank_transform(matrix: list[list[int]]) -> list[list[int]]:
 
     start = 0
     while start < len(cells):
+        value = cells[start][0]
         end = start
-        while end < len(cells) and cells[end][0] == cells[start][0]:
+        while end < len(cells) and cells[end][0] == value:
             end += 1
         group = cells[start:end]
-        # Equal cells in one row or column must share a rank, so join their rows and columns.
+        # Equal cells in one row or column must share a rank, so each cell joins its row to its column.
         for _, r, c in group:
             parent[root_of(r)] = root_of(m + c)
+        # For each group, the largest rank used so far in any of its rows and columns.
         best: dict[int, int] = {}
         for _, r, c in group:
             root = root_of(r)
             best[root] = max(best.get(root, 0), last_rank[r], last_rank[m + c])
         for _, r, c in group:
-            new_rank = best[root_of(r)] + 1
+            bar = best[root_of(r)]
+            new_rank = bar + 1
             answer[r][c] = new_rank
             last_rank[r] = new_rank
             last_rank[m + c] = new_rank
+        # Undo the joins: the next value makes its own.
         for _, r, c in group:
             parent[r] = r
             parent[m + c] = m + c

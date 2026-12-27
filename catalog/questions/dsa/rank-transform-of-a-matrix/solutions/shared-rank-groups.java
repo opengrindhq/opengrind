@@ -26,12 +26,15 @@ class Solution {
 
         int start = 0;
         while (start < cells.length) {
+            int value = cells[start][0];
             int end = start;
-            while (end < cells.length && cells[end][0] == cells[start][0]) end++;
+            while (end < cells.length && cells[end][0] == value) end++;
+            // Equal cells in one row or column must share a rank, so each cell joins its row to its column.
             for (int k = start; k < end; k++) {
                 int r = cells[k][1], c = m + cells[k][2];
                 parent[rootOf(r)] = rootOf(c);
             }
+            // For each group, the largest rank used so far in any of its rows and columns.
             Map<Integer, Integer> best = new HashMap<>();
             for (int k = start; k < end; k++) {
                 int r = cells[k][1], c = m + cells[k][2];
@@ -40,11 +43,13 @@ class Solution {
             }
             for (int k = start; k < end; k++) {
                 int r = cells[k][1], c = cells[k][2];
-                int value = best.get(rootOf(r)) + 1;
-                answer[r][c] = value;
-                lastRank[r] = value;
-                lastRank[m + c] = value;
+                int bar = best.get(rootOf(r));
+                int newRank = bar + 1;
+                answer[r][c] = newRank;
+                lastRank[r] = newRank;
+                lastRank[m + c] = newRank;
             }
+            // Undo the joins: the next value makes its own.
             for (int k = start; k < end; k++) {
                 parent[cells[k][1]] = cells[k][1];
                 parent[m + cells[k][2]] = m + cells[k][2];
