@@ -37,7 +37,7 @@ Suppose a meeting conflicts with an earlier one. That one is still running when 
 
 Suppose it conflicts only with later ones. One of them starts before our meeting ends. The next in order starts no later than that one, so it starts in time too.
 
-Meetings with equal starts can come in either order. The later of the two in the order finds the earlier one, and the earlier one can find the later.
+Meetings with equal starts can come in either order. The later of the two in the order finds a partner behind it, and the earlier one can find the next in line.
 
 ### Two near misses
 
