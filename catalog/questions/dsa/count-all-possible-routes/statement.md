@@ -1,10 +1,16 @@
-You have `locations.length` cities. City `i` sits at position `locations[i]` on a straight road. The positions are distinct.
+There are `n` cities on a straight road, and `locations[i]` is the position of city `i`. No two cities share a position, and they can be listed in any order.
 
-You begin in city `start` with `fuel` units of fuel. One move takes you from your current city to any other city `j`. It costs `|locations[i] - locations[j]|` fuel, where `i` is the city you are leaving. You cannot make a move that costs more fuel than you have left.
+You start in city `start` with `fuel` units of fuel. A move takes you from city `i` to any other city `j`. It costs `|locations[i] - locations[j]|` fuel, and you can't make a move that costs more than you have left.
 
-A route is a sequence of moves that begins at `start` and ends at `finish`. A route may visit any city any number of times, including `start` and `finish`. It may pass through `finish` and carry on before it ends. A route with no moves counts when `start` and `finish` are the same city. A route is valid when the total cost of its moves is at most `fuel`.
+A route is a sequence of moves from `start` that ends in `finish`.
 
-Return how many valid routes go from `start` to `finish`, modulo `10^9 + 7`.
+- It may visit any city any number of times, including `start` and `finish`. It may pass through `finish` and carry on.
+- It doesn't have to use all the fuel.
+- If `start` and `finish` are the same city, the route with no moves counts.
+
+Return the number of different routes from `start` to `finish`, modulo `10^9 + 7`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
