@@ -1,8 +1,14 @@
-You are given a circular linked list with an even number of nodes, N. The values are given in order around the circle, starting from the head.
+In a circular linked list, each node leads to the next one, and the last node leads back to the first. The first node is called the head.
 
-Split it into two circular lists of equal size. The first list takes the first N/2 nodes, and the second list takes the last N/2 nodes. Each new list is circular, so its last node points back to its own first node. The tests check only the returned values, not the pointers.
+You get a circular linked list with an even number of nodes as a list, `values`. It holds the nodes' values in order, starting from the head. After the last value, the circle goes back to `values[0]`.
 
-Return a list of two lists: the first holds the values of the first new list in order from its head, and the second holds the values of the second new list in order from its head.
+<figure data-figure="question"></figure>
+
+Split it into two circular linked lists of equal size. The first takes the first half of the nodes, and the second takes the other half. In each new list, the nodes keep their order, and the last node leads back to that list's own first node.
+
+Return a list of two lists: the values of the first new list, then the values of the second, each read once round from its own first node. Only these values are checked.
+
+Values can repeat.
 
 ## Constraints
 

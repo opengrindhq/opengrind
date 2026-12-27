@@ -4,10 +4,11 @@ class Solution {
         List<Integer> first = new ArrayList<>();
         List<Integer> second = new ArrayList<>();
         for (int i = 0; i < values.length; i++) {
+            int value = values[i];
             if (i < half) {
-                first.add(values[i]);
+                first.add(value);
             } else {
-                second.add(values[i]);
+                second.add(value);
             }
         }
         List<List<Integer>> result = new ArrayList<>();
