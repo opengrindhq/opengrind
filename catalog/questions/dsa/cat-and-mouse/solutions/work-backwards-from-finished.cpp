@@ -8,63 +8,59 @@ public:
     int catMouseGame(vector<vector<int>>& graph) {
         const int UNDECIDED = 0, MOUSE_WINS = 1, CAT_WINS = 2;
         int n = (int)graph.size();
-        auto stateIndex = [n](int mouse, int cat, int turn) { return (mouse * n + cat) * 2 + turn; };
-        vector<int> result(2 * n * n, UNDECIDED);
-        vector<int> movesLeft(2 * n * n, 0);
+        // A position is turn, mouse, cat. Turn 0: the mouse moves next; turn 1: the cat moves next.
+        vector<vector<vector<int>>> result(2, vector<vector<int>>(n, vector<int>(n, UNDECIDED)));
+        queue<tuple<int, int, int>> pending;
+        // The chase is over once the mouse is in the hole or both share a node, whoever moves next.
         for (int mouse = 0; mouse < n; mouse++) {
             for (int cat = 1; cat < n; cat++) {
-                movesLeft[stateIndex(mouse, cat, 0)] = (int)graph[mouse].size();
-                int catMoves = 0;
-                for (int x : graph[cat]) {
-                    if (x != 0) catMoves++;
+                if (mouse != 0 && mouse != cat) continue;
+                for (int turn = 0; turn < 2; turn++) {
+                    result[turn][mouse][cat] = mouse == 0 ? MOUSE_WINS : CAT_WINS;
+                    pending.push(make_tuple(mouse, cat, turn));
                 }
-                movesLeft[stateIndex(mouse, cat, 1)] = catMoves;
             }
         }
-        queue<tuple<int, int, int>> pending;
-        for (int cat = 1; cat < n; cat++) {
-            for (int turn = 0; turn < 2; turn++) {
-                result[stateIndex(0, cat, turn)] = MOUSE_WINS;
-                pending.push(make_tuple(0, cat, turn));
+        // The cat may never enter the hole, so that neighbor is not one of its moves.
+        vector<vector<int>> catMoves(n);
+        for (int cat = 0; cat < n; cat++) {
+            for (int node : graph[cat]) {
+                if (node != 0) catMoves[cat].push_back(node);
             }
         }
-        for (int mouse = 1; mouse < n; mouse++) {
-            for (int turn = 0; turn < 2; turn++) {
-                result[stateIndex(mouse, mouse, turn)] = CAT_WINS;
-                pending.push(make_tuple(mouse, mouse, turn));
+        vector<vector<vector<int>>> movesLeft(2, vector<vector<int>>(n, vector<int>(n, 0)));
+        for (int mouse = 0; mouse < n; mouse++) {
+            for (int cat = 0; cat < n; cat++) {
+                movesLeft[0][mouse][cat] = (int)graph[mouse].size();
+                movesLeft[1][mouse][cat] = (int)catMoves[cat].size();
             }
         }
         while (!pending.empty()) {
             auto [mouse, cat, turn] = pending.front();
             pending.pop();
-            int outcome = result[stateIndex(mouse, cat, turn)];
+            int outcome = result[turn][mouse][cat];
             if (turn == 1) {
+                // The mouse moved into `mouse` from `previous`, so that earlier position had the mouse to move.
                 for (int previous : graph[mouse]) {
-                    int i = stateIndex(previous, cat, 0);
-                    if (result[i]) continue;
-                    if (outcome == MOUSE_WINS) {
-                        result[i] = MOUSE_WINS;
-                        pending.push(make_tuple(previous, cat, 0));
-                    } else if (--movesLeft[i] == 0) {
-                        result[i] = CAT_WINS;
+                    if (result[0][previous][cat] != UNDECIDED) continue;
+                    movesLeft[0][previous][cat]--;
+                    if (outcome == MOUSE_WINS || movesLeft[0][previous][cat] == 0) {
+                        result[0][previous][cat] = outcome;
                         pending.push(make_tuple(previous, cat, 0));
                     }
                 }
             } else {
-                for (int previous : graph[cat]) {
-                    if (previous == 0) continue;
-                    int i = stateIndex(mouse, previous, 1);
-                    if (result[i]) continue;
-                    if (outcome == CAT_WINS) {
-                        result[i] = CAT_WINS;
-                        pending.push(make_tuple(mouse, previous, 1));
-                    } else if (--movesLeft[i] == 0) {
-                        result[i] = MOUSE_WINS;
+                // The cat moved into `cat` from `previous`, so that earlier position had the cat to move.
+                for (int previous : catMoves[cat]) {
+                    if (result[1][mouse][previous] != UNDECIDED) continue;
+                    movesLeft[1][mouse][previous]--;
+                    if (outcome == CAT_WINS || movesLeft[1][mouse][previous] == 0) {
+                        result[1][mouse][previous] = outcome;
                         pending.push(make_tuple(mouse, previous, 1));
                     }
                 }
             }
         }
-        return result[stateIndex(1, 2, 0)];
+        return result[0][1][2];
     }
 };
