@@ -14,5 +14,10 @@ def min_distance(houses: list[int], k: int) -> int:
     for j in range(1, k + 1):
         for i in range(j, n + 1):
             for start in range(j - 1, i):
-                best[j][i] = min(best[j][i], best[j - 1][start] + cost[start][i - 1])
+                # The last block is houses start through i - 1. The houses before it use one mailbox fewer.
+                before = best[j - 1][start]
+                walk = cost[start][i - 1]
+                total = before + walk
+                if total < best[j][i]:
+                    best[j][i] = total
     return best[k][n]
