@@ -5,18 +5,17 @@ function secondBestMst(n, edges) {
     const tree = Array.from({length: n}, () => []);
     const nonTree = [];
     for (const i of order) {
-        const e = edges[i];
-        let ru = e[0];
+        const [u, v, w] = edges[i];
+        let ru = u, rv = v;
         while (parent[ru] !== ru) ru = parent[ru];
-        let rv = e[1];
         while (parent[rv] !== rv) rv = parent[rv];
         if (ru !== rv) {
             parent[ru] = rv;
-            mst += e[2];
-            tree[e[0]].push([e[1], e[2]]);
-            tree[e[1]].push([e[0], e[2]]);
+            mst += w;
+            tree[u].push([v, w]);
+            tree[v].push([u, w]);
         } else {
-            nonTree.push(e);
+            nonTree.push([u, v, w]);
         }
     }
     const up = new Array(n).fill(-1);
@@ -27,28 +26,36 @@ function secondBestMst(n, edges) {
     const stack = [0];
     while (stack.length) {
         const x = stack.pop();
-        for (const [y, w] of tree[x]) {
+        for (const [y, weight] of tree[x]) {
             if (!seen[y]) {
                 seen[y] = true;
                 up[y] = x;
-                pw[y] = w;
+                pw[y] = weight;
                 depth[y] = depth[x] + 1;
                 stack.push(y);
             }
         }
     }
     let best = -1;
-    for (const [a, b, w] of nonTree) {
-        let u = a, v = b, top1 = -1, top2 = -1;
-        while (u !== v) {
-            if (depth[u] < depth[v]) [u, v] = [v, u];
-            const x = pw[u];
-            if (x > top1) { top2 = top1; top1 = x; }
-            else if (x < top1 && x > top2) top2 = x;
-            u = up[u];
+    for (const [a, b, added] of nonTree) {
+        let p = a, q = b, heaviest = -1, lighter = -1;
+        while (p !== q) {
+            if (depth[p] < depth[q]) [p, q] = [q, p];
+            const climber = p;
+            const passed = pw[climber];
+            if (passed > heaviest) {
+                lighter = heaviest;
+                heaviest = passed;
+            } else if (passed < heaviest && passed > lighter) {
+                lighter = passed;
+            }
+            p = up[climber];
         }
-        const drop = top1 < w ? top1 : top2;
-        if (drop >= 0 && (best < 0 || w - drop < best)) best = w - drop;
+        const dropped = heaviest < added ? heaviest : lighter;
+        if (dropped >= 0) {
+            const price = added - dropped;
+            if (best < 0 || price < best) best = price;
+        }
     }
     return best < 0 ? -1 : mst + best;
 }

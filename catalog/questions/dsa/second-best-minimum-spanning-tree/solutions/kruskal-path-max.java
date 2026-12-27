@@ -9,19 +9,18 @@ class Solution {
         List<List<int[]>> tree = new ArrayList<>();
         for (int i = 0; i < n; i++) tree.add(new ArrayList<>());
         List<int[]> nonTree = new ArrayList<>();
-        for (int idx : order) {
-            int[] e = edges[idx];
-            int ru = e[0];
+        for (int i : order) {
+            int u = edges[i][0], v = edges[i][1], w = edges[i][2];
+            int ru = u, rv = v;
             while (parent[ru] != ru) ru = parent[ru];
-            int rv = e[1];
             while (parent[rv] != rv) rv = parent[rv];
             if (ru != rv) {
                 parent[ru] = rv;
-                mst += e[2];
-                tree.get(e[0]).add(new int[]{e[1], e[2]});
-                tree.get(e[1]).add(new int[]{e[0], e[2]});
+                mst += w;
+                tree.get(u).add(new int[]{v, w});
+                tree.get(v).add(new int[]{u, w});
             } else {
-                nonTree.add(e);
+                nonTree.add(new int[]{u, v, w});
             }
         }
         int[] up = new int[n], pw = new int[n], depth = new int[n];
@@ -32,33 +31,42 @@ class Solution {
         stack.push(0);
         while (!stack.isEmpty()) {
             int x = stack.pop();
-            for (int[] p : tree.get(x)) {
-                int y = p[0];
+            for (int[] link : tree.get(x)) {
+                int y = link[0], weight = link[1];
                 if (!seen[y]) {
                     seen[y] = true;
                     up[y] = x;
-                    pw[y] = p[1];
+                    pw[y] = weight;
                     depth[y] = depth[x] + 1;
                     stack.push(y);
                 }
             }
         }
         int best = -1;
-        for (int[] f : nonTree) {
-            int u = f[0], v = f[1], top1 = -1, top2 = -1;
-            while (u != v) {
-                if (depth[u] < depth[v]) {
-                    int t = u;
-                    u = v;
-                    v = t;
+        for (int[] e : nonTree) {
+            int a = e[0], b = e[1], added = e[2];
+            int p = a, q = b, heaviest = -1, lighter = -1;
+            while (p != q) {
+                if (depth[p] < depth[q]) {
+                    int t = p;
+                    p = q;
+                    q = t;
                 }
-                int x = pw[u];
-                if (x > top1) { top2 = top1; top1 = x; }
-                else if (x < top1 && x > top2) top2 = x;
-                u = up[u];
+                int climber = p;
+                int passed = pw[climber];
+                if (passed > heaviest) {
+                    lighter = heaviest;
+                    heaviest = passed;
+                } else if (passed < heaviest && passed > lighter) {
+                    lighter = passed;
+                }
+                p = up[climber];
             }
-            int drop = top1 < f[2] ? top1 : top2;
-            if (drop >= 0 && (best < 0 || f[2] - drop < best)) best = f[2] - drop;
+            int dropped = heaviest < added ? heaviest : lighter;
+            if (dropped >= 0) {
+                int price = added - dropped;
+                if (best < 0 || price < best) best = price;
+            }
         }
         return best < 0 ? -1 : mst + best;
     }

@@ -36,29 +36,38 @@ public:
         while (!stack.empty()) {
             int x = stack.back();
             stack.pop_back();
-            for (auto& p : tree[x]) {
-                int y = p.first, w = p.second;
+            for (auto& link : tree[x]) {
+                int y = link.first, weight = link.second;
                 if (!seen[y]) {
                     seen[y] = true;
                     up[y] = x;
-                    pw[y] = w;
+                    pw[y] = weight;
                     depth[y] = depth[x] + 1;
                     stack.push_back(y);
                 }
             }
         }
         int best = -1;
-        for (auto& f : nonTree) {
-            int u = f[0], v = f[1], top1 = -1, top2 = -1;
-            while (u != v) {
-                if (depth[u] < depth[v]) swap(u, v);
-                int x = pw[u];
-                if (x > top1) { top2 = top1; top1 = x; }
-                else if (x < top1 && x > top2) top2 = x;
-                u = up[u];
+        for (auto& e : nonTree) {
+            int a = e[0], b = e[1], added = e[2];
+            int p = a, q = b, heaviest = -1, lighter = -1;
+            while (p != q) {
+                if (depth[p] < depth[q]) swap(p, q);
+                int climber = p;
+                int passed = pw[climber];
+                if (passed > heaviest) {
+                    lighter = heaviest;
+                    heaviest = passed;
+                } else if (passed < heaviest && passed > lighter) {
+                    lighter = passed;
+                }
+                p = up[climber];
             }
-            int drop = top1 < f[2] ? top1 : top2;
-            if (drop >= 0 && (best < 0 || f[2] - drop < best)) best = f[2] - drop;
+            int dropped = heaviest < added ? heaviest : lighter;
+            if (dropped >= 0) {
+                int price = added - dropped;
+                if (best < 0 || price < best) best = price;
+            }
         }
         return best < 0 ? -1 : mst + best;
     }
