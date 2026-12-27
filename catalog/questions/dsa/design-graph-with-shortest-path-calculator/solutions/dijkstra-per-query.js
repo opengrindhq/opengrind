@@ -1,13 +1,13 @@
 class Graph {
     constructor(n, edges) {
         this.n = n;
-        this.out = Array.from({length: n}, () => []);  // out[u]: [to, cost] for each edge leaving u
+        this.out = Array.from({length: n}, () => []);  // out[u]: [end, cost] for each edge leaving u
         for (const edge of edges) this.addEdge(edge);
     }
 
     addEdge(edge) {
-        const [from, to, cost] = edge;
-        this.out[from].push([to, cost]);
+        const [start, end, cost] = edge;
+        this.out[start].push([end, cost]);
     }
 
     shortestPath(node1, node2) {
@@ -23,7 +23,8 @@ class Graph {
             if (u === -1) break;
             settled[u] = true;
             for (const [v, cost] of this.out[u]) {
-                if (dist[u] + cost < dist[v]) dist[v] = dist[u] + cost;
+                const through = dist[u] + cost;  // the cost of reaching v by way of u
+                if (through < dist[v]) dist[v] = through;
             }
         }
         return dist[node2] < INF ? dist[node2] : -1;
