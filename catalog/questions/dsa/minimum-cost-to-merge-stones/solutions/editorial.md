@@ -14,7 +14,7 @@ It is correct, because no order is skipped. But the number of orders explodes. T
 
 ## Solve every stretch of piles
 
-It is tempting to skip the search and always make the cheapest move. The picture below tries that on piles of 2, 2, 1 and 2, merged in pairs. The answer there is 14.
+It is tempting to skip the search and always make the cheapest move. The picture below tries that on piles of 3, 3, 2 and 4, merged in pairs. The answer there is 24.
 
 <figure data-figure="cheapest-first"></figure>
 

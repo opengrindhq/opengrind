@@ -22,7 +22,7 @@ The last move on a stretch always pays for all its stones, whatever came before.
 
 ## Traps
 
-- **Always making the cheapest move.** Ask how often the middle stones get paid for. Let them run `cheapest-pair-trap`.
+- **Always making the cheapest move.** Ask how often the middle stones get paid for. Let them run `cheapest-move-loses`.
 - **Adding the stones to every stretch.** Ask what four piles, three at a time, end as, and which move would pay. Let them run `example-3`.
 - **Splitting at every place.** Ask whether two piles on the left can become one pile. Let them run `example-4`.
 - **Checking the wrong number for -1.** Ask how many piles must go, not how many there are. Let them run `three-equal-triple`.
