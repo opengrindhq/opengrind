@@ -3,7 +3,7 @@ class Solution {
     private int[] disc;
     private int[] low;
     private int timer;
-    private int blocks;
+    private int count;
 
     private void dfs(int u, int parent) {
         disc[u] = low[u] = ++timer;
@@ -12,7 +12,7 @@ class Solution {
             if (disc[v] == 0) {
                 dfs(v, u);
                 low[u] = Math.min(low[u], low[v]);
-                if (low[v] >= disc[u]) blocks++;
+                if (low[v] >= disc[u]) count++;
             } else {
                 low[u] = Math.min(low[u], disc[v]);
             }
@@ -29,10 +29,10 @@ class Solution {
         disc = new int[n + 1];
         low = new int[n + 1];
         timer = 0;
-        blocks = 0;
+        count = 0;
         for (int s = 1; s <= n; s++) {
             if (disc[s] == 0 && !adj[s].isEmpty()) dfs(s, 0);
         }
-        return blocks;
+        return count;
     }
 }

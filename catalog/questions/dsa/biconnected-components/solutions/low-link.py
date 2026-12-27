@@ -1,8 +1,8 @@
 def count_biconnected(n: int, edges: list[list[int]]) -> int:
     adj = [[] for _ in range(n + 1)]
-    for u, v in edges:
-        adj[u].append(v)
-        adj[v].append(u)
+    for a, b in edges:
+        adj[a].append(b)
+        adj[b].append(a)
     disc = [0] * (n + 1)
     low = [0] * (n + 1)
     parent = [0] * (n + 1)
@@ -11,9 +11,9 @@ def count_biconnected(n: int, edges: list[list[int]]) -> int:
     for s in range(1, n + 1):
         if disc[s] or not adj[s]:
             continue
+        stack = [(s, 0)]  # the path down to where we are: each node, and which neighbour comes next
         timer += 1
-        disc[s] = low[s] = timer
-        stack = [(s, 0)]
+        disc[s] = low[s] = reach = timer  # reach: the low we just worked out
         while stack:
             u, i = stack[-1]
             if i < len(adj[u]):
@@ -21,16 +21,16 @@ def count_biconnected(n: int, edges: list[list[int]]) -> int:
                 v = adj[u][i]
                 if disc[v] == 0:
                     parent[v] = u
-                    timer += 1
-                    disc[v] = low[v] = timer
                     stack.append((v, 0))
+                    timer += 1
+                    disc[v] = low[v] = reach = timer
                 elif v != parent[u]:
-                    low[u] = min(low[u], disc[v])
+                    low[u] = reach = min(low[u], disc[v])
             else:
                 stack.pop()
                 if stack:
                     p = stack[-1][0]
-                    low[p] = min(low[p], low[u])
                     if low[u] >= disc[p]:
                         count += 1
+                    low[p] = reach = min(low[p], low[u])
     return count

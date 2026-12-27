@@ -1,12 +1,12 @@
 function countBiconnected(n, edges) {
     const adj = Array.from({length: n + 1}, () => []);
-    for (const [u, v] of edges) {
-        adj[u].push(v);
-        adj[v].push(u);
+    for (const [a, b] of edges) {
+        adj[a].push(b);
+        adj[b].push(a);
     }
     const disc = new Array(n + 1).fill(0);
     const low = new Array(n + 1).fill(0);
-    let timer = 0, blocks = 0;
+    let timer = 0, count = 0;
     function dfs(u, parent) {
         disc[u] = low[u] = ++timer;
         for (const v of adj[u]) {
@@ -14,7 +14,7 @@ function countBiconnected(n, edges) {
             if (disc[v] === 0) {
                 dfs(v, u);
                 low[u] = Math.min(low[u], low[v]);
-                if (low[v] >= disc[u]) blocks++;
+                if (low[v] >= disc[u]) count++;
             } else {
                 low[u] = Math.min(low[u], disc[v]);
             }
@@ -23,5 +23,5 @@ function countBiconnected(n, edges) {
     for (let s = 1; s <= n; s++) {
         if (disc[s] === 0 && adj[s].length > 0) dfs(s, 0);
     }
-    return blocks;
+    return count;
 }
