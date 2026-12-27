@@ -11,8 +11,8 @@ static string clean(const string& text) {
     return out;
 }
 
-static map<string, int> parseObject(const string& s) {
-    map<string, int> out;
+static map<string, int> parse(const string& s) {
+    map<string, int> table;
     size_t start = s.find('{') + 1;
     size_t end = s.rfind('}');
     string body = s.substr(start, end - start);
@@ -23,24 +23,24 @@ static map<string, int> parseObject(const string& s) {
         string part = body.substr(pos, comma - pos);
         size_t colon = part.find(':');
         if (colon != string::npos) {
-            out[clean(part.substr(0, colon))] = stoi(clean(part.substr(colon + 1)));
+            string key = clean(part.substr(0, colon));
+            int value = stoi(clean(part.substr(colon + 1)));
+            table[key] = value;
         }
         pos = comma + 1;
     }
-    return out;
+    return table;
 }
 
 class Solution {
 public:
     vector<string> jsonDiff(string a, string b) {
-        map<string, int> x = parseObject(a);
-        map<string, int> y = parseObject(b);
+        map<string, int> x = parse(a);
+        map<string, int> y = parse(b);
         vector<string> out;
-        for (const auto& entry : x) {
-            auto it = y.find(entry.first);
-            if (it != y.end() && it->second != entry.second) {
-                out.push_back(entry.first);
-            }
+        for (const auto& [key, value] : x) {
+            auto other = y.find(key);
+            if (other != y.end() && other->second != value) out.push_back(key);
         }
         return out;
     }

@@ -3,15 +3,23 @@ def clean(text: str) -> str:
 
 
 def parse(s: str) -> dict[str, int]:
-    body = s[s.index("{") + 1 : s.rindex("}")]
-    out = {}
-    for part in body.split(","):
-        if ":" in part:
-            key, value = part.split(":", 1)
-            out[clean(key)] = int(clean(value))
-    return out
+    parts, table = s[s.index("{") + 1 : s.rindex("}")].split(","), {}
+    for part in parts:
+        colon = part.find(":")
+        if colon < 0:
+            continue
+        key = clean(part[:colon])
+        value = int(clean(part[colon + 1 :]))
+        table[key] = value
+    return table
 
 
 def json_diff(a: str, b: str) -> list[str]:
-    x, y = parse(a), parse(b)
-    return sorted(k for k in x if k in y and x[k] != y[k])
+    x = parse(a)
+    y = parse(b)
+    out = []
+    for key, value in x.items():
+        other = y.get(key)
+        if other is not None and other != value:
+            out.append(key)
+    return sorted(out)

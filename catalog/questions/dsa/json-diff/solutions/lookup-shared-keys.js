@@ -7,14 +7,16 @@ function clean(text) {
 }
 
 function parse(s) {
-    const out = new Map();
-    const body = s.slice(s.indexOf('{') + 1, s.lastIndexOf('}'));
-    for (const part of body.split(',')) {
+    const parts = s.slice(s.indexOf('{') + 1, s.lastIndexOf('}')).split(',');
+    const table = new Map();
+    for (const part of parts) {
         const colon = part.indexOf(':');
         if (colon < 0) continue;
-        out.set(clean(part.slice(0, colon)), parseInt(clean(part.slice(colon + 1)), 10));
+        const key = clean(part.slice(0, colon));
+        const value = parseInt(clean(part.slice(colon + 1)), 10);
+        table.set(key, value);
     }
-    return out;
+    return table;
 }
 
 function jsonDiff(a, b) {
@@ -22,7 +24,8 @@ function jsonDiff(a, b) {
     const y = parse(b);
     const out = [];
     for (const [key, value] of x) {
-        if (y.has(key) && y.get(key) !== value) out.push(key);
+        const other = y.get(key);
+        if (other !== undefined && other !== value) out.push(key);
     }
     return out.sort();
 }

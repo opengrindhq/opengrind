@@ -1,12 +1,13 @@
-You are given two strings, `a` and `b`. Each one holds a flat JSON object: its keys are quoted and its values are integers.
+You are given two strings, `a` and `b`. Each holds one flat JSON object, with quoted keys and integer values.
 
-Return every key that appears in both objects with different values. Leave out keys that only one object has. Return the keys as a list, sorted in ascending order.
+<figure data-figure="question"></figure>
 
-Each object is written as `{"key": value, "key": value}`, with entries separated by `, `. An object with no entries is written `{}`.
+Return the keys that appear in both objects with different values, sorted in ascending alphabetical order. If there are none, return an empty list.
+
+Each object is written as `{"key": value, "key": value}`, with one space after each colon and each comma. An object with no entries is written `{}`. The entries can be in any order.
 
 ## Constraints
 
-- Each string holds at most 20,000 entries.
-- Keys are 1 to 4 lowercase letters, from `a` to `z`. No key repeats within an object.
-- Values are integers from `-10^9` to `10^9`.
-- Each string follows the format above exactly.
+- Each object has 0 to 20,000 entries.
+- Each key is 1 to 4 lowercase letters, `a` to `z`. No key repeats within an object.
+- Each value is an integer from `-10^9` to `10^9`.
