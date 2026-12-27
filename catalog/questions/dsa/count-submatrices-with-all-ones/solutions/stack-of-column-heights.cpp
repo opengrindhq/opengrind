@@ -8,13 +8,18 @@ public:
         vector<int> heights(width, 0);
         int total = 0;
         for (auto& row : mat) {
-            for (int j = 0; j < width; j++) heights[j] = row[j] ? heights[j] + 1 : 0;
+            for (int col = 0; col < width; col++) heights[col] = row[col] ? heights[col] + 1 : 0;
+            // ways[j]: all-ones rectangles with their bottom edge on this row and their right edge at column j.
             vector<int> ways(width, 0);
             vector<int> stack;
             for (int j = 0; j < width; j++) {
-                while (!stack.empty() && heights[stack.back()] >= heights[j]) stack.pop_back();
-                int prev = stack.empty() ? -1 : stack.back();
-                ways[j] = (prev >= 0 ? ways[prev] : 0) + heights[j] * (j - prev);
+                int height = heights[j];
+                while (!stack.empty() && heights[stack.back()] >= height) stack.pop_back();
+                int prev = stack.empty() ? -1 : stack.back();  // the nearest shorter column on the left
+                int carried = prev >= 0 ? ways[prev] : 0;  // rectangles that reach back over prev
+                int wide = j - prev;
+                int fresh = height * wide;  // rectangles that start after prev
+                ways[j] = carried + fresh;
                 stack.push_back(j);
                 total += ways[j];
             }
