@@ -1,0 +1,216 @@
+# The interviewer's notes for multi-region data serving, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the data layer of a streaming video service. It serves the catalog and account data to viewers on
+  several continents, from copies near them. A viewer's own changes appear for them at once, and the service keeps working when a whole
+  region drops out. Where would you start?
+clarifications:
+- ask: Which data are we serving?
+  answer: The catalog, which is titles, artwork links and descriptions. And accounts, which are My List, the place in each title, the plan and the sign-ins. Not the video files.
+  shows: question
+- ask: How fast should it be?
+  answer: A tap answers within {{tap_ms}} for viewers near home. Someone travelling can wait a little longer.
+- ask: How far apart are the regions?
+  answer: We have three, Asia, America and Europe. Take {{region_trip_ms}} from Asia to either of the others and back.
+- ask: How big is it all?
+  answer: '{{titles}}, at about {{title_bytes}} each. {{accounts}}, at about {{one_account_bytes}} each.'
+- ask: Must a viewer see a change on their other devices too?
+  answer: Yes. On the phone that made it, and on the TV next to it.
+- ask: Must other people see changes at once?
+  answer: No. A new title can reach another continent a few seconds later.
+- ask: What must still work when a region is gone?
+  answer: Browsing and playing go on. Lists and saves are back within a minute. Slower is fine that day.
+- ask: May any data be lost?
+  answer: Not a plan or a sign-in change that we said was done. The last seconds of list changes may go missing for a while, if you can put them back.
+- ask: How soon must a sign-out take hold?
+  answer: Within {{pass_min}}, in every region. A stolen phone may not change anything on the account after that button says Done.
+- ask: Do we have to survive two regions going at once?
+  answer: No. One at a time.
+- ask: Do viewers move between regions?
+  answer: Some travel for a week. A few move for good.
+path:
+- phase: Scope, and the kinds of data
+  minutes: 5
+  steps: []
+- phase: Distance, the catalog, and seeing your own change
+  minutes: 9
+  steps:
+  - one-region
+  - catalog-copies
+  - own-changes
+- phase: Where each account lives, and who has a copy
+  minutes: 11
+  steps:
+  - home-region
+  - find-home
+  - second-region
+- phase: Changes that may not be lost
+  minutes: 6
+  steps:
+  - careful-saves
+- phase: A region goes dark
+  minutes: 9
+  steps:
+  - next-region
+  - one-home
+- phase: The missing change, and the way back
+  minutes: 5
+  steps:
+  - missing-change
+  - asia-returns
+probes:
+- step: one-region
+  first: Say everything runs in America. Walk me through what a viewer in Singapore waits for when she opens the app.
+  push:
+  - Would faster servers change that?
+  good: Counts the trips before anything shows, about three of {{region_trip_ms}} each, and sees that the time goes on distance, not on work.
+- step: catalog-copies
+  first: How do titles reach viewers in Asia, and how does a viewer's app end up there?
+  push:
+  - What does a viewer see while an edit is on its way?
+  - What if the line to the editors' region goes down?
+  good: Keeps the whole catalog, {{catalog_bytes}}, in each region and copies edits a moment later. A name service gives out a nearby region's address, or the app measures and picks. A late title is fine, and each region goes on with what it has.
+- step: own-changes
+  first: She adds a film on her phone and opens the list again. The film isn't there. What happened, and what would you do?
+  push:
+  - How would the copy that answers know it's too old for her?
+  - What does your answer cost on a normal read?
+  good: Sees that the copy was a moment behind. Has the phone carry the highest version it has seen, so the region asks further only when its own copy is older. Doesn't pick a fixed number of seconds.
+- step: home-region
+  first: Now she picks up the TV remote. The TV has never spoken to us today. What does it show?
+  push:
+  - Which region takes her changes, and why that one?
+  - Would you do the same for the catalog?
+  good: Sees that a number kept on the phone doesn't help the TV. Gives each account one region where it's both changed and read, near its viewer. Says why the catalog is different, many readers and few writers.
+- step: find-home
+  first: She's in a hotel in Paris. What happens when she opens the app?
+  push:
+  - What does she see while the list is on its way?
+  - What if the region you ask is no longer the right one?
+  good: Looks up her shard and its region in a small table that every region has. Sends the titles at once and the list one trip later. The region that's asked checks that it is the right one. Her changes are passed on the same way.
+- step: second-region
+  first: Her account is in one region. That region is lost for good tonight. What's left?
+  push:
+  - Does she wait for that copy when she taps?
+  - How much could be missing, and how would you know?
+  good: Sends each change on to a second region after answering. States the gap, about {{lag_s}} at a slow moment, or {{taps_at_risk}}, and would watch it. Spreads the second copies over both other regions.
+- step: careful-saves
+  first: A stolen phone. He taps "Sign out everywhere" on his laptop, sees "Done", and that region goes dark. Is the thief out?
+  push:
+  - Two regions have it. The thief asks the third. What does it say?
+  - What can the stolen phone still do, and for how long?
+  - Two people sign up with one email address, in two regions, at the same moment. Who gets it?
+  good: Waits for one other region before saying Done, for the rare changes only. Knows the third region may be behind, so new passes need two of three to answer. States what a short pass still allows, up to {{pass_min}} of browsing and playing. One region decides for each email address, and the claim waits for a second region too.
+- step: next-region
+  first: Asia is gone. What does a viewer there see in the first ten seconds?
+  push:
+  - How much bigger does each region have to be for that?
+  - Why not just change where the service's name points?
+  good: The app tries another region by itself after a short wait, about {{app_wait_s}}. Titles and playing work there straight away. Each region left carries {{survivor_load}} its usual peak, so the room is there beforehand.
+- step: one-home
+  first: America hasn't heard from Asia for five seconds. May it start saving her changes?
+  push:
+  - What if Asia is perfectly healthy?
+  - Asia is only cut off, and her phone still reaches it. What does she get?
+  - How long are saves down in your design, and why not shorter?
+  good: Sees that dead and cut off look the same. Asia holds a permission that runs out by itself, {{lease_s}}, and needs two of three to renew it. The others wait longer, {{takeover_s}}, before they agree on a new place. Accepts that a healthy but cut-off region stops. That region still serves titles, but for a list, a save or a new pass it tells the app to try another region, so its viewers aren't stuck there.
+- step: missing-change
+  first: America took over. Her list there has two films, and she's sure she added a third. Who's right?
+  push:
+  - How does America find out that something is missing?
+  - Her TV has already changed the list in America. Can America still tell?
+  - What if the same change arrives twice?
+  good: The phone has seen change 8 from Asia, and America noted that Asia's changes ended at 7, so it knows. Numbers are compared by home first, so America's own new changes can't hide the gap. The phone kept the change until both regions had it, and sends it again with the id it had the first time, which is applied once.
+- step: asia-returns
+  first: Asia comes back with some changes that nobody else ever saw. What do you do with them?
+  push:
+  - One of them adds a film that was removed yesterday. What now?
+  - How long do you have to remember a removal?
+  good: Brings Asia back as a follower. Judges each change, skipping an id already used and a film changed since, and applying the rest. A removal leaves a mark for {{marks_days}}, longer than a phone keeps a change. A region away longer is wiped, after setting aside what only it has.
+- step: why-not-wait
+  first: The app can draw the film at once and wait behind the screen. Why not wait for a second region on every save?
+  good: Says what it buys, nothing saved is ever missing, and what it costs, a later Saved, and saves that stop when a shard's one second region can't be reached, unless the third may stand in. Picks one for this product and says when the other is right.
+- step: cut-line
+  first: Asia's servers answer, but one of its databases no longer saves. Who notices?
+  push:
+  - And if only the line from Asia to America is cut?
+  good: Permission is renewed only for shards where a test save just worked, so the broken one moves and the rest stay. With one line cut, Asia still reaches Europe, so it goes on, and its changes for America go through Europe.
+- step: all-at-once
+  first: Half of Asia's viewers arrive in America within a minute. What could still go wrong?
+  good: Short random waits and few tries, titles already in memory, extras switched off first, and refusing some rather than slowing all. Has practised it on a quiet day.
+- step: caches
+  first: What would you cache, and what would you not?
+  good: Titles, which may be late. The plan inside a short pass. Not lists, because another screen can't tell an old one from a new one, or only with a version on each and a short life.
+wrong_roads:
+- says: Copy everything to every region, and read the nearest copy
+  exposes: A viewer adds a film and doesn't see it, because the copy near them is a moment behind.
+  shows: missing-film
+- says: Read from America for a few seconds after each change
+  exposes: The number of seconds is a guess, and her TV never made the change, so it doesn't know to wait.
+  shows: two-screens@far-changes
+- says: Take over as soon as a region stops answering
+  exposes: The region may only be cut off. Two regions then change one list.
+  shows: two-homes
+- says: Wait for a second region on every save
+  exposes: The trip alone is twice what a tap may take. It can work if Saved is shown later. Ask what the viewer sees meanwhile.
+- says: Say Done once any two regions have a sign-out, and let each region check its own copy
+  exposes: The third region hasn't heard, and lets the stolen phone in.
+  shows: two-of-three
+- says: When the lost region returns, copy its changes in
+  exposes: An old add puts back a film that was removed since.
+  shows: three-late-changes
+levels:
+  mid: Puts the catalog in every region and copies edits a moment later. Sees why a viewer may miss their own change, and fixes it once shown.
+    Gives each account one region and a copy in a second. Says what works when a region is gone.
+  senior: Splits the data by how late it may be and what may be lost, without a push. Handles the TV as well as the phone. Sizes the spare room.
+    Makes a sign-out wait for a second region, and sees that a cut-off region may still be saving.
+  staff: 'Designs the outage end to end: who may save and when, with times that fit the promise; which changes are missing, how anyone finds out and who
+    gives them back; and how the lost region returns without undoing anything. Closes the hole in the third region for sign-outs. Says what each choice costs, and how it would be practised.'
+rubric:
+- dimension: requirements
+  strong: Asks which data, how fast, whose changes must show at once, and what may be lost. Splits the data by the answers.
+  weak: Treats all the data the same, and never asks what may be lost.
+  level:
+    mid: Asks about speed and the outage.
+    senior: Asks what may be late and what may be lost, for each kind of data.
+    staff: Also asks what "Done" has to mean, and how long a sign-out may take to hold.
+- dimension: estimation
+  strong: Compares one trip with what a tap may take, sizes the catalog against one server's memory, and works out the load on the regions left.
+  weak: Lists sizes that decide nothing, or never counts the trips.
+  level:
+    mid: Sees that one trip is longer than a tap may take.
+    senior: Works out the spare room each region needs, and why two regions need more.
+    staff: Puts a number on what an outage may cost, and fits the takeover inside the minute.
+- dimension: architecture
+  strong: A whole catalog in every region, one region for each account's changes, a directory, a second copy, and sign-ins in all three.
+  weak: One database copied everywhere, with reads going to the nearest.
+  level:
+    mid: Reaches regional copies and one region for each account's changes, with some help.
+    senior: Adds the directory, the second region and the careful saves unprompted.
+    staff: Makes the move of a region's accounts part of the design, not an emergency.
+- dimension: deepDive
+  strong: Shows how a region stops by itself before another starts, and how the missing change is found and applied once.
+  weak: Says "it fails over", and stops there.
+  level:
+    mid: Explains why the copy was behind, and one way to notice.
+    senior: Explains why a silent region can't be assumed dead, and what to do about it.
+    staff: Follows one change through the outage and back, with nothing undone.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a small loss for a fast tap, a pause in saving for one true list, idle servers for the promise.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of a late copy once asked.
+    senior: Weighs waiting for a second region against losing a few changes, and picks one for each kind of data.
+    staff: Says when they'd choose the other way, and for which product.
+- dimension: communication
+  strong: Follows one change through the design, and says what the viewer sees at each point.
+  weak: Lists products and patterns, and never says what a viewer sees.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads with the case that breaks the last design.
+    staff: Keeps time across phases, and gets to the outage early enough to go deep.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what one viewer sees on one screen. Three moments separate levels. The first is
+  the TV: many fix the phone with a number and stop there. The second is a region that is silent but healthy. Ask whether it may still be saving, and don''t suggest
+  how to stop it. The third is the missing change: most say a few seconds are lost and move on. Ask how anyone would even find out. Two answers can both be right here. A
+  candidate may let every region take changes and merge them, if they say what another screen sees meanwhile and how a plan change is handled. A candidate may also wait for
+  a second region on every save, if they show the film at once and say when Saved appears. Two answers are both wrong for sign-outs: waiting for no other region, and letting each region trust its own copy. If a
+  candidate asks for the exact times, any lease shorter than the wait is fine, as long as both fit the minute. Judge by what the candidate reached alone. Keep to the phase minutes, so the outage gets its time.'
