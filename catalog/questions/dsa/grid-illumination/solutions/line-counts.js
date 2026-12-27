@@ -8,30 +8,32 @@ function gridIllumination(n, lamps, queries) {
     const bump = (counts, line, delta) => counts.set(line, (counts.get(line) || 0) + delta);
     const countOf = (counts, line) => counts.get(line) || 0;
 
-    for (const [r, c] of lamps) {
-        if (!lit.has(cellKey(r, c))) {  // a lamp listed twice is still one lamp
-            lit.add(cellKey(r, c));
-            bump(rows, r, 1);
-            bump(cols, c, 1);
-            bump(diagonals, r - c, 1);
-            bump(anti, r + c, 1);
+    for (const [lampR, lampC] of lamps) {
+        if (!lit.has(cellKey(lampR, lampC))) {  // a lamp listed twice is still one lamp
+            lit.add(cellKey(lampR, lampC));
+            bump(rows, lampR, 1);
+            bump(cols, lampC, 1);
+            bump(diagonals, lampR - lampC, 1);
+            bump(anti, lampR + lampC, 1);
         }
     }
     const answer = [];
     for (const [r, c] of queries) {
-        const illuminated = countOf(rows, r) > 0 || countOf(cols, c) > 0
-            || countOf(diagonals, r - c) > 0 || countOf(anti, r + c) > 0;
+        const diagonal = r - c, antiDiagonal = r + c;
+        const inRow = countOf(rows, r), inCol = countOf(cols, c);  // lamps on, for each line through the cell
+        const inDiagonal = countOf(diagonals, diagonal), inAnti = countOf(anti, antiDiagonal);
+        const illuminated = inRow > 0 || inCol > 0 || inDiagonal > 0 || inAnti > 0;
         answer.push(illuminated ? 1 : 0);
         for (let dr = -1; dr <= 1; dr++) {
             for (let dc = -1; dc <= 1; dc++) {
-                const nr = r + dr, nc = c + dc;
-                const k = cellKey(nr, nc);
+                const lampR = r + dr, lampC = c + dc;
+                const k = cellKey(lampR, lampC);
                 if (lit.has(k)) {
                     lit.delete(k);
-                    bump(rows, nr, -1);
-                    bump(cols, nc, -1);
-                    bump(diagonals, nr - nc, -1);
-                    bump(anti, nr + nc, -1);
+                    bump(rows, lampR, -1);
+                    bump(cols, lampC, -1);
+                    bump(diagonals, lampR - lampC, -1);
+                    bump(anti, lampR + lampC, -1);
                 }
             }
         }

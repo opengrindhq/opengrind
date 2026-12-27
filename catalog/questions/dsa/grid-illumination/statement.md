@@ -1,8 +1,15 @@
-There is a grid of `n` by `n` cells, and every cell starts dark. You are given the positions of lamps that are switched on. A lamp lights its own cell, and every other cell in its row, its column, and both diagonals through it. A position listed more than once still holds one lamp.
+An `n` by `n` grid has lamps on some of its cells, all switched on. `lamps[i] = [row, col]` is the position of one lamp. A position may be listed more than once, but it holds only one lamp.
 
-You are then given query cells, one after another. For each query cell, answer `1` if it is lit at the moment of the query, and `0` if it is not. Right after answering, switch off every lamp on the query cell and on the eight cells around it. A neighbouring cell counts if it shares a side or a corner with the query cell. Cells outside the grid are ignored.
+A lamp lights its own cell and every cell in its row, its column and both diagonals through it. Lamps don't block each other's light.
 
-Return the answers in query order.
+You are given query cells, `queries[j] = [row, col]`. Take them in order. For each one:
+
+1. Answer `1` if the cell is lit now, or `0` if it is dark.
+2. Then switch off every lamp on the query cell and on the eight cells around it. Those lamps stay off.
+
+<figure data-figure="question"></figure>
+
+Return the answers in query order. If there are no queries, return an empty list.
 
 ## Constraints
 
