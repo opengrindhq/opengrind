@@ -3,6 +3,7 @@ class Solution {
         int n = burst.length;
         Integer[] order = new Integer[n];
         for (int i = 0; i < n; i++) order[i] = i;
+        // Highest priority first; equal priorities keep the lower position first.
         Arrays.sort(order, (a, b) -> priority[a] != priority[b] ? priority[b] - priority[a] : a - b);
         List<Integer> waiting = new ArrayList<>(Collections.nCopies(n, 0));
         List<Integer> turnaround = new ArrayList<>(Collections.nCopies(n, 0));
