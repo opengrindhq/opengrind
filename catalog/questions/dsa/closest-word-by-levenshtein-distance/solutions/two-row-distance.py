@@ -1,17 +1,20 @@
 def closest_word(query: str, words: list[str]) -> str:
+    # The fewest edits that turn a into b. Row i is for the first i letters of a, column j for the first j of b.
     def edit_distance(a: str, b: str) -> int:
-        prev = list(range(len(b) + 1))
-        for i in range(1, len(a) + 1):
-            cur = [i]
-            for j in range(1, len(b) + 1):
-                subst = prev[j - 1] + (a[i - 1] != b[j - 1])
-                cur.append(min(prev[j] + 1, cur[j - 1] + 1, subst))
+        prev = list(range(len(b) + 1))  # an empty start of a: insert every letter
+        for i, x in enumerate(a, 1):
+            cur = [i]  # an empty start of b: delete every letter
+            for j, y in enumerate(b, 1):
+                corner = prev[j - 1]
+                # Delete x (above), insert y (left), or replace x with y (corner), which is free when they match.
+                fewest = min(prev[j] + 1, cur[j - 1] + 1, corner + (x != y))
+                cur.append(fewest)
             prev = cur
         return prev[len(b)]
 
-    best, best_d = None, -1
+    best, best_dist = None, -1
     for w in words:
-        d = edit_distance(query, w)
-        if best is None or d < best_d or (d == best_d and w < best):
-            best, best_d = w, d
+        dist = edit_distance(query, w)
+        if best is None or dist < best_dist or (dist == best_dist and w < best):
+            best, best_dist = w, dist
     return best
