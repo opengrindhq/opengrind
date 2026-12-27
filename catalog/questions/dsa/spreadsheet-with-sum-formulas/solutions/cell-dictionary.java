@@ -13,14 +13,17 @@ class Spreadsheet {
     }
 
     public int getValue(String formula) {
+        // Drop the "=", then split "X+Y" into its two terms.
         String[] terms = formula.substring(1).split("\\+");
         int total = 0;
-        for (String t : terms) {
-            if (Character.isDigit(t.charAt(0))) {
-                total += Integer.parseInt(t);
+        for (String term : terms) {
+            int number;
+            if (Character.isDigit(term.charAt(0))) {
+                number = Integer.parseInt(term);
             } else {
-                total += cells.getOrDefault(t, 0);
+                number = cells.getOrDefault(term, 0);
             }
+            total += number;
         }
         return total;
     }

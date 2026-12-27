@@ -1,17 +1,12 @@
 #include <cctype>
 #include <string>
 #include <unordered_map>
+#include <vector>
 using namespace std;
 
 class Spreadsheet {
     // Only cells that were set are stored; every other cell reads as 0.
     unordered_map<string, int> cells;
-
-    int term(const string& t) {
-        if (isdigit(t[0])) return stoi(t);
-        auto it = cells.find(t);
-        return it == cells.end() ? 0 : it->second;
-    }
 
 public:
     Spreadsheet(int rows) {}
@@ -25,7 +20,20 @@ public:
     }
 
     int getValue(string formula) {
-        size_t plus = formula.find('+', 1);
-        return term(formula.substr(1, plus - 1)) + term(formula.substr(plus + 1));
+        // Drop the "=", then split "X+Y" into its two terms.
+        size_t plus = formula.find('+');
+        vector<string> terms = {formula.substr(1, plus - 1), formula.substr(plus + 1)};
+        int total = 0;
+        for (const string& term : terms) {
+            int number = 0;
+            if (isdigit(term[0])) {
+                number = stoi(term);
+            } else {
+                auto it = cells.find(term);
+                if (it != cells.end()) number = it->second;
+            }
+            total += number;
+        }
+        return total;
     }
 };
