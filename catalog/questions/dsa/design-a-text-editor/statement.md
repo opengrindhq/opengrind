@@ -1,12 +1,16 @@
-Build a text editor. The text is a single line of lowercase letters, and a cursor sits somewhere in it: before the first letter, after the last one, or between two letters. The cursor starts at the front of empty text.
+Build a text editor for one line of text with a cursor. The cursor sits before the first letter, after the last one, or between two letters. The letters before the cursor are its left side.
 
-Implement the class `TextEditor` with these methods. Let "the left side" mean the letters before the cursor.
+Implement the `TextEditor` class:
 
-- `TextEditor()` creates an editor with no text.
-- `add_text(text)` inserts `text` at the cursor. Afterwards the cursor sits just after the inserted letters.
-- `delete_text(k)` removes up to `k` letters from the left side, the way a backspace key does. It returns how many letters it removed, which can be fewer than `k` when there are not enough.
-- `cursor_left(k)` moves the cursor one step left, up to `k` steps. It stops at the front of the text. Then it returns the last `min(10, n)` letters of the left side, in their order in the text, where `n` is the length of the left side after the move.
-- `cursor_right(k)` moves the cursor one step right, up to `k` steps. It stops at the end of the text. It returns its result the same way as `cursor_left`.
+- `TextEditor()` makes an editor with no text.
+- `add_text(text)` inserts `text` at the cursor. The cursor ends up just after the inserted letters.
+- `delete_text(k)` removes the `k` letters just before the cursor, or the whole left side if it has fewer than `k`. It returns how many letters it removed.
+- `cursor_left(k)` moves the cursor `k` letters to the left, or to the front of the text if fewer are there. It then returns the last 10 letters of the left side, in text order. If the left side has fewer than 10 letters, it returns all of them, which can be an empty string.
+- `cursor_right(k)` moves the cursor `k` letters to the right, or to the end of the text if fewer are there. It returns the same thing as `cursor_left`, read after the move.
+
+The picture shows the calls of the fourth example. Under each call is the text it adds, or its `k`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
