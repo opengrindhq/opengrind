@@ -10,7 +10,8 @@ def min_number_of_frogs(croak_of_frogs: str) -> int:
             open_calls[0] += 1
             total += 1
         else:
-            if open_calls[s - 1] == 0:
+            waiting = open_calls[s - 1]
+            if waiting == 0:
                 return -1
             open_calls[s - 1] -= 1
             if s < 4:
