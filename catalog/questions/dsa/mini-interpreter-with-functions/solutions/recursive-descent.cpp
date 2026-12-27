@@ -36,41 +36,42 @@ class Solution {
     class Parser {
         const vector<string>& tokens;
         const Env& env;
-        const Fns& fns;
+        const Fns& functions;
         size_t pos = 0;
 
     public:
-        Parser(const vector<string>& t, const Env& e, const Fns& f) : tokens(t), env(e), fns(f) {}
+        Parser(const vector<string>& t, const Env& e, const Fns& f) : tokens(t), env(e), functions(f) {}
 
         string peek() const { return pos < tokens.size() ? tokens[pos] : string(); }
         string take() { return tokens[pos++]; }
 
         long long expr() {
-            long long value = term();
+            long long total = term();
             while (peek() == "+" || peek() == "-") {
                 string op = take();
                 long long right = term();
-                value = op == "+" ? value + right : value - right;
+                total = op == "+" ? total + right : total - right;
             }
-            return value;
+            return total;
         }
 
         long long term() {
-            long long value = factor();
+            long long product = factor();
             while (peek() == "*") {
                 take();
-                value = value * factor();
+                long long by = factor();
+                product = product * by;
             }
-            return value;
+            return product;
         }
 
         long long factor() {
             string tok = take();
             if (tok == "-") return -factor();
             if (tok == "(") {
-                long long value = expr();
+                long long inside = expr();
                 take();
-                return value;
+                return inside;
             }
             if (isdigit((unsigned char)tok[0])) return stoll(tok);
             if (peek() != "(") return env.at(tok);
@@ -84,29 +85,41 @@ class Solution {
                 }
             }
             take();
-            const Fn& fn = fns.at(tok);
+            return call(tok, args);
+        }
+
+        long long call(const string& name, const vector<long long>& args) {
+            const Fn& fn = functions.at(name);
             Env local;
             for (size_t i = 0; i < fn.params.size(); i++) local[fn.params[i]] = args[i];
-            return Parser(fn.body, local, fns).expr();
+            long long result = Parser(fn.body, local, functions).expr();
+            return result;
         }
     };
 
-public:
-    int runProgram(vector<string>& lines) {
-        Fns fns;
-        for (size_t k = 0; k + 1 < lines.size(); k++) {
-            vector<string> t = tokenize(lines[k]);
+    static Fns readDefinitions(const vector<string>& lines) {
+        Fns table;
+        for (const string& line : lines) {
+            vector<string> tokens = tokenize(line);
             Fn fn;
             size_t i = 3;
-            while (t[i] != ")") {
-                if (t[i] != ",") fn.params.push_back(t[i]);
+            while (tokens[i] != ")") {
+                if (tokens[i] != ",") fn.params.push_back(tokens[i]);
                 i++;
             }
-            fn.body.assign(t.begin() + i + 2, t.end());
-            fns[t[1]] = fn;
+            fn.body.assign(tokens.begin() + i + 2, tokens.end());
+            table[tokens[1]] = fn;
         }
+        return table;
+    }
+
+public:
+    int runProgram(vector<string>& lines) {
+        Fns functions = readDefinitions(vector<string>(lines.begin(), lines.end() - 1));
         vector<string> last = tokenize(lines.back());
         Env none;
-        return (int)Parser(last, none, fns).expr();
+        Parser mainParser(last, none, functions);
+        long long answer = mainParser.expr();
+        return (int)answer;
     }
 };

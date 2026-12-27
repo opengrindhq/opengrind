@@ -12,13 +12,13 @@ class Solution {
     private static class Parser {
         private final List<String> tokens;
         private final Map<String, Integer> env;
-        private final Map<String, Fn> fns;
+        private final Map<String, Fn> functions;
         private int pos = 0;
 
-        Parser(List<String> tokens, Map<String, Integer> env, Map<String, Fn> fns) {
+        Parser(List<String> tokens, Map<String, Integer> env, Map<String, Fn> functions) {
             this.tokens = tokens;
             this.env = env;
-            this.fns = fns;
+            this.functions = functions;
         }
 
         private String peek() {
@@ -30,31 +30,32 @@ class Solution {
         }
 
         int expr() {
-            int value = term();
+            int total = term();
             while (peek().equals("+") || peek().equals("-")) {
                 String op = take();
                 int right = term();
-                value = op.equals("+") ? value + right : value - right;
+                total = op.equals("+") ? total + right : total - right;
             }
-            return value;
+            return total;
         }
 
         int term() {
-            int value = factor();
+            int product = factor();
             while (peek().equals("*")) {
                 take();
-                value = value * factor();
+                int by = factor();
+                product = product * by;
             }
-            return value;
+            return product;
         }
 
         int factor() {
             String tok = take();
             if (tok.equals("-")) return -factor();
             if (tok.equals("(")) {
-                int value = expr();
+                int inside = expr();
                 take();
-                return value;
+                return inside;
             }
             if (Character.isDigit(tok.charAt(0))) return Integer.parseInt(tok);
             if (!peek().equals("(")) return env.get(tok);
@@ -68,10 +69,15 @@ class Solution {
                 }
             }
             take();
-            Fn fn = fns.get(tok);
+            return call(tok, args);
+        }
+
+        int call(String name, List<Integer> args) {
+            Fn fn = functions.get(name);
             Map<String, Integer> local = new HashMap<>();
             for (int i = 0; i < fn.params.size(); i++) local.put(fn.params.get(i), args.get(i));
-            return new Parser(fn.body, local, fns).expr();
+            int result = new Parser(fn.body, local, functions).expr();
+            return result;
         }
     }
 
@@ -96,19 +102,26 @@ class Solution {
         return out;
     }
 
-    public int runProgram(List<String> lines) {
-        Map<String, Fn> fns = new HashMap<>();
-        for (int k = 0; k < lines.size() - 1; k++) {
-            List<String> t = tokenize(lines.get(k));
+    private static Map<String, Fn> readDefinitions(List<String> lines) {
+        Map<String, Fn> table = new HashMap<>();
+        for (String line : lines) {
+            List<String> tokens = tokenize(line);
             List<String> params = new ArrayList<>();
             int i = 3;
-            while (!t.get(i).equals(")")) {
-                if (!t.get(i).equals(",")) params.add(t.get(i));
+            while (!tokens.get(i).equals(")")) {
+                if (!tokens.get(i).equals(",")) params.add(tokens.get(i));
                 i++;
             }
-            fns.put(t.get(1), new Fn(params, t.subList(i + 2, t.size())));
+            table.put(tokens.get(1), new Fn(params, tokens.subList(i + 2, tokens.size())));
         }
+        return table;
+    }
+
+    public int runProgram(List<String> lines) {
+        Map<String, Fn> functions = readDefinitions(lines.subList(0, lines.size() - 1));
         List<String> last = tokenize(lines.get(lines.size() - 1));
-        return new Parser(last, new HashMap<>(), fns).expr();
+        Parser main = new Parser(last, new HashMap<>(), functions);
+        int answer = main.expr();
+        return answer;
     }
 }
