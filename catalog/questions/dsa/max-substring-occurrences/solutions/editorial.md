@@ -42,6 +42,6 @@ It sees one match in `banana` where there are two. Every string that contains `a
 
 Let L be the total length of all the strings and m the length of the target. There are at most L positions to try, and each may compare up to m letters. That is O(L · m) time.
 
-At the limits L is a million and m is 100, so at most about 100 million letter comparisons, all inside the built-in search. Most positions fail on an early letter.
+At the limits L is a million and m is 100, so at most about 100 million letter comparisons, all inside the built-in search. On ordinary text, most positions fail on an early letter.
 
 We keep one string, two counts and two positions, so it is O(1) extra space.
