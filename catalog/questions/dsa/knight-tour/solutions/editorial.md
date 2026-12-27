@@ -42,6 +42,6 @@ With the undo kept, the order only decides which jump is tried first. Every jump
 
 ### Cost
 
-The worst case is still O(8^(n × m)), since a board with no tour needs every path tried. In practice, most boards of this size with a tour need no undo at all: 8 by 8 writes 63 labels. A few narrow ones need many more. A board with 4 rows and 8 columns takes about 2.7 million.
+The worst case is still O(8^(n × m)), since a board with no tour needs every path tried. In practice, most boards of this size with a tour need no undo at all: 8 by 8 writes 63 labels. A few narrow ones need many more. A board with 4 rows and 8 columns takes about 2.7 million. That is well under a second in C++, but about five seconds in Python, past the time limit. The 8 by 4 board is as slow.
 
 Each square visited has at most 8 jumps to count, and each count looks at 8 squares. Space is O(n × m), for the board and for a recursion that is one call deep for each label.

@@ -10,7 +10,7 @@ A square with few unused neighbours can't wait. Each time the knight passes it b
 
 1. Show `question`. Which squares can a knight in the middle jump to? What does each number on the second board mean?
 2. If you had no idea which jump is good, how would you still find a tour? Show `dead-ends` and step through the first path.
-3. The knight is stuck and the middle square is empty. Which jump was the mistake? What do you do now?
+3. The knight is stuck and the middle square is empty. Is there an earlier jump you could change? What do you do now?
 4. What must happen to the labels of the failed path before the next one starts? Step on to the end.
 5. When can you say for certain that no tour exists?
 6. Show `hard-to-reach`, the first stage only. The knight can go to A or B. How many ways on does each have? Now show the count.
