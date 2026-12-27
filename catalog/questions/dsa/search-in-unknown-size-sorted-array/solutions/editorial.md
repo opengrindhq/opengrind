@@ -12,7 +12,7 @@ This is correct, but each read rules out only one index. A list of 100,000 value
 
 ## Double the probe, then halve
 
-One read says more than that. Ask of each index: is its value smaller than `k`? The picture below colours yes orange and no blue. Watch what happens to the read that fails.
+One read says more than that. Ask of each index: is its value smaller than `k`? In the picture below, orange means yes and blue means no. Watch what happens to the read that fails.
 
 <figure data-figure="one-read"></figure>
 
