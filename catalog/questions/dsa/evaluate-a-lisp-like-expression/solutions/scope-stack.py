@@ -2,12 +2,14 @@ def evaluate(expression: str) -> int:
     tokens = expression.replace("(", " ( ").replace(")", " ) ").split()
     pos = 0
 
+    # Checks the newest table first, so the nearest let wins.
     def lookup(name, scopes):
-        for scope in reversed(scopes):
-            if name in scope:
-                return scope[name]
+        for table in reversed(scopes):
+            if name in table:
+                return table[name]
         return 0
 
+    # Reads exactly one expression, starting at pos, and returns its value.
     def parse(scopes):
         nonlocal pos
         token = tokens[pos]
@@ -26,12 +28,13 @@ def evaluate(expression: str) -> int:
                 name = tokens[pos]
                 pos += 1
                 scope[name] = parse(inner)
-            value = parse(inner)
+            body = parse(inner)
             pos += 1
-            return value
+            return body
         left = parse(scopes)
         right = parse(scopes)
+        result = left + right if op == "add" else left * right
         pos += 1
-        return left + right if op == "add" else left * right
+        return result
 
     return parse([])
