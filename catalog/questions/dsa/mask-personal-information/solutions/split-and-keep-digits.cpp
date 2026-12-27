@@ -6,7 +6,7 @@ class Solution {
 public:
     string maskPersonalInfo(string s) {
         if (s.find('@') != string::npos) {
-            for (char &c : s) c = tolower(c);
+            for (char &c : s) c = tolower(c);  // lowercase first, so the domain changes too
             size_t at = s.find('@');
             string name = s.substr(0, at);
             string domain = s.substr(at + 1);
@@ -15,8 +15,9 @@ public:
         string digits;
         for (char c : s)
             if (isdigit(c)) digits += c;
+        int codeLength = (int)digits.size() - 10;  // the digits in front of the local number
         string prefix;
-        if (digits.size() > 10) prefix = "+" + string(digits.size() - 10, '*') + "-";
+        if (codeLength > 0) prefix = "+" + string(codeLength, '*') + "-";
         return prefix + "***-***-" + digits.substr(digits.size() - 4);
     }
 };

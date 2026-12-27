@@ -1,28 +1,28 @@
-You are given a string `s`. It is one piece of contact text: a mail address or a phone number. Write out a masked copy that hides most of it, following the rules below.
+You are given a string `s`. It is either an email address or a phone number. Return a masked copy, which hides most of it by the rules below.
 
-## Email addresses
+<figure data-figure="question"></figure>
 
-An email address has a name made of at least two letters, then one `@`, then a domain. The domain is made of letters and has exactly one dot, somewhere in the middle.
+## Email address
 
-To mask an email address:
+An email address is a name of at least two letters, then one `@`, then a domain. The domain is made of letters with one dot somewhere between them.
 
 - Make every letter lowercase, in the name and in the domain.
-- Keep the first and the last letter of the name. Put exactly five asterisks, `*****`, in place of everything between them.
-- Keep the `@` and the domain as they are, apart from the lowercasing.
+- Keep the first and the last letter of the name. Put exactly five asterisks, `*****`, between them in place of the other letters, however many there are.
+- Keep the `@` and the domain.
 
-## Phone numbers
+## Phone number
 
-A phone number has 10 to 13 digits. The final ten digits are the local number. Any digits before them form the country code, which has zero to three digits. Separators such as `+`, `-`, `(`, `)` and spaces can appear anywhere between the digits.
+A phone number has 10 to 13 digits. The last ten are the local number. Any digits before them are the country code, so it has zero to three digits. The separators `+`, `-`, `(`, `)` and space can appear anywhere.
 
-To mask a phone number, drop every separator, then print the result in one of these forms, where `XXXX` stands for the last four digits of the local number:
+Drop every separator, then return one of these forms, where `XXXX` stands for the last four digits:
 
-- `***-***-XXXX` when there is no country code.
-- `+*-***-***-XXXX` when the country code has one digit.
-- `+**-***-***-XXXX` when the country code has two digits.
-- `+***-***-***-XXXX` when the country code has three digits.
+- `***-***-XXXX` when there is no country code
+- `+*-***-***-XXXX` when the country code has one digit
+- `+**-***-***-XXXX` when the country code has two digits
+- `+***-***-***-XXXX` when the country code has three digits
 
 ## Constraints
 
 - `s` is a valid email address or a valid phone number.
-- For an email address, `8 <= s.length <= 40`. It has exactly one `@` and exactly one dot.
-- For a phone number, `10 <= s.length <= 20`. It contains only digits, spaces, `(`, `)`, `-` and `+`.
+- For an email address, `8 <= s.length <= 40`. It holds only English letters, one `@` and one dot.
+- For a phone number, `10 <= s.length <= 20`. It holds only digits and the separators above.
