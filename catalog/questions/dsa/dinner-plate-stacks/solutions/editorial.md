@@ -12,7 +12,7 @@ It is correct, because it follows the rules word for word. But one call can read
 
 ## Two heaps of stack indices
 
-It is tempting to remember just one place, such as the last stack, and pop from there. The picture below tries that on the test `emptied-last-stack`.
+It is tempting to remember just one place, such as the last stack, and pop from there. The picture below tries that with capacity 2: push 10, 20 and 30, take 30 back with `pop_at_stack(1)`, then pop.
 
 <figure data-figure="last-only"></figure>
 
@@ -45,7 +45,7 @@ A stack gains room only when it is new or loses a plate, and both add its number
 
 The same holds for `plates`, from the other end. A number listed twice changes nothing, because each entry is checked when it reaches the front.
 
-Forgetting to list a stack again breaks this. In `example-4`, 60 would skip the space on stack 0 and land on stack 2.
+Forgetting to list a stack again breaks this. In the fourth example, 60 would skip the space on stack 0 and land on stack 2.
 
 ### Cost
 
