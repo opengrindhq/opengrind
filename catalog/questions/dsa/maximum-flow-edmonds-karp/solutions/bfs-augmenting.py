@@ -11,22 +11,17 @@ def max_flow(capacity: list[list[int]], source: int, sink: int) -> int:
         queue = deque([source])
         while queue and parent[sink] == -1:
             u = queue.popleft()
-            for v in range(n):
-                if parent[v] == -1 and residual[u][v] > 0:
-                    parent[v] = u
-                    queue.append(v)
+            for v in [w for w in range(n) if parent[w] == -1 and residual[u][w] > 0]:
+                parent[v] = u
+                queue.append(v)
         if parent[sink] == -1:
             return total
-        push = None
-        v = sink
-        while v != source:
-            u = parent[v]
-            push = residual[u][v] if push is None else min(push, residual[u][v])
-            v = u
-        v = sink
-        while v != source:
-            u = parent[v]
+        route = [sink]
+        while route[-1] != source:
+            route.append(parent[route[-1]])
+        route.reverse()
+        push = min(residual[u][v] for u, v in zip(route, route[1:]))
+        for u, v in zip(route, route[1:]):
             residual[u][v] -= push
             residual[v][u] += push
-            v = u
         total += push
