@@ -19,12 +19,16 @@ function distinctEchoSubstrings(text) {
     for (let half = 1; half <= Math.floor(n / 2); half++) {
         let run = 0;
         for (let j = 0; j + half < n; j++) {
-            if (text[j] === text[j + half]) {
+            const ahead = j + half;
+            if (text[j] === text[ahead]) {
                 run++;
                 if (run >= half) {
-                    const start = j - half + 1, end = start + 2 * half;
-                    const a = (((h1[end] - h1[start] * p1[2 * half]) % M1) + M1) % M1;
-                    const b = (((h2[end] - h2[start] * p2[2 * half]) % M2) + M2) % M2;
+                    const start = j - half + 1, length = 2 * half, end = start + length;
+                    // The echo's hash: everything up to its end, less the front before it pushed along `length` places.
+                    const front1 = (h1[start] * p1[length]) % M1;
+                    const front2 = (h2[start] * p2[length]) % M2;
+                    const a = (h1[end] - front1 + M1) % M1;
+                    const b = (h2[end] - front2 + M2) % M2;
                     seen.add(a * M2 + b);
                 }
             } else {

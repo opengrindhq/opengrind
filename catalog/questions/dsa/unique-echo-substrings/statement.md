@@ -1,8 +1,10 @@
-An echo is a piece of text written twice in a row. The piece `a` gives the echo `aa`, and the piece `te` gives the echo `tete`. Any non-empty piece can be used, and the two copies must sit side by side with nothing between them.
+An echo is a piece of text written twice in a row. The piece `a` gives the echo `aa`, and the piece `te` gives the echo `tete`. The piece can be any length from one letter up. The two copies sit side by side, with nothing between them.
 
-Given a string `text`, count the distinct non-empty substrings of `text` that are echoes. A substring that appears in several places in `text` counts once.
+Given a string `text`, count the different echoes in it. An echo counts when it is a substring of `text`: letters next to each other, in order. An echo that appears at several places counts once, and echoes may share letters.
 
-Return that count.
+<figure data-figure="question"></figure>
+
+Return that count. If `text` has no echo, return 0.
 
 ## Constraints
 
