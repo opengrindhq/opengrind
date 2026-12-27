@@ -23,7 +23,8 @@ function roundRobin(arrival, burst, quantum) {
         }
         const i = line[head++];
         const run = Math.min(quantum, remaining[i]);
-        now += run;
+        const start = now;
+        now = start + run;
         remaining[i] -= run;
         while (p < n && arrival[order[p]] <= now) {
             line.push(order[p++]);

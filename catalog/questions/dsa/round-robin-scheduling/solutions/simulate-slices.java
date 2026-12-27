@@ -15,7 +15,8 @@ class Solution {
             while (p < n && arrival[order[p]] <= now) line.addLast(order[p++]);
             int i = line.pollFirst();
             int run = Math.min(quantum, remaining[i]);
-            now += run;
+            int start = now;
+            now = start + run;
             remaining[i] -= run;
             while (p < n && arrival[order[p]] <= now) line.addLast(order[p++]);
             if (remaining[i] > 0) line.addLast(i);
