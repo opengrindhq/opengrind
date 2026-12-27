@@ -10,7 +10,8 @@ def evaluate(expression: str) -> int:
         pos += 1
         if token != "(":
             if token[0].isalpha():
-                return env[token]
+                value = env[token]
+                return value
             return int(token)
         op = tokens[pos]
         pos += 1
@@ -18,13 +19,15 @@ def evaluate(expression: str) -> int:
             while tokens[pos][0].isalpha() and tokens[pos + 1] != ")":
                 name = tokens[pos]
                 pos += 1
-                env[name] = parse()
-            value = parse()
+                bound = parse()
+                env[name] = bound
+            body = parse()
             pos += 1
-            return value
+            return body
         left = parse()
         right = parse()
+        result = left + right if op == "add" else left * right
         pos += 1
-        return left + right if op == "add" else left * right
+        return result
 
     return parse()
