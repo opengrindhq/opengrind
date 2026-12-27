@@ -1,48 +1,55 @@
 function sortItems(n, m, group, beforeItems) {
+    // Each ungrouped item gets a group of its own, numbered after the real groups.
     const groupOf = new Array(n);
-    let total = m;
+    let spare = m;
     for (let i = 0; i < n; i++) {
-        groupOf[i] = group[i] === -1 ? total++ : group[i];
+        groupOf[i] = group[i] === -1 ? spare++ : group[i];
     }
-    const itemAdj = Array.from({ length: n }, () => []);
-    const groupAdj = Array.from({ length: total }, () => []);
+    const total = spare;
+
+    const itemNext = Array.from({ length: n }, () => []);
     const itemNeed = new Array(n).fill(0);
+    const groupNext = Array.from({ length: total }, () => []);
     const groupNeed = new Array(total).fill(0);
     for (let item = 0; item < n; item++) {
         for (const before of beforeItems[item]) {
-            itemAdj[before].push(item);
+            itemNext[before].push(item);
             itemNeed[item]++;
-            if (groupOf[before] !== groupOf[item]) {
-                groupAdj[groupOf[before]].push(groupOf[item]);
-                groupNeed[groupOf[item]]++;
+            const beforeGroup = groupOf[before];
+            const itemGroup = groupOf[item];
+            if (beforeGroup !== itemGroup) {
+                groupNext[beforeGroup].push(itemGroup);
+                groupNeed[itemGroup]++;
             }
         }
     }
-    const itemOrder = orderNodes(n, itemAdj, itemNeed);
-    const groupOrder = orderNodes(total, groupAdj, groupNeed);
+
+    const itemOrder = orderNodes(itemNext, itemNeed);
+    const groupOrder = orderNodes(groupNext, groupNeed);
     if (itemOrder === null || groupOrder === null) return [];
 
+    // Read in item order, so each group's members come out in item order too.
     const members = Array.from({ length: total }, () => []);
-    for (const item of itemOrder) members[groupOf[item]].push(item);
+    for (const v of itemOrder) members[groupOf[v]].push(v);
     const result = [];
-    for (const g of groupOrder) {
-        for (const item of members[g]) result.push(item);
+    for (const placed of groupOrder) {
+        const block = members[placed];
+        for (const v of block) result.push(v);
     }
     return result;
 }
 
-function orderNodes(count, adj, need) {
-    const queue = [];
-    for (let v = 0; v < count; v++) {
-        if (need[v] === 0) queue.push(v);
-    }
+function orderNodes(nextNodes, need) {
+    // The order is its own queue: a node joins the end once nothing it waits for is left.
     const order = [];
-    for (let head = 0; head < queue.length; head++) {
-        const v = queue[head];
-        order.push(v);
-        for (const w of adj[v]) {
-            if (--need[w] === 0) queue.push(w);
+    for (let v = 0; v < need.length; v++) {
+        if (need[v] === 0) order.push(v);
+    }
+    for (let at = 0; at < order.length; at++) {
+        for (const w of nextNodes[order[at]]) {
+            need[w]--;
+            if (need[w] === 0) order.push(w);
         }
     }
-    return order.length === count ? order : null;
+    return order.length === need.length ? order : null;
 }
