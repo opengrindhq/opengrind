@@ -7,7 +7,7 @@ Write the class `RangeFreqQuery`:
 
 <figure data-figure="question"></figure>
 
-The values in `arr` are in no special order and can repeat. A query may ask for a value that isn't in the array.
+The values in `arr` are in no special order and can repeat.
 
 ## Constraints
 
