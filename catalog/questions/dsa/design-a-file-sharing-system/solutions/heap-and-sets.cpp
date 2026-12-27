@@ -6,10 +6,11 @@
 using namespace std;
 
 class FileSharing {
-    int nextId;
+    int nextId;  // smallest ID never given out
+    // IDs given back and not yet reused, smallest on top.
     priority_queue<int, vector<int>, greater<int>> freeIds;
-    map<int, set<int>> owned;
-    map<int, set<int>> owners;
+    map<int, set<int>> owned;   // user ID -> the chunks that user owns
+    map<int, set<int>> owners;  // chunk -> the users who own it, the same facts the other way round
 
 public:
     FileSharing(int m) : nextId(1) {}
@@ -30,7 +31,8 @@ public:
     }
 
     void leave(int userId) {
-        for (int chunk : owned[userId]) {
+        set<int>& givenUp = owned[userId];
+        for (int chunk : givenUp) {
             owners[chunk].erase(userId);
         }
         owned.erase(userId);
@@ -38,6 +40,7 @@ public:
     }
 
     vector<int> request(int userId, int chunkId) {
+        // Read the owners before adding the user who asks.
         vector<int> holders;
         auto it = owners.find(chunkId);
         if (it != owners.end()) {

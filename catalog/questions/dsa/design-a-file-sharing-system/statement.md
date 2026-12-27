@@ -1,17 +1,20 @@
-Build a class `FileSharing` for a file made of `m` chunks, numbered 1 to `m`, shared among users. Users get positive integer IDs.
+A file is split into `m` chunks, numbered 1 to `m`. Users join, copy chunks from each other, and leave. Each user has an ID, a positive integer.
 
-The constructor takes `m`. The class has three methods:
+Implement the class `FileSharing`:
 
-- `join(ownedChunks)`: a new user joins and owns the chunks in `ownedChunks`. The user gets the smallest positive ID that no current user has. Return that ID.
-- `leave(userID)`: the user with that ID leaves. Their ID is free again and can be given to a later join.
-- `request(userID, chunkID)`: return a sorted list of the IDs of all users who currently own `chunkID`. If that list is not empty, user `userID` now owns `chunkID` too. If the list is empty, return it and change nothing.
+- `FileSharing(m)` sets up a file of `m` chunks, with no users.
+- `join(owned_chunks)` adds a new user who owns the chunks in `owned_chunks`. The user gets the smallest positive ID that no current user has. It returns that ID.
+- `request(user_id, chunk_id)` returns the IDs of all users who own chunk `chunk_id` at that moment, smallest first. If there is at least one, user `user_id` then owns the chunk too. If there is none, it returns an empty list and nothing changes.
+- `leave(user_id)` removes that user, who no longer owns any chunk. The ID is free for a later `join`. It returns nothing.
 
-A user who already owns the chunk is in the list too.
+A user may request a chunk they already own. Then they are in the returned list too.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= m <= 10^5`
-- Each `ownedChunks` has at most 20 chunks. They are distinct, each is between 1 and `m`, and the list may be empty.
-- There are at most `10^4` calls to `join`, `leave` and `request` in total.
-- Every `leave` and `request` names a user who has joined and has not left.
-- Every `chunkID` is between 1 and `m`.
+- `owned_chunks` has at most 20 chunks. They are distinct, each from 1 to `m`, in any order. The list may be empty.
+- `1 <= chunk_id <= m`
+- In every `request` and `leave`, `user_id` is a user who has joined and has not left.
+- At most `10^4` calls in total are made to `join`, `request` and `leave`.

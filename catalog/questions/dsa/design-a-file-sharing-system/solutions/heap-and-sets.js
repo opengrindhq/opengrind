@@ -1,9 +1,10 @@
+// JavaScript has no built-in heap, so this keeps a small binary min-heap in an array.
 class FileSharing {
     constructor(m) {
-        this.nextId = 1;
-        this.freeIds = [];
-        this.owned = new Map();
-        this.owners = new Map();
+        this.nextId = 1;          // smallest ID never given out
+        this.freeIds = [];        // IDs given back and not yet reused, smallest on top
+        this.owned = new Map();   // user ID -> the chunks that user owns
+        this.owners = new Map();  // chunk -> the users who own it, the same facts the other way round
     }
 
     pushFree(x) {
@@ -51,7 +52,8 @@ class FileSharing {
     }
 
     leave(userId) {
-        for (const chunk of this.owned.get(userId)) {
+        const givenUp = this.owned.get(userId);
+        for (const chunk of givenUp) {
             this.owners.get(chunk).delete(userId);
         }
         this.owned.delete(userId);
@@ -59,6 +61,7 @@ class FileSharing {
     }
 
     request(userId, chunkId) {
+        // Read the owners before adding the user who asks.
         const holders = this.owners.has(chunkId)
             ? [...this.owners.get(chunkId)].sort((a, b) => a - b)
             : [];
