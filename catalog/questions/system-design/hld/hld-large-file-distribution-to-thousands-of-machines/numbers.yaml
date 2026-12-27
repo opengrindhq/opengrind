@@ -1,0 +1,248 @@
+# The numbers of Large File Distribution to Thousands of Machines. The outline names which step shows which, and why.
+# Speeds are what the copy may use, not what the hardware can do. Units are written as words, so prose reads them well.
+given:
+  - id: file_bytes
+    label: 'Size of the file, Atlas 12'
+    value: 100000000000
+    unit: bytes
+  - id: machines
+    label: 'Machines that must hold it'
+    value: 5000
+    unit: machines
+  - id: dcs
+    label: 'Data centres they are in'
+    value: 5
+    unit: data centres
+  - id: dc_machines
+    label: 'Machines in one data centre'
+    value: 1000
+    unit: machines
+  - id: target_min
+    label: 'Time to reach every machine that is switched on'
+    value: 60
+    unit: minutes
+  - id: source_bw
+    label: 'What the source can send'
+    value: 10
+    unit: Gbps
+  - id: relay_bw
+    label: 'What one relay, a server near the machines, can send'
+    value: 10
+    unit: Gbps
+  - id: link_bw
+    label: 'What the copy may use of the link into one data centre'
+    value: 2
+    unit: Gbps
+  - id: machine_bw
+    label: 'What the copy may use of one machine''s link, each way'
+    value: 2
+    unit: Gbps
+  - id: read_bw
+    label: 'How fast one machine reads its disk and hashes what it read'
+    value: 500000000
+    unit: bytes/s
+  - id: chunk_bytes
+    label: 'Size of one chunk, a numbered piece of the file'
+    value: 4000000
+    unit: bytes
+  - id: hash_bytes
+    label: 'Size of one hash, a short fingerprint of a chunk'
+    value: 32
+    unit: bytes
+  - id: useful_share
+    label: 'Share of the machines'' sending that is useful, assumed'
+    value: 50
+    unit: '%'
+  - id: neighbours
+    label: 'Machines each machine trades with'
+    value: 30
+    unit: neighbours
+  - id: batch_s
+    label: 'How often a machine would send its news to one central list'
+    value: 1
+    unit: seconds
+  - id: fetchers
+    label: 'Machines in each data centre that fetch from the source'
+    value: 4
+    unit: machines
+  - id: stall_s
+    label: 'Wait for a silent neighbour before asking another'
+    value: 10
+    unit: seconds
+  - id: silent_s
+    label: 'No news for this long: a share moves, a machine counts as silent'
+    value: 30
+    unit: seconds
+  - id: crawl_s
+    label: 'A fetcher that is slow but alive: one new chunk in this time, to compare'
+    value: 20
+    unit: seconds
+  - id: ask_s
+    label: 'How often a machine asks what it should hold'
+    value: 60
+    unit: seconds
+  - id: report_s
+    label: 'How often a machine reports'
+    value: 10
+    unit: seconds
+  - id: stuck_min
+    label: 'No gain for this long: a machine counts as stuck'
+    value: 2
+    unit: minutes
+  - id: small_chunk
+    label: 'A small chunk, to compare'
+    value: 250000
+    unit: bytes
+  - id: large_chunk
+    label: 'A large chunk, to compare'
+    value: 64000000
+    unit: bytes
+
+sums:
+  - id: fleet_bytes
+    label: 'All the copies together'
+    formula: file_bytes * machines
+    unit: bytes
+    how: 'The file, once for each machine: {{file_bytes}} times {{machines}}.'
+  - id: direct_days
+    label: 'Time for one source to send every copy'
+    formula: 'fleet_bytes * 8 / (source_bw * GB) / DAY'
+    unit: days
+    how: 'All the copies, at the source''s {{source_bw}}. A byte is 8 bits.'
+  - id: source_out
+    label: 'What the source sends with one copy for each data centre'
+    formula: file_bytes * dcs
+    unit: bytes
+    how: 'The file, once for each of the {{dcs}}.'
+  - id: relay_h
+    label: 'Time for one relay to serve its data centre'
+    formula: 'file_bytes * dc_machines * 8 / (relay_bw * GB) / HOUR'
+    unit: hours
+    how: 'The file times {{dc_machines}}, at the relay''s {{relay_bw}}.'
+  - id: relays_needed
+    label: 'Relays in each data centre to finish sending in the target time'
+    formula: 'ceil(relay_h * 60 / target_min)'
+    unit: relays
+    how: 'One relay''s {{relay_h}}, divided by the {{target_min}} allowed, rounded up.'
+  - id: relay_copies_h
+    label: 'Time on the link into a data centre, if each such relay fetches its own copy'
+    formula: 'file_bytes * relays_needed * 8 / (link_bw * GB) / HOUR'
+    unit: hours
+    how: 'The file, once for each of {{relays_needed}}, at the {{link_bw}} the copy may use.'
+  - id: lost_h
+    label: 'Waiting lost when a download restarts halfway'
+    formula: relay_h / 2
+    unit: hours
+    how: 'Half of the {{relay_h}} a download takes from a busy relay.'
+  - id: chunks
+    label: 'Chunks in the file'
+    formula: file_bytes / chunk_bytes
+    unit: chunks
+    how: '{{file_bytes}} cut into pieces of {{chunk_bytes}}.'
+  - id: floor_min
+    label: 'Least time for one machine to take in the file'
+    formula: 'file_bytes * 8 / (machine_bw * GB) / 60'
+    unit: minutes
+    how: 'The file, at the {{machine_bw}} a machine may take in.'
+  - id: copy_min
+    label: 'Time to copy when machines share chunks'
+    formula: floor_min * 100 / useful_share
+    unit: minutes
+    how: 'The least time, {{floor_min}}, with {{useful_share}} of the sending useful.'
+  - id: tree_min
+    label: 'Time to copy along a planned tree, where each machine feeds two'
+    formula: floor_min * 2
+    unit: minutes
+    aside: true
+    how: 'Each machine splits its {{machine_bw}} between two others, so it takes twice the {{floor_min}}.'
+  - id: readback_min
+    label: 'Time to read the whole file back and hash it'
+    formula: file_bytes / read_bw / 60
+    unit: minutes
+    how: '{{file_bytes}}, read at {{read_bw}}.'
+  - id: ready_min
+    label: 'Time from the start until a machine is ready'
+    formula: copy_min + readback_min
+    unit: minutes
+    how: 'The copy, {{copy_min}}, then the read-back, {{readback_min}}.'
+  - id: alone_min
+    label: 'Time for one late machine to fetch and check the file'
+    formula: floor_min + readback_min
+    unit: minutes
+    how: 'The least time to take in the file, {{floor_min}}, then the read-back, {{readback_min}}.'
+  - id: updates
+    label: 'Times a machine gains a chunk, over the whole copy'
+    formula: machines * chunks
+    unit: changes
+    how: '{{machines}} each gain all {{chunks}}.'
+  - id: batched_ps
+    label: 'Messages to one central list, if each machine bunches its news'
+    formula: machines / batch_s
+    unit: messages a second
+    how: '{{machines}}, each sending its news every {{batch_s}}.'
+  - id: all_tell
+    label: 'News a machine hears if everyone in its data centre tells everyone'
+    formula: 'dc_machines * chunks / (copy_min * 60)'
+    unit: messages a second
+    how: '{{dc_machines}} announce {{chunks}} each during the {{copy_min}} of the copy.'
+  - id: news_ps
+    label: 'News a machine hears from its neighbours'
+    formula: 'neighbours * chunks / (copy_min * 60)'
+    unit: messages a second
+    how: '{{neighbours}} announce {{chunks}} each during the {{copy_min}} of the copy.'
+  - id: fetcher_bw
+    label: 'Speed limit of one fetcher''s share, from the source'
+    formula: link_bw * 1000 / fetchers
+    unit: Mbps
+    how: 'The {{link_bw}} the copy may use into a data centre, shared by {{fetchers}}.'
+  - id: crawl_h
+    label: 'Time for that slow fetcher to bring in its share'
+    formula: 'chunks / fetchers * crawl_s / HOUR'
+    unit: hours
+    how: 'A share is {{chunks}} divided by {{fetchers}}, at one chunk every {{crawl_s}}.'
+  - id: reports_ps
+    label: 'Reports the central service, the coordinator, gets'
+    formula: machines / report_s
+    unit: reports a second
+    how: '{{machines}}, each reporting every {{report_s}}.'
+  - id: manifest_bytes
+    label: 'Size of the list of hashes'
+    formula: chunks * hash_bytes
+    unit: bytes
+    how: '{{chunks}}, with a hash of {{hash_bytes}} for each.'
+  - id: direct_h
+    label: 'Time for one source to send every copy, in hours'
+    formula: direct_days * 24
+    unit: hours
+    aside: true
+    how: 'The {{direct_days}} from above, in hours.'
+  - id: copy_h
+    label: 'Time to copy when machines share chunks, in hours'
+    formula: copy_min / 60
+    unit: hours
+    aside: true
+    how: 'The {{copy_min}} from above, in hours.'
+  - id: small_list
+    label: 'Hash list with small chunks'
+    formula: file_bytes / small_chunk * hash_bytes
+    unit: bytes
+    aside: true
+    how: 'A hash of {{hash_bytes}} for each {{small_chunk}} of the file.'
+  - id: large_list
+    label: 'Hash list with large chunks'
+    formula: file_bytes / large_chunk * hash_bytes
+    unit: bytes
+    aside: true
+    how: 'A hash of {{hash_bytes}} for each {{large_chunk}} of the file.'
+  - id: small_news
+    label: 'News a machine hears from its neighbours, with small chunks'
+    formula: 'neighbours * file_bytes / small_chunk / (copy_min * 60)'
+    unit: messages a second
+    aside: true
+    how: '{{neighbours}} each announce every small chunk during the copy.'
+  - id: large_news
+    label: 'News a machine hears from its neighbours, with large chunks'
+    formula: 'neighbours * file_bytes / large_chunk / (copy_min * 60)'
+    unit: messages a second
+    aside: true
+    how: '{{neighbours}} each announce every large chunk during the copy.'
