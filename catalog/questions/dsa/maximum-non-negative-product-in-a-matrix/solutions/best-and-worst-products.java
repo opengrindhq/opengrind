@@ -1,3 +1,6 @@
+import java.util.Arrays;
+import java.util.stream.LongStream;
+
 class Solution {
     public int maxProductPath(int[][] grid) {
         final long MOD = 1_000_000_007L;
@@ -14,21 +17,12 @@ class Solution {
                     continue;
                 }
                 // A negative number swaps the order, so the largest product can come from the smallest one before it.
-                long hi = Long.MIN_VALUE, lo = Long.MAX_VALUE;
-                if (r > 0) {
-                    for (long x : new long[] {best[r - 1][c], worst[r - 1][c]}) {
-                        hi = Math.max(hi, v * x);
-                        lo = Math.min(lo, v * x);
-                    }
-                }
-                if (c > 0) {
-                    for (long x : new long[] {best[r][c - 1], worst[r][c - 1]}) {
-                        hi = Math.max(hi, v * x);
-                        lo = Math.min(lo, v * x);
-                    }
-                }
-                best[r][c] = hi;
-                worst[r][c] = lo;
+                long[] above = r > 0 ? new long[] {best[r - 1][c], worst[r - 1][c]} : new long[0];
+                long[] left = c > 0 ? new long[] {best[r][c - 1], worst[r][c - 1]} : new long[0];
+                long[] fromAbove = Arrays.stream(above).map(x -> x * v).toArray();
+                long[] fromLeft = Arrays.stream(left).map(x -> x * v).toArray();
+                best[r][c] = LongStream.concat(Arrays.stream(fromAbove), Arrays.stream(fromLeft)).max().getAsLong();
+                worst[r][c] = LongStream.concat(Arrays.stream(fromAbove), Arrays.stream(fromLeft)).min().getAsLong();
             }
         }
         long result = best[m - 1][n - 1];

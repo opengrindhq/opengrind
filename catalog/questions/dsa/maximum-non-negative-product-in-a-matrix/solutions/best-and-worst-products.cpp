@@ -17,15 +17,12 @@ public:
                     continue;
                 }
                 // A negative number swaps the order, so the largest product can come from the smallest one before it.
+                vector<long long> above, left;
+                if (r > 0) above = {best[r - 1][c], worst[r - 1][c]};
+                if (c > 0) left = {best[r][c - 1], worst[r][c - 1]};
                 vector<long long> products;
-                if (r > 0) {
-                    products.push_back(v * best[r - 1][c]);
-                    products.push_back(v * worst[r - 1][c]);
-                }
-                if (c > 0) {
-                    products.push_back(v * best[r][c - 1]);
-                    products.push_back(v * worst[r][c - 1]);
-                }
+                for (long long x : above) products.push_back(x * v);
+                for (long long x : left) products.push_back(x * v);
                 best[r][c] = *max_element(products.begin(), products.end());
                 worst[r][c] = *min_element(products.begin(), products.end());
             }

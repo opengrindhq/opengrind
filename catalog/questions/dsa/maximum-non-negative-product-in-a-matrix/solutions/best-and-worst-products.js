@@ -19,11 +19,12 @@ function maxProductPath(grid) {
                 continue;
             }
             // A negative number swaps the order, so the largest product can come from the smallest one before it.
-            const products = [];
-            if (r > 0) products.push(v * best[r - 1][c], v * worst[r - 1][c]);
-            if (c > 0) products.push(v * best[r][c - 1], v * worst[r][c - 1]);
-            best[r][c] = products.reduce((a, b) => (a > b ? a : b));
-            worst[r][c] = products.reduce((a, b) => (a < b ? a : b));
+            const above = r > 0 ? [best[r - 1][c], worst[r - 1][c]] : [];
+            const left = c > 0 ? [best[r][c - 1], worst[r][c - 1]] : [];
+            const fromAbove = above.map((x) => x * v);
+            const fromLeft = left.map((x) => x * v);
+            best[r][c] = [...fromAbove, ...fromLeft].reduce((a, b) => (a > b ? a : b));
+            worst[r][c] = [...fromAbove, ...fromLeft].reduce((a, b) => (a < b ? a : b));
         }
     }
     const result = best[m - 1][n - 1];

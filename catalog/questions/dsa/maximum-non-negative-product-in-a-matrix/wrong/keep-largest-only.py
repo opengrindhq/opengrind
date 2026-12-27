@@ -12,11 +12,10 @@ def max_product_path(grid: list[list[int]]) -> int:
             if r == 0 and c == 0:
                 best[r][c] = v
                 continue
-            options = []
-            if r > 0:
-                options.append(v * best[r - 1][c])
-            if c > 0:
-                options.append(v * best[r][c - 1])
-            best[r][c] = max(options)
+            above = [best[r - 1][c]] if r > 0 else []
+            left = [best[r][c - 1]] if c > 0 else []
+            from_above = [x * v for x in above]
+            from_left = [x * v for x in left]
+            best[r][c] = max(from_above + from_left)
     result = best[m - 1][n - 1]
     return -1 if result < 0 else result % MOD
