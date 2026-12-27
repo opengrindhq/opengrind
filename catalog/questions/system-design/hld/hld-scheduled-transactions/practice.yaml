@@ -1,0 +1,190 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design scheduled payments for a banking app. A customer sets up a one-off or repeating payment, confirms it, and
+  can change or cancel it until it starts. Each date is paid once, even on a slow day. {{due_first}} are due on the
+  first of the month, and the bank's payment service takes at most {{our_rate}} from us.
+plan:
+- part: 'Scope: what repeats, what can change, what the payment service promises'
+  minutes: 5
+- part: Saving a payment, finding it on its date, and the customer's yes
+  minutes: 8
+- part: A crash, and an answer that never comes
+  minutes: 12
+- part: The first of the month, and a slow day
+  minutes: 10
+- part: Short of money, a late cancel, and payments that go missing
+  minutes: 10
+checkpoints:
+- id: missed-run
+  case: Your job didn't run at all yesterday. What happens to the payments that were due?
+  passes: Today's run finds them, because it asks for dates of today or earlier, using a sorted list of next dates.
+  steps:
+  - save-and-pay
+  hints:
+  - What exactly does your job ask the database for?
+  - A date that has passed is still in the table.
+  - Ask for every next date that is today or earlier, not only today's.
+- id: unlocked-phone
+  case: Someone picks up Rosa's unlocked phone and sets up a monthly payment to themselves. Does it go live?
+  passes: No. Going live needs her passcode, and what she agreed to is kept with the schedule.
+  steps:
+  - confirm-first
+  hints:
+  - What does being signed in prove?
+  - She won't be there when the money moves, so the check has to come earlier.
+  - Ask for her passcode when she saves, and store what she saw when she typed it.
+- id: midnight-draft
+  case: Rosa starts a payment for 1 April on the evening of 31 March, and confirms it after midnight. What happens?
+  passes: It's refused, and she's asked for a later date. The first date is checked when she confirms.
+  steps:
+  - confirm-first
+  hints:
+  - Which moment counts, starting or confirming?
+  - By the time she confirms, tomorrow has become today.
+  - When the schedule goes live, check that its first date is after today.
+- id: crash-between
+  case: Your job pays April's rent and crashes before it records anything. Then it restarts. What does it find?
+  passes: April's own row, still marked as started. It's sent again with the same reference, so the money moves once.
+  steps:
+  - own-row
+  - same-reference
+  hints:
+  - What can be written before the money moves?
+  - Give April a row of its own, written before you pay it.
+  - Write April's row together with the next date, mark it before the call, and send its id as the reference.
+- id: no-answer
+  case: You asked for 900 to be moved and heard nothing. Is the rent paid? What do you do?
+  passes: You can't know, and don't need to. You send the same request with the same reference until there's an answer.
+  steps:
+  - same-reference
+  hints:
+  - Which two things could have happened? Can you tell them apart?
+  - The payment service moves money once per reference.
+  - Send it again with the id of April's row, and show "We're checking" until an answer comes.
+- id: first-of-month
+  case: '{{due_first}} are due today, and a call takes {{call_s}}. When are you done?'
+  passes: In about {{first_done_min}}, with {{open_calls}} open together, and no two payers on one row.
+  steps:
+  - many-payers
+  hints:
+  - How long does it take one at a time?
+  - Calls open together are the rate times the length of a call.
+  - Run many payers, and have each claim a row in one step before it pays.
+- id: dead-payer
+  case: A payer's machine dies while it's paying Ines's savings. Who finishes the job, and can it go twice?
+  passes: Its claim runs out, another payer takes the row, and the same reference means the money moves once.
+  steps:
+  - many-payers
+  hints:
+  - How would anyone know the payer is gone?
+  - A claim with a time limit needs nobody to notice.
+  - Let the claim run out, then send the same row again with the same reference.
+- id: slow-morning
+  case: Each call takes {{slow_call_s}} today. Do all the payments still go on their date?
+  passes: Yes. With up to {{max_open}} open you finish in {{slow_done_h}}, and you never open more than that.
+  steps:
+  - slow-day
+  hints:
+  - How many payments a second do you need, to finish by midnight?
+  - Slower calls need more of them open, but the service has other users.
+  - Limit the calls a second and the calls open at once, and start early in the day.
+- id: short-account
+  case: The rent is 900, Rosa has 700 at 5:00, and 2,000 lands at 10:00. What happens, and what does she hear?
+  passes: It's refused and she's told. It's tried again later that day with the same reference, and paid.
+  steps:
+  - short-of-money
+  hints:
+  - Did the refused request move anything?
+  - A clear no can be tried again, but not for ever.
+  - Try again at a few set times that day, then mark it not paid and tell her.
+- id: last-second-cancel
+  case: Rosa taps Cancel in the same second a payer takes her rent. Can the app say cancelled, and the money still go?
+  passes: No. One write decides. Either it's cancelled and never paid, or she's told it has already started.
+  steps:
+  - cancel-in-time
+  hints:
+  - What can happen between reading a row and writing it?
+  - Make the cancel a single write with a condition.
+  - Cancel the row only if it's still due or waiting, and look at whether a row changed.
+- id: cancel-at-midnight
+  case: Rosa ends her rent a few minutes after midnight, while the day's payments are being written. Is June's rent paid?
+  passes: No. Ending the schedule and writing its rows take the same lock, so June's row is never written, or is cancelled.
+  steps:
+  - cancel-in-time
+  - own-row
+  hints:
+  - What if the planner read her schedule just before she ended it?
+  - The two must not work on her schedule at the same time.
+  - Both lock the schedule first. The planner checks it's still active, and the cancel also cancels today's row.
+- id: never-written
+  case: A bug leaves out Ben's July rent. Nothing fails. How do you find out, and is it still paid on the first?
+  passes: Before paying starts, separate code works out the dates from the rules, finds the gap, and fills it. It finds a
+    missing one-off too.
+  steps:
+  - check-the-day
+  hints:
+  - What would an error log show?
+  - You know Ben's rule, so you know what should be there.
+  - Early each morning, work out today's dates from the rules and check that each has a row.
+- id: stuck-payers
+  case: All the rows are there, but every payer is stuck. No errors. When does a person find out?
+  passes: Early in the morning, when nothing at all has been paid. Rows still open later raise an alarm while there's time
+    to pay them.
+  steps:
+  - check-the-day
+  hints:
+  - What does a stuck row look like, and what does a morning with no paid rows look like?
+  - Pick a time by which no row should still be due, and a much earlier one by which some must be paid.
+  - Work back from midnight. A slow first of the month takes {{slow_done_h}}, so check for open rows at 15:00. Raise an
+    alarm by 6:00 if nothing has been paid at all.
+- id: late-request
+  case: A request gets lost for a minute. Meanwhile the next try is refused, and Rosa cancels. Then the first one arrives.
+  passes: It's turned away. Each request says until when it may be acted on, and that's sooner than any later try.
+  steps:
+  - turns-up-late
+  - same-reference
+  hints:
+  - What would the payment service do with it today?
+  - A request can carry a time after which it's void.
+  - Make that time shorter than your wait before the next try.
+- id: database-switch
+  case: A payer claims a row and calls the payment service. Your database dies, and its copy takes over. What does the row
+    say?
+  passes: Still paying. The claim was on a copy before the call was made, and the copy that takes over is the one with the
+    latest writes. So nobody can cancel it by mistake.
+  steps:
+  - database-fails
+  hints:
+  - What if the copy hadn't received the claim yet?
+  - The row would say due, while a request is already out.
+  - Wait until a copy has the claim before you call. With two copies, let the one that's furthest ahead take over.
+self_check:
+  mid:
+  - I stored each schedule with its next date, and asked for today or earlier.
+  - I took the customer's yes when she saved, and kept what she agreed to.
+  - I sent the same reference on every try.
+  - I tried again when the account was short, and then stopped.
+  senior:
+  - I gave each date its own row, written together with the next date.
+  - I treated silence and a clear no differently.
+  - I had payers claim rows for a limited time.
+  - I limited the calls open at once, and worked out that a slow day still fits.
+  - I settled cancel against pay with one write.
+  staff:
+  - I asked what the payment service promises before I designed.
+  - I gave each request a time limit shorter than my wait to try again.
+  - I looked for payments that never happened, with time left to pay them.
+  - I said what must be on the second database before a call is made.
+  - I said what the customer sees in every bad case.
+variants:
+- id: card-bill
+  title: Pay my whole card bill
+  change: The amount isn't known until the bill comes out. When do you fix the amount, what did the customer agree to, and
+    what do you tell her before it goes?
+- id: skip-a-month
+  title: Skip just one month
+  change: Rosa wants to skip August and carry on in September. The row for August doesn't exist yet. What do you save,
+    and what does the planner do when it gets there?
+- id: money-for-one
+  title: Two payments, money for one
+  change: Rent of 900 and savings of 200 are due on the same day, and there's 1,000 in the account. Which goes first, who
+    decides, and what does it cost to pay one account's rows in order?
