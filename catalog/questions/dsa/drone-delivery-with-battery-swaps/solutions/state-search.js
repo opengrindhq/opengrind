@@ -10,20 +10,20 @@ function minMoves(grid, depot, customer, battery, vouchers) {
     const back = [start];
     let head = 0;
     while (front.length > 0 || head < back.length) {
-        const s = front.length > 0 ? front.pop() : back[head++];
-        const v = s % V;
-        let rest = Math.floor(s / V);
+        const state = front.length > 0 ? front.pop() : back[head++];
+        const v = state % V;
+        let rest = Math.floor(state / V);
         const b = rest % B;
         rest = Math.floor(rest / B);
         const c = rest % cols;
         const r = Math.floor(rest / cols);
-        const d = dist[s];
+        const d = dist[state];
         if (r === customer[0] && c === customer[1]) return d;
         if (v > 0 && b < battery) {
-            const t = ((r * cols + c) * B + battery) * V + v - 1;
-            if (dist[t] > d) {
-                dist[t] = d;
-                front.push(t);
+            const nxt = ((r * cols + c) * B + battery) * V + v - 1;
+            if (dist[nxt] > d) {
+                dist[nxt] = d;
+                front.push(nxt);
             }
         }
         if (b === 0) continue;
@@ -31,10 +31,10 @@ function minMoves(grid, depot, customer, battery, vouchers) {
             const nr = r + dr[k], nc = c + dc[k];
             if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || grid[nr][nc] === 1) continue;
             const nb = grid[nr][nc] === 2 ? battery : b - 1;
-            const t = ((nr * cols + nc) * B + nb) * V + v;
-            if (dist[t] > d + 1) {
-                dist[t] = d + 1;
-                back.push(t);
+            const nxt = ((nr * cols + nc) * B + nb) * V + v;
+            if (dist[nxt] > d + 1) {
+                dist[nxt] = d + 1;
+                back.push(nxt);
             }
         }
     }

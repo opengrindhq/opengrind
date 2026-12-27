@@ -16,20 +16,20 @@ public:
         deque<int> queue;
         queue.push_back(start);
         while (!queue.empty()) {
-            int s = queue.front();
+            int state = queue.front();
             queue.pop_front();
-            int v = s % V;
-            int rest = s / V;
+            int v = state % V;
+            int rest = state / V;
             int b = rest % B;
             rest /= B;
             int c = rest % cols, r = rest / cols;
-            int d = dist[s];
+            int d = dist[state];
             if (r == customer[0] && c == customer[1]) return d;
             if (v > 0 && b < battery) {
-                int t = index(r, c, battery, v - 1);
-                if (dist[t] > d) {
-                    dist[t] = d;
-                    queue.push_front(t);
+                int nxt = index(r, c, battery, v - 1);
+                if (dist[nxt] > d) {
+                    dist[nxt] = d;
+                    queue.push_front(nxt);
                 }
             }
             if (b == 0) continue;
@@ -37,10 +37,10 @@ public:
                 int nr = r + dr[k], nc = c + dc[k];
                 if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || grid[nr][nc] == 1) continue;
                 int nb = grid[nr][nc] == 2 ? battery : b - 1;
-                int t = index(nr, nc, nb, v);
-                if (dist[t] > d + 1) {
-                    dist[t] = d + 1;
-                    queue.push_back(t);
+                int nxt = index(nr, nc, nb, v);
+                if (dist[nxt] > d + 1) {
+                    dist[nxt] = d + 1;
+                    queue.push_back(nxt);
                 }
             }
         }
