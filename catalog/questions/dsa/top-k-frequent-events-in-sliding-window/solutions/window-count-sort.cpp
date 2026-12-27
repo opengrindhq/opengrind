@@ -11,12 +11,18 @@ public:
         map<string, int> counts;
         int left = 0;
         for (int right = 0; right < (int)times.size(); right++) {
-            counts[names[right]]++;
-            while (times[left] <= times[right] - 60) {
-                if (--counts[names[left]] == 0) counts.erase(names[left]);
+            const string& name = names[right];
+            counts[name]++;
+            // Drop events that are not after the cutoff, so only the last minute is counted.
+            int cutoff = times[right] - 60;
+            while (times[left] <= cutoff) {
+                const string& old = names[left];
+                counts[old]--;
+                if (counts[old] == 0) counts.erase(old);
                 left++;
             }
         }
+        // Highest count first; a tie goes to the name that comes first.
         vector<pair<string, int>> ranked(counts.begin(), counts.end());
         sort(ranked.begin(), ranked.end(), [](const pair<string, int>& a, const pair<string, int>& b) {
             if (a.second != b.second) return a.second > b.second;
