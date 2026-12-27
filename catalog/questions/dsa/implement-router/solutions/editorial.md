@@ -42,4 +42,4 @@ Let `n` be the number of packets ever added. A count does two binary searches, s
 
 Adding and forwarding touch the ends of the queue and the list, and look up the set. With a hash set that is O(1) on average. C++ `set` and `map` are trees, so there it is O(log n).
 
-The space is O(n). The queue and set never pass the memory limit, but the lists keep the times of packets that have left.
+The space is O(n). The set, and the packets waiting in the queue, never pass the memory limit, but the lists keep the times of packets that have left.

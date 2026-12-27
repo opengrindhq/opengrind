@@ -8,7 +8,7 @@ Packets leave in the order they came. So the packet leaving always has the earli
 
 ## Questions that lead there
 
-1. Show `question`. The router has room for two packets. What does the second add return, and which packet goes when the third one is stored?
+1. Show `question`. The router has room for two packets. What does the second add return, and which packet leaves when 2, 6, 12 is added?
 2. Keep all packets in one list, oldest first. Which calls are quick, and which must read the whole list?
 3. How many reads is that for 50,000 stored packets and 50,000 counts?
 4. What would tell you at once whether this exact packet is stored?
