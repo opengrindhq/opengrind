@@ -20,7 +20,9 @@ Saving the answer to each smaller question and building on it is called dynamic 
 
 ### Finding the landing spots
 
-From spot `i`, look right one index at a time, for at most `d` steps. Each lower height is a legal landing. At the first height that is equal or taller, stop: it blocks everything behind it. Then do the same to the left.
+From spot `i`, look right one index at a time, for at most `d` steps. Each lower height is a legal landing. At the first height that is equal or taller, stop: it blocks everything behind it. Then do the same to the left. The picture below shows an equal height doing the blocking, on the second example.
+
+<figure data-figure="same-height"></figure>
 
 ### Why it's correct
 

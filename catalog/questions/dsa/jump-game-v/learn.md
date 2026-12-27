@@ -17,12 +17,12 @@ A jump always lands on a lower spot. So if the lowest spots are worked out first
 7. So which spot could you work out first, needing nothing else? Which one next?
 8. Show `lowest-first`, then step through it. Before each step, ask for the new length.
 9. At the last step, the 6 already has a walk of 3. Why can't the 9 build on it?
-10. What happens when two spots have the same height?
+10. What happens when two spots have the same height? Show `same-height`, then step through it.
 
 ## Traps
 
 - **Jumping over a taller spot.** Ask: "What stands between the two?" Show the jump-over picture, then let them run `jump-over-taller`.
-- **Letting equal heights through.** An equal height can't be landed on or passed. Let them run `plateau-blocks`.
+- **Letting equal heights through.** An equal height can't be landed on. Let them run `plateau-blocks`. It can't be passed either. Let them run `equal-in-between`.
 - **Looking too far.** The scan stops after d steps, even when nothing blocks it. Let them run `d-limits-reach`.
 - **Filling the lengths from left to right.** A spot then reads lengths that aren't ready. Let them run `decreasing-run`.
 
