@@ -1,12 +1,14 @@
-You manage uploads for a course of `n` videos, numbered 1 to `n`. Each video is uploaded at most once, and the uploads can come in any order.
+A course has `n` videos, numbered 1 to `n`. They are uploaded one at a time, in any order. Each video is uploaded at most once, and some may never be uploaded.
 
-At any moment, the run is the count of videos that are uploaded in a row starting from video 1: the largest `i` for which videos 1 through `i` are all up. It is 0 while video 1 is still missing.
+At any moment, the run is the largest `i` for which videos 1 through `i` are all uploaded. It is 0 while video 1 is missing.
 
 Build a class `UploadPrefix` with these methods:
 
-- `UploadPrefix(n)` starts a course with `n` videos, none uploaded yet.
-- `upload(video)` marks `video` as uploaded.
+- `UploadPrefix(n)` starts a course of `n` videos, none uploaded yet.
+- `upload(video)` marks `video` as uploaded. It returns nothing.
 - `longest()` returns the current run.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
