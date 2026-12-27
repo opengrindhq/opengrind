@@ -17,7 +17,7 @@ Once the start of the last piece is chosen, the letters before it are the same q
 7. Which pieces must be filled first, and why?
 8. Look only at the last piece of a cut. Once you know where it starts, what is left to decide?
 9. Show `last-piece`, then step through it. Which box of the finished row goes with this start?
-10. Two pieces of this string cost 0. Why can't we return 0 for three?
+10. Cut in two, this string needs 0 changes. Why can't we return 0 for three?
 
 ## Traps
 
