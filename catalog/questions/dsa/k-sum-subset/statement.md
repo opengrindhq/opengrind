@@ -1,8 +1,10 @@
-You are given an array `arr` of non-negative integers and an integer `k`. Find the largest subset sum of `arr` that is not greater than `k`.
+You are given an array `arr` of non-negative integers and an integer `k`. Choose some of the integers so that their sum is as large as possible without going over `k`. Return that sum.
 
-A subset takes some of the elements, or none of them. Each position counts once, so equal values at different positions are different elements. The empty subset counts too, with sum 0.
+<figure data-figure="question"></figure>
 
-Return that largest sum.
+Each position can be used at most once. Equal values at different positions are separate, so you may take both.
+
+You may also choose nothing. The sum is then 0, so there is always an answer.
 
 ## Constraints
 

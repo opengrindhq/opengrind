@@ -6,9 +6,11 @@ class Solution {
         long best = 0;
         int j = right.length - 1;
         for (long a : left) {
+            // Too big with a is too big with every later left sum, so j never moves back up.
             while (j >= 0 && a + right[j] > k) j--;
             if (j < 0) break;
-            best = Math.max(best, a + right[j]);
+            long total = a + right[j];
+            best = Math.max(best, total);
         }
         return (int) best;
     }
@@ -16,16 +18,15 @@ class Solution {
     private long[] subsetSums(int[] arr, int from, int to, int k) {
         long[] buf = new long[1 << (to - from)];
         int size = 1;
-        buf[0] = 0;
         for (int i = from; i < to; i++) {
             int count = size;
             for (int t = 0; t < count; t++) {
-                long s = buf[t] + arr[i];
-                if (s <= k) buf[size++] = s;
+                long withX = buf[t] + arr[i];
+                if (withX <= k) buf[size++] = withX;
             }
         }
-        long[] out = Arrays.copyOf(buf, size);
-        Arrays.sort(out);
-        return out;
+        long[] sums = Arrays.copyOf(buf, size);
+        Arrays.sort(sums);
+        return sums;
     }
 }
