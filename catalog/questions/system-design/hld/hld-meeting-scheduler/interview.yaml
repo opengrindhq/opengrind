@@ -1,0 +1,207 @@
+# The interviewer's notes for Meeting Scheduler, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a meeting scheduler. Someone wants an hour with a few people in different cities, and maybe a room. It should suggest a few good
+  times within seconds, then book one. How would you start?
+clarifications:
+- ask: Whose calendars are these? Do we build our own?
+  answer: People's own, in several calendar products, some at other companies. We connect to them. We don't replace them.
+  shows: question@ask
+- ask: Can a calendar change without telling us first?
+  answer: Yes, at any time, and you can't stop that. But never book over something that's already there.
+- ask: Can someone book a room without the scheduler?
+  answer: No. Every room booking goes through it.
+- ask: May the organizer see what other people are doing?
+  answer: No. Only the times that work.
+- ask: How fast must suggestions be?
+  answer: Within {{search_target}}, for 99 searches in 100. A booking may take a little longer.
+- ask: What does fair mean when no time suits everyone?
+  answer: The same person shouldn't always be the one who gets up early or stays late. How you measure that is up to you.
+- ask: How many people and meetings?
+  answer: About {{people}}, and {{meetings_day}}. Assume up to {{meeting_people}} in a meeting, and about {{searches_each}} for each meeting that gets booked.
+- ask: How fast do calendars answer?
+  answer: Usually quickly. Say {{slow_read_share}} of reads take longer than {{search_target}}.
+- ask: How much can one database take?
+  answer: Assume about {{db_reads}}, all of them small, and about {{db_writes}} written.
+- ask: Do meetings repeat?
+  answer: Start with one meeting. We may come back to repeats at the end.
+- ask: Can one meeting need rooms in two offices?
+  answer: Not now. One room at most.
+path:
+- phase: Scope, privacy and what fair means
+  minutes: 6
+  steps: []
+- phase: 'Finding a time: merge, busy times, time zones, speed'
+  minutes: 10
+  steps:
+  - free-gaps
+  - busy-only
+  - own-clock
+  - busy-copy
+- phase: Rooms, and fair suggestions
+  minutes: 9
+  steps:
+  - any-room
+  - worst-off
+  - take-turns
+- phase: Booking without a clash
+  minutes: 12
+  steps:
+  - one-claim
+  - ask-source
+- phase: Invites, crashes and late changes
+  minutes: 8
+  steps:
+  - send-invites
+  - late-clash
+probes:
+- step: free-gaps
+  first: You've got everyone's meetings for one day. Walk me through finding the free hours.
+  push:
+  - One person has a short meeting inside another person's long one. Does your way still work?
+  good: Sorts by start, keeps the latest end so far, and reads the gaps inside the window that was asked for. Checking every half hour against each person is also right.
+- step: busy-only
+  first: What exactly do you ask each calendar for?
+  push:
+  - Your logs leak tomorrow. What do they say about someone's doctor's appointment?
+  - Could the organizer still work out someone's whole week from your answers?
+  good: Asks for a start, an end, busy or not, and at most an opaque id. Titles never reach the servers. Limits who may search for whom. A stronger answer
+    knows that asking for each event needs a wider permission than asking for busy ranges, and says why it's worth it or not.
+- step: own-clock
+  first: The first free hour is 11:00 in London. One of the three lives in New York. Then what?
+  push:
+  - What do you store about a person's time zone, and does it still work in March?
+  good: Turns the hours outside each person's day into busy time on one shared clock, so the merge doesn't change. Stores the zone's name, not its distance, because New York
+    is five hours behind UTC in January and four from mid-March.
+- step: busy-copy
+  first: You read eight calendars for one search. How long does it take?
+  push:
+  - You could keep the busy times yourself. How do they stay fresh?
+  - A message about a change never arrives. When do you find out?
+  good: Sees that the search waits for the slowest, so {{slow_searches}} of searches miss the promise when {{slow_read_share}} of reads are slow. Searches a copy, updated when a calendar reports a change,
+    with a regular re-read as a net, and says how old it can be.
+- step: any-room
+  first: Now they need a room with a camera, and two rooms have one. How does that change the search?
+  push:
+  - A gap is four hours long and the meeting is one. Which starts do you try?
+  good: Finds times for the people first, then any one room for each start. Never merges rooms in like people. Tries a fixed grid of starts, such as every half hour, and prefers the smallest room that fits.
+- step: worst-off
+  first: Four times work for everyone. Which one do you show first?
+  push:
+  - One time puts out three people a little. Another puts out one person a lot. Which wins, and why?
+  good: Measures how far each time reaches outside the hours each person likes, then picks a rule and says who pays under it. Worst-off first is one good answer. The smallest total is
+    fine if they say that one person may carry it all.
+- step: take-turns
+  first: These three meet every week. Does the same person always lose out under your rule?
+  push:
+  - What do you have to store for that, and for how long?
+  good: Keeps the awkward hours each meeting cost each person, adds up the last few weeks, and counts them when ranking. Sees that using the past only on ties can leave one person paying every time.
+- step: one-claim
+  first: Two people book the same colleague at the same second, half an hour apart. What happens?
+  push:
+  - Where exactly is the second one refused?
+  - Half of a booking goes in and the other half is refused. What's left behind?
+  good: One place refuses the overlap, such as a database rule on person and time range, and all of a booking's rows go in together or not at all. A check before the write isn't enough. Ends are left out, so meetings can be back to back.
+- step: ask-source
+  first: Your stored data says a person is free. Would you book on that?
+  push:
+  - One of the calendars doesn't answer. Do you book?
+  - You've checked, and it was free. Can it still go wrong?
+  good: Asks the real calendars about that one hour before writing. Waits a bounded time, about {{book_wait}}, then refuses and says whose calendar failed. Knows that a gap remains after the check, and that it can only be noticed later.
+- step: send-invites
+  first: The booking is saved, and the server dies. What do the guests see?
+  push:
+  - A guest gets the same event twice. How could that happen in your design?
+  - The organizer cancels while the first event is still being added. What ends up in the guest's calendar?
+  good: Saves the invites with the booking, and a separate sender keeps trying. Makes a repeat harmless with an id or a mark made from the meeting and the person. Lets one sender at a time work on an invite, and always sends
+    the newest state, so a late add can't outlive a cancel. Says when the sender gives up, and who is told.
+- step: late-clash
+  first: An hour after the invites go out, a guest's boss puts a call at the same time. What does your system do?
+  push:
+  - How do you tell the boss's call from your own meeting in that calendar?
+  - Would you move the meeting automatically?
+  - The part that looks for this dies halfway through. Who finds the overlap now?
+  good: Compares changes to a calendar with its own bookings, skips its own events by their mark only while they sit at the booked hour, and asks people rather than moving anything. What still has to be compared is saved,
+    so a crash loses no look. A move checks the new hour first and keeps the old one if that fails.
+- step: no-answer
+  first: The organizer cancels, or a guest never answers. What happens to the hour and the room?
+  good: A cancel frees every hour and the room in one step, and the calendars follow. A no frees that person. Silence gets a reminder and a deadline, then the organizer decides.
+- step: nobody-free
+  first: Someone in Sydney joins, and no hour works for everyone. What do you show?
+  good: Never an empty list. Leaves out optional people first, then offers the times that miss the fewest, and says who would miss.
+- step: calendar-down
+  first: One calendar product is down for an hour. What still works?
+  good: Search goes on from stored busy times and says how old they are. Booking stops or goes ahead marked as unchecked, by the organizer's choice. Invites wait, and clashes are checked once it's back.
+- step: database
+  first: The database dies a second after telling someone "booked". What then?
+  good: A second copy must have the booking before the yes goes out, since a lost booking lets someone else take the hour. Keeps two such copies, so one can fail without stopping bookings, and takes over with the one that's further ahead.
+wrong_roads:
+- says: Read every calendar live for every search
+  exposes: The search waits for the slowest of eight, so {{slow_searches}} of searches miss the promise.
+  shows: slowest-of-eight
+- says: Treat each room as one more person
+  exposes: It asks for an hour when every room is free, and loses hours when one is.
+  shows: all-and-any@as-people
+- says: Look once more, then write the booking
+  exposes: Two servers can both look before either writes, and both book the same person.
+  shows: same-moment@press
+- says: Book straight from the stored busy times
+  exposes: The person may have added something a minute ago, and the message about it is late.
+- says: Send the invites, then save the booking
+  exposes: If the save is refused, people hold an invite to a meeting that doesn't exist.
+- says: Move the meeting automatically when a clash appears
+  exposes: The others planned around it, and the person may prefer to skip the other call.
+levels:
+  mid: Merges busy times and handles time zones. Finds a room for each time. Sees that two people can book the same colleague at once, and lets the database refuse the second one, with
+    some help on how.
+  senior: Keeps a copy for searches and checks the real calendars before booking, and says why the two differ. Books everyone and the room together or not at all. Saves the invites with the booking, and
+    makes a second send harmless.
+  staff: Splits what the system can prevent from what it can only notice, without being asked, and designs both. Names who pays under each fairness rule. Covers a lost message, a calendar that's down, a cancel and
+    a database that fails.
+rubric:
+- dimension: requirements
+  strong: Asks whose calendars these are, who else can change them, what an organizer may see, and what fair means.
+  weak: Assumes one calendar that we own, and never asks about privacy or fairness.
+  level:
+    mid: Asks about time zones, rooms and how fast it must be.
+    senior: Asks whether calendars can change outside the system, and what may be shown.
+    staff: Also pins down what's promised when an outside change lands on a booked hour.
+- dimension: estimation
+  strong: 'Uses a sum only where it decides something: the slowest of eight reads, and whether one database can hold every booking.'
+  weak: Opens with storage sums that change nothing, or assumes a huge scale.
+  level:
+    mid: Works out bookings and searches a second, with help.
+    senior: Shows that one database is enough, and uses that to justify the booking design.
+    staff: Works out how a rare slow read becomes common across eight people.
+- dimension: architecture
+  strong: A search that reads stored busy times, and a separate booking path that checks the calendars, writes everything at once and sends invites from a saved list.
+  weak: One service that calls every calendar for everything, with no place that can refuse a clash.
+  level:
+    mid: Reaches a search, a database and a booking step.
+    senior: Splits finding a time from taking one, and keeps the calendars' differences in one place.
+    staff: Adds the part that compares later changes with bookings, and says who is asked.
+- dimension: deepDive
+  strong: Explains what refuses the second booking, why a check before writing isn't enough, and what gap is left after a live check.
+  weak: Says "use a lock" or "use a transaction" without saying what clashes with what.
+  level:
+    mid: Sees the race once shown two people booking at once.
+    senior: Names the rule on overlapping times, and the all-or-nothing write.
+    staff: Finds the gap after the live check alone, and closes the race between a new booking and a new calendar change.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: how old the stored busy times get, a slower booking, a wider permission, and who bears the awkward hour.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of stored busy times once asked.
+    senior: Weighs a fast search against a careful booking, and picks a side for each.
+    staff: Compares two fairness rules by who pays, and says when they'd choose the other.
+- dimension: communication
+  strong: Follows one real meeting through the design, and says what goes wrong before each fix.
+  weak: Lists services first, and can't say what each one is for.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with an example, and moves on without being told.
+    staff: Says early what's a guess and what's a check, and steers toward the booking.
+notes: 'Never hand over a fix. When a candidate is stuck, shrink the case: two people, one colleague, half an hour apart. The heart of this round is booking, so protect its twelve minutes. Most candidates
+  spend too long on finding a time, and then book from the same stored data without a second look. Listen for the difference between what the system can prevent, which is two of its own bookings, and what it can
+  only notice, which is a change in a calendar it doesn''t own. If they say "never double-booked" about everything, give them the boss''s call an hour later. On fairness there''s no single right rule. The smallest
+  total and worst-off first are both fine if they say who pays. Holding the suggested times for a few minutes is workable if they say what it blocks, and it still needs something that refuses an overlap. Reading
+  calendars live at booking is right. Reading them live for every search isn''t. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Move on when a phase runs out.'
