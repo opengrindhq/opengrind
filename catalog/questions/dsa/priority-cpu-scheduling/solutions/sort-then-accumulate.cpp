@@ -9,6 +9,7 @@ public:
         int n = burst.size();
         vector<int> order(n);
         iota(order.begin(), order.end(), 0);
+        // Highest priority first; equal priorities keep the lower position first.
         sort(order.begin(), order.end(), [&](int a, int b) {
             if (priority[a] != priority[b]) return priority[a] > priority[b];
             return a < b;
