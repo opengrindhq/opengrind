@@ -17,7 +17,7 @@ After a flip, the old row still holds all the information. It only has to be rea
 7. Show `two-readings`, then step to the first flip. What moved, and which stored bits changed?
 8. Without looking at the row, how can you get the new number of ones from the old one?
 9. Step to `fix(0)`. Why does nothing change?
-10. Before you step to `fix(1)`: the real bit must become 1. What must be stored?
+10. Before you step to the `fix(1)` that comes after `fix(0)`: the real bit must become 1. What must be stored?
 11. Step through `unfix(4)`, `count` and the last flip. Which of these calls depends on how long the row is?
 12. What if `fix` skipped the check and always added one? Show `counted-twice`, then step through it. Which answers go wrong?
 13. What does each call cost now?
