@@ -5,12 +5,12 @@ class Solution {
         for (int i = 0; i < n; i++) order[i] = i;
         Arrays.sort(order, (a, b) -> Integer.compare(bids[b], bids[a]));
         List<Integer> unfilled = new ArrayList<>();
-        int pos = 0;
-        while (pos < n) {
-            int end = pos;
-            while (end < n && bids[order[end]] == bids[order[pos]]) end++;
-            int[] group = new int[end - pos];
-            for (int k = pos; k < end; k++) group[k - pos] = order[k];
+        int start = 0;
+        while (start < n) {
+            int end = start;
+            while (end < n && bids[order[end]] == bids[order[start]]) end++;
+            int[] group = new int[end - start];
+            for (int k = start; k < end; k++) group[k - start] = order[k];
             Arrays.sort(group);
             long demand = 0;
             int maxReq = 0;
@@ -21,15 +21,19 @@ class Solution {
             if (stock >= demand) {
                 stock -= (int) demand;
             } else {
+                // Find the most full rounds the stock can pay for.
                 int lo = 0, hi = maxReq;
                 while (lo < hi) {
                     int mid = (lo + hi + 1) / 2;
-                    if (total(group, requests, mid) <= stock) lo = mid; else hi = mid - 1;
+                    long needed = unitsFor(group, requests, mid);
+                    if (needed <= stock) lo = mid; else hi = mid - 1;
                 }
-                long extra = stock - total(group, requests, lo);
+                int rounds = lo;
+                // The next round can't finish: its units go to the first customers still waiting.
+                long extra = stock - unitsFor(group, requests, rounds);
                 for (int i : group) {
-                    int got = Math.min(requests[i], lo);
-                    if (requests[i] > lo && extra > 0) {
+                    int got = Math.min(requests[i], rounds);
+                    if (requests[i] > rounds && extra > 0) {
                         got++;
                         extra--;
                     }
@@ -37,7 +41,7 @@ class Solution {
                 }
                 stock = 0;
             }
-            pos = end;
+            start = end;
         }
         Collections.sort(unfilled);
         int[] result = new int[unfilled.size()];
@@ -45,9 +49,9 @@ class Solution {
         return result;
     }
 
-    private long total(int[] group, int[] requests, int t) {
+    private long unitsFor(int[] group, int[] requests, int rounds) {
         long s = 0;
-        for (int i : group) s += Math.min(requests[i], t);
+        for (int i : group) s += Math.min(requests[i], rounds);
         return s;
     }
 }

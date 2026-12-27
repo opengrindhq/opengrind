@@ -1,8 +1,12 @@
-You have `stock` identical units of one product. Customer `i` has a bid `bids[i]` and asks for `requests[i]` units.
+You have `stock` identical units of one product. Customer `i` bids `bids[i]` and asks for `requests[i]` units.
 
-Units are handed out in order of bid, highest bid first. Customers who bid the same amount share their group's units in rounds: in each round, every customer in that group who still wants a unit gets one, in index order, until the units run out or everyone in the group is satisfied. A group only gets the units left after all higher bids have been served. Any customer reached after the stock is gone gets nothing.
+Serve the highest bid first. A lower bid only gets units left after every higher bid has been served.
 
-Return the indices of customers who did not receive their full request, in increasing order. A customer who asked for 0 units is always fully served.
+Customers with the same bid share in rounds. In each round, go through them in index order and give one unit to each customer who still wants one. Stop when they all have what they asked for, or when the stock runs out.
+
+<figure data-figure="question"></figure>
+
+Return the indices of the customers who got fewer units than they asked for, in increasing order. Return an empty list if there are none. A customer who asked for 0 units is always fully served.
 
 ## Constraints
 
