@@ -1,10 +1,13 @@
-For each request, decide whether the user may make it. Requests arrive in order as two parallel lists: `user_ids[i]` is the user who made request `i`, and `times[i]` is when it arrived. Times never go backward.
+A service limits how often each user may send requests. Request `i` is sent by user `user_ids[i]` at second `times[i]`. The requests are listed in the order they arrive, so times never go down, but several can be equal.
 
-A request is allowed (True) when the user has made at most `limit` requests in the `window` seconds that end at its time. To check, count this user's requests, including this one, whose time `t` is greater than `now - window` and at most `now`, where `now` is this request's time. If the count is at most `limit`, the answer is True.
+Decide each request in turn. Let `now` be its time. Count this request and the same user's earlier requests in the list whose time is greater than `now - window`. A request exactly `window` seconds old no longer counts.
 
-If a request is refused (False), that user is refused from then on: every later request from the same user is False, even when the old requests have left the window.
+- If the count is at most `limit` and the user has never been refused, the request is allowed.
+- If the count is over `limit`, the request is refused, and so is every later request from that user, however long they wait.
 
-Return one answer per request, in the same order as the requests.
+<figure data-figure="question"></figure>
+
+Each user is counted alone. Return a list with one answer per request, in the same order: `True` if it is allowed, `False` if it is refused.
 
 ## Constraints
 

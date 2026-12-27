@@ -6,16 +6,18 @@ class Solution {
         for (int i = 0; i < userIds.length; i++) {
             int user = userIds[i];
             int now = times[i];
+            int start = now - window;  // times at start or before are too old
             if (refused.contains(user)) {
                 answers[i] = false;
                 continue;
             }
             Deque<Integer> recent = history.computeIfAbsent(user, k -> new ArrayDeque<>());
-            while (!recent.isEmpty() && recent.peekFirst() <= now - window) {
+            while (!recent.isEmpty() && recent.peekFirst() <= start) {
                 recent.pollFirst();
             }
             recent.addLast(now);
-            boolean allowed = recent.size() <= limit;
+            int count = recent.size();
+            boolean allowed = count <= limit;
             if (!allowed) {
                 refused.add(user);
             }

@@ -13,16 +13,18 @@ public:
         for (size_t i = 0; i < userIds.size(); i++) {
             int user = userIds[i];
             int now = times[i];
+            int start = now - window;  // times at start or before are too old
             if (refused.count(user)) {
                 answers.push_back(false);
                 continue;
             }
             deque<int>& recent = history[user];
-            while (!recent.empty() && recent.front() <= now - window) {
+            while (!recent.empty() && recent.front() <= start) {
                 recent.pop_front();
             }
             recent.push_back(now);
-            bool allowed = (int)recent.size() <= limit;
+            int count = (int)recent.size();
+            bool allowed = count <= limit;
             if (!allowed) {
                 refused.insert(user);
             }
