@@ -1,0 +1,210 @@
+# The interviewer's notes for Photo Tagging, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design tagging in a photo-sharing app. Someone posts a photo and tags their friends in it. The friends are told, and can remove the tag. Tags can be typed, or suggested from faces the app recognises. How would you build it?
+clarifications:
+- ask: Who can tag whom?
+  answer: The person who posted the photo tags their own friends in it. Friends tagging in your photo can come later.
+- ask: Who can see a photo?
+  answer: Whoever posted it chooses, everyone or their friends. That part exists already, and so does the list of friends.
+  shows: question
+- ask: What can a tagged person control?
+  answer: 'Who sees tags of them: everyone, their friends, or only them. And whether a tag needs their yes first.'
+- ask: Does a tag show the photo to the tagged person's friends?
+  answer: No. A tag never lets anyone see a photo they couldn't see before.
+- ask: How fast must a removed tag go?
+  answer: Once their phone says "Removed", nobody who then opens the photo sees it.
+- ask: Can a suggested face become a tag by itself?
+  answer: No. The person tagging always confirms it.
+- ask: How many photos are opened?
+  answer: At peak, {{page_loads}}, with {{page_photos}} on each.
+- ask: How many tags are there?
+  answer: About {{tags_day}} a day. Plan to keep {{keep_years}} of them.
+- ask: How many members, and how many friends each?
+  answer: About {{members}}. Someone who posts has about {{friends_each}}.
+- ask: How good is the model that compares faces?
+  answer: Say it takes two strangers for the same person once in {{false_match_odds}}. We have the model already.
+- ask: What can one database do?
+  answer: Say {{db_reads}}, and {{db_holds}} with room to spare.
+path:
+- phase: Scope, and who has a say
+  minutes: 5
+  steps: []
+- phase: 'A first design: the tag, who sees it, the notice'
+  minutes: 12
+  steps:
+  - tag-row
+  - who-sees
+  - tell-her
+- phase: A no that lasts, and asking first
+  minutes: 8
+  steps:
+  - stay-removed
+  - ask-first
+- phase: 'Size: reads, removals, splitting, one person''s photos'
+  minutes: 12
+  steps:
+  - keep-facts
+  - removed-now
+  - split-tags
+  - her-photos
+- phase: Suggested faces, and permission
+  minutes: 8
+  steps:
+  - name-faces
+  - face-consent
+probes:
+- step: tag-row
+  first: What do you store for one tag?
+  push:
+  - The phone sends the same tag twice. What's in your table?
+  - Who is allowed to call this?
+  good: One row per tag, unique by photo and person, with who tagged and the spot as a share of the photo's size. The server refuses a tag that isn't from the poster, about one of their friends.
+- step: who-sees
+  first: My manager is friends with the person who posted, but not with me. My tags are for my friends only. What does my manager see?
+  push:
+  - Where does that decision happen, and when?
+  - My friend isn't friends with the person who posted. Does she see the photo?
+  good: The manager sees the photo without the name. The server checks both people's settings on every view, and sends no hidden name to the phone. A tag never opens a photo, so the friend sees nothing. If the check can't be made, the name stays out.
+- step: tell-her
+  first: Your server dies right after saving the tag. Does the tagged person hear about it?
+  push:
+  - And if you use a queue?
+  - Can they get the same push twice?
+  good: The notice is saved in the same transaction as the tag, and a worker sends it and retries. Sees that a queue after the save has the same gap. Accepts a repeated push, and shows it once in the app's list.
+- step: stay-removed
+  first: She removes the tag. Then he tags her again. What happens?
+  push:
+  - What if he removed it himself?
+  - They both remove it in the same second. What does the row say?
+  good: The row is kept, marked as removed by her, so his second try is refused. If he removed it, he may put it back. Her no counts from any state, so it isn't lost if he was a moment faster. Each change is one atomic update.
+- step: ask-first
+  first: She was asleep for nine hours while the tag was up. What could you offer her?
+  push:
+  - She approves at the same moment he takes it back. Who wins?
+  - She never answers. Then what?
+  good: 'A setting that makes new tags wait for her yes, seen only by the two of them. Each move names the state it starts from, so a late yes changes nothing. Waiting tags expire after a chosen time, {{waiting_days}} here. A second try by him waits for her yes again, and sends no second push.'
+- step: keep-facts
+  first: What does a page of photos cost your database?
+  push:
+  - What exactly do you keep in memory?
+  - She changes who can see her tags. What do you have to change?
+  good: Compares {{photo_lookups}} with {{db_reads}} for one database. Keeps the photo's tags and the person's setting in memory, not an answer per viewer, and checks on every view. A new setting changes one entry. Photos with no tags get an entry too.
+- step: removed-now
+  first: Her phone says "Removed". One second later a friend opens the photo. Walk me through it.
+  push:
+  - A request loaded the old tags just before the removal, and it's slow. What does it do next?
+  - You can't reach the memory store. What does her phone say?
+  good: The removal is written to the database and to memory before the phone says "Removed". Each list has a version, and memory takes only a higher one, in one step. If memory can't be reached, the phone says "Removing" and a worker keeps trying.
+- step: split-tags
+  first: The tags don't fit in one database. How do you split them?
+  push:
+  - What did that make harder?
+  good: Works out {{tags_bytes}} against {{db_holds}}. Splits by photo, so opening a photo asks one database, and keeps each part's notes beside its tags. Says that finding one person's photos now means asking all of them.
+- step: her-photos
+  first: A friend opens my profile to see the photos I'm in. How do you find them?
+  push:
+  - Is that list allowed to be wrong?
+  - Two changes to one photo arrive in the wrong order. What does the list say?
+  good: A second table by person holds photo ids, filled by the workers a moment later. Each line keeps a version, so an old change can't undo a newer one. The two questions are still asked for each photo, so the list can miss a photo but never leak one.
+- step: name-faces
+  first: There's a face in the photo. Whose faces do you compare it with?
+  push:
+  - The match is very strong. Do you tag them?
+  good: Only the friends of the person who posted. Against all {{members}}, one face gives {{wrong_everyone}}. Shows a suggestion to the poster only, and his tap makes an ordinary tag under all the same rules.
+- step: face-consent
+  first: I never agreed to the app learning my face. What do you store about me?
+  push:
+  - I said yes last year, and I turn it off now. A job is running. What's left in a minute?
+  - I only remove one tag. Does anything change?
+  good: Nothing is learned until the person says yes. A no deletes everything and raises a number, and a late write with an older number is refused in the same step. Removing one tag deletes what was learned from that photo, and refuses a late copy.
+- step: whole-page
+  first: One page has {{page_photos}}. How many calls is that?
+  good: Three batches. The tag lists first, then the settings and one question to the friends service side by side. Adds the waits up at a slow percentile, with a database read for the entries that miss, sets a time limit, and shows photos without names past it.
+- step: hot-photo
+  first: For a few minutes, one public photo gets {{hot_views}}. What breaks?
+  push:
+  - You've fixed the tag list. What else does each of those views read?
+  good: One memory machine answers {{cache_rate}}. Keeps {{hot_copies}} of the tag list, and of the settings of the people on it, on machines worked out from an id. A removal or a new setting writes to all of them before the phone says it's done. Limits the calls to the friends service, and leaves names out past the limit.
+- step: friends-tag
+  first: Now a friend tags me in someone else's photo. Who has a say?
+  good: The owner of the photo and the tagged person each answer, on one row, and the tag shows only when both said yes. Asks the tagged person first when the owner isn't allowed to see the name.
+- step: blocked
+  first: I block the person who tagged me. What happens to the old tags?
+  push:
+  - And if we only stop being friends?
+  - I block someone who only looks at my photos. My tags are open to everyone. Do they see my name?
+  good: Adds a check for a block between me and the tagger, or me and the viewer, so names vanish at once, then marks the old tags as removed by the person who blocked. Unfriending leaves old tags for friends of both, and stops new ones.
+- step: machine-lost
+  first: The database machine dies just after "Removed". Can the tag come back?
+  push:
+  - The memory store restarts empty at the wrong moment. Can it?
+  - One memory machine is cut off from you, but some servers still read it. Can it?
+  good: Not if a second machine had the write before the answer. For the memory store, a reader needs a ticket given on its own miss, and a restarted machine knows none. A machine that is cut off stops answering when its permission runs out, and the removal waits for that. The same goes for settings and faces, not only tags. Limits reads on the databases while memory fills, and shows photos without names meanwhile.
+wrong_roads:
+- says: Send every tag to the phone, and let the app hide some
+  exposes: The hidden name has already reached the wrong person's phone.
+  shows: viewer-grid
+- says: Delete the row when a tag is removed
+  exposes: The next tap by the same person puts the name straight back.
+  shows: tag-again@deleted
+- says: Save the tag, then send the notice or put it on a queue
+  exposes: A crash between the two leaves someone tagged who is never told.
+  shows: notice-gap
+- says: Keep a finished answer for each viewer and photo
+  exposes: It's rarely read twice, and one changed setting makes thousands of answers wrong.
+- says: Delete the copy in memory when a tag is removed
+  exposes: A slow request can put the old tags back a moment later, and they stay.
+  shows: late-reader
+- says: Split the tags by the tagged person
+  exposes: Opening one photo then asks every database.
+- says: Compare a face with every member
+  exposes: One face gets {{wrong_everyone}}, all of them strangers.
+  shows: wrong-matches
+levels:
+  mid: Stores one row per tag, and checks both people's settings on the server for every view. Sends the notice from a worker. Keeps a removed tag's row once shown the second try, puts tags in a cache, and suggests only friends.
+  senior: Saves the notice with the tag without being asked, and keeps who said no. Caches facts instead of answers, and finds the slow reader that brings a removed name back. Splits by photo, keeps a list by person, and still checks every photo on it.
+  staff: 'Follows Mina''s no through every copy: the row, the cache, her list, her face, a failover and a restart. Learns a face only after a yes, and stops late writes with a number. Handles a block, a friend who tags in someone else''s photo, and a photo everyone opens. Says what each promise costs.'
+rubric:
+- dimension: requirements
+  strong: Asks who can tag, who sees a photo, what the tagged person controls, and how fast a removal must be. Sees that two people have a say.
+  weak: Designs tagging as Ravi's feature only, and never asks what the tagged person can decide.
+  level:
+    mid: Asks what the tagged person can control.
+    senior: Asks how fast a removal must be, and whether a tag can open a photo to someone new.
+    staff: Also asks what happens when the two people disagree, and what the app may learn from a face.
+- dimension: estimation
+  strong: Works out the lookups against one database, five years of tags against one database, and wrong matches per face, each where it decides something.
+  weak: Opens with sums that decide nothing, or adds a cache and a split with no number behind them.
+  level:
+    mid: Compares the lookups with what one database answers.
+    senior: Sizes the tags before splitting them.
+    staff: Works out wrong matches per face, and uses it to choose who to compare with.
+- dimension: architecture
+  strong: One tag service that owns the rules, notes saved with each change, workers that finish it, a cache of facts, tags split by photo and a list by person.
+  weak: The rules are spread over the app, the workers and the lists, so one of them can leak.
+  level:
+    mid: Reaches a tag service, a table, a worker and a cache.
+    senior: Adds the saved notes and the list by person, and checks every photo on it.
+    staff: Keeps every rule in one service, and uses one idea, a version, wherever a late write could undo a no.
+- dimension: deepDive
+  strong: Shows the slow reader that puts a removed name back, and stops it with a version. Uses the same idea for a face learned too late.
+  weak: Says "delete it from the cache" and stops there.
+  level:
+    mid: Sees the stale copy once shown the case.
+    senior: Finds the slow reader alone, and says what the phone shows while the cache can't be reached.
+    staff: Also covers a cache that restarts empty, and a database machine lost just after the answer.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a check for every name, a removal that waits for two writes, a list a second behind, fewer suggestions.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of checking on every view once asked.
+    senior: Says why a list may be a moment behind when a removal may not.
+    staff: Names a cost for every promise unasked, and says which one they'd relax first.
+- dimension: communication
+  strong: Uses one photo and a few named people, and walks each case through them.
+  weak: Draws the final system first, and can't say what any one viewer sees.
+  level:
+    mid: Explains what each viewer sees when asked.
+    senior: Leads with a case that breaks the design before each change.
+    staff: Keeps time across phases, and leaves room for permission to learn a face.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what one person sees: the manager, the friend, the tagged person a minute later. The good answers above are for judging, not for saying. Listen for the check on the server and on every view: many candidates save the allowed viewers with the tag, then forget old tags. Push on the removal. "Delete it from memory" is the usual answer, so ask about the slow request before moving on. Two ideas both fail there: letting the copy run out, and deleting it. A lock held while a reader loads can work: ask what happens when its holder dies. If they split by person first, ask what opening one photo costs. Leave at least five minutes for faces, and ask what is stored about someone who never agreed. A step reached only after a nudge counts a level lower. Keep to the phase minutes.'
