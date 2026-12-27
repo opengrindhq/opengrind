@@ -4,14 +4,16 @@ class Solution {
         for (int i = 0; i < keyName.length; i++) {
             int hours = Integer.parseInt(keyTime[i].substring(0, 2));
             int minutes = Integer.parseInt(keyTime[i].substring(3, 5));
-            uses.computeIfAbsent(keyName[i], k -> new ArrayList<>()).add(hours * 60 + minutes);
+            int minute = hours * 60 + minutes;
+            uses.computeIfAbsent(keyName[i], k -> new ArrayList<>()).add(minute);
         }
         List<String> alerted = new ArrayList<>();
         for (Map.Entry<String, List<Integer>> entry : uses.entrySet()) {
             List<Integer> times = entry.getValue();
             Collections.sort(times);
             for (int i = 0; i + 2 < times.size(); i++) {
-                if (times.get(i + 2) - times.get(i) <= 60) {
+                int span = times.get(i + 2) - times.get(i);
+                if (span <= 60) {
                     alerted.add(entry.getKey());
                     break;
                 }
