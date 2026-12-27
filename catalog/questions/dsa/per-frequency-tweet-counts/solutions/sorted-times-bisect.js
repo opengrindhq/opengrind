@@ -6,16 +6,20 @@ class TweetCounts {
   recordTweet(tweetName, time) {
     if (!this.times.has(tweetName)) this.times.set(tweetName, []);
     const list = this.times.get(tweetName);
-    list.splice(this.lowerBound(list, time), 0, time);
+    const place = this.lowerBound(list, time);  // how many times are earlier
+    list.splice(place, 0, time);
   }
 
   getTweetCountsPerFrequency(freq, tweetName, startTime, endTime) {
     const size = freq === 'minute' ? 60 : freq === 'hour' ? 3600 : 86400;
     const list = this.times.get(tweetName) || [];
     const counts = [];
-    for (let s = startTime; s <= endTime; s += size) {
-      const e = Math.min(s + size - 1, endTime);
-      counts.push(this.lowerBound(list, e + 1) - this.lowerBound(list, s));
+    for (let chunkStart = startTime; chunkStart <= endTime; chunkStart += size) {
+      const chunkEnd = Math.min(chunkStart + size - 1, endTime);
+      const first = this.lowerBound(list, chunkStart);    // the first time in the chunk or later
+      const after = this.lowerBound(list, chunkEnd + 1);  // the first time after the chunk
+      const count = after - first;
+      counts.push(count);
     }
     return counts;
   }
