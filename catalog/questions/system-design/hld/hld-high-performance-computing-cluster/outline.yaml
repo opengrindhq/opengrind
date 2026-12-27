@@ -1,0 +1,679 @@
+# High-Performance Computing Cluster: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture
+# is an id in figures.yaml (map:<step> is the growing map's stage for that step; <figure>:<group> is
+# a staged figure shown up to that group).
+#
+# Words: a "node" is one machine. "Hour 42" is always the run's own clock, from its first start. Before step 8 the
+# text says "progress", never the held-back word for a saved copy.
+#
+# The sums behind the numbers are numbers.yaml's. {{run_hours}} is the run's time on the fast network, edge swaps
+# included. {{limit_h}} is one limit over all of a job's attempts, counted in hours its nodes are held.
+outline: 1
+question: hld-high-performance-computing-cluster
+
+hard: >-
+  One job is hundreds of machines working in step, each waiting for the others many times a second. So it can't start
+  on some of its machines, and it can't go on when one of them dies. On a run of days, one of them probably will. The
+  cluster has to gather hundreds of machines at one moment without leaving the rest idle, bring the job back without
+  days of lost work, and never let a half-written set of files pass for a whole one.
+
+way_in:
+  main: follow-one-thing
+  also: [background-first, break-every-step]
+  why: >-
+    Everything odd about this cluster comes from one fact: the pieces of a simulation need each other's edges at every
+    step. A newcomer can see that on eight numbers split over two machines, so the story starts there. Then it
+    follows one run, Mira's storm, from the line to the bill, and adds a part wherever the run gets stuck: it can't
+    gather its nodes, it swaps edges too slowly, a node dies, a save is cut in half, a stopped job looks finished.
+    Each rule is then something the reader could have asked for. Growing by numbers suits a service with many small
+    requests, and here jobs arrive slowly. Starting from two people who want the same machines would teach the
+    line well, but hide the saves and the finished result, which are half of this question.
+
+example:
+  story: >-
+    Mira, on the Storm project, simulates a hurricane on 500 nodes for about three days. We follow her run. It waits
+    in line behind smaller jobs and next to Ravi's, which is as large. It starts on all 500 nodes. At hour 42, Node 317
+    dies. The run goes back to hour 40 and carries on with a spare node. It ends at hour 76, its result is
+    marked finished, and the Storm project is charged.
+  small: >-
+    A cluster of eight nodes, and Mira's test run, M, which needs six of them. Ravi's test run, R, needs six too. Job A holds nodes 1 to 3 until hour 2, job B holds nodes 4 to 6 until hour 5, job C holds
+    nodes 7 and 8 until hour 9. The first moment six are free is hour 5, on nodes
+    1 to 6. Until then nodes 1 to 3 are empty for three hours, 9 node-hours. P (2 nodes, 3 hours) and S (1 node, 2 hours)
+    fit there and use 8 of them. Q (1 node, 4 hours) doesn't fit: it would end at hour 6.
+  values:
+    person: Mira, on the Storm project
+    other_person: Ravi, on the Fusion project
+    lost_node: Node 317, at hour 42
+    last_good: hour 40
+    spare: Node 3995
+    ends: hour 76
+
+scope:
+  asks:
+    - you: How big is the cluster, and how big is one job?
+      them: '{{nodes}}, all alike. Jobs take from one node to more than a thousand. A typical large one takes {{run_nodes}} for three days.'
+    - you: Do jobs share a node?
+      them: 'No. A job gets whole nodes, and has them to itself until it ends.'
+    - you: Can a job run on fewer nodes than it asked for?
+      them: 'No. Its model is cut into exactly that many pieces, so it needs all of them, all the time.'
+    - you: Do people know how long a job will run?
+      them: 'Roughly. Every job must state a time limit, and it is stopped when it gets there.'
+    - you: Can the programs save their own state?
+      them: 'The long ones can, when asked. They know what to write. You decide when, where, and which copy to trust.'
+    - you: What does a project get?
+      them: 'A budget of node-hours for the year: one node held for one hour is one node-hour. It must not be able to overspend.'
+    - you: What must never happen?
+      them: 'Someone publishing from half a result. And two jobs on one node.'
+  must:
+    - Take a job that names its nodes, its time limit and its project, and start it only when every node is there.
+    - Let the nodes of one job swap data quickly while it runs.
+    - Bring a job back after a node fails, close to where it was.
+    - Mark a result finished only when all of it is there, and let another job wait for that.
+    - Track what each project uses, and stop it at its budget.
+  well:
+    - 'A lost node costs a run a few hours at most, not days.'
+    - 'Large jobs get a start time, and short jobs keep the waiting nodes busy.'
+    - 'About {{jobs_per_day}}.'
+  not_now:
+    - The simulation programs themselves.
+    - Jobs that can grow or shrink while they run.
+    - Renting extra machines from a cloud.
+    - Several clusters.
+
+numbers_that_matter:
+  - n: one_node_years
+    decides: 'One machine is out of the question, so one job must run on hundreds of nodes at once.'
+  - n: run_fail_pct
+    decides: 'Losing a node during a run is the likely case, so recovery belongs in the main design.'
+  - n: save_min
+    decides: 'What one save costs, which sets how often a run can afford one.'
+
+steps:
+  - id: split
+    title: Cut one simulation across many nodes
+    reason:
+      kind: number
+      n: one_node_years
+      says: 'On one node, Mira''s hurricane would take about {{one_node_years}}. Its model wouldn''t fit in that node''s memory either.'
+    idea: >-
+      Cut the map of the storm into {{run_nodes}} tiles and give each node one. All tiles move forward together, one small
+      step of time after another. The weather in a cell depends on the cells around it, and at a tile's edge some of those
+      are on another node. So at every step each node sends its edge cells to its neighbours and takes theirs. This
+      is a halo exchange. The next step can't begin on a tile until its neighbours' edges are in. For now, Mira has a
+      list of nodes and a script that starts her program on each one. (The time on one node leaves out the swaps, since
+      one node has nobody to swap with.)
+    moves: [tiny-example, simplest-design]
+    worked: >-
+      Eight cells in a row, on two nodes. Each cell's next value is the average of itself and its two neighbours. Node 1
+      holds 2, 2, 2, 2. Node 2 holds 8, 2, 2, 2. Node 1's last cell should become (2 + 2 + 8) / 3 = 4, but the 8 is on
+      Node 2. Until that one number arrives, Node 1 can't finish its step.
+    cost: Every step is as slow as the slowest node. If one node stops, its neighbours wait, then theirs, and soon all of them do.
+    leaves_open: Mira picked her nodes from a list. Ravi has the same list.
+    numbers: [one_node_years, run_nodes]
+    term: halo-exchange
+    pictures: ['edge-cells:cut', 'edge-cells:swapped', lockstep, map:split]
+    ask: The storm is cut into tiles, one on each node. What must a node have before it can work out the next step?
+    wrong:
+      - says: Only its own tile
+        breaks: 'the cells at its edge depend on cells the next node holds'
+      - says: The whole map, from a central server
+        breaks: 'every node then pulls the whole map at every step through one machine, when it needs only a thin edge'
+      - says: Let each node run ahead and fix the edges later
+        breaks: 'a wrong edge value spreads one cell inward at every step, so the tile has to be worked out again'
+    exit: Why does one stopped node stop all the others?
+
+  - id: record
+    title: Write down who holds each node
+    reason:
+      kind: example
+      says: 'Nodes 1 to 300 are on both lists, and both programs start there. Those tiles now get half a machine each, and every other tile waits for them.'
+    idea: >-
+      Nobody starts a program by hand any more. Mira sends a job: her program, {{run_nodes}}, a limit of {{limit_h}}, and
+      her project. A job service checks that she belongs to the project and writes the job in a database, the job store,
+      where it waits in line. The store also has a row for each node, saying which job holds it. One controller reads the
+      line and the free nodes, and writes a grant: this job, on these nodes. On every node a node agent, a small program
+      of ours, starts only what the store grants to its node, and stops it at the time limit. A node is free again only when its agent has confirmed that the program is gone. For now, the line is first
+      come, first served, and nobody passes. At {{jobs_per_day}}, one every few seconds, a single controller keeps up easily and sees
+      every node at once.
+    moves: [numbered-flow, options-with-verdicts]
+    options:
+      - try: The controller keeps the free nodes in its own memory
+        verdict: breaks
+        why: 'when it restarts it has forgotten every grant, and hands out nodes that are in use'
+      - try: Each free node takes the next job from the line
+        verdict: breaks
+        why: 'a node can only take a job alone, and Mira''s needs 500 nodes to agree'
+      - try: One store holds the grants, and one controller writes them
+        verdict: our pick
+    cost: No new job starts while the controller or the store is down. Jobs already running don't need either, and carry on. A second controller stands by.
+    leaves_open: A one-node job starts on the first free node. Mira's needs 500, and they don't come free together.
+    numbers: [run_nodes, limit_h, jobs_per_day]
+    term: node-agent
+    pictures: [first-grant, map:record]
+    ask: Mira and Ravi landed on the same nodes. Who should hand out nodes, and what do they have to write down?
+    wrong:
+      - says: Let people book nodes on a shared calendar
+        works_at_a_cost: 'it works for a small lab, but nothing stops a program that ignores it, and nodes sit empty when a job ends early'
+      - says: Start programs on whichever nodes look idle
+        breaks: 'two people look at the same moment, and both see the same nodes idle'
+    exit: What does a grant say, and what is the only thing that can start a program on a node?
+
+  - id: whole
+    title: Grant a job all its nodes or none
+    reason:
+      kind: example
+      says: 'On a cluster of eight nodes, Mira''s test run M and Ravi''s test run R need six each. Nodes come free one by one, and each run takes what it can. Each ends up with four. Neither can start, and neither lets go.'
+    idea: >-
+      This is a deadlock: each job holds what the other is waiting for. So a job may never hold part of what it needs. The
+      controller gives a job nothing until enough nodes are free for all of it. Then it grants them in one database
+      transaction, a write that changes all of the job's node rows or none of them. While the first job waits, a later job
+      that fits may start, or every free node would sit idle until the large job fits. Starting every piece of a job
+      together, or not at all, is called gang scheduling. If a node fails to start its piece within a few minutes, the
+      whole grant is taken back in the same way.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Taken one by one, M holds four nodes, R holds four, and all eight do nothing for ever. Granted whole, M gets six
+      and starts. R waits and holds nothing, and the two nodes left over can run smaller jobs.
+    cost: The line is no longer strictly in order. Free nodes that are too few for the large job go to smaller ones behind it.
+    leaves_open: Every time a few nodes come free, a small job takes them. Six at the same moment may never come.
+    numbers: []
+    term: gang-scheduling
+    pictures: ['two-jobs:halves', 'two-jobs:one-whole', map:whole]
+    ask: Two jobs need six nodes each, and nodes come free one by one. What may a job hold while it waits?
+    wrong:
+      - says: Whatever comes free, until it has all six
+        breaks: 'each ends up holding four, waiting for the other for ever'
+      - says: Whatever comes free, but give it back after an hour
+        breaks: 'both give back, both start taking again, and the nodes did nothing for that hour'
+      - says: Start on four and add the rest later
+        breaks: 'the pieces on the missing nodes never send their edges, so the four wait at the first step'
+    exit: Why can't two waiting jobs block each other any more?
+
+  - id: reserve
+    title: Give the large job a start time
+    reason:
+      kind: example
+      says: 'Job A leaves nodes 1 to 3 at hour 2, and a 4-hour job takes them. Job B leaves nodes 4 to 6 at hour 5, and another takes those. M, Mira''s test run, is first in line, and it is passed every time.'
+    idea: >-
+      Every running job has a time limit, so the controller knows the latest hour each node will be free. It looks for the
+      first moment when enough of them are, and promises those nodes to M from that hour. This is a
+      reservation. From now on, no other job may hold those nodes at that hour. Mira sees the start time at once. Only the
+      first job in line gets one. The time is worked out again whenever a job ends early, and it then moves
+      forward. A node that breaks can still push it back.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: Let any job that fits pass M
+        verdict: breaks
+        why: 'smaller jobs keep arriving, so it can be passed for ever'
+      - try: Go back to letting nobody pass
+        verdict: works at a cost
+        why: 'M does start, but every node that comes free stands empty until then, even ones it won''t use'
+      - try: Promise M certain nodes from a certain hour
+        verdict: our pick
+    worked: >-
+      Nodes 1 to 3 are free from hour 2, nodes 4 to 6 from hour 5, and nodes 7 and 8 from hour 9. M needs six.
+      At hour 2 there are three, and at hour 5 there are six. So nodes 1 to 6 are M's from hour 5.
+    cost: Nodes 1 to 3 come free at hour 2 and stand empty until hour 5.
+    leaves_open: A large job leaves many nodes empty while it waits for the last ones. Others in line could use them.
+    numbers: []
+    term: reservation
+    pictures: ['hours:passed', 'hours:promised', map:reserve]
+    ask: M is first in line and small jobs keep taking the free nodes. How do we make sure it starts, and can we say when?
+    wrong:
+      - says: Raise its priority
+        breaks: 'it is already first. What it lacks is six free nodes at one moment'
+      - says: Stop smaller jobs to make room
+        works_at_a_cost: 'it starts now, but the jobs that are stopped lose their work or must save it first; worth keeping for a real emergency'
+    exit: How does the controller know that hour 5 is the first possible start?
+
+  - id: fill
+    title: Run short jobs in the gap
+    reason:
+      kind: example
+      says: 'Nodes 1 to 3 stand empty from hour 2 to hour 5. That is 9 node-hours wasted for one start, while short jobs wait in line.'
+    idea: >-
+      Let a job pass M if it will be gone before hour 5. This is backfill. The controller makes one check: start time
+      plus time limit must not go past the hour the nodes are promised. It uses the limit the job stated, since the node
+      agent stops the job at that hour whatever happens. So a job let into the gap can't make M late.
+    moves: [tiny-example]
+    worked: >-
+      The gap is three nodes for three hours. P needs 2 nodes for 3 hours and ends at hour 5, so it goes in. S needs 1 node
+      for 2 hours, so it goes in too. Q needs 1 node for 4 hours and would end at hour 6, so it waits. The gap now wastes 1
+      node-hour instead of 9.
+    cost: >-
+      It is only as good as the limits people state. Most state too much, to be safe, so jobs that would have fitted are
+      turned away. And a job in the gap can keep M from starting early when B ends early, though never past hour 5.
+    leaves_open: Hour 5 comes and M starts, whole. Days later her full run starts the same way. Now its nodes have to talk.
+    numbers: []
+    term: backfill
+    pictures: ['hours:filled', map:fill]
+    ask: Three nodes are empty until hour 5. Which waiting jobs may use them?
+    wrong:
+      - says: Any job that needs three nodes or fewer
+        breaks: 'Q would still be running at hour 6, and all six of M''s nodes would wait for it'
+      - says: Jobs that usually finish quickly
+        breaks: 'usually isn''t a promise. The one that runs long makes M late, and only a stated limit can be enforced'
+    exit: What one check lets a job into the gap, and why is it safe to rely on?
+
+  - id: network
+    title: Swap edges faster than we compute
+    reason:
+      kind: number
+      n: swap_slow_ms
+      against: compute_ms
+      says: 'Working out one step takes a node {{compute_ms}}. Swapping its edges over an ordinary network takes {{swap_slow_ms}}. More than half of its time would go on waiting.'
+    idea: >-
+      Two gains, one at a time. First a faster link: a network built for this carries twenty times as much, so the swap
+      falls to {{swap_fast_ms}}. Then the processors: on an ordinary network each message is copied through the operating
+      system on both sides, and copying at the new speed would keep them busy when they should be simulating. With RDMA,
+      remote direct memory access, the network card takes the edge cells from one node's memory and puts them straight
+      into the neighbour's.
+      Edges go straight between neighbours, and never through the controller or a disk. When the controller can choose, it
+      picks nodes close together on this network, but it doesn't delay a start for that.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Pass edges through files on a shared disk'
+        verdict: breaks
+        why: 'every node would write and read several files at every step, many times a second'
+      - try: 'An ordinary network'
+        verdict: works at a cost
+        why: 'fine for jobs whose pieces rarely talk, but here each node waits longer than it works'
+      - try: 'A fast network with RDMA'
+        verdict: our pick
+    cost: The network becomes a large part of the cluster's price. And a program must set aside the memory it shares before it starts.
+    leaves_open: Every node now leans on every other, many times a second. What if one goes?
+    numbers: [compute_ms, swap_slow_ms, swap_fast_ms]
+    term: rdma
+    pictures: [step-time, two-paths, map:network]
+    ask: A step takes {{compute_ms}} to work out and {{swap_slow_ms}} to swap. What would you change?
+    wrong:
+      - says: Use more nodes, so each has less to work out
+        breaks: 'half the tile means half the computing, but its edges shrink by only a quarter, so waiting becomes a larger share'
+      - says: Swap edges every tenth step
+        breaks: 'the strip must then be ten cells deep, so the data sent is about the same'
+      - says: Work out the middle of the tile while the edges travel
+        works_at_a_cost: 'good programs do, and it hides a short swap; here the swap takes longer than the whole step, so the node still waits'
+    exit: What does the network card do that the operating system used to, and why does that matter here?
+
+  - id: notice
+    title: Notice a dead node and restart the run
+    reason:
+      kind: number
+      n: run_fail_pct
+      says: 'One node fails about once in five years. Among {{run_nodes}}, that is one every {{run_gap_h}}, so a three-day run loses one with a chance of {{run_fail_pct}}. At hour 42, Mira loses Node 317.'
+    idea: >-
+      The 499 other nodes don't crash. They wait for edges that will never come, and look busy. So every node agent sends the
+      controller a heartbeat, a short "still here", every {{beat}}. After {{lost_after}} without one, the controller calls the node lost.
+      Its tile is gone, so the run can't go on. The controller ends the whole attempt and starts
+      attempt 2: the other agents stop their pieces and confirm (one silent for a minute counts as lost too), and one transaction grants the job the same 499 nodes and
+      a spare. We keep {{spares}} empty for this. If none is left, the job lets go of everything, and goes to the front of the
+      line, after any job that already has a promised start. There is one time limit over all attempts, counted in hours the job holds its nodes. So a
+      restarted job never runs past the hour the controller planned with. Node 317 may only be cut off, still running attempt 1, so it gets no work until
+      it has been restarted and has passed a test. Step 10 deals with what the old program writes.
+    moves: [breaking-number, numbered-flow]
+    why_enough: >-
+      In the whole cluster a node fails every {{fleet_gap_h}}, and is away for {{repair_h}}. So {{broken_now}} are broken at
+      a time on average, and 8 leaves room for a bad day.
+    worked: >-
+      Node 317's last heartbeat is at hour 42. A minute later the controller calls it lost and ends attempt 1. The 499
+      others stop. Attempt 2 is granted those 499 and Node 3995, which takes over Node 317's tile.
+    cost: >-
+      Eight idle spares. And a node that was only cut off for a minute is treated as dead, so a healthy run is
+      sometimes restarted. After three attempts that make no progress the controller gives up and tells Mira, since her
+      own program may be the fault.
+    leaves_open: 'Attempt 2 starts from the beginning. 42 hours on 500 nodes are thrown away, {{lost_all_nh}}. And it can''t even finish: it needs until hour {{zero_end}}, and the limit stops it at hour 84.'
+    numbers: [run_gap_h, run_fail_pct, beat, lost_after, spares, broken_now, lost_all_nh, zero_end]
+    term: heartbeat
+    pictures: [silent-node, 'run-line:from-zero', map:notice]
+    ask: Node 317 dies at hour 42. What do the other 499 nodes do, and who tells them to stop?
+    wrong:
+      - says: They crash, and the controller sees it
+        breaks: 'they are waiting, not failing. Nothing looks wrong from outside'
+      - says: Start a new Node 317 and let the rest carry on
+        breaks: 'a new node has an empty memory. The tile it needs, as it was at hour 42, was only on the dead one'
+      - says: Carry on with 499
+        breaks: 'the model is cut into 500 tiles, and there would be a hole in the storm'
+    exit: How does the controller find out, and why must all 500 pieces stop?
+
+  - id: save
+    title: Save the run every four hours
+    reason:
+      kind: requirement
+      says: 'A run must survive a lost node without losing days of progress. Starting from zero loses 42 hours, and runs into the time limit.'
+    idea: >-
+      Write the run's whole state to disk from time to time. This is a checkpoint. All the nodes stop after the same step,
+      once the edges are swapped, and each writes its own tile. If they saved at different steps, the edges wouldn't match
+      when read back. The files can't stay on the nodes, since a dead node takes its disk with it. They go to a parallel file
+      system, one that spreads files over many storage servers so that hundreds of nodes can write at once. Attempt 2 reads the
+      last checkpoint and goes on from there. How often? One takes {{save_min}}, and the run stands still. Too often wastes time saving. Too
+      rarely wastes time redoing. Every {{save_every}} is close to the cheapest.
+    moves: [cost-split, deciding-number]
+    worked: >-
+      Split the cost into two parts. Saving: 5 minutes in every 4 hours is about 2% of the run. Redoing: a failure
+      lands on average halfway between two checkpoints, so it costs 2 hours, once every {{run_gap_h}}, about 2% more. Together
+      {{save_share_4h}}. Hourly checkpoints lose {{save_share_1h}}, and daily ones {{save_share_24h}}. Mira's failure at hour 42
+      now throws away the two hours since hour 40, {{lost_some_nh}}. With 72 hours of work, those two again, and about an
+      hour and a half for 18 checkpoints and one load, the run ends at hour 76, rounded up.
+    why_enough: >-
+      The cheapest interval is where the two parts are equal, a little under four hours here. The curve is flat around it, so a
+      rough guess of how often nodes fail is good enough. A larger run fails more often, and should save more often.
+    cost: 'About {{save_share_4h}} of the run goes on saving and redoing. And {{save_bytes}} is written each time, to a file system that every job shares.'
+    leaves_open: Node 317 died between two checkpoints. It could have died in the middle of one.
+    numbers: [save_min, save_every, run_gap_h, save_share_4h, save_share_1h, save_share_24h, save_bytes, lost_some_nh]
+    term: checkpoint
+    pictures: ['run-line:from-forty', save-costs, map:save]
+    ask: One save takes {{save_min}} and a node is lost every {{run_gap_h}}. How often should the run save?
+    wrong:
+      - says: Every five minutes, to lose as little as possible
+        breaks: 'a save takes five minutes, so the run would do nothing but save'
+      - says: Once a day
+        works_at_a_cost: 'a failure costs 12 hours on average, so about three times as much is lost as with four hours'
+      - says: Save on each node's own disk
+        works_at_a_cost: 'it is much faster, but Node 317''s part dies with Node 317, unless another node keeps a copy'
+    exit: What are the two costs of a checkpoint interval, and which one grows when you save more often?
+
+  - id: manifest
+    title: Trust a checkpoint only when it is whole
+    reason:
+      kind: example
+      says: 'Say Node 317 had died in the middle of the save at hour 40. Some files finish sooner than others. When the run is stopped, 400 are whole and 100 are cut off. The folder is the newest, it has 500 files, and attempt 2 reads it.'
+    idea: >-
+      Write the files first, and the proof last. Each checkpoint goes in a new folder whose path names the attempt and the hour, never over the old one. When
+      a node's file is safely stored, the node reports its size and its checksum, a short number worked out from the
+      contents. When all 500 reports are in, the first node writes a manifest, the list of every file with its size and
+      checksum, and makes the folder read-only. Then the controller checks that the attempt asking is the job's current one, and adds a row to the job store:
+      this checkpoint is complete. The check and the row are one transaction. A restart uses the newest
+      checkpoint that has a row, and checks each file against the manifest as it loads. A folder with no row doesn't
+      count, however full it looks. The last two complete ones are kept, because a disk can still damage a file later: if
+      the newest fails its check, the restart uses the one before.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      The hour 40 folder has 500 files, 100 of them cut off, and no row. The hour 36 folder has 500 files, a manifest and a row. Attempt 2 starts from hour 36.
+      Four hours are done again instead of almost none, and nothing it reads is wrong.
+    cost: Room for three checkpoints at once, two complete and one being written. And a failure while saving costs a whole interval more.
+    leaves_open: The same trap waits at the end. A stopped job leaves files behind that look like a result.
+    numbers: []
+    term: manifest
+    pictures: ['half-folder:inside', 'half-folder:listed', map:manifest]
+    ask: A node dies while the run is saving. How does the restart know which checkpoint it can use?
+    wrong:
+      - says: Take the newest folder
+        breaks: 'the newest is the one being written when the node died'
+      - says: Count the files, and use it if there are 500
+        breaks: 'a file exists from its first byte, so all 500 are there with 100 half written'
+      - says: Save over the previous checkpoint, to save room
+        breaks: 'a failure halfway leaves neither the old one nor the new one whole'
+    exit: What is written last, and what does its absence tell us?
+
+  - id: finish
+    title: Let one record say a job is finished
+    reason:
+      kind: example
+      says: 'Ravi''s job hits its time limit and is stopped. Its result folder holds 90 of the 100 seconds of plasma he asked for. A colleague''s job is waiting for that folder, finds it, and reads it as the whole.'
+    idea: >-
+      Files never say that a job is finished. The job's state does. A job is completed only when all of its pieces
+      ended without an error and the result's manifest is in place. The controller then checks that the attempt asking is
+      the current one, and writes "completed" and the place of the result, in one transaction. Refusing a late
+      writer by its number is called fencing. Any other ending gets its own state: failed, timed out, cancelled. What such
+      a job wrote stays in its attempt's own folder, marked partial. Fifteen minutes before a limit, the agents ask the program
+      for one more checkpoint, so a new job can go on from it. A job that waits for Ravi's starts only on "completed".
+    moves: [numbered-flow, wrong-answer-failing]
+    worked: >-
+      Suppose Node 317 was only cut off, and comes back at hour 43. It still thinks it is in attempt 1. Only a
+      folder with a row is ever read, and a replaced attempt can't get a new row. So what Node 317 writes now is never
+      read, and it lands under attempt 1's own path, so it can't touch a file of attempt 2. Rows recorded before it was replaced still count, such as hour 40. If it asks to record a checkpoint or a
+      result, the store says the current attempt is 2, and the controller refuses. Its agent then hears that attempt 1 has ended, and stops the program.
+    cost: >-
+      A job that did all its work and lost one node just before the end is not completed, and repeats the last part. And the state
+      says the result is whole, not that the science is right.
+    leaves_open: The run is finished at hour 76. Someone has to pay for it.
+    numbers: []
+    term: fencing
+    pictures: [endings, late-node, map:finish]
+    ask: A job was stopped at its time limit and left a result folder. How does the next job know not to use it?
+    wrong:
+      - says: Look at whether the folder exists
+        breaks: 'the folder is made when the job starts writing, not when it is done'
+      - says: Have the program write a file called "done"
+        works_at_a_cost: 'close, but an old attempt that comes back can write it too, unless someone checks its number'
+      - says: Delete everything a stopped job wrote
+        works_at_a_cost: 'nothing partial can be misread, but Ravi loses 90 good seconds of plasma that he could have continued from'
+    exit: Which two things must be true before a job is marked completed, and which check comes with the write?
+
+  - id: account
+    title: Charge each project once, for what it held
+    reason:
+      kind: example
+      says: 'The Storm project has {{balance_nh}} left. Mira''s run may use up to {{hold_nh}}. A teammate sends in another as large. Checked one at a time, each fits. Together they need {{two_holds_nh}}.'
+    idea: >-
+      Count nodes held, times the hours they were held, busy or not, since nobody else could use them. Before a job
+      gets a node, set aside the most it can use: its nodes times its time limit. That hold is taken in the same
+      transaction that promises or grants the nodes, whichever comes first, so two jobs can't both spend the last hours, and
+      no nodes stand empty for a job that can't pay. A job that can't is marked "waiting for budget", with what it needs and what is
+      left, and the next in line goes ahead. A run that goes back to the line keeps a hold for the hours it has left. When the job ends, charge what it really held and give the rest
+      back. Every hold, release, charge and refund is a new row in a ledger, a list that is only added to. Each attempt has its own hold, and a new attempt's covers only what the limit still allows. The transaction that starts the attempt swaps the holds. A row's key is the
+      job, the attempt, the kind and a count, so writing it twice changes nothing. A project's balance is the sum of its rows. Time lost to our
+      broken node is refunded, up to one checkpoint interval.
+    moves: [tiny-example, real-sql]
+    worked: >-
+      Attempt 1 held 500 nodes for 42 hours: {{lost_all_nh}}. The two hours after the last checkpoint are refunded: {{lost_some_nh}}. Attempt 2
+      held them from hour 42 to hour 76: {{attempt_two_nh}}. The project pays {{net_nh}}, and the rest of the hold goes back.
+    cost: While a job runs, its hold covers more than it will use, so a project near its budget waits for hours it may get back. Stating a careful time limit helps.
+    leaves_open: Nothing. This is the final design.
+    numbers: [balance_nh, hold_nh, two_holds_nh, lost_all_nh, lost_some_nh, attempt_two_nh, net_nh]
+    term: ledger
+    pictures: [two-holds, ledger-rows, map:account]
+    ask: Two jobs of one project each fit its budget, but not both. When do we check, and what do we write?
+    wrong:
+      - says: Charge each job when it ends
+        breaks: 'both jobs start, and the project finds out days later that it has overspent'
+      - says: Check the budget when the job is sent in
+        breaks: 'both are checked before either has used anything, so both pass'
+      - says: Charge for processor time actually used
+        breaks: 'a job that holds 500 nodes and leaves them half idle has still kept them from everyone else'
+    exit: When is the hold taken, and why in the same transaction as the promise of nodes?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-start
+      title: From sent in to running
+      lines:
+        - Mira sends her job to the job service, with its nodes, its time limit and her project.
+        - The service checks that she belongs to the project, and writes the job in the job store, where it waits.
+        - The job reaches the front of the line. The controller works out its earliest start. One transaction reserves the nodes and sets aside the hours in the ledger.
+        - Short jobs that will be gone by then run on those nodes.
+        - When all 500 are free, one transaction grants them.
+        - The node agents see the grant and start the program, and the nodes begin to swap edges.
+    - id: flow-fail
+      title: A node lost, and the run brought back
+      lines:
+        - At hour 40, all 500 nodes write their tiles to the file system, and then the manifest.
+        - The controller records that checkpoint as complete.
+        - At hour 42, Node 317's heartbeats stop. A minute later the controller calls it lost.
+        - The controller ends attempt 1, and the other 499 agents stop their pieces.
+        - One transaction grants attempt 2 the same 499 nodes and a spare.
+        - Attempt 2 loads the hour 40 checkpoint, checks each file against the manifest, and carries on.
+    - id: flow-finish
+      title: The result, and the bill
+      lines:
+        - At hour 76, every piece has ended without an error, and the result's manifest is written.
+        - Attempt 2 asks the controller to mark the job completed.
+        - One transaction checks that attempt 2 is current, marks the job completed, frees the nodes, writes the charge and gives back the rest of the hold.
+        - A job that was waiting for this result may now start.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: fair-share
+    title: 'Whose job goes first?'
+    covers: 'why first come, first served lets one project fill the cluster; ordering the line by use against share, read from the ledger, with old use fading and waiting time counting; why backfill still works with any order'
+    pictures: [share-line]
+  - id: plan-moves
+    title: 'When the start time moves'
+    covers: 'jobs that end early, a promised node that breaks, limits stated far too high, a promise for the first job only against one for every job, what Mira is shown, and taking nodes out for repair or an upgrade: a maintenance window is a reservation with no job'
+  - id: close-nodes
+    title: 'Placing a run close together'
+    covers: 'switches in layers, why a run spread across them shares busier links, choosing nodes under the fewest switches, and why we rarely wait for it'
+    pictures: [switches]
+  - id: global-sum
+    title: 'Adding one number across 500 nodes'
+    covers: 'why most programs need a total from every node at each step, adding in pairs, a few rounds instead of 499 messages to one node, and why one slow node delays everyone'
+    pictures: [pair-sums]
+  - id: faster-saves
+    title: 'Making a checkpoint cheaper'
+    covers: 'writing to the node''s own disk and a neighbour''s first, then copying to the file system while the run goes on; which copy counts when a node dies; many jobs saving at the same moment'
+    pictures: [two-hops]
+  - id: stuck-node
+    title: 'Stuck nodes, and a whole switch gone silent'
+    covers: 'heartbeats that carry on while the program hangs, watching the step count, a limit longer than a checkpoint, finding the slow node among 500 that all wait; a whole switch gone silent, treated as one network fault, with restarts paced'
+  - id: controller-dies
+    title: 'The controller dies'
+    covers: 'what the store keeps, how the standby takes over and the old one''s writes are refused, why it waits a full minute before it calls any node lost, and a job that ended while nobody was listening'
+    pictures: [standby]
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'thousands of independent small jobs, which need none of this; jobs that can shrink when a node is lost; running every piece twice; stopping small jobs for an urgent forecast'
+
+pictures:
+  - id: question
+    shows: 'Scientists and their jobs, the nodes, and one node that dies'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [split, record, whole, reserve, fill, network, notice, save, manifest, finish, account]
+    note: 'Mira''s start script leaves at record. whole adds Ravi and changes the grant''s words. fill adds the short jobs. manifest adds the row of complete checkpoints, finish the results, account the ledger'
+  - id: edge-cells
+    shows: 'Eight cells on two nodes: the cut, then the edge values swapped'
+    kind: 'cells with values, two stages, animated'
+    look: sketch
+    where: split
+    stages: [cut, swapped]
+  - id: lockstep
+    shows: 'Four nodes over two steps: compute, swap, and wait for the slowest'
+    kind: timeline
+    look: sketch
+    where: split
+  - id: first-grant
+    shows: 'A job from Mira to the store, the controller and the node agents'
+    kind: 'numbered sequence'
+    look: sketch
+    where: record
+  - id: two-jobs
+    shows: 'Eight nodes and two jobs that need six: taken one by one, then granted whole'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: whole
+    stages: [halves, one-whole]
+  - id: hours
+    shows: 'Eight nodes over nine hours: jobs passing M, then M''s promised nodes, then short jobs in the gap'
+    kind: 'nodes by hours, three stages'
+    look: sketch
+    where: [reserve, fill]
+    stages: [passed, promised, filled]
+    note: 'passed is replaced by promised, not added to. filled shows P and S inside the gap, and Q outside it, crossing hour 5'
+  - id: step-time
+    shows: 'One step: computing against swapping, on two networks, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: network
+  - id: two-paths
+    shows: 'Edge cells going through two operating systems, and going card to card'
+    kind: 'two paths side by side'
+    look: sketch
+    where: network
+  - id: silent-node
+    shows: 'Heartbeats from three nodes, one going silent, and attempt 2'
+    kind: 'timeline in stages'
+    look: sketch
+    where: notice
+  - id: run-line
+    shows: 'The run''s hours: back to zero, then back to hour 40'
+    kind: 'bands on a time axis, two stages'
+    look: sketch
+    where: [notice, save]
+    stages: [from-zero, from-forty]
+  - id: save-costs
+    shows: 'Time lost to saving and to redoing, for four intervals'
+    kind: 'stacked bars to scale'
+    look: sketch
+    where: save
+  - id: half-folder
+    shows: 'Two folders of saved files: how they look, what is in them, then the manifest and its row'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: [question, manifest]
+    stages: [from-outside, inside, listed]
+  - id: endings
+    shows: 'A job''s states, and the one that lets the next job start'
+    kind: 'state diagram'
+    look: sketch
+    where: finish
+  - id: late-node
+    shows: 'Node 317 comes back in attempt 1 and is refused'
+    kind: 'numbered sequence'
+    look: sketch
+    where: finish
+  - id: two-holds
+    shows: 'The project''s budget and two jobs'' holds, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: account
+  - id: ledger-rows
+    shows: 'The ledger''s rows for Mira''s run'
+    kind: 'table of rows'
+    look: clean
+    where: account
+  - id: flow-start
+    shows: 'The first flow on the final design'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: flow-fail
+    shows: 'The second flow on the final design'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: flow-finish
+    shows: 'The third flow on the final design'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What is kept where: the job store, the file system, a node''s memory'
+    kind: 'stores and their contents'
+    look: sketch
+    where: final
+  - id: share-line
+    shows: 'Three projects'' use against their share, and the line it gives'
+    kind: 'bars and a line of jobs'
+    look: sketch
+    where: fair-share
+  - id: switches
+    shows: 'One run under two switches, and the same run under eight'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: close-nodes
+  - id: pair-sums
+    shows: 'Eight nodes adding their numbers in pairs, in three rounds'
+    kind: 'a grid, a round per row'
+    look: sketch
+    where: global-sum
+  - id: two-hops
+    shows: 'A checkpoint on the node''s disk and a neighbour''s, then on the file system'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: faster-saves
+  - id: standby
+    shows: 'The standby takes over, and the old controller''s write is refused'
+    kind: 'numbered sequence'
+    look: sketch
+    where: controller-dies
