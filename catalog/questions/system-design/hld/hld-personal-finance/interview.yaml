@@ -1,0 +1,206 @@
+# The interviewer's notes for Personal Finance, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a personal finance app. A person links her bank and card accounts. The app brings in what she buys, sorts it into
+  categories, and shows monthly budgets and two years of trends. Where would you start?
+clarifications:
+- ask: Do we connect to each bank ourselves?
+  answer: No. A data provider puts one API in front of the banks. Take it as given. When I say the bank, I mean both.
+- ask: Does the app move money or pay bills?
+  answer: Never. It only reads.
+- ask: How fresh must a budget be?
+  answer: Within {{fresh_min}} of the bank telling us. The bank itself can take days to settle a purchase.
+- ask: How many people, and how many purchases?
+  answer: '{{people}}, with {{links_each}} each and about 100 purchases a month.'
+- ask: How far back do trends go?
+  answer: Two years. One currency is enough for now.
+- ask: What does the bank send us?
+  answer: When we ask, a list of what changed on that account since the last time. Each purchase has the bank's id, a day, an amount, a messy
+    merchant name and usually a code for the kind of shop.
+- ask: Does a purchase change after we first see it?
+  answer: It can. The bank may correct it for a few days, and sometimes later.
+  shows: question
+- ask: Can people change a category?
+  answer: Yes, for one purchase, or always for one shop.
+- ask: When do we warn someone?
+  answer: When a budget reaches 90%, even if the app is closed.
+- ask: Can a couple share a budget?
+  answer: Not now. One person, one set of budgets.
+path:
+- phase: Scope, and what's hard
+  minutes: 5
+  steps: []
+- phase: 'A first design: rows, a safe way in, our own copy'
+  minutes: 8
+  steps:
+  - one-table
+  - link-bank
+  - pull-ahead
+- phase: Purchases that repeat and change
+  minutes: 12
+  steps:
+  - on-notice
+  - same-twice
+  - new-id
+- phase: Categories, her fixes and the totals
+  minutes: 12
+  steps:
+  - guess
+  - her-label
+  - re-add
+- phase: Everyone's data, and keeping it private
+  minutes: 8
+  steps:
+  - split
+  - own-key
+probes:
+- step: link-bank
+  first: How does your server get to her purchases at the bank?
+  push:
+  - What could a thief do with what you store for that?
+  good: Sends her to the bank's own sign-in and keeps a read-only access token she can cancel, never her password. Says the token still reads everything,
+    so it must be protected.
+- step: pull-ahead
+  first: She opens the app while one of her banks is down. What does she see?
+  push:
+  - How does she know how old it is?
+  good: Reads its own copy, filled in the background, and shows when each bank last answered. Asks each bank only for what changed since a saved cursor.
+- step: on-notice
+  first: How does a purchase reach you within {{fresh_min}}?
+  push:
+  - The bank's message never arrives. What happens?
+  - Why not save the purchase straight from that message?
+  good: Lets the bank call, puts the link on a queue, and pulls. The call carries no data that's trusted, so a lost or repeated one is harmless, and a daily pull catches
+    what was missed. Knows that every hour is {{hourly_pulls}} and at least {{empty_share}} find nothing.
+- step: same-twice
+  first: A worker saves some purchases, then crashes. What does the next one do?
+  push:
+  - How do you tell a repeat from two real coffees at the same price?
+  good: Keys each purchase by the account and the bank's id, and inserts or updates. Knows that day, merchant and amount can't tell two real purchases apart.
+- step: new-id
+  first: On 12 June the bank shows a $50 dinner. On 14 June it shows $60, under another id. What's in your table?
+  push:
+  - She had written a note on that dinner. Where is it now?
+  - The dinner was on 30 June and settles on 2 July. Which month is it in?
+  good: One row, with an id of its own. The bank's id, state and amount change in it, so the note stays, and the day she paid keeps it in June. A pending purchase that vanishes is
+    marked removed.
+- step: guess
+  first: The bank's line says "OLVTBL 0042 SF". What category is it?
+  push:
+  - None of your clues helps. What does she see?
+  good: Uses known shops first, then the code for the kind of shop, then asks her. Accepts some wrong guesses, and says a transfer between her own accounts isn't spending.
+- step: her-label
+  first: She moves the dinner to another category. The bank then updates it. What's the category now?
+  push:
+  - Your shop table improves next month. Which old purchases change?
+  good: Still hers. The guess and her choice are separate fields with one writer each, and hers wins. When the shop table improves, a job
+    guesses the old rows again and writes only the guess, so the ones she never touched change. It adds up their months again, and sends no warnings about past ones.
+- step: re-add
+  first: The dinner goes from $50 to $60. How does the budget change?
+  push:
+  - She also moves it to another category that same minute. Is your total still right?
+  - Both her banks send something at the same moment. What could go wrong?
+  good: Adds the month up again, about {{month_rows}}, in the same database transaction as the rows and the cursor. Locks her row so saves take turns. If it adds differences instead,
+    it must handle every kind of change and have a way to repair a wrong total.
+- step: split
+  first: Two years of purchases for everyone take {{stored_bytes}}. Where do they go?
+  push:
+  - Which of your saves now touch two machines?
+  - One of those machines dies. What's lost?
+  good: Splits by person, so no save touches two. Keeps standbys that confirm each save, because her labels can't be fetched again. Notes that load isn't the reason, size is.
+- step: own-key
+  first: Someone copies last week's backup. What do they learn?
+  push:
+  - What if they steal the keys as well?
+  - How does she search her own purchases now?
+  good: Merchant names, notes and tokens are locked, with keys kept apart from the backup and opened only by a key service. Admits that amounts, days and categories stay readable
+    against a random id, and that a running server can still be abused.
+- step: two-pulls
+  first: One worker is slow. A second one pulls the same account and finishes first. Then the slow one saves. What happens?
+  good: The slow save is refused, because the cursor it began from is no longer the saved one. It throws its page away and pulls again.
+- step: no-link
+  first: A bank never says which pending purchase a final one replaces. Now what?
+  good: Treats the pending list as the whole truth, so the sum is right without matching. Then matches by merchant, day and rough amount, only to carry her label over, and asks when two fit.
+- step: not-spending
+  first: She pays her card bill from her bank account. What do her trends show?
+  push:
+  - She never linked the card. What do her trends show now?
+  good: Pairs the two sides as a transfer, so the bill isn't counted on top of the purchases it paid for. If the card isn't linked, those purchases were never seen, so the bill counts as spending.
+- step: warn-once
+  first: Can she get the same warning twice, or miss one?
+  good: Saves the warning with the total, one for each budget, month and line, and sends it afterwards. A repeat is possible only if the sender dies between sending and marking.
+- step: slow-bank
+  first: One large bank slows to a crawl. What happens to everyone else?
+  good: Limits the pulls per bank, gives each pull {{pull_limit_s}}, waits longer after each failure, and spreads the catch-up. An expired token is shown to her, not retried.
+- step: forget-me
+  first: She deletes her account. What about the backups?
+  good: Closes her links so a running pull is refused, deletes her rows and her key, and keeps trying to cancel the tokens at the banks. Her locked names become unreadable once the key store's own backups have expired too, after {{key_backup_days}}. After a restore, deletes again everyone who had asked.
+wrong_roads:
+- says: Store her bank password, encrypted
+  exposes: It must be decrypted to be used, so a break-in gives away an account that can move money.
+- says: Treat day, merchant and amount as the purchase's identity
+  exposes: Two $4 coffees from one shop on one day become one.
+- says: Insert whatever the bank sends as a new row
+  exposes: One dinner is counted at $50 and again at $60.
+  shows: two-lines
+- says: Let the next update overwrite the category
+  exposes: Her fix is gone, and the money is back in the wrong budget.
+- says: Add each change to a running total, and never check it
+  exposes: One wrong or repeated difference stays in the total until someone notices.
+- says: Split the rows by month
+  exposes: Her cursor and her June rows are on different machines, so one database transaction can't cover a save.
+  shows: by-person@month
+levels:
+  mid: Keeps a row per purchase, links banks without a password, and reads from our own copy. Makes a repeated purchase harmless with the bank's id. Handles a changed id and
+    a protected label once shown the case.
+  senior: Finds the changed id and the overwritten label without being shown. Saves rows, cursor and totals together, and says why adding up again is safer than adding a difference. Splits by
+    person for a reason, and locks what a stolen backup would give away.
+  staff: Stops overlapping pulls from undoing each other, and says exactly what each safeguard doesn't cover. Handles banks that don't link pending to posted, transfers, and a slow bank. Follows
+    a deletion through the backups, and says what a thief could still read.
+rubric:
+- dimension: requirements
+  strong: Asks who talks to the banks, whether the app moves money, how fresh a budget must be, and whether purchases change later. Sees early that being right is the hard part.
+  weak: Lists features, and never asks how the bank's data arrives or changes.
+  level:
+    mid: Asks how many people and how fresh.
+    senior: Asks whether a purchase can change after it arrives.
+    staff: Also asks what must stay private if a copy is stolen, before designing.
+- dimension: estimation
+  strong: Shows the load is small, one person's month is tiny, and two years of rows outgrow one database. Uses each to decide something.
+  weak: Works out a rate a second and designs for speed that isn't needed.
+  level:
+    mid: Works out purchases a second, and sees one database can take them.
+    senior: Uses the size of one month to justify adding it up again.
+    staff: Compares pulling every hour with being told, and sizes the nightly rush.
+- dimension: architecture
+  strong: A queue and workers fill our own copy, the app reads only that, and one save changes rows and totals together, all on one person's database.
+  weak: The app calls the banks when it opens, or totals live apart from the rows with nothing to keep them equal.
+  level:
+    mid: Reaches background workers and our own copy.
+    senior: Adds notices with a daily pull behind them, and saved totals.
+    staff: Puts tokens and keys in stores of their own, and says who may read each.
+- dimension: deepDive
+  strong: Takes one purchase through a repeat, a new id, her fix and a late page, and the total is right after each.
+  weak: Says "deduplicate" without saying by what, or loses her label on the next update.
+  level:
+    mid: Makes a repeated save harmless with the bank's id.
+    senior: Keeps one row through a changed id, and one writer per field.
+    staff: Refuses an old page from a slow worker, and says what the lock is for.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: age for our own copy, extra reads for adding up again, search for locked names.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of reading from our own copy.
+    senior: Compares adding up again with adding a difference, and picks one.
+    staff: Says what stays readable to a thief, and why that was accepted.
+- dimension: communication
+  strong: Uses one purchase as the example throughout, and names what goes wrong before each fix.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with a failing case before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what Maya''s eating-out total reads now, and let them work it out. The numbers for the case: $300 limit, $220 spent, the dinner at $50
+  pending under p-81, then $60 posted under t-204, so $270 and then $280 are right. If they never bring up a changed id, give them the two dates in that probe and ask what is in the table. Two of the common ideas
+  both fail: matching on day, merchant and amount merges real purchases, and inserting every new id counts the dinner twice. A candidate who adds differences is fine if they cover a moved label, a removed purchase and a
+  repair. A candidate who leaves pending purchases out is right in the end but days behind; ask what the budget says meanwhile. Don''t let the size sums run long, because the load decides little here. Judge by what the candidate reached alone: a step reached only after a nudge counts a
+  level lower. Keep to the phase minutes, so privacy gets asked.'
