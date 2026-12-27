@@ -18,4 +18,4 @@ Given a string `text`, replace each of these codes with its character and return
 ## Constraints
 
 - `1 <= text.length <= 10^5`
-- Every character in `text` has a code from 0 to 255.
+- The numeric value of every character in `text` is from 0 to 255.
