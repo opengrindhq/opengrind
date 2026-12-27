@@ -1,0 +1,193 @@
+# The interviewer's notes for Large File Distribution to Thousands of Machines, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: "A company has one very large file, and it must get an exact copy onto thousands of machines in data centres around the world. Some of those machines will be off or faulty. How would you design that?"
+clarifications:
+- ask: How big is the file?
+  answer: '{{file_bytes}}.'
+  shows: question@ask
+- ask: How many machines need it, and where are they?
+  answer: '{{machines}}, in five data centres with {{dc_machines}} each. The file starts in one of them.'
+- ask: How soon must they have it?
+  answer: Within an hour, for every machine that is switched on. Each may use its copy as soon as it is ready.
+- ask: How fast are the links?
+  answer: 'The server that holds the file can send {{source_bw}}. You may use {{link_bw}} of the link into each data centre, and {{machine_bw}} of each machine''s own link, each way. The rest is for live traffic.'
+- ask: Can the file change while it is being copied?
+  answer: No. A changed file is a new version with a new name.
+- ask: Is there room on the disks?
+  answer: Yes, for the old version and the new one side by side.
+- ask: Should I expect attackers inside the network?
+  answer: No. Expect broken disks, bad memory, dropped links and machines that are off.
+- ask: What about a machine we can't reach?
+  answer: It must not hold up the others. It should have the file soon after it comes back, and operators must see that it is missing.
+- ask: How fast can a machine read its own disk?
+  answer: About {{read_bw}}, with the time to check what it reads.
+- ask: Do I decide when programs switch to the new file?
+  answer: No. Others decide that. You put an exact copy on each machine.
+path:
+- phase: Scope, and one sum
+  minutes: 5
+  steps:
+  - one-source
+- phase: A first design that spares the long links
+  minutes: 6
+  steps:
+  - relay
+  - chunks
+- phase: 'Copying fast: who sends, who knows, what first'
+  minutes: 13
+  steps:
+  - share
+  - neighbours
+  - rarest
+- phase: What makes a copy exact
+  minutes: 10
+  steps:
+  - refuse
+  - whole
+- phase: Failures, late machines and the operators' page
+  minutes: 11
+  steps:
+  - relay-dies
+  - switched-off
+  - progress
+probes:
+- step: one-source
+  first: Every machine downloads the file from one server. How long does that take?
+  push:
+  - They all download at the same time. Does that help?
+  good: 'Multiplies the file by the machines, {{fleet_bytes}}, and divides by {{source_bw}}: {{direct_days}}. Sees that downloads at the same time share one link, so the total stays.'
+- step: relay
+  first: I'll pay for a server ten times faster. Are we done?
+  push:
+  - How many times does each byte cross the link into one data centre?
+  good: No. The link into each data centre still carries a copy for every machine there, and that alone takes {{direct_days}}. Sends one copy into each data centre and hands it out inside.
+- step: chunks
+  first: A machine restarts when its download is halfway. What happens?
+  push:
+  - The power goes out while it is saving its progress. What is on the disk?
+  good: Cuts the file into numbered pieces, with a record on disk of those it has. Writes a piece's bytes before listing it, so a crash can only cause a repeat, never a gap.
+- step: share
+  first: One server in each data centre still has a thousand copies to send. What now?
+  push:
+  - What does a machine do that has a tenth of the file?
+  - The fleet doubles tomorrow. Is the copy slower?
+  good: Sees that the server would need {{relay_h}}. Lets every machine send the pieces it already has, long before it finishes, so each new machine brings a link too. Floor of {{floor_min}} for one machine, and around {{copy_min}} if half the sending is useful.
+- step: neighbours
+  first: A machine wants piece 9. How does it find someone who has it?
+  push:
+  - What does your service hear when a machine gains a piece?
+  - Your service is down for a minute. What happens to the copy?
+  good: Keeps only the list of machines in a central service, hands each machine a few dozen names, and lets those tell each other what they hold. Or keeps a full list and says that every request waits on it, and how the news is bunched.
+- step: rarest
+  first: A machine lacks many pieces, and several of its contacts have some of them. Which does it ask for first?
+  push:
+  - Everyone asks for piece 1, then piece 2. Walk me through a few turns.
+  good: Asks for the piece the fewest of its contacts hold, so machines have something to trade, and a piece in one place is soon in several. Random is a fair answer if they say what it misses.
+- step: refuse
+  first: One machine has bad memory, and passes on a piece with one byte changed. What happens?
+  push:
+  - The network has its own error checks. Why aren't they enough?
+  - Where does the correct answer come from, and why trust it?
+  good: Checks each piece on arrival against a list of hashes made when the file was published, with the list itself checked by one ID from the coordinator. Drops the bad piece, asks another machine, and stops asking one that keeps failing.
+- step: whole
+  first: Every piece passed its check on arrival. Can a program open the file now?
+  push:
+  - What does a program see if it opens the file too early?
+  - How do you know the disk wrote what you gave it?
+  good: Fills a file under a temporary name, makes sure it is on disk, reads it all back from the disk itself, checks it again, and renames it in one step. The read-back takes {{readback_min}}, so a machine is ready around {{ready_min}}.
+- step: relay-dies
+  first: The machine that brings the file into one data centre dies halfway. What do the others have?
+  push:
+  - Who takes over, and how does it know what is missing?
+  - Say it only froze, then wakes up and carries on. And what if it never stops, but is very slow?
+  - What keeps the copy inside its share of the link?
+  good: They stop with the pieces that came in. Gives the job to a few ordinary machines, each with part of the piece numbers and a speed limit, lent for about {{silent_s}} and renewed by progress. Asks for a fair pace, not just any progress. With one piece every {{crawl_s}}, a slow machine would hold its part for {{crawl_h}}. So a part that lags far behind the others moves too. Two holders for a moment is safe, because every piece is checked.
+- step: switched-off
+  first: A machine was off for the whole copy, and starts the next morning. What happens?
+  push:
+  - A newer version came out overnight. What does it do?
+  good: It asks a central record what it should hold, sees that its disk differs, and fetches the file from machines that finished. It goes straight to the newest version.
+- step: progress
+  first: The operators' page has said 96% for ten minutes. Is that good news?
+  push:
+  - A machine is off. Where does it show?
+  - Every machine in one place is stuck at the same pieces. What do you look at?
+  good: Asks what the 96% counts, which is machines that reported a checked copy. Counts machines by state, against the full list of those that should have the file. Tells a slow machine from a stuck one by when it last gained something, and doesn't take a machine reading its file back for a stuck one. Uses where the stuck ones are, and what they lack, to find the cause.
+- step: chunk-size
+  first: Why that size for a piece?
+  good: Smaller means a longer list of hashes and more news between machines. Larger means more sent again after a bad one, and a longer wait before it can be passed on. Any size near {{chunk_bytes}} is fine.
+- step: last-chunks
+  first: A machine has waited a long time for its very last piece. Why, and what do you do?
+  good: It asked one slow machine. For the last few pieces it asks two, keeps the first good answer and cancels the other.
+- step: slow-or-stop
+  first: The wrong file was published ten minutes ago. What do you do?
+  push:
+  - Some machines have already finished. What about those?
+  good: Changes the record of what each machine should hold. Agents see it within about {{ask_s}}, stop, and delete the temporary file. Finished copies go too, unless a program has opened one.
+- step: dublin-dark
+  first: Your coordinator is down in the middle of a copy. What still works?
+  good: Machines go on trading and checking what is already in their data centre. New machines can't join, the page stops, and no new pieces come in once the lent jobs run out. So it runs as several copies.
+wrong_roads:
+- says: Buy a much faster server for the file
+  exposes: The link into each data centre still carries a copy for every machine there.
+  shows: long-link@many
+- says: Put enough servers in each data centre to finish within the hour
+  exposes: It takes at least {{relays_needed}} in each one. If each fetches its own copy, the link into the data centre alone needs {{relay_copies_h}}. It can work only if they fetch one copy between them and swap parts, so ask who else could do that.
+- says: A fixed plan of which machine feeds which
+  exposes: A machine that stops cuts off all those below it, until someone changes the plan. It suits a small, healthy fleet.
+  shows: cut-branch@tree
+- says: Check one hash of the whole file at the end
+  exposes: It can't say which piece is wrong, and by then the bad piece has been passed on.
+- says: Every machine that lacks a piece asks the first server for it
+  exposes: When one piece is missing from a data centre, a thousand machines ask for it at once.
+  shows: missing-d@stuck
+- says: Show the average of what the machines report
+  exposes: A machine that is off drops out of the average, so the page can read 100% while it has nothing.
+levels:
+  mid: Works out that one server needs days, and puts one copy into each data centre. Cuts the file into numbered chunks with a record on disk. Reaches machines that share chunks, with some help, and checks each chunk against a hash.
+  senior: Gets to sharing without a push, and says why a bigger fleet isn't slower. Splits "who wants the file" from "who has which chunk", and picks an order of chunks with a reason. Reads the file back and renames it in one step. Handles a dead relay, and a machine that was off.
+  staff: "Sees that once every chunk can be checked, everything else may be loose: stale news, two machines on one share. Keeps the copy inside its share of the link after a failure. Designs the page around what an operator does next, and covers a wrong file, a dead coordinator and what \"ready\" proves."
+rubric:
+- dimension: requirements
+  strong: Asks how big, how many, how soon and how fast the links are. Asks what exact means, and what to do with a machine that can't be reached.
+  weak: Designs a fast copy, and never asks about faulty machines or machines that are off.
+  level:
+    mid: Asks for the sizes and the deadline.
+    senior: Asks how much of each link the copy may use, and whether the file can change.
+    staff: Also asks what "done" means when some machines are off, and who switches programs to the new file.
+- dimension: estimation
+  strong: Does one sum at the start, the file times the machines over one link, and repeats it for the link and for one server in a data centre.
+  weak: Never works out how long one server takes, or fills the board with sums that decide nothing.
+  level:
+    mid: Works out that one server needs days.
+    senior: Applies the same sum to the link into a data centre, and to the server inside it.
+    staff: Knows the least time any design needs, and compares the result with it.
+- dimension: architecture
+  strong: One copy across each long link, machines that share chunks, a small coordinator, hashes made at publishing, and a record of what each machine should hold.
+  weak: One server, or a tree of servers, with no answer for a machine that stops.
+  level:
+    mid: Reaches chunks, one copy for each data centre and machines that share, with help.
+    senior: Keeps the coordinator out of every request, and explains why.
+    staff: Uses one mechanism for new, restarted and late machines.
+- dimension: deepDive
+  strong: Follows one bad chunk from a faulty machine to its refusal, and one file from its last chunk to its real name.
+  weak: Says "use a checksum" without saying where the right value comes from.
+  level:
+    mid: Checks each chunk once shown the bad byte.
+    senior: Says why the network's checks aren't enough, and why the disk is read back.
+    staff: Shows why two machines on one share is safe, and what "ready" doesn't prove.
+- dimension: tradeoffs
+  strong: Names what each choice costs, such as the read-back's time, news that is a second old, and a file that fills in no order.
+  weak: Presents sharing as free, or says every other design fails.
+  level:
+    mid: Names a cost when asked.
+    senior: Compares sharing with a fixed plan, and says when the plan wins.
+    staff: Says when a small fleet needs none of this.
+- dimension: communication
+  strong: Starts simple, says what breaks, and uses a tiny case to explain how machines share.
+  weak: Names a known sharing tool at the start, and can't say how it works.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads from one problem to the next.
+    staff: Keeps time, and leaves enough of it for exactness and operators.
+notes: "Never hand over a fix. When a candidate is stuck, ask about the bytes: who sends them, how often they cross a link, where they were when they were checked. Say \"piece\" until the candidate names a word for it. Some will name a known file-sharing protocol at once. That's fine, but ask what a machine asks for first and why, and what happens when the first server disappears. A central list of who has what is a real answer at this size, if they bunch the news and accept that the copy stops with it. A fixed plan also works for a healthy fleet, so ask what a dead machine does to it. Leave time for the second half: many candidates design a fast copy, and have no answer to how a machine knows its file is exact. Judge by what the candidate reached alone. Keep to the phase minutes, and move on when a phase runs out."
