@@ -1,6 +1,7 @@
 class Solution {
     public List<List<Integer>> friendshipPath(int[][] graph, int source, int target) {
         int n = graph.length;
+        // dist[u] is how many hops user u is from the target. -1 means not reached.
         int[] dist = new int[n];
         Arrays.fill(dist, -1);
         dist[target] = 0;
@@ -8,9 +9,10 @@ class Solution {
         queue.add(target);
         while (!queue.isEmpty()) {
             int u = queue.poll();
+            int hops = dist[u] + 1;
             for (int v : graph[u]) {
                 if (dist[v] == -1) {
-                    dist[v] = dist[u] + 1;
+                    dist[v] = hops;
                     queue.add(v);
                 }
             }
@@ -22,21 +24,25 @@ class Solution {
             path.add(source);
             int cur = source;
             while (cur != target) {
+                // Every friend one hop closer can still finish on time, so the smallest one wins.
+                int need = dist[cur] - 1;
+                int[] friends = graph[cur];
                 int best = -1;
-                for (int v : graph[cur]) {
-                    if (dist[v] == dist[cur] - 1 && (best == -1 || v < best)) best = v;
+                for (int v : friends) {
+                    if (dist[v] == need && (best == -1 || v < best)) best = v;
                 }
+                path.add(best);
                 cur = best;
-                path.add(cur);
             }
         }
+        // The source and its friends are never suggested.
         boolean[] blocked = new boolean[n];
         blocked[source] = true;
         for (int f : graph[source]) blocked[f] = true;
         int[] counts = new int[n];
         for (int f : graph[source]) {
-            for (int u : graph[f]) {
-                if (!blocked[u]) counts[u]++;
+            for (int other : graph[f]) {
+                if (!blocked[other]) counts[other]++;
             }
         }
         List<int[]> ranked = new ArrayList<>();
