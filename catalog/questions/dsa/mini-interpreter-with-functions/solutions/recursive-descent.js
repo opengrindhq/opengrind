@@ -1,9 +1,9 @@
 class Parser {
-    constructor(tokens, env, fns) {
+    constructor(tokens, env, functions) {
         this.tokens = tokens;
         this.pos = 0;
         this.env = env;
-        this.fns = fns;
+        this.functions = functions;
     }
 
     peek() {
@@ -15,31 +15,32 @@ class Parser {
     }
 
     expr() {
-        let value = this.term();
+        let total = this.term();
         while (this.peek() === "+" || this.peek() === "-") {
             const op = this.take();
             const right = this.term();
-            value = op === "+" ? value + right : value - right;
+            total = op === "+" ? total + right : total - right;
         }
-        return value;
+        return total;
     }
 
     term() {
-        let value = this.factor();
+        let product = this.factor();
         while (this.peek() === "*") {
             this.take();
-            value = value * this.factor();
+            const by = this.factor();
+            product = product * by;
         }
-        return value;
+        return product;
     }
 
     factor() {
         const tok = this.take();
         if (tok === "-") return -this.factor();
         if (tok === "(") {
-            const value = this.expr();
+            const inside = this.expr();
             this.take();
-            return value;
+            return inside;
         }
         if (/^[0-9]/.test(tok)) return Number(tok);
         if (this.peek() !== "(") return this.env.get(tok);
@@ -53,10 +54,15 @@ class Parser {
             }
         }
         this.take();
-        const fn = this.fns.get(tok);
+        return this.call(tok, args);
+    }
+
+    call(name, args) {
+        const { params, body } = this.functions.get(name);
         const local = new Map();
-        fn.params.forEach((p, i) => local.set(p, args[i]));
-        return new Parser(fn.body, local, this.fns).expr();
+        params.forEach((p, i) => local.set(p, args[i]));
+        const result = new Parser(body, local, this.functions).expr();
+        return result;
     }
 }
 
@@ -81,17 +87,25 @@ function tokenize(line) {
     return out;
 }
 
-function runProgram(lines) {
-    const fns = new Map();
-    for (let k = 0; k < lines.length - 1; k++) {
-        const t = tokenize(lines[k]);
+function readDefinitions(lines) {
+    const table = new Map();
+    for (const line of lines) {
+        const tokens = tokenize(line);
         const params = [];
         let i = 3;
-        while (t[i] !== ")") {
-            if (t[i] !== ",") params.push(t[i]);
+        while (tokens[i] !== ")") {
+            if (tokens[i] !== ",") params.push(tokens[i]);
             i++;
         }
-        fns.set(t[1], { params, body: t.slice(i + 2) });
+        table.set(tokens[1], { params, body: tokens.slice(i + 2) });
     }
-    return new Parser(tokenize(lines[lines.length - 1]), new Map(), fns).expr();
+    return table;
+}
+
+function runProgram(lines) {
+    const functions = readDefinitions(lines.slice(0, -1));
+    const last = tokenize(lines[lines.length - 1]);
+    const main = new Parser(last, new Map(), functions);
+    const answer = main.expr();
+    return answer;
 }

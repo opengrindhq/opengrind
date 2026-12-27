@@ -21,30 +21,34 @@ class _Parser:
         return self.tokens[self.pos - 1]
 
     def expr(self):
-        value = self.term()
+        first = self.term()
+        total = first
         if self.peek() == "+":
             self.take()
-            return value + self.expr()
-        if self.peek() == "-":
+            rest = self.expr()
+            total = first + rest
+        elif self.peek() == "-":
             self.take()
-            return value - self.expr()
-        return value
+            rest = self.expr()
+            total = first - rest
+        return total
 
     def term(self):
-        value = self.factor()
+        product = self.factor()
         while self.peek() == "*":
             self.take()
-            value = value * self.factor()
-        return value
+            by = self.factor()
+            product = product * by
+        return product
 
     def factor(self):
         tok = self.take()
         if tok == "-":
             return -self.factor()
         if tok == "(":
-            value = self.expr()
+            inside = self.expr()
             self.take()
-            return value
+            return inside
         if tok.isdigit():
             return int(tok)
         if self.peek() != "(":
@@ -57,13 +61,18 @@ class _Parser:
                 self.take()
                 args.append(self.expr())
         self.take()
-        params, body = self.functions[tok]
-        return _Parser(body, dict(zip(params, args)), self.functions).expr()
+        return self.call(tok, args)
+
+    def call(self, name, args):
+        params, body = self.functions[name]
+        local = dict(zip(params, args))
+        result = _Parser(body, local, self.functions).expr()
+        return result
 
 
-def run_program(lines: list[str]) -> int:
-    functions = {}
-    for line in lines[:-1]:
+def _read_definitions(lines: list[str]) -> dict:
+    table = {}
+    for line in lines:
         tokens = _tokenize(line)
         params = []
         i = 3
@@ -71,5 +80,13 @@ def run_program(lines: list[str]) -> int:
             if tokens[i] != ",":
                 params.append(tokens[i])
             i += 1
-        functions[tokens[1]] = (params, tokens[i + 2:])
-    return _Parser(_tokenize(lines[-1]), {}, functions).expr()
+        table[tokens[1]] = (params, tokens[i + 2:])
+    return table
+
+
+def run_program(lines: list[str]) -> int:
+    functions = _read_definitions(lines[:-1])
+    last = _tokenize(lines[-1])
+    main = _Parser(last, {}, functions)
+    answer = main.expr()
+    return answer
