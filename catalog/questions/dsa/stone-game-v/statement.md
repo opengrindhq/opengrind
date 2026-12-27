@@ -1,4 +1,4 @@
-Some stones stand in a row. Stone `i` has the value `stone_value[i]`.
+Some stones stand in a row. Stone `i` has the value `stone_value[i]`. Stones may have the same value.
 
 Alice and Bob play in rounds. In each round:
 
@@ -8,7 +8,7 @@ Alice and Bob play in rounds. In each round:
 
 <figure data-figure="question"></figure>
 
-The game ends when one stone is left. Return the highest score Alice can reach. If the row starts with one stone, that is `0`.
+The game ends when one stone is left. Alice's scores add up over the rounds. Return the highest total she can reach. If the row starts with one stone, that is `0`.
 
 ## Constraints
 

@@ -22,7 +22,7 @@ The shortcut fails, but look at what the cut did as it moved right. The left par
 
 Call a run's **worth** its total plus the most it can still score later. That is what Alice gains by keeping it. It depends only on the run she keeps, not on the row it was cut from.
 
-Now put every worth in a grid, first stone by last stone. The left parts of a run all start at the same stone, so they sit in one row. The right parts all end at the same stone, so they sit in one column. In the picture below, the best score of a run is the largest coloured cell.
+Now put every worth in a grid, first stone by last stone. The left parts of a run all start at the same stone, so they sit in one row. The right parts all end at the same stone, so they sit in one column. In the picture below, the best score of a run is the largest blue or orange cell. The green cell is the run's own worth.
 
 <figure data-figure="two-groups"></figure>
 
