@@ -8,8 +8,6 @@ using namespace std;
 class Solution {
 public:
     vector<string> expandExpression(string expression, vector<string>& evalvars, vector<int>& evalints) {
-        known.clear();
-        for (size_t i = 0; i < evalvars.size(); i++) known[evalvars[i]] = evalints[i];
         tokens.clear();
         size_t start = 0;
         size_t space;
@@ -19,10 +17,12 @@ public:
         }
         tokens.push_back(expression.substr(start));
         pos = 0;
+        known.clear();
+        for (size_t i = 0; i < evalvars.size(); i++) known[evalvars[i]] = evalints[i];
 
-        Poly total = expr();
+        Poly expanded = expr();
         vector<vector<string>> keys;
-        for (const auto& entry : total) {
+        for (const auto& entry : expanded) {
             if (entry.second != 0) keys.push_back(entry.first);
         }
         sort(keys.begin(), keys.end(), [](const vector<string>& a, const vector<string>& b) {
@@ -31,7 +31,7 @@ public:
         });
         vector<string> answer;
         for (const auto& key : keys) {
-            string text = to_string(total[key]);
+            string text = to_string(expanded[key]);
             for (const string& name : key) text += "*" + name;
             answer.push_back(text);
         }
@@ -51,16 +51,17 @@ private:
     }
 
     static Poly multiply(const Poly& left, const Poly& right) {
-        Poly product;
+        Poly merged;
         for (const auto& a : left) {
             for (const auto& b : right) {
                 vector<string> key = a.first;
                 key.insert(key.end(), b.first.begin(), b.first.end());
                 sort(key.begin(), key.end());
-                product[key] += a.second * b.second;
+                long long coef = a.second * b.second;
+                merged[key] += coef;
             }
         }
-        return product;
+        return merged;
     }
 
     Poly factor() {
@@ -79,22 +80,24 @@ private:
     }
 
     Poly term() {
-        Poly result = factor();
+        Poly product = factor();
         while (pos < tokens.size() && tokens[pos] == "*") {
             pos++;
-            result = multiply(result, factor());
+            Poly multiplier = factor();
+            Poly combined = multiply(product, multiplier);
+            product = combined;
         }
-        return result;
+        return product;
     }
 
     Poly expr() {
-        Poly result = term();
+        Poly total = term();
         while (pos < tokens.size() && (tokens[pos] == "+" || tokens[pos] == "-")) {
             long long sign = tokens[pos] == "+" ? 1 : -1;
             pos++;
-            Poly right = term();
-            for (const auto& entry : right) result[entry.first] += sign * entry.second;
+            Poly addend = term();
+            for (const auto& entry : addend) total[entry.first] += sign * entry.second;
         }
-        return result;
+        return total;
     }
 };

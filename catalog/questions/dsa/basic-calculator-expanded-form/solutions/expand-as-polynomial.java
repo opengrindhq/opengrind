@@ -4,15 +4,15 @@ class Solution {
     private int pos;
 
     public List<String> expandExpression(String expression, String[] evalvars, int[] evalints) {
+        tokens = expression.split(" ");
+        pos = 0;
         known = new HashMap<>();
         for (int i = 0; i < evalvars.length; i++) {
             known.put(evalvars[i], evalints[i]);
         }
-        tokens = expression.split(" ");
-        pos = 0;
-        Map<List<String>, Long> total = expr();
+        Map<List<String>, Long> expanded = expr();
         List<List<String>> keys = new ArrayList<>();
-        for (Map.Entry<List<String>, Long> entry : total.entrySet()) {
+        for (Map.Entry<List<String>, Long> entry : expanded.entrySet()) {
             if (entry.getValue() != 0) {
                 keys.add(entry.getKey());
             }
@@ -31,7 +31,7 @@ class Solution {
         });
         List<String> answer = new ArrayList<>();
         for (List<String> key : keys) {
-            StringBuilder text = new StringBuilder(String.valueOf(total.get(key)));
+            StringBuilder text = new StringBuilder(String.valueOf(expanded.get(key)));
             for (String name : key) {
                 text.append("*").append(name);
             }
@@ -47,16 +47,17 @@ class Solution {
     }
 
     private Map<List<String>, Long> multiply(Map<List<String>, Long> left, Map<List<String>, Long> right) {
-        Map<List<String>, Long> product = new HashMap<>();
+        Map<List<String>, Long> merged = new HashMap<>();
         for (Map.Entry<List<String>, Long> a : left.entrySet()) {
             for (Map.Entry<List<String>, Long> b : right.entrySet()) {
                 List<String> key = new ArrayList<>(a.getKey());
                 key.addAll(b.getKey());
                 Collections.sort(key);
-                product.merge(key, a.getValue() * b.getValue(), Long::sum);
+                long coef = a.getValue() * b.getValue();
+                merged.merge(key, coef, Long::sum);
             }
         }
-        return product;
+        return merged;
     }
 
     private Map<List<String>, Long> factor() {
@@ -80,23 +81,26 @@ class Solution {
     }
 
     private Map<List<String>, Long> term() {
-        Map<List<String>, Long> result = factor();
+        Map<List<String>, Long> product = factor();
         while (pos < tokens.length && tokens[pos].equals("*")) {
             pos++;
-            result = multiply(result, factor());
+            Map<List<String>, Long> multiplier = factor();
+            Map<List<String>, Long> combined = multiply(product, multiplier);
+            product = combined;
         }
-        return result;
+        return product;
     }
 
     private Map<List<String>, Long> expr() {
-        Map<List<String>, Long> result = term();
+        Map<List<String>, Long> total = term();
         while (pos < tokens.length && (tokens[pos].equals("+") || tokens[pos].equals("-"))) {
             long sign = tokens[pos].equals("+") ? 1 : -1;
             pos++;
-            for (Map.Entry<List<String>, Long> entry : term().entrySet()) {
-                result.merge(entry.getKey(), sign * entry.getValue(), Long::sum);
+            Map<List<String>, Long> addend = term();
+            for (Map.Entry<List<String>, Long> entry : addend.entrySet()) {
+                total.merge(entry.getKey(), sign * entry.getValue(), Long::sum);
             }
         }
-        return result;
+        return total;
     }
 }
