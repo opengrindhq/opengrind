@@ -5,26 +5,27 @@ using namespace std;
 
 class RoundRobinLoadBalancer {
 public:
-    RoundRobinLoadBalancer(vector<string>& servers) : servers_(servers), pos_(0) {}
+    RoundRobinLoadBalancer(vector<string>& servers) : servers(servers), pos(0) {}
 
     string next() {
-        string server = servers_[pos_];
-        pos_ = (pos_ + 1) % (int)servers_.size();
+        string server = servers[pos];
+        pos = (pos + 1) % (int)servers.size();  // after the last place comes 0
         return server;
     }
 
     void add(string server) {
-        servers_.push_back(server);
+        servers.push_back(server);
     }
 
     void remove(string server) {
-        int i = find(servers_.begin(), servers_.end(), server) - servers_.begin();
-        servers_.erase(servers_.begin() + i);
-        if (i < pos_) pos_--;
-        pos_ %= (int)servers_.size();
+        int i = find(servers.begin(), servers.end(), server) - servers.begin();
+        servers.erase(servers.begin() + i);
+        // Every server after place i is now one place to the left.
+        if (i < pos) pos--;           // the server due next was one of them, so follow it
+        pos %= (int)servers.size();   // the last server was due and has gone: back to 0
     }
 
 private:
-    vector<string> servers_;
-    int pos_;
+    vector<string> servers;
+    int pos;  // the place of the server whose turn is next
 };

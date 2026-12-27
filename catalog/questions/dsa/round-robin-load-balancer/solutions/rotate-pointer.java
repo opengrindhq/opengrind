@@ -1,6 +1,6 @@
 class RoundRobinLoadBalancer {
     private List<String> servers;
-    private int pos;
+    private int pos;  // the place of the server whose turn is next
 
     public RoundRobinLoadBalancer(List<String> servers) {
         this.servers = new ArrayList<>(servers);
@@ -9,7 +9,7 @@ class RoundRobinLoadBalancer {
 
     public String next() {
         String server = servers.get(pos);
-        pos = (pos + 1) % servers.size();
+        pos = (pos + 1) % servers.size();  // after the last place comes 0
         return server;
     }
 
@@ -20,7 +20,8 @@ class RoundRobinLoadBalancer {
     public void remove(String server) {
         int i = servers.indexOf(server);
         servers.remove(i);
-        if (i < pos) pos--;
-        pos %= servers.size();
+        // Every server after place i is now one place to the left.
+        if (i < pos) pos--;      // the server due next was one of them, so follow it
+        pos %= servers.size();   // the last server was due and has gone: back to 0
     }
 }
