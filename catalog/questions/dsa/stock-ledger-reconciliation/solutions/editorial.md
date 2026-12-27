@@ -42,4 +42,4 @@ The right answer is `["b:-2"]`: nothing gave us any `b`, and the final list expe
 
 ### Cost
 
-Let `n` be the number of records in the three lists together. Reading them takes O(n) time, with one map lookup each. There are at most `n` names to sort, so the whole takes O(n log n) time. The map holds one total for each name, which is O(n) space.
+Let `n` be the number of records in the three lists together. With a hash map, reading them takes O(n) time on average, one lookup each. There are at most `n` names to sort, so the whole takes O(n log n) time. A sorted map pays for the order at each lookup instead, O(log n) every time, and the total is the same. The map holds one total for each name, which is O(n) space.
