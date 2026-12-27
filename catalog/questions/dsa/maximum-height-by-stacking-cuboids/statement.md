@@ -1,8 +1,16 @@
-You are given some rectangular boxes. Box `i` has three sides, `cuboids[i] = [w, l, h]`. A box can be turned so that any of its three sides faces up.
+You are given some rectangular boxes. Box `i` has three sides, `cuboids[i] = [w, l, h]`: its width, its length and its height as it stands now. You may turn any box, so that any of its three sides becomes the width, the length or the height.
 
-Stack some of the boxes one on top of another, in any order you choose. Box `a` can sit directly on box `b` when, after both are turned, each side of `a` is at most the matching side of `b`: its width at most the width of `b`, its length at most the length of `b`, and its height at most the height of `b`. A box can also sit on a box with exactly the same sides.
+<figure data-figure="question"></figure>
 
-The height of a stack is the total of the sides that face up, one from each box. A single box is a stack too.
+Stack some of the boxes one on top of another, in any order. Box `a` can sit directly on box `b` when, after both are turned, all three hold:
+
+- the width of `a` is at most the width of `b`
+- the length of `a` is at most the length of `b`
+- the height of `a` is at most the height of `b`
+
+Two boxes with the same sides can sit on each other. Each box is used at most once, and you may leave boxes out.
+
+The height of a stack is the sum of the heights of its boxes, as they are turned. A single box is a stack too.
 
 Return the greatest height any stack can reach.
 
