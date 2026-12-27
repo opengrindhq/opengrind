@@ -15,13 +15,19 @@ function dataTransferOrder(values, parents, queries) {
     return queries.map(([start, k]) => {
         if (orders[start] === null) {
             const order = [];
-            const stack = [[start, -1]];
+            const cameFrom = new Array(n).fill(-1);
+            const stack = [start];
             while (stack.length > 0) {
-                const [node, cameFrom] = stack.pop();
+                const node = stack.pop();
+                const back = cameFrom[node]; // the neighbour that passed the data here
                 order.push(values[node]);
+                // Push the largest neighbour first so the smallest is popped next.
                 for (let i = adj[node].length - 1; i >= 0; i--) {
                     const nxt = adj[node][i];
-                    if (nxt !== cameFrom) stack.push([nxt, node]);
+                    if (nxt !== back) {
+                        cameFrom[nxt] = node;
+                        stack.push(nxt);
+                    }
                 }
             }
             orders[start] = order;

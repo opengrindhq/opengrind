@@ -19,16 +19,22 @@ class Solution {
             int start = queries[qi][0], k = queries[qi][1];
             if (orders[start] == null) {
                 List<Integer> order = new ArrayList<>();
-                Deque<int[]> stack = new ArrayDeque<>();
-                stack.push(new int[]{start, -1});
+                int[] cameFrom = new int[n];
+                Arrays.fill(cameFrom, -1);
+                Deque<Integer> stack = new ArrayDeque<>();
+                stack.push(start);
                 while (!stack.isEmpty()) {
-                    int[] top = stack.pop();
-                    int node = top[0], cameFrom = top[1];
+                    int node = stack.pop();
+                    int back = cameFrom[node]; // the neighbour that passed the data here
                     order.add(values[node]);
                     List<Integer> nbrs = adj.get(node);
+                    // Push the largest neighbour first so the smallest is popped next.
                     for (int i = nbrs.size() - 1; i >= 0; i--) {
                         int nxt = nbrs.get(i);
-                        if (nxt != cameFrom) stack.push(new int[]{nxt, node});
+                        if (nxt != back) {
+                            cameFrom[nxt] = node;
+                            stack.push(nxt);
+                        }
                     }
                 }
                 orders[start] = order.stream().mapToInt(Integer::intValue).toArray();

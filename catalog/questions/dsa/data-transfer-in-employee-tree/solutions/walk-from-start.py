@@ -12,14 +12,17 @@ def data_transfer_order(values: list[int], parents: list[int], queries: list[lis
     for start, k in queries:
         if start not in orders:
             order = []
-            stack = [(start, -1)]
+            came_from = [-1] * n
+            stack = [start]
             while stack:
-                node, came_from = stack.pop()
+                node = stack.pop()
+                back = came_from[node]  # the neighbour that passed the data here
                 order.append(values[node])
                 # Push the largest neighbour first so the smallest is popped next.
                 for nxt in reversed(adj[node]):
-                    if nxt != came_from:
-                        stack.append((nxt, node))
+                    if nxt != back:
+                        came_from[nxt] = node
+                        stack.append(nxt)
             orders[start] = order
         answers.append(orders[start][k - 1])
     return answers
