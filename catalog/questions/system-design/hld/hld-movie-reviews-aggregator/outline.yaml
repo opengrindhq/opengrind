@@ -1,0 +1,717 @@
+# Movie Reviews Aggregator: the story's spine, written before any other file.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# The tiny example's own values (80, 60, 40, 90, 1,000 reviews, weights, 70, 67) are
+# figures' givens and may be typed. Everything about size and rate is in numbers.yaml,
+# where every value is an assumption of ours. The ones the story turns on:
+# page_loads is for the one film on opening night; page_queries is those loads times
+# 3 reads each, and db_reads is one database's capacity, not demand; other_reads is all
+# other films' pages. big_requests is every page request needed to read the biggest
+# source once, whole. reread_plan is the requests a second for its films under four
+# weeks old, read daily, plus everything once a month.
+# A source's weight for a film is 1 + log10(its reviews of this film).
+outline: 1
+question: hld-movie-reviews-aggregator
+
+hard: >-
+  Very little is written and it all fits on one database. The hard part is
+  being right. Every source names films and scores them in its own way. A site with a
+  thousand reviews must not drown three critics, and a film with one review
+  must not look like the best film of the year. Critics change ratings without
+  telling us. And on opening night a huge crowd opens one page.
+
+way_in:
+  main: follow-one-thing
+  also: [compare-on-one-input, grow-by-requirement]
+  why: >-
+    Everything this service does happens to a single review: it's found, saved,
+    linked to a film, put on a scale, weighed, counted, shown and later changed.
+    So we follow one critic's review, and add a part each time it gets stuck. The
+    order is also the calendar: published on Friday, a rush at the weekend,
+    changed on Tuesday. The fair score is the one place where candidates compete,
+    so there we stop and run each rule on the same four sources. The idea that
+    makes it click: we keep what each source said and never edit the score. The
+    score is always worked out again from the saved reviews. So a late review, a
+    changed rating and a wrong link are all the same small event, and the last
+    step needs almost nothing new.
+
+example:
+  story: >-
+    Glass Harbour, a new film, opens on Friday. Mara, a critic at a magazine
+    called Northlight, gives it 4 of 5 stars at 18:00. We follow her review from
+    Northlight's site to our film page. An older film from 1998 is also called
+    Glass Harbour. Opening night brings the rush. On Tuesday at 9:00 Mara
+    watches it again and drops her rating to 2 stars. She tells nobody.
+  small: >-
+    Four sources. Three have one review each: Northlight (Mara) 80, the Ledger
+    (Ivo) 60, Dockside (Pia) 40. PopVote, a big viewers' site, has 1,000 reviews
+    averaging 90. The question shows only these and asks what the page should
+    say. Every review equal rounds to 90: the critics vanish. Every source equal gives 68: Pia
+    pulls as hard as a thousand viewers. Weights 1, 1, 1 and 4 give 540 over 7,
+    which is 77 (step 6). Adding a typical film, 60 with weight 5, gives 840 over
+    12, which is 70 (step 7). After Mara's change it's 800 over 12, which is 67
+    (step 11). A second film, Quiet Orbit, has one review: 90. It becomes 390
+    over 6, which is 65.
+  values:
+    film: 'Glass Harbour'
+    old_film: 'Glass Harbour, 1998'
+    small_film: 'Quiet Orbit'
+    critics: [Mara, Ivo, Pia]
+    sources: [Northlight, the Ledger, Dockside, PopVote]
+    published_at: 'Friday 18:00'
+    changed_at: 'Tuesday 9:00'
+    noticed_at: 'Tuesday 14:00'
+    score_before: 70
+    score_after: 67
+
+scope:
+  asks:
+    - you: What is a source?
+      them: 'A newspaper with one critic, or a site with thousands of viewers'' reviews. We have {{sources}}. Each has agreed to be read, at up to {{polite_rate}}.'
+    - you: Where does a source show what's new?
+      them: Assume each has one list of its newest reviews, for all its films.
+    - you: One score, or one for critics and one for viewers?
+      them: One score from 0 to 100, from both. No single site should decide it.
+    - you: How soon must a new review count?
+      them: 'Within {{show_within}} on opening weekend.'
+    - you: And a rating that a critic changes later?
+      them: Within a day while the film is new. For an old film, within a month is fine.
+    - you: Who says which films exist?
+      them: 'We''re given a list: title, year and director. A review of a film that isn''t on it waits for an editor.'
+    - you: How busy does it get?
+      them: 'On opening night, {{page_loads}} for one film. That film gets about {{film_reviews}} over the weekend.'
+  must:
+    - Collect reviews from every source, and link each to the right film.
+    - Show one fair score for each film, with a short quote and a link for each review.
+    - Follow a rating when its critic changes it.
+  well:
+    - 'A new review counts within {{show_within}} on opening weekend.'
+    - 'The film page stays fast at {{page_loads}}.'
+    - A film page still opens when a source is down. A busy one opens even when our own database is.
+  not_now:
+    - Writing reviews on our own site.
+    - Search, and lists such as "best films of the year".
+    - Working out a rating from the words of a review that gives none. We show it, and don't count it.
+
+numbers_that_matter:
+  - n: page_loads
+    decides: 'The page must not work anything out while someone waits (step 8), and must be kept close to readers (step 10).'
+  - n: review_rate
+    decides: 'New reviews for the busiest film are so rare that we can work its whole score out again for each one (step 8).'
+  - n: store_size
+    decides: 'Every review ever fits on one database, so nothing is split across machines (said in scope and in the numbers section).'
+
+steps:
+  - id: one-table
+    title: Show one score for a film
+    reason:
+      kind: requirement
+      says: 'A film page shows one score, made from several reviews.'
+    idea: >-
+      One web server and one database. A reviews table has a row per review: the
+      film, the critic and a score out of 100. For now an editor reads each
+      review and types the row in. When someone opens Glass Harbour's page, the
+      server averages the film's rows: Mara's 80, Ivo's 60 and Pia's 40 make 60.
+    moves: [simplest-design, real-sql]
+    cost: The average is worked out on every page load, and a person types every review.
+    leaves_open: An editor can keep up with a few critics. We have hundreds of sources.
+    numbers: []
+    term: null
+    pictures: [map:one-table, first-table]
+    ask: Three critics have reviewed Glass Harbour. What's the least we need to show one score for it?
+    wrong:
+      - says: 'Keep only the average on the film''s row'
+        breaks: 'when Ivo''s review comes in, an average alone can''t tell you how far to move, and nobody can check where it came from'
+    exit: Why keep a row for each review rather than just the film's average?
+
+  - id: fetch
+    title: Collect reviews from every source
+    reason:
+      kind: number
+      n: sources
+      says: 'Mara publishes at 18:00. Nobody tells us, and an editor can''t watch {{sources}}.'
+    idea: >-
+      Ask each source on a schedule. A sources table holds each one's address and
+      when to ask next. Fetchers, a few small programs, take a source that is due, ask for
+      its newest reviews, save them and set the next time, counted from the start of this visit. While films are opening
+      we ask every {{poll_every}}. Each source has its own small reader, because
+      each lays its reviews out differently. For now the reader matches a review
+      to our film by its exact title. A fetcher claims a source for {{claim_life}},
+      so if it dies, another takes that source over.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Read the sources when someone opens the page'
+        verdict: breaks
+        why: 'the page waits for the slowest source, and a crowd on our page becomes a crowd on theirs'
+      - try: 'Wait for sources to send us each review'
+        verdict: 'works at a cost'
+        why: 'it''s the quickest where a source offers it, but most won''t build it for us'
+      - try: 'Ask each source on a schedule'
+        verdict: 'our pick'
+    cost: 'A review waits up to {{poll_every}} to be found, and most visits find nothing new. Each source''s reader needs fixing when its site changes.'
+    leaves_open: A fetcher can die halfway, and the next one asks for the same reviews again.
+    numbers: [sources, poll_every, claim_life]
+    term: polling
+    pictures: [map:fetch, poll-line]
+    ask: 'Mara publishes at 18:00 on Northlight''s site. How does her review get into our table without a person?'
+    wrong:
+      - says: 'Read the sources when someone opens the film page'
+        breaks: 'the page then waits for the slowest source, and shows nothing if one is down'
+      - says: 'Ask the sources to call us'
+        works_at_a_cost: 'good where it''s offered, but most won''t build it, so we need the schedule anyway'
+    exit: Why do we ask sources on a schedule, and not when a page is opened?
+
+  - id: save-once
+    title: Save each review once
+    reason:
+      kind: example
+      says: >-
+        At 18:02 a fetcher saves Mara's review and dies before it notes that the
+        visit is done. Two minutes later the next fetcher reads the same review and saves it again.
+        Mara now counts twice.
+    idea: >-
+      Give every review a key that comes from the source: the source's name and
+      the source's own id for the review, such as Northlight and 5512. The
+      database allows one row per key. Saving becomes one statement: insert the
+      row, or if the key is there, update it. A fetch can now run twice, or ten
+      times, and leave the same rows. So fetchers never need to know exactly
+      where the last one stopped: they ask again from a little earlier.
+    moves: [real-sql, wrong-answer-failing]
+    options:
+      - try: 'Look for the review first, and insert it if it''s missing'
+        verdict: breaks
+        why: 'two fetchers can both look, both find nothing, and both insert'
+      - try: 'One row per key, kept by the database'
+        verdict: 'our pick'
+    cost: >-
+      It leans on the source keeping its ids. Where a source has none, the key is
+      the web address of the review.
+    leaves_open: The row still finds its film by the exact title. Two films are called Glass Harbour.
+    numbers: []
+    term: idempotent
+    pictures: ['twice:one-row']
+    ask: A fetcher saves Mara's review and dies. The next one reads it again. How does she still count once?
+    wrong:
+      - says: 'Check whether the review is there before inserting it'
+        breaks: 'two fetchers can both check, find nothing, and both insert'
+      - says: 'Remember the time of the last review we read'
+        breaks: 'the fetcher died before it could write that time down'
+    exit: What makes it safe to run the same fetch twice?
+
+  - id: link
+    title: Link each review to the right film
+    reason:
+      kind: example
+      says: >-
+        Mara's review is for Glass Harbour. There are two, from 1998 and from this year.
+        And PopVote spells it "Glass Harbor", which matches neither.
+    idea: >-
+      Link the source's film, not each review. Northlight has its own page for
+      the film, and all its reviews of that film hang from it. So a links table has a row for each source's film: Northlight's film
+      812 is our film 7. We decide once, and every later review from there
+      follows. To decide, compare title, year and director. If exactly one of our
+      films agrees on all three, allowing for small spelling differences, link it. If not, the row waits for an
+      editor. We never guess. A review row keeps the source's film, not ours, so
+      fixing a wrong link means changing one row.
+    moves: [tiny-example, options-with-verdicts]
+    worked: >-
+      Northlight's page 812 says Glass Harbour, this year, and the director's name: one of our
+      films agrees, so it's linked. PopVote's page says "Glass Harbor" with the
+      same year and director: linked, one letter apart. Tern, a small blog, gives
+      a title and no year. Two films fit, so its review is saved but not counted.
+      An editor reads it and picks the 1998 film: Tern was writing about its
+      return to cinemas.
+    options:
+      - try: 'Match the title exactly'
+        verdict: breaks
+        why: 'it joins the 1998 film and misses "Glass Harbor"'
+      - try: 'Pick the newest film with that title'
+        verdict: breaks
+        why: 'a review of the 1998 film, written for its return to cinemas, lands on the new one'
+      - try: 'Link the source''s film once, and ask an editor when unsure'
+        verdict: 'our pick'
+    cost: >-
+      An unsure film waits for a person, and its reviews don't count until then.
+      Editors see the films with the most waiting reviews first.
+    leaves_open: Now the right reviews are together. Mara gave stars, Ivo gave a number out of ten, and Pia gave a letter.
+    numbers: []
+    term: entity-resolution
+    pictures: [map:link, 'links:unsure']
+    ask: Northlight has a review of "Glass Harbour", and we know two films by that name. How do we choose, and what exactly do we link?
+    wrong:
+      - says: 'Pick the newest film with that title'
+        breaks: 'a new review of the 1998 film lands on the wrong page, and nobody notices'
+      - says: 'Have an editor check every review'
+        works_at_a_cost: 'right, but it''s the typing job again: all of PopVote''s thousand reviews need only one decision'
+    exit: Why link a source's film once, rather than each review?
+
+  - id: one-scale
+    title: Put every rating on one scale
+    reason:
+      kind: example
+      says: 'Mara gave 4 of 5 stars, Ivo gave 6 out of 10, and Pia gave a D. No average of 4, 6 and D means anything.'
+    idea: >-
+      Turn each rating into a number from 0 to 100, with a small table for each
+      source's scale. 4 of 5 stars is 80. 6 out of 10 is 60. A D is 40, because
+      an editor said so once for Dockside's letters. The row keeps both: what the
+      critic wrote, "4 of 5 stars", and our 80. If we later decide a D means 45,
+      we can work every score out again from what was written.
+    moves: [tiny-example]
+    cost: >-
+      A letter has no true number. The table is a judgement, so it's written
+      down in one place and is the same for every film.
+    leaves_open: The numbers can be averaged now. Then PopVote's thousand reviews arrive.
+    numbers: []
+    term: normalisation
+    pictures: [scales]
+    ask: Mara gave 4 of 5 stars, Ivo 6 out of 10, and Pia a D. What do we store?
+    wrong:
+      - says: 'Store only the number out of 100'
+        works_at_a_cost: 'it averages fine, but if we change what a D is worth, the D is gone'
+    exit: Why keep "4 of 5 stars" next to the 80?
+
+  - id: weigh
+    title: Stop one big site deciding the score
+    reason:
+      kind: example
+      says: >-
+        PopVote's 1,000 reviews average 90. Average every review and the score
+        rounds to 90, PopVote's own. Mara, Ivo and Pia might as well not have written.
+    idea: >-
+      Average inside each source first, then combine the sources by weight. A
+      source's weight grows slowly with its reviews of this film: 1 for one review, 2 for ten,
+      3 for a hundred, 4 for a thousand. Each step up takes ten times as many. A thousand people on
+      one site do tell us more than one critic does, but not a thousand times
+      more: they are one crowd, with the same habits. So PopVote weighs 4, and
+      each critic 1.
+    moves: [options-with-verdicts, tiny-example]
+    worked: >-
+      Every review equal: 90. Every source equal: 80, 60, 40 and 90 make 68.
+      Weighted: 80 + 60 + 40 + 4 times 90 is 540. The weights add up to 7. 540
+      over 7 is 77. The same four sources, three rules, three scores.
+    options:
+      - try: 'Count every review the same'
+        verdict: breaks
+        why: 'the biggest site is the score'
+      - try: 'Count every source the same'
+        verdict: 'works at a cost'
+        why: 'no site can take over, but Pia alone pulls as hard as a thousand viewers'
+      - try: 'Weight that grows slowly with size'
+        verdict: 'our pick'
+    cost: >-
+      How slowly is a choice, not a fact. With only three critics, PopVote still
+      holds 4 of the 7. For a big release, hundreds of critics
+      together outweigh a few big sites. We keep the rule in one place, publish it, and use
+      it for every film.
+    leaves_open: Glass Harbour gets 77 from four sources. Quiet Orbit has one review, a 90, and so it gets 90.
+    numbers: []
+    term: weighted-average
+    pictures: ['three-rules:slow-growth', weight-line]
+    ask: Three critics average 60. A thousand PopVote reviews average 90. What should the page say, and why?
+    wrong:
+      - says: 'Average all the reviews'
+        breaks: 'the answer is 90 whatever the critics say'
+      - says: 'Average the four sources'
+        works_at_a_cost: 'no site takes over, but one critic pulls as hard as a thousand viewers'
+    exit: Why should a thousand reviews on one site weigh more than one review, but not a thousand times more?
+
+  - id: few-reviews
+    title: Be careful with very few reviews
+    reason:
+      kind: example
+      says: >-
+        Quiet Orbit has one review, a 90. So its page says 90, well above Glass
+        Harbour's 77. One person's view looks like a verdict.
+    idea: >-
+      Start every film as a typical one. Before any review counts, each film
+      holds the score of a typical film, 60, with a weight of 5. Real reviews
+      are then added on top. With one review, the typical film does most of the
+      talking. As reviews arrive, it fades.
+    moves: [tiny-example, options-with-verdicts]
+    worked: >-
+      Quiet Orbit: 5 times 60, plus 90, is 390. Over 6, that's 65. Glass
+      Harbour: 300 plus 540 is 840. Over 12, that's 70. Now the film with more behind it
+      is ahead.
+    why_enough: >-
+      5 means it takes sources with a weight of 5 to count as much as the typical film. Once a
+      film's sources weigh 95, the typical film is one twentieth of the mix, and
+      moves a 77 by less than one point.
+    options:
+      - try: 'Show the plain weighted average'
+        verdict: breaks
+        why: 'one kind review puts an unknown film at 90'
+      - try: 'Hide the score until there are enough reviews'
+        verdict: 'works at a cost'
+        why: 'honest and simple, but many small films would never show a score'
+      - try: 'Start from a typical film'
+        verdict: 'our pick'
+    cost: >-
+      A small film that really is a 90 is shown lower until more people review it.
+      The page says how many reviews are behind each score.
+    leaves_open: The score is fair now. But we work it out on every page load, and Friday night is coming.
+    numbers: []
+    term: bayesian-average
+    pictures: ['pull:after']
+    ask: Quiet Orbit has a single review, a 90. Should its page say 90?
+    wrong:
+      - says: 'Yes, that''s the average'
+        breaks: 'one more review of 30 drops it 30 points, from 90 to 60; starting from a typical film, it moves only from 65 to 60'
+      - says: 'Hide it until there are twenty reviews'
+        works_at_a_cost: 'many small films would never show a score'
+    exit: What happens to the typical film's pull as reviews come in?
+
+  - id: save-score
+    title: Work the score out once per change
+    reason:
+      kind: number
+      n: page_loads
+      against: film_reviews
+      says: >-
+        On opening night, {{page_loads}} each average up to {{film_reviews}}.
+        That's {{rows_per_second}} read, to get the same answer every time.
+    idea: >-
+      The score only changes when a review does, and that's {{review_rate}} for
+      the busiest film. So work it out then, and save it. The fetcher that saves
+      a review reads all the film's reviews again, works out the score, and
+      writes it to a scores table, all in one transaction. A page load reads the
+      saved score; nothing is worked out. We start from
+      the reviews each time, and never adjust the old score. So a new review,
+      a changed one, a removed one and a corrected link all need the same code.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Keep running totals, and add each new review to them'
+        verdict: 'works at a cost'
+        why: 'less to read, but a change, a removal and a corrected link each need their own undo, and one mistake stays in the total for good'
+      - try: 'Read the film''s reviews again at each change'
+        verdict: 'our pick'
+        why: 'a few thousand rows take milliseconds, about once a minute'
+    cost: >-
+      A film's reviews are read again for each change. That's fine at thousands a
+      film. At many millions, running totals would earn their trouble.
+    leaves_open: The saved score is a second copy of the truth. It can now be wrong while the reviews are right.
+    numbers: [page_loads, film_reviews, rows_per_second, review_rate]
+    term: precompute
+    pictures: [map:save-score, one-minute]
+    ask: '{{page_loads}} each average the same {{film_reviews}}. When does the answer actually change?'
+    wrong:
+      - says: 'Add copies of the database'
+        works_at_a_cost: 'every copy repeats the same sum for the same answer'
+      - says: 'Keep a running total and add to it'
+        works_at_a_cost: 'every change, removal and corrected link needs its own undo, to save a read of a few milliseconds'
+    exit: Why read all the film's reviews again, rather than adjust the saved score?
+
+  - id: never-behind
+    title: Never leave a score behind its reviews
+    reason:
+      kind: example
+      says: >-
+        Ivo's and Pia's reviews are saved in the same moment by two fetchers. Each works out
+        the score before the other has finished, so it can't see the other's review. The page says 73. It should say 70, and
+        nothing will fix it until another review comes.
+    idea: >-
+      Give each film a change number. Anything that changes what a score is made
+      from (a review saved, changed or removed, or a link made or moved) adds one
+      to it in the same transaction: both or neither. A save that changes nothing
+      adds nothing. A score worker now does the sums, not the fetchers. It reads
+      the change number and the reviews as they stood at one moment, and saves
+      the score with that number beside it. A film whose score has a lower number
+      than the film is behind, so it's worked out again. A score is saved only
+      over one with a lower number.
+    moves: [tiny-example, options-with-verdicts]
+    worked: >-
+      With Mara and PopVote, the film is at change 1,041 and scores 74. Ivo's
+      review makes it 1,042 and Pia's 1,043. Say the worker looks between them: it
+      saves 73, "as of 1,042". The film is at 1,043, so it's behind. The worker looks
+      again and saves 70, "as of 1,043". Now they match.
+    options:
+      - try: 'Put a "work this out" message on a queue after saving'
+        verdict: 'works at a cost'
+        why: 'a crash between the save and the message loses the message, so something still has to look for missed films'
+      - try: 'Mark the film "needs work", and clear the mark afterwards'
+        verdict: breaks
+        why: 'a review saved during the sum sets a mark that the worker then clears'
+      - try: 'A change number on the film and on its score'
+        verdict: 'our pick'
+    cost: >-
+      A score is a few seconds behind its reviews. The worker looks for films
+      that are behind every {{score_check}}. An index holds only those films, so
+      it's a short list. That also means a burst of reviews needs one sum, not one
+      each. We run two workers, and the higher-number rule makes that safe. Either
+      can crash anywhere: what's left to do is written in the database.
+    leaves_open: One database still answers every page load.
+    numbers: [score_check]
+    term: version-number
+    pictures: [map:never-behind, two-savers, change-numbers]
+    ask: Ivo's and Pia's reviews are saved in the same second. How do we make sure the score ends up with both?
+    wrong:
+      - says: 'Mark the film as needing work, and clear the mark when done'
+        breaks: 'a review that lands during the sum loses its mark, and never counts until the next one'
+      - says: 'Lock the film while its score is worked out'
+        works_at_a_cost: 'it is right, but each review of a burst waits for the one before it and pays for its own sum, and every part that touches a review must know how to score a film'
+    exit: How can anyone tell that a saved score is out of date?
+
+  - id: opening-night
+    title: Keep the page fast on opening night
+    reason:
+      kind: number
+      n: page_queries
+      against: db_reads
+      says: >-
+        A page needs a few small reads: the film, its score and its latest reviews. On
+        Friday night that's {{page_queries}}. One database answers about {{db_reads}}.
+    idea: >-
+      Everyone sees the same page. So keep a finished copy close to readers, in a
+      CDN: machines in many cities that hold copies of pages. Each copy lives
+      {{copy_life}}. With {{locations}}, Glass Harbour's page reaches our
+      servers about {{origin_loads}}, however many people open it. When
+      a copy's time is up, each location sends one request for a new one and
+      shows the old copy until it arrives. If our side is down, it keeps
+      showing the last copy, with the time of its score on it.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add read copies of the database'
+        verdict: 'works at a cost'
+        why: 'enough of them would carry it, all answering one question, for one weekend'
+      - try: 'Keep copies until the score changes, then delete them everywhere'
+        verdict: 'works at a cost'
+        why: 'fresher, but one lost delete leaves an old score up, so copies need an end time anyway'
+      - try: 'Keep a copy of the page for a minute'
+        verdict: 'our pick'
+    cost: >-
+      While we're up, a page can be up to {{page_age}} old: its life, and at most as
+      long again while it's refreshed. Rarely opened films are seldom in the CDN, and still
+      read the database. Together that's {{other_reads}}, well inside {{db_reads}}.
+    leaves_open: The weekend is over. On Tuesday Mara changes her mind.
+    numbers: [page_loads, page_queries, db_reads, copy_life, locations, origin_loads, page_age, other_reads]
+    term: cdn
+    pictures: [map:opening-night, copy-minute]
+    ask: '{{page_loads}} want one page, and the score on it changes about once a minute. Where should the page come from?'
+    wrong:
+      - says: 'Add read copies of the database'
+        works_at_a_cost: 'it carries the load, but every copy answers the same question again and again'
+      - says: 'Keep the copy until the score changes'
+        works_at_a_cost: 'one lost delete, and a city shows the old score until someone notices'
+    exit: Why does a bigger crowd for one film send almost nothing more to our database?
+
+  - id: changed-mind
+    title: Notice when a critic changes a rating
+    reason:
+      kind: example
+      says: >-
+        On Tuesday at 9:00 Mara drops from 4 stars to 2. Northlight's list of
+        newest reviews doesn't move, because the review isn't new. We'd show
+        her old rating for ever.
+    idea: >-
+      Read old reviews again, often for new films and seldom for old ones. A
+      second group of workers, the re-readers, visits each source's film pages: every day for a film's
+      first four weeks, then once a month. Reading everything daily would mean
+      {{reread_daily}} to the biggest source, which allows {{polite_rate}}. This
+      plan needs {{reread_plan}}. Once Mara's change is seen, nothing else is
+      new. The save updates her row, the change number goes up, a worker works the
+      score out again, and the page shows it within minutes.
+    moves: [breaking-number, tiny-example]
+    worked: >-
+      A re-reader reaches Northlight's page 812 on Tuesday at 14:00. Same key,
+      new rating: Mara's row goes from 80 to 40. 840 becomes 800. Over 12,
+      that's 67. The page goes from 70 to 67. These are our four sources; with
+      hundreds, one critic moves the score far less, as it should.
+    options:
+      - try: 'Read every review again every day'
+        verdict: breaks
+        why: 'the biggest source would get several times the requests it allows'
+      - try: 'Ask the source what changed since yesterday'
+        verdict: 'works at a cost'
+        why: 'the best way where a source offers it, but many don''t'
+      - try: 'Read again often at first, then seldom'
+        verdict: 'our pick'
+    cost: >-
+      A change to an old film's rating can take a month to show. And re-reading is most
+      of what we ask of the sources, so it has its own workers and never holds
+      up a new review.
+    leaves_open: Nothing. This is the final design.
+    numbers: [reread_daily, polite_rate, reread_plan]
+    term: adaptive-polling
+    pictures: [map:changed-mind, reread-load, mind-changed]
+    ask: On Tuesday Mara quietly drops her rating from 4 stars to 2. How do we find out, and what happens then?
+    wrong:
+      - says: 'The next fetch will bring it'
+        breaks: 'fetches ask for the newest reviews, and this one isn''t new'
+      - says: 'Read everything again every day'
+        breaks: 'the biggest source allows {{polite_rate}}, and this needs {{reread_daily}}'
+    exit: Once we've noticed Mara's change, which parts handle it, and which of them are new?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-new
+      title: A new review, from the source to the page
+      lines:
+        - A fetcher claims Northlight, which is due, and asks for its newest reviews.
+        - It turns 4 of 5 stars into 80, and finds the link from Northlight's film 812 to Glass Harbour.
+        - In one transaction it saves Mara's row under its key and adds one to the film's change number.
+        - The score worker finds the film behind, and reads its change number and all its reviews at one moment.
+        - It saves the score with that change number.
+        - When a location's copy of the page runs out, the CDN asks a web server for a new one.
+        - The web server reads the film, its score and its latest reviews, and the new page replaces the copy.
+    - id: flow-change
+      title: A rating that changed
+      lines:
+        - A re-reader opens Northlight's film 812 on its daily round, and finds 2 stars where we have 4.
+        - In one transaction it updates Mara's row from 80 to 40 and adds one to the film's change number.
+        - The score worker finds the film behind, works the score out again, and saves 67.
+        - The next fresh copy of the page shows 67.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: tuning
+    title: 'Tuning the score'
+    covers: 'where 60 and 5 come from; a source that is always generous, judged on films it shares with others; hundreds of critics against a few big sites, and showing two scores instead; changing the rule: add one to every film''s change number, in batches, so every film is worked out again in the background'
+  - id: vote-flood
+    title: 'A flood of one-star reviews'
+    covers: 'the weight caps how much PopVote pulls, not how far its own average can fall; the worked drop on our four sources; hold a source whose average or count jumps, keep its last good average, say so on the page, and let an editor decide'
+    pictures: [flood]
+  - id: link-mistakes
+    title: 'A wrong link, and one review on two sites'
+    covers: 'moving a link changes one row and adds one to both films'' change numbers, in one transaction; a save locks the link row, so a review saved while its link is being made is not missed; a review reprinted on a second site counts once, by critic and film; sources with no film pages'
+  - id: slow-fetch
+    title: 'A slow fetch that saves last'
+    covers: 'a fetch reads 4 stars and hangs, a later one saves 2, then the first wakes and saves 4; each fetch takes a number from the database as it starts, and a row only accepts a higher one, in the same statement as the save; why the claim running out is not enough'
+    pictures: [slow-fetch]
+  - id: site-breaks
+    title: 'A site breaks, or a review disappears'
+    covers: 'the first retry at the usual time, then back off from a source that keeps failing, and what the reader sees; a new layout reads as zero reviews, and must not wipe a thousand; a review gone from two visits a day apart is marked removed and stops counting; many gone at once stops the source and calls someone'
+  - id: fifteen-minutes
+    title: 'Is it really on the page in time?'
+    covers: 'the slowest path added up: a failed visit, the next one, the fetch, the score worker, the copy''s life and its refresh, against the promise of {{show_within}}; what the promise leaves out: a source that is down, and a film that waits for an editor; alarms on what goes quiet: a source with no good visit, a film left behind, a busy source with nothing new'
+    pictures: [slowest-path]
+  - id: database-dies
+    title: 'The database dies on opening night'
+    covers: 'two standbys, one of which has every write before we call it saved; a failover manager that cuts off the old database and picks the standby further ahead; why reviews could be fetched again but editors'' links could not; what readers see meanwhile from the CDN; how the score and its change number go back together, so nothing is wrongly up to date'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'the share of positive reviews instead of an average; sources that send reviews to us; a source that gives only its average and count; a source with no list of its newest reviews, and its sum against the limit; when a log such as Kafka or a separate search store would earn its place, and why not at this size'
+
+pictures:
+  - id: question
+    shows: 'Glass Harbour''s page with an empty score, and what the four sources said'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-table, fetch, link, save-score, never-behind, opening-night, changed-mind]
+    note: 'the editor types reviews at one-table, leaves at fetch, and comes back at link to decide unsure films; fetchers stop writing scores at never-behind, when the score worker comes; save-once, one-scale, weigh and few-reviews show the stage before'
+  - id: first-table
+    shows: 'Three rows, one query, one average'
+    kind: 'table and SQL'
+    look: clean
+    where: one-table
+  - id: poll-line
+    shows: 'Visits to Northlight, and Mara''s review published between two of them'
+    kind: 'timeline'
+    look: clean
+    where: fetch
+  - id: twice
+    shows: 'Mara''s review fetched twice: without a key, and with one'
+    kind: 'side-by-side rows, two stages'
+    look: sketch
+    where: save-once
+    stages: [two-rows, one-row]
+  - id: links
+    shows: 'Sources'' film pages on one side, our two films on the other'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: link
+    stages: [pages, linked, unsure]
+    note: 'reviews hang from the source''s page, so one line carries them all; the blog Tern''s page goes to an editor, who picks the 1998 film, so our four sources stay four'
+  - id: scales
+    shows: 'Stars, a number out of ten and a letter, on one ruler from 0 to 100'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: one-scale
+  - id: three-rules
+    shows: 'The same four sources, weighed three ways'
+    kind: 'hand-made drawing: blocks sized by weight, three stages'
+    look: sketch
+    where: weigh
+    stages: [each-review, each-source, slow-growth]
+  - id: weight-line
+    shows: 'A source''s weight, by how many reviews of this film it has'
+    kind: 'hand-made drawing: a stair, reviews growing tenfold'
+    look: sketch
+    where: weigh
+  - id: pull
+    shows: 'Glass Harbour and Quiet Orbit on a score line, before and after'
+    kind: 'number line, two stages'
+    look: sketch
+    where: few-reviews
+    stages: [before, after]
+  - id: one-minute
+    shows: 'One minute of opening night: page loads against new reviews'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: save-score
+  - id: two-savers
+    shows: 'Two fetchers save a review each, and each works out the score'
+    kind: sequence
+    look: sketch
+    where: never-behind
+  - id: change-numbers
+    shows: 'The film''s change number beside its score''s'
+    kind: 'step-through table'
+    look: sketch
+    where: never-behind
+  - id: copy-minute
+    shows: 'One location, one minute: many readers, one request to us'
+    kind: 'timeline'
+    look: clean
+    where: opening-night
+  - id: reread-load
+    shows: 'Requests a second to the biggest source: daily, our plan, and its limit'
+    kind: 'bar chart to scale'
+    look: clean
+    where: changed-mind
+  - id: mind-changed
+    shows: 'Mara''s row, the sum and the page, before and after Tuesday'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: changed-mind
+    stages: [friday, tuesday]
+  - id: flow-new
+    shows: 'A new review, from the source to the page'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-change
+    shows: 'A rating that changed'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: flood
+    shows: 'PopVote''s average, its weight and the score: before, after the flood, and held'
+    kind: 'table of three cases'
+    look: clean
+    where: 'go deeper'
+  - id: slow-fetch
+    shows: 'Two fetches of one review, the older one saving last'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: slowest-path
+    shows: 'The slowest a new review can be, part by part, against the promise'
+    kind: 'timeline, a row for each wait, to scale'
+    look: clean
+    where: 'go deeper'

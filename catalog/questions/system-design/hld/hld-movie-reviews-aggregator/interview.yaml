@@ -1,0 +1,193 @@
+# The interviewer's notes for Movie Reviews Aggregator, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a service that collects film reviews and ratings from many critics and sites, and shows one combined score on each film's page. Reviews arrive at different times, critics sometimes change a rating later, and a big film gets thousands of reviews on its first weekend. Where would you start?
+clarifications:
+- ask: What is a source?
+  answer: A newspaper with one critic, or a site with thousands of viewers' reviews. We have {{sources}}, and each has agreed to be read, at up to {{polite_rate}}.
+  shows: question@ask
+- ask: Does a source have one place that shows what's new?
+  answer: Yes. Assume each has one list of its newest reviews, for all its films.
+- ask: One score, or one for critics and one for viewers?
+  answer: One score from 0 to 100, from both. No single site should decide it.
+- ask: How soon must a new review count?
+  answer: Within {{show_within}} on opening weekend.
+- ask: How soon must a changed rating show?
+  answer: Within a day while the film is new. For an old film, within a month is fine.
+- ask: How busy does it get?
+  answer: On opening night, {{page_loads}} for one film. All the other films together get about {{other_loads}}.
+- ask: How many reviews are there?
+  answer: The busiest film gets about {{film_reviews}} over its first weekend. All reviews ever come to about {{all_reviews}}.
+- ask: Where does the list of films come from?
+  answer: We're given it, with each film's title, year and director.
+- ask: Do sources tell us when something is new or changed?
+  answer: A few might. Assume most don't.
+- ask: What about a review with no rating?
+  answer: Show it, but don't count it.
+- ask: How much can one database do?
+  answer: Take about {{db_reads}}, with room to spare.
+path:
+- phase: Scope, and what a source is
+  minutes: 5
+  steps: []
+- phase: 'Collecting: a first table, regular visits, each review once'
+  minutes: 8
+  steps:
+  - one-table
+  - fetch
+  - save-once
+- phase: The right film, and a fair score
+  minutes: 14
+  steps:
+  - link
+  - one-scale
+  - weigh
+  - few-reviews
+- phase: A saved score that stays right
+  minutes: 10
+  steps:
+  - save-score
+  - never-behind
+- phase: Opening night, and a rating that changes
+  minutes: 8
+  steps:
+  - opening-night
+  - changed-mind
+probes:
+- step: fetch
+  first: A critic publishes at six in the evening. How does that review reach your database?
+  push:
+  - What if the program that's reading that site dies halfway?
+  - What if the site is slow and takes minutes to answer?
+  - What if a site has no list of new reviews, only a page for each film?
+  good: Visits each source on a schedule kept in a table, with a claim that runs out, here {{claim_life}}, and a limit on each visit, here {{visit_max}}. Says a review waits up to {{poll_every}}, and that most visits find nothing. With only film pages, visits busy films often and quiet ones seldom, since all of them every {{poll_every}} takes {{per_film_visits}}.
+- step: save-once
+  first: The same review gets read twice. What's in your table?
+  push:
+  - Two programs read it at the same moment. Walk me through both saves.
+  good: One row per source and source's own review id, kept by the database in one statement. Sees that looking first and then inserting fails when two do it at once. Uses the web address where a source has no ids.
+- step: link
+  first: Two films share a title, and one site spells it differently. How do you know which film a review is for?
+  push:
+  - A big site has a thousand reviews of this film. How many of those decisions do you make?
+  - What do readers see while you're not sure?
+  good: Links the source's page for the film once, by title, year and director, and sends unclear ones to a person. Reviews wait uncounted until then. Keeps the source's page on the review, so a wrong link is one row to fix.
+- step: one-scale
+  first: One critic gives four of five stars, another gives a D. What do you save?
+  push:
+  - Next year you decide a D was worth more than you thought. What now?
+  good: Saves both the original rating and a number from 0 to 100, with one table for each source's scale. Can work every score out again from the originals.
+- step: weigh
+  first: Three critics gave 80, 60 and 40. A site with a thousand reviews averages 90. What number goes on the page?
+  push:
+  - Why that number and not 90?
+  - Now there are three hundred critics and the same site. Is it still fair?
+  good: Averages inside each source, then weighs sources so that size helps slowly. With a weight of 1 for one review and 4 for a thousand, the answer is 540 over 7, or 77. Says the curve is a choice, and that hundreds of critics then outweigh the site.
+- step: few-reviews
+  first: Another film has one review, and it's a 90. What does its page say?
+  push:
+  - A second review comes in, and it's a 30. What does the page say now?
+  good: Starts from a typical film's score with some weight. With 60 and a weight of 5, the page says 65, then 60 after the second review. Says how many reviews are behind the score, or argues for hiding it and names the cost.
+- step: save-score
+  first: On opening night, thousands of people a second open one page. When do you do that sum?
+  push:
+  - How often does the answer change?
+  - A review is taken down. How does your saved number lose it?
+  good: Works the score out when a review changes and saves it. Reads all the film's reviews each time, since a few thousand rows about once a minute is cheap, and one piece of code then covers new, changed and removed reviews.
+- step: never-behind
+  first: Two reviews of one film are saved in the same second. Is your saved score right afterwards?
+  push:
+  - What if the program crashes right after saving the review?
+  - How would you find every film whose score is wrong right now?
+  good: A number on the film that goes up in the same transaction as each change, and the same number saved with the score. A worker redoes any score whose number is lower, and saves only over a lower one. A lock held in the same transaction as the save and the sum is also right; ask what it costs in a burst.
+- step: opening-night
+  first: Your database can answer about {{db_reads}}. Does opening night fit?
+  push:
+  - The database goes down at eight that evening. What does a reader see?
+  - How old can the number on the page be?
+  good: Sees that {{page_loads}} at {{reads_per_load}} each don't fit. Keeps copies of the page close to readers for about a minute, so {{locations}} send {{origin_loads}} whatever the crowd. Says a page can be {{page_age}} old, and that old copies stay up during an outage.
+- step: changed-mind
+  first: On Tuesday a critic quietly changes a rating from four stars to two. When does your page change?
+  push:
+  - Why not read everything again every night?
+  - Once you've seen the change, which parts of your design have to be different?
+  good: Reads old reviews again, daily for new films and monthly for old ones, since daily for all means {{reread_daily}} at the biggest source. After that nothing is new. The same save and the same sum handle it.
+- step: vote-flood
+  first: Overnight, three thousand people give one film the lowest mark on one site. What does your page say in the morning?
+  push:
+  - Your weights limit how hard that site pulls. Is that enough?
+  good: Shows that the site's own average falls even though its weight is limited, so the score still drops a lot. Holds a source whose average jumps, keeps its last good average, says so on the page, and lets a person decide.
+- step: slow-fetch
+  first: A program reads four stars, freezes for ten minutes, then wakes up and saves. Meanwhile the critic went down to two. What's in your table?
+  good: Gives each fetch a number when it starts, and lets a row accept only a higher one, checked in the same statement as the save. Sees that a claim running out doesn't stop the sleeping program.
+- step: site-breaks
+  first: A big site changes its layout, and your code now finds no reviews there. What happens to the scores?
+  push:
+  - One critic's site has a single review of the film, and it's gone. Same thing?
+  - What if each visit just seems to find nothing new? How would you ever notice?
+  good: Nothing is wiped. When many reviews go missing at once, the read changes nothing and calls a person. A single one is marked removed only after it's missing twice, a day apart, and for a tiny source they look across all its films. Watches how long each source has gone without a good visit or a new review, since a review that never arrives can't be timed.
+- step: database-dies
+  first: You lose the database for good on Friday night. What can you get back, and from where?
+  push:
+  - You have two spare copies. Which one takes over, and what if the old one comes back?
+  good: A write counts as saved only once a second database has it. The copy that's further ahead takes over, after the old database is cut off. If all of them go, reviews can be fetched again from their sources, but the links that people chose can't, so those are what the backups are for.
+wrong_roads:
+- says: Average every review
+  exposes: The site with the most reviews is the score. Three critics move a thousand reviews by almost nothing.
+  shows: three-rules@each-review
+- says: Read the sources while the reader waits
+  exposes: The page is as slow as the slowest source, and down when one is down.
+- says: Add each new review to a running total
+  exposes: A changed rating, a removed review and a corrected link each need their own way back, and one mistake stays for good.
+- says: Mark a film as needing work, and clear the mark after the sum
+  exposes: A review that lands during the sum has its mark cleared, and isn't counted until the next one.
+- says: Match films by title alone
+  exposes: Two films with one name share their reviews, and a film spelled another way gets none.
+  shows: links@pages
+levels:
+  mid: Collects reviews on a schedule and saves each one once. Puts ratings on one scale, sees that a plain average lets the biggest site decide, and saves the score instead of working it out on each page load. Keeps copies of the page for opening night once pushed.
+  senior: Links the source's page rather than each review, and keeps what the critic wrote. Works a fair score through on four sources with numbers, and handles a film with one review. Finds that a saved score can fall behind, and fixes it. Goes looking for changed ratings without being told.
+  staff: Makes any out-of-date score visible with one number, and shows that new, changed, removed and relinked reviews all use one path. Works out what re-reading asks of the biggest source. Handles a flood of low votes, a broken site and a slow writer, and adds up how long the slowest review takes to show.
+rubric:
+- dimension: requirements
+  strong: Asks what a source is, whether it's one score, how soon new and changed ratings must show, and where the film list comes from.
+  weak: Starts drawing before asking whose reviews count or how fresh the page must be.
+  level:
+    mid: Asks how many sources there are and how busy a page gets.
+    senior: Also asks how soon a changed rating must show, and whether one site may decide the score.
+    staff: Also asks what sources allow and who settles unclear films.
+- dimension: estimation
+  strong: Does the two sums that decide something. Page loads against what a database answers, and re-reading against what a source allows.
+  weak: Opens with storage arithmetic that decides nothing, or splits a database that fits on one machine.
+  level:
+    mid: Compares page loads with new reviews, and saves the score.
+    senior: Shows that opening night doesn't fit one database, and how little reaches it with copies of the page.
+    staff: Works out re-reading for the biggest source, and the slowest path from published to shown.
+- dimension: architecture
+  strong: Fetchers on a schedule, one database, a score worker and copies of the page, with each part there for a reason.
+  weak: Queues, caches and services with no number or failure behind them.
+  level:
+    mid: Reaches fetchers, a database and a saved score.
+    senior: Separates finding reviews from scoring films, so either can stop for a while.
+    staff: Uses one path for every kind of change, and says what survives losing each part.
+- dimension: deepDive
+  strong: Works a fair score through by hand, and shows how a saved score stays right when two reviews land together.
+  weak: Names a formula without an example, or says "eventually consistent" and moves on.
+  level:
+    mid: Sees why a plain average is unfair, and offers something better.
+    senior: Gets numbers for the four sources and the one-review film, and closes the two-saves race.
+    staff: Finds the slow writer and the flood alone, and tests the fix against them.
+- dimension: tradeoffs
+  strong: Says what each choice costs. A minute of age for the copies, a month for old changes, and a waiting film when nobody is sure.
+  weak: Presents the score rule as the one right answer.
+  level:
+    mid: Names the cost of copies once asked.
+    senior: Says the weight curve is a choice, and compares it with two others.
+    staff: Says when they'd choose differently, such as running totals at many millions of reviews.
+- dimension: communication
+  strong: Follows one review through the system, and uses the same few numbers all the way.
+  weak: Jumps between parts, so it's hard to tell what happens to a single review.
+  level:
+    mid: Explains each part when asked.
+    senior: Uses one example throughout, and says what breaks before each change.
+    staff: Keeps time, and steers toward the score and the changes, where the question is hard.
+notes: Never hand over a fix. When a candidate is stuck, go back to one film and ask what its page says now. Give the four sources and their numbers as soon as they start on the score, and make them work it out. Any rule that keeps one site from deciding, and doesn't treat one critic as equal to a thousand people without saying so, is a good answer; the exact curve isn't the point. Hiding the score for a film with few reviews is acceptable if they say what it costs. A lock held through the save and the sum gives the right score, and so does running totals with careful undo; ask what each costs before moving on. Clearing a "needs work" mark before the sum, in its own step, loses the film if the program then crashes. If they add a queue, ask what happens when the crash comes between the save and the message. Splitting the database isn't needed at this size; ask what number made them do it. Judge by what they reached alone. Keep to the phase minutes, and make sure the changed rating gets asked.
