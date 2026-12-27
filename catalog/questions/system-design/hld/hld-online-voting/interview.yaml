@@ -1,0 +1,193 @@
+# The interviewer's notes for Online Voting, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design online voting for a large members' society. It elects its chair once a year, and members
+  vote from phones and laptops during one week. Afterwards, anyone with the results should be able to check
+  the count. How would you take the votes and count them?
+clarifications:
+- ask: How do members sign in?
+  answer: With the account they already have. Sign-in exists, and gives you a checked member number. The list of who may vote is fixed when voting opens.
+- ask: Is it secret who voted, or only what they chose?
+  answer: Only the choice. Any member may see who was given a ballot, as at a polling station.
+- ask: Secret from whom? From our own staff too?
+  answer: Yes. No single person or team may be able to see how someone voted.
+- ask: Can a member change their vote?
+  answer: No. The first vote counted is final.
+- ask: What does a ballot look like?
+  answer: A few posts, with one pick from a short list for each. No ranking, and no written-in names.
+- ask: What if someone is filling in a ballot at closing time?
+  answer: The rules say so in advance. If you opened your ballot before 18:00, you have {{grace_min}} to finish.
+- ask: How many votes do we expect?
+  answer: About {{votes}} in the week.
+  shows: question
+- ask: How busy does it get at the end?
+  answer: Take a fifth of the votes in the last ten minutes, and {{close_peak}} at the busiest.
+- ask: May we show who is winning while voting is open?
+  answer: No. No totals until voting is over.
+- ask: How big is a ballot, and what can one database save?
+  answer: Take {{ballot_bytes}} for a ballot with everything it carries, and {{db_writes}} for one database.
+path:
+- phase: Scope, and who a vote is secret from
+  minutes: 5
+  steps: []
+- phase: 'A first design: one row per vote, and the second vote'
+  minutes: 5
+  steps:
+  - one-table
+  - once
+- phase: Keeping the choice secret and still counting it
+  minutes: 13
+  steps:
+  - token
+  - seal
+  - add
+  - proof
+  - trustees
+- phase: Lost replies, dead machines and outside checks
+  minutes: 12
+  steps:
+  - lost-reply
+  - two-copies
+  - board
+- phase: The rush and the close
+  minutes: 10
+  steps:
+  - last-minutes
+  - closing
+probes:
+- step: once
+  first: A member casts on a phone and a laptop in the same instant. What happens?
+  push:
+  - Where exactly is the decision made, and can anything get in between?
+  good: Makes the save itself the check, with a unique constraint, and shows why looking first fails when both look before either saves. A lock also works, if every path takes it.
+- step: token
+  first: Who can see how a member voted in your design?
+  push:
+  - Suppose I steal last night's backup. What do I learn?
+  - What if I know every member number?
+  good: Splits the name from the choice into two services with separate staff, linked by a random signed number. Sees that a hash of a member number can be matched by hashing every number. Says that someone with both databases can still join them.
+- step: seal
+  first: It's day three. What can the staff who run your vote storage find out?
+  push:
+  - Two people could vote for the same candidate. Do their stored votes look the same?
+  good: Seals the choice on the phone for a key that is offline, with a fresh random number in each, so equal votes look different. Knows that HTTPS and database encryption leave our own servers able to read.
+- step: add
+  first: Voting is over. Walk me through getting the total.
+  push:
+  - At which moment does anyone see a single vote?
+  - What if members could rank the candidates?
+  good: Adds the sealed ballots and opens only the totals, and can show it on three small numbers. Or shuffles them through several independent parties and then opens them, and says what that costs. Knows adding doesn't work for rankings.
+- step: proof
+  first: A member writes their own app. What can they do to your count?
+  push:
+  - The total looks odd. Can you tell which ballot did it?
+  good: Sees that a sealed ballot could hold any number, and asks for a proof that each number is a 0 or a 1 and they add up to one pick. Knows that checks in the app don't bind anyone. The proof is tied to the token, so ballots can't be copied.
+- step: trustees
+  first: What stops your own team from opening one member's ballot?
+  push:
+  - One of those people loses their laptop. Can you still count?
+  good: Splits the key among people who wouldn't conspire, and needs some but not all of them, such as three of five. States both risks, three who conspire and three lost shares. The holders check that they open a total.
+- step: lost-reply
+  first: A voter on a train taps Cast and hears nothing. She taps again. What does she see?
+  push:
+  - How does your server know it's the same vote and not somebody else's?
+  good: The phone sends the very same sealed ballot, the box finds it and sends the same signed receipt. A different ballot with a used token is refused, and the first one's receipt is shown.
+- step: two-copies
+  first: The machine that stores votes dies a minute after telling someone theirs is saved. What then?
+  push:
+  - And if a second machine dies the same evening?
+  - Does the list of who has voted need the same care?
+  good: Confirms only once a second machine has the ballot, and keeps two copies, so that one dead machine doesn't stop new votes. With two of three down it says "not saved yet", and the last machine doesn't take over, since it may be behind. Admits that a ballot is lost if both machines that had it are lost for good. Applies the same rule to the roll, or a forgotten token means a second vote.
+- step: board
+  first: The losing side doesn't believe you. What can you give them?
+  push:
+  - What exactly have they checked once they've done that, and what haven't they?
+  - What could someone do with that list in thirty years?
+  good: Publishes the sealed ballots and proofs in a signed list that shows any change. Outsiders check that no token counts twice, that each receipt fits the ballot beside it, that each proof holds, and the sum. Only members can tell whether their own ballot is there. Erases which member had which token once voting is over.
+- step: last-minutes
+  first: Checking one ballot's proofs keeps a core busy for {{proof_ms}}. You have {{check_cores}} for it. What happens at 17:58?
+  push:
+  - What do you tell a voter whose ballot turns out to be bad?
+  good: Works out {{peak_cores}} against {{check_cores}}. Saves first, answers, and checks from a queue, finishing the last ten minutes' ballots in {{close_backlog}}. Says the database isn't the limit. Has the app tell the voter, since the box doesn't know who it is, and publishes the refused ballot so that anyone can check the refusal.
+- step: closing
+  first: Someone opens a ballot at 17:55 and casts it at 18:05. Does it count?
+  push:
+  - Whose clock decides?
+  good: Lets those who opened a ballot in time finish, for a limit announced before. Uses the server's clock, with one service in charge of each limit. Opens the totals only once every saved ballot is checked.
+- step: phone
+  first: What if the app itself is lying to the voter?
+  good: Lets the voter have a sealed ballot opened as a test after the app has committed to it, on a second device, at moments the app can't guess. Knows a few testers catch wide cheating, not a single changed vote, and not an app that leaks the pick.
+- step: pressure
+  first: Someone offers a member money for their vote. Does your design make that easier or harder?
+  good: The receipt shows no choice, so it can't be sold. Says a changed app could still prove one, and that voting at home never fully stops pressure. May offer voting again, with the last ballot counted.
+- step: insiders
+  first: Could your own services add votes that nobody cast?
+  good: Yes. The roll knows every token, so it could cast on those that members took and never used. The box can't, since it sees a token only when a ballot comes, but it could swap that ballot. The published names catch only tokens for members who never came. A signing key on the voter's phone stops both, at the cost of losing the vote with the phone. The roll could still sign a key of its own, so it must also publish every token it gave out, without names.
+wrong_roads:
+- says: Check whether the member has voted, then save
+  exposes: Two requests can both check before either saves.
+  shows: two-devices
+- says: Store a hash of the member number beside the choice
+  exposes: The roll is known, so anyone can hash every number and match.
+- says: Rely on encrypted connections and an encrypted database
+  exposes: Our own servers can still read every choice.
+- says: Decrypt every ballot at the end and count
+  exposes: Whoever does it sees each choice beside its token.
+- says: Put the votes on a blockchain
+  exposes: It gives a list that only grows, but it doesn't keep a vote secret, check that a ballot is fair, or stop a second vote on its own.
+- says: Split the vote storage over many machines for the rush
+  exposes: One database takes {{db_writes}}, and the rush is {{close_peak}}. Something else is slow.
+  shows: rush
+levels:
+  mid: Saves one row per vote and stops a second one in the database, not in the app. Separates names from choices once pushed. Makes a repeated cast safe, and confirms only once a ballot is copied.
+  senior: Splits the roll from the ballot box without a push, seals the choice on the phone, and gets the total without opening a ballot. Finds that proofs, not writes, are the limit in the rush, and moves them out of the voter's wait. Sets a fair rule for the close.
+  staff: States what outsiders can check and what only voters can. Covers unfair ballots, who holds the key, insiders who add votes, and what the public list reveals years later. Knows where the design stops, with pressure at home and a lying phone, and says so.
+rubric:
+- dimension: requirements
+  strong: Asks who the vote is secret from, whether a vote may change, what a ballot looks like, and what happens at closing time. Sees that "once", "secret" and "checkable" pull against each other.
+  weak: Treats it as a form that saves rows, and never asks who may see a choice.
+  level:
+    mid: Asks about one vote per member and secrecy.
+    senior: Asks whether secrecy covers our own staff, and what the closing rule is.
+    staff: Names the conflict between the promises before designing.
+- dimension: estimation
+  strong: Works out the cores that proofs need at the peak, against the cores we have, and shows that one database takes the writes.
+  weak: Splits the database by habit, without comparing the rush with what one takes.
+  level:
+    mid: Gets the ballots a second in the last minutes.
+    senior: Compares both the writes and the proofs with what one machine takes.
+    staff: Also sizes an outsider's check, and the time to finish after the close.
+- dimension: architecture
+  strong: A roll service and a ballot box with separate stores, sealed ballots, a public list, a tally job without a key, and trustees who open only totals.
+  weak: One database with names beside choices, protected by access rules.
+  level:
+    mid: Separates who voted from what they chose, with help.
+    senior: Reaches the split, the sealed ballot and the sealed sum alone.
+    staff: Adds the proofs, the shared key and the outside checks, each tied to a need.
+- dimension: deepDive
+  strong: Explains how a sum opens without its parts, or why several shufflers are needed, and follows a lost reply and a dead machine step by step.
+  weak: Says "we encrypt it" without saying who holds the key or how the count is made.
+  level:
+    mid: Follows a lost reply to a clear answer for the voter.
+    senior: Shows the sealed sum on small numbers, and when a receipt may be sent.
+    staff: Shows how a ballot worth 100 votes gets in, and how a proof stops it.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: no look inside a ballot, no ranked votes, a receipt that means saved and not checked, and a list that is public for good.'
+  weak: Claims the design is fully secure.
+  level:
+    mid: Names a cost of the token split once asked.
+    senior: Weighs adding sealed votes against shuffling them.
+    staff: Says plainly what the design can't stop, and when it shouldn't be used.
+- dimension: communication
+  strong: Starts from one row, and says which promise each change keeps.
+  weak: Lists cryptography terms and can't say what each one is for.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with what breaks before each change.
+    staff: Explains the sealed sum so that a non-expert could follow it.
+notes: 'Never hand over a fix. When a candidate is stuck, ask who can see what, or what the voter reads on the screen. Don''t
+  ask for the maths. A candidate who says what a tool promises, and why it is needed, has answered. Two answers to counting are
+  both right: adding sealed ballots, and several shufflers who each prove their work before the ballots are opened. A single
+  shuffler is wrong, because that one knows the order. If a candidate keeps the choice plain and trusts two teams, ask what the
+  staff see on day three. If they reach for a blockchain, ask which of the promises it keeps. Renting enough cores for the rush
+  is a fair answer if they say what happens when the forecast is wrong. Judge by what the candidate reached alone: a step reached
+  only after a nudge counts a level lower. Keep to the phase minutes, so the rush and the close are always asked.'

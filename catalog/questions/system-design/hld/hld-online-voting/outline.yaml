@@ -1,0 +1,757 @@
+# Online Voting: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-online-voting
+
+hard: >-
+  The promises pull against each other. To stop a second vote, we must know who
+  voted. To keep a vote secret, nobody may know what they chose, and that includes
+  us. And we must still show strangers that the total is right. Then there is a
+  deadline: a vote turned away in the last minute can't be cast tomorrow.
+
+way_in:
+  main: grow-by-requirement
+  also: [one-hard-idea, break-every-step]
+  why: >-
+    The load is modest: one database takes the busiest minute. What shapes this
+    design is its promises, and each one breaks the design that kept the last. So
+    we start from one row, "Meera, Lena", which can be counted, but keeps neither
+    "once" nor "secret". Taking the name off breaks "once", until a token replaces it. Sealing the
+    choice hides it from us too, and then we can't count, or see a cheat. Each fix
+    is small and its reason is visible in one row or one tiny sum. The hard idea,
+    adding votes nobody has opened, gets three voters and numbers a newcomer can
+    add by hand. The last steps break the happy path: a lost reply, a dead machine, a
+    rush at the end, and a ballot still open at closing time.
+
+example:
+  story: >-
+    A large members' society elects its chair. Two people stand: Lena and Omar.
+    Voting runs for a week and closes on Monday at 18:00. Meera, a member, votes
+    for Lena on her phone. We follow her one vote from the roll to the published
+    total. She casts it at 17:52 on the last day, and the reply is lost on a train.
+    One question on the way is only a what-if: what if she cast on her phone and
+    her laptop at once?
+  small: >-
+    Three voters. Meera picks Lena, Joel picks Omar, Priya picks Lena. In Lena's
+    column that's 1, 0 and 1. Each phone adds a secret random number, a mask, to
+    its vote: 37, 52 and 81. The sealed votes are 38, 52 and 82. They add up to
+    172. The masks add up to 170. The difference is 2, Lena's votes, and no single
+    vote was opened. Later, Joel changes his app to seal 100 for Lena in place of
+    0, and she gets 102 votes from three voters.
+  values:
+    voter: Meera
+    others: [Joel, Priya]
+    candidates: [Lena, Omar]
+    closes: '18:00'
+    lost_reply: '17:52'
+    late_voter: Dan
+    dan_opens: '17:55'
+    dan_casts: '18:05'
+    votes_for_lena: [1, 0, 1]
+    masks: [37, 52, 81]
+    sealed: [38, 52, 82]
+
+scope:
+  asks:
+    - you: How do members sign in?
+      them: With the account they already have. Sign-in exists, and gives you a checked member number.
+    - you: Is it secret who voted, or only what they chose?
+      them: Only the choice. Any member may see who was given a ballot, as at a polling station.
+    - you: Secret from whom? From our own staff too?
+      them: Yes. No single person or team may be able to see how someone voted.
+    - you: Can a member change their vote?
+      them: No. The first vote counted is final.
+    - you: What does a ballot look like?
+      them: A few posts, with one pick from a short list for each. No ranking and no written-in names.
+    - you: What if someone is filling in a ballot at closing time?
+      them: The rules say so in advance. If you opened your ballot before 18:00, you have {{grace_min}} to finish.
+  must:
+    - Let each member on the roll vote once, from a phone or a laptop, while voting is open.
+    - Keep each member's choice secret, from our staff as well.
+    - Publish a total that anyone with the results can check for themselves.
+    - Tell the voter for certain whether the vote was saved, even after a lost reply.
+  well:
+    - '{{votes}} in a week, with a rush of {{close_peak}} just before it closes.'
+    - A ballot we have confirmed is never lost when one machine dies.
+    - No running totals while voting is open.
+  not_now:
+    - Sign-in, and deciding who belongs on the roll. The roll is fixed when voting opens.
+    - Ranked votes and written-in names. A deep dive says what they would change.
+    - Elections for a government, where voting at home under pressure is a far bigger danger.
+
+numbers_that_matter:
+  - n: votes
+    decides: 'How long it takes an outsider to check every ballot, and whether the whole list fits on a laptop.'
+  - n: close_peak
+    decides: 'What we dare do while a voter waits in the last minutes.'
+  - n: db_writes
+    decides: 'One database takes the rush, so we split data for secrecy and never for size.'
+
+steps:
+  - id: one-table
+    title: Check the roll and save a vote
+    reason:
+      kind: requirement
+      says: 'Members on the roll vote while voting is open, and at the end somebody counts.'
+    idea: >-
+      One server and one database. The roll is a table of the members who may
+      vote, fixed when voting opens. Meera signs in, so the server knows her member
+      number. It finds her on the roll, looks at the time, and saves one row: her
+      member number and her choice. At the end, one query counts the rows for each
+      candidate.
+    moves: [simplest-design, real-sql]
+    cost: The row holds her name and her choice side by side.
+    leaves_open: Nothing yet stops a second row for Meera.
+    numbers: []
+    term: null
+    pictures: [map:one-table, vote-row]
+    ask: What is the least we can build that lets a member on the roll vote, and lets us count?
+    wrong:
+      - says: 'Keep one running count per candidate, and add one for each vote'
+        breaks: 'with no row per voter, nothing says who has voted, and a wrong count can never be redone'
+    exit: What does the server check before it saves Meera's row?
+
+  - id: once
+    title: Stop a second vote
+    reason:
+      kind: example
+      says: >-
+        What if Meera has the ballot open on her phone and her laptop, and casts on both?
+        Each request saves a row. She has voted twice.
+    idea: >-
+      Let the database refuse the second row. A unique constraint on the member
+      number means one row per member, whatever order the requests come in. We don't
+      look first and save after. We just save, and the save itself is the check. One
+      of the two requests wins, and the other is told that a vote is already in.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Look for a row first, then save'
+        verdict: breaks
+        why: 'two requests can both look before either has saved'
+      - try: 'Take a lock on the member, look, save, let go'
+        verdict: 'works at a cost'
+        why: 'it holds a lock across two statements, and every path that saves a vote must remember to take it'
+      - try: 'A unique constraint on the member number'
+        verdict: 'our pick'
+    cost: The first vote to arrive is final. That's the rule we were given.
+    leaves_open: 'The row still says "Meera, Lena".'
+    numbers: []
+    term: unique-constraint
+    pictures: [map:once, two-devices, save-only]
+    ask: Meera casts on her phone and her laptop in the same instant. How do we make sure one vote counts?
+    wrong:
+      - says: 'Check whether she has voted before saving'
+        breaks: 'both requests check before either saves, so both are told she hasn''t voted'
+      - says: 'Turn off the button after the first tap'
+        breaks: 'the laptop has its own button'
+    exit: Why must the check and the save be one action?
+
+  - id: token
+    title: Take the name off the ballot
+    reason:
+      kind: example
+      says: >-
+        Anyone who can read this table, or a lost backup of it, sees how Meera
+        voted. But if we just delete the member number, nothing stops her second vote.
+    idea: >-
+      A postal vote uses two envelopes. The outer one has your name and is checked
+      against the roll. The inner one has no name and goes in the box. We do the
+      same with two services, each with its own database and its own staff. The roll
+      service checks Meera and gives her a one-vote token. It has two parts: a
+      long random number, and the roll's signature on it, which anyone can check and
+      nobody else can make. The ballot box takes a token
+      and a choice, and never learns a name. Both halves of "once" are unique
+      constraints: the roll holds one token per member, and the box holds one
+      ballot per token. If Meera asks again from her laptop, the roll gives her the
+      same token.
+    moves: [familiar-comparison, options-with-verdicts]
+    options:
+      - try: 'Replace the member number with a hash of it, a scrambled code'
+        verdict: breaks
+        why: 'member numbers are few and known, so anyone can hash them all and match; and with a secret key, whoever holds the key can still match them'
+      - try: 'Two tables in one database'
+        verdict: breaks
+        why: 'one backup or one administrator still has both'
+      - try: 'Two services and a one-vote token'
+        verdict: 'our pick'
+    cost: >-
+      The roll remembers which token it gave Meera, so she can come back to it.
+      Someone who gets hold of both databases can still join them.
+    leaves_open: The box can read every choice. Its staff can see who is winning on day three, and with the roll's help, how Meera voted.
+    numbers: []
+    term: one-vote-token
+    pictures: [envelopes, map:token]
+    ask: We need the name to stop a second vote, and must not have it next to the choice. What can stand in for it?
+    wrong:
+      - says: 'Store a hash of the member number'
+        breaks: 'hash every member number on the roll, and one of them matches'
+      - says: 'Delete the names after the count'
+        breaks: 'they sit beside the choices all week, and in every backup'
+      - says: 'Forget who got which token'
+        works_at_a_cost: 'the link is gone, but a member whose phone dies can never get her ballot back'
+    exit: What does the roll know, what does the ballot box know, and what stops a second vote now?
+
+  - id: seal
+    title: Seal the choice on the phone
+    reason:
+      kind: example
+      says: >-
+        On day three, one person on the ballot box staff runs a query and sees that
+        Lena is ahead. And that person, together with one from the roll, can look up
+        how Meera voted.
+    idea: >-
+      Seal the choice before it leaves the phone, with public-key encryption. The
+      election has a pair of keys. The public key only seals, and every phone has
+      it. The private key opens, and it stays offline until voting ends. The phone
+      mixes a fresh random number into each vote, so two votes for Lena look nothing
+      alike. The box now stores a token and a sealed ballot, and can read neither
+      a name nor a choice.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Encrypt the database'
+        verdict: breaks
+        why: 'our own servers hold that key, so our staff can still read it'
+      - try: 'Trust the two separate teams, and leave the choice plain'
+        verdict: 'works at a cost'
+        why: 'simple, but running totals are visible, and two people together can look up any vote'
+      - try: 'Seal it on the phone, for a key that is offline'
+        verdict: 'our pick'
+    cost: We can no longer see what's in a ballot, even to check it. If the private key is lost, so is the election. And whoever makes the app could still leak a pick.
+    leaves_open: Somebody has to open the ballots to count them. Whoever does sees every choice, next to its token.
+    numbers: []
+    term: public-key-encryption
+    pictures: [two-sealed, map:seal]
+    ask: How do we store a choice that our own staff can't read?
+    wrong:
+      - says: 'The connection is already encrypted, with HTTPS'
+        breaks: 'that protects the trip; the choice is in the open again on our server'
+      - says: 'Store a hash of the choice'
+        breaks: 'there are two candidates: hash both names and compare'
+    exit: Why do two sealed votes for Lena look different, and why does that matter?
+
+  - id: add
+    title: Count without opening a ballot
+    reason:
+      kind: example
+      says: 'To count, someone opens Meera''s ballot, and there it is: her token and "Lena". The roll knows whose token that is.'
+    idea: >-
+      Add the ballots up while they are still sealed, and open only the total. A
+      vote is a row of numbers, 1 beside your pick and 0 beside the others.
+      Homomorphic encryption lets us add sealed numbers without opening them: the
+      sum of the sealed votes opens to the sum of the votes. A tally job adds each
+      candidate's column. It needs no key. Then the private key is used on two
+      sealed totals, one for Lena and one for Omar, and never on a ballot.
+    moves: [one-hard-idea, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Open every ballot and count'
+        verdict: breaks
+        why: 'whoever opens them sees each choice next to its token'
+      - try: 'Shuffle the sealed ballots, then open them'
+        verdict: 'works at a cost'
+        why: 'handles any kind of ballot, but needs several independent shufflers, each proving it changed nothing'
+      - try: 'Add them sealed, open the total'
+        verdict: 'our pick'
+    worked: >-
+      Know first, a mask. A phone hides a vote by adding a secret random number.
+      Meera's 1 with mask 37 becomes 38. Joel's 0 with 52 becomes 52. Priya's 1 with
+      81 becomes 82. Seeing 38 tells you nothing about her vote. The three add up to
+      172, the masks to 170, and 172 minus 170 is 2 votes for Lena. In the toy,
+      someone must be told the masks. In the real scheme nobody is: each ballot
+      carries its mask in a form only the private key can use, those forms add up
+      too, and the key needs only their sum.
+    cost: It only works when counting is adding. A pick from a list is fine. A ranking or a written-in name isn't.
+    leaves_open: Nobody ever looks inside a ballot. So who notices a ballot that holds something other than a 0 or a 1?
+    numbers: []
+    term: homomorphic-encryption
+    pictures: ['sealed-sum:votes', 'sealed-sum:masks', 'sealed-sum:total', map:add]
+    ask: Opening a ballot shows the choice next to its token. How can we get the total without opening any?
+    wrong:
+      - says: 'Throw the tokens away before opening'
+        breaks: 'then nobody can check that each ballot came from one member, and older copies still have them'
+      - says: 'Mix up the order, then open them'
+        works_at_a_cost: 'the one who mixes knows the order, so it takes several mixers who each prove their work'
+    exit: In the toy sum, what is opened, and what stays sealed for good?
+
+  - id: proof
+    title: Refuse a ballot worth 100 votes
+    reason:
+      kind: example
+      says: 'Joel changes his app to seal 100 for Lena in place of 0. The sum opens to 102 votes from three voters. Among millions of ballots, nobody could say which one did it.'
+    idea: >-
+      Make each phone prove its ballot is fair without showing it. Along with the
+      sealed numbers goes a zero-knowledge proof: a piece of maths that convinces
+      anyone that each number is a 0 or a 1, and that they add up to one pick, and
+      gives away nothing else. The ballot box checks it before it saves. Joel's 100
+      has no such proof, so it's refused. The proof is made for one token, so a
+      copied ballot fails under any other.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Check the numbers in the app before sealing'
+        verdict: breaks
+        why: 'Joel is running his own app'
+      - try: 'Open a random sample of ballots'
+        verdict: breaks
+        why: 'it opens real votes, and one bad ballot in millions is easy to miss'
+      - try: 'A proof with every ballot'
+        verdict: 'our pick'
+    cost: Checking one ballot's proofs keeps a processor core busy for {{proof_ms}}, many times the work of saving it. Remember that for the last minutes.
+    leaves_open: 'We only open totals because we say so. The private key could open Meera''s ballot just as easily.'
+    numbers: [proof_ms]
+    term: zero-knowledge-proof
+    pictures: [hundred, map:proof]
+    ask: The box can't read a sealed ballot. How can it refuse one that holds 100 votes?
+    wrong:
+      - says: 'Have the app allow only one pick'
+        breaks: 'a changed app allows anything'
+      - says: 'Compare the total with the number of voters'
+        breaks: 'at best it shows something is wrong, not which ballot; 100 for Lena and minus 99 for Omar doesn''t even show that'
+    exit: What does the proof tell the ballot box, and what does it not tell it?
+
+  - id: trustees
+    title: Share the key among five people
+    reason:
+      kind: requirement
+      says: 'No single person may be able to see how someone voted. Whoever holds the private key can.'
+    idea: >-
+      Never let one person have the key. Five trustees, such as one from each
+      candidate's side, an auditor and two members, each make a share of it on
+      their own machine. Any three shares can open something together, and two can't.
+      This is threshold decryption. The full key never exists in one place. At the
+      end, each trustee checks that they were handed a total and not one ballot, uses
+      their share on it, and sends back a partial result. Any three of those give the count.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'One trusted person, with the key in a safe'
+        verdict: breaks
+        why: 'one person who can open any ballot, and one safe to lose'
+      - try: 'Five shares, and all five are needed'
+        verdict: 'works at a cost'
+        why: 'hardest to abuse, but one lost share and the votes can never be counted'
+      - try: 'Five shares, any three will do'
+        verdict: 'our pick'
+    cost: Three trustees who conspire can open any ballot, and if three shares are lost nobody can count. Choosing people who wouldn't conspire is part of the design.
+    leaves_open: No one person can open a ballot now. But at 17:52 on the last day, on a train, Meera taps Cast and nothing comes back.
+    numbers: []
+    term: threshold-decryption
+    pictures: [key-shares, map:trustees]
+    ask: Whoever holds the private key can open any ballot. Who should hold it?
+    wrong:
+      - says: 'The head of the election team'
+        breaks: 'one person can then open any ballot, or lose the key'
+      - says: 'Split it so that all five must be there'
+        works_at_a_cost: 'one lost share and the election can never be counted'
+    exit: Why three of five, and not one or all five?
+
+  - id: lost-reply
+    title: Make a second tap harmless
+    reason:
+      kind: example
+      says: >-
+        It's 17:52. The box saves Meera's ballot, but the train enters a tunnel and
+        the reply is lost. She taps again and reads "this token has been used". Did
+        her vote count, or did someone else use it?
+    idea: >-
+      Make the cast idempotent: sending it twice has the same result as sending it
+      once. The phone keeps the sealed ballot and sends the very same one again. The
+      box answers every saved ballot with a receipt, a short code worked out from
+      the sealed ballot and signed by the box. When the same ballot comes again, it
+      finds the row and sends the same receipt. If the first try never arrived, the
+      second is simply the first. If a different ballot comes with a used token, the
+      first one stands, and the voter is told so and shown its receipt. That's also
+      what her laptop shows.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      The phone keeps the sealed ballot until it has a receipt. And the receipt shows
+      that a ballot is in, never what's in it.
+    leaves_open: Meera holds a receipt for a ballot that sits on one machine.
+    numbers: []
+    term: idempotency
+    pictures: ['tunnel:first-try', 'tunnel:second-try', map:lost-reply]
+    ask: Meera's reply was lost and she taps Cast again. What should the ballot box say?
+    wrong:
+      - says: 'Refuse it: the token has been used'
+        breaks: 'the count is right, but Meera can''t tell whether her vote is in or someone took it'
+      - says: 'Replace the first ballot with the second'
+        breaks: 'the first vote is final by the rules, and an old copy arriving late could then replace a newer one'
+    exit: What does the box answer when the same ballot comes twice, and when a different one comes?
+
+  - id: two-copies
+    title: Keep a ballot when a machine dies
+    reason:
+      kind: example
+      says: >-
+        Meera has her receipt. That evening the ballot box's disk dies. Her ballot was
+        on no other machine, so it's gone, and she thinks she voted.
+    idea: >-
+      A receipt is a promise, so send it only once a dead machine can't break it. The
+      ballot database gets two copies on machines of their own. The primary, the one
+      that takes the writes, sends each ballot to both, and answers once the first of
+      them has it. So every ballot with a receipt is on two machines. If the primary
+      dies, the copy that has every confirmed ballot takes over, and two machines are
+      still up, so receipts go on. The roll needs the same rule for its tokens. If a
+      takeover forgot that Meera has one, the roll would give her a second, and she
+      could vote twice.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Back the database up every night'
+        verdict: breaks
+        why: 'every ballot since last night is gone, receipts and all'
+      - try: 'Two copies that catch up a moment later'
+        verdict: breaks
+        why: 'the primary can die after the receipt and before the copy'
+      - try: 'One copy, and wait for it'
+        verdict: 'works at a cost'
+        why: 'no confirmed ballot is lost, but once either machine dies, no new ballot can get a receipt'
+      - try: 'Two copies, and wait for the first'
+        verdict: 'our pick'
+    cost: >-
+      Each cast waits for one trip to another machine, and each database takes three
+      machines. If two of the three are down, the last
+      one may be behind, so it doesn't take over, and the box gives no receipts until another
+      is back. If both are lost for good, so is any ballot that only they had.
+    leaves_open: Meera has a safe ballot and a receipt from us. Why should she, or Omar, believe the total?
+    numbers: []
+    term: synchronous-replication
+    pictures: ['dead-machine:saved', 'dead-machine:dies', map:two-copies]
+    ask: Meera has a receipt. What must be true before we send it, so that one dead machine can't make it a lie?
+    wrong:
+      - says: 'Back up the database every night'
+        breaks: 'a disk that dies at six in the evening takes the whole day''s ballots with it'
+      - says: 'Copy each ballot to a second machine soon after'
+        breaks: 'the machine can die in between, after the receipt went out'
+    exit: When may the box send a receipt, and why does it take three machines rather than two?
+
+  - id: board
+    title: Let anyone check the count
+    reason:
+      kind: requirement
+      says: 'We announce that Lena won. Omar''s supporters ask why they should believe us.'
+    idea: >-
+      Publish the evidence. A bulletin board is a public list that only grows. Each
+      ballot goes on it with its receipt, its token and its proof, and no name. The
+      token's signature shows that the roll gave it out. Each entry also carries a hash,
+      a short fingerprint, of the entry before, so changing an old one changes every
+      fingerprint after it. We sign the newest fingerprint as the list grows, so anyone who
+      saved it can show a change. Now Meera finds her receipt on the list. Anyone can check
+      that no token counts twice and that each receipt fits the ballot beside it, check the
+      proofs, add the sealed ballots, and get the same sealed totals. The trustees publish proof that they opened those totals
+      correctly. And after the close the roll publishes who was given a ballot, so there can't be more counted ballots than names.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Publish the total, signed by an auditor'
+        verdict: breaks
+        why: 'everyone must trust the auditor, and nobody can check'
+      - try: 'Publish the plain choices beside receipt codes'
+        verdict: 'works at a cost'
+        why: 'anyone can count them by hand, but now Meera can show a buyer how she voted'
+      - try: 'Publish the sealed ballots and the proofs'
+        verdict: 'our pick'
+    why_enough: >-
+      Checking has to be possible for a person with a laptop. All {{votes}} make a
+      list of {{board_bytes}}, which fits on one, and checking every proof takes it
+      {{audit_time}}. So any member who wants to can do it overnight.
+    cost: >-
+      Outsiders can check that the total matches the list, not that the list holds what
+      members cast. The box could swap a ballot it was sent, and the roll could cast on tokens
+      that members took and never used. Only members looking up their receipt or their token
+      catch that. And the list is public for good: break the encryption in
+      thirty years, and the roll's table of members and tokens turns it into names and
+      choices. So at 18:15 the roll erases which token went to whom, backups included,
+      and keeps only who was given one.
+    leaves_open: It all works on a quiet Wednesday. The last ten minutes of Monday aren't quiet.
+    numbers: [votes, board_bytes, audit_time]
+    term: bulletin-board
+    pictures: ['public-list:entries', 'public-list:changed', who-checks, map:board]
+    ask: We say Lena won. What could we publish so that anyone can redo the count, and no vote is shown?
+    wrong:
+      - says: 'Publish who voted for whom'
+        breaks: 'the votes are no longer secret'
+      - says: 'Put it on a blockchain'
+        works_at_a_cost: 'it gives a list that only grows, run by strangers; copies of our list held by both sides do the same job, and neither one keeps a vote secret'
+    exit: Name the check that catches a ballot changed after it was cast, and the one that catches ballots we added.
+
+  - id: last-minutes
+    title: Save now, check later
+    reason:
+      kind: number
+      n: close_peak
+      says: >-
+        A fifth of all voters come in the last ten minutes, {{close_peak}} at the
+        busiest. Each has {{proof_ms}} of proofs to check, so checking them as they come
+        keeps {{peak_cores}} busy. We have {{check_cores}}, so voters would wait in a line
+        that only grows, minutes before the close.
+    idea: >-
+      Do only what can't wait. A vote turned away at 17:59 is gone for good, but a
+      proof can be checked at 18:20. So the box now does the quick checks (the
+      token's signature, that it's unused, the size and the time), saves the ballot as
+      before and sends the receipt. The saved, unchecked ballots are a queue,
+      a line of work waiting its turn. Checkers take from it at their own pace, and
+      only a ballot that passes goes on the board to be counted. The database needs
+      no splitting: it takes {{db_writes}}, well above the rush.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Enough servers to check every proof while the voter waits'
+        verdict: 'works at a cost'
+        why: 'it is cheap for one evening, and fine with room to spare, but it rests on a forecast, and a queue doesn''t'
+      - try: 'A waiting room that lets voters in slowly'
+        verdict: breaks
+        why: 'voters still in it at 18:00 lose their vote'
+      - try: 'Save now, check from a queue'
+        verdict: 'our pick'
+    why_enough: >-
+      The {{check_cores}} do nothing but check. The ballots of the last ten minutes take
+      them {{close_backlog}}. Nobody waits for that: the count comes later anyway.
+    cost: >-
+      A receipt now says "saved", and the board says "checked". A ballot that fails goes on
+      the board as refused, outside the count, with its proof and the reason, so anyone can
+      check the refusal. Its token may be used again while the box is open, five tries in all: the box now allows one ballot per token that isn't refused. The app
+      asks about its receipt until the board has it, and tells the voter, since the box has
+      no name to write to. Once the box has shut, a refused ballot can't be cast again. An
+      honest app checks its own proof first, so this should only meet changed apps or a bug.
+    leaves_open: Some people are still filling in their ballot when the clock reaches 18:00.
+    numbers: [close_peak, proof_ms, peak_cores, db_writes, check_cores, close_backlog]
+    term: queue
+    pictures: [rush, 'backlog', map:last-minutes]
+    ask: In the last minutes, {{close_peak}} arrive, and each ballot has {{proof_ms}} of proofs to check. What must happen before we answer the voter?
+    wrong:
+      - says: 'Split the ballots over many databases'
+        breaks: 'saving was never the slow part: one database takes {{db_writes}}'
+      - says: 'Just add servers for the peak'
+        works_at_a_cost: 'it rests on a forecast, and a wrong one turns voters away when they can''t come back'
+    exit: What is done before the receipt is sent, and what is left for later?
+
+  - id: closing
+    title: Close with voters still in line
+    reason:
+      kind: example
+      says: 'Dan opens his ballot at 17:55 and taps Cast at 18:05. Another voter taps at 17:59:58, on a slow connection, and the ballot arrives at 18:00:03.'
+    idea: >-
+      Do what a polling station does: whoever is in line at closing time may still
+      vote. The token is the place in line. The roll stops giving out tokens at
+      18:00. The box takes ballots from anyone who has one until 18:15. Only our
+      servers' clocks decide, never the phone's. Each limit belongs to one service and
+      is read from that service's database clock as the row is saved, so no vote depends
+      on two clocks agreeing. At 18:15 the box shuts. The checkers
+      finish what's left, the board gets a last entry with the number of ballots, and
+      only then do the trustees open the totals.
+    moves: [wrong-answer-failing, numbered-flow]
+    options:
+      - try: 'Trust the time the phone puts on the ballot'
+        verdict: breaks
+        why: 'anyone can set a phone''s clock back'
+      - try: 'Refuse whatever arrives after 18:00'
+        verdict: 'works at a cost'
+        why: 'one clear line, but it punishes slow connections and our own slow servers'
+      - try: 'Tokens until 18:00, ballots until {{grace_min}} later'
+        verdict: 'our pick'
+    cost: >-
+      The result comes at least {{grace_min}} later. The token is the place in line, so a
+      member who opened a ballot on Wednesday can also cast at 18:10. And one who hasn't
+      opened it by 18:00 is too late. The rule is announced with the invitation.
+    leaves_open: Nothing. This is the final design.
+    numbers: [grace_min]
+    term: null
+    pictures: [last-half-hour, map:closing]
+    ask: Dan opened his ballot before 18:00 and taps Cast just after. Does his vote count, and who decides what time it was?
+    wrong:
+      - says: 'Go by the time on his phone'
+        breaks: 'he can set it to any time he likes'
+      - says: 'Refuse everything that arrives after 18:00'
+        works_at_a_cost: 'it''s simple, but a slow connection, or a slow server of ours, costs someone their vote'
+    exit: Which service stops at 18:00, which stops at 18:15, and what must finish before the totals are opened?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-cast
+      title: Priya votes on Wednesday
+      lines:
+        - Priya signs in, and the roll service finds her on the roll.
+        - The roll saves one token beside her member number, copies the row, and gives her phone the token, signed.
+        - Her phone seals her picks with the public key, and makes the proof for this token.
+        - It sends the token, the sealed ballot and the proof to the ballot box.
+        - The box checks the token's signature and the time, and saves the ballot, at most one per token. It copies it to a second machine before it answers.
+        - It sends back the signed receipt.
+        - A checker takes the ballot, checks its proof, and adds it to the public board.
+        - Her phone finds the receipt on the board.
+    - id: flow-count
+      title: From closing time to the result
+      lines:
+        - At 18:15 the ballot box shuts. The roll stopped giving out tokens at 18:00.
+        - The checkers finish the ballots that are left, and the board gets its last entry with their number.
+        - The tally job adds up the sealed ballots on the board, a column for each candidate.
+        - Three trustees each use their share on the sealed totals, and publish a partial result with its proof.
+        - The partial results are put together, and the totals are published.
+        - Omar's side checks the tokens, receipts and proofs on the board, adds it up on a laptop, and gets the same sealed totals.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: phone
+    title: 'Can you trust the phone?'
+    covers: 'an app that seals Omar when Meera picked Lena; the cast-or-check test, where the app must commit to a sealed ballot before it knows whether she will cast it or have it opened and thrown away; why the test must come at moments the app can''t guess; what a sample of testers catches, and what it cannot, such as an app that leaks the pick'
+    pictures: [cast-or-check]
+  - id: pressure
+    title: 'Someone watching, or buying votes'
+    covers: 'why the receipt shows no choice, how a changed app could still prove one, letting voters vote again so the last counts and what that changes in the token rules, and why voting at home can never fully stop this'
+  - id: leaks
+    title: 'Other ways a name leaks'
+    covers: 'matching times and network addresses in the two services'' logs, totals for a branch with three voters, and blind signatures: the roll signs a token it never sees, and a phone that dies with its secret can''t get the token back'
+    pictures: [log-times]
+  - id: insiders
+    title: 'What if our own services cheat?'
+    covers: 'a box that drops or swaps a ballot, a roll that gives tokens in the names of people who never came, or casts on one that a member took and never used, two versions of the board shown to two people, who can catch each, and a signing key on the phone, with a published list of tokens'
+    pictures: [cheats]
+  - id: outage
+    title: 'An outage just before the close'
+    covers: 'the primary dies at 17:55, watchers notice after five seconds, the copy that is further ahead takes over and receipts go on, phones retry after growing random waits, a flood of junk traffic, and a rule agreed in advance for extending the close'
+    pictures: [takeover]
+  - id: one-writer
+    title: 'Who writes the board?'
+    covers: 'one writer gives each entry the next number, a stand-in takes over and the old one''s late write is refused, a checker that dies has its ballots taken by another after a minute, and each ballot is listed once'
+  - id: key-day
+    title: 'Making the key and opening the totals'
+    covers: 'how five people make shares with no one ever holding the key, a practice opening before voting starts, a trustee who sends a wrong partial result, and why a wrong one shows'
+  - id: other-ways
+    title: 'Ranked votes and other ways'
+    covers: 'shuffling and opening for ranked or written-in votes, a plain list for a small club, and paper as a second record'
+
+pictures:
+  - id: question
+    shows: 'Two people, one voting system, and what each needs from it'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: three-wants
+    shows: 'One row, "Meera, Lena", and three people who each want something different from it'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: question
+    note: 'we need the name to stop a second vote; Meera wants name and choice apart; Omar wants to check the count'
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-table, once, token, seal, add, proof, trustees, lost-reply, two-copies, board, last-minutes, closing]
+    note: 'the one server and its database leave at token, replaced by the roll and the ballot box; the private key comes at seal and becomes five trustees at trustees; two-copies adds the copies; once, proof, lost-reply and closing only change what a part''s note says'
+  - id: vote-row
+    shows: 'The roll, the votes table and the counting query'
+    kind: 'table and SQL'
+    look: clean
+    where: one-table
+  - id: two-devices
+    shows: 'Phone and laptop cast at once, and each looks before it saves'
+    kind: sequence
+    look: sketch
+    where: once
+  - id: save-only
+    shows: 'The same two casts, with the save as the check'
+    kind: sequence
+    look: sketch
+    where: once
+  - id: envelopes
+    shows: 'Two envelopes, and the two services that play their part'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: token
+    note: 'what each side knows: member and token on the left, token and choice on the right'
+  - id: two-sealed
+    shows: 'Two votes for Lena, sealed: what the phone has and what the box has'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: seal
+  - id: sealed-sum
+    shows: 'Lena''s column for three voters: votes, masks, sealed votes and their sum'
+    kind: 'grid with a sum, animated'
+    look: sketch
+    where: add
+    stages: [votes, masks, total]
+  - id: hundred
+    shows: 'Joel''s 100 beside two fair ballots, at the ballot box door'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: proof
+  - id: key-shares
+    shows: 'Five shares, three used on the sealed total'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: trustees
+  - id: tunnel
+    shows: 'The lost reply at 17:52, then the same ballot again'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: lost-reply
+    stages: [first-try, second-try]
+  - id: dead-machine
+    shows: 'Three machines with the ballot on two of them, then the first one dies'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: two-copies
+    stages: [saved, dies]
+  - id: public-list
+    shows: 'Four entries of the public list, then one of them changed'
+    kind: 'chain of entries, two stages'
+    look: sketch
+    where: board
+    stages: [entries, changed]
+  - id: who-checks
+    shows: 'Five checks, who runs each, and what it catches'
+    kind: table
+    look: clean
+    where: board
+  - id: rush
+    shows: 'Ballots a second at the peak, against one database''s writes and the checkers'' pace'
+    kind: 'bar chart to scale'
+    look: clean
+    where: last-minutes
+  - id: backlog
+    shows: 'When the last ballots come in, and when the checkers are done with them'
+    kind: 'chart of bands'
+    look: clean
+    where: last-minutes
+  - id: last-half-hour
+    shows: 'Dan''s ballot against what the roll and the box still take, from 17:45'
+    kind: 'timeline with bands'
+    look: clean
+    where: closing
+  - id: flow-cast
+    shows: 'Priya''s vote, from sign-in to the board'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-count
+    shows: 'Closing, counting and an outside check'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What each store holds, and what it never holds'
+    kind: tables
+    look: clean
+    where: final
+  - id: cast-or-check
+    shows: 'The app commits to a sealed ballot, then Meera casts it or has it opened'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
+  - id: log-times
+    shows: 'Two services'' logs lined up by time'
+    kind: 'two tables'
+    look: clean
+    where: 'go deeper'
+  - id: cheats
+    shows: 'Three ways to cheat from inside, and who sees each'
+    kind: table
+    look: clean
+    where: 'go deeper'
+  - id: takeover
+    shows: 'The ballot database''s primary dies at 17:55 and a copy takes over'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
