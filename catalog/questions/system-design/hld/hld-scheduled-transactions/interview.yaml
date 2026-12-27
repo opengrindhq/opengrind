@@ -1,0 +1,227 @@
+# The interviewer's notes for scheduled transactions, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design scheduled payments for a banking app. A customer sets up a payment for later, such as her rent on
+  the first of each month, or a one-off transfer next Friday. Each payment should go once, on its date. How would you
+  build it?
+clarifications:
+- ask: What can a customer schedule?
+  answer: One payment on a date, or the same payment every week or month. The earliest date is tomorrow.
+- ask: What time of day must it go?
+  answer: Any time on the date, by the bank's own clock. We'd like most of them done by breakfast.
+- ask: Do we build the part that moves money?
+  answer: No. The bank has a payment service, the one behind its Pay now button. It checks the balance and moves the
+    money in one step.
+- ask: What happens if we send the payment service the same request twice?
+  answer: You can give a request a reference, and it moves money for that reference only once. A refusal moves nothing
+    and isn't remembered. You can also say until when it may act on a request. After that it only answers "too late".
+- ask: Until when can a customer change or cancel?
+  answer: Until we start paying it. After that, tell them the truth.
+- ask: What if the account is short of money that day?
+  answer: Try again during the day, tell the customer, and stop that evening. Never pay part of it.
+- ask: How many payments are there?
+  answer: About {{schedules}} are active, and {{due_first}} are due on the first of the month.
+- ask: How fast can we call the payment service?
+  answer: At most {{our_rate}}, with at most {{max_open}} open at once. The rest is for people tapping Pay now.
+- ask: How long does one call take?
+  answer: About {{call_s}} on a good day. On a bad one it can be {{slow_call_s}}.
+- ask: What if the payment service is down all day?
+  answer: Late is better than never, and better than twice.
+- ask: Do amounts change from month to month?
+  answer: Not for now. The customer sets a fixed amount, in one currency.
+path:
+- phase: Scope, and what the payment service promises
+  minutes: 5
+  steps: []
+- phase: 'A first design: saving, finding and confirming'
+  minutes: 8
+  steps:
+  - save-and-pay
+  - confirm-first
+- phase: Once, and never zero times
+  minutes: 12
+  steps:
+  - own-row
+  - same-reference
+- phase: The first of the month, and a slow day
+  minutes: 10
+  steps:
+  - many-payers
+  - slow-day
+- phase: Short of money, changes, and silent failures
+  minutes: 10
+  steps:
+  - short-of-money
+  - cancel-in-time
+  - check-the-day
+probes:
+- step: save-and-pay
+  first: What do you store for a monthly rent, and how does it get found on the day?
+  push:
+  - Yesterday's run never happened. What does today's run do?
+  good: One row per schedule with its next date, a sorted lookup on that date, and a daily job that takes today or earlier,
+    so a missed day is picked up. Keeps nothing in a server's memory.
+- step: confirm-first
+  first: The money moves at five in the morning. How does the customer confirm it?
+  push:
+  - Someone else is holding her unlocked phone. What stops them?
+  - She changes the amount next month. What do you ask for?
+  good: Takes the yes when she saves, checks again that it's her, and stores what she agreed to. Asks again for a new
+    amount or payee. Checks the first date at the moment she confirms, not when she started.
+- step: own-row
+  first: Your job stops partway through a payment. Walk me through the restart.
+  push:
+  - What if you swap the order of those two actions?
+  - Two copies of that job run at once. What happens?
+  good: Sees that paying and moving the date can't be one transaction. Records each date as its own row together with
+    the new next date, then pays from the rows. The database allows only one row per schedule and date.
+- step: same-reference
+  first: You ask for 900 to be moved, and nothing comes back. What now?
+  push:
+  - Could you find out whether the first one worked?
+  - What does the customer see in the meantime?
+  good: Sends the same request again with the same reference, taken from the date's row, until there's an answer. Marks
+    the row before calling. Shows "We're checking". Doesn't call it failed, and doesn't send a new request. Treats an
+    answer of "too late" like silence, never as a refusal.
+- step: many-payers
+  first: It's the first of the month. How long does your job take?
+  push:
+  - How do several of them share the work?
+  - One of them dies while it holds a payment. Then what?
+  good: Works out {{one_by_one_days}} for one at a time, then about {{open_calls}} open together to send {{our_rate}}.
+    Each payer takes a row in one step, for a limited time, so a dead one's row comes back and is sent with the same
+    reference. If asked, a payer waits for its turn before it takes a row, so a request isn't already old when it goes.
+- step: slow-day
+  first: This morning every call takes {{slow_call_s}}. What does your system do?
+  push:
+  - Would you add more payers? How many?
+  - How do you know you'll still finish today?
+  good: Limits both the calls started each second and the calls open at once. Works out {{slow_rate}} against the
+    {{need_rate}} needed, so the day still fits. Knows that full speed would take {{unlimited_open}} open and hurt Pay
+    now.
+- step: short-of-money
+  first: The rent is 900 and she has 700. What happens?
+  push:
+  - How is that answer different from no answer?
+  - When do you stop?
+  good: Treats it as a clear no, tells her, and tries again at a few set times that day with the same reference. Then
+    marks it not paid and tells her again. Lets the payment service check the balance as it moves the money.
+- step: cancel-in-time
+  first: She taps Cancel at the same moment the payment is picked up. What does she see?
+  push:
+  - Show me the write that decides it.
+  - She ends the whole schedule at five past midnight, as today's payments are being written. What then?
+  good: Cancels with one write that works only while the row hasn't started, so either the cancel or the payer wins and
+    the screen tells the truth. Ending the schedule and writing its rows take the same lock, so no row appears after she
+    has ended it.
+- step: check-the-day
+  first: A bug means some payments were never created. Who finds out, and when?
+  push:
+  - Nothing failed, so what would raise the alarm?
+  - The rows are there, but no payer has touched them. Who notices?
+  good: Works out the day's dates from the rules with separate code, before paying starts, and checks that each has a
+    row. Includes one-off payments whose date has passed. Later asks for rows with no ending, while there's still
+    time to pay them, given that a slow first of the month takes {{slow_done_h}}. Raises an earlier alarm if nothing has been paid at all.
+- step: turns-up-late
+  first: You gave up on a request, and a minute later it arrives. What does it do?
+  good: Nothing. Each request says until when it may be acted on, and that's sooner than any later try. A payer that
+    wakes up late is refused too, because its claim's number is old.
+- step: down-all-day
+  first: The payment service is down from five until nine at night. Take me through the day.
+  good: Stops calling after repeated failures and tries one now and then. Unsent payments can still be cancelled. Comes
+    back at a gentle pace, pays after midnight if it must, and says it's late.
+- step: database-fails
+  first: Your database's machine dies at half past five. What do you lose?
+  good: Nothing that matters, if every write is on a second machine before it counts. The claim has to be there before
+    the payment service is called, or a payment already sent could look cancellable. With two copies and only one needed to answer, the one that
+    takes over must be the one furthest ahead. If one can't be reached, nobody can tell, so wait.
+- step: other-references
+  first: Suppose the payment service had no references at all. What would you change?
+  good: Never ask twice after silence. Send those to a person, who checks the payment service's own list. Everything else
+    stays.
+- step: ten-times
+  first: You get ten times the customers. What gives way first?
+  good: The share of the payment service, at {{ten_slow_h}} on a slow day. Asks for a bigger share or sends in batches.
+    Then more planners, then splitting the tables by paying account.
+wrong_roads:
+- says: Pay, then move the schedule's next date
+  exposes: A crash between the two pays the same month twice.
+  shows: crash-gap@pay-first
+- says: Move the next date first, so it can't be paid twice
+  exposes: A crash between the two skips a month, and nothing shows it.
+  shows: crash-gap@move-first
+- says: After a timeout, mark the payment failed and tell the customer
+  exposes: The money may have moved. She pays by hand, and the rent goes twice.
+- says: Add payers until the backlog clears
+  exposes: On a slow morning that's {{unlimited_open}} open at once, on a service that's already struggling.
+- says: Read the payment, and cancel it if it hasn't started
+  exposes: It can start between the read and the write, and the app then says cancelled for a payment that goes.
+  shows: late-write
+- says: Check the balance first, then pay
+  exposes: The balance can change between the two. The payment service already checks as it moves the money.
+levels:
+  mid: Stores schedules with a next date and runs a daily job. Takes the customer's yes when she saves. Sends a
+    reference with each payment once shown the lost answer, and runs several payers. Tries again when the account is
+    short.
+  senior: Gives each date its own row without a push, and says which writes share a transaction. Treats silence and a
+    clear no differently. Has payers claim rows for a limited time, limits the calls open at once, and settles cancel
+    against pay with one write.
+  staff: Asks what the payment service promises before designing, and closes the gaps around it, such as a request that
+    turns up late. Finds payments that never happened, with time left to pay them. Says what must be on the second
+    database before a call is made, and what customers see in every bad case.
+rubric:
+- dimension: requirements
+  strong: Asks what the payment service promises, until when a payment can change, and what to do when money is short.
+    Separates late from never and from twice.
+  weak: Starts on a scheduler without asking who moves the money or what "once" must survive.
+  level:
+    mid: Asks what repeats, and what happens when the account is short.
+    senior: Asks whether the payment service remembers references, and until when a customer can cancel.
+    staff: Also asks what late is worth against never and twice, and what the customer must be told.
+- dimension: estimation
+  strong: Sizes the first of the month, not the average day. Works out calls open from rate and time, on a good and a
+    slow morning.
+  weak: Averages payments over the month, or gives sizes that decide nothing.
+  level:
+    mid: Sees that one payment at a time takes days.
+    senior: Works out how many calls must be open, and what a slow morning does to the finish time.
+    staff: Works back from midnight to the slowest pace that will do, and picks alarm times from it.
+- dimension: architecture
+  strong: A rules table and a row per date, a planner, payers that claim rows, one reference per date, and a separate
+    checker.
+  weak: One job that pays straight from the schedule and moves its date.
+  level:
+    mid: Reaches a schedules table, a daily job and several payers.
+    senior: Splits rules from dates, and planning from paying, and says what each split buys.
+    staff: Adds a checker that shares no code with the planner, and an alarm for the checker itself.
+- dimension: deepDive
+  strong: Takes one payment through a crash, a lost answer and a last-second cancel, and names the write that settles
+    each.
+  weak: Says "exactly once" and can't say what happens after a timeout.
+  level:
+    mid: Explains why a second try needs the same reference.
+    senior: Shows why cancel must be one write, and what a dead payer leaves behind.
+    staff: Handles a request that arrives after a later refusal, and a database switch in the middle of a payment.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: noon and not ten o''clock, a short stretch when a cancel is refused, unused share
+    when a machine is lost.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names a cost of trying again when asked.
+    senior: Weighs a queue against claiming rows, and picks one with a reason.
+    staff: Says when they'd choose differently, such as a payment service with weaker promises.
+- dimension: communication
+  strong: Follows one payment through the calendar, and says what the customer sees at each point.
+  weak: Lists components, and never says what happens to one rent.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Walks one payment through each failure before fixing it.
+    staff: Keeps time across phases, and steers to the riskiest gap without a prompt.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what the customer would see, or what a restart would find.
+  Listen for silence against a clear no: many candidates treat both as failed. If they say "exactly once", ask what
+  happens after a timeout. A message queue in place of claimed rows is a fair answer; ask how a cancel reaches a message
+  that is already queued. Paying first and moving the date first both fail, so don''t suggest that either order could
+  work. Asking the payment service whether the first request went through, and then sending a new one, also fails, since
+  the first may still be on its way. Setting the money aside when she saves works at a cost: it locks her money for weeks.
+  Refusing every change after midnight is safe, but she loses hours in which she could still cancel. If they want to know
+  the retry times, any few set times in the day are fine. Judge by what the candidate reached alone: a step reached only
+  after a nudge counts a level lower. Keep to the phase minutes, so every phase gets asked.'

@@ -1,0 +1,670 @@
+# Scheduled transactions: the story's spine, written before any other file, from the
+# question alone. Every other file names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# Facts every file keeps the same:
+# - The payment service already exists (it is behind "Pay now"). It checks the balance and
+#   moves the money in one step. It moves money once per reference. A repeat of a reference
+#   that moved money gets the first answer again. A refusal moves nothing and is not kept,
+#   so the same reference can be tried again later. A request can say "don't act on this
+#   after 5:00:30", and the service obeys, by its own check as it moves the money.
+# - An answer of "too late" (the time limit had passed) says nothing about an earlier request, so
+#   it is treated like silence: ask again, never "not paid".
+# - A payer waits for its turn under both limits first, and only then claims a row, so the 30
+#   seconds don't run while it queues.
+# - A call gives up after 10 seconds. Its request may be acted on for 30 seconds from the
+#   claim. The row's next try is at least 60 seconds from the claim. So when we ask again,
+#   no earlier request for that row can still act: a refusal then means nothing moved.
+# - Clock: the planner at 00:05, the first check at 1:00, payers from 5:00, tries for an
+#   account short of money at noon and 18:00, checks for rows with no ending at 15:00 and
+#   19:00. One time zone, the bank's. The first date must be after today when she confirms,
+#   not when she saves the draft, so everything for a day is active before its planner runs.
+# - A payment's states: due, paying, paid, waiting (short of money), not paid, cancelled.
+#   A paying row with no answer yet is shown to the customer as "We're checking".
+# - next_try on the payment row does three jobs: when a payer may first take it, when a dead
+#   payer's claim runs out, and when to try again.
+# - The planner, the checker, a cancel and a change all lock the schedule row first, then
+#   touch its payment rows. A payer locks only the payment row.
+# - A payer works on one payment at a time, so open calls = payers busy. A good morning
+#   needs 60 payers; we run 160. Unanswered (paying) rows whose time has come go first.
+# - Each payer machine gets an even share of both limits (calls a second, calls open).
+outline: 1
+question: hld-scheduled-transactions
+
+hard: >-
+  The customer says yes weeks before the money moves, and isn't there when it does. In
+  between, she may change her mind, or run short of money. On the day, our job can stop
+  halfway, or the bank's payment service can take the request and never answer. Each
+  date must still be paid once: a second rent is money gone, and a skipped one makes
+  no noise at all.
+
+way_in:
+  main: follow-one-thing
+  also: [break-every-step, grow-by-pressure]
+  why: >-
+    A scheduled payment is a promise with a date on it, so the story follows one promise
+    along the calendar. Rosa saves her rent in March. April's rent meets a crash, a lost
+    answer and a slow morning. May's finds too little money. June's is cancelled as it
+    runs. July's is never written down. Each month brings one kind of trouble, so every
+    part of the design has a day a newcomer can point to. It also keeps apart the two
+    ideas people mix up: the rule ("900 on the first of each month") and one date of it
+    ("April's rent"). Once each date has a row of its own, paying once, waiting for
+    money and cancelling all become changes to that one row.
+
+example:
+  story: >-
+    On 12 March Rosa schedules her rent: 900 to her landlord, Mr Okafor, on the first of
+    each month, starting 1 April. We follow it from month to month. On 1 April our job
+    crashes, then the payment service goes quiet, on a morning when it is slow for
+    everyone. On 1 May she has 700, and her salary lands at 10:00. On 1 June she has
+    moved out, and taps Cancel at 5:01, just as the payment is being picked up. On 1 July
+    a faulty release forgets some payments. The question sets one problem to keep in mind:
+    on 1 April we asked for 900 to be moved, and no answer came. Was the rent paid? Step 4
+    pays it off. Ben, whose rent is also due on the first, stands in for July.
+  small: >-
+    Four payments due on 1 April: Rosa's rent 900, Ben's rent 650, Ines's savings 200 and
+    Omar's phone bill 25. Two payers, A and B. A takes Rosa's, B takes Ben's, A takes
+    Ines's, B takes Omar's. Payer A's machine dies holding Ines's. When A's claim runs
+    out, B takes it and sends it with the same reference. On 1 May: 700 at 5:00, so 900
+    is refused; the salary of 2,000 makes it 2,700 at 10:00; at noon 900 goes, leaving
+    1,800.
+  values:
+    customer: Rosa
+    payee: Mr Okafor
+    rent: 900
+    saved: 12 March
+    first_date: 1 April
+    may_balance: 700
+    salary: 2000
+    salary_lands: '10:00'
+    cancel_tap: '5:01 on 1 June'
+    others: ["Ben's rent 650", "Ines's savings 200", "Omar's phone bill 25"]
+
+scope:
+  asks:
+    - you: What can a customer schedule?
+      them: One payment on a date, or the same payment every week or month. The earliest date is tomorrow.
+    - you: What time of day must it go?
+      them: Any time on the date, by the bank's own clock. We'd like most of them done by breakfast.
+    - you: Do we build the part that moves money?
+      them: >-
+        No. The bank has a payment service, the one behind Pay now. It checks the balance and moves the
+        money in one step. Give it a reference, an id we choose, and it moves money for that reference only once. A refusal moves
+        nothing and isn't remembered. Give a request a time limit, and after that it only answers "too late".
+    - you: Until when can a customer cancel?
+      them: Until we start paying it. After that, tell them the truth.
+    - you: What if the account is short that day?
+      them: Try again during the day, tell the customer, and stop that evening. Never pay part of it.
+    - you: What if the payment service is slow, or down?
+      them: Slow happens, and the payments must still go that day. If it's down all day, late is better than never or twice.
+  must:
+    - Save a one-off or repeating payment, once the customer has confirmed it.
+    - Pay each date once.
+    - Let a customer change or cancel a payment until it starts.
+    - When the account is short, try again that day, then stop, and say so.
+  well:
+    - 'On the first of the month, {{due_first}} are due.'
+    - 'The payment service''s team lets us send {{our_rate}}, with at most {{max_open}} open at once. The rest is for people tapping Pay now.'
+    - All paid on their date, even on a slow day.
+  not_now:
+    - Moving the money itself, and what happens at the other bank. The payment service does that, as it does for Pay now.
+    - Payments whose amount changes, such as "pay my whole card bill". It comes back as a variant for practice.
+    - Payments in other currencies.
+
+numbers_that_matter:
+  - n: due_first
+    decides: One payment at a time takes days, so many must go at once.
+  - n: our_rate
+    decides: The fastest we may go, so even a good first of the month takes over an hour and a half.
+  - n: need_rate
+    decides: The slowest we can go from 5:00 and still finish by midnight. It says how bad a morning we can sit out.
+
+steps:
+  - id: save-and-pay
+    title: Save a payment and make it on its date
+    reason:
+      kind: requirement
+      says: 'On 12 March Rosa asks for 900 to go to Mr Okafor on the first of each month. Someone has to remember that until 1 April.'
+    idea: >-
+      A table, `schedules`, with one row for Rosa's rent: from, to, amount, how often it
+      repeats, and the next date. Every morning at 5:00 a job asks for the rows whose
+      next date is today or earlier, asks the bank's payment service to move the money,
+      and moves the next date to 1 May. A one-off is the same row with no repeat: it ends
+      after its date. An index on the next date, a sorted list the database keeps, finds
+      today's rows without reading all {{schedules}}. "Or earlier" matters: if the
+      job missed a day, the next run still finds it.
+    moves: [simplest-design, real-sql]
+    cost: One index to keep up to date, and one run a day.
+    leaves_open: >-
+      The job will move 900 because a row says so. Did Rosa agree to exactly that?
+    numbers: [schedules]
+    term: index
+    pictures: [map:save-and-pay, due-table]
+    ask: Rosa wants 900 sent on the first of each month. What's the least we need to save, and what finds it on the day?
+    wrong:
+      - says: 'Set a timer in the server for 1 April'
+        breaks: 'the timer lives in memory, and the server will restart many times before April'
+      - says: 'Read every schedule each morning and check its date'
+        works_at_a_cost: 'it reads all {{schedules}} to find the ones that are due'
+    exit: How does the job find today's payments without reading every schedule?
+
+  - id: confirm-first
+    title: Confirm a payment before money moves
+    reason:
+      kind: example
+      says: 'At 5:00 on 1 April Rosa is asleep. Nobody will be there to tap Confirm, so her yes has to be taken before then, and kept.'
+    idea: >-
+      Take the yes when she saves. The app shows what she is agreeing to: who gets the
+      money, how much, the first date and how often. She types her passcode, even though
+      she is signed in. Only then does the schedule go from draft to active, and we save
+      what she saw next to it: the approval. The job picks up active schedules only, and pays
+      only what the approval says. A new amount or a new payee needs a new yes. The first date must be
+      after today when she confirms, not when she started, so a draft left open overnight can't miss its planner. The app
+      gives the schedule its id, so two taps on Confirm make one schedule, not two.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Ask her on the morning of each payment'
+        verdict: breaks
+        why: 'if she sleeps in, the rent is late; that is a reminder, not a scheduled payment'
+      - try: 'Being signed in is enough'
+        verdict: breaks
+        why: 'anyone holding her unlocked phone can set up a payment to themselves, every month'
+      - try: 'Ask for her passcode when she saves, and keep what she agreed to'
+        verdict: 'our pick'
+    cost: One more screen when she saves, and again when she changes the amount or the payee.
+    leaves_open: The yes is safely kept. The job acting on it does two things, pay and move the date, and it can stop between them.
+    numbers: []
+    term: step-up-authentication
+    pictures: [map:confirm-first, approval]
+    ask: The money moves at 5:00 on 1 April, while Rosa sleeps. When and how do we get her yes?
+    wrong:
+      - says: 'Send her a message that morning and wait for a tap'
+        breaks: 'if she misses the message, the rent is missed'
+      - says: 'She''s signed in, so she has already agreed'
+        breaks: 'someone holding her unlocked phone could pay themselves every month'
+    exit: What exactly is saved when Rosa confirms, and when does she have to confirm again?
+
+  - id: own-row
+    title: Give each date a row of its own
+    reason:
+      kind: example
+      says: >-
+        On 1 April the job pays Rosa's rent and crashes before it moves the date. It starts
+        again and pays the rent twice. Move the date first, and a crash skips April
+        instead, and no row says so.
+    idea: >-
+      Keep the rule and its dates apart. `schedules` holds the rule: 900 on the first of
+      each month. A new table, `payments`, holds one row per date: Rosa's rent, 1 April,
+      900, due. The job splits in two. Just after midnight a planner writes the day's rows,
+      and moves each schedule's next date in the same transaction, so both happen or
+      neither does. The transaction first locks the schedule's row and checks that it is still active, so it
+      never writes a payment for a rule Rosa has just ended or changed. From 5:00 a payer works through the rows and marks each one paid. A unique key on schedule and date means a planner that runs twice can't
+      write April twice: it leaves a row that is already there, and still moves the date. Now a crash can't lose April: its row still says due.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      The planner stops halfway through the day's schedules and starts again. For the rows it finished,
+      the next date already says 1 May, so it doesn't find them. If anything does try April's row for
+      Rosa again, the unique key turns it away. Then the payer stops.
+      Rosa's row still says due, so April isn't forgotten.
+    cost: One more table, with a row for every payment ever made. It is also the history Rosa sees in the app.
+    leaves_open: >-
+      April can't be skipped any more. It can still be paid twice: if the payer stops after
+      the money moved and before it writes paid, the row says due and the money is gone.
+    numbers: []
+    term: unique-key
+    pictures: [crash-gap, rule-and-dates, map:own-row]
+    ask: The job can crash between paying April's rent and moving the date to 1 May. How do we make sure April is never forgotten?
+    wrong:
+      - says: 'Move the date first, then pay'
+        breaks: 'a crash in between skips April, and nothing shows it was missed'
+      - says: 'Pay and move the date in one transaction'
+        breaks: 'the money moves in the payment service, and undoing our transaction can''t bring it back'
+      - says: 'Note the last date paid on the schedule'
+        breaks: 'the note is written after paying, so a crash in between loses it just the same'
+    exit: Why can the planner write April's row and move the date together, when paying and moving the date couldn't be?
+
+  - id: same-reference
+    title: Pay once when no answer comes
+    reason:
+      kind: example
+      says: >-
+        The problem from the start. The payer asks for Rosa's 900 to be moved. After
+        {{call_timeout_s}} there is no answer. Either the request got lost, or the money moved
+        and the answer got lost. From here the two look the same.
+    idea: >-
+      Send a reference with the request: the id of April's row, the same one every time. The
+      payment service moves money once per reference. If it already did, a repeat only gets
+      the first answer again. So we never have to know which of the two happened: we ask again, with
+      the same reference, until there is an answer. The payer writes paying on the row
+      before it calls. With no answer the row stays paying, and is tried again after {{claim_s}}, then after longer
+      each time. Each request also carries a time limit: the payment service must not act on it after {{act_by_s}}. So when we
+      ask again, the first request has either moved the money or never will. An answer of "too late" is treated like silence.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Call it failed'
+        verdict: breaks
+        why: 'the money may have moved; Rosa pays again by hand, and Mr Okafor has 1,800'
+      - try: 'Send it again as a new request'
+        verdict: breaks
+        why: 'if the first one worked, the rent is paid twice'
+      - try: 'Ask whether it went through, and send a new request if not'
+        verdict: breaks
+        why: '"not yet" can be true now and false a second later, if the first request is still on its way'
+      - try: 'Send it again with the same reference'
+        verdict: 'our pick'
+    cost: >-
+      It leans on the payment service: it must obey the time limit, and keep each reference for longer than the day we go on asking. Until an answer comes, the app says "We're checking", not paid and not failed.
+    leaves_open: One payer sends one payment at a time. On the first of the month that isn't close to enough.
+    numbers: [call_timeout_s, act_by_s, claim_s]
+    term: idempotency-key
+    pictures: [map:same-reference, no-answer]
+    ask: We asked for 900 to be moved, and {{call_timeout_s}} later there's no answer. What should the payer do?
+    wrong:
+      - says: 'Mark it failed and tell Rosa'
+        breaks: 'the money may have moved, and she''d pay the rent a second time by hand'
+      - says: 'Send it again'
+        breaks: 'as a new request, it pays the rent twice if the first one worked'
+      - says: 'Give each try its own reference'
+        breaks: 'to the payment service each try is then a new payment'
+    exit: Why must the second try carry the same reference as the first?
+
+  - id: many-payers
+    title: Finish the first of the month by breakfast
+    reason:
+      kind: number
+      n: due_first
+      against: one_by_one_days
+      says: 'A call takes about {{call_s}}. One after another, the first of the month would take {{one_by_one_days}}.'
+    idea: >-
+      Run many payers at once, each with one call open. {{open_calls}} open together make {{our_rate}}, the most we may
+      send, and the first is done in {{first_done_min}}. Now two payers must not work on one row. So
+      a payer claims a row before it pays it: in one step it takes a row whose time has
+      come, marks it paying, and sets its next try {{claim_s}} ahead. Until then nobody else may
+      take it. If the payer finishes, the row is paid. If its machine dies, the
+      claim runs out, and another payer takes the row and sends the same reference.
+    moves: [breaking-number, options-with-verdicts, real-sql]
+    options:
+      - try: 'Give each payer a fixed slice of the customers'
+        verdict: 'works at a cost'
+        why: 'when a payer dies, its slice waits until someone notices and hands it over'
+      - try: 'Put the day''s payments on a message queue'
+        verdict: 'works at a cost'
+        why: 'the row must still say who may be paid, cancelled or tried again, so there are two records to keep in step'
+      - try: 'Let payers claim rows in the database'
+        verdict: 'our pick'
+        why: 'the row is the only record, and two small writes for each payment are that is {{pay_writes}}, well within one good database'
+    worked: >-
+      Four rows are due and there are two payers. A takes Rosa's rent, B takes Ben's. Each skips rows the
+      other holds. A pays Rosa's and takes Ines's savings, then its machine dies. B finishes Ben's and takes
+      Omar's. After {{claim_s}}, Ines's row is free again. B takes it and sends the
+      same reference, so it doesn't matter whether A's request got through.
+    why_enough: >-
+      A call gives up after {{call_timeout_s}}, and the claim lasts {{claim_s}}. So a claim runs out only when its
+      payer has died or stalled, not because one call was slow.
+    cost: Two writes for each payment, one to claim it and one for its result. A dead payer's rows wait up to {{claim_s}}.
+    leaves_open: This counts on calls that take {{call_s}}. On some mornings they won't.
+    numbers: [due_first, call_s, one_by_one_days, open_calls, our_rate, first_done_min, claim_s, pay_writes]
+    term: lease
+    pictures: [one-by-one, claims, map:many-payers]
+    ask: '{{due_first}} are due today, and one payer needs {{one_by_one_days}}. How do many payers share them without two taking the same one?'
+    wrong:
+      - says: 'Each payer reads the due rows and starts from the top'
+        breaks: 'they all read the same rows, and all start with Rosa''s rent'
+      - says: 'Mark the row as taken, with no time limit'
+        breaks: 'a payer that dies keeps its row for ever, and that payment never goes'
+    exit: What happens to a payment whose payer dies while holding it?
+
+  - id: slow-day
+    title: Get through a slow day
+    reason:
+      kind: number
+      n: fixed_slow_rate
+      against: need_rate
+      says: >-
+        On 1 April each call takes {{slow_call_s}}. The same number of open calls now finishes only
+        {{fixed_slow_rate}}. To be done by midnight we need {{need_rate}}.
+    idea: >-
+      Slower calls need more of them open at once. But a slow service handed ever more calls gets
+      slower, and people tapping Pay now use it too. So the payers have two limits. They start at most
+      {{our_rate}}, and they hold at most {{max_open}} open. On a good morning the first limit is the one that
+      holds. On a slow one the second does: a new call starts only when an old one ends, so our
+      rate drops by itself. A payer waits for its turn first and then claims, so the time limit doesn't run while it queues. The payment service's team set {{max_open}}: they have tested their service with that many
+      calls from us and Pay now still quick. At {{slow_call_s}} a call that is {{slow_rate}}, which is {{slow_spare}} what we
+      need, and the first is done in {{slow_done_h}}. We started at 5:00 so as to have a
+      whole day to be slow in.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Keep the same number of open calls'
+        verdict: breaks
+        why: 'at {{slow_call_s}} each, the last payments go the day after'
+      - try: 'Open as many calls as it takes to keep {{our_rate}}'
+        verdict: breaks
+        why: 'that is {{unlimited_open}} open calls on a service already struggling, and Pay now suffers with us'
+      - try: 'Cap the rate, and cap the open calls'
+        verdict: 'our pick'
+    cost: On a slow day, Rosa's rent may go at noon and not at 6. The app shows it as due today until it goes. Each payer machine gets an even share of both limits, so a lost machine's share goes unused until it is replaced.
+    leaves_open: April's rent is paid. On 1 May the payment service is quick, and its answer is no.
+    numbers: [slow_call_s, fixed_slow_rate, need_rate, max_open, slow_rate, slow_spare, slow_done_h, unlimited_open]
+    term: backpressure
+    pictures: [slow-morning, map:slow-day]
+    ask: Today each call takes {{slow_call_s}}, many times longer than usual. What should the payers do?
+    wrong:
+      - says: 'Add payers until we''re back at full speed'
+        breaks: 'it takes {{unlimited_open}} open calls on a service that is already struggling'
+      - says: 'Stop, and wait for the service to recover'
+        works_at_a_cost: 'it still pays, only slowly; stopping spends hours of the day we have'
+      - says: 'Give up on a call sooner, so slow ones are dropped'
+        breaks: 'the service still does the work, and we send it all again'
+    exit: Why do the payers need a limit on open calls as well as on calls a second?
+
+  - id: short-of-money
+    title: Wait for money when the account is short
+    reason:
+      kind: example
+      says: 'At 5:00 on 1 May Rosa has 700, and the rent is 900. Her salary lands at 10:00. The payment service answers: not enough money.'
+    idea: >-
+      This answer is a clear no: this request moved nothing, and any earlier one is past its time limit. So the row becomes waiting, its next try is set to noon,
+      and Rosa gets a message that morning. The same payers pick it up at noon, with
+      the same reference, and her salary has landed. If noon fails too, there is one last try at 18:00. After
+      that the row is marked not paid, she is told, and she can pay by hand. On a slow day the first no may come after
+      noon; then the next try is whichever of the two is still ahead. Any other clear no, such as a closed account, goes
+      straight to not paid; "too late" is not a clear no. June is a different row, so it
+      isn't touched. By now a payment has six states, so we draw which can follow which:
+      a state machine.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Set the 900 aside when she saves'
+        verdict: 'works at a cost'
+        why: 'the money is sure to be there, but it is locked away from her for weeks'
+      - try: 'Fail it at 5:00'
+        verdict: 'works at a cost'
+        why: 'simple, but the rent is missed by five hours for money that was on its way'
+      - try: 'Pay the 700 now and the rest later'
+        verdict: breaks
+        why: 'Rosa agreed to one payment of 900, and Mr Okafor gets a sum he can''t explain'
+      - try: 'Try again whenever money lands in the account'
+        verdict: 'works at a cost'
+        why: 'the soonest answer, but we''d have to hear about every deposit in the bank'
+      - try: 'Try again at noon and at 18:00, then stop'
+        verdict: 'our pick'
+    worked: >-
+      5:00, balance 700: refused, waiting. 10:00, the salary of 2,000 lands: 2,700. 12:00, 900
+      goes: paid, 1,800 left.
+    cost: The rent goes at noon though the money was there from 10:00. Up to three tries that can be refused for one payment.
+    leaves_open: A payment can now sit for hours before it goes, and that is when people change their minds.
+    numbers: []
+    term: state-machine
+    pictures: [may-day, 'payment-states:short-of-money', map:short-of-money]
+    ask: It's 5:00 on 1 May. The rent is 900, and Rosa has 700. What do we do now, and what do we do at noon?
+    wrong:
+      - says: 'Check the balance ourselves first, and only then pay'
+        breaks: 'the balance can change between the check and the payment; the payment service checks and moves in one step'
+      - says: 'Keep trying every minute until it works'
+        works_at_a_cost: 'nearly every try is refused, and each takes a place another payment could use'
+      - says: 'Skip May, and add it to June'
+        breaks: 'Rosa agreed to 900 a month, not to 1,800 in June'
+    exit: Why is it safe to try again after "not enough money", and what stops us trying for ever?
+
+  - id: cancel-in-time
+    title: Change or cancel until it starts
+    reason:
+      kind: example
+      says: >-
+        On 1 June, at 5:01, Rosa taps Cancel. The app reads her row: due. Before it writes, a payer claims the
+        row. The app writes cancelled over the claim and tells her so. The payer has the row in hand, and pays.
+    idea: >-
+      Let the row decide. A payer already claims a row in one step. Cancel must work the same way, in one write: "make this row cancelled, only if it is
+      still due or waiting", with no read before it. The database runs the two one after the other, so one changes the row and the other
+      changes nothing. If cancel is first, no payer can ever take the row, and the app says cancelled. If the payer
+      is first, the app says "This payment has already started", and offers to end the rent from July. Cancelling
+      the whole schedule does both in one transaction: it locks the rule and ends it, then cancels today's row if it still
+      can. The planner locks the rule too, so it can't write a row for a rule she has just ended. A change of amount works the same way, with a new yes. If it comes too late for today's row, the
+      app says it starts from the next date.
+    moves: [wrong-answer-failing, options-with-verdicts, real-sql]
+    options:
+      - try: 'No changes after midnight on the day'
+        verdict: 'works at a cost'
+        why: 'easy to explain, but Rosa can''t stop a payment that is still hours away'
+      - try: 'Try to stop the payer once it has started'
+        verdict: breaks
+        why: 'the request may already be at the payment service, so "cancelled" could be a lie'
+      - try: 'One write that only works while the row is due or waiting'
+        verdict: 'our pick'
+    cost: For the few seconds it is being paid, a payment can't be cancelled. With no answer coming, that can be longer.
+    leaves_open: Cancel and pay can no longer both win. But what about a payment that was never written down, or one that no payer ever takes?
+    numbers: []
+    term: compare-and-set
+    pictures: [late-write, one-winner, 'payment-states:cancel-in-time', map:cancel-in-time]
+    ask: Rosa taps Cancel in the same second a payer takes her rent. How do we make sure the app never says cancelled for a payment that goes?
+    wrong:
+      - says: 'Read the row, and cancel it if it says due'
+        breaks: 'a payer can claim it between the read and the write, and cancelled is then written over a payment that goes'
+      - says: 'Cancel it anyway, and ask for the money back'
+        breaks: 'once the money is with Mr Okafor, only he can give it back'
+    exit: Rosa cancels just as a payer takes the row. What are the two ways it can end, and what does she see in each?
+
+  - id: check-the-day
+    title: Notice a payment that never happened
+    reason:
+      kind: example
+      says: >-
+        On 1 July a faulty release of the planner moves some schedules on to August and writes no row for
+        July. Ben's rent is one of them. Nothing crashes, and no error is logged. The first to notice would be
+        Ben's landlord.
+    idea: >-
+      Ask, by the clock, for what should be there. A checker goes through the active schedules at 1:00, before any payer starts,
+      and works out their dates from the rule Ben agreed to, not from the planner's next date. Every date
+      since its last check must have a row, even a cancelled one. The planner never ends a one-off: the checker does, once it has seen the row. Ben's 1 July has none, so the checker writes it the way the
+      planner does, it is paid with the rest, and an engineer gets an alert. A row can be silent too: written, and never paid,
+      because the payers are stuck. So the checker looks again. At 15:00 no row should still be due or paying. At 19:00
+      every row should have ended: paid, not paid or cancelled. Anything else goes to a person, with hours of the date left.
+    moves: [tiny-example, deciding-number]
+    worked: >-
+      Ben's rule says the first of each month. Today is 1 July, and his newest row is 1 June, so one is
+      missing. At 15:00 on another day, Omar's 25 still says due: no error, only a row nobody took.
+    why_enough: >-
+      At 15:00 nine hours are left, and even a slow first of the month takes {{slow_done_h}}. That leaves {{check_spare_min}} to spare, too thin to
+      fix a complete stop, so an earlier alarm goes at 6:00 if payments are due and none has been paid.
+    cost: A second piece of code that knows how dates repeat, kept apart from the planner on purpose. It also needs an alarm of its own, for the night it doesn't run.
+    leaves_open: Nothing. This is the final design. Checking our paid rows against the payment service's own list is in Go deeper.
+    numbers: [slow_done_h, check_spare_min]
+    term: reconciliation
+    pictures: [day-checks, map:check-the-day]
+    ask: A bug leaves Ben's July rent out. There's no error and no failed row. How would we find out, and in time to still pay it?
+    wrong:
+      - says: 'Watch the error log and the failed payments'
+        breaks: 'a payment that was never written can''t fail, so there is nothing to log'
+      - says: 'Have the planner check its own work'
+        breaks: 'it would make the same mistake twice, and agree with itself'
+    exit: Why does the first check run at 1:00, and why doesn't it use the planner's next date?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-save
+      title: Rosa saves her rent
+      lines:
+        - 'Rosa picks Mr Okafor, 900, and the first of each month from 1 April. The app sends it with an id it made.'
+        - The schedule service saves it as a draft, and the app shows her exactly what it saved.
+        - She types her passcode, and the sign-in service checks it.
+        - In one transaction the schedule becomes active, and what she agreed to is saved with it.
+        - The app shows the next date, 1 April.
+    - id: flow-first
+      title: An ordinary first of the month
+      lines:
+        - Just after midnight the planner writes one row for each payment due today, and moves each schedule to its next date.
+        - At 1:00 the checker makes sure no date is missing.
+        - From 5:00 the payers claim rows whose time has come, within their two limits.
+        - A payer sends Rosa's 900 to the payment service, with the row's id as the reference.
+        - The payment service checks her balance, moves the money and answers.
+        - The payer marks the row paid, and Rosa sees it in the app.
+        - At 15:00 and 19:00 the checker looks for rows with no ending.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: turns-up-late
+    title: Requests and payers that turn up late
+    covers: >-
+      a request held up on the way that arrives after Rosa's row was refused and then cancelled, turned away by its time limit, with the
+      case worked on the clock; and a payer that stalls past its claim and writes an old answer, refused because
+      each claim has a number and a result must carry the latest one
+    pictures: [late-request]
+  - id: down-all-day
+    title: When the payment service is down all day
+    covers: >-
+      stopping after many calls in a row fail and testing with one now and then, coming back at a gentle pace, paying after midnight
+      marked late, what the customer sees and can still cancel, and when a person takes over
+  - id: which-day
+    title: 'The 31st, weekends and whose midnight'
+    covers: >-
+      keeping the day the customer picked (31 January, 28 February, 31 March) rather than adding a month to the last date, bank
+      holidays, and why 5:00 by the bank's clock avoids the hour that clocks skip or repeat
+    pictures: [month-ends]
+  - id: match-lists
+    title: Does every paid row match real money?
+    covers: >-
+      after midnight, our rows against the payment service's own list for the day, matched by reference: a payment on one list and not
+      the other, or with a different amount, goes to a person
+    pictures: [two-lists]
+  - id: tell-once
+    title: Telling the customer what happened
+    covers: >-
+      saving the message in the same transaction as the row's new state (an outbox), so a crash can't lose it; why a message may come
+      twice though a payment can't; holding 5:00 messages until morning; a warning the day before when the balance is short
+  - id: database-fails
+    title: When our own database fails
+    covers: >-
+      a standby that has every write before we answer, what a standby copied a moment later would lose (a cancel Rosa was told
+      about, a new schedule), why the claim itself must be on the standby before the call is made, and with two standbys, why the one furthest ahead takes over
+  - id: other-references
+    title: If the payment service treats references differently
+    covers: >-
+      one that keeps refusals needs a new reference after a clear no and the old one after silence; one with no time limit; one that
+      forgets references after a day; and one with no references at all, where silence means a person looks
+  - id: ten-times
+    title: What breaks first at ten times the size
+    covers: >-
+      our share of the payment service, not our database: a bigger share, sending rows in batches; several planners; then splitting the
+      tables by account; and keeping old payments out of the index the payers use
+
+pictures:
+  - id: question
+    shows: "Rosa's rent on a calendar: saved on 12 March, then the first of April, May, June"
+    kind: question picture, a calendar strip
+    look: sketch
+    where: question
+    note: Each first is an open box with a question mark. It shows April's 900 sent with no answer back, and gives no fix away.
+  - id: map
+    shows: The system, a stage per step
+    kind: growing system map
+    look: sketch
+    where: every step
+    stages: [save-and-pay, confirm-first, own-row, same-reference, many-payers, slow-day, short-of-money, cancel-in-time, check-the-day]
+    note: >-
+      starts as app, schedule service, database, daily job, payment service; + sign-in service; the job becomes planner and payer; the
+      reference on the call; payers as a stack; the two limits; a message sender; the cancel write; the checker
+  - id: due-table
+    shows: The schedules table, and the query that finds today's rows
+    kind: table and SQL
+    look: clean
+    where: save-and-pay
+  - id: approval
+    shows: 'The screen Rosa says yes to, and what is kept of it'
+    kind: 'drawing, two stages'
+    look: sketch
+    where: confirm-first
+  - id: crash-gap
+    shows: 'The job stops between its two actions, in each order'
+    kind: 'two small timelines, two stages'
+    look: sketch
+    where: own-row
+    stages: [pay-first, move-first]
+  - id: rule-and-dates
+    shows: One schedule and the payment rows it makes, a row per date
+    kind: 'two linked tables, staged'
+    look: sketch
+    where: own-row
+  - id: no-answer
+    shows: 'The first request moves the money, its answer is lost, and the second carries the same reference'
+    kind: sequence, staged
+    look: sketch
+    where: same-reference
+  - id: one-by-one
+    shows: 'The first of the month: one call at a time against many, to scale'
+    kind: bar chart to scale
+    look: clean
+    where: many-payers
+  - id: claims
+    shows: 'Payers A and B claim four rows, and A dies holding one'
+    kind: 'four rows and two payers, staged'
+    look: sketch
+    where: many-payers
+  - id: slow-morning
+    shows: 'How long the first of the month takes: a good morning, a slow one, and a slow one with more calls open'
+    kind: 'bands on a time axis'
+    look: clean
+    where: slow-day
+    note: 'With the same open calls as a good day, the slow band runs past midnight. With the higher limit it ends in the early afternoon.'
+  - id: may-day
+    shows: "Rosa's balance on 1 May, and each try to pay"
+    kind: timeline with a stepped balance
+    look: clean
+    where: short-of-money
+  - id: payment-states
+    shows: The states of one payment, and what moves it on
+    kind: 'state diagram, two stages'
+    look: sketch
+    where: [short-of-money, cancel-in-time]
+    stages: [short-of-money, cancel-in-time]
+    note: Cancelled is reached only from due and waiting, never from paying.
+  - id: late-write
+    shows: The app reads the row, a payer claims it, and the app writes cancelled over the claim
+    kind: sequence
+    look: sketch
+    where: cancel-in-time
+  - id: one-winner
+    shows: 'The same second, cancel first or payer first'
+    kind: 'side by side, two outcomes'
+    look: sketch
+    where: cancel-in-time
+  - id: day-checks
+    shows: 'Dates from the rules against our rows at 1:00, then rows with no ending in the afternoon'
+    kind: 'lists side by side, two stages'
+    look: sketch
+    where: check-the-day
+    stages: [one-oclock, afternoon]
+  - id: flow-save
+    shows: Rosa saves her rent
+    kind: numbered flow
+    look: sketch
+    where: final
+  - id: flow-first
+    shows: An ordinary first of the month
+    kind: numbered flow
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What is stored where, and for how long'
+    kind: table
+    look: clean
+    where: final
+  - id: late-request
+    shows: 'A held-up request arrives after the row was cancelled, and is turned away'
+    kind: sequence
+    look: sketch
+    where: turns-up-late
+  - id: month-ends
+    shows: 'A payment on the 31st from January to April: adding a month against keeping the day'
+    kind: two rows of dates
+    look: sketch
+    where: which-day
+  - id: two-lists
+    shows: 'Our rows against the payment service''s list for one day'
+    kind: table
+    look: clean
+    where: match-lists
