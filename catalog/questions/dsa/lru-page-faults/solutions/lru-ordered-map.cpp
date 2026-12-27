@@ -7,8 +7,8 @@ using namespace std;
 class Solution {
 public:
     int lruPageFaults(vector<int>& pages, int capacity) {
-        list<int> order;
-        unordered_map<int, list<int>::iterator> where;
+        list<int> order;  // unused longest first, just used last
+        unordered_map<int, list<int>::iterator> where;  // page -> its place in the list
         int faults = 0;
         for (int page : pages) {
             auto found = where.find(page);
@@ -17,7 +17,8 @@ public:
             } else {
                 faults++;
                 if ((int)order.size() == capacity) {
-                    where.erase(order.front());
+                    int oldest = order.front();
+                    where.erase(oldest);
                     order.pop_front();
                 }
             }
