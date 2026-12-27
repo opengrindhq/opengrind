@@ -38,7 +38,7 @@ public:
             for (int i = 0; i < fives - zeros; i++) rest *= 5;
             return to_string(rest) + "e" + to_string(zeros);
         }
-        long long lead = (long long)(mantissa * 10000 + 1e-6);
+        string firstFive = to_string((long long)(mantissa * 10000 + 1e-6));
         long long tail = 1;
         const long long MOD = 100000;
         for (int k = left; k <= right; k++) {
@@ -49,8 +49,8 @@ public:
         }
         for (int i = 0; i < twos - zeros; i++) tail = tail * 2 % MOD;
         for (int i = 0; i < fives - zeros; i++) tail = tail * 5 % MOD;
-        char buf[16];
-        snprintf(buf, sizeof buf, "%05lld", tail);
-        return to_string(lead) + "..." + buf + "e" + to_string(zeros);
+        char lastFive[16];
+        snprintf(lastFive, sizeof lastFive, "%05lld", tail);
+        return firstFive + "..." + lastFive + "e" + to_string(zeros);
     }
 };

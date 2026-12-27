@@ -30,7 +30,7 @@ function abbreviateProduct(left, right) {
     for (let i = 0; i < fives - zeros; i++) rest *= 5;
     return `${rest}e${zeros}`;
   }
-  const lead = Math.floor(mantissa * 10000 + 1e-6);
+  const firstFive = String(Math.floor(mantissa * 10000 + 1e-6));
   let tail = 1;
   for (let k = left; k <= right; k++) {
     let x = k;
@@ -40,5 +40,6 @@ function abbreviateProduct(left, right) {
   }
   for (let i = 0; i < twos - zeros; i++) tail = (tail * 2) % 100000;
   for (let i = 0; i < fives - zeros; i++) tail = (tail * 5) % 100000;
-  return `${lead}...${String(tail).padStart(5, "0")}e${zeros}`;
+  const lastFive = String(tail).padStart(5, "0");
+  return `${firstFive}...${lastFive}e${zeros}`;
 }

@@ -32,7 +32,7 @@ class Solution {
             for (int i = 0; i < fives - zeros; i++) rest *= 5;
             return rest + "e" + zeros;
         }
-        long lead = (long) (mantissa * 10000 + 1e-6);
+        String firstFive = String.valueOf((long) (mantissa * 10000 + 1e-6));
         long tail = 1;
         for (int k = left; k <= right; k++) {
             int x = k;
@@ -42,6 +42,7 @@ class Solution {
         }
         for (int i = 0; i < twos - zeros; i++) tail = tail * 2 % 100000;
         for (int i = 0; i < fives - zeros; i++) tail = tail * 5 % 100000;
-        return lead + "..." + String.format("%05d", tail) + "e" + zeros;
+        String lastFive = String.format("%05d", tail);
+        return firstFive + "..." + lastFive + "e" + zeros;
     }
 }
