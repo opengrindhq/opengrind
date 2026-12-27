@@ -10,17 +10,17 @@ The first code takes `n` digits. After that, each new digit completes one more g
 
 Look at what the next digit can open. It depends only on the last `n - 1` digits typed. Call those digits a block.
 
-Say the last two digits are 01, on a lock with three-digit codes. Typing 1 opens the code 011, and now the last two digits are 11. So each code is a move from one block to another. In the picture below, a block is a box and a code is an arrow.
+Say codes have three digits and the last two typed are 01. Typing 1 opens the code 011, and now the last two are 11. So each code is a move from one block to another. In the picture below, a block is a box and a code is an arrow.
 
 <figure data-figure="moves"></figure>
 
-Now the task has a new shape: follow every arrow exactly once. Such a walk opens every code, and it never wastes a digit.
+Now the task has a new shape: follow every arrow exactly once. Such a walk opens every code and wastes no digit.
 
 ### The walk that never backs up
 
 Try the simplest walk. From each block, type the smallest digit that opens a new code. Stop when there is none.
 
-The picture below runs it on a small lock, with `n = 2` and `k = 2`. A block is now a single digit, and there are four codes. Watch which arrow is left at the end.
+The picture below runs it for `n = 2` and `k = 2`. A block is now a single digit, and there are four codes.
 
 <figure data-figure="stranded"></figure>
 
@@ -30,16 +30,16 @@ Every block has `k` arrows out, one for each digit typed next. It also has `k` a
 
 So a walk can only get stuck where it started. No arrow is left there, so the digit that led there can safely be the last of the string. We write the string from its end.
 
-Keep the walk in a stack, a list where you add and remove at the same end. Then repeat one step:
+Keep the walk in a stack, and repeat one step:
 
 - If the block on top has an unused arrow, type its digit and push the block it leads to.
 - If it has none, pop it, and write its digit in front of what is finished.
 
-After a pop, the block below is on top again. If an arrow is left there, a detour starts. In the picture below, watch the gap between the two rows. The detour fills it exactly.
+After a pop, the block below is on top again. If an arrow is left there, a detour starts. In the picture below, the first pop leaves a gap in the string, and the detour fills it exactly.
 
 <figure data-figure="from-the-end"></figure>
 
-This way of using every edge of a graph once is Hierholzer's algorithm. The walk is an Eulerian circuit, and the string is known as a de Bruijn sequence.
+This is Hierholzer's algorithm. The walk is an Eulerian circuit, and the string is a de Bruijn sequence.
 
 ### Why it is correct
 
@@ -59,4 +59,4 @@ Three slips break the answer:
 
 ### Cost
 
-Each code is pushed once and popped once, so the time is O(k^n). The stack and the string hold up to one entry for each code, which is O(k^n) space. A recursive walk would go 4096 calls deep on the largest lock, past Python's default limit, so the code keeps its own stack.
+Each code is pushed once and popped once, so the time is O(k^n). The stack and the string hold up to one entry for each code, which is O(k^n) space. A recursive walk could go 4096 calls deep, past Python's default limit.
