@@ -21,7 +21,7 @@ Two trips that stand in the same lane at the same point have the same road ahead
 
 ## Traps
 
-- **Jumping to the lowest clear lane.** Ask: "After that jump, what is at the next point?" Let them run `lowest-lane-trap`.
+- **Jumping to the lowest clear lane.** Ask: "After that jump, how far can the frog walk before it has to jump again?" Let them run `lowest-lane-trap`.
 - **Letting a blocked lane keep its old number.** Ask: "Can the frog stand on a rock?" Let them run `one-block`.
 - **Finding the smallest number before blocking the lane.** Ask: "Which box does that jump start from?" Let them run `example-2`.
 - **Starting all three numbers at zero.** Ask: "The frog starts in the middle. What does it cost to stand in another lane?" Let them run `one-block`.

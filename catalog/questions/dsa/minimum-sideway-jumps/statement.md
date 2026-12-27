@@ -1,6 +1,6 @@
 A frog crosses a road with three lanes, numbered 1, 2 and 3. The road runs from point 0 to point `n`. The frog starts at point 0 in lane 2.
 
-`obstacles` has `n + 1` entries, one for each point from 0 to `n`. `obstacles[i]` is 0 when point `i` is clear. Otherwise it is the number of the lane that has an obstacle at point `i`. Points 0 and `n` are always clear.
+`obstacles` has `n + 1` entries, one for each point from 0 to `n`. `obstacles[i]` is 0 when point `i` is clear. Otherwise it is the number of the lane that has an obstacle, drawn as a rock, at point `i`. Points 0 and `n` are always clear.
 
 <figure data-figure="question"></figure>
 

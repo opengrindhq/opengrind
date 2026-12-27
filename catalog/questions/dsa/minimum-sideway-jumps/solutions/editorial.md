@@ -2,7 +2,7 @@
 
 Walking is free, so the only question is which lane to jump to. The hard part is that the choice is made before you know what it costs.
 
-The picture below shows a shortcut going wrong. It walks until a rock is right ahead, then jumps to the lowest-numbered lane that is clear. Watch the first jump, to lane 1, which has a rock at the very next point.
+The picture below shows a shortcut going wrong. It walks until a rock is right ahead, then jumps to the lowest-numbered lane that is clear both here and at the next point. Watch the first jump, to lane 1, which has a rock at point 2.
 
 <figure data-figure="lowest-lane"></figure>
 
