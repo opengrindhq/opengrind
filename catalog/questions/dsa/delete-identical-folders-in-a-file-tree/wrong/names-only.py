@@ -1,27 +1,36 @@
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Folder:
+    name: str
+    kids: dict = field(default_factory=dict)  # subfolder name -> Folder
+
+
 def delete_duplicate_folder(paths: list[list[str]]) -> list[list[str]]:
     # Wrong on purpose: folders match when their subfolder names match, without checking what sits inside them.
-    top = {}
+    top = Folder("/")
     for path in paths:
-        node = top
+        folder = top
         for name in path:
-            node = node.setdefault(name, {})
+            folder = folder.kids.setdefault(name, Folder(name))
     counts = {}
 
     def tally(folder):
-        for child in folder.values():
-            if child:
-                key = tuple(sorted(child))
-                counts[key] = counts.get(key, 0) + 1
-            tally(child)
+        for child in folder.kids.values():
+            if child.kids:
+                key = " ".join(sorted(child.kids))
+                copies = counts[key] = counts.get(key, 0) + 1
+                tally(child)
 
     tally(top)
     kept = []
 
     def collect(folder, prefix):
-        for name, child in folder.items():
-            if child and counts[tuple(sorted(child))] > 1:
+        for child in folder.kids.values():
+            if child.kids and counts[" ".join(sorted(child.kids))] > 1:
                 continue
-            path = prefix + [name]
+            path = prefix + [child.name]
             kept.append(path)
             collect(child, path)
 
