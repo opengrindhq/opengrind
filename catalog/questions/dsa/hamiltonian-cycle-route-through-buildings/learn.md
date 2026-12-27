@@ -10,7 +10,7 @@ Whether a walk can be finished depends only on which buildings are used and wher
 
 1. Show `question`. What must be true of the last building on the route?
 2. How would you find a route with no cleverness at all? Show `every-order`, then step through it.
-3. Six of those orders start with 1. What work do they share?
+3. Six of those orders visit 1 first. What work do they share?
 4. How many orders are there for 11 buildings, and when must you try them all?
 5. Suppose the truck drives one road at a time. What should it do when no road leads to a new building?
 6. Show `same-state` up to the second walk. What do the two walks have in common?
@@ -23,7 +23,7 @@ Whether a walk can be finished depends only on which buildings are used and wher
 ## Traps
 
 - **Forgetting the road home.** Ask: "Every building is visited. Can the truck get back to the head?" Let them run `line-of-buildings`.
-- **Remembering only the building that failed.** Ask: "Building 1 failed when it came first. Must it fail when it comes after 2 and 3?" Let them run `example-4`.
+- **Remembering only the building that failed.** Ask: "Building 2 failed when it came after 1. Must it fail when it comes first?" Let them run `example-4`.
 - **Not undoing the last step.** Ask: "The walk failed at 3. Is 3 still in your route when you try the next road?" Let them run `head-with-two-doors`.
 - **Never turning back.** Ask: "You took the first road and got stuck. Does that prove there is no route?" Let them run `example-4`.
 - **Refusing a single building.** With one building, the truck drives out and back on the same road, and that is a valid route. Let them run `two-buildings-linked`.

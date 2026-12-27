@@ -2,7 +2,7 @@ A truck starts at a head office and must visit every building once, then come ba
 
 Point 0 is the head office, at `(0, 0)`. Every other point is a building, and point `i` stands at `(xs[i], ys[i])`. `adjacent[i][j]` is 1 when a road joins points `i` and `j`, and 0 when none does. Roads run both ways.
 
-Find a route that starts at the head, follows roads, visits every building exactly once and returns to the head. Return it as a list of `[x, y]` coordinates in the order visited, so `[0, 0]` is both first and last. If several routes work, return any of them. If none does, return `[[-1]]`.
+Find a route that starts at the head, follows roads, visits every building exactly once and returns to the head. With one building, the same road serves both ways. Return it as a list of `[x, y]` coordinates in the order visited, so `[0, 0]` is both first and last. If several routes work, return any of them. If none does, return `[[-1]]`.
 
 <figure data-figure="question"></figure>
 

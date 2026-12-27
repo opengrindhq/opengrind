@@ -8,7 +8,7 @@ The picture below does this on the fourth example, which has four buildings. Eac
 
 <figure data-figure="every-order"></figure>
 
-It is correct, because every route is one of these orders. But look at the six rows that start with 1. Each one drives to building 1 again and fails a little further on.
+It is correct, because every route is one of these orders. But look at the six rows that visit 1 first. Each one drives to building 1 again and fails a little further on.
 
 With 11 buildings there are 39,916,800 orders. Checking one takes up to `n` steps, so this is O((n-1)! × n) time and O(n) space. That is too slow when no route exists, because then every order is tried.
 
@@ -40,8 +40,8 @@ It returns a route whose last road doesn't exist. The right answer there is `[[-
 
 From each state we try every road to an unused building. We leave a state only when all of them have failed. A skipped state has already had that full search. So if a route exists, some walk reaches it.
 
-A failed state needs both parts. Suppose we remembered only the building where the truck stood. In the fourth example, building 1 fails when the truck goes there first. We would then refuse it later, when it comes after 2 and 3, and miss the only way to finish.
+A failed state needs both parts. Suppose we remembered only the building where the truck stood. In the fourth example, building 2 fails when it comes after 1. We would then refuse it straight from the head too, and report that no route exists.
 
 ### Cost
 
-There are at most 2ⁿ sets of used points and `n` places to stand, so at most 2ⁿ × n states. Each state is searched once and looks at up to `n` roads. That is O(2ⁿ × n²) time and O(2ⁿ × n) space for the memory. With 12 points there are at most 22,528 states, against almost 40 million orders.
+There are at most 2ⁿ sets of used points and `n` places to stand, so at most 2ⁿ × n states. Each state is searched once and looks at up to `n` roads. That is O(2ⁿ × n²) time and O(2ⁿ × n) space for the memory. The head is always used, so 12 points give at most 2¹¹ × 11 = 22,528 states, against almost 40 million orders.
