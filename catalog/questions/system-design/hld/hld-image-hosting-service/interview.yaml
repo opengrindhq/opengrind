@@ -1,0 +1,238 @@
+# The interviewer's notes for Image Hosting Service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design an image hosting service. People upload photos, often from phones on bad connections, and share
+  links to them. Those links end up on forums and in chat apps all over the world. How would you build it?
+clarifications:
+- ask: Can people open a photo without an account?
+  answer: Yes. Anyone with the link can see it. Only the owner needs an account.
+- ask: Where do the links end up?
+  answer: Mostly on forum pages and in chats that belong to other people. We can't edit those pages.
+  shows: question
+- ask: Do owners get back the exact file they uploaded?
+  answer: Yes. They can download the original at any time.
+- ask: What's the difference between hiding and deleting?
+  answer: A hidden photo can be shown again, under the same link. A deleted one is gone for good, files too, within
+    {{erase_days}}.
+- ask: How fast must a hide work?
+  answer: Within a minute, for anyone who hasn't just loaded the photo. If part of the network can't be reached, an
+    hour at the worst.
+- ask: Do photos expire?
+  answer: No. A link should work for years.
+- ask: How much traffic is there?
+  answer: In an ordinary busy hour, {{peak_views}} across all photos, and {{peak_uploads}}.
+- ask: How busy can one photo get?
+  answer: One viral photo can add {{viral_rps}} on top of that, spread over the world.
+- ask: How big are the photos, and how bad is the signal?
+  answer: About {{original_bytes}} each. A weak phone sends {{phone_rate}} a second, and the signal drops about every
+    {{drop_every}}.
+- ask: Do we need albums, comments or search?
+  answer: Not now. Just photos and their links.
+path:
+- phase: Scope, and where the links live
+  minutes: 5
+  steps: []
+- phase: Getting a photo in, and what its link sends
+  minutes: 10
+  steps:
+  - one-link
+  - pick-up
+  - link-copy
+- phase: Far-away viewers, and a crowd
+  minutes: 10
+  steps:
+  - near-viewers
+  - share-a-fetch
+- phase: 'Hiding a photo that is copied everywhere'
+  minutes: 14
+  steps:
+  - copies-end
+  - tell-cities
+  - save-the-job
+  - late-copy
+  - keep-the-no
+- phase: Deleting for good, and the bill
+  minutes: 6
+  steps:
+  - erase
+  - cold-originals
+probes:
+- step: one-link
+  first: What do you store for each photo, and what does the link hold?
+  push:
+  - Your server crashes halfway through saving a photo. What does the link show?
+  good: A file in a file store and a small row with the id, owner and state. The file is written first and the row last,
+    so no link points at nothing. The id is random, so photos can't be found by counting. The row is saved in a second
+    building before the link is given out.
+- step: pick-up
+  first: An upload takes {{upload_seconds}} on this phone, and the signal drops about every {{drop_every}}. What
+    happens?
+  push:
+  - The phone reconnects and reaches a different server. What does that server know?
+  - The upload finished, but the phone never heard. What does it do, and what do you end up with?
+  good: Sends pieces, each saved in the shared store before it's confirmed, and carries on after a drop. Any server can
+    answer. A repeated finish finds the row first, answers with the same link and writes nothing. Two at the same moment make one photo, because the row is saved only if the id has none.
+- step: link-copy
+  first: What exactly does the link send?
+  push:
+  - The owner took this photo at home. Does that change anything?
+  good: A smaller copy with only the picture in it, about {{display_bytes}}, made before the link is given out. Knows
+    the phone's file can say where it was taken. Keeps the original private, for its owner.
+- step: near-viewers
+  first: A viewer in Osaka opens the link, and your servers are in Europe. How long do they wait?
+  push:
+  - Would faster servers help?
+  good: Counts several trips of {{far_rtt}}, so well over a second. Puts copies in many cities with a CDN, and says the
+    first viewer in each city still waits. A copy can't go out of date, because a photo's picture never changes.
+- step: share-a-fetch
+  first: A chat app shows one photo to the whole world at once, {{viral_rps}}. What reaches your servers?
+  push:
+  - The CDN has no copy yet. Now what?
+  - And if the first attempt to get the photo hangs?
+  good: Sees that a copy helps only once it's there, and the store gives out one file only {{file_reads}}. One fetch for
+    each city while the others wait, then one for all cities. Gives a fetch a limit, about {{fetch_limit}}, and says
+    what waiting people see if it fails.
+- step: copies-end
+  first: The owner hides that photo. Who can still see it, and for how long?
+  push:
+  - What if no message you send ever arrives?
+  good: Every city with a copy goes on showing it until the copy ends, so copies need an end time, such as {{copy_life}},
+    after which the city checks the row. Admits that browsers keep a photo for a few minutes, and that a saved photo
+    can't be taken back.
+- step: tell-cities
+  first: You promised a minute. How do you get there?
+  push:
+  - Which do you do first, and why?
+  good: Changes the row, then tells the CDN to drop every copy. The other order lets a city fetch the photo again while
+    the row still says shown. Keeps the end time for a city that can't be reached.
+- step: save-the-job
+  first: The server that took the hide crashes right after it saves the change. What do people see?
+  push:
+  - Who finishes the work, and how do they know about it?
+  good: Saves the work that's owed in the same database write as the hide. A worker repeats it until the CDN confirms,
+    and another takes over if it dies. Someone is alerted if it isn't done in a minute.
+- step: late-copy
+  first: Every city confirmed it dropped the photo. A second later, one city is showing it again. How?
+  push:
+  - How long do you wait, and why that long?
+  - Does the order matter the second time?
+  good: A fetch that was already running landed after the copy was dropped. Waits out the longest a fetch can take,
+    {{fetch_limit}}, then clears the layer in front of our servers, waits again, and clears the cities. The whole job
+    still fits in a minute, about {{hide_done}}.
+- step: keep-the-no
+  first: The photo is hidden, but its link is still on every page. What load do you see now?
+  push:
+  - The owner shows the photo again. How soon does it come back?
+  good: The crowd keeps asking, {{viral_rps}} against a database sized for {{record_reads}}. Lets the cities keep the
+    "not available" picture for a short time, such as {{hidden_life}}, so the crowd shares it. Clears it when the photo
+    is shown again.
+- step: erase
+  first: Now the owner deletes the photo. What happens, and what's left?
+  push:
+  - The phone that uploaded it wakes up and repeats its last call. What happens?
+  good: Everything a hide does, then a job that erases the files until none are left. Keeps a small row that says "deleted". A repeated call looks for it before it writes any file, so neither the photo nor its files come back. Doesn't claim that "gone" is instant.
+- step: cold-originals
+  first: It's a year later, and finance asks about the bill. Where is the money, and what would you change?
+  push:
+  - What gets slower or dearer because of that, and for whom?
+  good: Originals are most of the bytes, {{year_originals}} a year, and only owners read them. Moves old ones to a cheaper
+    class and keeps link copies fast. Knows that sending photos is the larger bill after that, about {{bill_cdn}}.
+- step: straight-to-store
+  first: Could the phones skip your servers and send to the store directly?
+  good: Yes, with links the store can check. Says it isn't needed at this size, that many stores won't join pieces this
+    small, and that finishing must then check what really arrived.
+- step: many-screens
+  first: Some browsers can read a newer, smaller image format. The link is one fixed address. What do you do?
+  good: The browser says what it can read, and the city picks the file. The city keeps both under one address, and a hide
+    must clear both.
+- step: hostile-file
+  first: What if someone uploads a file that's built to break your resizer?
+  good: Checks the claimed width and height first, limits memory and time, and runs each resize shut off from everything
+    else. One bad file fails one upload.
+- step: region-dark
+  first: Your one region loses power. What still works?
+  push:
+  - Should a city go on showing a copy it can no longer check?
+  good: Cities show what they've kept until it ends. Uploads wait on the phone. Chooses between showing an old copy and
+    keeping the promise to owners, and says why. A second region must have every hide and delete before it takes over.
+wrong_roads:
+- says: Turn the CDN on, and let it keep photos for as long as it likes
+  exposes: A hide changes our row, but the cities never ask about it.
+  shows: copy-clock@one-year
+- says: Give the photo a new address when it's hidden
+  exposes: The old address still works in every city, and it's on pages we can't edit.
+- says: Upload the photo in one request and retry if it fails
+  exposes: It needs {{upload_seconds}} of clear signal, and drops come about every {{drop_every}}.
+  shows: pieces@whole
+- says: The CDN absorbs a viral photo
+  exposes: Until a city has a copy, every request in that city comes through to us.
+  shows: crowd@no-copy
+- says: Never let anything keep the answer "hidden"
+  exposes: Then each request from the crowd reaches the database.
+- says: Remove the files and the row when a photo is deleted
+  exposes: A phone that repeats its last call creates the photo again.
+levels:
+  mid: Keeps a file and a row, uploads in pieces, and sends a smaller copy through a CDN. Knows the CDN's copies outlive a
+    hide once pushed, and gives them an end time or tells the cities to drop them.
+  senior: Finds out alone that a hidden photo is still in every city. Uses both an end time and a message to the cities,
+    in the right order. Handles a crowd that arrives before the first copy. Strips the hidden details from a photo, and
+    makes finishing and deleting safe to repeat.
+  staff: 'Breaks the hide on purpose: a server that dies halfway, a copy that lands late, a crowd that keeps asking. Proves
+    that no old copy survives, from the limit on a fetch. Weighs what the storage and the sending cost, and says what
+    viewers and owners see when the region is dark.'
+rubric:
+- dimension: requirements
+  strong: Asks where the links live, whether hiding and deleting differ, how fast a hide must be, and whether owners get
+    the original back.
+  weak: Designs uploads and views, and never asks what happens when an owner takes a photo back.
+  level:
+    mid: Asks about sizes and whether viewers need an account.
+    senior: Asks how fast a hide must be, and sees that the links are on pages nobody here can edit.
+    staff: Also asks what the promise is when part of the network can't be reached.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: upload time against the signal, trips to a far viewer, the crowd
+    against one file, the bill after a year.'
+  weak: Opens with a page of arithmetic that decides nothing, or never sizes the crowd.
+  level:
+    mid: Works out how long an upload takes on a weak signal.
+    senior: Counts trips for a far viewer, and compares a viral photo with what one file can serve.
+    staff: Adds up a hide's whole path against the minute, and compares storage with sending.
+- dimension: architecture
+  strong: A file and a row, pieces in a shared store, a clean copy, caches in many cities behind one more layer, and
+    workers that finish hides and deletes.
+  weak: One server that sends the original file to everyone.
+  level:
+    mid: Reaches a file store, a database, a resizer and a CDN.
+    senior: Adds one fetch for a crowd, and end times and messages for the copies.
+    staff: Makes the row the only place that decides, and ties every copy back to it.
+- dimension: deepDive
+  strong: Explains how an old copy can land after every city was cleared, and shows from the limit on a fetch that the
+    second round catches it.
+  weak: Says "clear the cache" and moves on.
+  level:
+    mid: Sees that copies in the cities outlive a hide.
+    senior: Changes the row before telling the cities, and explains why.
+    staff: Finds the late copy and the lost message without help, and closes both.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: how long copies live, work done before the link is given out, a fee for old
+    originals, an error or an old copy in an outage.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names what a CDN costs once asked.
+    senior: Weighs a short life for every copy against a message for each hide.
+    staff: Names where the money goes, and what each saving does to a viewer or an owner.
+- dimension: communication
+  strong: Follows one photo through the design, and says what breaks before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design, and names the next problem alone.
+    staff: Keeps time, and steers toward the hide, where the hard part is.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the photo, such as who still has a
+  copy of it. Most candidates reach the CDN quickly and think they''re done. Save at least a third of the time for the hide.
+  Don''t say that a hidden photo is still in the cities: ask who can see it now. A candidate who only gives copies a short
+  life, such as a minute, has a design that works. Ask what it costs a viewer far away. One who only sends messages to the
+  cities has a gap: ask about a city that never hears. Changing the photo''s address does not work, however it is dressed up,
+  because the link is on pages nobody here can edit. Sending straight to the store and sending through the servers are both
+  fine at this size. If they ask how long a fetch or a copy may last, let them pick a number, and check that the rest of
+  their design agrees with it. Judge by what the candidate reached alone: a step reached only after a nudge counts a level
+  lower. Keep to the phase minutes, and move on when a phase runs out, so every phase gets asked.'
