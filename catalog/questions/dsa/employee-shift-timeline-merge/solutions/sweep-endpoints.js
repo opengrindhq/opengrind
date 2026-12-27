@@ -14,18 +14,20 @@ function shiftTimeline(names, starts, ends) {
     const out = [];
     for (let idx = 0; idx < times.length; idx++) {
         const t = times[idx];
-        for (const [name, d] of changes.get(t)) {
-            const c = (active.get(name) || 0) + d;
-            if (c === 0) active.delete(name);
-            else active.set(name, c);
+        const moves = changes.get(t);
+        for (const [who, d] of moves) {
+            const c = (active.get(who) || 0) + d;
+            if (c === 0) active.delete(who);
+            else active.set(who, c);
         }
         if (idx + 1 < times.length && active.size > 0) {
+            const nxt = times[idx + 1];
             const list = [];
             for (const [name, c] of active) {
                 for (let k = 0; k < c; k++) list.push(name);
             }
             list.sort();
-            out.push(`${t} ${times[idx + 1]} ${list.join(',')}`);
+            out.push(`${t} ${nxt} ${list.join(',')}`);
         }
     }
     return out;
