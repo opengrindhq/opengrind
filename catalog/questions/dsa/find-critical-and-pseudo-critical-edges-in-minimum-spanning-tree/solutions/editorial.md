@@ -30,7 +30,7 @@ The picture below asks these questions about every edge. Watch edge 2. The first
 
 <figure data-figure="two-rebuilds"></figure>
 
-A rebuild can also succeed but cost more. The second example shows both ways that happens. An edge that is not critical and can't reach `base` either goes in neither list.
+A rebuild can also join every vertex but cost more. The second example shows this. Without a light edge the total goes up, so that edge is critical. With the heavy edge the total goes up too, so no cheapest tree uses it, and it goes in neither list.
 
 <figure data-figure="heavy-edge"></figure>
 
@@ -44,7 +44,7 @@ The order matters. A critical edge also reaches `base` in the second rebuild, so
 
 ### Two easy mistakes
 
-**Testing only the edges of the first tree.** When weights tie, the first tree is just one of several choices. On `triangle-of-ones` it holds two of the three edges, and the third is missed.
+**Testing only the edges of the first tree.** When weights tie, the first tree is just one of several choices. With three edges of weight 1 in a triangle, the first tree holds two of them, and the third is missed.
 
 **Not counting the edges of a rebuilt tree.** Without edge 3 of the first example, the rebuild keeps two edges that weigh 2. That looks cheaper than 4, but vertex 3 is cut off. So `weight` counts the edges first, and calls an unfinished tree endlessly heavy.
 
