@@ -1,4 +1,5 @@
 function findTickers(companies, tickers, headline) {
+    // trie[node] maps the next character to a child node. ends[node] holds the tickers of the names that end there.
     const trie = [new Map()];
     const ends = [new Set()];
     companies.forEach((name, k) => {
@@ -18,9 +19,10 @@ function findTickers(companies, tickers, headline) {
     for (let i = 0; i < headline.length; i++) {
         let node = 0;
         for (let j = i; j < headline.length; j++) {
-            const next = trie[node].get(headline[j]);
-            if (next === undefined) break;
-            node = next;
+            const child = trie[node].get(headline[j]);
+            if (child === undefined) break;
+            node = child;
+            // Each name end contributes its tickers once, however many headline positions reach it.
             if (!collected.has(node)) {
                 collected.add(node);
                 for (const t of ends[node]) found.add(t);

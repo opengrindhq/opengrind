@@ -1,6 +1,14 @@
-You are given a list of companies and a headline. Company `companies[i]` has the ticker `tickers[i]`. Two companies may share a ticker.
+You are given a list of companies and a headline. Company `companies[i]` has the ticker `tickers[i]`. Two companies may share a ticker, and a name may be listed more than once with different tickers.
 
-Return every ticker whose company name appears in the headline as a run of consecutive characters. Matching is case-sensitive. A name counts even when it sits inside a longer word, or inside a longer name. A ticker is returned once, however many times its names appear. Return the tickers in alphabetical order.
+Return the ticker of every company whose name appears in the headline as a run of consecutive characters.
+
+- Case matters: `Apex` does not match `apex`.
+- Spaces count like any other character.
+- A name counts even inside a longer word or a longer name.
+
+Return each ticker once, in alphabetical order. If no name appears, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
