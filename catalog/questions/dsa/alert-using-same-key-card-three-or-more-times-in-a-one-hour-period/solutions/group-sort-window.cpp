@@ -11,14 +11,16 @@ public:
         for (size_t i = 0; i < keyName.size(); i++) {
             int hours = stoi(keyTime[i].substr(0, 2));
             int minutes = stoi(keyTime[i].substr(3, 2));
-            uses[keyName[i]].push_back(hours * 60 + minutes);
+            int minute = hours * 60 + minutes;
+            uses[keyName[i]].push_back(minute);
         }
         vector<string> alerted;
         for (auto& entry : uses) {
             vector<int>& times = entry.second;
             sort(times.begin(), times.end());
             for (size_t i = 0; i + 2 < times.size(); i++) {
-                if (times[i + 2] - times[i] <= 60) {
+                int span = times[i + 2] - times[i];
+                if (span <= 60) {
                     alerted.push_back(entry.first);
                     break;
                 }
