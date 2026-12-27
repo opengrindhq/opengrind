@@ -10,7 +10,7 @@ The picture below runs it on `n = 6`, which is 110. Watch where the blue spreads
 
 It is correct, because nearer numbers are always taken first. But it also walks away from 0 just as far as it walks towards it. The answer can be close to 2ᵇ, where `b` is the number of bits in `n`. So the search takes O(2ᵇ) time and space. For `n` near a billion that is over a billion numbers, which is too many.
 
-The spread shows something useful, though. Every number except 0 has exactly two moves, and 0 has one. So the numbers form a single road that ends at 0, and the answer is how far along it `n` stands.
+The spread shows something useful, though. Every number except 0 has exactly two moves, and 0 has one. Every number can also reach 0, so nothing is left in a loop of its own. So the numbers form a single road that ends at 0, and the answer is how far along it `n` stands.
 
 ## XOR of every shift
 
