@@ -1,7 +1,10 @@
 def earliest_slot(intervals: list[list[int]], duration: int) -> int:
-    cursor = 0
-    for start, end in sorted(intervals):
-        if start - cursor >= duration:
+    meetings = sorted(intervals)
+    cursor = 0  # every start before this one has been ruled out
+    for start, end in meetings:
+        gap = start - cursor  # the free time before this meeting, below 0 when they overlap
+        if gap >= duration:
             return cursor
         cursor = max(cursor, end)
-    return cursor if 1440 - cursor >= duration else -1
+    rest = 1440 - cursor  # the free time after the last meeting
+    return cursor if rest >= duration else -1

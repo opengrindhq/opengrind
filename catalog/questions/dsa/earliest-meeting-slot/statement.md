@@ -1,10 +1,14 @@
-Meetings run on one calendar day. Time is counted in minutes from midnight, so 0 is 00:00 and 1440 is midnight at the end of the day.
+You are given one day's meetings in `intervals`, and the length `duration` of a new meeting, in minutes. Times are minutes from midnight: 0 is the start of the day and 1440 is its end.
 
-Each meeting is `[start, end]` and occupies the time from `start` up to `end`. Two meetings clash only if they share some time, so a meeting that ends at 700 does not clash with one that starts at 700.
+Each meeting is `[start, end]`. It is busy from `start` up to `end`, but not at `end` itself. So a new meeting may start at the minute another one ends, and may end at the minute another one starts.
 
-Given the existing meetings in `intervals` and the length `duration` of a new meeting, return the earliest start time at which the new meeting fits inside the day, ending at or before 1440, without clashing with any existing meeting. If no start time works, return -1.
+Return the earliest start time at which the new meeting fits: it shares no time with any meeting in `intervals`, and it ends at or before 1440. If no start time works, return -1.
 
-The meetings in `intervals` may come in any order and may overlap each other.
+The meetings come in any order. They may overlap, the same meeting may appear more than once, and the list may be empty.
+
+The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
