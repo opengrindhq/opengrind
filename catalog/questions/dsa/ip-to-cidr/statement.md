@@ -1,13 +1,16 @@
-You are given an IPv4 address as a string, `start`, written as four decimal parts from 0 to 255 separated by dots. You are also given a count, `n`.
+You are given an IPv4 address, `start`, as a string, and a count, `n`. An address is four parts from 0 to 255 separated by dots. It stands for one 32-bit number, so the next address after `10.0.0.255` is `10.0.1.0`.
 
-The range is the `n` consecutive addresses that begin at `start`.
+Cover the `n` consecutive addresses that begin at `start` with **CIDR blocks**. A block is written `a.b.c.d/x`, where `x` is from 0 to 32:
 
-Return the smallest list of CIDR blocks that covers exactly that range. Each block is written `a.b.c.d/x`: a dotted address, then a slash and a prefix length `x`. A block with prefix length `x` covers 2 to the power of (32 - `x`) addresses, starting at `a.b.c.d`. Its first address must be a multiple of its size. A block must not cover any address outside the range.
+- It holds 2 to the power of `32 - x` addresses in a row, beginning at `a.b.c.d`. So `/32` holds 1 address, `/31` holds 2 and `/30` holds 4.
+- Its first address, as a number, must be a multiple of how many addresses it holds.
 
-List the blocks in order, from the lowest address upward.
+<figure data-figure="question"></figure>
+
+Return the shortest list of blocks that covers exactly these `n` addresses and no others. List the blocks from the lowest address to the highest.
 
 ## Constraints
 
-- `start` is a valid IPv4 address: four decimal parts, each from 0 to 255.
+- `start` is a valid IPv4 address.
 - `1 <= n <= 2^32`
-- Treat `start` as a 32-bit number. The range stays inside the IPv4 space: `start` plus `n` minus 1 is at most `2^32 - 1`.
+- The last address of the range is at most `255.255.255.255`.

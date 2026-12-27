@@ -12,7 +12,8 @@ public:
         while (getline(parts, part, '.')) cur = cur * 256 + stoll(part);
         vector<string> out;
         while (n > 0) {
-            long long size = cur ? (cur & -cur) : (1LL << 32);
+            long long aligned = cur ? (cur & -cur) : (1LL << 32);
+            long long size = aligned;
             while (size > n) size /= 2;
             int k = 0;
             while ((1LL << (k + 1)) <= size) k++;

@@ -4,7 +4,8 @@ def ip_to_cidr(start: str, n: int) -> list[str]:
         cur = cur * 256 + int(part)
     out = []
     while n > 0:
-        size = cur & -cur if cur else 1 << 32
+        aligned = cur & -cur if cur else 1 << 32
+        size = aligned
         while size > n:
             size //= 2
         k = size.bit_length() - 1
