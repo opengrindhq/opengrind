@@ -12,7 +12,7 @@ It is correct, because every choice is tried and a taken hat is never given agai
 
 ## Sweep the hats, track who is served
 
-In both orange boxes, hats 1 and 2 are gone, and person 2 picks from the same free hats. So we could solve that once and remember it. But then we would remember which hats are taken, and 40 hats have about a trillion different sets.
+In both orange boxes, hats 1 and 2 are gone, and person 2 picks from the same free hats. So we could solve that once and remember it. But then we would remember which hats are taken, and there are over a billion sets of up to ten of the 40 hats.
 
 There are far fewer people than hats, so turn the question round. Take the hats one at a time, and let each hat pick a person or stay unused.
 
