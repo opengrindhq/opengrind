@@ -8,7 +8,7 @@ The picture below runs this on `aabcbb`. Watch the first piece: `a` is read agai
 
 <figure data-figure="every-cut"></figure>
 
-It is correct, because no cut is skipped. But n letters give about n²/2 pairs of cuts, and reading the pieces of one can take n steps. That is O(n³) time. A string of 2,000 letters has about 2 million pairs, which is too slow. The copied pieces take O(n) space.
+It is correct, because no cut is skipped. But n letters give about n²/2 pairs of cuts, and reading the pieces of one can take n steps. That is O(n³) time. A string of 2,000 letters has about 2 million pairs, which is too slow. In Python the copied pieces take O(n) space.
 
 ## Expand from the centers
 
