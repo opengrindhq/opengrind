@@ -1,8 +1,12 @@
 There are `n` washing machines in a row. Machine `i` holds `machines[i]` dresses.
 
-In one move you choose any group of machines, from one machine up to all of them. Every machine in the group passes one dress to a neighbour, on its left or its right. A machine can only pass a dress it holds at the start of that move. All the passes in a move happen at the same time.
+In one move, you choose any one or more of the machines. Each chosen machine passes one dress to a machine next to it, on its left or on its right. Each one can go its own way.
 
-Return the fewest moves that leave every machine holding the same number of dresses. If that cannot be done, return -1.
+All the passes in a move happen at the same time. So a machine can only pass a dress it held when the move began, but it can receive one from each side.
+
+<figure data-figure="question"></figure>
+
+Return the fewest moves that leave every machine holding the same number of dresses. If that can't be done, return -1.
 
 ## Constraints
 
