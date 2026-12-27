@@ -1,10 +1,12 @@
-An array `nums` has `n` entries. Every entry is a whole number from 0 up to `n - 1`.
+You are given an array `nums` of `n` whole numbers, each from 0 to `n - 1`. Values can repeat.
 
-Rotating the array by `k` places gives a new array. It starts with the entry `nums[k]`, runs on to the end, then wraps around to the start and finishes with the entries before index `k`. Positions in the new array start at 0.
+Rotating the array by `k` moves its first `k` entries, in order, to the end. So the rotated array starts with `nums[k]`. Positions in it are counted from 0.
 
-After a rotation, an entry scores one point when its value is at most its position in the new array.
+After a rotation, an entry scores one point when its value is at most its position in the rotated array.
 
-Return the rotation `k`, from 0 to `n - 1`, that gives the highest total score. If several rotations tie for the highest score, return the smallest of them.
+Return the rotation `k`, from 0 to `n - 1`, with the highest total score. If several rotations tie, return the smallest of them.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
