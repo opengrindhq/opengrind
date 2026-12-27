@@ -1,30 +1,34 @@
 class Solution {
     private final int cols;
     private final long total;
-    private long freeCount;
+    private long free;
+    // slot -> the cell moved into it. A slot not in here stands for the cell with its own number.
     private final Map<Long, Long> moved = new HashMap<>();
     private final Random rng = new Random();
 
     public Solution(int m, int n) {
         cols = n;
         total = (long) m * n;
-        freeCount = total;
+        free = total;
     }
 
     public int[] flip() {
-        long r = (long) (rng.nextDouble() * freeCount);
-        long idx = lookup(r);
-        freeCount--;
-        moved.put(r, lookup(freeCount));
-        return new int[] {(int) (idx / cols), (int) (idx % cols)};
+        long slot = (long) (rng.nextDouble() * free);
+        long cell = lookup(slot);
+        free--;
+        // The last slot drops out of the range, so its cell moves into the drawn slot.
+        long lastSlot = free;
+        long lastCell = lookup(lastSlot);
+        moved.put(slot, lastCell);
+        return new int[] {(int) (cell / cols), (int) (cell % cols)};
     }
 
     public void reset() {
-        freeCount = total;
+        free = total;
         moved.clear();
     }
 
-    private long lookup(long i) {
-        return moved.containsKey(i) ? moved.get(i) : i;
+    private long lookup(long slot) {
+        return moved.containsKey(slot) ? moved.get(slot) : slot;
     }
 }
