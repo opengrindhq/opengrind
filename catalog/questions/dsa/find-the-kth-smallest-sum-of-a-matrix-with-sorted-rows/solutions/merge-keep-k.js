@@ -1,13 +1,13 @@
 function kthSmallest(mat, k) {
     let sums = [0];
     for (const row of mat) {
-        const next = [];
+        const merged = [];
         for (const s of sums) {
-            for (const x of row) next.push(s + x);
+            for (const x of row) merged.push(s + x);
         }
-        next.sort((a, b) => a - b);
+        merged.sort((a, b) => a - b);
         // Only the k smallest sums so far can lead to the k smallest overall, so keep just those.
-        sums = next.slice(0, k);
+        sums = merged.slice(0, k);
     }
     return sums[k - 1];
 }
