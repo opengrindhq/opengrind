@@ -7,12 +7,18 @@ class Solution {
 public:
     int findPivotElement(vector<int>& nums) {
         int n = nums.size();
+        // suffixMin[j] is the smallest value from index j to the end. The extra slot stands for "nothing after".
         vector<int> suffixMin(n + 1, INT_MAX);
-        for (int i = n - 1; i >= 0; i--) suffixMin[i] = min(nums[i], suffixMin[i + 1]);
-        int leftMax = INT_MIN;
+        for (int j = n - 1; j >= 0; j--) {
+            int nextMin = suffixMin[j + 1];  // smallest value after index j
+            suffixMin[j] = min(nums[j], nextMin);
+        }
+        int leftMax = INT_MIN;  // biggest value before index i
         for (int i = 0; i < n; i++) {
-            if (leftMax < nums[i] && nums[i] < suffixMin[i + 1]) return i;
-            leftMax = max(leftMax, nums[i]);
+            int x = nums[i];
+            int rightMin = suffixMin[i + 1];  // smallest value after index i
+            if (leftMax < x && x < rightMin) return i;
+            leftMax = max(leftMax, x);
         }
         return -1;
     }
