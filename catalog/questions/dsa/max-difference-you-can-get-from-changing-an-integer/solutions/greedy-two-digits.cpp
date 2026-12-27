@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <string>
 using namespace std;
 
@@ -5,41 +6,28 @@ class Solution {
 public:
     int maxDiff(int num) {
         string s = to_string(num);
+        string high = s, low = s;
         // Largest: the first digit that is not 9 becomes 9, everywhere it appears.
-        string high = s;
-        char t = 0;
-        for (char c : s) {
-            if (c != '9') {
-                t = c;
+        for (size_t i = 0; i < s.size(); i++) {
+            char up = s[i];
+            if (up != '9') {
+                replace(high.begin(), high.end(), up, '9');
                 break;
             }
         }
-        if (t != 0) {
-            for (char& c : high) {
-                if (c == t) c = '9';
-            }
-        }
         // Smallest: a leading digit that is not 1 becomes 1; otherwise the first digit that is neither 0 nor 1 becomes 0.
-        string low = s;
-        if (s[0] != '1') {
-            char lead = s[0];
-            for (char& c : low) {
-                if (c == lead) c = '1';
+        for (size_t j = 0; j < s.size(); j++) {
+            char down = s[j];
+            if (j == 0 && down != '1') {
+                replace(low.begin(), low.end(), down, '1');
+                break;
             }
-        } else {
-            char u = 0;
-            for (char c : s) {
-                if (c != '0' && c != '1') {
-                    u = c;
-                    break;
-                }
-            }
-            if (u != 0) {
-                for (char& c : low) {
-                    if (c == u) c = '0';
-                }
+            if (down != '0' && down != '1') {
+                replace(low.begin(), low.end(), down, '0');
+                break;
             }
         }
-        return stoi(high) - stoi(low);
+        int gap = stoi(high) - stoi(low);
+        return gap;
     }
 };
