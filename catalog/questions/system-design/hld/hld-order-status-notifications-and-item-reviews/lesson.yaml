@@ -1,0 +1,397 @@
+# Sam's lesson for Order Status Notifications and Item Reviews: one entry per outline step, in its order, written for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: send-in-call
+  frame: An online shop tells its customers how their orders are getting on, and later takes their reviews. We'll
+    follow one order the whole way. Ines buys a desk lamp called Heron. It's order 4812.
+  ask: The carrier reports that Ines's order has shipped. What's the least we need to email her?
+  answers:
+    right:
+    - One order service that saves the step in a database, then calls an email provider.
+    - Save the new step on the order, and then send an email through a company that delivers email.
+    wrong:
+    - says: Let the app ask for the status every few seconds
+      breaks: Ines hears nothing while the app is closed, and she asked for an email.
+    - says: Put the notice on a queue for a worker
+      breaks: That's more than we need for one email. It also leaves a gap between the save and the queue, which
+        is the very next thing we'll look at.
+  hint: Two things have to happen. One is about our records, and one is about Ines.
+  beats:
+  - say: An order goes through four steps, paid, packed, shipped and delivered. Let's number them one to four.
+    board: order-steps@steps
+  - say: Ines wants an email for each step, and a text as well for shipped and delivered.
+    board: order-steps@hears
+  - say: One order service and one order database. The service saves the step, then calls an email provider, a
+      company that delivers email for us. Then it answers the carrier.
+    board: map@send-in-call
+    note: save the step, then email
+  - say: The database keeps each order's history, every step once, with its time. So when the same report comes
+      twice, the step is already there, and nothing more happens.
+    note: 'history: each step once'
+  - say: Reports can also come late. If packed arrives after shipped, the order must not go back. So the order's
+      row changes only if the new step is higher.
+  - say: 'That''s a conditional update: a change that happens only if a test on the row still holds. The database
+      does the test and the change as one act.'
+    note: 'conditional update: change only if…'
+  - say: A late step still goes into the history, and if it's new there, we still tell Ines. That matters for paid,
+      because that notice is her receipt.
+  term: conditional-update
+- step: outbox
+  frame: The service saves shipped at eleven o'clock, and dies before it calls the provider. The carrier got no answer,
+    so it reports again. But the history already has shipped, so nothing happens. Ines never hears.
+  ask: The server saved shipped, then died before it called the provider. How do we make sure that Ines still hears?
+  answers:
+    right:
+    - Save a row that says a notice is due, in the same transaction as the step. A worker sends what is due.
+    - Write down the need to send together with the step, so neither can be there without the other.
+    wrong:
+    - says: Send the email first, then save the step
+      breaks: A crash in between leaves Ines told about a step that was never saved.
+    - says: Put a message on a queue after the save
+      breaks: The server can die between the save and the queue. The gap has only moved.
+      shows: crash-between
+    - says: Let the carrier report again
+      breaks: It does. But the history already has shipped, so the repeated report changes nothing.
+      shows: crash-between@again
+    - says: Look through all the orders for ones we never emailed
+      breaks: How would we know which ones? Nothing says whether an email went out. We need to write that down.
+  hint: What can one database promise about two rows that you save together?
+  beats:
+  - say: Here's the crash. The step is saved, and the email never happens.
+    board: crash-between
+  - say: A transaction is a group of changes that a database saves all together, or not at all. So put the need to
+      send into the same transaction as the step.
+    board: one-transaction@before
+    note: 'transaction: all or nothing'
+  - say: The order becomes shipped, and a row goes into a second table, the outbox. It says order 4812, shipped, not
+      done. Both are saved, or neither is.
+    board: one-transaction@saved
+  - say: A worker called the notifier looks for rows that aren't done, once a second. It sends the email, then marks
+      the row done.
+    board: one-transaction@done
+  - say: If the notifier dies, the row is still waiting when it starts again. This is called a transactional outbox.
+    board: map@outbox
+    note: transactional outbox
+  - say: Every step that's new to the history gets a row, even a paid report that comes late. And the carrier
+      gets its answer as soon as the save is done.
+  - say: There's one hole left. If the notifier dies after the email and before its mark, the email goes twice. We'll
+      come to that in two steps.
+  term: transactional-outbox
+- step: each-channel
+  frame: For shipped, Ines chose email and text. The email goes out, and the text fails. If the notifier runs the whole
+    row again, she gets a second email.
+  ask: Ines wants an email and a text. The email works and the text fails. What should we have written down?
+  answers:
+    right:
+    - One row for each message, each with its own state, so the text can be tried again alone.
+    - A separate record for the email and for the text.
+    wrong:
+    - says: Try the whole notice again
+      breaks: She gets the email again each time the text fails.
+    - says: Skip the text, since the email got through
+      breaks: She chose both. A missed text is a missed notice.
+    - says: Just add a mark for each channel to the outbox row
+      breaks: It works for two channels. But then every try, claim and mark writes to the order database, which is
+        busy with orders.
+  hint: One of the two messages worked. Where would you write down which one?
+  beats:
+  - say: Here's the change, and what Ines chose for that step.
+    board: channel-sends@choices
+  - say: Give each message a row of its own. The notifier writes one send for the email and one for the text.
+    board: channel-sends@sends
+    note: a row for each message
+  - say: Now the text can be tried again while the email stays sent. Turning one event into a piece of work for each
+      place it must reach is called fan-out.
+    board: channel-sends@text-fails
+    note: fan-out
+  - say: Other workers, the senders, take the sends and call the providers. Each channel has its own senders, so a slow
+      text provider holds back no email.
+    board: map@each-channel
+  - say: Each send is written three times. It's planned, taken by a sender, and marked. At peak that's {{notice_writes}}.
+  - say: The orders already need {{order_writes}}, and one database takes about {{db_writes}}. Together they're too much, so
+      the sends get a database of their own.
+    note: 'two databases: orders, notices'
+  - say: But two databases can't share a transaction. The notifier may save the sends and die before it marks the outbox
+      row. So with the sends, it saves one row whose key is the order and the step. Only one row may have that key.
+  - say: When it reads the change again, that key is taken. So it plans nothing twice.
+    note: 'key: order + step'
+  term: fan-out
+- step: sent-twice
+  frame: A sender asks the provider to send Ines's text, and the provider sends it. Then our sender dies before it marks
+    the row. The row still looks unsent.
+  ask: The provider sent the text, but our sender died before it noted that down. What should the next sender do?
+  answers:
+    right:
+    - Call again with the same id, so the provider can see that it's a repeat and send nothing.
+    - Send again, and give the provider an id that stays the same on every try.
+    wrong:
+    - says: Mark the row sent before calling
+      breaks: Then a crash between the mark and the call loses the text for good.
+    - says: Let only one sender take each row
+      breaks: The first sender is dead. Someone must take its row, and that second call is the problem.
+    - says: Use a queue that delivers exactly once
+      breaks: The queue can't see inside the provider. It doesn't know whether the text went out.
+    - says: Ask the provider whether it went out
+      breaks: Few let you ask, and the text may still be on its way when you do. It also needs an id to ask about.
+  hint: The second call will happen. What could we send with it, so that it does no harm?
+  beats:
+  - say: Here's the bad moment. The text is out, and nobody on our side knows.
+    board: lost-mark@first-call
+  - say: Every send's row has an id. Each call for it carries that id. A provider that has seen the id answers "already
+      sent", and sends nothing.
+    board: lost-mark@second-call
+    note: same id on every try
+  - say: That id is called an idempotency key. It lets the other side tell a repeat.
+    note: idempotency key
+  - say: Before it calls, a sender claims the row for {{claim_life}}. That's well over the {{call_timeout}} it waits for an
+      answer, so a sender that's still working keeps its row.
+    note: 'claim: {{claim_life}}'
+  - say: If the sender dies, the claim runs out, and another takes the row. If the first one wakes up later, its mark
+      is refused, because the claim isn't its own any more.
+  - say: If a call gets no answer, the sender writes a later time on the row and lets go. The wait grows with each try.
+  - say: This is only as good as the provider's memory. It keeps an id for a limited time, and some take no id at all.
+      There, we agreed that a rare double is better than silence.
+    board: map@sent-twice
+  term: idempotency-key
+- step: overtaken
+  frame: On Monday the email provider is down from nine until two. Order 4812 is packed, then shipped, and both emails
+    wait. At two o'clock the shipped email gets through.
+  ask: Shipped has just gone out, and the packed email is still waiting. What should happen to it?
+  answers:
+    right:
+    - Skip it. A newer email is planned, and the order has moved on.
+    - Check before sending whether a higher step is already planned on email, and if so, drop this one.
+    wrong:
+    - says: Send it. A notice must never be missed
+      breaks: It tells Ines that a parcel already on its way is still in the warehouse. We agreed that the newer notice
+        is enough.
+    - says: Hold shipped until packed has gone out
+      breaks: Then one stuck email holds back the news she wants, and she gets both at once anyway.
+    - says: Skip it if any newer notice is planned, on any channel
+      breaks: Someone may get the newer step only by text. If that text never arrives, they hear nothing at all.
+  hint: The steps have numbers. What could a sender look up just before it calls?
+  beats:
+  - say: Without a rule, the packed email goes out at three minutes past two, after shipped.
+    board: late-packed@without-the-rule
+  - say: So just before each call, the sender looks at the order's other sends on the same channel. Is one planned for
+      a higher step? Then this one is old news.
+    note: 'newer one on this channel? skip'
+  - say: Packed is step two, and there's an email planned for step three. So the sender marks packed as skipped.
+    board: late-packed@with-the-rule
+  - say: It looks only at its own channel. A text that's planned may never arrive, so an email gives way only to a newer
+      email.
+  - say: Paid is never skipped, because it's the receipt.
+    note: paid always goes
+  - say: Ines may never get the packed email, but her order page shows the step. And two steps that come seconds apart
+      can still arrive the wrong way round, so each message gives the time of its step.
+    board: map@overtaken
+- step: second-reader
+  frame: On Wednesday the lamp is delivered. Only someone who received an item may review it, so the reviews side needs
+    to hear about every delivery. But the notifier marks each outbox row done, and then it's gone.
+  ask: The notifier marks the delivered row done. How does the reviews side hear about the same delivery?
+  answers:
+    right:
+    - Put the changes on a log that many can read, where each reader keeps its own place.
+    - Copy each change to a shared list, and let notices and reviews read it separately.
+    wrong:
+    - says: Have the notifier call the reviews side too
+      breaks: It can work, but then a slow reviews side holds back notices.
+    - says: Put both on one queue
+      breaks: A queue hands each message to one worker. Each delivery would reach notices or reviews, not both.
+    - says: Give the outbox a done mark for each reader
+      breaks: That's fine for two. But every new reader keeps asking the order database.
+  hint: What if reading a change didn't take it away?
+  beats:
+  - say: 'Put the changes on a log, such as Kafka. A log is a list that only grows at its end, and reading takes nothing
+      out of it.'
+    board: two-readers@changes
+    note: 'log: reading takes nothing out'
+  - say: Each reader keeps its own place. Here the notifier is at the newest change, and the slower reader still has
+      Ines's delivery ahead of it.
+    board: two-readers@places
+  - say: A small worker, the relay, copies each outbox row onto the log, and marks it done once the log has stored it. The notifier now reads the log,
+      and does the same work as before.
+    board: map@second-reader
+  - say: The second reader is the purchase recorder. It picks out the deliveries, and saves "Ines received Heron" in a
+      database for reviews.
+  - say: The relay can die after it copies and before it marks, so a change may be on the log twice. The notifier finds its
+      key taken. The recorder saves the same row again. Neither does harm.
+    note: a change may come twice
+  - say: The log keeps a change for {{log_days}}. A reader that's down for longer has to catch up from the orders' history.
+  term: log
+- step: real-buyer
+  frame: Someone who never bought the lamp opens Heron's page and sends one star. So far, nothing stops them.
+  ask: Ines taps "Write a review" seconds after her parcel arrives. How do we know that she received the lamp?
+  answers:
+    right:
+    - Look for "Ines received Heron" in our own rows, and ask the order service if it isn't there.
+    - Take her from the sign-in, and check her against the deliveries we recorded.
+    wrong:
+    - says: Ask for the order number in the form
+      breaks: Anyone can type a number, so we must look it up in our own records anyway.
+    - says: Refuse if our copy has no row for her
+      breaks: The copy runs a little behind. A buyer who is quick would be refused.
+    - says: Ask the order service about every review
+      breaks: Reviews are rare, so it would cope. But then nobody can post while orders are down.
+  hint: The purchase recorder has been saving something for us. What if it hasn't got to Ines yet?
+  beats:
+  - say: The reviews service takes the buyer from the sign-in, not from the form. Then it looks for the row "Ines received
+      Heron". If it's there, the review is saved.
+    board: buyer-check@ours
+  - say: If it isn't, that proves little. The delivery may be very fresh, or older than the year of rows we keep. So the
+      service asks the order service once.
+    board: buyer-check@ask
+    note: 'our rows, then ask once'
+  - say: If the order service says no, we tell her that we haven't heard it has arrived. If it's down, we say try again
+      soon, and keep her words in the browser.
+  - say: A review whose writer is on record as having received the item is called a verified purchase.
+    board: map@real-buyer
+    note: verified purchase
+  - say: The review's key is the buyer and the item. So she has one review of Heron, and posting again edits it.
+  term: verified-purchase
+- step: star-counts
+  frame: Heron now has six reviews, which is easy. But a best-selling kettle has {{hot_reviews}}.
+  ask: The kettle has {{hot_reviews}} and its page is opened {{hot_loads}}. How do we show the average?
+  answers:
+    right:
+    - Keep a count of each star for the item, and change it when a review is saved.
+    - Keep the number of reviews and the total of stars ready, and update both with each review.
+    wrong:
+    - says: Add an index on the item
+      breaks: An index finds the kettle's reviews faster, but every load still reads all of them.
+    - says: Store just the average
+      breaks: From 4.0 alone, you can't tell what one more 5 makes it. You need to know how many reviews are behind it.
+    - says: Work the averages out once an hour
+      breaks: It's simple, but a new review waits up to an hour, and we agreed on a couple of minutes.
+  hint: What would you need to have written down, so that one more review is one small change?
+  beats:
+  - say: Adding up the kettle's stars on every load reads {{hot_rows}}. One database reads about {{db_rows}}.
+  - say: So keep the answer ready. Each item has one row with five counts, one for each star. Here's Heron before Ines.
+      Twenty stars over five reviews is 4.0.
+    board: star-row@before
+    note: five counts for each item
+  - say: Her 5 adds one to the first count. Now it's 25 over 6, shown as 4.2.
+    board: star-row@after
+  - say: The count changes in the same transaction as the review, so the two can't drift apart. If she edits 5 to 4, one
+      goes down and the other up.
+  - say: A total that's kept up to date as things change is called a precomputed aggregate.
+    note: precomputed aggregate
+  - say: The cost is that two reviews of one item take turns at its row. The whole shop gets {{reviews_peak}} at most, so the
+      turns are short.
+    board: map@star-counts
+  term: precomputed-aggregate
+- step: ready-card
+  frame: At peak, shoppers open {{item_loads}}. Each needs two small reads, the counts and the newest ten reviews. That's
+    {{card_reads}}, and one database serves about {{db_reads}}.
+  ask: Most of those pages show the same rating that someone else saw seconds ago. Where should it come from?
+  answers:
+    right:
+    - From memory. Keep each item's counts and newest reviews in a cache for a short time.
+    - Build it once, keep it for a minute, and let everyone else read that.
+    wrong:
+    - says: Add read copies of the database
+      breaks: It would take {{copies}}, all answering the same small question again and again.
+      shows: card-load@asked
+    - says: Keep the cards until a review changes
+      breaks: Then every change must clear the right card. And a slow load that read the old rows can put the old card
+        back just after.
+  hint: How many different answers are there for Heron's page in one minute?
+  beats:
+  - say: Everyone on Heron's page needs the same thing, the counts and the newest ten reviews. Call it Heron's card.
+    board: item-card@card
+  - say: Keep it in a cache, a fast store in memory such as Redis. The first load builds it, and the rest read memory until
+      the minute is over.
+    board: item-card@life
+    note: 'cache: a card for a minute'
+  - say: In a busy minute people open many items, so {{card_misses}} still build a card. One database can take that.
+    board: card-load@cards
+  - say: When a review changes, we do nothing. The old card is gone within a minute, and that's fresh enough.
+  - say: But Ines should see her own review at once, and the card is the same for everyone. So her browser keeps a mark that
+      says she just reviewed Heron.
+  - say: A load with that mark also reads her one row. Everyone else costs the database nothing.
+    board: map@ready-card
+    note: her own review, read directly
+  term: cache
+- step: check-first
+  frame: Vic sells a rival lamp. He buys a Heron, receives it, and posts one star with a link to his own shop. Heron would drop
+    from 4.2 to 3.7.
+  ask: Vic really bought the lamp, and his review is an advert for his own shop. When should we catch it?
+  answers:
+    right:
+    - Before it shows or counts. Save it as pending, check it, and then publish or refuse.
+    - Hold every new review back until a check has passed, and only then add its star.
+    wrong:
+    - says: Only buyers can post, so spam can't get in
+      breaks: Vic paid for a Heron and received it. For the price of one lamp, he's in.
+    - says: Show it, and take it down when shoppers report it
+      breaks: Until someone does, the advert is on the page, and in the average.
+    - says: Check it while the writer waits
+      breaks: Then the writer waits for the model, and nobody can post when it's down.
+    - says: Let the model refuse everything it isn't sure about
+      breaks: Honest buyers with an odd way of writing lose their reviews, and nobody looks again.
+  hint: We get few enough reviews to look at each one. What should its state be until we have?
+  beats:
+  - say: A new review is saved as pending. Nobody else sees it, and its star isn't counted yet.
+  - say: A worker, the checker, takes pending reviews. It runs simple rules, such as links and phone numbers. Then a model, trained on
+      reviews that people have judged, scores the text for spam and abuse.
+    board: review-states@check-first
+  - say: Clearly fine is published. Clearly bad is refused, and the writer is told why. The rest go to a moderation queue,
+      where a person decides.
+    note: 'moderation queue: a person decides'
+  - say: The star now counts when the review is published, still in one transaction. And that runs only if the review is still
+      pending, so a second verdict counts nothing.
+    note: count the star when published
+  - say: Ines sees hers at once, marked "being checked". Most appear within seconds.
+  - say: The unsure ones are the cost. {{human_checks}} takes {{moderators}}. If the checker is down, reviews wait, and pages
+      carry on.
+    board: map@check-first
+  term: moderation-queue
+- step: fake-burst
+  frame: A phone cable has 20 reviews, averaging 2.5. Its seller pays 30 people to buy it and write five stars, and they all
+    post within an hour.
+  ask: Thirty real orders and thirty well-written reviews of one cable, all five stars, all within an hour. What gives them
+    away?
+  answers:
+    right:
+    - That there are thirty in an hour. Count an item's reviews over time, and hold them when they jump.
+    - Look at the group, not at each review. One item suddenly getting many is odd.
+    wrong:
+    - says: A better model for each review
+      breaks: Each review reads like an honest one. What's odd is that there are thirty.
+    - says: Limit how many reviews an account can post
+      breaks: Each account posts only one.
+    - says: Refuse new reviews once an item gets too many
+      breaks: A popular sale item would lose its honest reviews too. Holding them only makes them late.
+  hint: Each one alone looks fine. What does the item's last hour look like, next to its usual day?
+  beats:
+  - say: Fake orders placed to earn reviews from real buyers are called brushing. Here's the cable's hour.
+    board: cable-hour@arrive
+    note: brushing
+  - say: Before it publishes, the checker counts the item's reviews of the last hour. If there are at least {{burst_min}}, and that's many times
+      the item's usual, it puts the item on hold.
+    board: cable-hour@hold
+  - say: Nine were already published, so the cable shows 3.3 for a while. The rest wait, and a moderator sees the whole hour
+      together, with the new accounts and the same phrases.
+  - say: The moderator removes the nine and refuses the rest. Removing takes the star back out, but only if the review is
+      still published, so it's never taken out twice.
+    board: cable-hour@removed
+  - say: An honest sale can cause a burst too. Then the moderator lifts the hold, and the reviews publish, only late.
+    board: review-states@fake-burst
+    note: hold, don't refuse
+  - say: Spread over four hours, the same fakes would stay under that. So the checker makes the same test on the last day.
+    note: test the hour, and the day
+  - say: Holds are more work for the team, most of all on a sale day. And a patient seller who buys two a day gets past
+      both tests.
+    board: map@fake-burst
+  term: brushing
+recap:
+- say: Here's the whole system. We followed one order, and added a part wherever it got stuck.
+  board: map
+- say: The notice is saved with the step, so a crash can't lose it. Each message has its own row, and every try carries the
+    same id.
+  board: flow-notice
+- say: The delivered change goes on a log, and that's the bridge. One reader tells Ines, and the other lets her review.
+- say: Her review is checked first, then published and counted in one act. Pages read a card from memory.
+  board: flow-review
+- say: If you remember one thing, make it this. Save the change and the note about it together, and make the second time
+    harmless.

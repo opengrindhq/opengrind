@@ -1,0 +1,762 @@
+# Order status notifications and item reviews: the story's spine, written before any other file.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml;
+# a picture is an id in figures.yaml (map:<step> is the growing map's stage for that step;
+# <figure>:<group> is a staged figure shown up to that group).
+#
+# The values the numbers are worked out from are all assumptions, and are in numbers.yaml.
+outline: 1
+question: hld-order-status-notifications-and-item-reviews
+
+hard: >-
+  It looks like two systems, and volume isn't what makes the first one hard. A
+  status change crosses several machines and a provider we don't run, and any of
+  them can die between doing its work and noting it down. That is where a notice
+  gets lost or sent twice. Reviews are the opposite: few are written, and tens of
+  thousands of pages a second read them. The rating must stay cheap to read and
+  right when a review is edited, refused or removed, even one from a real buyer.
+
+way_in:
+  main: follow-one-thing
+  also: [break-every-step, grow-by-requirement]
+  why: >-
+    The two jobs meet at one moment: the parcel is delivered. That change sends
+    the last notice, and it also proves that the buyer may review. So we follow
+    one order from paid, to delivered, to the review its buyer writes, to the
+    rating the next shopper sees. The reader never has to switch systems. The
+    order carries them across. Each part appears where the order would otherwise
+    get stuck: a server dies and the notice is lost, a retry repeats it, an old
+    notice turns up after a newer one. Then the delivered change needs a second
+    reader, and that is the bridge into reviews. After it, one review meets a
+    busy page and then a bad actor. Grow by requirement alone would tell two
+    separate stories, and the bridge between them is what most answers miss.
+
+example:
+  story: >-
+    Ines buys a desk lamp called Heron: order 4812. She wants an email for every
+    step, and a text as well when it's shipped and when it's delivered. We follow
+    the order through paid, packed, shipped and delivered. Then Ines gives the
+    lamp five stars, and Dev, who is still choosing a lamp, sees the new rating.
+    Later Vic, who sells a rival lamp, buys a Heron only to review it.
+  small: >-
+    Before Ines, Heron has five reviews: three of 5 stars, one of 4 and one of 1.
+    That's 20 stars over 5, an average of 4.0. Her 5 makes it 25 over 6, shown as
+    4.2. Vic's 1 star would make it 26 over 7, shown as 3.7. In step 11 a phone
+    cable has 20 reviews adding up to 50 stars, an average of 2.5. Thirty bought
+    reviews of 5 stars would make it 200 over 50, which is 4.0.
+  values:
+    buyer: Ines
+    order: '4812'
+    item: Heron
+    shopper: Dev
+    rival: Vic
+    chosen: {email: [paid, packed, shipped, delivered], text: [shipped, delivered]}
+    monday: {paid: '08:40', packed: '09:10', shipped: '11:00', email_down: '09:00 to 14:00'}
+    wednesday: {delivered: '15:20'}
+
+scope:
+  asks:
+    - you: Who tells us that an order moved?
+      them: Payment, the warehouse and the carrier each report to the order service. Sometimes a report comes twice, or late.
+    - you: How soon should a notice arrive?
+      them: Within a minute on a normal day.
+    - you: If we truly can't tell whether a text went out, should we send it again or stay silent?
+      them: Send it again. A rare double is better than silence.
+    - you: If a notice is held up and the order has moved on, does the customer still want it?
+      them: No, the newer notice is enough. The paid notice is the exception. It's also the receipt, so it always goes.
+    - you: Can someone review an item they sent back?
+      them: Yes. They received it, so they may review it. One review per buyer for each item, and they can edit it.
+    - you: How fresh must the rating on an item page be?
+      them: Within a couple of minutes is fine, but the writer should see their own review at once.
+  must:
+    - Tell the customer about each step of their order, on the channels they chose for it.
+    - Take a review only from someone who received the item, one for each item.
+    - Show an item's average, its count of each star, and its recent reviews.
+    - Keep spam and abuse off the page, and out of the average.
+  well:
+    - 'No change is forgotten when a machine dies, and a repeat reaches the customer only when a provider can''t, or can no longer, recognise it.'
+    - '{{item_loads}} at peak, against {{reviews_peak}} posted.'
+  not_now:
+    - Taking payment, packing and choosing a carrier. We only hear the results.
+    - Marketing messages, and quiet hours at night.
+    - Photos and videos in reviews, and replies from sellers.
+
+numbers_that_matter:
+  - n: changes_peak
+    decides: 'Each change is written four times in the order database, {{order_writes}} against the {{db_writes}} it takes. So the first half is about failures, not size.'
+  - n: item_loads
+    decides: The rating must be ready before a page asks, and most pages must not reach the database.
+  - n: reviews_peak
+    decides: Reviews are rare enough to check every one, and to update the rating in the same step that publishes it.
+
+steps:
+  - id: send-in-call
+    title: Tell Ines that her order moved
+    reason:
+      kind: requirement
+      says: 'The carrier reports that order 4812 has shipped, and Ines should hear about it.'
+    idea: >-
+      One order service and one order database. The steps have numbers: paid 1, packed 2,
+      shipped 3, delivered 4. The service adds the step to the order's history, once
+      for each order and step, and then calls an email provider, a company that
+      delivers email for us. If the same report comes twice, the history already has
+      it, so nothing more happens. The order's own row only moves up: it changes only
+      if the new step is higher, in one update. So a late packed report can't pull a
+      shipped order back. It still joins the history, and a step that is new there is
+      still told, however late. That matters for a late paid report, whose notice is
+      the receipt.
+    moves: [simplest-design, tiny-example]
+    cost: The carrier's call waits until the email provider answers.
+    leaves_open: The save and the email are two separate acts, and the server can die between them.
+    numbers: []
+    term: conditional-update
+    pictures: [order-steps, map:send-in-call]
+    ask: The carrier reports that Ines's order has shipped. What's the least we need to email her?
+    wrong:
+      - says: 'Let the app ask for the status every few seconds'
+        breaks: 'Ines hears nothing while the app is closed, and she asked for an email'
+    exit: What happens when the carrier reports a step, and what changes if the report is a repeat, or late?
+
+  - id: outbox
+    title: Keep a notice when a server dies
+    reason:
+      kind: example
+      says: >-
+        The service saves shipped at 11:00 and dies before it calls the provider.
+        The history has shipped, so when the carrier reports again, nothing happens.
+        Ines never hears.
+    idea: >-
+      Write down the need to send in the same transaction as the step. The order
+      becomes shipped, and a row "4812, shipped, not done" goes into a second
+      table, the outbox. Both are saved or neither is. Every step that is new to the
+      history gets its outbox row this way, once, even a paid report that comes late. A separate worker, the
+      notifier, looks for rows that aren't done every second, sends the email and
+      marks the row done. If the notifier dies, the row is still waiting when it
+      restarts. The carrier no longer waits for the email.
+    moves: [wrong-answer-failing, options-with-verdicts, real-sql]
+    options:
+      - try: 'Send first, then save the step'
+        verdict: breaks
+        why: 'a server that dies in between has told Ines about a step that the order page doesn''t show'
+      - try: 'Save the step, then put a message on a queue'
+        verdict: breaks
+        why: 'the server can die between those two as well. The gap has only moved'
+      - try: 'Save the step and a row that says "tell Ines", in one transaction'
+        verdict: 'our pick'
+    cost: >-
+      One more row for every change, and up to a second's wait before the notifier
+      sees it. If the notifier dies after the email and before its mark, the email
+      goes twice. Step 4 comes back to that.
+    leaves_open: The notifier sends one email for each row. Ines wants a text too.
+    numbers: []
+    term: transactional-outbox
+    pictures: [crash-between, 'one-transaction', map:outbox]
+    ask: The server saved shipped, then died before it called the provider. How do we make sure that Ines still hears?
+    wrong:
+      - says: 'Send the email first, then save the step'
+        breaks: 'a crash in between leaves Ines told about a step that was never saved'
+      - says: 'Put a message on a queue after the save'
+        breaks: 'the server can die between the save and the queue, and we''re back where we started'
+      - says: 'Let the carrier report again'
+        breaks: 'the history already has shipped, so the repeated report changes nothing'
+    exit: Why must the outbox row be saved in the same transaction as the order's new step?
+
+  - id: each-channel
+    title: Send on each channel she chose
+    reason:
+      kind: example
+      says: >-
+        For shipped, Ines chose email and text. The email goes out and the text
+        fails. If the notifier runs the whole row again, she gets a second email.
+    idea: >-
+      Give every message its own row. The notifier reads Ines's choices and writes
+      one send for each channel into a notices database: "4812, shipped, email"
+      and "4812, shipped, text". Each send has its own state, so the text can be
+      tried again while the email stays sent. Separate workers, the senders, take
+      the sends and call the providers. The notifier writes all the sends of a
+      change in one transaction, together with one row for the change itself, whose
+      key is the order and the step. If it dies and reads the change again, that
+      key is taken, so it plans nothing twice.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Send on every channel, then mark the change done'
+        verdict: breaks
+        why: 'one failed text repeats the email on every try'
+      - try: 'One row for each message'
+        verdict: 'our pick'
+    cost: >-
+      A second database. Each send is written three times: planned, taken by a sender,
+      and marked. That's {{notice_writes}} at peak. With the order database's own
+      {{order_writes}}, it's more than one database takes. Her choices are read once, when the
+      sends are planned, so a setting she changes a second later counts from the next step.
+    leaves_open: A text has its own row now. But the sender can still die between the provider's call and its mark.
+    numbers: [notice_writes, order_writes, db_writes]
+    term: fan-out
+    pictures: [channel-sends, map:each-channel]
+    ask: Ines wants an email and a text. The email works and the text fails. What should we have written down?
+    wrong:
+      - says: 'Try the whole notice again'
+        breaks: 'she gets the email again each time the text fails'
+      - says: 'Skip the text, since the email got through'
+        breaks: 'she chose both, and a missed text is a missed notice'
+    exit: Why does each channel get its own row, and what stops the notifier from planning the same change twice?
+
+  - id: sent-twice
+    title: Try again without sending twice
+    reason:
+      kind: example
+      says: >-
+        A sender asks the text provider to send Ines's text. The provider sends
+        it. The sender dies before it marks the row. The row still looks unsent,
+        so a second sender takes it, and her phone buzzes twice.
+    idea: >-
+      We can't make the provider's send and our mark one act. So we make the second
+      call harmless. Each send's row has an id, and every call for it carries that
+      same id. A provider that has seen the id answers "already sent" and sends
+      nothing. The id is called an idempotency
+      key. Now another try is safe, so a sender that gets no answer calls again.
+      A sender claims a row before it calls, for {{claim_life}}. That's well over the
+      {{call_timeout}} it waits for an answer, so a sender that is still working keeps its row. If
+      it dies, the claim runs out and another sender takes the row. A sender that wakes
+      up late can't mark a row it no longer holds.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Mark the row sent before the call'
+        verdict: breaks
+        why: 'a sender that dies between the mark and the call leaves a text that nobody will ever send'
+      - try: 'Mark it after the call, and try again with no id'
+        verdict: 'works at a cost'
+        why: 'nothing is missed, but each lost answer may be a second text'
+      - try: 'Mark it after the call, and send the same id on every try'
+        verdict: 'our pick'
+    cost: >-
+      The promise is only as good as the provider's memory. Those that take an id keep
+      it for a limited time, and some take none. There we chose a rare double over silence.
+      For a push message, the push service can replace the earlier one that has the same id.
+    leaves_open: A send can now wait for hours while a provider is down. Meanwhile the order keeps moving.
+    numbers: [claim_life, call_timeout]
+    term: idempotency-key
+    pictures: [lost-mark, map:sent-twice]
+    ask: The provider sent the text, but our sender died before it noted that down. What should the next sender do?
+    wrong:
+      - says: 'Mark the row sent before calling'
+        breaks: 'a crash between the mark and the call loses the text for good'
+      - says: 'Let only one sender take each row'
+        breaks: 'the first sender is dead. Someone must take its row, and that second call is the problem'
+      - says: 'Use a queue that delivers exactly once'
+        breaks: 'the queue can''t see inside the provider, so it doesn''t know whether the text went out'
+    exit: The sender can't know whether the text went out. Why is it safe to call again, and when isn't it?
+
+  - id: overtaken
+    title: Drop a notice that the order has passed
+    reason:
+      kind: example
+      says: >-
+        The email provider is down from 09:00 to 14:00. Order 4812 is packed at
+        09:10 and shipped at 11:00, and both emails wait. At 14:00 the
+        shipped email gets through. At 14:03 Ines reads that her lamp is packed.
+    idea: >-
+      The steps already have numbers. Just before each call, the sender looks at the
+      order's other sends on the same channel. If one is planned there for a higher
+      step, this one is old news, and the sender marks it skipped. It looks at one channel
+      only, because a text that is planned may never arrive, and then the email is all
+      she has. Paid is never skipped, because it's the receipt. The same rule drops a
+      packed report that reached us late.
+    moves: [tiny-example, options-with-verdicts, real-sql]
+    options:
+      - try: 'Send an order''s notices strictly one after another'
+        verdict: 'works at a cost'
+        why: 'the order is right, but a stuck packed email holds back shipped, and at 14:00 Ines gets both at once'
+      - try: 'Skip a notice once a newer one is planned on its channel'
+        verdict: 'our pick'
+    cost: >-
+      Ines may never get the packed email. We agreed that this is fine, and the
+      order page still shows every step. The check and the call are two acts, so
+      two steps seconds apart can still arrive in the wrong order. Each message
+      gives the time of its step. On a channel with nothing newer planned, an old notice
+      still goes.
+    leaves_open: Ines's notices are right. On Wednesday her parcel is delivered, and now she may write a review.
+    numbers: []
+    term: null
+    pictures: [late-packed, map:overtaken]
+    ask: The email provider was down all morning. Shipped has just gone out, and the packed email is still waiting. What should happen to it?
+    wrong:
+      - says: 'Send it. A notice must never be missed'
+        breaks: 'it tells Ines that a parcel already on its way is still in the warehouse'
+      - says: 'Hold shipped until packed has gone out'
+        works_at_a_cost: 'the order is right, but one stuck email holds back the news she wants'
+    exit: 'What tells a sender that an email is old news, why does it look only at the same channel, and which notice does it send anyway?'
+
+  - id: second-reader
+    title: Share the delivered change with reviews
+    reason:
+      kind: requirement
+      says: >-
+        Only someone who received the item may review it, so the reviews side has
+        to hear about every delivery. But the outbox has one reader: the notifier
+        marks a row done, and it's gone for anyone else.
+    idea: >-
+      Put the changes where many can read them. A small worker, the relay, copies
+      each outbox row onto a log, such as Kafka, and marks it done once the log has stored it. A log is a list
+      that only grows at its end, and reading takes nothing out. Each reader keeps its own
+      place. The notifier now reads the log instead of the outbox, and does the same work.
+      A second reader, the purchase recorder, picks out the delivered changes and saves
+      "Ines received Heron" in a reviews database. Each change carries the buyer and the
+      items, so it has nothing to look up. The log keeps changes for {{log_days}}. If one reader is slow or down, the other doesn't notice.
+    worked: >-
+      The relay can die after it copies a row and before it marks it, so a change
+      can be on the log twice. Both readers already cope. The notifier finds the
+      key for order 4812 and delivered taken. The recorder saves the same buyer
+      and item again, which changes nothing.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Let the notifier also call the reviews side'
+        verdict: 'works at a cost'
+        why: 'when reviews are slow, notices are slow, and each new use of the changes is more code in the notifier'
+      - try: 'Give the outbox a done mark for each reader'
+        verdict: 'works at a cost'
+        why: 'fine for two readers, but every one of them keeps polling the order database'
+      - try: 'Copy the changes onto a log, and let each reader keep its place'
+        verdict: 'our pick'
+    cost: 'One more system to run, and every reader must cope with seeing a change twice. A reader that is down for longer than {{log_days}} misses changes, and has to read the orders'' history to catch up.'
+    leaves_open: The reviews side now knows who received what. Nothing uses it yet.
+    numbers: [log_days]
+    term: log
+    pictures: ['two-readers', map:second-reader]
+    ask: The notifier marks the delivered row done. How does the reviews side hear about the same delivery?
+    wrong:
+      - says: 'Have the notifier call the reviews side too'
+        works_at_a_cost: 'a slow reviews side now holds back notices'
+      - says: 'Put both on one queue'
+        breaks: 'a queue hands each message to one worker, so each delivery reaches either notices or reviews, not both'
+    exit: Why can two readers share one log, and what must each do when it sees a change twice?
+
+  - id: real-buyer
+    title: Take a review only from a real buyer
+    reason:
+      kind: example
+      says: 'Someone who never bought the lamp opens Heron''s page and sends one star.'
+    idea: >-
+      The reviews service never trusts the request to say who bought what. It takes
+      the buyer from the sign-in, and looks for the row "Ines received Heron". If
+      it's there, the review is saved. If it isn't, the delivery may be too fresh
+      or too old for our copy, so the service asks the order service once before
+      it refuses. The review's key is the buyer and the item. Ines can't have
+      two, and posting again edits the first.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Send the order number with the review, and trust it'
+        verdict: breaks
+        why: 'a request can hold any order number, including someone else''s'
+      - try: 'Ask the order service about every review'
+        verdict: 'works at a cost'
+        why: 'reviews are rare, so it copes, but nobody can post while orders are down'
+      - try: 'Look in our own rows, and ask the order service only on a miss'
+        verdict: 'our pick'
+    cost: >-
+      A row for every item delivered, {{purchase_year_bytes}} a year. A year fits on one database, so
+      that is what we keep, and older buyers take the slower path. If the order
+      service is down on a miss, we say "try again soon". A missing row in our copy
+      alone never refuses anyone. If the carrier's delivered report hasn't reached the order
+      service either, we say that we haven't heard of the delivery yet.
+    leaves_open: Heron now has a sixth review. The page has to show the new average.
+    numbers: [purchase_year_bytes]
+    term: verified-purchase
+    pictures: [buyer-check, map:real-buyer]
+    ask: Ines taps "Write a review" seconds after her parcel arrives. How do we know that she received the lamp?
+    wrong:
+      - says: 'Ask for the order number in the form'
+        breaks: 'anyone can type a number, so we must look it up in our own records anyway'
+      - says: 'Refuse if our copy has no row for her'
+        breaks: 'the copy runs a little behind, so a buyer who is quick gets refused'
+    exit: Why does a missing row lead to a question to the order service, and not to a refusal?
+
+  - id: star-counts
+    title: Show the average without reading every review
+    reason:
+      kind: number
+      n: hot_rows
+      against: db_rows
+      says: >-
+        A best-selling kettle has {{hot_reviews}}, and its page loads {{hot_loads}}. Adding up its
+        stars on every load would read {{hot_rows}}, and one database reads about {{db_rows}}.
+    idea: >-
+      Keep the answer ready. Each item has one row with five counts, one for each
+      star. Saving Ines's review adds one to Heron's count of 5 stars, in the same
+      transaction, so the two can't disagree. A page reads one row and works out
+      the average. If Ines edits 5 stars to 4, one count goes down and another goes
+      up. The five counts also draw the bars that shoppers look at.
+    worked: >-
+      Heron's row reads three 5s, one 4 and one 1: 20 stars over 5 reviews, 4.0.
+      Ines's 5 makes four 5s: 25 over 6, shown as 4.2.
+    moves: [breaking-number, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Work the averages out once an hour'
+        verdict: 'works at a cost'
+        why: 'simple, but a new review waits up to an hour, and most items are added up again for nothing'
+      - try: 'Store only the average'
+        verdict: breaks
+        why: 'from 4.0 alone, nobody can tell what one more 5 makes it'
+      - try: 'Store five counts, changed with the review'
+        verdict: 'our pick'
+    cost: >-
+      Every review also writes to its item's row, and two reviews of one item take
+      turns. The whole shop takes {{reviews_peak}} at peak, so the turns are short.
+    leaves_open: Each page is a small read now. But there are a lot of pages.
+    numbers: [hot_reviews, hot_loads, hot_rows, db_rows, reviews_peak]
+    term: precomputed-aggregate
+    pictures: [star-row, map:star-counts]
+    ask: The kettle has {{hot_reviews}} and its page loads {{hot_loads}}. How do we show the average?
+    wrong:
+      - says: 'Add an index on the item'
+        breaks: 'an index finds the kettle''s reviews faster, but every load still reads all of them'
+      - says: 'Store just the average'
+        breaks: 'a new star can''t be added to an average without the number of reviews behind it'
+    exit: Why keep five counts and not one average, and why change them in the review's own transaction?
+
+  - id: ready-card
+    title: Serve busy item pages from memory
+    reason:
+      kind: number
+      n: card_reads
+      against: db_reads
+      says: >-
+        At peak we serve {{item_loads}}. Each one reads the counts and the newest ten
+        reviews. That's {{card_reads}}, and one database serves about {{db_reads}}.
+    idea: >-
+      Every shopper on Heron's page needs the same small thing: the five counts and
+      the newest ten reviews. Call it Heron's card. Keep each card in a cache, such as
+      Redis, for {{card_life}}. The first load after that builds it again from the database, and
+      the rest read memory. Nobody has to clear a card when a review changes. It's
+      simply gone within a minute. Ines should see her own review at once, and a shared
+      card can't know who is looking. So the browser that has just posted keeps a mark, "I
+      reviewed this item", for as long as a card lives. Only loads that carry it read her
+      one row from the database.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add copies of the database for reads'
+        verdict: 'works at a cost'
+        why: 'it takes {{copies}}, each doing the same small work again and again'
+      - try: 'Delete the card whenever a review changes'
+        verdict: 'works at a cost'
+        why: 'fresher, but a load that read the old rows can put the old card back just after the delete'
+      - try: 'Keep each card for a minute and let it run out'
+        verdict: 'our pick'
+    cost: >-
+      A card can be about a minute old. We agreed that this is fine. A few loads, from
+      people who have just posted, read one more row. In a busy
+      minute the loads touch many different items, so {{card_misses}} still build a card, which
+      one database can take.
+    leaves_open: Whatever is saved shows to everyone within a minute, including a review that shouldn't.
+    numbers: [item_loads, card_reads, db_reads, card_life, card_misses, copies]
+    term: cache
+    pictures: [card-load, item-card, map:ready-card]
+    ask: 'We serve {{item_loads}} at peak, and most show the same rating that someone else saw seconds ago. Where should it come from?'
+    wrong:
+      - says: 'Add read copies of the database'
+        works_at_a_cost: 'a row of databases, all answering the same small question'
+      - says: 'Keep the cards until a review changes'
+        works_at_a_cost: 'every change must then clear the right card, and a slow reader can put the old one back'
+    exit: 'How old can a card be, why does nobody need to clear it, and how does Ines still see her own review at once?'
+
+  - id: check-first
+    title: Check a review before it shows
+    reason:
+      kind: example
+      says: >-
+        Vic sells a rival lamp. He buys a Heron, receives it, and posts one star
+        with a link to his own shop. He's a real buyer, so he gets through. Heron
+        drops from 4.2 to 3.7.
+    idea: >-
+      Buying proves who may write. It says nothing about what they write. So a new
+      review is saved as pending, and it isn't counted or shown yet. A worker, the
+      checker, reads pending reviews. It runs simple rules, such as links and phone
+      numbers, then a model that scores spam and abuse. Clearly fine is published.
+      Clearly bad is refused, and the writer is told why. The rest wait in a
+      moderation queue for a moderator, a person who decides. In the database they are still pending. The star is now counted when the review is
+      published, not when it's posted, still in one transaction. That update runs only
+      if the review is still pending, so a second verdict counts nothing.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Check inside the post, before we answer'
+        verdict: 'works at a cost'
+        why: 'the writer waits for the model, and nobody can post when it''s down'
+      - try: 'Show it at once, and take it down if someone reports it'
+        verdict: 'works at a cost'
+        why: 'every shopper until then sees the advert, and the wrong average'
+      - try: 'Save it as pending, and publish it after the check'
+        verdict: 'our pick'
+    cost: >-
+      Most reviews appear seconds later. Ines sees hers at once, marked "being
+      checked", and her account lists it until it's decided. The unsure ones, {{human_checks}},
+      take a team of {{moderators}}. If the checker is down, reviews wait and pages carry on.
+    leaves_open: The checker reads one review at a time. Some fakes look fine one at a time.
+    numbers: [human_checks, moderators]
+    term: moderation-queue
+    pictures: ['review-states:check-first', map:check-first]
+    ask: Vic really bought the lamp, and his review is an advert for his own shop. When should we catch it?
+    wrong:
+      - says: 'Only buyers can post, so spam can''t get in'
+        breaks: 'Vic paid for a Heron and received it. For the price of one lamp he''s in'
+      - says: 'Wait until shoppers report it'
+        works_at_a_cost: 'the advert is on the page, and in the average, until someone does'
+      - says: 'Let the model refuse everything it isn''t sure about'
+        breaks: 'honest buyers with an odd way of writing lose their reviews, and nobody looks again'
+    exit: When does a review's star reach the counts now, and what happens if two checkers judge the same review?
+
+  - id: fake-burst
+    title: Catch fakes that arrive together
+    reason:
+      kind: example
+      says: >-
+        A cable has 20 reviews averaging 2.5, and gets one or two a day. Its seller
+        pays 30 people to buy it and write five stars. Each review reads well and
+        comes from a real order. All 30 land in one hour, and 2.5 would become 4.0.
+    idea: >-
+      Fake orders placed to earn real-buyer reviews are called brushing. To catch it,
+      look at the group and not the review. Before it publishes, the checker counts
+      how many reviews the item got in the last hour. If there are at least {{burst_min}}, and that is many times
+      the item's usual, it puts the item on hold. It makes the same test on the last day, for fakes that are spread out. New reviews of it stay pending, and a
+      moderator sees the whole hour together: new accounts, the same address, the
+      same phrases. Fakes already published are removed. Removing is one more change
+      of state. It takes the star back out in the same transaction, and only if the
+      review is still published, so two removals don't subtract twice. Reports from
+      shoppers land on the same desk.
+    worked: >-
+      The first nine fakes are published: 95 stars over 29, shown as 3.3. The tenth
+      sets off the hold, so it and the next twenty wait. The moderator removes the
+      nine and refuses the rest, and the cable is back to 50 over 20, which is 2.5.
+    moves: [tiny-example, wrong-answer-failing]
+    cost: >-
+      A sale can cause an honest burst, and on a sale day many items may be held at
+      once. Those reviews are only late: the moderator lifts the hold and they publish.
+      But holds and shoppers' reports are work on top of the unsure reviews, and the team of
+      {{moderators}} was sized for those alone. And a patient seller who buys two fakes
+      a day passes both tests. Checkers side by side may let one or two
+      more through before the hold, and the moderator sees those too.
+    leaves_open: Nothing the question asked for. This is the final design.
+    numbers: [burst_min, moderators]
+    term: brushing
+    pictures: [cable-hour, 'review-states:fake-burst', map:fake-burst]
+    ask: Thirty real orders and thirty well-written reviews of one cable, all five stars, all within an hour. What gives them away?
+    wrong:
+      - says: 'A better model for each review'
+        breaks: 'each review reads like an honest one. What''s odd is that there are thirty'
+      - says: 'Limit how many reviews an account can post'
+        breaks: 'each account posts only one'
+      - says: 'Refuse new reviews once an item gets too many'
+        breaks: 'a popular sale item would lose its honest reviews too. Holding them loses nothing'
+    exit: Why does a burst put reviews on hold and not refuse them, and what happens to the stars already counted?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-notice
+      title: A delivery becomes a text
+      lines:
+        - The carrier reports order 4812 delivered. The order service saves step 4 and an outbox row in one transaction.
+        - The relay copies the row onto the log, and the notifier reads it there.
+        - The notifier looks up Ines's choices, and saves an email send and a text send.
+        - A sender claims the text, and checks that no higher step is planned on that channel.
+        - It calls the text provider with the send's id.
+        - The provider answers, and the sender marks the text sent.
+    - id: flow-review
+      title: Five stars, from Ines to Dev
+      lines:
+        - The purchase recorder reads the same delivered change, and saves that Ines received Heron.
+        - Ines posts five stars. The reviews service finds that row, and saves her review as pending.
+        - The checker reads the review and finds nothing wrong.
+        - In one transaction it marks the review published and adds one to Heron's count of 5 stars.
+        - Dev opens Heron. Its old card has run out, so the cache has none.
+        - The reviews service reads the five counts and the newest ten reviews.
+        - It saves them as a new card for the next minute, and Dev sees 4.2 from six reviews.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: relay-gaps
+    title: 'A relay that skips a row'
+    covers: >-
+      why "rows after the last id I read" misses a transaction that commits late, so
+      the relay reads rows by their done mark; two relays, and who takes over when
+      one dies; clearing old outbox rows; keeping one order's changes in one part of the log
+    pictures: [late-commit]
+  - id: dead-channel
+    title: 'When a channel stops working'
+    covers: >-
+      a dead phone number or a full mailbox, what the provider tells us later, how
+      long tries go on and how they spread out, falling back to another channel, pausing a
+      channel whose provider is down, and a second provider that doesn't know the first one's ids
+    pictures: [fall-back]
+  - id: sale-day
+    title: 'Enough senders for a sale day'
+    covers: >-
+      calls in flight at peak from the send rate and a slow provider's answer time,
+      a spare for each channel, a provider that hangs, each provider's own limit, whether a notice still
+      arrives within a minute, which notices go first when a line forms, and splitting
+      both databases by order number
+    pictures: [minute-path]
+  - id: two-parcels
+    title: 'An order in two parcels'
+    covers: >-
+      steps kept for each parcel and not for the order, every key that has to follow (history,
+      outbox, planned row, sends, skip check, hourly check), paid as the whole order's, what "shipped" says when
+      half has shipped, which items the delivered change opens for review, and
+      cancelled orders, which leave the line of numbered steps
+    pictures: [parcel-steps]
+  - id: edit-review
+    title: 'Editing a review while it is checked'
+    covers: >-
+      a clean review edited into an advert, the old text staying up beside a pending
+      draft until that passes, and a verdict that names the version it read so it can't publish
+      another
+    pictures: [edit-race]
+  - id: lost-store
+    title: 'When a database or the cache dies'
+    covers: >-
+      standbys that have a save before it is answered, a log that stores a change on several
+      machines, what people notice during the switch; then an empty cache, with every load reaching the database at once, what one database can take, the item
+      page without its reviews for a while, a spare copy of the cache, and cards
+      that run out at slightly different times
+  - id: audit
+    title: 'Checking that nothing was missed'
+    covers: >-
+      a job that compares order steps with planned sends and flags what has waited
+      too long, a nightly recount of stars against the counts, and the few graphs to watch
+  - id: more-reviews
+    title: 'Paging and sorting reviews'
+    covers: >-
+      the pages after the first ten, reading on from the last one seen, "most
+      helpful" and its votes, filtering by star, and when reviews need more than one database
+
+pictures:
+  - id: question
+    shows: 'An order''s steps in, notices and an item''s rating out'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [send-in-call, outbox, each-channel, second-reader, real-buyer, ready-card, check-first, fake-burst]
+    note: >-
+      Two halves, notices above and reviews below, joined by the log. sent-twice and overtaken show the
+      stage before, as does star-counts. The relay takes the outbox from the notifier at second-reader.
+      fake-burst adds only the shopper's report and the moderator's removal. final is the last stage.
+  - id: order-steps
+    shows: 'Order 4812: paid, packed, shipped, delivered, and what Ines hears at each'
+    kind: 'hand-made drawing of a parcel''s path'
+    look: sketch
+    where: send-in-call
+  - id: crash-between
+    shows: 'The service saves shipped, then dies before the email'
+    kind: 'sequence with a crash'
+    look: sketch
+    where: outbox
+  - id: one-transaction
+    shows: 'The order''s row and its outbox row, saved together'
+    kind: 'two small tables inside one frame, staged'
+    look: sketch
+    where: outbox
+    stages: [before, saved, done]
+  - id: channel-sends
+    shows: 'Shipped, Ines''s choices, and the two sends they make'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: each-channel
+    stages: [change, choices, sends, text-fails]
+  - id: lost-mark
+    shows: 'One text, two calls, the same id'
+    kind: 'sequence, staged'
+    look: sketch
+    where: sent-twice
+    stages: [first-call, second-call]
+  - id: late-packed
+    shows: 'Two emails on one channel while its provider is down'
+    kind: 'bands on a time axis'
+    look: clean
+    where: overtaken
+    stages: [without-the-rule, with-the-rule]
+  - id: two-readers
+    shows: 'One list of changes, and each reader''s place in it'
+    kind: 'numbered log with two pointers, staged'
+    look: sketch
+    where: second-reader
+    stages: [changes, places]
+  - id: buyer-check
+    shows: 'Ines''s review: found, or asked about once'
+    kind: 'flow with two decisions'
+    look: sketch
+    where: real-buyer
+  - id: star-row
+    shows: 'Heron''s five counts, before and after Ines'
+    kind: 'hand-drawn star bars, two stages'
+    look: sketch
+    where: star-counts
+    stages: [before, after]
+  - id: card-load
+    shows: 'Small reads a second, with and without the cards, to scale'
+    kind: 'bars'
+    look: clean
+    where: ready-card
+  - id: item-card
+    shows: 'Heron''s card: what is on it, and its minute in memory'
+    kind: 'hand-made drawing with a short timeline'
+    look: sketch
+    where: ready-card
+  - id: review-states
+    shows: 'The states of a review, and where its star is counted'
+    kind: 'lifecycle, staged'
+    look: sketch
+    where: [check-first, fake-burst]
+    stages: [check-first, fake-burst]
+  - id: cable-hour
+    shows: 'The cable''s hour: thirty reviews, and the average shown'
+    kind: 'hand-made drawing of dots on a time line, staged'
+    look: sketch
+    where: fake-burst
+    stages: [arrive, hold, removed]
+  - id: flow-notice
+    shows: 'A delivery becomes a text'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-review
+    shows: 'Five stars, from Ines to Dev'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: late-commit
+    shows: 'Two outbox rows, and the lower one commits last'
+    kind: 'sequence'
+    look: sketch
+    where: 'go deeper'
+  - id: fall-back
+    shows: 'A text that can''t be delivered becomes an email'
+    kind: 'flow'
+    look: sketch
+    where: 'go deeper'
+  - id: minute-path
+    shows: 'Where a notice''s minute goes at peak'
+    kind: 'bands on a time axis'
+    look: clean
+    where: 'go deeper'
+  - id: parcel-steps
+    shows: 'One order, two parcels, each with its own step'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: edit-race
+    shows: 'A verdict on version 1 after Ines saves version 2'
+    kind: 'sequence'
+    look: sketch
+    where: 'go deeper'
