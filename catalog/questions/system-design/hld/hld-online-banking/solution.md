@@ -439,7 +439,7 @@ Some older cores store a reference and never check it, so a second posting moves
 
 {{figure: look-up-first}}
 
-One worker sends the transfer. It marks the row as sent before it calls, and it may only call while its {{claim_time}} claim lasts.
+One worker sends the transfer. It marks the row as sent before it calls, and it may only call while its claim on the row lasts, which is {{claim_time}}.
 
 After silence, or if that worker dies, the next one waits for the claim to end, and then for the longest a call can live inside the core. The bank must tell us that time. In {{fig:look-up-first}}, it's two minutes. Then it looks for our reference in all the account's lines since the send.
 
