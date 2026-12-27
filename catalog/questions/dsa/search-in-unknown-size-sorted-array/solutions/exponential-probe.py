@@ -12,15 +12,15 @@ def contains_value(values: list[int], k: int) -> int:
         return 0
     lo, hi = 0, 1
     while True:
-        v = at(hi)
-        if v is None or v >= k:
+        value = at(hi)
+        if value is None or value >= k:  # past the end counts as too big
             break
         lo = hi
         hi *= 2
     while hi - lo > 1:
         mid = (lo + hi) // 2
-        v = at(mid)
-        if v is not None and v < k:
+        value = at(mid)
+        if value is not None and value < k:
             lo = mid
         else:
             hi = mid

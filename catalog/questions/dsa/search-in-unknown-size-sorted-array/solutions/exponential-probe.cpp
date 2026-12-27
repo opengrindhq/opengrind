@@ -18,16 +18,16 @@ public:
         at(values, 0, first);
         if (first == k) return 1;
         if (first > k) return 0;
-        int lo = 0, hi = 1, v = 0;
-        while (at(values, hi, v) && v < k) {
+        int lo = 0, hi = 1, value = 0;
+        while (at(values, hi, value) && value < k) {
             lo = hi;
             hi *= 2;
         }
         while (hi - lo > 1) {
             int mid = (lo + hi) / 2;
-            if (at(values, mid, v) && v < k) lo = mid;
+            if (at(values, mid, value) && value < k) lo = mid;
             else hi = mid;
         }
-        return (at(values, hi, v) && v == k) ? 1 : 0;
+        return (at(values, hi, value) && value == k) ? 1 : 0;
     }
 };
