@@ -8,11 +8,11 @@ class Solution {
         if (!extend(0, 1, full, adjacent, dead, path)) {
             return Arrays.asList(Arrays.asList(-1));
         }
+        path.add(0);
         List<List<Integer>> route = new ArrayList<>();
         for (int i : path) {
             route.add(Arrays.asList(xs[i], ys[i]));
         }
-        route.add(Arrays.asList(xs[0], ys[0]));
         return route;
     }
 
@@ -20,17 +20,20 @@ class Solution {
         if (mask == full) {
             return adjacent[node][0] == 1;
         }
-        if (dead[mask][node]) {
-            return false;
-        }
-        for (int nxt = 0; nxt < adjacent.length; nxt++) {
-            if (((mask >> nxt) & 1) == 0 && adjacent[node][nxt] == 1) {
-                path.add(nxt);
-                if (extend(nxt, mask | (1 << nxt), full, adjacent, dead, path)) {
-                    return true;
-                }
-                path.remove(path.size() - 1);
+        boolean known = dead[mask][node];
+        // Unused buildings one road away. A state that already failed has none worth trying.
+        List<Integer> roads = new ArrayList<>();
+        for (int b = 0; b < adjacent.length && !known; b++) {
+            if (((mask >> b) & 1) == 0 && adjacent[node][b] == 1) {
+                roads.add(b);
             }
+        }
+        for (int nxt : roads) {
+            path.add(nxt);
+            if (extend(nxt, mask | (1 << nxt), full, adjacent, dead, path)) {
+                return true;
+            }
+            path.remove(path.size() - 1);
         }
         dead[mask][node] = true;
         return false;
