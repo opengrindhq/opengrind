@@ -27,7 +27,7 @@ A finished board has a score by the rules. Any other board is worth the best sco
 - **Looking only one move ahead.** Win now, else block, else take a corner. Ask what happens when nobody has a threat yet. Let them run `centre-start`.
 - **Taking the quick win.** A win now and a win later both score 1, so the smaller row decides. Let them run `double-threat-left`.
 - **Replacing the best move on an equal score.** Ask which of two equal moves is met first. Let them run `empty-board`.
-- **Leaving the tried move on the board.** Ask what the next try would see. Let them run `example-1`.
+- **Leaving the tried move on the board.** Ask what the next try would see. Let them run `empty-board`.
 - **Checking for a full board before a finished line.** Ask what the last move can do. Let them run `one-move-left`.
 
 ## Prerequisites
