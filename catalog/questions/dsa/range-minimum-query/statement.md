@@ -1,8 +1,10 @@
-You are given an array `finish_times` of `n` integers, and `q` queries. Each query answers one question: what is the smallest value among the array entries from one index to another?
+You are given a list `finish_times` of `n` integers and a list of `q` queries. Each query is a pair `[l, r]` of indexes.
 
-Each query is a pair `[l, r]`. Its answer is the smallest value among `finish_times[l]` through `finish_times[r]`, with both ends included.
+The answer to a query is the smallest value among `finish_times[l]` through `finish_times[r]`. Both ends are included.
 
-Return one answer per query, in the same order as the queries.
+<figure data-figure="question"></figure>
+
+Return one answer per query, in the same order as the queries. The list never changes between queries. Values may repeat, and so may queries.
 
 ## Constraints
 
