@@ -6,22 +6,30 @@ class Bank:
         return 1 <= account <= len(self.balance)
 
     def transfer(self, account1, account2, money):
-        if not (self._exists(account1) and self._exists(account2)):
+        if not self._exists(account1) or not self._exists(account2):
             return False
-        if self.balance[account1 - 1] < money:
+        # Account numbers start at 1 and list positions at 0.
+        source = account1 - 1
+        target = account2 - 1
+        if self.balance[source] < money:
             return False
-        self.balance[account1 - 1] -= money
-        self.balance[account2 - 1] += money
+        # Every check has passed, so both changes can be made.
+        self.balance[source] -= money
+        self.balance[target] += money
         return True
 
     def deposit(self, account, money):
         if not self._exists(account):
             return False
-        self.balance[account - 1] += money
+        index = account - 1
+        self.balance[index] += money
         return True
 
     def withdraw(self, account, money):
-        if not self._exists(account) or self.balance[account - 1] < money:
+        if not self._exists(account):
             return False
-        self.balance[account - 1] -= money
+        index = account - 1
+        if self.balance[index] < money:
+            return False
+        self.balance[index] -= money
         return True
