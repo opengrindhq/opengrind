@@ -1,0 +1,189 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a group-buying platform. A product gets cheaper if enough people join a deal before its deadline.
+  Show the progress live. If the target is missed, nobody pays. If it's reached, everyone is charged the lower
+  price, once. A deal can go viral, with {{watchers}} watching and up to {{tap_rate}} joining, while the payment
+  provider takes {{hold_rate}}.
+plan:
+- part: 'Scope: when money is taken, the last taps, how live'
+  minutes: 5
+- part: A first design for a deal with three buyers
+  minutes: 6
+- part: The close, down to the second
+  minutes: 12
+- part: Charging or releasing every buyer once
+  minutes: 10
+- part: A deal that goes viral
+  minutes: 12
+checkpoints:
+- id: double-tap
+  case: Asha taps Join twice, once on her phone and once on her laptop. How many buyers does the deal count?
+  passes: One. A deal and a buyer can have only one row, and the second tap finds it.
+  steps:
+  - join-list
+  hints:
+  - What do you store for each tap, and what for each buyer?
+  - The database can refuse a second row for the same deal and buyer.
+  - Keep one row for each deal and buyer, with a unique constraint, and answer "you're in" to a repeat.
+- id: missed-deal
+  case: The Kettle deal needs 3 and gets 2. What do Asha and Ben see on their bank accounts?
+  passes: No charge. Money was set aside when they joined, and it's released after the decision.
+  steps:
+  - hold-money
+  - settle
+  hints:
+  - Must the money move when they join?
+  - A bank can set money aside without taking it.
+  - Place a hold at the join, count the join once the bank says yes, and release the hold if the deal is missed.
+- id: crossing
+  case: The closing job counts 2 of 3. Before it writes, a third buyer's bank says yes. What do the page and the
+    result say?
+  passes: They agree. Either the third buyer is counted and the deal is on, or the deal closed first and that
+    buyer is out.
+  steps:
+  - one-decision
+  hints:
+  - What happens between the job's count and its write?
+  - Make the join and the close change the same row.
+  - Keep the count and the state on the deal's row, and let each change it only while the state is open.
+- id: late-closer
+  case: The closing job wakes three seconds late, and Dev taps in those seconds. Is he in?
+  passes: No. The join itself checks the database's clock against the deadline.
+  steps:
+  - the-deadline
+  hints:
+  - What does a join look at to see whether the deal is open?
+  - The job can always be late. A clock can't be asleep.
+  - Check the time in the statement that adds the join, and let the job only write down the result.
+- id: slow-bank
+  case: Chen taps at 19:59:58, and his bank says yes at 20:00:01. Is he counted?
+  passes: Yes. Taps stop at 20:00, and the deal is decided at 20:02, so his bank had time to answer.
+  steps:
+  - last-taps
+  hints:
+  - What did Chen do on time, and what was late?
+  - Taps and bank answers can have different deadlines.
+  - Stop taps at the deadline, and decide after a short grace period.
+- id: too-late-yes
+  case: A buyer tapped in time, but the bank says yes only at 20:05. What happens to the money?
+  passes: The buyer is out, and the hold is released. A worker looks up every join that is still waiting after the
+    decision.
+  steps:
+  - settle
+  hints:
+  - What state is that join's row in after the decision?
+  - Rows that still say waiting are work too.
+  - Look the join up at the provider by its id, release any hold, mark the row released and tell the buyer.
+- id: half-charged
+  case: A server charges Asha, then dies. Who charges Ben and Chen?
+  passes: Another worker. Their rows still say held, so it takes them once the first worker's claim runs out.
+  steps:
+  - settle
+  hints:
+  - Where is it written who has been charged?
+  - Each join's row can be its own to-do.
+  - Workers claim rows of decided deals for half a minute, charge them, and mark them done.
+- id: lost-answer
+  case: A charge for Ben gets no answer. You ask again. Can he pay twice?
+  passes: No. Both requests carry the same key, so the provider repeats its first answer.
+  steps:
+  - no-second-charge
+  hints:
+  - Can you know whether the first charge went through?
+  - Make it safe to ask again.
+  - Send a key made from the join and the action, and use the same key each time.
+- id: million-pages
+  case: '{{watchers}} have the page open, asking every {{poll_s}}. How many requests reach your servers?'
+  passes: A few hundred a second. Copies close to people answer the rest, and the count is a few seconds old at most.
+  steps:
+  - watchers
+  hints:
+  - How many different answers are there?
+  - One database answers about {{db_reads}}. They ask {{progress_reads}}.
+  - Let a CDN keep the count for {{edge_s}}, and let each site ask you once in that time.
+- id: tap-flood
+  case: '{{tap_rate}} tap Join. The provider takes {{hold_rate}}. What does each buyer see right after the tap?'
+  passes: That they're in line. The tap is saved at once, and the bank is asked when there's room.
+  steps:
+  - join-burst
+  hints:
+  - Does the buyer need the bank's answer in the same second?
+  - The waiting rows can be the line.
+  - Write a waiting row, answer at once, and let workers call the provider at its pace.
+- id: line-at-close
+  case: At 20:00 a very long line is waiting. How many of those buyers will hear that they're out?
+  passes: Hardly any. Taps were refused as soon as the line was too long to clear before the decision.
+  steps:
+  - line-limit
+  hints:
+  - How many joins can the provider clear by 20:02?
+  - It's kinder to say no at the tap than two minutes after the deadline.
+  - Take a tap only if the line can clear in time, and allow at most {{line_last}} at the deadline.
+- id: overtaken
+  case: A Lamp deal's buyers are in line for 20:05. A flood of taps comes for a deal that closes at 20:00, and goes
+    first. Do the Lamp buyers still make it?
+  passes: Yes. A tap that would push them past their time is refused.
+  steps:
+  - line-limit
+  hints:
+  - Who gets later when someone goes in front?
+  - Check the people behind a new tap, not only those ahead of it.
+  - Refuse a tap if it would push anyone already in line past their own time.
+- id: busy-row
+  case: Up to {{hold_rate}} come back with a yes for one deal. Its row takes {{row_rate}}. Is the count still exact at
+    the close?
+  passes: Yes. Workers save many joins in one transaction, so the row changes far less often.
+  steps:
+  - hot-count
+  hints:
+  - Must the row change once for each join?
+  - One change can add many joins.
+  - Gather answers for {{batch_s}}, mark those joins held, and add that many in one transaction.
+- id: late-batch
+  case: A worker saves a group of answers just after the deal was decided. Are those buyers charged?
+  passes: No. The count can't change any more, so everything the worker saved for that deal is undone, and the joins are released. Answers for other deals are saved apart, so they stay.
+  steps:
+  - hot-count
+  - settle
+  hints:
+  - What does the update of the count find after the decision?
+  - The marks and the count of one deal are one transaction.
+  - If the count's update changes no row, undo the marks too. The joins stay waiting, and are released.
+- id: provider-out
+  case: The payment provider is down from 19:57 to 20:09. One deal that ends at 20:00 is one short, and another is on already. Both have buyers in line. What happens to them?
+  passes: Taps stop at 20:00 for both, and both decisions wait until the provider is back and the line has cleared, up to {{outage_max_min}}. Everyone in line tapped in time, whether or not their deal is on.
+  steps:
+  - provider-down
+  hints:
+  - Which of the two times needs the provider?
+  - The decision time is a value you can change.
+  - Keep the deadline, move the decision while the provider is down or the line is still long, and set a limit on how far.
+self_check:
+  mid:
+  - I kept one row for each deal and buyer.
+  - I held money at the join, and took it only after the decision.
+  - I closed the deal with one change to one row.
+  - I served the count without asking the database each time.
+  senior:
+  - I checked the time inside the join, by one clock.
+  - I gave banks a short time after the deadline for people who tapped in time.
+  - I could stop any worker at any point, and another could carry on.
+  - I made every call to the provider safe to repeat.
+  - I put a line between the taps and the provider.
+  staff:
+  - I released holds that came back after the decision.
+  - I kept the line short enough to clear, and kept my word to the people in it.
+  - I saved many joins in one change, and the close stayed exact.
+  - I said what happens when the provider is down, and when a charge is refused.
+  - I compared our rows with the provider's list every day.
+variants:
+- id: price-steps
+  title: The price keeps dropping
+  change: 30 dollars at 3 buyers, 25 at 10, and 20 at 50. How much do you hold, and when is the price fixed?
+- id: friends-group
+  title: Bring two friends
+  change: Any buyer can start a group, share a link, and has a day to find two more. There are now millions of
+    tiny deals. What changes?
+- id: crowdfunding
+  title: Fund a project
+  change: Backers promise different amounts, and the project needs a sum of money by a date two months away. Does
+    a hold still work?
