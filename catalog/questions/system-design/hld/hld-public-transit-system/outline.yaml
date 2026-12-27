@@ -1,0 +1,693 @@
+# Public Transit System: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# Words. A rider makes a "journey". A vehicle makes a "trip": one run along its line. Never mix them:
+# "plan a journey", not "plan a trip". A "hop" is one stretch between two stops in a row, and the word
+# comes at step 4, never before.
+#
+# The numbers are in numbers.yaml. All are assumptions, or sums of them.
+#
+# The worked example, checked end to end:
+#   Timetable of the 14:  Mill Road 17:38, Bridge Street 17:41, Elm Street 17:44, Central 17:54.
+#   Seen at Mill Road at 17:43: 5 minutes late. Same delay everywhere: Bridge 17:46, Elm 17:49, Central 17:59.
+#   Mill Road to Bridge Street took the last three buses 5, 6 and 7 minutes, so 6: Bridge 17:49, Elm 17:52, Central 18:02.
+#   17:46: the last report, halfway across that hop. 3 minutes left of it, then 3: still Elm 17:52.
+#   17:53: the bus is really at Elm Street. Nadia taps on. 18:03: she taps off at Central. 18:06: on at the Red line's gate.
+#   18:08: the Red train leaves. 18:23: she taps off at Harbour. 18:30: the bus's link is back.
+#   Red trains, Central to Harbour, 15 minutes: 17:48, 17:58, 18:08. Bus 22, Elm to Harbour: 17:47 to 18:35.
+#   Changing at Central takes 3 minutes.
+outline: 1
+question: hld-public-transit-system
+
+hard: >-
+  A timetable already answers every question a rider has, and it's often wrong. We
+  must bend it to what the buses are really doing, for everyone at once. And buses
+  lose signal. A bus's place that arrives late is worthless to the board, because a newer one
+  replaces it. A rider's tap that arrives late is money, and must still count. The
+  same silent bus holds both.
+
+way_in:
+  main: grow-by-requirement
+  also: [follow-one-thing]
+  why: >-
+    A transit system starts with an answer to everything: the timetable. So the first
+    design is a timetable and one query, which a newcomer follows at once. Each step
+    then meets one more thing the city asked for: where the bus is, when it will come,
+    how to get across town, how to pay. We meet them in the order one rider does, on one
+    evening, so each step has a reason she can feel. The timetable is never thrown away.
+    Predictions correct it, the journey planner reads it, and it's what a rider sees
+    when live data stops. The question opens with two late messages from one bus, one the
+    board can ignore and one it must not lose. Step 8 settles the first, step 10 the second.
+
+example:
+  story: >-
+    Nadia is at the Elm Street stop at 17:43. She wants to get home to Harbour: bus 14
+    to Central, then the Red line. The 14 is running late. At 17:46 its mobile link
+    fails, before it reaches her. It comes at 17:53, still cut off. She taps her phone
+    on the bus's reader, and taps off at Central at 18:03. She taps on at the Red line's
+    gate at 18:06, and off at Harbour at 18:23. At 18:30 the bus's link comes back, and it
+    sends everything it was holding.
+  small: >-
+    The 14's timetable: Mill Road 17:38, Bridge Street 17:41, Elm Street 17:44,
+    Central 17:54. At 17:43 the bus is at Mill Road, 5 minutes late. Red trains leave
+    Central at 17:48, 17:58 and 18:08, and reach Harbour 15 minutes later. Changing at
+    Central takes 3 minutes. Bus 22 goes from Elm Street to Harbour with no change: it leaves at 17:47 and
+    arrives at 18:35. A bus ride costs 2.00 dollars, a metro ride 2.40, and one journey with a change
+    3.00.
+  values:
+    rider: Nadia
+    bus: 'bus 14'
+    train: 'the Red line'
+    stops: ['Mill Road', 'Bridge Street', 'Elm Street', Central, Harbour]
+    link_fails: '17:46'
+    link_back: '18:30'
+
+scope:
+  asks:
+    - you: How big is the city?
+      them: '{{vehicles}} out at rush hour, {{stops}}, and {{riders}} a day.'
+    - you: What does a vehicle send us?
+      them: 'Where it is, every {{report_s}}, over a mobile link. The link drops for minutes at a time, sometimes for an hour.'
+    - you: How good must an arrival time be?
+      them: Within a minute or so when the bus is close. If a time isn't live, say so.
+    - you: What makes one journey better than another?
+      them: Getting there first. Fewer changes can come later.
+    - you: How do riders pay?
+      them: They tap a phone on a reader as they get on, and again as they get off. A change on the way is one journey with one fare. A day's fares never add up to more than a set cap.
+    - you: Must riders get on when the reader has no link?
+      them: Yes, always. A bus can't wait at the stop for us.
+    - you: When must the money move?
+      them: By the next morning is fine. The app should show the day so far.
+  must:
+    - Show where every bus and train is, and when the next ones reach a stop.
+    - Plan a journey across lines, with its changes.
+    - Charge the right fare from a tap on and a tap off, once.
+    - Keep giving honest answers when a vehicle goes quiet.
+  well:
+    - 'An arrivals board opens in well under a second, with {{open_apps}} open at rush hour.'
+    - 'A reader answers a tap within {{tap_budget_ms}}, link or no link.'
+    - No tap a reader accepted is lost while the reader survives, and none is charged twice.
+  not_now:
+    - Writing the timetable, and telling drivers what to do.
+    - Walking directions, beyond the time a change takes.
+    - Ticket machines, paper tickets and monthly passes.
+
+numbers_that_matter:
+  - n: report_rate
+    decides: 'that taking in positions is the easy part: one database can write them'
+  - n: board_reads
+    decides: 'against {{report_rate}}, that an arrival time is worked out when a bus reports, not each time a rider asks'
+
+steps:
+  - id: timetable
+    title: Show the next bus from the timetable
+    reason:
+      kind: requirement
+      says: 'Nadia is at Elm Street. She wants to know when the next 14 comes.'
+    idea: >-
+      The city already has a timetable, so start there. A line, such as the 14, runs many
+      times a day. Each run is a trip. The timetable is one table with a row per
+      trip per stop: this trip is at Elm Street at 17:44. Nadia's app asks an arrivals
+      service, one server for now. It reads the rows for her stop with a time still to
+      come, soonest first.
+    moves: [simplest-design, real-sql]
+    cost: The answer was written weeks ago. It knows nothing about this evening.
+    leaves_open: It's 17:43 and the board says 17:44. No bus is in sight. Where is it?
+    numbers: []
+    term: stop-time
+    pictures: [map:timetable, timetable-rows, 'route-times:timetable']
+    ask: What's the least we can build that tells Nadia when the next 14 is due?
+    wrong:
+      - says: 'Track every bus and work the time out from where it is'
+        works_at_a_cost: 'a bus that hasn''t set off yet has no place on the road, and the timetable already has a time for it'
+    exit: What does one row of the timetable say?
+
+  - id: live-map
+    title: Show where every bus is
+    reason:
+      kind: requirement
+      says: 'Nadia wants to see the bus itself. And each bus can tell us where it is, every {{report_s}}.'
+    idea: >-
+      Each bus has a small computer with a satellite receiver. It sends a report: which bus, which trip,
+      where, and the time it measured that. A train underground sees no satellite, so the line's signals report which
+      stretch of track it is on. A location service keeps one row per bus, and a new
+      report replaces the old one. The app asks for the 14s and draws them. One rule makes
+      it safe: a report replaces the row only if it was measured later. The check and the
+      write are one update, so two reports can't slip past each other. The rate is no trouble: {{report_rate}},
+      where one database takes about {{db_writes}}.
+    worked: >-
+      The bus measures its place at 17:43:00 and at 17:43:05. The first report gets no
+      answer, so it is sent again, and lands after the second. By arrival, the older one
+      wins and the bus on the map jumps backwards. By measured time, the row already holds 17:43:05,
+      so the 17:43:00 report changes nothing.
+    moves: [real-sql, wrong-answer-failing]
+    cost: We keep only the newest place here. Anything else we want to learn from the older ones needs its own home.
+    leaves_open: The map shows a bus at Mill Road. Nadia didn't ask where it is. She asked when it comes.
+    numbers: [report_s, report_rate, db_writes]
+    term: event-time
+    pictures: [map:live-map, two-reports]
+    ask: A bus sends its place every {{report_s}}. What do we keep, and when does a new report replace the old one?
+    wrong:
+      - says: 'The report that arrives last wins'
+        breaks: 'a report sent again lands after a newer one, and the bus jumps backwards'
+      - says: 'Keep every report, and look for the newest when asked'
+        works_at_a_cost: 'a table that grows all day, read for one row per bus'
+    exit: Why does a report carry the time it was measured?
+
+  - id: delay
+    title: Turn a place into an arrival time
+    reason:
+      kind: example
+      says: 'At 17:43 the 14 is at Mill Road. The board at Elm Street still says 17:44.'
+    idea: >-
+      Compare the bus with its own timetable. A bus follows a known route, so its place is
+      a point along that line. The timetable says when it should be at that point; between two
+      stops, take the share of the way. The gap between then and now is the trip's delay. Add it to every stop
+      still ahead. One number per trip moves the whole rest of its timetable. The location
+      service works the delay out with each report and saves it on the bus's row. The arrivals service adds it
+      as it reads. It must sort and filter on the corrected time. By the timetable alone, the 14 has gone by 17:45, and it
+      would vanish from the board while Nadia waits for it.
+    worked: >-
+      The 14 was due at Mill Road at 17:38 and is there at 17:43: 5 minutes late. Elm
+      Street, 17:44 on the timetable, becomes 17:49. Central, 17:54, becomes 17:59.
+    moves: [tiny-example, wrong-answer-failing]
+    cost: It assumes the bus stays exactly this late to the end of the line.
+    leaves_open: It doesn't stay. There are roadworks between Mill Road and Bridge Street, and every bus loses more time there.
+    numbers: []
+    term: schedule-deviation
+    pictures: ['route-times:same-delay', map:delay]
+    ask: The 14 is at Mill Road at 17:43. The timetable had it there at 17:38. When will it reach Elm Street, and Central?
+    wrong:
+      - says: 'Divide the distance left by the bus''s speed'
+        breaks: 'a bus stands at stops and lights: at Mill Road its speed is zero, and the answer is never'
+      - says: 'Show the timetable, and "delayed" next to it'
+        breaks: 'Nadia still doesn''t know when it comes'
+    exit: Why does one number per trip correct every stop ahead?
+
+  - id: last-buses
+    title: Learn from the buses just ahead
+    reason:
+      kind: example
+      says: 'The timetable gives 3 minutes from Mill Road to Bridge Street. This evening the last three buses took 5, 6 and 7.'
+    idea: >-
+      Cut the route into hops, each from one stop to the next. When a bus reaches a stop,
+      save how long that hop just took, with the day and the trip. Every line that stops at both of those stops, one after the other, adds to it. To predict,
+      start from where the bus is and add up the hops ahead, each at what the last few buses took. Only buses that passed in the last
+      half hour count. When none has, use the usual time for that hour of the day, which a nightly job works out
+      from the saved hop times. The bus in front has already met tonight's roadworks, so it knows more than any timetable.
+    worked: >-
+      The last three took 5, 6 and 7 minutes, so 6 for Mill Road to Bridge Street. From there to Elm Street,
+      the last buses took the usual 3. 17:43 plus 9 is 17:52, not 17:49. Ten more to Central is 18:02.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Keep the same delay to the end of the line'
+        verdict: 'works at a cost'
+        why: 'good for the next stop or two, and wrong wherever the road ahead isn''t what the timetable expects'
+      - try: 'Add up the hops, at what the last few buses took'
+        verdict: 'our pick'
+      - try: 'A trained model, fed the same hop times plus weather and crowds'
+        verdict: 'works at a cost'
+        why: 'it can do better further ahead, and it must first beat this sum on saved evenings'
+    cost: Every answer now adds up a list of hops, for each bus on its way to the stop.
+    leaves_open: Nadia isn't the only one asking.
+    numbers: []
+    term: hop
+    pictures: [hop-minutes, 'route-times:by-hop', map:last-buses]
+    ask: The 14 is about to enter the roadworks. What do we already know about how long they take tonight?
+    wrong:
+      - says: 'The delay is 5 minutes, so it stays 5'
+        works_at_a_cost: 'close for the next stop, 3 minutes short after the roadworks'
+      - says: 'Ask a road traffic service for the drive time'
+        works_at_a_cost: 'it times cars, which don''t stop at bus stops or use bus lanes, and it knows nothing of trains'
+    exit: What does the bus ahead tell us that the timetable can't?
+
+  - id: ready-boards
+    title: Answer everyone at every stop
+    reason:
+      kind: number
+      n: board_reads
+      against: db_reads
+      says: 'At rush hour the open apps ask {{board_reads}}. One database answers about {{db_reads}}, and each one now adds up hops.'
+    idea: >-
+      Everyone at Elm Street sees the same board. It changes when a bus reports, not when
+      someone looks. So do the work once, as each report comes in. The location service
+      puts reports on a log, such as Kafka, keyed by vehicle. Prediction workers read it. For
+      each report, a worker works out the bus's time at every stop ahead and writes it to those
+      stops' boards, in an in-memory store, such as Redis. One worker handles all of a bus's reports, in the order they reached us. A row on a board is one trip:
+      its predicted time, and when the bus was last seen. A report sent again can still land behind a newer one, so a row is replaced only by a
+      report measured later, checked and written in one step, "passed" rows too. Workers keep the last half hour's hop times in memory. The arrivals
+      service is several identical servers by now. The map is read once per line and shared. The arrivals service starts from
+      the timetable's trips for the stop, which it now keeps in its own memory, whether they have set off or not. It reads one board,
+      and a row on the board takes the place of its trip's timetable time. A very late trip stays on the board because its row does.
+      When a bus has passed, its row says "passed", so the timetable can't bring it back. A row goes {{row_life}} after its last
+      write, longer than step 8 needs it.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Copies of the database, to share the reads'
+        verdict: 'works at a cost'
+        why: 'several machines working out the same boards, over and over'
+      - try: 'Keep each stop''s answer in a cache for a few seconds'
+        verdict: 'works at a cost'
+        why: 'a sound second choice: times are a little older, and each stop ahead adds up the same bus''s hops again'
+      - try: 'Work out each bus''s times as it reports, and keep every board ready'
+        verdict: 'our pick'
+    cost: >-
+      One report rewrites a dozen or so boards: {{row_writes}} to memory in all, where one machine takes about {{store_ops}}. We
+      also make boards nobody is looking at.
+    leaves_open: Nadia knows when the 14 comes. She doesn't know how best to get to Harbour.
+    numbers: [board_reads, db_reads, report_rate, row_writes, store_ops]
+    term: stream-processing
+    pictures: [reads-reports, one-report, map:ready-boards]
+    ask: 'Riders ask {{board_reads}}. Buses report {{report_rate}}. When should we work out an arrival time?'
+    wrong:
+      - says: 'Add copies of the database'
+        works_at_a_cost: 'several machines work out the same boards again and again'
+      - says: 'Cache each stop''s answer for a few seconds'
+        works_at_a_cost: 'it holds up; times are older, and every stop ahead repeats the same bus''s sum'
+      - says: 'Push every change to every phone'
+        works_at_a_cost: 'an open line to every phone, to save a small question every few seconds'
+    exit: What sets how much prediction work we do now, the riders or the buses?
+
+  - id: plan
+    title: Plan a journey with a change
+    reason:
+      kind: requirement
+      says: 'Nadia wants to get from Elm Street to Harbour. Bus 22 goes there slowly. The 14 and the Red line may be faster.'
+    idea: >-
+      Put every hop of the day in one list, sorted by when it leaves. Keep one note per stop: the earliest
+      we can be there. Start with Elm Street at 17:43, and read the list once from that time on. A hop
+      can be caught if we're already on its trip, or if we're at its stop before it leaves, with time to change. So we also remember
+      which trips we have boarded: staying on board needs no change time, and neither does the first boarding at Elm Street. If it can be
+      caught, and it arrives earlier than the note for the next stop, write the new time and what brought us. Stop when hops
+      leave after our best time at Harbour. Then follow the hops back to read the journey. One pass is enough, since a hop that leaves later
+      can't help us catch one that left before. The day's list is {{day_hops_bytes}}, so a planner
+      keeps it in memory. An hour of it is {{hour_hops}}, about {{scan_ms}} of reading. At
+      {{plan_rate}}, that keeps {{plan_cores}} busy: a few machines.
+    worked: >-
+      Each ride is one hop here. 17:44, the 14: at Central by 17:54. 17:47, the 22: at Harbour by 18:35. 17:48, a Red train: we're not at
+      Central yet, so skip it. 17:58, a Red train: we can be on its platform at 17:57, so
+      Harbour becomes 18:13, better than 18:35. 18:08, a Red train: Harbour by 18:23, no better. The next hops leave after 18:13, so stop.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Shortest path on a map of the lines, a fixed time on each hop'
+        verdict: breaks
+        why: 'a hop''s cost depends on when we get there: miss a train by a minute and it costs the wait for the next'
+      - try: 'Dijkstra''s search, using the time we reach each stop'
+        verdict: 'works at a cost'
+        why: 'right too, but it jumps around memory and keeps a queue, for the same answer'
+      - try: 'One pass over the hops, in the order they leave'
+        verdict: 'our pick'
+    cost: It gives one answer, the earliest arrival. A rider who'd rather change less needs more (Go deeper).
+    leaves_open: This list is the timetable's. The 14 isn't running to it.
+    numbers: [day_hops_bytes, hour_hops, scan_ms, plan_rate, plan_cores]
+    term: connection-scan
+    pictures: [two-ways, 'scan:plan', map:plan]
+    ask: From Elm Street at 17:43, what's the earliest we can be at Harbour, and how would a program find it?
+    wrong:
+      - says: 'Shortest path over the map of lines'
+        breaks: 'the wait at a change isn''t on the map: it depends on the minute you arrive'
+      - says: 'Dijkstra''s search over time'
+        works_at_a_cost: 'it finds the same answer, with more memory jumps per plan'
+      - says: 'Work out every pair of stops ahead of time'
+        works_at_a_cost: 'every pair, for every minute of the day, and one late bus makes some of them wrong'
+    exit: Why is reading the hops once, in the order they leave, enough?
+
+  - id: live-plan
+    title: Plan with the buses as they are
+    reason:
+      kind: example
+      says: 'The plan says Harbour at 18:13. But the 14 will reach Central at 18:02, and the 17:58 train will have gone.'
+    idea: >-
+      Keep the same pass, and change the list it reads. Every {{rebuild_s}}, each planner reads the boards,
+      puts predicted times in place of the timetable's for trips on the road, and sorts
+      the next few hours again. It builds this new list beside the old one, then switches to it, so no
+      plan reads half of each. Trips that haven't set off yet keep their timetable times. The app asks again while Nadia is on
+      her way, so it can tell her when a change won't work.
+    worked: >-
+      The 14 now leaves Elm Street at 17:52 and is at Central at 18:02. With 3 minutes to change, that's 18:05. The
+      17:58 is gone, so she takes the 18:08 and gets to Harbour at 18:23, still before the 22. The
+      bus is 8 minutes late at Central, and she is 10 minutes late at Harbour.
+    moves: [tiny-example, wrong-answer-failing]
+    cost: 'A plan can be {{rebuild_s}} behind the boards. And a time two hours ahead is still mostly the timetable.'
+    leaves_open: All of this trusts that buses keep reporting. At 17:46, the 14 stops.
+    numbers: [rebuild_s]
+    term: null
+    pictures: ['scan:live-plan', change-gap, map:live-plan]
+    ask: The 14 will be 8 minutes late at Central. When does Nadia get to Harbour now?
+    wrong:
+      - says: 'Add the 8 minutes: 18:21'
+        breaks: 'no train arrives at 18:21; she misses one train and takes the next'
+      - says: 'Read the boards afresh for every plan'
+        works_at_a_cost: 'thousands of boards read for each plan, to be seconds fresher'
+    exit: Why is an 8 minute delay on the bus not an 8 minute delay at Harbour?
+
+  - id: quiet-bus
+    title: Stay honest when a bus goes quiet
+    reason:
+      kind: example
+      says: 'At 17:46 the 14''s link fails, halfway to Bridge Street. Nothing arrives, so nothing runs, and nothing on the board changes. Nadia looks at 17:50.'
+    idea: >-
+      Let the row tell its own age. Each row on a board says when the bus was last seen, and the arrivals service
+      picks the words as it answers. Seen in the last {{live_s}}: live. Up to {{estimate_min}} ago: keep the
+      predicted time, marked "estimated, last seen 17:46". Longer than that, we no longer know if
+      the bus is moving: show the timetable's time, marked "timetable". If the time to show has already
+      passed, say "no live data" and show the next bus, never "due" for ever. No program has to notice the
+      silence. So it also works when the fault is ours: if every worker stops, rows age, boards turn to estimates, then to the timetable of
+      step 1, which is always underneath. The planner follows the same rule when it rebuilds its list, and the map draws a quiet bus in grey, with when it was last seen.
+    worked: >-
+      At 17:50 the board says 17:52, estimated, last seen 17:46. The bus comes at 17:53. Falling back to
+      the timetable at once would have shown 17:44, already gone, and hidden a bus three minutes away. At 18:30
+      the link returns. The bus sends where it is now first, then 44 minutes of old places. By step 2's rule the old ones change no
+      board. They still say how long each hop took, in measured order, filed by when the bus passed. A worker never times a hop across the gap itself. That was over half an hour ago, so they don't count as
+      "the last few buses", only toward the usual times.
+    moves: [options-with-verdicts, wrong-answer-failing]
+    options:
+      - try: 'Leave the last answer on the board'
+        verdict: breaks
+        why: 'the bus may have broken down, and the board still says 17:52, live, at 18:15'
+      - try: 'Go back to the timetable at once'
+        verdict: breaks
+        why: 'it says 17:44, which has passed, so the bus vanishes while it''s three minutes away'
+      - try: 'Live, then estimated, then the timetable, by the age of the last report'
+        verdict: 'our pick'
+    cost: A quiet bus that turned back or broke down shows a wrong estimate for up to {{estimate_min}}. The label is what makes it honest.
+    leaves_open: The bus is still cut off when it opens its doors. Nadia holds up her phone to pay.
+    numbers: [live_s, estimate_min]
+    term: graceful-degradation
+    pictures: [elm-board, 'late-pair:places', map:quiet-bus]
+    ask: The 14 was last seen at 17:46. It's 17:50. What should the board at Elm Street say, and who decides to change it?
+    wrong:
+      - says: 'Go back to the timetable'
+        breaks: 'not yet: it says 17:44, which has passed, and the bus is still on its way'
+      - says: 'Take the bus off the board'
+        breaks: 'Nadia thinks she missed it and walks away, three minutes before it comes'
+      - says: 'Run a job that looks for quiet buses and marks them'
+        works_at_a_cost: 'it works, until that job is the thing that stopped'
+    exit: Who has to notice that a bus went quiet, for the board to change?
+
+  - id: tap
+    title: Let Nadia on without asking us
+    reason:
+      kind: example
+      says: 'It''s 17:53, and the bus has had no link for 7 minutes. Nadia taps. The reader must answer within {{tap_budget_ms}}, with a queue behind her.'
+    idea: >-
+      The reader decides alone. Her phone acts as a card with a number and a secret key. The reader checks that
+      the card is genuine, and that its number isn't on a list of blocked cards it downloaded
+      earlier. It saves the tap on its own disk, and only then shows green. A tap is a small record: a tap id, the card, on or
+      off, the stop, and the time on the reader's clock. The bus sends its taps when it has
+      a link, and a tap service stores them. A reader deletes a tap only after the service says
+      it's safe, on two machines. If that answer is lost, the reader sends the tap again, and its id keeps one
+      copy. No fare is worked out here. Money and rules live with us, in an account.
+    worked: >-
+      Know first, how a reader knows a card is genuine. The reader sends the phone a fresh random number. The phone signs
+      it with a key that never leaves it. The reader checks the signature with the card's public key, which the card's issuer has signed. The reader checks that
+      with the issuer's own public key, which it downloaded with the blocked list. A
+      copied card number can't sign, and an old signature doesn't fit the new number.
+    moves: [options-with-verdicts, know-first]
+    options:
+      - try: 'Ask our servers on every tap'
+        verdict: breaks
+        why: 'the link has been down for 7 minutes, and the queue is at the door now'
+      - try: 'Keep the balance on the card, and let the reader take money off it'
+        verdict: 'works at a cost'
+        why: 'it needs no link, but every fare rule lives in every reader, and a lost card loses its money'
+      - try: 'Let the reader record the tap, and work out the fare later in an account'
+        verdict: 'our pick'
+    cost: Someone whose card can't pay rides until the blocked list catches up. We can lose about a day of their fares.
+    leaves_open: The taps from the bus will reach us long after the taps from the Red line's gate.
+    numbers: [tap_budget_ms]
+    term: account-based-ticketing
+    pictures: [reader-alone, map:tap]
+    ask: The bus can't reach us, and Nadia taps. What can the reader check by itself, and what must it keep?
+    wrong:
+      - says: 'Ask the server if she can pay'
+        breaks: 'there''s no link, and the bus can''t wait'
+      - says: 'Let everyone on free while the link is down'
+        breaks: 'an hour of fares gone, and Nadia''s change looks like a new journey'
+      - says: 'Have her phone send the tap to us'
+        works_at_a_cost: 'her phone may have no signal either, and a rider could simply switch it off'
+    exit: Why does the reader save the tap before it shows green?
+
+  - id: journey
+    title: Turn four taps into one fare
+    reason:
+      kind: example
+      says: 'At 18:23 we hold two taps, both from the Red line. At 18:30 the bus sends two more, from 17:53 and 18:03. It was one journey, for 3.00 dollars.'
+    idea: >-
+      Keep each tap as a fact, and never edit it. Don't store "Nadia's current ride" and change it as
+      taps come in. To get a fare, take the day's taps for her card, sort them by the time they were made,
+      and pair each tap on with the next tap off. A tap on within {{change_window}} of the last tap off
+      carries on the same journey. Then look up the fare. When a late tap arrives, do it again from
+      all the taps. It's a handful of rows, and the order they arrived in no longer matters. The app's "today so
+      far" is worked out this way each time it's opened, with the day's cap applied. The rate is small, {{tap_rate}} at rush hour, so one
+      database holds the taps, with a second copy.
+    worked: >-
+      At 18:23: on at Central 18:06, off at Harbour 18:23. One metro ride, 2.40 dollars. At 18:30 the bus's taps
+      land. Sorted: on 17:53, off 18:03, on 18:06, off 18:23. The gap is 3 minutes, so it's one journey: 3.00 dollars. Pricing each
+      ride by itself would come to 4.40.
+    moves: [tiny-example, wrong-answer-failing]
+    cost: The app can show 2.40 dollars at 18:23 and 3.00 at 18:30. It says "so far" for that reason.
+    leaves_open: The right fare can change until the last late tap is in. So when do we take the money?
+    numbers: [change_window, tap_rate]
+    term: event-sourcing
+    pictures: [tap-arrivals, 'pairing:journey', 'late-pair:taps', map:journey]
+    ask: The Red line's taps are here at 18:23. The bus's taps, which are older, land at 18:30. How do we get one fare of 3.00 dollars?
+    wrong:
+      - says: 'Close a ride and charge it at each tap off'
+        breaks: 'it charges 2.40 at 18:23, then 2.00 more at 18:30, for a journey that costs 3.00'
+      - says: 'Drop taps that arrive late, as we did with places'
+        breaks: 'a newer place replaces an older one, but no later tap says she was on the 14'
+    exit: Why can a late place be thrown away, and a late tap never?
+
+  - id: charge
+    title: Charge each day once
+    reason:
+      kind: example
+      says: 'Had we charged Nadia''s card at 18:23, we''d have to charge it again at 18:30. And a charge can time out, with no word on whether it went through.'
+    idea: >-
+      Wait. At 4:00, when the night is quietest, a job closes the day. For each card it works out the fares from all
+      the taps so far, with the day's cap, and writes one charge row. The row and its marks on the taps it counted are one transaction. The
+      row's key is the card, the day and a correction number, 0 for now. Both copies of the database hold the row before any money is asked for. Then it asks the payment provider for the money, sending that
+      key. If the answer never comes, it asks again with the same row's key and amount,
+      and the provider returns the first result, so the card pays once. It repeats only while the provider remembers the key, often a day; after
+      that it looks the charge up. The job keeps a steady pace, {{charge_rate}} over {{charge_hours}}. A job that crashed and runs again finds the row, and does the same. A tap on with no tap
+      off is charged the highest fare on that line, and only now: until the day closes, the tap off may just be
+      late. If a reader on that line has been silent since, that card's day waits one more night. A tap that comes after the close isn't in any charge yet. The next night's job works that day out again, and
+      writes a new row for the difference, with correction number 1 and so its own key.
+    moves: [numbered-flow, wrong-answer-failing]
+    cost: >-
+      We carry a day's fares before we know a card can pay. If the bank says no, the card goes on the blocked list until
+      the debt is paid.
+    leaves_open: Nothing. This is the final design.
+    numbers: [charge_rate, charge_hours]
+    term: idempotency-key
+    pictures: [charge-retry, 'pairing:charge', map:charge]
+    ask: When do we take the money, and what do we do if the payment provider never answers?
+    wrong:
+      - says: 'At the last tap off'
+        breaks: 'the bus''s taps weren''t in at 18:23, and nobody can tell which tap off is the last'
+      - says: 'If the charge times out, send a new one'
+        breaks: 'the first may have gone through, and the card pays twice'
+    exit: 'Why wait until 4:00 to charge, and what makes it safe to ask twice?'
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-report
+      title: One report, to the boards ahead
+      lines:
+        - Another evening, all links up. The 14 measures its place and sends a report to the location service.
+        - The location service puts the report on the log, under the bus's own key.
+        - The bus's prediction worker reads it. A report older than one it has seen goes no further than the hop times.
+        - It saves the newest place, and the time of a hop the bus just finished. Then it adds up the hops ahead.
+        - It writes the predicted time, and when the bus was seen, on the board of every stop ahead. A row from a report measured later is left alone.
+    - id: flow-look
+      title: One look at the board
+      lines:
+        - Nadia's app asks for Elm Street.
+        - The arrivals service takes the stop's next trips from the timetable in its memory.
+        - It reads Elm Street's board. A row there takes the place of its trip's timetable time.
+        - It labels each time by how long ago the bus was seen, and sorts them.
+    - id: flow-tap
+      title: Two taps, to one charge
+      lines:
+        - Nadia taps on. The reader checks the card, saves the tap and shows green.
+        - The reader sends the tap to the tap service, which stores it on two machines and says so.
+        - She taps off, and that tap goes the same way.
+        - At 4:00 the charge job sorts her day's taps, pairs them and works out the fares.
+        - It writes one charge row and marks the taps it counted, together, on both copies. Then it asks the payment provider, with that row's key.
+        - The provider answers, and the job marks the charge as paid.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: wrong-trip
+    title: 'The wrong trip, and the bus that never comes'
+    covers: 'how a bus says which trip it runs, noisy satellite places and snapping them onto the route, a driver who forgets or picks the wrong one and how its places give it away, a route that uses one street twice, a detour, and a cancelled trip that must leave the boards though the timetable has it'
+    pictures: [loop-route]
+  - id: good-times
+    title: 'Are our arrival times any good?'
+    covers: 'comparing each predicted time with when the bus came, by how far ahead it was made; why a time that is too late hurts more than one too early; a bus that waits because it''s early; a late bus, whose next trip can''t start on time either; beating the timetable and the same-delay rule before trusting a model'
+  - id: worker-dies
+    title: 'A prediction worker dies, or the boards are lost'
+    covers: 'who notices and after how long, a worker that hangs, another worker taking over its buses from the log, an old worker''s late write refused by measured time, and why an empty store fills itself within one round of reports, with the timetable shown meanwhile'
+    pictures: [worker-dies]
+  - id: better-plans
+    title: 'Fewer changes, a tight change, or a step-free way'
+    covers: 'keeping the best arrival for each number of changes, a change with a minute to spare, walks between close stops, which have no leaving time, stations with no lift, and searching round by round instead of hop by hop'
+    pictures: [plan-choices]
+  - id: forgot-tap
+    title: 'When Nadia forgets to tap off'
+    covers: 'the highest fare, telling a forgotten tap from a late one, two taps on in a row, letting her fix it in the app and how often, and taps that arrive after the day has closed'
+  - id: safe-taps
+    title: 'Taps that are stolen, copied or early'
+    covers: 'a reader that is stolen or dies with taps on it, how fast the blocked list spreads, one card in two places, a reader whose clock is wrong and why the reader''s clock decides and not the phone''s, and who may see where a rider has been'
+  - id: new-timetable
+    title: 'A new timetable, and buses after midnight'
+    covers: 'a day that runs until 4:00, so the 0:30 bus belongs to the day before; loading a new timetable beside the old one, checking it and switching on its date; and same-day changes'
+    pictures: [after-midnight]
+  - id: ten-times
+    title: 'Ten times the city, and other ways'
+    covers: 'splitting boards by stop and workers by vehicle, newest places outgrowing one database and moving into memory, a big station in a storm, a lost machine at rush hour, how many planners we need, polling against pushing, and one system for several cities'
+
+pictures:
+  - id: question
+    shows: 'Buses and riders on the left, a question mark, a board, a journey and a fare on the right'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: late-pair
+    shows: 'What bus 14 sends at 18:30: where it was at 17:46, and Nadia''s taps. Then what becomes of each'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: [question, quiet-bus, journey]
+    stages: [both, places, taps]
+    note: 'the first stage only asks which of the two to throw away; it must not hint at the answer'
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [timetable, live-map, delay, last-buses, ready-boards, plan, live-plan, quiet-bus, tap, journey, charge]
+    note: 'at ready-boards the log and the workers come between the location service and the stores; from there on the workers, not the location service, write the newest places and the hop times; a nightly job works out the usual hop times from step 4 on; the payment provider is outside our system'
+  - id: timetable-rows
+    shows: 'Five rows of the timetable, and the query for Elm Street'
+    kind: 'table and SQL'
+    look: clean
+    where: timetable
+  - id: route-times
+    shows: 'The 14''s four stops on a line, with the bus on it, and the time at each stop three ways'
+    kind: 'hand-made route strip, three stages'
+    look: sketch
+    where: [timetable, delay, last-buses]
+    stages: [timetable, same-delay, by-hop]
+    note: 'one new row of times per stage, under the same strip; Elm Street reads 17:44, then 17:49, then 17:52'
+  - id: two-reports
+    shows: 'Two reports: when each was measured, and when each arrived'
+    kind: 'two rows on a time axis, arrows crossing'
+    look: sketch
+    where: live-map
+  - id: hop-minutes
+    shows: 'Mill Road to Bridge Street in minutes: the timetable and the last three buses'
+    kind: 'bar chart to scale'
+    look: clean
+    where: last-buses
+  - id: reads-reports
+    shows: 'Riders asking and buses reporting, each second, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: ready-boards
+  - id: one-report
+    shows: 'One report from the 14 rewrites its row on every board ahead'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: ready-boards
+  - id: two-ways
+    shows: 'Two ways from Elm Street to Harbour: the 22, or the 14 and the Red line'
+    kind: 'hand-made line map'
+    look: sketch
+    where: plan
+  - id: scan
+    shows: 'The hops in the order they leave, and the earliest time at each stop as each is read'
+    kind: 'step-through grid, two stages'
+    look: sketch
+    where: [plan, live-plan]
+    stages: [plan, live-plan]
+    note: 'in the second stage the 14 moves below the 22 and the 17:48 train, because the list is sorted again'
+  - id: change-gap
+    shows: 'The change at Central on two time lines: as planned, and as it happens'
+    kind: 'bands on a time axis'
+    look: clean
+    where: live-plan
+  - id: elm-board
+    shows: 'The board at Elm Street at 17:45, 17:50 and 17:57'
+    kind: 'hand-made drawing of a stop''s sign, three stages'
+    look: sketch
+    where: quiet-bus
+    note: 'live at 17:45, estimated at 17:50, and at 17:57 no live data, with the next bus, which is live, under it'
+  - id: reader-alone
+    shows: 'A tap on a bus with no link: what the reader checks, saves and sends later'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: tap
+  - id: tap-arrivals
+    shows: 'Four taps: when each was made, and when it reached us'
+    kind: 'two rows on a time axis, arrows crossing'
+    look: sketch
+    where: journey
+  - id: pairing
+    shows: 'The day''s taps, sorted, paired into rides, joined into a journey, then charged'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: [journey, charge]
+    stages: [journey, charge]
+  - id: charge-retry
+    shows: 'A charge whose answer is lost, asked for again with the same key'
+    kind: sequence
+    look: sketch
+    where: charge
+  - id: flow-report
+    shows: 'One report, to the boards ahead'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-look
+    shows: 'One look at the board'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-tap
+    shows: 'Two taps, to one charge'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: loop-route
+    shows: 'A route that uses one street twice, and a bus on it'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: worker-dies
+    shows: 'A worker stops, and another takes over its buses'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: plan-choices
+    shows: 'The best arrival at Harbour for each number of changes'
+    kind: 'small grid'
+    look: sketch
+    where: 'go deeper'
+  - id: after-midnight
+    shows: 'One transit day, from 4:00 to 4:00, with the 0:30 bus in it'
+    kind: 'hand-made time line'
+    look: sketch
+    where: 'go deeper'
