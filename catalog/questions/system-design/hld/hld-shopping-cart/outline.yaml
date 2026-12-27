@@ -1,0 +1,797 @@
+# Shopping Cart: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml;
+# a picture is an id in figures.yaml (map:<step> is the growing map's stage for that step).
+#
+# The running example, day by day. Every file uses exactly these values.
+#   Monday, phone, not logged in   lamp 1 at $40, mug 2 at $12                   $64
+#   Monday night, she logs in      her account already held mug 1, tea 1 at $8
+#                                  together: lamp 1, mug 2, tea 1                $72   version 7
+#   Tuesday, at the same moment    phone adds a notebook at $5                   $77   version 8
+#                                  laptop removes the tea                        $69   version 9
+#   Wednesday, on the train        one more mug, sent twice: mug 3               $81   version 10
+#   Wednesday night                the shop moves the mug from $12 to $15
+#   Thursday, she opens the cart   lamp 1, mug 3, notebook 1                     $90
+#                                  she taps OK on the mug's new price                  version 11
+#   Thursday, the lamp sells out   its line stays, out of the total              $50
+#   Thursday, checkout, laptop     a page left open since Wednesday still says $81: stopped, shown $50
+#   then, at $50                   Omar takes one of the last 3 mugs: she takes 2  $35   version 12
+#
+# The assumptions behind the numbers, for numbers.yaml to compute from: 20 million shoppers a
+# day, each with 6 changes and 15 views; 4 lines a cart; a sale day's peak at 12 times the
+# average second; a database taking 10,000 small saves or 50,000 lookups by key a second; 5 million
+# products at 200 bytes in the price copy; 10 million guest carts started a day at 1 KB, kept 30
+# days. The cart machines count every save three times, once for each copy, add the reads, and
+# leave one to lose.
+outline: 1
+question: hld-shopping-cart
+
+hard: >-
+  A cart is a short list, and storing it is the easy part. What's hard is that
+  everything around it moves while it sits. The same shopper edits it from two
+  devices, sometimes at the same moment. A tap is sent twice. The shop changes a
+  price, or sells the last one. The cart must keep what the shopper meant, show a
+  true total, and say what changed. And most carts are never bought, so each one
+  has to cost next to nothing.
+
+way_in:
+  main: follow-one-thing
+  also: [two-people-one-thing, grow-by-pressure]
+  why: >-
+    Nothing in a cart is hard on the day it's filled. The trouble comes with time.
+    So we follow one cart from Monday to Thursday: filled on a phone, joined to an
+    older cart at login, edited from two devices at once, tapped twice on a train,
+    then hit by a new price and a lamp that sells out, and at last taken to
+    checkout. Each day something real happens to it, the design so far gets it
+    wrong in front of us, and one thing is added. A newcomer can check every step
+    by adding up a few dollars. Only when one cart is right do we ask for millions
+    of them, and three numbers decide the rest. Starting from scale would hide the
+    point, because on an ordinary day one database saves every change with ease. The correctness is the question.
+
+example:
+  story: >-
+    On Monday, Lena puts a lamp and two mugs in her cart on her phone, without
+    logging in. That night she logs in, and her account still has a mug and some tea
+    from last week. On Tuesday her phone and her laptop change the cart at the same
+    moment. On Wednesday she adds a mug from a train, and the reply is lost. That
+    night the shop raises the price of the mug. On Thursday the lamp sells out. She
+    taps Checkout on a page left open since Wednesday, and then again just as Omar
+    buys one of the last mugs.
+  small: >-
+    Four products. The lamp is $40, the mug $12 and later $15, the tea $8, the
+    notebook $5. The cart's totals through the week are $64, $72, $69, $81, $90, $50
+    and $35.
+  values:
+    shopper: Lena
+    other_shopper: Omar
+    products: [lamp, mug, tea, notebook]
+    mug_price_before: '$12'
+    mug_price_after: '$15'
+
+scope:
+  asks:
+    - you: Can someone fill a cart without logging in?
+      them: Yes, and it should still be there when they come back. When they log in, it joins the cart on their account.
+    - you: Does putting an item in the cart hold it, or its price?
+      them: No. But tell the shopper when either has changed.
+    - you: What's in the running total?
+      them: The items at today's prices. Discounts, tax and delivery are added at checkout, by other teams.
+    - you: If I change the cart on my phone, when must my laptop show it?
+      them: The next time I look at the laptop. It doesn't have to change while I watch.
+    - you: How many people use it?
+      them: '{{shoppers_day}}, and a few sale days a year that are far busier.'
+  must:
+    - Add an item, remove it, and change its quantity, from a phone or a laptop.
+    - Keep the cart when the browser closes, and carry it into the account at login.
+    - Show a running total that matches the items and the shop's prices.
+    - Warn when a price or the stock of something in the cart has changed.
+  well:
+    - A change the shopper saw accepted is never undone by another device or by a tap sent twice.
+    - 'At a sale day''s peak, {{changes_peak}} and {{views_peak}}.'
+    - The cost of a cart stays close to nothing, because most carts are never bought.
+  not_now:
+    - Payment, and what happens to the order after it.
+    - Discounts, tax and delivery cost.
+    - A cart several people share. It comes back as a variant for practice.
+
+numbers_that_matter:
+  - n: price_lookups_peak
+    decides: 'Whether every cart view can ask the shop''s catalog for its prices.'
+  - n: changes_peak
+    decides: 'Whether one database can take every cart change on a sale day.'
+  - n: idle_year_bytes
+    decides: 'Whether it is worth keeping every cart that anyone ever starts.'
+
+steps:
+  - id: one-cart
+    title: Keep a cart after the browser closes
+    reason:
+      kind: requirement
+      says: 'Lena adds a lamp and two mugs on her phone, and closes the browser. The cart must be there when she comes back.'
+    idea: >-
+      Keep the cart on our side. On her first add, the cart service makes a cart
+      with a long random id, saves it in a database, and gives the id to her browser
+      in a cookie. The browser sends the cookie back with every request, so we find
+      her cart again. One record holds the whole cart, because a cart is short and is
+      always read whole: a list of lines, each a product and a quantity. The cart is
+      made on the first add, not on the first visit, so people who only look cost
+      nothing.
+    moves: [simplest-design, options-with-verdicts]
+    options:
+      - try: 'Keep the list in the page'
+        verdict: breaks
+        why: 'it goes when the browser closes'
+      - try: 'Keep the list in the browser''s own storage'
+        verdict: 'works at a cost'
+        why: 'it survives a close, and could be sent to us at login; until then our servers never see it, so nothing can check its prices or stock unless the whole list is sent each time, and the browser may clear it'
+      - try: 'Keep it in our database, found by a cookie'
+        verdict: 'our pick'
+    cost: >-
+      Every add is now a request to us. And whoever holds the cookie holds the cart,
+      so the id must be too long to guess. A cart holds at most {{max_lines}}, so one
+      record stays small.
+    leaves_open: The cart has products and quantities, and no total yet.
+    numbers: [max_lines]
+    term: cookie
+    pictures: [map:one-cart, cart-places]
+    ask: Lena isn't logged in. Where do we keep her cart so it's still there tomorrow?
+    wrong:
+      - says: 'In the page'
+        breaks: 'it goes when she closes the browser'
+      - says: 'In the browser''s own storage'
+        works_at_a_cost: 'it survives a close and can join the account at login, but until then we can''t check it, and we''d keep guests'' and accounts'' carts in two ways'
+    exit: How do we find Lena's cart again if she never logged in?
+
+  - id: total
+    title: Show a total that stays true
+    reason:
+      kind: example
+      says: 'Lena''s cart comes to $64. We could save that next to the lines. But when the shop moves the mug from $12 to $15, the saved $64 is wrong: the same items now cost $70.'
+    idea: >-
+      Never save the total. Save what Lena chose, the products and the quantities,
+      and work the total out each time the cart is read: ask the catalog, the shop's
+      own list of products and prices, for each line's price, multiply, and add up.
+      The cart service does it, not the phone, because a page can sit open for
+      days. Prices are whole cents, because sums with fractions of a dollar can end up a cent off. Every change
+      replies with the whole cart and its new total.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Save the total, and change it on each edit'
+        verdict: breaks
+        why: 'a new price for the mug makes every saved total with a mug in it wrong'
+      - try: 'Let the phone add it up'
+        verdict: breaks
+        why: 'a page opened yesterday adds up yesterday''s prices, and shows a total the shop no longer charges'
+      - try: 'Work it out on our side at every read'
+        verdict: 'our pick'
+    cost: Every cart view now looks up a price for every line. That's nothing for one cart. Step 10 comes back to it.
+    leaves_open: It's right, on one phone. Her laptop has no such cart.
+    numbers: []
+    term: derived-data
+    pictures: [map:total, 'total-two-ways:worked-out']
+    ask: Should we save the cart's total next to its lines?
+    wrong:
+      - says: 'Yes, and update it on every edit'
+        breaks: 'the shop changes a price without anyone editing the cart, and the saved total is wrong'
+      - says: 'Let the phone add it up'
+        breaks: 'a page opened yesterday adds up yesterday''s prices, and shows a total the shop no longer charges'
+    exit: Why can't a total worked out at every read go out of date the way a saved one does?
+
+  - id: log-in
+    title: Carry the cart to the laptop
+    reason:
+      kind: example
+      says: 'That night Lena opens her laptop, where she is logged in. It shows one mug and some tea, saved on her account last week. The lamp and two mugs are on her phone, under a cookie the laptop doesn''t have.'
+    idea: >-
+      Give each account one cart, found by the account's id, so every device that is
+      logged in reads the same one. The cart on her phone is a guest cart, one that
+      belongs to a cookie and to no account. When she logs in on the phone, we merge
+      it into the account's cart: every product from either cart is kept, and a
+      product in both keeps the larger quantity. Then the guest cart is deleted, and
+      the phone uses the account's cart too. The page says "We joined your two
+      carts", so she can fix a quantity we guessed wrong. A joined cart over {{max_lines}}
+      keeps every line, and refuses new products until it's back under.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Keep only the newer cart'
+        verdict: breaks
+        why: 'the tea she saved last week is gone, and nobody told her'
+      - try: 'Add the quantities up'
+        verdict: 'works at a cost'
+        why: 'one mug and two mugs make three, though she may have picked the same mugs twice'
+      - try: 'Keep every product, at the larger quantity'
+        verdict: 'our pick'
+    worked: >-
+      The phone has lamp 1, mug 2. The account has mug 1, tea 1. Together: lamp 1,
+      mug 2, tea 1. At $40, $12 and $8, that's 40 + 24 + 8 = $72.
+    cost: >-
+      The larger quantity is a guess. Someone who did want one more mug on top of
+      two gets two, and has to add it. We'd rather ask for one more tap than sell a
+      mug nobody wanted. After a logout, the phone shows an empty cart, not the
+      account's.
+    leaves_open: Her phone and her laptop now share one cart, and both can change it at the same moment.
+    numbers: [max_lines]
+    term: guest-cart
+    pictures: [map:log-in, 'join-carts:joined']
+    ask: The phone's cart has a lamp and two mugs. The account's has one mug and tea. She logs in on the phone. What should she see?
+    wrong:
+      - says: 'The newer cart replaces the older one'
+        breaks: 'the tea is gone, and nobody told her'
+      - says: 'Add the quantities up'
+        works_at_a_cost: 'three mugs, though she may have picked the same two twice; if the page says so, it can be defended'
+    exit: Which rule joins two carts, and what does it get wrong now and then?
+
+  - id: two-devices
+    title: Take edits from two devices at once
+    reason:
+      kind: example
+      says: 'On Tuesday the phone adds a notebook while the laptop removes the tea. Both requests read the same cart, change their copy and save it whole. The laptop''s save lands last, without the notebook. The notebook is gone.'
+    idea: >-
+      Give the cart a version number that goes up by one with every save. A request
+      reads the cart and its version, makes its change, and saves with a condition:
+      only if the version is still the one I read. The database checks and saves in one
+      step. If someone got there first, the save is refused, and the cart service
+      reads the cart again and makes the same change on the newer one. That works
+      because a device sends its change, "remove the tea", and never the whole cart it
+      has on screen. When both touch the same line, the changes apply in the order they
+      are saved, and every reply shows the result.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Last save wins'
+        verdict: breaks
+        why: 'the notebook disappears, and Lena was told it was added'
+      - try: 'Lock the cart''s record during each edit'
+        verdict: 'works at a cost'
+        why: 'right too, in a database that has such locks; each edit waits its turn, even when nobody else is there'
+      - try: 'One row for each line instead of one record'
+        verdict: 'works at a cost'
+        why: 'edits to different products no longer meet, but joining two carts and checking out still need the whole cart at one moment'
+      - try: 'Save only if the version is unchanged, or try again'
+        verdict: 'our pick'
+    worked: >-
+      Both read version 7: lamp 1, mug 2, tea 1. The phone adds the notebook and
+      saves version 8. The laptop's save says "only if it's still 7", and is refused.
+      The cart service reads version 8, removes the tea, and saves version 9: lamp 1,
+      mug 2, notebook 1, which is 40 + 24 + 5 = $69. Both changes are in.
+    cost: >-
+      A refused save means one more read and one more save. One shopper rarely
+      collides with herself, so it's rare: two quick taps, two tabs, or a family on one
+      account. After three refusals the request gives up, and the phone sends the tap
+      again.
+    leaves_open: The phone sends a tap again whenever it isn't sure. What if the first one did arrive?
+    numbers: []
+    term: optimistic-locking
+    pictures: [map:two-devices, lost-notebook, both-kept]
+    ask: The phone adds a notebook while the laptop removes the tea. How do we make sure both changes stay?
+    wrong:
+      - says: 'The last save wins'
+        breaks: 'the laptop saves a cart that never had the notebook, so the notebook is gone'
+      - says: 'Send the whole cart from each device, and compare'
+        breaks: 'a cart without tea could mean she removed it, or that this device never saw it'
+      - says: 'Lock the cart while it''s edited'
+        works_at_a_cost: 'right if the lock lasts only for one save; held while a phone is in a tunnel, it blocks the laptop'
+    exit: What does the laptop's request do when its save is refused, and why doesn't it need to ask Lena?
+
+  - id: sent-twice
+    title: Count a tap once, however often it's sent
+    reason:
+      kind: example
+      says: 'On Wednesday, on a train, Lena taps to add one more mug. We save three mugs, but the reply is lost in a tunnel. The phone sends the tap again, and now she has four.'
+    idea: >-
+      The phone gives every tap its own id, and sends the same id each time it tries
+      again. The cart's record keeps the ids of its recent changes. Before making a
+      change, the cart service looks for its id there. If it's there, the change was
+      made already, so it just replies with the cart as it is. The id is saved in the
+      same save as the change, so there's never one without the other. After a refused
+      save it looks for the id again, because two copies of one tap can run at once. Joining a guest
+      cart is a change too, and its id is the guest cart's own id.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Never send a tap again'
+        verdict: breaks
+        why: 'when it was the request that got lost, the mug is never added'
+      - try: 'Send "make it three" instead of "add one"'
+        verdict: 'works at a cost'
+        why: 'sending it twice is harmless, but a late copy undoes a change the laptop made in between'
+      - try: 'Give each tap an id, and remember the recent ones'
+        verdict: 'our pick'
+    cost: >-
+      A few ids in every record. The phone stops trying after {{resend_time}}, and we
+      keep ids for {{id_keep_time}}, at most the last {{id_cap}}. A tap with no reply by
+      then is shown as maybe not saved: it may have been, with only the replies lost. The
+      phone reads the cart again and shows what is there.
+    leaves_open: The cart now keeps what Lena meant. But the shop moves too.
+    numbers: [resend_time, id_keep_time, id_cap]
+    term: idempotency-key
+    pictures: [map:sent-twice, resent-tap]
+    ask: The phone got no reply to "add one mug". It can't tell whether we got it. What should it do?
+    wrong:
+      - says: 'Send it again, and hope'
+        breaks: 'if the first one arrived, she now has one mug too many'
+      - says: 'Send "make it three mugs"'
+        works_at_a_cost: 'harmless twice in a row, but a late copy undoes what the laptop did in between'
+    exit: Why must the tap's id be saved together with the change, not before it or after it?
+
+  - id: price-change
+    title: Warn when a price has changed
+    reason:
+      kind: example
+      says: 'On Wednesday night the mug goes from $12 to $15. On Thursday Lena opens her cart. The total is right, $90. But yesterday it said $81, and nothing tells her why.'
+    idea: >-
+      Next to each line, keep the price Lena last accepted. It's never used in the
+      total. When the cart is opened, we compare it with today's price, and if they
+      differ the line says "Was $12, now $15". It says so until she taps OK or changes
+      the line. That tap is an ordinary change to the cart. It carries the price on her
+      screen, and we save that as the price she accepted. Nothing happens to her cart when the shop changes the price.
+      The check waits until someone looks.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Keep the old price for whoever has it in a cart'
+        verdict: 'works at a cost'
+        why: 'the shop sells at an old price for as long as a cart is kept; a promise to make on purpose, not by accident'
+      - try: 'When a price changes, find and update every cart with that product'
+        verdict: 'works at a cost'
+        why: 'a popular mug sits in a huge number of carts, and most of them will never be opened again'
+      - try: 'Compare when the cart is opened'
+        verdict: 'our pick'
+    cost: >-
+      A shopper who doesn't open the cart isn't told. An email about a price drop
+      needs something more, and a deep dive adds it.
+    leaves_open: The mug still exists. The lamp may not.
+    numbers: []
+    term: price-snapshot
+    pictures: [map:price-change, price-seen]
+    ask: The mug went from $12 to $15 overnight. How does Lena's cart know to warn her?
+    wrong:
+      - says: 'When a price changes, update every cart that has the product'
+        works_at_a_cost: 'it touches a huge number of carts, most of which nobody will open again'
+      - says: 'Save the price at the first add, and charge that'
+        works_at_a_cost: 'the shop sells at an old price for as long as the cart is kept, which nobody agreed to'
+      - says: 'Clear the warning as soon as the cart is sent'
+        breaks: 'the reply can be lost, or land on the other device, and she never sees it'
+    exit: Why does a line keep a price that the total never uses?
+
+  - id: stock
+    title: Warn when something sells out
+    reason:
+      kind: example
+      says: 'On Thursday the last lamp is sold. Lena''s cart still lists it, and still counts its $40.'
+    idea: >-
+      When the cart is opened, also ask the inventory, the shop's count of what's on
+      the shelf. A lamp that's gone stays in the cart, marked "Sold out", and leaves
+      the total. Three mugs left shows "Only 3 left". The cart itself holds nothing
+      back: having the lamp in a cart gives Lena no claim to it, and the page never
+      says it does.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Set the item aside when it''s added to a cart'
+        verdict: breaks
+        why: 'most carts are never bought, so five lamps in five forgotten carts look sold out while they stand on the shelf'
+      - try: 'Remove the line when the item sells out'
+        verdict: breaks
+        why: 'Lena finds it missing and thinks we lost it; if the lamp comes back, she has to find it again'
+      - try: 'Show what''s left, and hold nothing'
+        verdict: 'our pick'
+    worked: >-
+      Lamp 1 sold out, mug 3 at $15, notebook 1 at $5. The total is 45 + 5 = $50.
+    cost: >-
+      What the page says about stock is true when it's drawn, and may not be a
+      minute later. So it's a warning, and not a promise.
+    leaves_open: She taps Checkout. Something has to be a promise now.
+    numbers: []
+    term: null
+    pictures: [map:stock, shelf, thursday-cart]
+    ask: Should putting the last lamp in a cart keep it for Lena?
+    wrong:
+      - says: 'Yes, set it aside when it''s added'
+        breaks: 'most carts are never bought, so the lamp looks sold out while it stands on the shelf'
+      - says: 'Remove the line when the lamp sells out'
+        breaks: 'she can''t tell a sold-out lamp from a cart that lost it'
+    exit: Why doesn't a cart hold stock, and what does the page say instead?
+
+  - id: checkout
+    title: Charge only the total she saw
+    reason:
+      kind: example
+      says: 'A page on Lena''s laptop has sat open since Wednesday, and still says $81. She taps Checkout there. Charge $81, and she pays for a lamp that''s gone. Charge today''s $50, and she pays a total she never saw.'
+    idea: >-
+      A cart may be a few seconds behind. Checkout may not. The page sends the cart's
+      version and the total it shows. The checkout service reads the cart, and works the
+      total out again from the catalog and the inventory themselves. If the version or
+      the total is different, it stops and shows her the new cart, with what changed.
+      Only when both match does it go on, with its own copy of the lines and their
+      prices. It needs both, because a pen swapped for a notebook at the same price
+      leaves the total alone.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Charge what the page says'
+        verdict: breaks
+        why: 'the page can be a day old, and anyone can edit a page in their own browser'
+      - try: 'Charge today''s total without a word'
+        verdict: breaks
+        why: 'she agreed to $81, and is charged something else'
+      - try: 'Compare, and stop if they differ'
+        verdict: 'our pick'
+    cost: >-
+      A shopper can be stopped at the last moment, by a price that moved a cent. We'd
+      rather she taps twice than pays a total she never saw.
+    leaves_open: The page now matches. It says three mugs are left, and Omar wants one.
+    numbers: []
+    term: null
+    pictures: [map:checkout, old-page]
+    ask: Lena taps Checkout on a page that has been open since yesterday. What do we charge her?
+    wrong:
+      - says: 'What the page says'
+        breaks: 'the page still counts a lamp that has sold out, at a price for mugs that is gone'
+      - says: 'Today''s total'
+        breaks: 'she agreed to one total, and paid another'
+      - says: 'Set the items aside first, then look at the total'
+        works_at_a_cost: 'it can work, but it holds mugs for a cart she may not want at its new price'
+    exit: Which two things does the page send to checkout, and what happens if either has changed?
+
+  - id: reserve
+    title: Set the last mugs aside
+    reason:
+      kind: example
+      says: 'Lena''s page now says $50, and "Only 3 left". She wants all three mugs. As she taps Checkout, Omar buys one. Reading the stock first doesn''t help: both of them can read three before either takes any.'
+    idea: >-
+      Checkout asks the inventory to set her items aside while she pays. The inventory
+      takes them in one step: three mugs only if three are left, and every product in
+      the cart or none of them. That's a reservation, and it ends by itself after
+      {{hold_time}}. When the payment goes through, checkout marks it as sold, so
+      it never goes back on the shelf. Its id is built from the cart's id and version. So when she taps
+      Checkout twice, or a lost reply is tried again, the inventory finds the
+      reservation it already made and gives the same answer. A cart has one reservation
+      at most: a newer version takes the place of an older, unpaid one, and an older version
+      never replaces a newer one. One that has ended is taken again, not counted as the same.
+    moves: [two-people-one-thing, options-with-verdicts]
+    options:
+      - try: 'Read the stock, then take it'
+        verdict: breaks
+        why: 'both can read three before either takes any'
+      - try: 'Take it in one step, with no id'
+        verdict: breaks
+        why: 'a second tap on Checkout takes two more mugs, or is refused because of her own first tap'
+      - try: 'Take it in one step, under the cart''s id and version'
+        verdict: 'our pick'
+    worked: >-
+      Three mugs are left. Omar's checkout takes one, so two are left. Lena's asks
+      for three, and is refused. Her page says "Only 2 left". She changes the
+      quantity to two, which saves version 12, and tries again. The total is 30 + 5 =
+      $35, and her two mugs are set aside.
+    cost: >-
+      While she pays, nobody else can buy her two mugs. If she walks away without paying, the
+      inventory puts them back after {{hold_time}}, by its own clock.
+    leaves_open: >-
+      One cart is right, from Monday to Thursday. Now there are millions of them,
+      and a sale day.
+    numbers: [hold_time]
+    term: reservation
+    pictures: [map:reserve, last-mugs]
+    ask: Three mugs are left. Lena and Omar tap Checkout at the same moment, and Lena taps twice. How do we never sell a mug twice, or hold it twice?
+    wrong:
+      - says: 'Read the stock again, and go on if there''s enough'
+        breaks: 'Omar''s checkout can read the same three before either takes any'
+      - says: 'Turn the Checkout button off after one tap'
+        works_at_a_cost: 'it stops a double tap, but not a phone that got no reply and tries again'
+    exit: What does the inventory do when the same reservation is asked for twice?
+
+  - id: price-copy
+    title: Look up prices on a sale day
+    reason:
+      kind: number
+      n: price_lookups_peak
+      against: db_reads
+      says: 'Every total looks up a price for every line. On a sale day that''s {{price_lookups_peak}}, and a database like the catalog''s answers about {{db_reads}}. Since step 7, the inventory is asked just as often.'
+    idea: >-
+      Keep a copy of every product's price in memory, in a cache, a fast store in memory, and
+      read prices from there. It's small, because there's one price for each product,
+      not one for each cart: {{price_copy_bytes}} for the whole shop. One cache machine
+      answers about {{cache_rate}}, so {{cache_machines}} each hold the whole list. The catalog sends
+      each new price to it, usually within seconds. Once an hour the whole list is
+      copied again, in case a message was lost. Each price and each stock count has
+      a version, and the cache keeps the newer one. The stock goes in the same copy, as a number up to ten and
+      "plenty" above that, so a popular product isn't sending a message for every sale.
+      Checkout still asks the catalog and the inventory themselves. That's only
+      {{checkout_lookups}}.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Keep a copy of each cart with its total'
+        verdict: breaks
+        why: 'that''s a saved total again, and one new price makes a huge number of them wrong'
+      - try: 'Add read-only copies of the catalog''s database'
+        verdict: 'works at a cost'
+        why: 'about five more large machines, and as many for the inventory, for a few numbers per product'
+      - try: 'Keep every price in memory'
+        verdict: 'our pick'
+    cost: >-
+      A price in the cart can be seconds old, and up to an hour old if a message is
+      lost. Lena would see the old total, and checkout would stop and show her the new
+      one. It also has the catalog send that price to the cache again, or her next view
+      would show the old total. She never pays a price she didn't see.
+    leaves_open: Reading prices is cheap now. The carts themselves are still in one database.
+    numbers: [price_lookups_peak, db_reads, price_copy_bytes, cache_rate, cache_machines, checkout_lookups]
+    term: cache
+    pictures: [map:price-copy, price-load]
+    ask: On a sale day, cart views need {{price_lookups_peak}}. The catalog answers about {{db_reads}}. What should we keep close, and what shouldn't we?
+    wrong:
+      - says: 'Keep each cart''s finished total in memory'
+        breaks: 'one new price for the mug makes every total with a mug in it wrong'
+      - says: 'Add read-only copies of the catalog''s database'
+        works_at_a_cost: 'several more large machines, for a few numbers per product'
+    exit: Why keep a copy of the prices, and not a copy of each cart's total?
+
+  - id: split
+    title: Split the carts across machines
+    reason:
+      kind: number
+      n: changes_peak
+      against: db_writes
+      says: 'On an ordinary day one database is enough. At a sale day''s peak we get {{changes_peak}}, and one machine saves about {{db_writes}}.'
+    idea: >-
+      Split the carts by the id that finds each one: the account's id, or a guest
+      cart's own. A hash of that id picks one of a few hundred fixed slices, called
+      partitions, and each partition lives on one main machine, with copies on two
+      others. A change is accepted once a second machine has it. A cart is one record,
+      so it sits whole in one partition, and the version check from step 4 works as
+      before. The saves, written on {{copies}} each, are {{save_machines}}' worth of
+      work. The reads add one more. With one to lose, that's {{cart_machines}}. Before a
+      sale day, new machines take over whole partitions, and no cart changes its
+      partition. All we ask of the store is to get and save by one key, to save on a
+      condition, and to drop a record after an end date, so a key-value store fits.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add read-only copies of the database'
+        verdict: breaks
+        why: 'they share the reads, and every change still goes to the one main machine'
+      - try: 'Split by product'
+        verdict: breaks
+        why: 'Lena''s lamp, mugs and notebook sit on three machines, so one version can''t cover them'
+      - try: 'Split by the cart''s own id'
+        verdict: 'our pick'
+    cost: >-
+      Joining a guest cart at login is now the one action that touches two machines,
+      so it can stop halfway. A deep dive walks through that. The machines
+      are sized for the peak, so on most days they're far from busy.
+    leaves_open: We can take every cart. But nothing ever deletes one, so the pile only grows.
+    numbers: [changes_peak, db_writes, copies, save_machines, cart_machines]
+    term: partition-key
+    pictures: [map:split, change-load, carts-split]
+    ask: One database can't save {{changes_peak}}. If we split the carts over several machines, what decides where Lena's cart goes?
+    wrong:
+      - says: 'Add read-only copies'
+        breaks: 'they share the reads, and every change still goes to one machine'
+      - says: 'Split by product'
+        breaks: 'one cart lands on several machines, and one version number can''t cover it'
+    exit: Why can a cart be split off to its own machine without breaking the version check?
+
+  - id: old-carts
+    title: Let go of forgotten carts
+    reason:
+      kind: requirement
+      n: idle_year_bytes
+      against: guest_kept_bytes
+      says: 'A cart must cost next to nothing. Shoppers who never log in start {{guest_carts_day}}, and most are never opened again. A year of them fills {{idle_year_bytes}}. The disks would hold it, but we''d pay to keep it, copy it and back it up.'
+    idea: >-
+      Give every guest cart an end date, {{guest_days}} after it was last used. The
+      database drops it on its own when the date passes. Using the cart moves the date
+      on. But a view shouldn't become a save, so we move the date at most once a day,
+      and moving it leaves the version alone.
+      Then guest carts stop growing: about {{guest_kept_bytes}}, however many years we
+      run. An account's cart is different, and those grow only with the number of
+      accounts. There's only one for each account,
+      and Lena will expect hers, so we keep it for as long as the account is in use.
+    moves: [deciding-number]
+    cost: >-
+      A guest who comes back after {{guest_days}} finds an empty cart. A longer wait is
+      only disk space, so the shop can choose it.
+    leaves_open: Nothing. This is the final design.
+    numbers: [guest_carts_day, idle_year_bytes, guest_days, guest_kept_bytes, year_times, views_each, changes_each]
+    term: time-to-live
+    pictures: [map:old-carts, cart-growth]
+    ask: Most guest carts are never opened again. Which carts do we keep, and for how long?
+    wrong:
+      - says: 'Keep them all, disk is cheap'
+        works_at_a_cost: 'it fits, but the store, its copies and its backups grow every day with carts nobody opens'
+      - says: 'Drop every cart after {{guest_days}}, accounts too'
+        breaks: 'Lena logs in after a long trip, and the cart we promised to keep is gone'
+      - says: 'Move the end date on every view'
+        works_at_a_cost: 'it''s right, but every view becomes a save, and there are more views than changes'
+    exit: Which carts have an end date, and why do we move it at most once a day?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-change
+      title: Lena adds a second mug
+      lines:
+        - On Monday, the phone sends "add one mug", with the tap's own id and her cookie, to the cart service.
+        - The cart's id, from the cookie, picks the machine that holds it. The cart service reads the cart and its version.
+        - The tap's id isn't among the recent ones, so the mug's line goes from one to two, and the id is kept.
+        - It saves the cart only if the version hasn't moved. A second machine has the change before the save is confirmed.
+        - It reads the prices from the cache, adds up the total, and replies with the whole cart.
+    - id: flow-open
+      title: Lena opens her cart
+      lines:
+        - The phone asks for the cart. The cart service reads one record from one machine.
+        - It asks the cache for the price and the stock of every line, in one request.
+        - It compares each price with the one Lena last accepted, and marks the lines that changed or sold out.
+        - It adds up the lines that can be bought, and replies with the lines, the warnings, the total and the version.
+    - id: flow-checkout
+      title: Lena checks out
+      lines:
+        - The laptop sends the cart's version and the total Lena saw to the checkout service.
+        - Checkout reads the cart, the prices from the catalog itself, and the stock from the inventory. Both match what she saw.
+        - It asks the inventory to set the items aside, all or none, under the cart's id and version.
+        - The inventory holds them for {{hold_time}}, and checkout hands the list and its total to payment. Once she has paid, they're marked as sold.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: login-halfway
+    title: 'A login that stops halfway'
+    covers: 'the two carts sit on two machines: close the guest cart, save the joined one with the guest cart''s id and its recent tap ids, then delete; a crash in between and the retry; a lamp removed since must not come back; a late guest tap goes to the account''s cart'
+    pictures: [login-crash]
+  - id: other-screen
+    title: 'How the laptop learns of a change'
+    covers: 'ask again when the page comes to the front, sending the version it has, so an unchanged cart costs a few bytes; reads go to the machine that takes the saves, so a shopper sees her own change; why not an open connection for every shopper'
+  - id: machine-dies
+    title: 'A cart machine dies'
+    covers: 'who notices and how long a copy takes to take over; a change confirmed by two machines survives losing one; what the shoppers on that machine see meanwhile, and the phone''s retries with the same ids; retries spread out; the old machine can''t save when it comes back'
+    pictures: [takeover]
+  - id: always-open
+    title: 'Should a cart always take a change?'
+    covers: 'the other school: let several copies take changes when they can''t reach each other, then join them; nothing is refused, but a removed item can come back; per-line removal marks; when that trade is right, such as carts in several regions'
+    pictures: [tea-returns]
+  - id: memory-or-disk
+    title: 'Should carts live in memory?'
+    covers: 'all carts against the carts used in one day, copies counted in both, to scale; a database on disk already keeps the busy ones in memory; what a memory-only store loses in a restart'
+    pictures: [busy-carts]
+  - id: prices-down
+    title: 'When the price cache is down'
+    covers: 'why we must not send every lookup to the catalog instead; show the last seen prices, marked as maybe old; checkout still asks the catalog; filling an empty cache before using it; and what happens when the catalog itself is down'
+  - id: after-order
+    title: 'Emptying the cart after the order'
+    covers: 'remove only what was bought, so tea added while paying stays; retry until it lands, with the last order''s id kept apart from the tap ids, which expire; no new order from this cart until then; a payment that ends after the reservation has run out or been replaced'
+    pictures: [after-order]
+  - id: price-drop
+    title: 'Telling Lena about a price drop'
+    covers: 'an email needs the carts for a product, which the split by cart can''t answer; a second list from product to accounts, fed from the carts'' changes and allowed to lag; working through a popular product slowly; checking the cart again before sending'
+
+pictures:
+  - id: question
+    shows: 'One cart, seen from a phone and a laptop, with its lines and its total'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-cart, total, log-in, two-devices, sent-twice, price-change, stock, checkout, reserve, price-copy, split, old-carts]
+    note: 'catalog comes at total; the laptop at log-in; two-devices, sent-twice, price-change and old-carts change only the cart store''s note (what a record now holds); inventory at stock; checkout service at checkout, its arrow to the inventory at reserve; the cache at price-copy, taking over the cart service''s arrows to catalog and inventory; the store''s note changes at split'
+  - id: cart-places
+    shows: 'Three places a cart could live, and which survive a closed browser and reach the laptop'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: one-cart
+  - id: total-two-ways
+    shows: 'Lena''s cart before and after the mug''s new price: a saved total, then one worked out'
+    kind: 'cart lines, two stages'
+    look: sketch
+    where: total
+    stages: [saved, worked-out]
+  - id: join-carts
+    shows: 'The phone''s cart and the account''s cart, line by line, then the joined one'
+    kind: 'side-by-side lists, two stages'
+    look: sketch
+    where: log-in
+    stages: [two-carts, joined]
+  - id: lost-notebook
+    shows: 'Phone and laptop save the whole cart, and the notebook is lost'
+    kind: sequence
+    look: sketch
+    where: two-devices
+  - id: both-kept
+    shows: 'The same two edits with a version: one refused save, tried again'
+    kind: sequence
+    look: sketch
+    where: two-devices
+  - id: resent-tap
+    shows: 'One tap sent twice with the same id, the first reply lost'
+    kind: sequence
+    look: sketch
+    where: sent-twice
+  - id: price-seen
+    shows: 'The shop''s price for the mug and the price Lena last accepted, day by day'
+    kind: 'hand-made timeline, two rows'
+    look: sketch
+    where: price-change
+  - id: shelf
+    shows: 'Five lamps on a shelf, each held by a forgotten cart'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: stock
+  - id: thursday-cart
+    shows: 'Lena''s cart on Thursday: a sold-out lamp, few mugs left, and the total'
+    kind: 'hand-made drawing of the page'
+    look: sketch
+    where: stock
+  - id: old-page
+    shows: 'A page open since Wednesday, and what checkout finds today'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: checkout
+  - id: last-mugs
+    shows: 'Lena and Omar check out, with three mugs left'
+    kind: sequence
+    look: sketch
+    where: reserve
+  - id: price-load
+    shows: 'Price lookups a second on a sale day against what the catalog answers, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: price-copy
+  - id: change-load
+    shows: 'Cart changes a second: an ordinary day, a sale day''s peak, and one machine''s limit'
+    kind: 'bar chart to scale'
+    look: clean
+    where: split
+  - id: carts-split
+    shows: 'Whole carts sent to machines by their id'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: split
+  - id: cart-growth
+    shows: 'Space taken by a year of guest carts, kept and with an end date'
+    kind: 'bar chart to scale'
+    look: clean
+    where: old-carts
+  - id: flow-change
+    shows: 'Adding a second mug, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-open
+    shows: 'Opening the cart, end to end'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-checkout
+    shows: 'Checking out, up to the reservation'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: the cart''s record, the cache, the catalog and the inventory'
+    kind: tables
+    look: clean
+    where: final
+  - id: login-crash
+    shows: 'Joining two carts, a crash before the delete, and the retry'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: takeover
+    shows: 'A cart machine dies, a copy takes over, and a waiting tap goes through'
+    kind: 'timeline, three bands'
+    look: clean
+    where: 'go deeper'
+  - id: tea-returns
+    shows: 'Two copies that can''t reach each other both take changes, and the tea comes back'
+    kind: 'hand-made drawing, stages'
+    look: sketch
+    where: 'go deeper'
+  - id: busy-carts
+    shows: 'All the carts against the carts used in one day, copies counted in both, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: 'go deeper'
+  - id: after-order
+    shows: 'The bought lines leave the cart, and tea added meanwhile stays'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
