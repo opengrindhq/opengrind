@@ -26,7 +26,7 @@ A route chosen early isn't final. Going backwards over a link takes units back f
 - **Never taking units back.** Ask: "Your first route filled link 3 → 5. Can a later route change that?" Let them run `example-4`. If they search depth first, `diamond-trap` breaks it too.
 - **Trusting shortest routes to avoid the problem.** Ask: "Is the shortest route always part of the best plan, with that many units on it?" Let them run `example-4` without the line that opens room backwards.
 - **Sending what the first link allows.** Ask: "Can every later link on the route carry that much?" Let them run `narrow-chain`.
-- **Setting the opposite room instead of adding to it.** Two nodes can have a link each way. Ask: "What was in that cell before?"
+- **Setting the opposite room instead of adding to it.** Two nodes can have a link each way, and a link can be used twice. Ask: "What was in that cell before?" Let them run `links-both-ways`.
 
 ## Prerequisites
 
