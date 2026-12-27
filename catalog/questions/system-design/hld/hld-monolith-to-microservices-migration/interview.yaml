@@ -1,0 +1,222 @@
+# The interviewer's notes, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: >-
+  An online shop runs as one big app with one shared database. The company wants to turn it into services, each released on its own and owning its own data.
+  Customers keep ordering and paying the whole time. Where would you start, and how would you move the first piece?
+clarifications:
+- ask: What hurts today? Why split at all?
+  answer: Every team ships in the same release, about {{changes_per_release}} at a time. One team's mistake sends everybody's work back.
+  shows: question
+- ask: May the shop close for a while?
+  answer: No. Customers order and pay the whole time. Saving a review may wait up to {{handover_limit}}, once.
+- ask: Must the old app go away completely?
+  answer: Yes, over a few years, a piece at a time.
+- ask: What areas does the shop have?
+  answer: Many. Take reviews, stock, payments and help pages as four of them. The team would like to hear which you'd move first.
+- ask: How does the Buy button work today?
+  answer: One transaction saves the order and takes the item from stock. Then the app charges the card through an outside provider, which won't charge twice for the same order id.
+- ask: Who uses the review tables?
+  answer: The product page, a list page that sorts lamps by their stars, a nightly script that hides spam, and a month-end report.
+- ask: Do reviews have web addresses of their own?
+  answer: Yes. The product page asks for its reviews in a separate request.
+- ask: Can we read the old database's change log?
+  answer: Yes. There's also a standby, a spare copy of the database, that we may read from.
+- ask: How many reviews are there, and how often do they change?
+  answer: About {{review_rows}}, and {{review_rate}} on average, new and changed.
+- ask: Must the list page work when reviews are down?
+  answer: Yes. It may show stars that are a few seconds old.
+- ask: Do we design the build system or the network too?
+  answer: No. Those exist.
+path:
+- phase: 'Scope: why split, and what may never stop'
+  minutes: 5
+  steps: []
+- phase: 'What we have, how to replace it, and the first piece'
+  minutes: 7
+  steps: [one-app, front-door, first-piece]
+- phase: 'The line inside, the new database, the copy'
+  minutes: 10
+  steps: [line-inside, own-database, follow-changes]
+- phase: 'Checking, moving readers and writers, going back'
+  minutes: 13
+  steps: [compare-answers, move-reads, hand-over, way-back]
+- phase: 'Finishing the piece, and the checkout'
+  minutes: 10
+  steps: [last-readers, split-checkout]
+probes:
+- step: one-app
+  first: What do we lose when we split this app?
+  push:
+  - And after the split, will there be fewer bad releases?
+  good: >-
+    Names both the join and the shared transaction. Says mistakes are as common as before, but each stops one team, not all. With {{changes_per_release}} and one bad change in a hundred,
+    about {{bad_release}} of releases hold a mistake.
+- step: front-door
+  first: How do customers get to the new code, and how do you undo it?
+  push:
+  - What if the thing that picks who answers goes down?
+  good: One layer before the old app picks who answers each request, and starts by sending everything to the old app. It runs as several copies. Undo by sending requests back, which is enough only while the old app still owns the data.
+- step: first-piece
+  first: Which piece goes first?
+  push:
+  - The business wants the checkout first, because it hurts most. What do you tell them?
+  good: Looks at who shares the tables, shared transactions and the cost of a failure. Picks something like reviews, with real changing data and few ties, and says what the team learns from it.
+- step: line-inside
+  first: What do you do inside the old app before anything moves?
+  push:
+  - How do you know you found everyone who uses those tables?
+  - A developer adds a new query on them next month. What happens?
+  good: Watches the database until a month-end has passed, puts the code behind one module, and takes the rights to the tables away from every other login, so a new shortcut fails in testing.
+- step: own-database
+  first: Where does the new service keep its reviews?
+  push:
+  - The service's team wants to rename a column. Who has to agree?
+  good: In a database only it can touch. Two apps on one set of tables must be released together. The first copy reads from the standby in small batches, about {{copy_hours}}, with one side as the owner and the other as a copy.
+- step: follow-changes
+  first: Someone edits a review while it's being copied. What does the new side end up with?
+  push:
+  - A batch read a while ago arrives after a newer edit. Which one stays?
+  - The batch came from the standby. Whose position do you write on its rows?
+  good: Reads the old database's log from before the first batch, and writes a row only if its log position is higher. The batch carries how far the standby had applied the log just before the read. Deletes leave a marker. Alarms if the copier stops, since the log is kept for it.
+- step: compare-answers
+  first: How do you know the new service gives the right answers?
+  push:
+  - The rows are the same on both sides, and the averages still differ. How can that be?
+  - Would you do the same with saves?
+  good: Sends real reads to both, shows only the old answer, and compares in the background. Asks again before calling something a difference. Knows the code holds rules nobody wrote down. Saves are rehearsed on recorded requests, the script's too, and a throwaway database.
+- step: move-reads
+  first: How does the first real customer reach the new service?
+  push:
+  - How long do you wait before you send more, and what makes you go back?
+  - Someone saves a review and reloads. What do they see?
+  good: >-
+    A small share of customers, chosen by id or a cookie, held in a setting. Counts failed and slow requests in blocks, about {{canary_loads}} each, where {{usual_fails}} is normal, {{hold_fails}} stops the share from growing and {{trip_fails}} turns everyone back.
+    A slow answer falls back to the old app after {{read_timeout}}. A reader's own save sends them to the old app for {{own_read_time}}.
+- step: hand-over
+  first: Now the saves. Walk me through the minute when they move.
+  push:
+  - Two copies of your routing layer disagree about where to send a save. What happens?
+  - A save has started on the old side when you close it. Is it lost?
+  - The job that runs the hand-over dies with both sides closed. Who notices, and how soon?
+  good: Closes the old side first, with a record each save checks and holds a shared lock on, so closing waits for saves under way. The new side opens once the copier reaches the closing mark. Refused saves are retried within {{handover_limit}}, or a second job calls the move off after about {{call_off_after}}, by one change to one record.
+- step: way-back
+  first: Two days after the saves moved, the service fails every evening. What are your choices?
+  push:
+  - What can the new service not do, as long as you want that choice?
+  - The old app is the owner again. What id does the next review get?
+  good: Has copied every change back into the old tables since the first minute, so going back is the same hand-over in the other direction. Knows the cost is that only data the old tables can hold may be stored, and that wrong rows are copied back too. Moves the id counter past the copied rows before a side opens.
+- step: last-readers
+  first: When is this first piece finished?
+  push:
+  - The list page sorts by stars. How does it do that now?
+  - How long do you wait before you delete, and why?
+  - You're still waiting, and you have to go back. What does the list page show afterwards?
+  good: When nobody reads the old tables and they're gone. The old app keeps a small table of stars, filled and kept up to date by messages with versions. Rights go first, then {{quiet_time}} of waiting so a month-end passes, then the delete, which closes the way back. Going back during the wait also points the list page and the report at the old tables again, because the small table hears only from the service.
+- step: split-checkout
+  first: Stock is next. What's different about it?
+  push:
+  - The app dies right after it marks the order paid. Who tells Stock?
+  - Two people press Buy on the last item. Who gets it?
+  - What does a customer notice while stock changes owner?
+  good: The order and the stock were saved in one transaction. Cuts it into steps that carry the order id, each safe to repeat and with an undo. Stock's hold decides the last item. A job picks up any order whose last step has no answer after {{stuck_after}}. Knows every Buy waits during Stock's hand-over, up to {{handover_limit}}.
+- step: worth-it
+  first: Suppose the company has fifteen engineers. Same plan?
+  good: Probably not. Clear modules in one app may be the right end. Names what a split costs, and when a team is really held up.
+- step: stuck-handover
+  first: The copier stops halfway through the hand-over. Who may take saves now?
+  good: Nobody, until one record in the settings says "taken over" or "called off". Each change needs it to still say "handing over", so only one wins. A watcher calls it off after about {{call_off_after}}, even if the first job is dead. Tries are numbered, so a late order from an old one is refused. Reads go on.
+- step: wrong-rows
+  first: The new service cut long reviews short for a day. You go back. Is it fixed?
+  good: No, the short texts were copied back. Uses kept changes, before and after, to list and repair what the bad version wrote, through the owner, and skips reviews their customers have changed since.
+- step: safe-messages
+  first: The service saves a review and crashes before it tells anyone. What does the list page show?
+  push:
+  - Where does the Reviews service get the reviewer's name from?
+  good: The message is a row saved in the same transaction, and a sender picks it up later. Versions make repeats and late messages harmless. Names come the other way, as a small copy kept up to date by the old app's messages.
+- step: half-checkout
+  first: The card provider doesn't answer. Is the order paid?
+  push:
+  - A job cancels old orders. Could it cancel one that is being charged right now?
+  - Stock goes down after the card is charged. What then?
+  good: >-
+    Unknown, so don't cancel. Marks the order as charging, in one step, before the call, and cancels it only on the provider's answer. Sends the same charge again, since the provider won't charge twice for it.
+    The item stays held. Refunds any charge found on a cancelled order. Repeats "sold" until Stock answers.
+wrong_roads:
+- says: Write a new shop and switch over in one night
+  exposes: Nothing is proven until every order depends on it, and the old shop keeps changing meanwhile.
+  shows: two-plans
+- says: Start with the checkout, because it hurts most
+  exposes: Every order would ride on a path nobody has tried once.
+- says: Let the new service use the old tables
+  exposes: Renaming one column needs both released together, which is the problem they started with. It's fine for a short while only.
+  shows: renamed-column
+- says: Save every review in both databases from the app
+  exposes: A crash between the two saves leaves them different, and nothing reports it. It fails before the hand-over and after it.
+- says: Change the setting, and the saves have moved
+  exposes: The copies of the front door see it at different moments, so both sides take a save.
+  shows: two-owners
+- says: Go back by sending the requests to the old app again
+  exposes: That's enough only before the saves move. After that, the old tables lack every review since.
+  shows: turned-round@stopped
+- says: Cancel the order when Stock doesn't answer
+  exposes: Stock may have taken the item, and now it's held for an order that no longer exists.
+  shows: no-answer@silence
+levels:
+  mid: >-
+    Puts a routing layer before the old app and moves one piece at a time. Gives the service its own database, copies the data, and follows changes once asked.
+    Moves readers by share. Sees that saves need more care, with a push.
+  senior: >-
+    Picks the first piece by its ties in the data, and draws the line inside the old app first. Follows the log from before the copy, and settles late rows by position.
+    Hands the writes over with one owner, and keeps the old tables up to date for the way back. Cuts the checkout into steps that are safe to repeat.
+  staff: >-
+    Closes the last gaps without help: saves under way at the close, taking over against calling off, whose position a batch carries, an order paid but never told to Stock.
+    Says when a piece is finished and when the way back is given up. Asks whether to split at all, and turns the path into something other teams can use.
+rubric:
+- dimension: requirements
+  strong: Asks why split, what may never stop, how the Buy button works and who else uses the data. Makes the way back a requirement.
+  weak: Draws services at once, and never asks what hurts or who uses the tables.
+  level:
+    mid: Asks whether the shop may close, and what hurts today.
+    senior: Asks who shares the tables and which transactions cross areas.
+    staff: Also asks who decides that a piece is finished, and whether splitting is worth it.
+- dimension: estimation
+  strong: Uses a few numbers where they decide. The first copy takes hours, so it must follow changes. Going back after two days means many missing reviews.
+  weak: Sizes traffic that nobody said was a problem, or gives no number at all.
+  level:
+    mid: Sees that the copy takes hours and data changes meanwhile.
+    senior: Works out how long the copy takes, and how long to watch a small share of readers.
+    staff: Says how many failures would be normal in that share, and picks a limit well above it.
+- dimension: architecture
+  strong: A front door, a module with its own rights, a service with its own database, a copier on the log, settings for each stage, and a small copy in place of the join.
+  weak: Several services on the same shared tables, or a design with no path from today to there.
+  level:
+    mid: Reaches the front door, the service and its own database.
+    senior: Adds the copier, the stages and the way back, each for a reason.
+    staff: Has the same path work for Stock, and says what changes when there's a shared transaction.
+- dimension: deepDive
+  strong: Walks through the hand-over second by second. No moment has two owners, no save is lost, and calling it off can't race with taking over.
+  weak: Says "then we switch the writes", and stops there.
+  level:
+    mid: Sees that both sides could take a save once shown two disagreeing copies.
+    senior: Closes the old side first, and waits for the copier to reach the end.
+    staff: Explains the saves under way at the close, and the one record that decides.
+- dimension: tradeoffs
+  strong: 'Says what each step costs: double reads, a few seconds without saves, features that must wait for the way back, orders seen half done.'
+  weak: Presents services as better, with no price.
+  level:
+    mid: Names the lost joins and transactions once asked.
+    senior: Says what keeping the way back open stops the new service from doing.
+    staff: Knows when to give up the way back, and when to leave two areas together.
+- dimension: communication
+  strong: Follows one piece from start to end, and says for each step how to undo it.
+  weak: Jumps between services, and never finishes one.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads through the stages in order, and names what breaks before each one.
+    staff: Keeps time for the hand-over and the checkout, the two hardest parts.
+notes: >-
+  Never hand over a fix. When a candidate is stuck, ask what the old side holds at that moment, or what a customer sees. Listen for the moment the saves move: most candidates change a setting and go on.
+  Ask what happens to a save that is under way. Then ask for the way back, after the saves have moved as well as before. If they draw many services at once, ask them to take one all the way. Any first piece with real
+  changing data and few ties is fine. If they start with Stock or the checkout, let them, and ask what a mistake costs. Saving from the app into both databases fails before the hand-over and after it, for the same reason, so don't say that
+  it could work. One transaction over both databases for the checkout is a fair answer if they say what it locks and who coordinates. A candidate who would keep modules in one app and can say why is doing well: ask them to show the path anyway.
+  Judge by what the candidate reached alone. A step reached only after a nudge counts a level lower. Keep to the phase minutes, so the checkout gets its time.

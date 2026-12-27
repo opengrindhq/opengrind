@@ -1,0 +1,172 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: >-
+  An online shop is one big app with one shared database. Plan how to turn it into services that are released on their own and own their data.
+  Customers order and pay the whole time. The first piece holds about {{review_rows}}. Saving one may wait {{handover_limit}} at most, once. Every step needs a way back.
+plan:
+- part: 'Scope: what hurts, what may never stop'
+  minutes: 5
+- part: How requests reach the new code, and the first piece
+  minutes: 7
+- part: The line, the new database and the copy
+  minutes: 10
+- part: Moving readers, then writers, and going back
+  minutes: 13
+- part: The last readers, and the checkout
+  minutes: 10
+checkpoints:
+- id: first-day
+  case: On the first day of the move, a customer opens a product page. What is different for them, and how would you undo your change?
+  passes: Nothing is different. A front door is in place, sends everything to the old app, and can be told later to send one kind of request elsewhere.
+  steps: [front-door]
+  hints:
+  - What can you put in place that changes nothing yet?
+  - Something must decide who answers each request.
+  - Put a routing layer before the old app, and let it send everything there at first.
+- id: which-piece
+  case: 'Stock, Reviews, Payments, Help pages. Which leaves first, and what would you learn from it?'
+  passes: One with few ties and real, changing data, such as Reviews. A mistake there doesn't stop sales.
+  steps: [first-piece]
+  hints:
+  - Who else uses each area's tables?
+  - One of them shares a transaction with the order. One hardly ever changes.
+  - Take Reviews. Few others use its tables, and a failure hides stars, not the Buy button.
+- id: month-end
+  case: Four weeks after the tables move, the month-end report fails. Could that happen in your plan?
+  passes: No. The database recorded everyone who uses the tables until a month-end had passed, and they all go through one module now.
+  steps: [line-inside]
+  hints:
+  - Would a search of the code have found the report?
+  - The database sees everyone who asks it for something.
+  - Record who uses the tables until a month-end has passed, then allow only the module.
+- id: renamed-column
+  case: The Reviews team renames the column "stars". Does anything else break?
+  passes: No. The service has its own database, and others only see its answers. The copier turns the old layout into the new one.
+  steps: [own-database]
+  hints:
+  - Who reads that column today?
+  - Two apps on one table must be released together.
+  - Give the service its own database, and let everyone else ask the service.
+- id: late-batch
+  case: Asha's review is read for the copy at 5 stars. She changes it to 2. The change arrives first, and then the batch. What does the new database say?
+  passes: 2 stars. Each row carries a log position, and the batch's is lower, so it's refused.
+  steps: [follow-changes]
+  hints:
+  - Arriving last doesn't make a row the newest.
+  - The old database's log puts every change in one order.
+  - Write a log position on each row, and take a row only if its position is higher.
+- id: lagging-standby
+  case: The batches are read from a standby that's a minute behind. Which position goes on their rows?
+  passes: How far the standby had applied the log just before the read, not where the old database's log had got to.
+  steps: [follow-changes]
+  hints:
+  - Does the standby have every change that the old database has made?
+  - A position that's too high would make an old row look new.
+  - Ask the standby how far it has applied the log, and use that.
+- id: same-rows
+  case: Every row matches, and the old app says 4.0 stars where the new service says 3.4. How would you have found that before a customer did?
+  passes: Real reads go to both sides. The customer sees the old answer, and the answers are compared in the background.
+  steps: [compare-answers]
+  hints:
+  - If the data is the same, what differs?
+  - The rule is in the old code, and nobody wrote it down.
+  - Send each real read to both, show the old answer, and look at the differences that stay.
+- id: slow-evening
+  case: With one customer in a hundred on the new service, it slows down at the evening peak. What do they see, and who acts?
+  passes: They see their reviews, a little later, from the old app. If too many requests fail, the share goes back to zero without a person.
+  steps: [move-reads]
+  hints:
+  - Who still has all the reviews?
+  - A time limit on each request needs somewhere to go next.
+  - After {{read_timeout}}, ask the old app. After {{trip_fails}} failed in a block of {{canary_loads}}, set the share to zero.
+- id: own-review
+  case: Asha saves a review and reloads the page at once. Is it there?
+  passes: Yes. For {{own_read_time}} after a save, her reads go to the old app, which has it.
+  steps: [move-reads]
+  hints:
+  - How far behind is the copy?
+  - Only the person who just saved would notice.
+  - Remember the time of her save in a cookie, and send her reads to the old app for a while.
+- id: under-way
+  case: A save has checked that the old side is open, but hasn't finished when you close it. Is that review lost?
+  passes: No. Each save holds a shared lock on the record until it commits, and closing waits for it. The mark comes after it in the log.
+  steps: [hand-over]
+  hints:
+  - What does the save look at, and until when?
+  - Closing has to wait for something.
+  - Hold a shared lock on the open-or-closed record until the save commits. Closing needs it alone.
+- id: call-it-off
+  case: The job that runs the hand-over stops halfway, with both sides closed. Who reopens one? And what if the job wakes up at that same moment, and takes over?
+  passes: A second job, the watcher, calls it off after {{call_off_after}} and reopens the old side. Both changes go to one record, each only if it still says "handing over", so exactly one side wins.
+  steps: [hand-over, stuck-handover]
+  hints:
+  - Someone other than the stopped job must notice, and two decisions can't both be made.
+  - Let one record decide, not two databases.
+  - Change the record only if it still says "handing over", and open a side only after it.
+- id: two-days-later
+  case: Two days after the saves moved, you want the old app back. How many reviews are missing there?
+  passes: None but perhaps the last moment's, and those arrive before the old side opens. The copier has run the other way since the hand-over.
+  steps: [way-back, wrong-rows]
+  hints:
+  - What has kept the old tables up to date since the hand-over?
+  - The copier can read the new database's log too.
+  - Turn the copier round at the hand-over, and go back with the same close, mark and open.
+- id: sort-by-stars
+  case: Reviews is down. A customer sorts all lamps by their stars. What do they get?
+  passes: The sorted list, perhaps a little old. The old app keeps its own small table of stars.
+  steps: [last-readers, safe-messages]
+  hints:
+  - Can a call to the service help when it's down?
+  - The page needs only an average for each product.
+  - Keep a small table in the old app, filled once and then updated by messages.
+- id: safe-delete
+  case: You lock the old review tables, and plan to delete them later. How long do you wait? And what must you do if you have to go back before that?
+  passes: '{{quiet_time}}, with rights for nobody but the copier, so a month-end passes. Going back first returns the rights, and points the list page and the report at the old tables, because the small table hears only from the service.'
+  steps: [last-readers]
+  hints:
+  - How could you find out before the data is gone?
+  - Taking away the rights breaks things too, but you can give them back.
+  - Take away the rights, wait until a month-end has passed, then delete.
+- id: charged-and-cancelled
+  case: The card provider is slow to answer. Meanwhile a job finds the old, unfinished order and wants to cancel it. Can Asha pay for a cancelled order?
+  passes: No. The order went from pending to charging, in one step, before the call. Only the provider's answer can cancel it after that, and a charge found on a cancelled order is refunded.
+  steps: [split-checkout, half-checkout]
+  hints:
+  - What does the order say while the card is being charged?
+  - Both the job and the request must look at the same record before they act.
+  - Change it to "charging" before the call, and let the job cancel only what still says "pending".
+- id: paid-not-told
+  case: The app marks an order paid, then dies before it tells Stock. Who tells Stock, and when?
+  passes: A job finds the order, because its last step has no recorded answer after {{stuck_after}}, and tells Stock again with the same order id.
+  steps: [split-checkout, half-checkout]
+  hints:
+  - Is this order still pending? What would a search for pending orders find?
+  - The order should remember which steps have been answered.
+  - Record Stock's last answer on the order, and let a job repeat any step that has none.
+self_check:
+  mid:
+  - I put a layer before the old app that picks who answers.
+  - I moved one piece at a time, and said why it goes first.
+  - I gave the service its own database, and kept the copy up to date.
+  - I moved readers a few at a time.
+  senior:
+  - I drew the line inside the old app before moving anything.
+  - I settled late rows with a log position.
+  - I closed one side before I opened the other.
+  - I could go back after the saves had moved, without losing any.
+  - I cut the checkout into steps that are safe to repeat.
+  staff:
+  - I covered a save that is under way when a side closes.
+  - I let one record decide between taking over and calling it off.
+  - I said when the way back is given up, and who decides.
+  - I found the order that's paid but that Stock never heard of.
+  - I asked whether the split is worth it.
+variants:
+- id: payments-next
+  title: Payments leaves next
+  change: Every order waits for it, and a mistake costs money. Which steps of the path change, and what would you want to see before the hand-over?
+- id: no-log
+  title: The old database gives no log
+  change: You can't read the change log. How does the copy learn about new, changed and deleted reviews, and what do you lose?
+- id: two-offices
+  title: The new services run in another data centre
+  change: Every call between the old app and a service now takes 40 ms. Which steps get harder, and what would you move together?
