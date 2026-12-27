@@ -1,0 +1,169 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: 'Design the service that keeps track of every signed-in session across a company''s apps. People stay signed in for weeks, and can see and remove their sessions. A session that is ended stops within {{end_promise_s}} on every server, in America and in Europe. At peak there are {{peak_checks}}, and each may add at most {{check_budget_ms}}.'
+plan:
+- part: 'Scope: how long, how soon, which regions'
+  minutes: 5
+- part: One table that does everything right
+  minutes: 8
+- part: Stolen passwords and copied tokens
+  minutes: 10
+- part: Checks from memory, and ends that must arrive
+  minutes: 12
+- part: A second region, and a cut line
+  minutes: 10
+checkpoints:
+- id: stolen-table
+  case: Someone gets a full copy of your sessions table. Can they click as Nadia?
+  passes: No. The table holds a hash of each secret, and a hash can't be turned back into the token.
+  steps:
+  - one-row
+  hints:
+  - What does the browser send, and what does the row hold?
+  - The row only needs to recognise the secret, not to know it.
+  - Store a hash of the secret, and compare hashes.
+- id: daily-stranger
+  case: A stranger uses the library computer every single day. When does that session end, if nobody removes it?
+  passes: On its fixed date, {{hard_days}} after she signed in. The other date keeps moving with use.
+  steps:
+  - end-dates
+  hints:
+  - Which of your end dates does his use move?
+  - A date that moves with use can move for ever.
+  - Add a second date, set at sign-in, that never moves.
+- id: someone-elses-id
+  case: Someone learns the id t5 and sends "remove t5" from their own account. What happens?
+  passes: Nothing. Remove ends a row only if it belongs to the person who asks.
+  steps:
+  - her-devices
+  hints:
+  - What does your Remove check besides the id?
+  - The row says whose it is.
+  - End the row only where both the id and the person match.
+- id: crossing-sign-in
+  case: The old password is checked at 10:00:00. Nadia changes it at 10:00:01. The stranger's session arrives to be saved at 10:00:02. Does it live?
+  passes: No. The sign-in locks her row, sees that its password number is old, and saves nothing.
+  steps:
+  - password-change
+  hints:
+  - What does the sign-in know about which password was checked?
+  - Both sides have to go through one place.
+  - Number the passwords, lock her row on both sides, and refuse an older number.
+- id: token-in-log
+  case: An app's log file holds everything it was sent on Monday. Someone reads it on Tuesday. What can they do with it?
+  passes: Nothing. The apps only see a token that lasts {{short_min}}, and it can't be swapped for another.
+  steps:
+  - two-tokens
+  hints:
+  - What is in every request to that app?
+  - The secret that keeps her signed in needn't go to the apps.
+  - Send the apps a short-lived token, and the long-lived one only to the session service.
+- id: forgotten-tab
+  case: Nadia leaves a tab open in the library, and the page refreshes itself every minute. Does that session ever go unused?
+  passes: Yes. Only a click can swap the token or move the date, so the tab goes quiet and the session runs out.
+  steps:
+  - two-tokens
+  - end-dates
+  hints:
+  - Who asked for that refresh, a person or a timer?
+  - What moves your idle date?
+  - Swap and move the date only when the person does something.
+- id: copied-token
+  case: A stranger swaps the copied L1 at night. In the morning, Nadia's laptop shows L1. What happens to each of them?
+  passes: The session ends for both. L1 is used up, so two people hold it, and only Nadia can sign in again.
+  steps:
+  - swap-once
+  hints:
+  - How often may L1 be used?
+  - You can't tell who is who, but you can tell there are two.
+  - Each long token works once, and a used-up one ends the session.
+- id: tunnel
+  case: Nadia's phone swaps L1 and loses the reply. It comes out of the tunnel and sends L1 again. Is she signed out?
+  passes: No. The pair she never got was never used, so L1 still works, and she gets a fresh one.
+  steps:
+  - lost-reply
+  - swap-once
+  hints:
+  - How is this different from a thief who swapped first?
+  - The new pair was never used.
+  - Let the old pair work until the new one is first used.
+- id: last-click
+  case: She taps Remove at 10:02, on one region. The library computer got its token at 10:00. When does its last click work?
+  passes: At 10:02. The next click reads the one shared copy, which already says "ended".
+  steps:
+  - fast-check
+  hints:
+  - Where does a click look, and does Remove change that place?
+  - How many copies of this session are there?
+  - Keep one shared copy for each session, and end it along with the row.
+- id: late-save
+  case: A server reads the row at version 7. Remove makes it version 8. Then the server saves its copy. What does the cache hold?
+  passes: Version 8, "ended". The cache refuses an older version.
+  steps:
+  - stay-ended
+  hints:
+  - Does your Remove leave anything in the cache?
+  - The cache must be able to see that 7 is older.
+  - Write "ended" with the next version, and take only higher versions.
+- id: crash
+  case: Your server ends the row at 10:02 and crashes before it touches the cache. When does Paris stop clicking?
+  passes: Within a second or so. The end was also saved as a line in a list, and a worker writes it to the cache.
+  steps:
+  - ended-list
+  hints:
+  - Who knows about this end, now that the server is gone?
+  - The row and a note about it can be saved together.
+  - Save a line with the row in one transaction, and have a worker read the lines.
+- id: paris-clicks
+  case: Someone in Paris clicks ten times in a minute. How many of those clicks wait for America?
+  passes: One at most. The first brings a copy to Europe, even when it is a swap, and the rest are checked there.
+  steps:
+  - second-region
+  hints:
+  - Does a check change anything?
+  - Reads can stay close by if changes have one home.
+  - Give Europe its own cache, filled on the first click.
+- id: cut-line
+  case: Europe loses America at 10:01. At 10:02 Nadia removes the library computer. At 10:05 it tries to pay, and then to read. What happens?
+  passes: Paying is refused, because the copies are too old to trust alone. Reading works until the short token ends, because Europe holds a copy of this session.
+  steps:
+  - how-old
+  hints:
+  - What does Europe know about how old its copies are?
+  - No answer is different from an empty answer.
+  - Save when the list last answered, and decide by what the click does.
+- id: cold-machine
+  case: One of your cache machines is replaced by an empty one at peak. What does the database get?
+  passes: No more than a limit you set. Each session's row is read once, and the other clicks are told to try again.
+  steps:
+  - cache-lost
+  hints:
+  - How many sessions live on one machine?
+  - They all click within a few seconds.
+  - Limit the reads, and read each session once.
+self_check:
+  mid:
+  - I kept a row for each session, with only a hash of its secret.
+  - I gave sessions an end that moves and one that doesn't.
+  - I let people see and remove their own sessions, and nobody else's.
+  - I checked clicks from memory, and ended the copy as well as the row.
+  senior:
+  - I kept the long-lived token away from the apps.
+  - I noticed a copied token without signing out honest people.
+  - I closed the race between a password change and a sign-in.
+  - I stopped a late save from bringing a session back.
+  - I made sure an end arrives even if the server crashes.
+  staff:
+  - I said how late an end can be, in each region.
+  - I told a quiet list from a dead line.
+  - I said what people may do, and what they see, when home is out of reach.
+  - I covered a failover, a cold start and the first limit we reach.
+variants:
+- id: news-site
+  title: A news site
+  change: An ended session may go on for five minutes, and nobody pays for anything. Which parts can go?
+- id: shared-tv
+  title: A television with several people on it
+  change: One device now holds a session for each person in the house. What does the list show, and what does Remove end?
+- id: one-device-only
+  title: One device at a time
+  change: Signing in on a new device must end the old one. Where do two sign-ins at the same second meet?
