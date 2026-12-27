@@ -12,7 +12,7 @@ public:
             waiting[pair[1]]++;
         }
         vector<int> answer(n);
-        for (int i = 0; i < n; i++) answer[i] = i;
+        for (int i = 0; i < n; i++) answer[i] = i; // the quietest person found so far
         // A person is ready once every richer person above them has been processed.
         vector<int> ready;
         for (int i = 0; i < n; i++) {
@@ -20,8 +20,10 @@ public:
         }
         for (size_t head = 0; head < ready.size(); head++) {
             int a = ready[head];
+            int name = answer[a]; // final, since everyone above a has been processed
             for (int b : below[a]) {
-                if (quiet[answer[a]] < quiet[answer[b]]) answer[b] = answer[a];
+                int held = answer[b];
+                if (quiet[name] < quiet[held]) answer[b] = name;
                 if (--waiting[b] == 0) ready.push_back(b);
             }
         }

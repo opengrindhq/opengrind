@@ -1,19 +1,21 @@
-Meet `n` people, labelled 0 through `n - 1`. Their wealth levels are all distinct, and so are their quietness levels.
+There are `n` people, numbered from 0 to `n - 1`. No two have the same amount of money, and no two are equally quiet.
 
-`richer` is a list of pairs `[a, b]`, meaning person `a` is known to be wealthier than person `b`. The pairs are consistent: no chain of them ever leads back to where it started.
+Each pair `[a, b]` in `richer` means person `a` has more money than person `b`. The pairs carry through: if `a` is richer than `b`, and `b` is richer than `c`, then `a` is richer than `c`. The pairs never contradict each other.
 
-`quiet[x]` is the quietness level of person `x`. These levels are the whole numbers from 0 to `n - 1`, each used once, so exactly one person has the lowest value.
+`quiet[x]` is the quietness level of person `x`. A lower level means a quieter person.
 
-For each person `x`, collect every person who is guaranteed to be at least as wealthy as `x`, following the pairs in `richer` through any number of links. Person `x` belongs to their own collection. Name the person in that collection with the lowest quietness level.
+The group of person `x` is `x` together with everyone the pairs show to be richer than `x`, through any number of links. If the pairs don't say who is richer, neither person is in the other's group.
 
-Return a list whose entry at position `x` is the name you found for person `x`.
+Return a list `answer` of length `n`, where `answer[x]` is the number of the quietest person in the group of `x`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `n == quiet.length`
 - `1 <= n <= 500`
-- `quiet` holds each whole number from 0 to `n - 1` exactly once
+- `quiet` holds each whole number from 0 to `n - 1` exactly once.
 - `0 <= richer.length <= n * (n - 1) / 2`
-- Each pair `[a, b]` has `0 <= a, b < n` and `a != b`
-- No pair appears twice in `richer`
-- The pairs in `richer` agree with each other
+- Each pair `[a, b]` has `0 <= a, b < n` and `a != b`.
+- No pair appears twice in `richer`.
+- No chain of pairs leads back to the person it started from.
