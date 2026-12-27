@@ -1,0 +1,707 @@
+# Multi-region data serving: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# The values behind the numbers (all assumptions, said as assumptions):
+#   region_trip_ms 200 (Asia to either other region and back), tap_ms 100 (the promise for a tap near home)
+#   open_wait_ms = 3 trips (connect, agree on keys, ask) x region_trip_ms = 600
+#   catalog_bytes = 50,000 titles x 40 KB = 2 GB; account_bytes = 240M accounts x 50 KB = 12 TB
+#   lag_s 2 (a slow moment on a healthy day, not the mean); list_taps_asia 1,000 a second
+#   taps_at_risk = list_taps_asia x lag_s = 2,000
+#   pass_min 10 (how long a sign-in pass lasts); app_wait_s 2 (the app's wait before it tries another region)
+#   pending_days 7 (how long a phone keeps a change) is shorter than marks_days 30 (removals and applied ids)
+#   survivor_load = 3 regions / 2 left = 1.5 times the usual peak
+#   asia_accounts 80M in asia_shards 1,000
+#   lease_s 20, counted by Asia on its own clock from when it asked; takeover_s 30, counted by the record's keepers
+#
+# Who is who: Mei lives in Singapore. Her nearest region is Asia, her account's second region is America.
+# Paris is served by Europe. Ben, whose phone is stolen in step 7, also has his home in Asia. Steps 1 to 3 have America as the only place that takes changes; from step 4 it is Asia.
+outline: 1
+question: hld-multi-region-data-serving
+
+hard: >-
+  A copy far away is always a little late, and nothing on it says so. A viewer who
+  just added a film must still see it, on every screen. When a whole region goes
+  dark, its newest changes go with it, and the copy that takes over looks complete
+  when it isn't. The regions left also can't tell a dead region from one they just
+  can't reach, and two regions must never both take changes for one account.
+
+way_in:
+  main: follow-one-thing
+  also: [break-every-step, one-hard-idea]
+  why: >-
+    The question is easiest to feel through one tap: Mei adds a film to My List.
+    We follow that tap to every place that has to know about it: the far database,
+    the copy near her, her TV, a hotel in Paris, a second region. Each time it gets
+    stuck, one part is added. Then her region goes dark, and we follow the same tap
+    out again. One puzzle ties both halves together. Two copies of her list
+    disagree, and the short one doesn't know it's short. In step 3 the longer copy can
+    still be asked. In step 10 it is gone. The answer to both is the same small
+    note, kept by the one thing that has seen her change and isn't in any region:
+    her phone. Splitting data by kind comes out of the story too. The catalog may be
+    late. A list may be late if the phone can mend it. A sign-out must be in two
+    regions before we say "Done", and then a stolen phone is out within minutes.
+
+example:
+  story: >-
+    Mei lives in Singapore. On her phone she adds a film, Night Ferry, to My List,
+    and opens the list to look. Then she looks on her TV. One week she is in Paris
+    and opens the app there. Back home, she adds Night Ferry, the phone says
+    "Saved", and a second later the whole Asia region goes dark. We
+    follow that one tap through each design, and later through the outage. We have
+    three regions: Asia, America and Europe.
+  small: >-
+    The puzzle at the start: two copies of Mei's list. One says change 8, with Night
+    Ferry. The other says change 7, without it. Asked alone, the second copy
+    answers happily, and nothing on it says it's behind. How could it find out?
+    Step 3 answers it while the longer copy can still be reached: her phone says
+    "I've seen 8". Step 10 answers it when the longer copy is gone: the phone still
+    says 8, and it still holds the change.
+  values:
+    viewer: Mei
+    other_viewers: [Omar, Lena, Ben]
+    film: Night Ferry
+    list_before: [Red Kites, Low Season]
+    list_after: [Red Kites, Low Season, Night Ferry]
+    versions: [7, 8]
+    change_id: p31
+    home: Asia
+    second_region: America
+    third_region: Europe
+
+scope:
+  asks:
+    - you: What data are we serving?
+      them: The catalog, which is titles, artwork links and descriptions. And accounts, which are My List, the place in each title, the plan and the sign-ins. The video files are somebody else's job.
+    - you: How fast should a tap feel?
+      them: Within {{tap_ms}} for viewers near home. Someone travelling can wait a little longer.
+    - you: Must a viewer see their own change on every device?
+      them: Yes, on the phone that made it and on the TV next to it.
+    - you: Must other people see changes at once?
+      them: No. A new title can reach another continent a few seconds later.
+    - you: What must still work when a whole region goes dark?
+      them: Browsing and playing go on at once. Lists and saves are back within a minute. Slower is fine that day.
+    - you: A phone is stolen. How soon must "Sign out everywhere" shut it out?
+      them: Within {{pass_min}}, in every region.
+    - you: May anything be lost?
+      them: Not a plan or a sign-in change that we said was done. The last seconds of list changes may go missing for a while, if we can put them back.
+  must:
+    - Serve the catalog and the viewer's own account from a place near them.
+    - Show a viewer's own change to them at once, on every device.
+    - Keep working when a whole region goes dark, and take it back afterwards.
+  well:
+    - 'A tap answers within {{tap_ms}} near home.'
+    - 'After an outage, account changes work again within a minute.'
+    - A plan or sign-in change that said "Done" survives the loss of any one region.
+  not_now:
+    - Storing and streaming the video files.
+    - Recommendations and search.
+    - Taking payments.
+
+numbers_that_matter:
+  - n: region_trip_ms
+    decides: 'Twice what a tap may take, so no list tap near home may wait for another continent.'
+  - n: catalog_bytes
+    decides: 'Small enough for one server''s memory, so every region can hold all of it.'
+  - n: account_bytes
+    decides: 'Too much to keep, copy or lose as one piece. So accounts are split into shards, groups that live on the same servers.'
+  - n: survivor_load
+    decides: 'What each region left must carry when one of three is gone, so the room is bought beforehand.'
+
+steps:
+  - id: one-region
+    title: Serve everyone from one region
+    reason:
+      kind: requirement
+      says: 'Viewers open the app, see titles, and keep a list. The simplest design is one place that does it all.'
+    idea: >-
+      Web servers and one database, all in the America region. The database holds the
+      catalog and the accounts. Mei's phone in Singapore asks America for
+      everything. Every read and every change meets in one database, so her
+      change shows at once, on every screen. The only trouble is distance. One
+      trip to America and back takes {{region_trip_ms}}. Opening the app takes three of
+      them before anything shows: one to connect, one to agree on keys, one to ask.
+    moves: [simplest-design, cost-split-into-parts]
+    cost: Everyone far from America waits for the distance on every tap. Faster servers don't help, because the time goes on the wire.
+    leaves_open: Mei waits {{open_wait_ms}} for a page that is nearly the same for everyone.
+    numbers: [region_trip_ms, open_wait_ms]
+    term: round-trip
+    pictures: [map:one-region, open-wait]
+    ask: What's the simplest design that shows titles and keeps My List, and what does Mei in Singapore feel?
+    wrong:
+      - says: 'Use a faster database'
+        breaks: 'the time is spent crossing the ocean, not in the database'
+    exit: Why don't faster servers in America help Mei?
+
+  - id: catalog-copies
+    title: Keep a copy of the catalog in every region
+    reason:
+      kind: number
+      n: region_trip_ms
+      against: tap_ms
+      says: 'One trip already takes longer than a tap may. So what Mei reads must be near her, and most of what she reads is the catalog.'
+    idea: >-
+      Add web servers in Asia and Europe, and send each viewer to a region near them. The
+      app asks for our service by its name, and the name service answers with the address
+      of a region near the asker. That region's first answer also carries the addresses of all
+      three, and the app keeps them. The whole catalog is only {{catalog_bytes}}, so each region holds all of it.
+      Editors still save to one database, in America. It answers the editor
+      first, and then sends the change on to the other regions. That's asynchronous
+      replication: the copies follow, a moment behind. For the catalog that's fine.
+      Night Ferry shows up in Asia a second or two after America, and no viewer can tell.
+    moves: [deciding-number]
+    cost: The name service sometimes picks a region that isn't the nearest, which is slower but not wrong. A copy is always a little behind, and it doesn't know by how much. When the line to America is down, Asia goes on serving the catalog it has.
+    leaves_open: Mei's list is still in America, one long trip away. Can we just copy the accounts too?
+    numbers: [region_trip_ms, tap_ms, catalog_bytes]
+    term: asynchronous-replication
+    pictures: [map:catalog-copies, catalog-spread]
+    ask: Everyone reads the same catalog, and only editors change it. How do we make it fast for Mei?
+    wrong:
+      - says: 'Make the editor wait until every region has the change'
+        works_at_a_cost: 'one region out of reach would stop all publishing, to save a second no viewer notices'
+      - says: 'Cache pages in Asia as people ask for them'
+        works_at_a_cost: 'the first viewer of each page still waits for America, and when America is gone, so is everything not yet cached'
+    exit: Why is it fine for the catalog in Asia to be a second or two behind?
+
+  - id: own-changes
+    title: Show Mei the film she just added
+    reason:
+      kind: example
+      says: 'Copy the accounts the same way. Mei adds Night Ferry: the change goes to America, change 8. She opens My List, and Asia''s copy answers. It is still at change 7. The film isn''t there.'
+    idea: >-
+      The copy can't know it's behind, but Mei's phone can. Every account has a version,
+      one higher with each change. America answers her tap with "saved, version 8", and
+      the phone keeps that number. It sends the highest version it has seen with
+      every request. Asia compares: her phone says 8, and its copy says 7, so it asks
+      America this one time. If its copy says 8 or more, it answers by itself. A
+      viewer always seeing their own changes is called read-your-writes.
+    moves: [wrong-answer-failing, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Read every list from America'
+        verdict: breaks
+        why: 'every look at the list takes the long trip again'
+      - try: 'Let the app draw the film itself'
+        verdict: 'works at a cost'
+        why: 'it hides the gap until the next load from Asia brings the old list back'
+      - try: 'Read from America for ten seconds after a change'
+        verdict: 'works at a cost'
+        why: 'ten seconds is a guess: on a bad day the copy is a minute behind'
+      - try: 'The phone says which version it has seen'
+        verdict: 'our pick'
+    worked: >-
+      Phone: version 8. Asia's copy: version 7. 7 is less than 8, so Asia asks
+      America and Mei sees Night Ferry. A second later the copy reaches 8. The next
+      look is answered in Asia. Omar, who changed nothing, never leaves Asia.
+    cost: The first look after a change may take one long trip.
+    leaves_open: Every change still crosses the ocean. And her TV wasn't there for the tap, so it has no 8 to show.
+    numbers: []
+    term: read-your-writes
+    pictures: [missing-film, 'two-lists:ask-far', map:own-changes]
+    ask: Mei adds a film, opens My List, and it isn't there. Asia's copy doesn't know it's behind. Who does?
+    wrong:
+      - says: 'Read every list from America'
+        breaks: 'every look at the list takes the long trip again'
+      - says: 'Read from America for a few seconds after a change'
+        works_at_a_cost: 'the number of seconds is a guess, and on a bad day the copy is a minute behind'
+      - says: 'Let the app draw the film itself'
+        works_at_a_cost: 'the next load from Asia brings the old list back'
+    exit: How does Asia know that its own copy of Mei's list is too old for her?
+
+  - id: home-region
+    title: Give each account a home near its viewer
+    reason:
+      kind: example
+      says: 'Mei''s phone shows Night Ferry. She turns on the TV beside her, which has seen nothing yet. It asks Asia, whose copy is still at 7, and the film is gone again.'
+    idea: >-
+      The trouble is that Mei's changes are made in one region and read in another. So
+      move the place that takes her changes to where she is. Each account gets one
+      home region, the one place where it is changed and read. Mei's is Asia.
+      Her phone and her TV now ask the same database, so they agree, and a tap no
+      longer crosses the ocean. An account has one owner and few readers, so unlike the catalog it
+      doesn't need to be read everywhere. Accounts are already kept in shards, so a home is given to a
+      whole shard, and a new account goes into a shard whose home is near the viewer. Inside Asia, a save is on disk in two of three buildings before
+      we say "Saved", so one broken building isn't an outage.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Let every region take changes, and merge them later'
+        verdict: 'works at a cost'
+        why: 'fast from anywhere, but a screen that reaches another region still shows the old list for a moment, and two regions can accept changes that clash'
+      - try: 'Save in every region before saying "Saved"'
+        verdict: breaks
+        why: 'every tap waits for the longest trip, and one dark region stops all saving'
+      - try: 'One home for each account'
+        verdict: 'our pick'
+    cost: Far from home, her account is a long trip away. And for now her account is in one region only.
+    leaves_open: >-
+      Requests reach the nearest region. That isn't always her home. (The phone goes on keeping
+      the highest version it has seen. On a normal day nobody needs it now. Step 10 will.)
+    numbers: []
+    term: home-region
+    pictures: ['two-screens', map:home-region]
+    ask: The phone shows the film and the TV beside it doesn't. How do we make every screen agree, without the long trip?
+    wrong:
+      - says: 'Give the TV the version number too'
+        breaks: 'the TV would have to fetch it from somewhere that already knows about the change'
+      - says: 'Let every region take changes and merge them'
+        works_at_a_cost: 'another region can still show the old list for a moment, and two regions can accept changes that clash'
+      - says: 'Pick the home by hashing the account id'
+        breaks: 'two viewers in three would get a home on another continent'
+    exit: Why do Mei's phone and TV now always agree?
+
+  - id: find-home
+    title: Find an account's home from anywhere
+    reason:
+      kind: example
+      says: 'Mei is in Paris for a week. Her phone reaches Europe, the nearest region. Europe has the catalog, but not her list.'
+    idea: >-
+      Europe has to know that Mei's home is Asia. So a directory answers in two short looks:
+      which shard is this account in, and which region is home to that shard? Every region
+      keeps a copy of the directory. Europe sends the titles at once, from its own catalog.
+      Meanwhile it fetches her list from Asia, and the list appears one long trip later.
+      Her changes go the same way: Europe passes each one to Asia, and Asia saves it.
+      The directory's copy can be late too. So the region that is asked checks that it
+      really is the home, and if it isn't, says who is.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Ask all three regions'
+        verdict: 'works at a cost'
+        why: 'every request pays for three, and has to wait for the slowest'
+      - try: 'Write the home into the sign-in on the phone'
+        verdict: 'works at a cost'
+        why: 'a good first guess, but wrong from the day the home changes'
+      - try: 'A directory in every region'
+        verdict: 'our pick'
+    cost: A traveller waits one long trip for her list, {{region_trip_ms}}, and one for each change. The titles don't wait. Someone who moves for good gets a new home (Go deeper).
+    leaves_open: Everything now works on a good day. But Mei's account exists in Asia and nowhere else.
+    numbers: [region_trip_ms]
+    term: directory
+    pictures: [paris-trip, directory, map:find-home]
+    ask: Mei opens the app in Paris, and Europe answers. How does it show her list?
+    wrong:
+      - says: 'Write the home into the sign-in on the phone'
+        works_at_a_cost: 'a good first guess, but wrong from the day the home changes, so the region still has to check'
+      - says: 'Copy every list to Europe as well'
+        works_at_a_cost: 'her hotel TV has seen nothing, so it can show an old list again, as her TV did in step 4'
+    exit: Which part of Mei's page comes from Europe, which from Asia, and how does Europe know?
+
+  - id: second-region
+    title: Keep every account in a second region
+    reason:
+      kind: requirement
+      says: 'The service must survive the loss of a whole region. If Asia went dark now, every account whose home is there would go with it.'
+    idea: >-
+      Asia sends each change on to a second region, in order, right after it answers. Mei's shard goes to
+      America. That's the same asynchronous copying as the catalog's, but its purpose
+      is different: nobody reads this copy. It waits for the day it is needed. Asia's
+      shards don't all go to one place. Half have their second copy in America and
+      half in Europe, so neither would have to take over everything.
+    moves: [options-with-verdicts, deciding-number]
+    options:
+      - try: 'A nightly copy to another region'
+        verdict: breaks
+        why: 'a day of changes would be lost'
+      - try: 'Wait for America before saying "Saved"'
+        verdict: 'works at a cost'
+        why: 'nothing goes missing, but the trip alone is {{region_trip_ms}} and we promised a tap within {{tap_ms}}, and every save then needs a second region to be up'
+      - try: 'Say "Saved", then send it on'
+        verdict: 'our pick'
+    cost: >-
+      The copy is up to {{lag_s}} behind at a slow moment. Lose Asia then, and about
+      {{taps_at_risk}} list changes that said "Saved" exist only there. How much
+      may be lost, counted in time, is the recovery point.
+    leaves_open: For a film on a list, that's a small loss, and step 10 puts it back. For some changes it isn't small at all.
+    numbers: [region_trip_ms, tap_ms, lag_s, taps_at_risk]
+    term: recovery-point
+    pictures: [map:second-region, not-yet-sent, shard-halves]
+    ask: If Asia went dark now, Mei's account would be gone. Where do we keep another copy, and does her tap wait for it?
+    wrong:
+      - says: 'Wait for the other region on every tap'
+        works_at_a_cost: 'nothing goes missing, but the trip alone is {{region_trip_ms}}, and a tap may take {{tap_ms}}'
+      - says: 'Three buildings in Asia are enough'
+        breaks: 'a whole region going dark takes all three'
+    exit: Which changes would be missing from America if Asia went dark right now?
+
+  - id: careful-saves
+    title: Make a sign-out wait for a second region
+    reason:
+      kind: example
+      says: 'Ben''s phone is stolen. From his laptop he taps "Sign out everywhere", and it says "Done". Asia goes dark a second later. America never heard, so the thief''s phone is still signed in.'
+    idea: >-
+      Not every change may be lost, so don't treat every change the same. Plan changes, passwords and
+      sign-ins are rare and small. So all three regions keep these records, and Asia says "Done"
+      only when one other region has the change on disk too, whichever answers first. That's
+      synchronous replication: the answer waits for the copy. The third region may still be
+      behind, so no region trusts its own copy alone. A sign-in gives the phone a pass, a
+      sealed note with his plan on it that any region can check by itself. It lasts
+      {{pass_min}}. A new pass needs two of the three regions to answer. The sign-out is in
+      two of them, so any two asked include one that has it, and the thief's phone gets no
+      new pass. Lists and places in a film stay quick.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Always wait for America'
+        verdict: 'works at a cost'
+        why: 'when America is the region that is gone, nobody can change a password'
+      - try: 'Wait for America or Europe, whichever is first'
+        verdict: 'our pick'
+    cost: >-
+      A plan or sign-in change takes one long trip, {{region_trip_ms}}, behind a button people expect to
+      think for a moment. With both other regions out of reach, it says "Try again". The thief can't change
+      his list, because his home checks its own record. But until the pass runs out, that phone can still
+      browse and play in any region. An old plan can last as long.
+    leaves_open: The data is ready for an outage. Now make one happen.
+    numbers: [region_trip_ms, pass_min]
+    term: synchronous-replication
+    pictures: [sign-out, two-of-three, kinds, map:careful-saves]
+    ask: 'Ben taps "Sign out everywhere" and sees "Done". What has to be true before we show that word?'
+    wrong:
+      - says: 'Wait for a second region on every change'
+        works_at_a_cost: 'a list tap would miss the {{tap_ms}} promise, to protect a change the phone can repeat'
+      - says: 'Wait for all three regions'
+        breaks: 'with any one region dark, nobody could change a password'
+    exit: '"Done" means two regions of three have the sign-out. Why can''t the third one let the thief back in for long?'
+
+  - id: next-region
+    title: Keep browsing and playing when Asia goes dark
+    reason:
+      kind: example
+      says: 'Asia goes dark. Mei''s app gets no answer. America and Europe both have the catalog, but her phone is still asking Asia.'
+    idea: >-
+      The app already holds the addresses of all three regions. Asia's answers also told it
+      which region holds her account's second copy: America. When its own region doesn't answer within
+      {{app_wait_s}}, the app tries that one. A healthy region taking over the work is called
+      failover. Browsing goes on, because America has the whole catalog. Playing does
+      too, because any region can check her pass, and America and Europe together can renew it.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Point the service''s name at another region'
+        verdict: 'works at a cost'
+        why: 'devices remember an old address for minutes, and some for much longer'
+      - try: 'The app tries the next region itself'
+        verdict: 'our pick'
+    why_enough: >-
+      Three regions with about the same load at the worst moment. Take one away and the same load falls
+      on two, so each gets half as much again. Two regions would each
+      need room for double.
+    cost: >-
+      The room has to be there already. Asia's viewers split over the two regions left, half to each, so each carries
+      {{survivor_load}} its usual peak. On a normal day, then, at least a third of every region's servers have
+      nothing to do, even at the peak. That's the price of the promise.
+    leaves_open: Mei can browse and play. Her list shows as her phone last saw it, and new changes wait on the phone. Who may save them now?
+    numbers: [app_wait_s, survivor_load]
+    term: failover
+    pictures: [next-try, outage-load, map:next-region]
+    ask: Asia stops answering. What can Mei still do straight away, and what must America have ready?
+    wrong:
+      - says: 'Start more servers in America when it happens'
+        breaks: 'new servers take minutes to start, and everyone else who lost that region wants them too'
+      - says: 'Point the service''s name at America'
+        works_at_a_cost: 'devices remember an old address for minutes'
+    exit: Why must a region that is healthy today run with at least a third of its servers free?
+
+  - id: one-home
+    title: Move the home without having two
+    reason:
+      kind: example
+      says: 'America can''t reach Asia. But maybe Asia is fine, and only the line between them is cut. If America starts taking Mei''s changes while Asia still does, her list has two homes, and they drift apart.'
+    idea: >-
+      A dead region and a cut-off one look the same from outside, and we can't
+      order Asia to stop if we can't reach it. So Asia has to stop by itself. The directory is
+      in all three regions, and from now on a change to a home needs two of them to
+      agree. Asia may act as a home only while it holds a lease: permission for
+      {{lease_s}}, which it keeps renewing. A renewal needs two of three as well: Asia and one more. Cut off from both, it can't
+      renew, so it stops taking account requests and tells apps to try another region, for a new pass too. America and Europe wait {{takeover_s}} from the last
+      renewal, longer than the lease, and then together make each second region the new home. That
+      changes {{asia_shards}} rows, one for each shard, not one for every account. Each row also
+      counts its homes: Mei's shard goes from home 1, Asia, to home 2, America. Before it starts,
+      America asks Europe for the newest plan and sign-in records.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      For up to about {{takeover_s}}, nobody with a home in Asia can save. Their apps keep new
+      changes and send them later. A shorter wait would move homes on every brief blip. A longer one stops saves
+      for longer, and we promised them back within a minute. If Asia was only cut off, it stops too, though it was
+      healthy: we chose one right list over two different ones. The database the editors save to has a row in the directory too, so it moves the same way if America goes.
+    leaves_open: America is Mei's home now. Its copy of her list ends at change 7, and it looks complete.
+    numbers: [lease_s, takeover_s, asia_shards]
+    term: lease
+    pictures: [two-homes, lease-times, map:one-home]
+    ask: America can't reach Asia. Is it safe for America to start taking Mei's changes right away?
+    wrong:
+      - says: 'Yes, Asia isn''t answering'
+        breaks: 'Asia may be healthy and only cut off, and then two regions change the same list'
+      - says: 'Tell Asia to stop first'
+        breaks: 'the message can''t reach a region we can''t reach'
+      - says: 'Let a person decide'
+        works_at_a_cost: 'safer against a false alarm, but no list or save works until someone is awake and sure'
+    exit: How can America be sure that Asia has stopped, without hearing from it?
+
+  - id: missing-change
+    title: Put back the change America never got
+    reason:
+      kind: example
+      says: 'The puzzle from the start. Asia said "Saved" to change 8 and went dark before sending it on. America''s copy says 7, and nothing on it says a change is missing.'
+    idea: >-
+      The phone was there for the tap. It still has its note: home 1, change 8. America
+      took over with home 1's changes up to 7, and wrote that end down. Numbers compare by home first, so home 2's own change 8 can't hide the gap. So the first request from Mei's phone tells
+      America that it is one short. Knowing isn't enough, though, so the phone also keeps the change
+      itself. Asia tells it how far America has got, and it lets go of a change
+      only once it is in both regions. Now America asks, and the phone sends "add Night
+      Ferry" again. Each change has an id made on the phone, p31, and a home
+      applies an id once, so sending it twice does no harm. Such an id is called an idempotency key.
+      The phone may send late, so each film on the list carries the home and number of its last
+      change. If the film has changed since under home 2, America skips the old one.
+    moves: [tiny-example, numbered-flow]
+    worked: >-
+      Mei's phone holds: seen home 1, change 8; still keeping p31, add Night Ferry.
+      America knows home 1 ended at 7. 8 is more than 7, so America asks for what the phone kept. It
+      gets p31 and saves it as home 2, change 8. Her TV, which asks a moment later, sees
+      the film. Her place in a film works the same way: the player keeps the last one it reported until both
+      regions have it.
+    cost: >-
+      Only the device that made a change can send it again. If Omar's phone stays off, his last change stays missing,
+      and his TV shows the list without it. During the outage nothing reaches a second region, so a phone would keep
+      its changes for ever. It lets go after {{pending_days}}.
+    leaves_open: Those last changes still exist, on disks in Asia. And one day Asia comes back.
+    numbers: [pending_days]
+    term: idempotency-key
+    pictures: ['two-lists:far-gone', send-again, map:missing-change]
+    ask: America's copy stops at change 7, and Asia is dark. Where in the world is change 8?
+    wrong:
+      - says: 'It is lost, and Mei can add the film again'
+        works_at_a_cost: 'we said "Saved", and most people would never notice what is missing'
+      - says: 'Get it from Asia''s disks'
+        breaks: 'Asia is dark, and may be for days'
+      - says: 'Resend every change from the last day'
+        works_at_a_cost: 'safe with ids, but every phone sends a day of changes to regions that are already busy'
+    exit: How does America learn that it's missing a change, and who gives it back?
+
+  - id: asia-returns
+    title: Let Asia back in without undoing anything
+    reason:
+      kind: example
+      says: 'Two days later Asia is back. Its disks hold "add Night Ferry". But Mei watched the film on Tuesday and took it off her list, in America. If we simply put the two lists together, the film comes back.'
+    idea: >-
+      Asia comes back as a second region, not as a home. It has no lease, and its changes are
+      from home 1. It hands America the changes America never got, and America judges
+      each one. An id it already has is skipped. A film changed since, under home 2, stays as home 2 left
+      it. Anything else is applied. For that to work, a removal must leave a mark: a row that says
+      "Night Ferry, removed", called a tombstone. Without it, America can't tell "removed" from
+      "never heard of it". Then Asia replaces its copy's last part with America's and follows along. When it has caught up, the homes move back, a few shards at a time: America
+      stops for a moment, sends the last change, and Asia becomes home 3.
+    moves: [tiny-example, numbered-flow]
+    worked: >-
+      Asia hands over three changes. Mei's p31, add Night Ferry: America has that id, so skip. Omar's
+      add of Red Kites: new id, no newer change to that film, so apply. Lena's add of Low
+      Season: her phone stayed off. Her TV didn't show the film, so she added it there again, and
+      yesterday removed it. Home 2 changed that film since, so skip.
+    cost: >-
+      Removed rows and used ids stay for {{marks_days}}, well past the {{pending_days}} a phone keeps a change, so no
+      late change can slip in after them. A region that was away longer than that is wiped and copied afresh, after the changes only it holds are set aside. And until
+      Asia is back, or its shards have been copied to Europe, these accounts are in one region only.
+    leaves_open: Nothing. This is the final design.
+    numbers: [pending_days, marks_days]
+    term: tombstone
+    pictures: [three-late-changes, map:asia-returns]
+    ask: Asia is back, with a few changes nobody else ever saw. Can America simply apply them?
+    wrong:
+      - says: 'Yes, they said "Saved"'
+        breaks: 'an old add would put back a film that Mei has since removed'
+      - says: 'No, throw them away'
+        works_at_a_cost: 'simple, but Omar''s change was saved, and nobody else has it'
+      - says: 'Make Asia the home again at once'
+        breaks: 'it is missing everything that happened in America since the outage'
+    exit: Asia comes back holding Lena's "add Low Season". Why must America remember that she removed it?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-tap
+      title: One tap, on a normal day
+      lines:
+        - Mei's phone gives the change an id, keeps it, and sends "add Night Ferry" to the nearest region, Asia.
+        - Asia finds her shard in the directory, and checks that it is the home and holds the lease.
+        - It saves change 8 in two of three buildings and answers "Saved, version 8".
+        - It sends change 8 on to America, which saves it and says so.
+        - Her TV asks Asia for My List, and Night Ferry is there.
+        - Asia's next answer says America has change 8, and the phone lets go of it.
+    - id: flow-outage
+      title: Asia goes dark
+      lines:
+        - The app gets no answer from Asia for {{app_wait_s}}, and tries America.
+        - America sends the titles and checks her pass by itself. Browsing and playing go on.
+        - Asia's lease runs out. After {{takeover_s}}, America and Europe agree on the new homes.
+        - America asks Europe for the newest plan and sign-in records, and starts as home 2.
+        - Mei's phone says it has seen change 8. America knows home 1 ended at 7, so the phone sends the change again.
+        - America saves it once, and Night Ferry is on every screen.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: moving-home
+    title: 'When Mei moves to Paris for good'
+    covers: 'moving one account to a new home on purpose: copy it while Asia still serves, stop its changes for a moment, send the last ones, change its shard in the directory, and what a late request to Asia is told; why we wait for weeks of use in Paris before moving, so a holiday moves nothing'
+    pictures: [move-account]
+  - id: exact-times
+    title: 'A title that must appear at midnight'
+    covers: 'a change that must happen everywhere at one moment is sent days ahead with its time on it, so a late copy does no harm; taking a title down when its rights end works the same way; and a bad edit, which is copied everywhere in seconds: new versions go to one region first, and each region keeps the last good one'
+    pictures: [title-times]
+  - id: cut-line
+    title: 'A broken line, or half a broken region'
+    covers: 'only the line from Asia to America is cut: Asia still reaches Europe and keeps its lease, and its changes go through Europe; a region whose database fails while its servers still answer: a renewal needs a test save to each shard that just worked, so a failed shard drops out; why a region refuses a message from an older home'
+    pictures: [cut-line]
+  - id: all-at-once
+    title: 'Everyone arrives at once'
+    covers: 'half of Asia''s viewers reach America in the same minute: short random waits before trying again, a limit on tries, a catalog already in memory, turning off extras such as recommendation rows first; practising with a real region switched off; and why evenings at different hours lower the bill, but not to nothing'
+  - id: why-not-wait
+    title: 'Why not wait on every save?'
+    covers: 'the push: the app can show the film at once and wait for the second region behind the screen; what that buys, no missing changes, and what it costs, a "Saved" that comes later and saves that stop when a shard''s one second region is out of reach; when a team should pick it'
+  - id: caches
+    title: 'What may be cached'
+    covers: 'only what may be late: titles, from the copy in each region; not lists, which are one small read in their home, because her TV can''t tell an old list from a new one; the plan is cached in the pass, and the pass says until when; how a list cache would have to work'
+  - id: must-stay
+    title: 'Accounts that may not leave a country'
+    covers: 'some places ask that personal data stays inside their borders: such accounts need a second region under the same rules, so home and second region are chosen for each shard; the catalog is not personal and still goes everywhere; what we give up when there is no second region there'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'every region takes changes and merges them, which suits lists but not plans; one database spread over the regions that agrees on every change, simple for the app and one trip slower a save; two regions only, which need a small third place to break a tie, and room for double'
+
+pictures:
+  - id: question
+    shows: 'Viewers on three continents, one service, and a region going dark'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: two-lists
+    shows: 'Two copies of Mei''s list, one with change 8 and one without; later, what her phone says'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: [question, own-changes, missing-change]
+    stages: [two-copies, ask-far, far-gone]
+    note: 'in the question the copies have no region names. ask-far: the long copy is in America and can be asked. far-gone: the long copy is in Asia, dark, and the phone holds the change'
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-region, catalog-copies, own-changes, home-region, find-home, second-region, careful-saves, next-region, one-home, missing-change, asia-returns]
+    note: 'three regions side by side, Asia nearest Mei. The accounts database starts in America, is copied to Asia at own-changes, and has its home in Asia from home-region. Final shows the normal day, with Asia as home, and the outage paths too'
+  - id: open-wait
+    shows: 'Opening the app from Singapore: three trips to America, one after another'
+    kind: 'bands on a time axis'
+    look: clean
+    where: one-region
+  - id: catalog-spread
+    shows: 'Night Ferry is published in America and reaches Asia and Europe'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: catalog-copies
+  - id: missing-film
+    shows: 'Mei''s tap goes to America, and her next look to Asia'
+    kind: 'short sequence'
+    look: sketch
+    where: own-changes
+  - id: two-screens
+    shows: 'A phone and a TV side by side: changed in America, then changed at home'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: home-region
+    stages: [far-changes, near-changes]
+  - id: paris-trip
+    shows: 'One page in Paris, put together from two regions'
+    kind: 'numbered flow'
+    look: sketch
+    where: find-home
+  - id: directory
+    shows: 'Two small tables: account to shard, shard to home'
+    kind: tables
+    look: clean
+    where: find-home
+  - id: not-yet-sent
+    shows: 'Asia''s changes and America''s copy, with the last few not there yet'
+    kind: 'hand-made drawing, two rows of changes'
+    look: sketch
+    where: second-region
+  - id: shard-halves
+    shows: 'Asia''s shards: half copied to America, half to Europe'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: second-region
+  - id: sign-out
+    shows: 'Sign out everywhere, when "Done" comes before any other region has it'
+    kind: 'short sequence'
+    look: sketch
+    where: careful-saves
+  - id: two-of-three
+    shows: 'A sign-out on disk in two regions, and a pass that needs answers from two'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: careful-saves
+    stages: [saved, asked]
+  - id: kinds
+    shows: 'Each kind of data: where it lives, what its save waits for, what an outage can cost'
+    kind: table
+    look: clean
+    where: careful-saves
+  - id: next-try
+    shows: 'Mei''s app gets no answer from Asia, and tries America'
+    kind: 'short sequence'
+    look: sketch
+    where: next-region
+  - id: outage-load
+    shows: 'Load on one region at the peak: all three working, one gone, and one of a pair gone'
+    kind: 'bar chart to scale'
+    look: clean
+    where: next-region
+  - id: two-homes
+    shows: 'The line is cut, and both regions change Mei''s list'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: one-home
+  - id: lease-times
+    shows: 'Asia''s lease runs out before the new home starts'
+    kind: 'bands on a time axis'
+    look: clean
+    where: one-home
+  - id: send-again
+    shows: 'The phone tells America what it has seen, and sends the change again'
+    kind: 'short sequence'
+    look: sketch
+    where: missing-change
+  - id: three-late-changes
+    shows: 'Three changes from Asia''s disks, and what America does with each'
+    kind: 'three paths, step by step'
+    look: sketch
+    where: asia-returns
+  - id: flow-tap
+    shows: 'One tap, on a normal day'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-outage
+    shows: 'Asia goes dark'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: move-account
+    shows: 'One account moves from Asia to Europe'
+    kind: 'hand-made drawing, a timeline'
+    look: sketch
+    where: 'go deeper'
+  - id: title-times
+    shows: 'A title sent on Monday, shown everywhere at midnight on Friday'
+    kind: 'timeline'
+    look: clean
+    where: 'go deeper'
+  - id: cut-line
+    shows: 'Asia''s changes go to America through Europe'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
