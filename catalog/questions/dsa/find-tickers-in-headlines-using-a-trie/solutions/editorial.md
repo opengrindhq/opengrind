@@ -34,8 +34,8 @@ If a name appears at start `i`, the walk from `i` can follow all its characters,
 
 Three mistakes break this:
 
-- **Stopping at the first name found.** With `Dot` and `Dotcom Labs`, the headline `Dotcom Labs` would return only `DOT`. The walk must go on past `Dot`.
-- **Starting the next walk where the last one ended.** With `ABA` and `BAB`, the headline `ABABA` would return only `XA`, because `BAB` begins inside the first match.
+- **Stopping at the first name found.** With `Dot` and `Dotcom Labs`, the headline `Dotcom Labs` would return only Dot's ticker. The walk must go on past `Dot`.
+- **Starting the next walk where the last one ended.** With `ABA` and `BAB`, the headline `ABABA` would return only the ticker of `ABA`, because `BAB` begins inside the first match.
 - **Keeping the tickers in a list.** `Acme` and `Acme Foods` share the ticker `ACM`, which would then come back twice. A set keeps it once.
 
 ### Cost
