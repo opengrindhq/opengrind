@@ -2,20 +2,19 @@ import heapq
 
 
 def top_in_windows(nums: list[int], size: int, top: int) -> list[list[int]]:
-    heap = []
+    heap = []  # (negated value, position), so the largest value comes out first
     result = []
     for i, value in enumerate(nums):
         heapq.heappush(heap, (-value, i))
-        start = i - size + 1
+        start = i - size + 1  # the window is start..i
         if start < 0:
             continue
-        picked = []
+        picked = []  # positions of this window's largest values, largest first
         while len(picked) < top:
-            item = heapq.heappop(heap)
-            if item[1] < start:
-                continue
-            picked.append(item)
-        for item in picked:
-            heapq.heappush(heap, item)
-        result.append([-neg for neg, _ in picked])
+            while heap[0][1] < start:
+                stale = heapq.heappop(heap)[1]  # left of the window, so never needed again
+            picked.append(heapq.heappop(heap)[1])
+        for pos in picked:
+            heapq.heappush(heap, (-nums[pos], pos))  # the next window may need it too
+        result.append([nums[pos] for pos in picked])
     return result
