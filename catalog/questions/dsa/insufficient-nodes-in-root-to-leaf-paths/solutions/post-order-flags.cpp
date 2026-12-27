@@ -24,13 +24,15 @@ public:
         for (int i = (int)order.size() - 1; i >= 0; i--) {
             TreeNode* node = order[i].first;
             long long total = order[i].second;
+            bool keep;
             if (node->left == nullptr && node->right == nullptr) {
-                alive[node] = total >= limit;
+                keep = total >= limit;
             } else {
                 if (node->left != nullptr && !alive[node->left]) node->left = nullptr;
                 if (node->right != nullptr && !alive[node->right]) node->right = nullptr;
-                alive[node] = node->left != nullptr || node->right != nullptr;
+                keep = node->left != nullptr || node->right != nullptr;
             }
+            alive[node] = keep;
         }
         return alive[root] ? root : nullptr;
     }

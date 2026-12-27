@@ -13,12 +13,13 @@ def sufficient_subset(root, limit):
     alive = {}
     for node, total in reversed(order):
         if node.left is None and node.right is None:
-            alive[id(node)] = total >= limit
+            keep = total >= limit
         else:
             if node.left is not None and not alive[id(node.left)]:
                 node.left = None
             if node.right is not None and not alive[id(node.right)]:
                 node.right = None
             # Judges the node by the total so far, not by the leaves below it.
-            alive[id(node)] = total >= limit and (node.left is not None or node.right is not None)
+            keep = total >= limit and (node.left is not None or node.right is not None)
+        alive[id(node)] = keep
     return root if alive[id(root)] else None

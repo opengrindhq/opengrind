@@ -12,13 +12,15 @@ function sufficientSubset(root, limit) {
   const alive = new Map();
   for (let i = order.length - 1; i >= 0; i--) {
     const [node, total] = order[i];
+    let keep;
     if (node.left == null && node.right == null) {
-      alive.set(node, total >= limit);
+      keep = total >= limit;
     } else {
       if (node.left != null && !alive.get(node.left)) node.left = null;
       if (node.right != null && !alive.get(node.right)) node.right = null;
-      alive.set(node, node.left != null || node.right != null);
+      keep = node.left != null || node.right != null;
     }
+    alive.set(node, keep);
   }
   return alive.get(root) ? root : null;
 }
