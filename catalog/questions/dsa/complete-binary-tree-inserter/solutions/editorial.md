@@ -6,7 +6,7 @@ So look for it. Read the tree level by level, left to right. The first node miss
 
 To read in that order, keep the nodes still to read in a queue, a line where the first one in is the first one out. Start with the root. A node that already has two children sends both to the back of the line.
 
-The picture below runs four inserts on the tree of the first example. Watch the row of looks: every insert starts at the root again, so four inserts take 12 looks.
+The picture below runs four inserts on the tree of the first example. Watch the rows of looks: every insert starts at the root again, so four inserts take 12 looks.
 
 <figure data-figure="search-again"></figure>
 
