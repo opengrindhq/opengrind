@@ -85,7 +85,8 @@ class MovieRentingSystem {
         while (heap && heap.size > 0 && found.length < 5) {
             const top = heap.pop();
             const k = this.key(top[1], movie);
-            if (this.rented.has(k)) {
+            const isRented = this.rented.has(k);
+            if (isRented) {
                 this.inAvailable.delete(k);
                 continue;
             }
@@ -133,7 +134,8 @@ class MovieRentingSystem {
         while (this.rentedHeap.size > 0 && found.length < 5) {
             const top = this.rentedHeap.pop();
             const k = this.key(top[1], top[2]);
-            if (!this.rented.has(k)) {
+            const isFree = !this.rented.has(k);
+            if (isFree) {
                 this.inRented.delete(k);
                 continue;
             }

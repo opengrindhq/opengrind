@@ -32,7 +32,8 @@ class MovieRentingSystem {
         while (heap != null && !heap.isEmpty() && found.size() < 5) {
             int[] top = heap.poll();
             long k = key(top[1], movie);
-            if (rented.contains(k)) {
+            boolean isRented = rented.contains(k);
+            if (isRented) {
                 inAvailable.remove(k);
                 continue;
             }
@@ -63,7 +64,8 @@ class MovieRentingSystem {
         while (!rentedHeap.isEmpty() && found.size() < 5) {
             int[] top = rentedHeap.poll();
             long k = key(top[1], top[2]);
-            if (!rented.contains(k)) {
+            boolean isFree = !rented.contains(k);
+            if (isFree) {
                 inRented.remove(k);
                 continue;
             }

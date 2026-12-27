@@ -23,11 +23,12 @@ class MovieRentingSystem:
         found = []
         while heap and len(found) < 5:
             price, shop = heapq.heappop(heap)
-            if (shop, movie) in self.rented:
+            is_rented = (shop, movie) in self.rented
+            if is_rented:
                 self.in_available.discard((shop, movie))
                 continue
             found.append((price, shop))
-        for item in found:
+        for item in found:  # still free, so they go back
             heapq.heappush(heap, item)
         return [shop for _, shop in found]
 
@@ -41,6 +42,7 @@ class MovieRentingSystem:
     def drop(self, shop: int, movie: int) -> None:
         key = (shop, movie)
         self.rented.discard(key)
+        # If no search threw the old entry away, it is still waiting and is correct again.
         if key not in self.in_available:
             self.in_available.add(key)
             heapq.heappush(self.available[movie], (self.price[key], shop))
@@ -50,7 +52,8 @@ class MovieRentingSystem:
         found = []
         while heap and len(found) < 5:
             price, shop, movie = heapq.heappop(heap)
-            if (shop, movie) not in self.rented:
+            is_free = (shop, movie) not in self.rented
+            if is_free:
                 self.in_rented.discard((shop, movie))
                 continue
             found.append((price, shop, movie))
