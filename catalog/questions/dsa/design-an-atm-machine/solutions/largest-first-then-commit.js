@@ -20,12 +20,15 @@ class ATM {
     const taken = [0, 0, 0, 0, 0];
     let due = amount;
     for (let i = 4; i >= 0; i--) {
-      const use = Math.min(this.notes[i], Math.floor(due / this.values[i]));
+      const value = this.values[i];
+      const held = this.notes[i];
+      const fit = Math.floor(due / value);  // how many notes of this value the amount still owed has room for
+      const use = Math.min(held, fit);
       taken[i] = use;
-      due -= use * this.values[i];
+      due -= use * value;
     }
     if (due > 0) return [-1];
-    for (let i = 0; i < 5; i++) this.notes[i] -= taken[i];
+    for (let j = 0; j < 5; j++) this.notes[j] -= taken[j];
     return taken;
   }
 }

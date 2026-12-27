@@ -17,12 +17,15 @@ public:
         vector<int> taken(5, 0);
         long long due = amount;
         for (int i = 4; i >= 0; i--) {
-            long long use = min(notes[i], due / values[i]);
+            long long value = values[i];
+            long long held = notes[i];
+            long long fit = due / value;  // how many notes of this value the amount still owed has room for
+            long long use = min(held, fit);
             taken[i] = (int)use;
-            due -= use * values[i];
+            due -= use * value;
         }
         if (due > 0) return {-1};
-        for (int i = 0; i < 5; i++) notes[i] -= taken[i];
+        for (int j = 0; j < 5; j++) notes[j] -= taken[j];
         return taken;
     }
 };
