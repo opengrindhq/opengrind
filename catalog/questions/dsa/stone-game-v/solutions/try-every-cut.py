@@ -6,23 +6,26 @@ def stone_game_v(stone_value: list[int]) -> int:
     memo = {}
 
     def solve(l, r):
+        # The most Alice can still score when stones l to r are left.
         if l == r:
             return 0
         if (l, r) not in memo:
-            result = 0
+            most = 0
             for k in range(l, r):
+                # Cut after stone k.
                 left = prefix[k + 1] - prefix[l]
                 right = prefix[r + 1] - prefix[k + 1]
-                keep_left = left + solve(l, k)
-                keep_right = right + solve(k + 1, r)
+                left_later = solve(l, k)
+                right_later = solve(k + 1, r)
                 if left < right:
-                    option = keep_left
+                    option = left + left_later
                 elif left > right:
-                    option = keep_right
+                    option = right + right_later
                 else:
-                    option = max(keep_left, keep_right)
-                result = max(result, option)
-            memo[(l, r)] = result
+                    option = max(left + left_later, right + right_later)
+                most = max(most, option)
+            memo[(l, r)] = most
         return memo[(l, r)]
 
-    return solve(0, n - 1)
+    answer = solve(0, n - 1)
+    return answer

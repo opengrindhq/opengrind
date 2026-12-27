@@ -1,8 +1,14 @@
-A row of stones sits in a line. Stone `i` has the value `stone_value[i]`.
+Some stones stand in a row. Stone `i` has the value `stone_value[i]`.
 
-The game runs in rounds. In each round, Alice cuts the current row into a non-empty left part and a non-empty right part. Bob adds up the stones in each part and throws away the part with the larger total. Alice scores the total of the part that is left. If the two totals are equal, Alice chooses which part Bob throws away. The next round starts with the part that is left.
+Alice and Bob play in rounds. In each round:
 
-The game ends when a single stone is left. Return the highest score Alice can reach.
+1. Alice cuts the row into a left part and a right part. Each part has at least one stone.
+2. Bob throws away the part with the larger total value. If the totals are equal, Alice chooses which part he throws away.
+3. Alice scores the total of the part that is left. The next round is played with that part.
+
+<figure data-figure="question"></figure>
+
+The game ends when one stone is left. Return the highest score Alice can reach. If the row starts with one stone, that is `0`.
 
 ## Constraints
 
