@@ -18,16 +18,19 @@ class RangeFreqQuery {
    */
   query(left, right, value) {
     const spots = this.positions.get(value) || [];
-    return this.countBelow(spots, right + 1) - this.countBelow(spots, left);
+    const before = this.countBelow(spots, left);     // positions before the range
+    const upTo = this.countBelow(spots, right + 1);  // positions at most right
+    return upTo - before;
   }
 
-  // The number of entries in spots that are below limit.
+  // How many positions in spots are below limit.
   countBelow(spots, limit) {
     let lo = 0, hi = spots.length;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (spots[mid] < limit) lo = mid + 1;
-      else hi = mid;
+      const spot = spots[mid];
+      if (spot < limit) lo = mid + 1;  // spot and every position before it are below limit
+      else hi = mid;                   // spot and every position after it are at least limit
     }
     return lo;
   }

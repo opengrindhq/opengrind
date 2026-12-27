@@ -1,6 +1,3 @@
-import bisect
-
-
 class RangeFreqQuery:
     def __init__(self, arr):
         self.positions = {}  # value -> its positions, in increasing order
@@ -9,5 +6,18 @@ class RangeFreqQuery:
 
     def query(self, left, right, value):
         spots = self.positions.get(value, [])
-        # Positions at most right, minus positions before left, are the positions inside the range.
-        return bisect.bisect_right(spots, right) - bisect.bisect_left(spots, left)
+        before = self.count_below(spots, left)      # positions before the range
+        up_to = self.count_below(spots, right + 1)  # positions at most right
+        return up_to - before
+
+    # How many positions in spots are below limit.
+    def count_below(self, spots, limit):
+        lo, hi = 0, len(spots)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            spot = spots[mid]
+            if spot < limit:
+                lo = mid + 1  # spot and every position before it are below limit
+            else:
+                hi = mid  # spot and every position after it are at least limit
+        return lo
