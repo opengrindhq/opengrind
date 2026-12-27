@@ -55,7 +55,8 @@ class Solution {
             if (best < 0) {
                 return total;
             }
-            total += wallsOf.get(best);
+            int needed = wallsOf.get(best);
+            total += needed;
             for (int[] cell : cellsOf.get(best)) {
                 grid[cell[0]][cell[1]] = 2;
             }

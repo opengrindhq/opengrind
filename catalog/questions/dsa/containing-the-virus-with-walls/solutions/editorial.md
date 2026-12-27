@@ -30,7 +30,7 @@ Each day has four parts, and their order matters:
 
 The `2` means "walled in". It isn't `1`, so it never spreads or joins a region. It isn't `0`, so nobody infects it or builds a wall against it.
 
-The picture below plays the first example. Compare the left grid with the right one at each step. On the second day, look at the two counts in the table.
+The picture below plays the first example. At each step, compare the grid that morning, on the left, with the grid now, after the night. On the second day, look at the two counts in the table.
 
 <figure data-figure="days"></figure>
 

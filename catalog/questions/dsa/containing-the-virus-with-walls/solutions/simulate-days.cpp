@@ -35,7 +35,8 @@ public:
             if (best < 0) {
                 return total;
             }
-            total += regions[best].walls;
+            int needed = regions[best].walls;
+            total += needed;
             for (auto& cell : regions[best].cells) {
                 grid[cell.first][cell.second] = 2;
             }
