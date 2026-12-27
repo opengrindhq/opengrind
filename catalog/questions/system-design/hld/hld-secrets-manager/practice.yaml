@@ -1,0 +1,180 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a secrets manager. Teams store passwords, API keys and certificates, and their services fetch them at run time.
+  {{copies}} of services run, each using {{secrets_per_copy}}. A password must change without failing a request, every read is recorded,
+  and running services carry on when you're down.
+plan:
+- part: 'Scope: who reads, what you may trust, what must stay up'
+  minutes: 5
+- part: Storing a secret so that a stolen copy is useless
+  minutes: 10
+- part: 'Who is asking, what they may read, and the record'
+  minutes: 10
+- part: Changing a password under a running service
+  minutes: 12
+- part: Your own outage
+  minutes: 8
+checkpoints:
+- id: old-code
+  case: Someone opens last year's version of Checkout's code. What do they find, and does it still work?
+  passes: They find maple-42. It works until the password is changed, so moving it out of the code isn't enough.
+  steps:
+  - one-place
+  - two-logins
+  hints:
+  - Moving a password doesn't change it.
+  - Old versions of the code can't be cleaned up for good.
+  - Move it first, then change it, so the copy in old code is worthless.
+- id: stolen-backup
+  case: A thief has last night's backup of your whole database. What can they read?
+  passes: Names of secrets, and scrambled values. Each value's key is there too, but only the KMS can open it.
+  steps:
+  - encrypt
+  - master-key
+  hints:
+  - Which part of your design turns bytes back into a password?
+  - Is that part, or its key, in the backup?
+  - Encrypt each value with its own key, and store that key encrypted by a master key in a KMS.
+- id: key-copied
+  case: An administrator of your server quits, taking a copy of every file on it. Can they read secrets at home?
+  passes: No. The master key was never on the server. It's used inside the KMS's hardware and can't be copied out.
+  steps:
+  - master-key
+  hints:
+  - Is there a key in a file anywhere?
+  - Look for a place that uses a key for you but never hands it over.
+  - Keep the master key in a KMS, and send it only the small keys to open.
+- id: first-secret
+  case: A new copy of Checkout starts with an empty disk. What does it show you, and where did it get that?
+  passes: A short-lived token signed by the platform that started it. Nothing was stored beforehand.
+  steps:
+  - identity
+  hints:
+  - If it shows a password, where was that kept?
+  - Who already knows this copy is Checkout?
+  - The platform signs a short note, and you check it with the platform's public key.
+- id: wrong-team
+  case: Search proves it's Search, and asks for payments/orders-db. What happens?
+  passes: It's refused, because no grant lets Search read that name. The refusal is recorded.
+  steps:
+  - grants
+  - audit
+  hints:
+  - Proving who you are isn't the same as being allowed.
+  - What's the answer when nobody has written a rule?
+  - Refuse by default, and look for a grant that names this service and this secret.
+- id: self-grant
+  case: Priya may save payments secrets, but not read them. Can she give herself the right to read?
+  passes: No. Only the team's named owner writes grants, a grant to read needs a second yes, and every change is recorded.
+  steps:
+  - grants
+  - audit
+  hints:
+  - Who may change the rules in your design?
+  - Saving a secret and writing a grant should be separate rights.
+  - Give grants one named owner per team, and a second person for any that let people read.
+- id: crash-mid-read
+  case: Your server crashes in the middle of answering a read. Could a password be out with no record of it?
+  passes: No. The record is saved before the value leaves, so the worst case is a record of a read that never finished.
+  steps:
+  - audit
+  hints:
+  - List the two actions, and crash between them.
+  - Which order leaves a false alarm, and which leaves a hole?
+  - Save the record first, then send. If you can't save it, don't send.
+- id: ten-oh-one
+  case: The password changes at 10:00. At 10:01, a copy of Checkout that hasn't asked yet opens a new connection. Does it work?
+  passes: Yes. It uses the old login, which still works until every copy has moved.
+  steps:
+  - refresh
+  - two-logins
+  hints:
+  - What does that copy hold at 10:01?
+  - Both passwords have to work for a while.
+  - Change the idle one of two logins, and leave the other alone until every copy has moved.
+- id: quiet-copy
+  case: '{{overlap_min}} after the change, nobody is connected with the old login. One copy was cut off from you all that time. Do you
+    switch the old login off?'
+  passes: No. That copy still holds the old version, so its next login would fail. The worker waits and raises an alert.
+  steps:
+  - two-logins
+  hints:
+  - No connection open now doesn't mean none will be opened.
+  - Who knows which copy holds which version?
+  - Check that every running copy holds the new version, as well as the time and the open connections.
+- id: frozen-worker
+  case: The worker freezes just after making up cedar-77. Another one finishes the change. Then the first wakes and goes on. Which password
+    does the database want, and which does Checkout hold?
+  passes: The same one. The new password was saved as pending first, so both workers used it.
+  steps:
+  - halfway
+  hints:
+  - How would the second worker learn what the first one picked?
+  - Only one new password may exist for a secret at a time.
+  - Save it as pending before touching the database, and refuse a second pending one.
+- id: half-hour
+  case: Your servers don't answer from 14:00, for {{outage_min}}. Checkout opens a new database connection at 14:20. Does it work?
+  passes: Yes. The agent beside it still holds the password, and nothing switched it off.
+  steps:
+  - outage
+  hints:
+  - Where does Checkout get the password at 14:20?
+  - Is no answer the same as no?
+  - Let the agent keep what it holds until the server says there is no grant.
+- id: log-down
+  case: Your server is up, but the audit log can't be reached. What does a running copy get, and what does a new one get?
+  passes: Both are told to try later. The running copy keeps its password. The new one waits. Nothing is handed out unrecorded.
+  steps:
+  - audit
+  - outage
+  hints:
+  - You agreed not to answer without a record.
+  - What should an agent do with an error that isn't "no grant"?
+  - Say "try later", never "no grant", so agents keep what they hold.
+- id: dark-zone
+  case: The zone with your database's leader goes dark. A new copy of Checkout starts a second later. How long does it wait?
+  passes: At most {{start_wait_s}}. Another copy takes over within {{failover_s}}, and the agent's tries are at most {{retry_cap_s}} apart.
+  steps:
+  - new-copies
+  hints:
+  - Which copy of the database has every save?
+  - Add the time to take over to the longest wait between two tries.
+  - Keep three copies, count a save once two have it, and cap the wait between tries.
+- id: public-leak
+  case: The current password is on a public site. How long does it keep working?
+  passes: Only until the worker has made the change. There's no overlap, open connections are closed, and refused copies ask again at once. A planned
+    change already under way is ended, not waited for.
+  steps:
+  - leaked
+  hints:
+  - Is the usual wait right here?
+  - What would you give up to close the door sooner?
+  - Make the same change with no wait, and let a refused copy ask again at once.
+self_check:
+  mid:
+  - I moved passwords out of the code, and said the old one must still change.
+  - I encrypted each value before saving it, and kept the key out of the database.
+  - I refused by default, and allowed by a written rule.
+  - I had running copies ask again after a change.
+  senior:
+  - I gave each value its own key, encrypted by a master key nobody can copy.
+  - I had the platform vouch for each service, with nothing stored beforehand.
+  - I saved the record before the value left.
+  - I kept two logins, and said what must hold before the old one goes.
+  - I kept running services going through my own outage.
+  staff:
+  - I stopped the worker after each action, and it still ended with one password.
+  - I told "no grant" apart from every other error.
+  - I said where both chains of trust end.
+  - I added up how long a new copy waits when a zone is lost.
+  - I covered a leak, and a whole region starting at once.
+variants:
+- id: made-on-request
+  title: Logins made on request
+  change: Instead of storing a password, make a new database login for each copy, which ends by itself after an hour. What gets simpler, and
+    what breaks when you're down?
+- id: many-companies
+  title: One service for many companies
+  change: Offer the secrets manager to other companies. How do you keep one customer's secrets apart from another's, even from yourself?
+- id: signing-only
+  title: Keys that never leave
+  change: Services ask you to sign something, and never receive the key. What does that change for running copies, and for your traffic?

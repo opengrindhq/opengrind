@@ -1,0 +1,378 @@
+# Sam's lesson for Secrets Manager: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-place
+  frame: We'll follow one password. Checkout is a service with 60 running copies, owned by the Payments team. It logs
+    in to the Orders database with a password, maple-42, and that password is written in its code.
+  ask: What's the simplest thing that gets Checkout's password out of the code?
+  answers:
+    right:
+    - Keep it in one place, a small service with a database, and let the code ask for it by name.
+    - Save it in a separate store, and have Checkout fetch it when it starts.
+    wrong:
+    - says: Put it in an environment variable
+      breaks: The value still sits in some deploy file, copied wherever that file goes. And nobody can say who has read
+        it. It's a small step forward, not the end.
+    - says: Delete the line from the code
+      breaks: Every old version of the code still has it, and so does every laptop.
+      shows: today@copies
+    - says: Just change the password
+      breaks: Checkout would fail until it learns the new one, and the new one would go straight back into the code. We'll
+        change it, once we can do that safely.
+  hint: What does the code really need to hold, the password, or only a way to ask for it?
+  beats:
+  - say: Look at where maple-42 lies today. It's in the code, so it's on every laptop, on the build machines, and in every
+      old version.
+    board: today@copies
+  - say: So keep it in one place, and let the code hold only its name. Priya, an engineer on Payments, saves it as payments
+      slash orders-db.
+    board: today@one-place
+    note: the code holds a name
+  - say: For now that place is one server of ours and one database, with a row for each secret.
+    board: map@one-place
+  - say: When a copy of Checkout starts, it checks that it's really talking to our server. Then it asks for that name, over
+      an encrypted connection.
+  - say: It gets a login name and a password together, keeps them in memory, and logs in to the Orders database.
+  - say: Every old version of the code still has maple-42. So it must change too, once we can do that without failing an order.
+- step: encrypt
+  frame: Checkout now needs our server to start, and that's a cost. But there's a worse one. Every team's passwords sit in
+    one database, in plain text. Say a backup of it is copied to the wrong place.
+  ask: Someone has a copy of our database. How do we make sure it tells them nothing?
+  answers:
+    right:
+    - Encrypt each value in the server before saving it, and keep the key somewhere else.
+    - Encrypt the values, not only the disk, with a key that isn't in the database.
+    wrong:
+    - says: Hash the values
+      breaks: Checkout needs the real password back, and a hash can't be undone. A site can hash its users' logins because
+        it only checks them.
+    - says: Encrypt the disk
+      breaks: An export or a query still shows plain passwords. It covers a stolen disk, and that's all.
+    - says: Encrypt the values, and keep the key in the same database
+      breaks: The backup then holds the key right next to what it opens.
+    - says: Use a key management service
+      breaks: Not needed for this first move, and it's where we go next. First, what gets encrypted, and by whom?
+  hint: Checkout needs the real password. So whatever we do to it must be undone, but only by us.
+  beats:
+  - say: Here's the row as it stands. Whoever opens the backup reads it.
+    board: stolen-row@plain
+  - say: So the server encrypts each value before it saves it, and decrypts it when a service asks.
+    board: stolen-row@encrypt
+  - say: Now the database, its copies and its backups hold only scrambled bytes. That's called encryption at rest.
+    note: 'encryption at rest: scrambled where it''s stored'
+  - say: The key can't be in the database, or the thief gets both. For now it's in a file on our server.
+    board: map@encrypt
+  term: encryption-at-rest
+- step: master-key
+  frame: That key now matters more than any password. And it's a secret in a file, the very thing we set out to stop. Someone
+    who copies the file and a backup reads everything at home, for years.
+  ask: The key is itself a secret. Where can it live so that nobody can copy it?
+  answers:
+    right:
+    - In special hardware, such as a key management service, that uses the key for us and never gives it out.
+    - In a KMS. Encrypt each value with its own small key, and have the KMS encrypt that small key.
+    wrong:
+    - says: Encrypt the key with another key, on another server
+      breaks: That second key is now the file to steal, and we're back where we started.
+    - says: Split the key between two admins, who type it in at each restart
+      breaks: Every restart waits for two people, at three in the morning too. It does leave no file to steal, so it's a real
+        choice, but a slow one.
+    - says: Send every value to the KMS to encrypt
+      breaks: A certificate and its chain can be too big, since a KMS takes only a few kilobytes. And it then sees every secret.
+        For short passwords alone, it's fine.
+    - says: Use one key for all the secrets
+      breaks: One leak from memory then opens everything. We'd rather have a small key for each.
+  hint: We don't need to hold the key. We only need something to be encrypted and decrypted with it.
+  beats:
+  - say: The chain has to end at a key that can be used but not copied. A key management service, or KMS, holds a master key
+      inside special hardware. You send it something small, it encrypts or decrypts it, and the master key never comes out.
+    note: 'KMS: use the key, never see it'
+  - say: So to save maple-42, our server makes a fresh random key, a data key, and encrypts the password with it.
+  - say: Then it asks the KMS to encrypt the data key. It stores the two scrambled things side by side, and forgets the plain
+      data key.
+    board: stolen-row@master-key
+  - say: 'Picture two locked boxes. The first holds the password. Its key is in the second box, and only the KMS opens that
+      one. That''s envelope encryption.'
+    note: 'envelope encryption: a box with its key in a second box'
+  - say: Reading works backwards. The server sends the encrypted data key to the KMS, gets the plain one back, and opens the
+      value itself. The KMS never sees the password.
+    board: key-chain
+  - say: This protects copies, not a running server. Someone who takes over our server can ask the KMS as we do. But only one
+      key at a time, and the KMS records each call.
+    board: map@master-key
+  term: envelope-encryption
+- step: identity
+  frame: A stolen copy is useless now. But a thief doesn't need one. Our server hands maple-42 to anyone who asks for it by
+    name, and it can't tell whether that's Checkout.
+  ask: How can Checkout prove it's Checkout, without a password of its own?
+  answers:
+    right:
+    - The platform that starts Checkout can vouch for it, with a short-lived signed token.
+    - Something that already knows it signs a note saying who it is, and we check the signature.
+    wrong:
+    - says: Give Checkout an API key for the secrets server
+      breaks: That key now needs a safe place too, which is the problem we started with.
+    - says: Only accept requests from inside our network
+      breaks: Every service is inside our network, and so is anyone who breaks into one.
+    - says: Trust the address the request came from
+      breaks: Copies come and go all day, and their addresses pass on to other services.
+    - says: Check a list of who may read it
+      breaks: A list of names doesn't help while anyone can claim a name. First we need to know who's asking, and then the
+        list comes.
+  hint: Who already knows which program is Checkout, before it asks us anything?
+  beats:
+  - say: Something already knows Checkout, and that's the platform that started it. So the platform vouches for it.
+  - say: 'It gives each copy a token: a short signed note that says who the copy is, and that the note is for us.'
+    board: prove-it@hop-1
+    note: 'token: a signed note from the platform'
+  - say: The copy asks for payments slash orders-db, and shows its token.
+    board: prove-it@hop-2
+  - say: We check the signature with the platform's public key, which is no secret. We check it's meant for us, and hasn't
+      expired. Then we answer.
+    board: prove-it
+  - say: Nothing was stored beforehand. A service that proves itself like this has a workload identity.
+    note: workload identity
+  - say: A token lasts {{token_min}}, and the platform keeps handing out new ones. A stolen one works until it expires, so
+      it's short.
+    board: map@identity
+  - say: We trust the platform completely here. Whoever may deploy as Checkout is Checkout.
+  term: workload-identity
+- step: grants
+  frame: Now we know who's asking. But we still say yes to everyone who can prove a name. Search is another team's service.
+    It proves it's Search, and gets the Payments team's password.
+  ask: Search asks for the Payments team's password. How should the server decide?
+  answers:
+    right:
+    - Refuse unless a written rule says this service or team may read this name.
+    - Give rights to teams and services, not to single people, and say no by default.
+    wrong:
+    - says: Once a service has proved who it is, let it read
+      breaks: One service that's broken into could then read every team's passwords.
+    - says: Keep a list of allowed people on each secret
+      breaks: One list will be missed. When Marco changes teams, someone must find every list he's on.
+  hint: What should happen when nobody has said anything about Search and this password?
+  beats:
+  - say: Refuse by default, and allow by a written rule. We call the rule a grant. It says who may do what to which names.
+    note: 'grant: who may do what to which names'
+  - say: 'For example: the service payments checkout may read payments slash orders-db. No grant that fits means no.'
+    board: who-may@asks
+  - say: Priya can save a new password, but not read it back. Saving and reading are separate rights.
+    board: who-may@answers
+  - say: 'That''s least privilege: each person and service may do only what it needs.'
+    note: 'least privilege: only what you need'
+  - say: Grants name teams, and the company directory says who's on a team. So when Marco moves to Search, one change there
+      ends his access, within {{directory_min}}.
+    board: map@grants
+  - say: Priya can't give herself a grant. Only the team's named owner, Dana, writes them. And one that lets people read needs
+      a second yes from security, and ends after a day.
+  term: least-privilege
+- step: audit
+  frame: Marco is refused from now on. But in March, his team had a read grant for a day, to chase a bug. Did he use it? Today
+    nobody can say who has ever read this password.
+  ask: Every read must be on record. When exactly should the server write that record?
+  answers:
+    right:
+    - Before the value leaves. If the record can't be saved, don't hand out the value.
+    - Save the record first, and only then answer.
+    wrong:
+    - says: After sending the value, so reads stay fast
+      breaks: A crash between the two hands out a password with no record of it.
+      shows: value-first
+    - says: In the secrets server's own log file
+      breaks: Whoever takes over that server can delete the lines about themselves.
+  hint: The server can crash between any two actions. Which order leaves the better mistake?
+  beats:
+  - say: Say the password leaves first. The server crashes, and nobody will ever know it was read.
+    board: value-first
+  - say: So turn it round. Save the record, then send the value. A crash now leaves a record of a read that never finished.
+      That's a false alarm, and we can live with it.
+    board: record-first
+    note: record first, then the value
+  - say: And if the record can't be saved, nothing is handed out. That's called failing closed.
+    note: 'fail closed: can''t check, so no'
+  - say: Records go to a separate store that only adds lines. Nobody who runs our servers can erase one. It's filed by secret,
+      and it keeps every save and every change to a grant too.
+    board: map@audit
+  - say: The cost is that reads stop when the log does. We agreed to that. Running copies carry on with the password they have.
+  - say: And the log answers our question. Marco read it in March. He may still have it, so maple-42 has to change.
+  term: fail-closed
+- step: refresh
+  frame: So the password must change. But 60 copies of Checkout read theirs when they started, and hold it in memory. They'd
+    keep maple-42 until they restart.
+  ask: The password changes while Checkout is running. How does each copy find out?
+  answers:
+    right:
+    - Each copy asks again every few minutes.
+    - A small helper beside each copy keeps asking for the current version, and Checkout reads it from there.
+    wrong:
+    - says: Ask our server every time the password is needed
+      breaks: The KMS can't keep up. That's {{ask_always}}, and it takes {{kms_limit}}. Every order would also wait on us.
+      shows: ask-rates
+    - says: Restart every copy
+      breaks: Every service would restart for every change. And each copy still switches at its own moment.
+    - says: Push the change to every copy
+      breaks: A copy that misses the push must still ask, so we'd need the asking anyway. It's faster, but it holds a connection
+        open to every copy.
+  hint: How late may a copy be, if both sides can live with a few minutes?
+  beats:
+  - say: Asking on every customer request would be {{ask_always}}. The KMS takes {{kms_limit}}.
+    board: ask-rates@always
+  - say: Asking every {{refresh_min}} makes only {{reads_per_s}}, for all our services together. Asking again on a timer is
+      called polling.
+    board: ask-rates@minutes
+    note: 'polling: ask again on a timer'
+  - say: We don't want every team to write that timer. So a small helper of ours, the agent, runs next to each copy.
+    board: map@refresh
+  - say: It fetches the copy's secrets, keeps them in memory, and asks again every {{refresh_min}}. Checkout asks the agent,
+      on the same machine, whenever it opens a connection.
+  - say: Agents start at random moments, so they don't all ask at once. They carry Checkout's token, so grants and the log work
+      as before.
+  - say: Each ask is a record too. That's {{audit_day}}, kept for {{audit_days}}. It's why the log is filed by secret.
+  term: polling
+- step: two-logins
+  frame: Now change it at 10:00. The database switches in an instant. The copies switch one by one, over {{refresh_min}}.
+    In between, some still use maple-42 and are refused, and customers see failed orders.
+  ask: How do we change the password so that no login fails?
+  answers:
+    right:
+    - Let the old and the new password both work until every copy has moved.
+    - Use two logins that take turns. Change the idle one, move the copies over, then switch the old one off.
+    wrong:
+    - says: Change it in our service and the database at the same moment
+      breaks: The copies still hold the old one in memory, for up to {{refresh_min}}.
+      shows: one-login
+    - says: Do it at night, when few people buy
+      breaks: Some orders still fail, and we agreed on none.
+    - says: Give one login two passwords for a while
+      breaks: Only some databases can do it. Where yours can, it's just as good.
+  hint: The two sides can't switch at the same moment. So what could the database accept in the meantime?
+  beats:
+  - say: Here's the trouble. For {{refresh_min}}, some copies hold a password that no longer works.
+    board: one-login
+  - say: So give Checkout two logins with the same rights, orders a and orders b. Copies are using a.
+    note: two logins that take turns
+  - say: 'A small job of ours, the rotation worker, gives the idle one a new password: cedar-77. It logs in once to test it,
+      then saves the pair as version 2 and makes that current.'
+    board: map@two-logins
+  - say: Agents pick up version 2 over the next {{refresh_min}}, and both logins work the whole time.
+    board: both-logins
+  - say: 'The old one goes when three things hold. {{overlap_min}} have passed. Every running copy holds version
+      2. And nobody is connected with the old login.'
+    note: 'time passed, all moved, nobody connected'
+  - say: Our server knows who has moved. Each token names its copy, and each time an agent asks, it says which version it holds. If something's missing, the worker waits and
+      raises an alert.
+  - say: Why {{overlap_min}}? A copy can be {{refresh_min}} behind, and Checkout closes each connection after {{conn_min}}.
+      So a healthy copy has left within {{moved_min}}. The rest is slack.
+  - say: Then maple-42 is dead, in Marco's memory and in every old version of the code. Changing a password while everything
+      keeps working is called rotation.
+    note: 'rotation: a change nobody notices'
+  term: rotation
+- step: halfway
+  frame: One change is now several actions, in two systems. Say Worker 1 makes up cedar-77 and freezes. Worker 2 takes over,
+    makes up birch-19 and sets that. Then Worker 1 wakes, and saves cedar-77 as current.
+  ask: The database now wants one password, and Checkout is told another. How do we stop two workers ending with two passwords?
+  answers:
+    right:
+    - Write the new password down first, once, so a second worker finds it and uses the same one.
+    - Save it as pending before touching the database, and make every action safe to repeat.
+    wrong:
+    - says: Let only one worker run at a time, with a lock
+      breaks: A frozen worker's lock runs out, a second one starts, and then the first wakes up. It helps, but it isn't enough.
+    - says: Start again from the beginning with a new password
+      breaks: The first worker may only be slow, and then two passwords are in play.
+      shows: two-passwords
+  hint: What if the second worker could find out which password the first one picked?
+  beats:
+  - say: Here's the mix-up. The database wants birch-19, and every copy is told cedar-77.
+    board: two-passwords
+  - say: So write the new password down before using it. The first action saves version 2 as pending. Our database takes only
+      one pending version per secret, and it checks and saves in one step.
+    note: save it as pending first
+  - say: Now Worker 2 is refused, finds cedar-77 waiting, and uses it. When Worker 1 wakes, it sets the same password again,
+      and nothing changes.
+    board: one-pending
+  - say: It tries to make version 2 current, finds it's no longer pending, and stops. And if the test login fails, the worker marks version 2
+      abandoned and raises an alert, so the next try isn't blocked.
+  - say: 'Every action is now idempotent: doing it twice has the same result as doing it once.'
+    note: 'idempotent: twice is the same as once'
+  - say: One danger is left. A worker that wakes days later could undo a later change. So the platform kills any run after
+      {{worker_limit_min}}, and the next planned change starts only after this one has ended and that long has passed.
+  - say: Nobody sits waiting for the {{overlap_min}} either. That's a due time in our database, and a new run picks it up.
+  term: idempotent
+- step: outage
+  frame: Everything so far needs our servers to answer. It's 14:00, and they stop, for {{outage_min}}. Every agent asks, and
+    gets nothing back.
+  ask: What should each agent do with the password it's holding?
+  answers:
+    right:
+    - Keep it and ask again later. Drop it only when the server really says no.
+    - Carry on with what it has. No answer isn't the same as a refusal.
+    wrong:
+    - says: Drop it after a few minutes, to be safe
+      breaks: Our outage then stops every service in the company. And the password still works for anyone who has it.
+    - says: Keep it whatever the server says
+      breaks: A service whose grant is gone would then keep it for as long as it runs.
+    - says: Run more of our servers, so we're never down
+      breaks: Something will still fail one day, and then every service stops. More servers do help new copies, and that's the
+        next step.
+  hint: Is a server that doesn't answer the same as a server that says no?
+  beats:
+  - say: No answer and no are different. When nobody answers, the agent keeps what it has, and asks again at its next turn.
+      Customers notice nothing.
+    board: no-answer@keeps
+    note: no answer isn't "no"
+  - say: 'Only one answer makes it drop a value: you have no grant for this.'
+    board: no-answer@refused
+  - say: Any other error counts as no answer. If our server is up but can't reach the KMS or the log, it says try later, never
+      no grant.
+  - say: Our rule about records still holds. The agent only keeps what was already handed out, and recorded.
+  - say: 'Carrying on with less when something is down is called graceful degradation.'
+    note: 'graceful degradation: carry on with less'
+  - say: A service whose grant has just ended keeps its password through the outage. And an agent that can't reach us for long
+      raises an alert.
+  term: graceful-degradation
+- step: new-copies
+  frame: Running copies are safe now. But agents keep values in memory only, so a copy that starts at 14:10 has nothing. In
+    {{outage_min}}, {{starts_in_outage}} would start and wait for us.
+  ask: How do we keep new copies starting when a machine, or its whole building, fails?
+  answers:
+    right:
+    - Run our servers and copies of the database in three zones, so losing one doesn't stop us.
+    - Spread servers behind a load balancer over several zones, and let another database copy take over.
+    wrong:
+    - says: Let each agent keep secrets on disk
+      breaks: Passwords then lie on every machine in the company. And a new machine's disk is empty anyway.
+    - says: A second server, with the same database
+      breaks: When the database's machine fails, both servers have nothing to read.
+    - says: Copy the secrets into each service's deploy files
+      breaks: That's the password back in a file, right where we found it.
+  hint: Which single machine, if it died now, would stop every read?
+  beats:
+  - say: So we can't hang on any one machine, or any one building. A zone is a group of data centers that fails on its own.
+  - say: We run our servers in three zones. A load balancer in front sends each request to one that works.
+    board: three-zones@normal
+  - say: The database becomes three copies too. One of them, the leader, takes every read and save, and a save counts once two
+      copies have it.
+    board: map@new-copies
+  - say: Now lose the leader's zone. One of the two copies left has every save that counted, and it takes over. That's failover.
+    board: three-zones
+    note: 'failover: another copy takes over'
+  - say: That takes up to {{failover_s}}. Meanwhile an agent with nothing tries again, with waits that never pass {{retry_cap_s}}.
+      So a new copy waits {{start_wait_s}} at worst, and we'd agreed on a minute.
+  - say: The KMS and the audit log run across the three zones too. Otherwise either could still stop every read.
+  - say: This covers one zone, not the whole region. That's for another day.
+  term: failover
+recap:
+- say: Here's the whole system. We followed one password, and kept asking who could still get it, and what could stop Checkout
+    from getting it.
+  board: map
+- say: A stolen backup gave us envelope encryption, with a master key nobody can copy. An anonymous request gave us tokens, and
+    then grants.
+- say: Someone who had left gave us a record before each read. Here's a copy of Checkout starting, with all of that in it.
+  board: flow-fetch
+- say: A password that changes under a running service gave us the agent, and two logins that take turns. And a frozen worker
+    gave us the pending version.
+  board: flow-rotate
+- say: Last came our own outage. Agents keep what they have, and new copies are served from three zones.
+- say: 'If you remember one thing, make it this. Every chain has to end somewhere: the keys in the KMS, and the names in the
+    platform.'
