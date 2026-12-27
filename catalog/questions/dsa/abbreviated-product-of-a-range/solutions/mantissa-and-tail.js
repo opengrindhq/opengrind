@@ -30,7 +30,7 @@ function abbreviateProduct(left, right) {
     for (let i = 0; i < fives - zeros; i++) rest *= 5;
     return `${rest}e${zeros}`;
   }
-  const firstFive = String(Math.floor(mantissa * 10000 + 1e-6));
+  const firstFive = String(Math.floor(mantissa * 10000));
   let tail = 1;
   for (let k = left; k <= right; k++) {
     let x = k;

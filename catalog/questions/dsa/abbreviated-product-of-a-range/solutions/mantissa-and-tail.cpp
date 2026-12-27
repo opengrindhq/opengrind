@@ -38,7 +38,7 @@ public:
             for (int i = 0; i < fives - zeros; i++) rest *= 5;
             return to_string(rest) + "e" + to_string(zeros);
         }
-        string firstFive = to_string((long long)(mantissa * 10000 + 1e-6));
+        string firstFive = to_string((long long)(mantissa * 10000));
         long long tail = 1;
         const long long MOD = 100000;
         for (int k = left; k <= right; k++) {

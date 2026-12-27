@@ -32,7 +32,7 @@ class Solution {
             for (int i = 0; i < fives - zeros; i++) rest *= 5;
             return rest + "e" + zeros;
         }
-        String firstFive = String.valueOf((long) (mantissa * 10000 + 1e-6));
+        String firstFive = String.valueOf((long) (mantissa * 10000));
         long tail = 1;
         for (int k = left; k <= right; k++) {
             int x = k;
