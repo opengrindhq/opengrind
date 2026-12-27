@@ -1,0 +1,171 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design parcel tracking for a delivery company. Depots and vans scan each parcel on its way, and a customer sees each
+  step, in the order it really happened. The company moves {{parcels_per_day}} a day, and {{open_pages}} are open on a busy
+  morning. A new scan shows within a minute, when the scanner has signal.
+plan:
+- part: 'Scope: signal, planned stops, how soon'
+  minutes: 5
+- part: 'A first design: every step, in order'
+  minutes: 10
+- part: Scans that come twice, wrong or never
+  minutes: 15
+- part: Serving the crowd, crashes and races
+  minutes: 15
+checkpoints:
+- id: late-pickup
+  case: Collected was read at 17:10 and arrives at 19:20. Bristol depot, read at 19:00, is already on the page. What does the
+    page say?
+  passes: Still "At Bristol depot", with Collected now listed before it.
+  steps: [scan-time]
+  hints:
+  - Which clock is the customer asking about?
+  - The scanner knows when it read the label.
+  - Send that time with the scan, and sort all of the parcel's scans by it.
+- id: back-again
+  case: Nobody is home at 11:20, and the parcel is back at the Leeds depot at 19:40. Does your page show that?
+  passes: Yes. The status comes from the latest scan by time read, so it can go back to a depot.
+  steps: [scan-time, overdue]
+  hints:
+  - Does your design assume a parcel only moves forward?
+  - A failed delivery really does send it back.
+  - Work the page out from the scans, and let the last one read be the status.
+- id: lost-answer
+  case: The server saves a scan, its answer is lost, and the scanner sends the scan again. How many lines are there?
+  passes: One. Both copies carry the id the scanner made when it read the label.
+  steps: [sent-twice]
+  hints:
+  - Can the scanner tell a lost answer from a lost scan?
+  - Something in the second copy must match the first.
+  - Make an id on the scanner, and allow one line for each id.
+- id: same-place-twice
+  case: Parcel 308 is scanned at the Leeds depot on Tuesday morning, and again on Tuesday evening. Does your design keep both?
+  passes: Yes. They're two reads with two ids, and another step lies between them.
+  steps: [sent-twice]
+  hints:
+  - What does your design use to spot a repeat?
+  - The same parcel at the same place can be a new event.
+  - Compare ids, not places.
+- id: silent-hub
+  case: Birmingham never scans the parcel, and Leeds does. What's on the page between Bristol and Leeds?
+  passes: Birmingham, marked "No scan here", with no time made up for it.
+  steps: [planned-stops]
+  hints:
+  - How could the page know that a stop is missing?
+  - The booking lists the stops the parcel should pass.
+  - Lay the scans over the plan, and mark a stop that has none when a later one does.
+- id: slow-scanner
+  case: A scanner that runs three hours slow stamps an 8:05 scan as 5:05. Leeds scanned the parcel at 5:30. Which one is last
+    on your page?
+  passes: The van, at 8:05. The server measured the gap when the scan was sent, and put it back.
+  steps: [wrong-clock]
+  hints:
+  - The server has a clock it can trust.
+  - When could it compare the two clocks?
+  - The scanner sends its own time too. Shift the scan by the gap.
+- id: quiet-evening
+  case: The parcel is due at the Leeds depot by 20:00. It's 21:00, and no scan has come. What does the page say, and what made
+    it change?
+  passes: It says no scan has come since 11:20, and when one was expected. The time was compared when the customer looked.
+  steps: [overdue]
+  hints:
+  - No scan means no code runs, unless someone looks.
+  - Each scan can say what's due next.
+  - Keep the expected time with the page, and compare it with the clock on every look.
+- id: busy-morning
+  case: '{{open_pages}} are open, and each asks every {{ask_s}}. How many of those asks read a parcel''s scans from the
+    database?'
+  passes: Almost none. Each ask is one lookup of a page that was made when the last scan arrived.
+  steps: [ready-page]
+  hints:
+  - How often does one parcel's page really change?
+  - Far less often than it's asked for.
+  - Make the page when a scan arrives, and keep it in memory.
+- id: stranded-delivered
+  case: The server saves "Delivered", answers the scanner, and crashes. No other scan will come. Is the page ever right?
+  passes: Yes. A note saved with the scan says a page is owed, and any worker can make it.
+  steps: [owed-page]
+  hints:
+  - What's left after the crash?
+  - Only what was saved in the database.
+  - Save a note in the same transaction as the scan, and remove it once the page is stored.
+- id: scan-mid-build
+  case: A worker is making a page when a new scan for that parcel is saved. The worker finishes, and clears its work. Is the
+    new scan on the page?
+  passes: Yes, soon. The new scan has its own note, and the worker removed only the one it took.
+  steps: [owed-page]
+  hints:
+  - What exactly does the worker remove?
+  - One note for each parcel would be shared by both scans.
+  - Keep one note for each scan, and remove only the note you took.
+- id: slow-worker
+  case: One worker reads seven scans and stalls. Another reads eight and stores its page. Then the first stores its own. Which
+    page stays?
+  passes: The one made from eight. The store refuses a page made from fewer scans.
+  steps: [older-page]
+  hints:
+  - Storing last doesn't mean knowing most.
+  - The list of scans only grows.
+  - Use the number of scans as a version, and check and write it in one step.
+- id: overdue-unchanged
+  case: The page is open, and the server answers "nothing new" when nothing has changed. The expected time passes, with no new
+    scan. Does the open page find out?
+  passes: Yes. "Nothing new" means the same version and the same overdue mark, and the page sends both.
+  steps: [overdue, older-page]
+  hints:
+  - Does the version change when time passes?
+  - The version moves only when a scan is added.
+  - Have the page say whether it's showing "overdue", and compare that too.
+- id: within-a-minute
+  case: A scan is sent with signal. Add up the longest it can take to reach an open page. What if a worker dies on the way?
+  passes: '{{scan_to_screen}} when nothing fails. A dead worker adds its note''s wait, so {{failed_to_screen}}, and you say so.'
+  steps: [owed-page]
+  hints:
+  - List each wait between the scanner and the screen.
+  - Sending, making the page, and waiting for the next ask.
+  - Add the time before another worker may take a dead one's note.
+- id: empty-store
+  case: The store of finished pages comes back empty on a busy morning. What does your database see, and what do customers see?
+  passes: The database sees a capped number of rebuilds. Open pages keep what they show, with its time.
+  steps: [store-lost, ready-page]
+  hints:
+  - Every ask now misses. Where does it go?
+  - The database can serve about half of the asks.
+  - Cap how many pages are rebuilt a second, and let open pages keep what they have.
+- id: wrong-parcel
+  case: A driver marks parcel 412 delivered by mistake. How does its page go back to "Out for delivery"?
+  passes: A new line cancels the wrong one. The version goes up, so the corrected page is kept.
+  steps: [wrong-scan, older-page]
+  hints:
+  - What happens to your version if you delete a line?
+  - Fewer lines would look like an older page.
+  - Add a line that cancels the wrong scan by its id.
+self_check:
+  mid:
+  - I kept every scan, and never wrote over one.
+  - I sorted by when each label was read, not when it arrived.
+  - I dropped repeats with an id made on the scanner.
+  - I served a page that was already made.
+  senior:
+  - I let a parcel go back to the depot.
+  - I showed a missing scan without inventing one.
+  - I corrected a slow clock.
+  - I made sure that a crash can't strand the last scan.
+  - I stopped an older page from replacing a newer one.
+  staff:
+  - I said what the page may claim when it doesn't know.
+  - I compared both loads with one database, and kept one.
+  - I added up the wait from scan to screen, failures included.
+  - I said when I'd move to pushing, a queue, or more databases.
+variants:
+- id: live-van
+  title: Show the van on a map
+  change: On delivery day, customers see the van move, updated every few seconds. Which parts of your design still work, and
+    what has to be new?
+- id: texts
+  title: Text the customer at each step
+  change: Send a text when a parcel is out for delivery and when it's delivered. A text can't be taken back. What do you do
+    about a late scan, or one that was wrong?
+- id: many-boxes
+  title: One order in three boxes
+  change: An order ships as three parcels that travel apart. The customer wants one page for the order. What does it show when
+    two have arrived and one is overdue?
