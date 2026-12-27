@@ -1,8 +1,10 @@
-Picture an 8 by 8 chessboard. Rows and columns are numbered from 0 to 7, and a square is written as `[x, y]`.
+A chessboard has 8 rows and 8 columns, each numbered from 0 to 7. The square `[x, y]` is in row `x`, column `y`.
 
-Several black queens and one white king stand on the board, each on its own square. A queen can move any number of squares along a row, a column or a diagonal. A queen can attack the king directly when nothing stands between the two of them on that line.
+One white king and one or more black queens stand on the board, each on its own square. A queen moves any number of squares along a row, a column or a diagonal. It can attack the king when the king is on such a line and no other queen stands between them.
 
-Return the squares of the queens that can attack the king directly. The answer may come in any order.
+<figure data-figure="question"></figure>
+
+You get the queens' squares in `queens` and the king's square in `king`. Return the squares of the queens that can attack the king, in any order. If none can, return an empty list.
 
 ## Constraints
 
