@@ -139,7 +139,7 @@ def make_pages(built, out):
 
 # Run after the page's own script: the pictures of one sheet, side by side, each named by its id.
 SHEET = """<style class="sheet">body{overflow:visible!important;margin:0}#sheet{display:grid;grid-template-columns:repeat(3,700px);gap:14px;padding:14px}
-#sheet>div{zoom:.95;max-height:860px;overflow:hidden}#sheet .expand{display:none}#sheet b{color:#c00;font:12px sans-serif}</style><script>
+#sheet>div{zoom:.95}#sheet figure{margin:0!important;width:auto!important;max-width:none!important;transform:none!important}#sheet svg.sd{min-width:0!important;max-width:100%%!important;max-height:760px;height:auto}#sheet .expand{display:none}#sheet b{color:#c00;font:12px sans-serif}</style><script>
 addEventListener('load',()=>{const all=[...document.querySelectorAll('article figure[data-figure]')].slice(%d,%d),sheet=document.createElement('div');
 sheet.id='sheet';for(const f of all){const cell=document.createElement('div'),name=document.createElement('b');name.textContent=f.dataset.figure;
 cell.append(name,f);sheet.append(cell)}document.head.append(document.querySelector("style.sheet"));document.body.replaceChildren(sheet)})</script>"""
