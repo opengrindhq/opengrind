@@ -28,7 +28,7 @@ A wizard stays the weakest until the run meets its stop on either side. Any star
 - **Multiplying by the sum of the whole reach.** The runs inside have different sums. Ask what the shortest one adds up to. Let them run `example-1`: strength times the number of runs times the whole sum gives 10, not 8.
 - **Forgetting how often each total counts.** Taking the start totals from the end totals just once leaves out the two counts. Let them run `example-2`: it gives 34 where 43 is right.
 - **A negative remainder.** Outside Python, a later remainder can be smaller than an earlier one, so the difference is below zero. Let them run `huge-around-weak`.
-- **A product that is too big.** With 32-bit integers, `two-huge` already goes wrong. In JavaScript, plain numbers lose digits in the last product. Let them run `max-all-huge`.
+- **A product that is too big.** With 32-bit integers, `two-huge` already goes wrong. In JavaScript, plain numbers lose digits in the last product. Let them run `max-rising`.
 
 ## Prerequisites
 
