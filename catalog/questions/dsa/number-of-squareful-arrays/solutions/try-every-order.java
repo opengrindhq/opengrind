@@ -1,12 +1,12 @@
 class Solution {
     private int[] nums;
-    private int[] row;
+    private int[] order;
     private boolean[] placed;
     private long total;
 
     public int numSquarefulPerms(int[] nums) {
         this.nums = nums;
-        row = new int[nums.length];
+        order = new int[nums.length];
         placed = new boolean[nums.length];
         total = 0;
         place(0);
@@ -23,22 +23,25 @@ class Solution {
         return (int) answer;
     }
 
-    // The first `count` places of the row are filled. Try each number not placed yet in the next one.
+    // The first `count` places of the order are filled. Try each number not placed yet in the next one.
     private void place(int count) {
         if (count == nums.length) {
-            if (isSquareful()) total++;
+            int[] row = new int[nums.length];
+            for (int at = 0; at < nums.length; at++) row[at] = nums[order[at]];
+            boolean squareful = isSquareful(row);
+            if (squareful) total++;
             return;
         }
         for (int i = 0; i < nums.length; i++) {
             if (placed[i]) continue;
             placed[i] = true;
-            row[count] = nums[i];
+            order[count] = i;
             place(count + 1);
             placed[i] = false;
         }
     }
 
-    private boolean isSquareful() {
+    private boolean isSquareful(int[] row) {
         for (int at = 0; at + 1 < row.length; at++) {
             long s = (long) row[at] + row[at + 1];
             long root = Math.round(Math.sqrt((double) s));

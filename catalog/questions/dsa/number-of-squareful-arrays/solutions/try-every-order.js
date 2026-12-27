@@ -1,10 +1,10 @@
 function numSquarefulPerms(nums) {
   const n = nums.length;
-  const row = new Array(n);
+  const order = new Array(n);
   const placed = new Array(n).fill(false);
   let total = 0;
 
-  function isSquareful() {
+  function isSquareful(row) {
     for (let at = 0; at + 1 < n; at++) {
       const s = row[at] + row[at + 1];
       const root = Math.round(Math.sqrt(s));
@@ -13,16 +13,18 @@ function numSquarefulPerms(nums) {
     return true;
   }
 
-  // The first `count` places of the row are filled. Try each number not placed yet in the next one.
+  // The first `count` places of the order are filled. Try each number not placed yet in the next one.
   function place(count) {
     if (count === n) {
-      if (isSquareful()) total++;
+      const row = order.map((i) => nums[i]);
+      const squareful = isSquareful(row);
+      if (squareful) total++;
       return;
     }
     for (let i = 0; i < n; i++) {
       if (placed[i]) continue;
       placed[i] = true;
-      row[count] = nums[i];
+      order[count] = i;
       place(count + 1);
       placed[i] = false;
     }
