@@ -1,0 +1,161 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a service that runs long queries for many teams. A caller sends a query, gets a job id at once, and comes back for the result. A big report is {{query_alone_h}} of work for one worker. We get about {{jobs_day}}. An accepted job is never lost, a retry never counts twice, and one team can't hold up the rest.
+plan:
+- part: 'Scope: how long, how big, which data, what fair means'
+  minutes: 5
+- part: Taking a job and keeping it
+  minutes: 10
+- part: Running it in pieces, and losing a worker
+  minutes: 15
+- part: How a job ends
+  minutes: 7
+- part: Sharing between teams
+  minutes: 8
+checkpoints:
+- id: closed-laptop
+  case: Nadia sends a query, closes her laptop, and asks again two hours later from another one. What does she see?
+  passes: She has a job id, and any server can answer with the job's state. No connection had to stay open.
+  steps: [job-id]
+  hints:
+  - What did the first call give her?
+  - The query doesn't need her connection to run.
+  - Return a job id at once, and let later calls ask about it.
+- id: dead-machine
+  case: We tell Nadia "accepted". A second later, the machine that saved her job loses its disk. Where is the job?
+  passes: In the second copy, in another zone. It was there before she heard "accepted".
+  steps: [accepted]
+  hints:
+  - How many places held the job when you answered?
+  - A copy made a moment later can miss the last few jobs.
+  - Wait for the second copy before you give out the id.
+- id: two-claims
+  case: Two free workers see the same queued job at the same moment. Who runs it?
+  passes: One of them. Each tries one update that works only while the job is queued, and the second changes nothing.
+  steps: [accepted]
+  hints:
+  - Reading and then writing leaves a gap between the two.
+  - Can one statement both check and change the row?
+  - Update the row to "running" only where it's still "queued".
+- id: lost-answer
+  case: The reply with the job id gets lost, so the script sends the query again. How many jobs are there?
+  passes: One. The resend has the same key, the table refuses a second row, and she gets the first job's id.
+  steps: [same-submit]
+  hints:
+  - What could the script put on both sends that is the same?
+  - Two copies may arrive together, so looking first isn't enough.
+  - A key made by the caller, and a rule that each team's key appears once.
+- id: late-crash
+  case: The worker reading June crashes when its task is nearly done. How much work is lost?
+  passes: One task, about {{task_min}}. The other months are saved in their own files.
+  steps: [tasks]
+  hints:
+  - How big is the piece that one worker holds?
+  - Where do finished pieces live?
+  - Short tasks that each save a file, and a last task that adds them up.
+- id: silent-worker
+  case: Worker 2 sends its last report at 9:04:00 and then nothing. When does someone else have June?
+  passes: You can name the time. Here the task's time ends after {{lease_s}}, and it's handed out again at most {{detect_max_s}} after the last report.
+  steps: [dead-worker]
+  hints:
+  - Who is watching for reports that stop?
+  - How long is a task given out for?
+  - Give tasks out for a limited time, kept by regular reports, and look for ended ones often.
+- id: two-junes
+  case: Harbour sold 500 in May and 300 in June. Two workers each save a June file. What total does the report show?
+  passes: 800. The task's row names one June file, and the last task reads only that one.
+  steps: [two-files]
+  hints:
+  - What does the last task add up?
+  - You can't be sure that the first worker is dead.
+  - Number the tries, and let one update name the file, only for the current try.
+- id: moved-in-between
+  case: At 9:05 a sale of 40 moves from May to June. June is read again at 9:06. What does the report say?
+  passes: 800, as of 9:00. Every try reads the version saved when the job was accepted.
+  steps: [same-data]
+  hints:
+  - Which tables did May's task read, and which did June's?
+  - The old files are still there.
+  - Save each table's version number in the job's row, and read through it every time.
+- id: old-files
+  case: A clean-up deletes old table files after a day. A job accepted yesterday is still running. What could go wrong?
+  passes: Nothing. Files stay for longer than any job can live, {{version_keep_h}} against {{job_max_h}}.
+  steps: [same-data, give-up]
+  hints:
+  - How long can one job live, waiting included?
+  - The files it needs must outlive it.
+  - Give jobs a longest life, and keep replaced files for longer than that.
+- id: crash-every-time
+  case: One task crashes every worker that runs it. How many workers does it take down, and what does the caller see?
+  passes: A few at most, then a failed job with a reason. A try is used up at each hand-out.
+  steps: [give-up]
+  hints:
+  - The crashed worker never tells you anything.
+  - What do you know for sure at the moment you hand a task out?
+  - Keep the tries left in the row, take one away at each hand-out, and stop at none.
+- id: never-ends
+  case: A task loops forever, and its worker keeps saying it's alive. Does the job ever end?
+  passes: Yes. No task may run longer than {{task_max_min}}. Then the worker kills it, and a try is used up.
+  steps: [give-up]
+  hints:
+  - The reports only say that the worker is alive.
+  - What else could you limit, besides the silence?
+  - Set a longest run time for a task, and a longest life for a job.
+- id: broken-file
+  case: A download of {{result_max}} breaks at 80%, and the link has run out. What does the caller do?
+  passes: Asks for a new link, and goes on from 80%. The file hasn't changed.
+  steps: [result]
+  hints:
+  - Must the download start again from nothing?
+  - The finished file never changes.
+  - Give a fresh signed link to the same file, and ask storage for the rest.
+- id: photo-finish
+  case: A cancel and the last task's finish reach the job's row together. What does the caller see, now and tomorrow?
+  passes: Whichever came first, and the same answer tomorrow. The second update finds a job that has ended, and changes nothing.
+  steps: [stop]
+  hints:
+  - Both want to change the same row.
+  - What should each one check first?
+  - Update only if the job hasn't ended, and never leave a final state.
+- id: flood
+  case: Growth sends {{backlog_queries}} at 8:55, each as big as Nadia's. She sends one at 9:00. When does it start?
+  passes: Within minutes. The next slots that free up go to Finance, since it uses none.
+  steps: [teams]
+  hints:
+  - In one line, she'd wait about {{line_wait_h}}.
+  - Which team is using the fewest slots?
+  - Keep a line per team, and give each free slot to the team using the fewest.
+- id: all-lost
+  case: The database is away for five minutes. When it's back, every running task looks lost. What does your dispatcher do?
+  passes: It gives every running task fresh time first, and only then looks for lost ones.
+  steps: [outage]
+  hints:
+  - Why did the reports stop coming in?
+  - The workers may be fine.
+  - After a gap, extend everything before you take anything back.
+self_check:
+  mid:
+  - I return a job id at once, and save the job before I do.
+  - I split long queries into tasks, and each saves its own file.
+  - I notice a worker that stops reporting, and give its task away.
+  - I let the caller download the result straight from storage.
+  senior:
+  - A resend finds the first job, by a key the caller made.
+  - A task that ran twice counts once, and I can show the update that decides.
+  - Every try reads the data as it stood when the job was accepted.
+  - A task gets a few tries and a longest run time.
+  - Each free slot goes to the team using the fewest.
+  staff:
+  - I said how long a lost worker goes unnoticed, and what a shorter time would cost.
+  - Old files outlive the longest job, and I can say by how much.
+  - I covered the database coming back with every task looking lost.
+  - I named what I'd watch, starting with each team's oldest waiting task.
+variants:
+- id: timetable
+  title: Reports on a timetable
+  change: Nadia wants the report every Monday at 8:00. What starts it, and what stops it from running twice?
+- id: writes-back
+  title: Queries that write a table
+  change: A query can now replace a shared table with its result. What must be true before readers see the new table?
+- id: money-budget
+  title: A budget for each team
+  change: Each team pays for the machine time it uses, and has a monthly limit. When do you stop a job, and what do you charge for a task that ran twice?

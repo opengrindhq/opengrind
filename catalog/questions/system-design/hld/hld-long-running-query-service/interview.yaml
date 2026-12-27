@@ -1,0 +1,185 @@
+# The interviewer's notes for Long-Running Query Service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a service that runs long analytical queries for many teams. A query can take minutes or hours. A caller sends one, gets a job back right away, and comes back later for the result. How would you build it?
+clarifications:
+- ask: What is a query here?
+  answer: SQL that only reads our shared tables. The query engine exists already. It can plan a query as smaller pieces, and any worker can run one piece.
+- ask: How long does a query take?
+  answer: From a few minutes to many hours of machine time. The average is {{job_slot_min}} of work. A big report is {{query_alone_h}}.
+  shows: question
+- ask: How many jobs do we get?
+  answer: About {{jobs_day}}. The busiest minutes run at ten times the average.
+- ask: How many worker machines do we have?
+  answer: Enough to run about {{slots}}, each with room for one piece of work at a time.
+- ask: If the tables change while a query runs, which data should the answer show?
+  answer: The data as it stood when we accepted the job, all from that one moment.
+- ask: How are the tables stored?
+  answer: As files that never change. A correction writes new files, and a new numbered list of which files count now.
+- ask: If a job breaks partway, does the caller want the part that worked?
+  answer: No. The whole result, or a clear failure with its reason.
+- ask: How big can a result be, and how long do we keep it?
+  answer: Up to {{result_max}}, kept for {{result_keep_days}}.
+- ask: What does fair mean between teams?
+  answer: Teams that want machines at the same time get equal shares, unless we give one a larger share. Idle machines go to whoever has work.
+- ask: What load should one database be able to take?
+  answer: Assume about {{db_writes}}.
+path:
+- phase: Scope, and how big a job can be
+  minutes: 5
+  steps: []
+- phase: 'A job that is accepted and kept: the id, the row, the resend'
+  minutes: 10
+  steps:
+  - job-id
+  - accepted
+  - same-submit
+- phase: 'Running it: short tasks, a lost worker, one answer'
+  minutes: 15
+  steps:
+  - tasks
+  - dead-worker
+  - two-files
+  - same-data
+- phase: 'How a job ends: failure, the result, a cancel'
+  minutes: 7
+  steps:
+  - give-up
+  - result
+  - stop
+- phase: Many teams at once
+  minutes: 8
+  steps:
+  - teams
+probes:
+- step: accepted
+  first: You've told the caller the job is accepted. What exactly is true at that moment?
+  push:
+  - The machine that took the write dies a second later. What does the caller see?
+  - Where do waiting jobs wait, and how does a worker get one?
+  good: The job is one saved row, with a second copy in another zone, before the id goes back. If either copy fails, the caller gets an error and no id. Workers claim a job with one update that works only while it's queued. One table can be the queue, since the rush is only {{peak_submits}}.
+- step: same-submit
+  first: The caller's connection drops before your reply arrives. What happens next?
+  push:
+  - Two copies of the request arrive at the same moment. Walk me through both.
+  - Next week the caller sends the same query on purpose. What happens?
+  good: The caller makes a random key before the first send and repeats it. A unique rule in the table refuses a second row, and the server returns the first job's id. Comparing query text fails, because the same text next week is a new request.
+- step: tasks
+  first: A report is {{query_alone_h}} of work for one worker. The caller's meeting is in two hours. What do you do?
+  push:
+  - How long should one piece be, and why?
+  - The query wants an average. What does each piece save?
+  good: Splits by month or a similar key into tasks of about {{task_min}}, runs them side by side, saves a file for each, and adds them up in a last task. Weighs a crash's cost against the cost of a row, a file and a start-up. Saves a sum and a count for an average.
+- step: dead-worker
+  first: One worker stops talking halfway through its piece. What does your system do, and when?
+  push:
+  - Why that length of time, and not five seconds?
+  - Whose clock says that time is up?
+  good: Each piece is held for a limited time, such as {{lease_s}}, and kept by a report every {{heartbeat_s}}. A dispatcher takes it back after about {{detect_max_s}} at most. The database's clock decides. A shorter time takes a network pause for a death.
+- step: two-files
+  first: The quiet worker comes back, and it has finished. The other one has finished too. What does the report say?
+  push:
+  - Could you make sure the first one was dead before you gave its work away?
+  - Show me the exact check that decides.
+  good: Each try has a number that only goes up and a file of its own. One update marks the task done with a file, only if the try is still current. The last task reads only the named files. Says that a task may run twice but counts once.
+- step: same-data
+  first: Someone corrects the tables while the report is running. What does the caller get?
+  push:
+  - One piece is retried after the correction. Is the total still right?
+  - How long do you keep old data around, and why that long?
+  good: Saves each table's version number with the job when it's accepted, all read at one moment, and every try reads those. The answer is as of that moment. Old files stay for the longest job plus some slack, here {{version_keep_h}}, so a job needs a longest life, here {{job_max_h}}.
+- step: give-up
+  first: One query crashes every worker that touches it. What happens in your design?
+  push:
+  - The worker that crashed never reported anything. How do you know how often it was tried?
+  - What if the piece never crashes, but never finishes either?
+  good: Uses up a try at each hand-out, stops after {{max_tries}}, and fails the job with a reason. A piece may run at most {{task_max_min}}, so the worker kills one that hangs. Errors in the query itself fail at once.
+- step: result
+  first: The result is {{result_max}}. How does it reach the caller?
+  push:
+  - The download breaks near the end. What then?
+  - Someone else gets hold of what you sent the caller. What can they do?
+  good: The caller downloads straight from storage with a short-lived signed link, after a check of the team. A broken download goes on from where it stopped, because the file never changes. Whoever holds the link can read that file for {{link_min}}.
+- step: stop
+  first: The caller cancels at the very moment the job finishes. What do they see?
+  push:
+  - How do the workers that are already running find out?
+  good: Both are updates to one row that work only if the job hasn't ended, so the first wins and the other is told. Final states never change. Workers hear it in the reply to their next report, within {{heartbeat_s}}.
+- step: teams
+  first: One team sends {{backlog_queries}} as big as that report, and a minute later another team sends one. What happens?
+  push:
+  - The first team is alone on the system. How much of it can it use?
+  - Every machine is busy when the second team arrives. How long does it wait?
+  good: A line for each team, and each free slot goes to the team using the fewest. A team alone gets everything. The newcomer waits for one task to end, {{task_max_min}} at most, because tasks are short and capped. Without this, it waits about {{line_wait_h}}.
+- step: slow-task
+  first: One piece of a report takes three times as long as all the others. What do you do?
+  good: Starts a second copy on another machine, with the same try number and a file of its own. The first to report done turns the row to done, and the other changes nothing. Knows that a second copy doesn't help when the piece itself is big, and cuts it instead.
+- step: other-shapes
+  first: Now the query counts different customers over ten years. Does your split still work?
+  good: Monthly counts can't be added, since one customer buys in many months. Adds a second stage where all rows of one customer reach the same task.
+- step: outage
+  first: Your database goes away for five minutes and comes back. What happens to the work that was running?
+  good: Workers carry on and keep trying to report. When the database is back, every task looks lost at once, so the dispatcher gives them all fresh time before it takes any back. A second dispatcher that takes over does the same. Accepted jobs are safe in the second copy.
+wrong_roads:
+- says: Keep the caller's connection open until the query is done
+  exposes: Connections are cut after {{idle_timeout_s}} of silence, and no laptop or server stays up for a whole long query.
+  shows: long-call@one-call
+- says: Save the job in the database, and also send it to a queue
+  exposes: A crash between the two writes leaves a job that no worker sees. It can work, if something sweeps the table for such jobs. Ask what does.
+- says: Make sure each task runs exactly once
+  exposes: Nobody can tell a dead worker from one that lost its network, so a task may always run twice. Only its result can count once.
+  shows: june-files@every-file
+- says: Retry a failed task until it works
+  exposes: A task that crashes every worker never works, and takes them down one after another.
+  shows: three-tries@first
+- says: Limit how many jobs each team can run
+  exposes: One job can be five tasks or five thousand, so a team can still hold most of the machines.
+- says: Fixed machines for each team
+  exposes: It keeps teams apart, but machines sit idle while their owner sleeps. Both this and a limit on jobs miss the ask that idle machines go to whoever has work.
+levels:
+  mid: Returns a job id at once, and saves the job before answering. Splits a long query into tasks on many workers, notices a lost worker by its missing reports, and retries. Sends large results from storage. Shares slots between teams once pushed.
+  senior: Handles a resend with a key from the caller. Says that a task may run twice, and shows the one update that makes its result count once. Reads one version of the data on every try. Limits tries and run time, and shares each free slot by team.
+  staff: Ties the numbers together, such as the longest job with how long old files stay, and the longest task with how long a new team waits. Covers what happens when the database comes back and every task looks lost. Says when a second copy of a slow task helps and when it doesn't, and what they'd watch.
+rubric:
+- dimension: requirements
+  strong: Asks how long queries run, which moment's data they should show, whether half a result is any use, and what fair means.
+  weak: Starts with a queue and workers, and never asks what the caller is promised.
+  level:
+    mid: Asks how long queries take and how big results are.
+    senior: Asks which data a query should see, and what fair means.
+    staff: Turns the answers into promises, and checks the design against them at the end.
+- dimension: estimation
+  strong: Uses a few sums to decide things. A long query against one connection, jobs a second against one database, and one team's flood against all the slots.
+  weak: Works out storage and traffic that change nothing.
+  level:
+    mid: Sees that {{query_alone_h}} is too long for one worker.
+    senior: Shows that one database can hold the queue.
+    staff: Works out how long a flood blocks everyone, and how long a lost worker goes unnoticed.
+- dimension: architecture
+  strong: API servers that only save and read rows, one database with a second copy, a dispatcher, workers that keep nothing, and files in object storage.
+  weak: API servers run the queries, or the state of a job lives in a worker's memory.
+  level:
+    mid: Separates taking a job from running it, and keeps state in a database.
+    senior: Can restart any part and say what carries on, and from what.
+    staff: Keeps one place that decides, and says why a second one would cause trouble.
+- dimension: deepDive
+  strong: Walks one lost worker from its last report to the final sum, with the late file refused by one update.
+  weak: Says that retries are safe without showing what makes them so.
+  level:
+    mid: Notices a lost worker and gives its task away.
+    senior: Handles the worker that comes back, and data that changed in between.
+    staff: Also handles tasks that hang, failures that repeat, and every task looking lost at once.
+- dimension: tradeoffs
+  strong: Names a cost for each choice, such as wasted work for retries, an answer that's minutes old for one version, and a longer wait for the flooding team.
+  weak: Presents each choice as free, or claims exactly-once running.
+  level:
+    mid: Can say what a shorter or longer task costs.
+    senior: Weighs a quick reaction to a lost worker against false alarms.
+    staff: Compares sharing slots, fixed slots and stopping running tasks, and says when each fits.
+- dimension: communication
+  strong: Follows one job from start to end, and says at each point what could go wrong.
+  weak: Lists parts without saying what happens to a job.
+  level:
+    mid: Explains the normal path clearly.
+    senior: Brings up failures without being asked.
+    staff: Keeps the talk on the promises, and moves on when a point is settled.
+notes: The heart of this question is what happens when something is done twice. That's a submit, a task or a finish. Make sure to reach the worker that comes back late, and the flood from one team, even if earlier parts run long. If a candidate says "exactly once", ask what happens when a worker loses its network and then returns. If they add a message queue, that's fine at a cost. Ask what keeps the queue and the table in step. A bigger machine and saved progress both help with a crash or with speed, but neither does both. If a candidate plans to check that a worker is dead first, both a ping and a longer wait fail in the same way, because silence looks the same from outside. A task has to be short for sharing to work without stopping anyone, so if they kept long tasks, ask how long the second team waits.
