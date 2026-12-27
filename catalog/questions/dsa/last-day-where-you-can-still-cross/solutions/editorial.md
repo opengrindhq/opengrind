@@ -6,7 +6,7 @@ Start with a smaller question: can you cross after one given day? Mark every cel
 
 If it gets to the bottom row, you can cross. If it runs out of cells first, you can't, because every dry cell you could walk to has been reached.
 
-The picture below checks days 4, 6 and 5 of the fourth example. We will see later why those three. Watch cell 5 lead nowhere on day 4, while cell 8, further along the top row, gets through.
+The picture below checks days 4, 6 and 5 of the fourth example. A good day sends us to a later one, and a bad day to an earlier one. Watch cell 5 lead nowhere on day 4, while cell 8, further along the top row, gets through.
 
 <figure data-figure="one-day"></figure>
 

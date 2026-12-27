@@ -4,7 +4,7 @@ One cell floods each day. `cells[i] = [r, c]` means that the cell in row `r` and
 
 You can cross the grid if there is a walk that starts on any cell of the top row and ends on any cell of the bottom row. Each step goes one cell up, down, left or right, and every cell on the walk must be dry.
 
-Return the last day on which you can still cross, counting that day's flood. If you can't cross even after day 1, return 0.
+Return the last day on which you can still cross, counting that day's flood.
 
 <figure data-figure="question"></figure>
 
