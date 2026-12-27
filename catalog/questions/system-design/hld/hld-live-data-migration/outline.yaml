@@ -1,0 +1,607 @@
+# Live data migration: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml;
+# a picture is an id in figures.yaml (map:<step> is the growing map's stage for that step;
+# <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-live-data-migration
+
+hard: >-
+  Copying a database is easy when nothing moves. Here orders keep arriving and
+  changing while we copy. Two databases then hold the same order, and any crash,
+  delay or retry can make them disagree without an error. And at some moment the
+  new one has to take over, with no instant when both accept a customer's orders
+  and no order caught in between.
+
+way_in:
+  main: grow-by-pressure
+  also: [break-every-step, follow-one-thing]
+  why: >-
+    There is a design that keeps every order right: close the shop, copy, compare,
+    reopen. It costs hours of closed doors, so the story starts there,
+    and a newcomer can check it in a minute. Closing gave us four things for free:
+    nothing changes during the copy, the copies can be compared at rest, only one
+    database takes orders, and until we reopen we can go back. Each later step
+    opens the doors a little more, sees which of the four it just lost, and earns
+    it back. The pressure is the closed time. It goes from hours, for everyone
+    at once, to a few seconds, for one customer in a hundred at a time. One order is followed through
+    the copy, and a second one through the switch, where a crash or a retry hurts most.
+
+example:
+  story: >-
+    Asha buys a lamp, order 7001. It's made to order, so the order stays open for
+    weeks: placed, paid, then a new delivery address. It changes while we copy it,
+    and again while reads move. Later she buys a desk, order 7950, seconds before
+    her group of customers switches to the new database. The reply is lost, and her
+    phone sends the order again. Asha is in group 42 of 100. Ben's order 6990 shows
+    two rarer cases: he cancels just as his payment lands, and later asks us to
+    erase his data.
+  small: >-
+    Every change has a position in the old database's log. Order 7001 is placed at
+    498. The copy reads its row when the log is at 501, so it holds "placed". It is
+    paid at 502. The log's "paid" reaches the new database first, and then the
+    copy's older "placed" arrives. The new database keeps 502 and refuses 501.
+    For the check: orders 7001 to 7004, four rows on each side, but order 7003
+    totals 45 in the old and 50 in the new, because the copier dropped a discount.
+  values:
+    customer: Asha
+    group: 42
+    lamp_order: 7001
+    desk_order: 7950
+    placed_at: 498
+    copy_read_at: 501
+    paid_at: 502
+    address_changed_at: 730
+    new_has_reached: 728
+    other_customer: Ben
+    other_order: 6990
+    erased_at: 503
+    desk_placed_at: 911
+    mark_at: 912
+    checked_orders: [7001, 7002, 7003, 7004]
+    wrong_order: 7003
+
+scope:
+  asks:
+    - you: What are the two databases?
+      them: The old one is one large relational database, running out of room. The new one spreads its data over many machines. Both can change one customer's rows in a single transaction.
+    - you: May the shop close for the move?
+      them: No. A customer may wait a few seconds once. Nobody should see a closed shop.
+    - you: Do orders change after they're placed?
+      them: Yes, a few times each. Paid, shipped, cancelled, a new address.
+    - you: Are orders ever deleted?
+      them: Rarely, when a customer asks us to erase their data. An erased order must not come back.
+    - you: Can we read the old database's change log?
+      them: Yes.
+    - you: Who takes the payments?
+      them: An outside payment provider. It remembers a key we send with a charge, and won't charge twice for the same key.
+  must:
+    - Every order ends up in the new database once, with its latest state.
+    - The shop takes orders during the whole move, and nobody is charged twice.
+    - We can show that the two copies match before we rely on the new one.
+    - Reads and writes move in steps, and each step can be undone.
+  well:
+    - '{{data_size}} of orders, and {{peak_writes}} at the evening peak.'
+    - In a normal switch, no customer waits more than {{switch_limit}}.
+  not_now:
+    - Choosing the new database. It's picked.
+    - Redesigning the order. Its layout changes a little, its meaning doesn't.
+    - Moving stock, payments or customer accounts. They have databases of their own.
+
+numbers_that_matter:
+  - n: copy_hours
+    decides: 'How long a plain copy takes. So the shop has to stay open while we copy.'
+  - n: held_group
+    decides: 'How many writes wait while one group switches. Few enough that the app can hold them and try again, so we need no queue.'
+
+steps:
+  - id: close-the-shop
+    title: Close the shop and copy everything
+    reason:
+      kind: requirement
+      says: 'Every order must end up in the new database, once, with its latest state.'
+    idea: >-
+      Stop taking orders. Copy every order across, and keep its
+      id: the new database has one row per order id, so copying a row twice still
+      leaves one order. Compare the two copies. Point the shop at the new database
+      and open the doors. It's correct, and it's worth seeing why. While the doors
+      are shut nothing changes, so the copy is complete, the comparison is fair, one
+      database is in charge, and if anything looks wrong we reopen on the old one.
+      Every later step has to keep these four without closing.
+    moves: [simplest-design]
+    cost: The shop is closed for as long as the copy and the comparison take.
+    leaves_open: How long is that, for all our orders?
+    numbers: []
+    term: downtime
+    pictures: [map:close-the-shop, closed-doors]
+    ask: Forget staying open for a moment. What's the simplest move you would trust completely?
+    wrong:
+      - says: 'Copy the database while the shop runs, then switch'
+        breaks: 'an order placed after the copy passed is not in the new database, and nothing says so'
+    exit: What four things does closing the shop give us for free?
+
+  - id: copy-while-open
+    title: Copy while the shop stays open
+    reason:
+      kind: number
+      n: copy_hours
+      says: 'Copying {{data_size}} at full speed takes {{copy_hours}}, and comparing the copies reads it all again. The shop may not close even for one.'
+    idea: >-
+      Leave the shop on the old database and copy behind it. Read the orders in small
+      batches, by order id. After each batch, save the last id copied, so a restart
+      goes on from there. Read from a standby, the spare copy the old database already
+      keeps in step with itself, and at a quarter of full speed: the standby must stay
+      up to date in case it is needed. The shop hardly notices.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Read every order in one long query'
+        verdict: breaks
+        why: 'it fails near the end and starts again, and one query held open for hours is hard on a busy database'
+      - try: 'Copy at full speed at night, and pause by day'
+        verdict: 'works at a cost'
+        why: 'the copy now competes with every other night job, and somebody has to watch it'
+      - try: 'Small batches, all day, at a quarter of full speed'
+        verdict: 'our pick'
+    cost: The copy now takes {{backfill_days}}, four times as long.
+    leaves_open: >-
+      Orders change during those days. The finished copy isn't the database at any one moment.
+      Each batch is as old as the time it was read.
+    numbers: [data_size, copy_hours, backfill_days]
+    term: backfill
+    pictures: [map:copy-while-open, 'batches:copied']
+    ask: The shop has to stay open. How do we copy this much without slowing it down?
+    wrong:
+      - says: 'Run one big export'
+        breaks: 'it reads for hours in one go, and a failure near the end starts it again'
+      - says: 'Copy as fast as the disks allow'
+        works_at_a_cost: 'the standby falls behind, so it can''t take over if the old database fails'
+    exit: Why save the last id after each batch, and why not copy at full speed?
+
+  - id: write-both
+    title: Send each change to both databases
+    reason:
+      kind: example
+      says: 'Order 7001 was copied while it said "placed". Then Asha paid. The old database says "paid". The new one still says "placed", and the copy has moved on.'
+    idea: >-
+      Each time the shop saves an order, it saves it twice: to the old database, then
+      to the new one. Start this before the first batch is read, so a change is either
+      in the batch or sent across. The change carries the whole order, so it works even
+      if the copy hasn't reached that order yet. The old database is still the one in
+      charge. If the two disagree, it is right.
+    moves: [simplest-design]
+    cost: Every save now waits for two databases, and every program that writes orders has to be changed.
+    leaves_open: >-
+      Two writes to two databases are two separate events. What if only one of them happens?
+      And we haven't said what happens when the copy and a change reach the same order. Step 5 does.
+    numbers: []
+    term: dual-write
+    pictures: ['batches:changed', map:write-both]
+    ask: Asha pays after her order was copied. How does the new database find out?
+    wrong:
+      - says: 'When the copy ends, copy again whatever changed'
+        works_at_a_cost: 'each pass leaves a smaller gap but never none, so the last one needs the shop closed. And an erased order leaves no row to find'
+      - says: 'Switch as soon as the copy ends'
+        breaks: 'every order that changed behind the copy is out of date'
+    exit: Why must the double writing start before the first batch is read?
+
+  - id: follow-the-log
+    title: Take the changes from the old database's log
+    reason:
+      kind: example
+      says: >-
+        A server saves "paid" for order 7001 in the old database, and crashes before the second write.
+        Asha has paid, the new database says "placed", and no error is left behind. Without a
+        crash, two servers can cross: the old has Ben "paid, then cancelled", the new "cancelled, then paid".
+    idea: >-
+      Let the shop write once, to the old database only. A database writes every change to its
+      own log, in one order, so it can recover from a crash. A copier reads that log and
+      repeats each committed change in the new database. Each entry holds the whole row, so it works
+      even for an order the copy hasn't reached. If a change is in the old database, it is in the log,
+      whoever made it. Each entry has a position, a number that only goes up, and the copier
+      saves the last position it has done. Customers are split into {{groups}}, by a hash of the
+      customer id. One worker takes all of a group's changes, so they stay in order.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'One transaction across both databases'
+        verdict: 'works at a cost'
+        why: 'every save waits for both, and if the new one stops, the shop stops'
+      - try: 'Save the change in a table beside the order, in the same transaction, and send it from there'
+        verdict: 'works at a cost'
+        why: 'it is safe, but each program that writes orders must do it, and one forgotten script is a silent gap'
+      - try: 'Read the old database''s own log'
+        verdict: 'our pick'
+    cost: >-
+      The new database is always a moment behind, usually well under a second. And if the
+      copier stops, the log must be kept until it returns.
+    leaves_open: The copy and the log now write to the same rows, each at its own pace. Which one wins?
+    numbers: [groups]
+    term: change-data-capture
+    pictures: [half-written, crossed, old-log, map:follow-the-log]
+    ask: The server dies between its two writes. How could the new database still learn that Asha paid?
+    wrong:
+      - says: 'Retry the second write until it works'
+        breaks: 'the retry was in the memory of the server that died'
+      - says: 'Write to the new database first'
+        breaks: 'now the crash leaves a payment that only the new database knows, and the old one is in charge'
+    exit: Why can't a crash make the log miss a change, when it made the double write miss one?
+
+  - id: newer-wins
+    title: Let the newer version win
+    reason:
+      kind: example
+      says: >-
+        The copy reads order 7001 as "placed" and holds the batch for a moment. Asha pays. The
+        copier writes "paid". Then the batch lands and writes "placed" over it.
+    idea: >-
+      Give every row in the new database a version: the log position it reflects. A
+      change from the log brings its own position. The copy notes the standby's
+      position first, then reads the batch, and stamps every row with that position. So the
+      row holds every change up to its stamp, at least. The new database takes a write only if its
+      version is higher than the row's. The check and the write are one statement, so nothing slips
+      between them. One rule covers three cases: a late batch, a change sent twice, and
+      an old worker that wakes up. An erased order leaves a small marker with its position, so a
+      late batch can't bring it back: Ben's order 6990 is in the same batch, and is erased at 503.
+    worked: >-
+      Order 7001 is placed at 498. The copy notes 501, then reads "placed". Asha
+      pays at 502. The copier's write arrives first: the row is "paid", version 502. The batch
+      arrives with version 501. 501 isn't higher than 502, so it is refused. In the other order, 501
+      goes in and 502 replaces it. Both end at "paid".
+    moves: [tiny-example, real-sql, options-with-verdicts]
+    options:
+      - try: 'The copy skips any order that is already there'
+        verdict: breaks
+        why: 'Ben''s erased order is no longer there, so a late batch puts it back'
+      - try: 'Compare the time on each server''s clock'
+        verdict: breaks
+        why: 'clocks differ by more than the gap between two changes'
+      - try: 'Compare log positions, and keep the higher'
+        verdict: 'our pick'
+    cost: One extra number on each row, and markers for erased orders until the move is over.
+    leaves_open: On paper the copies now end up the same. A bug in our copier would not show up on paper.
+    numbers: []
+    term: conditional-write
+    pictures: ['race:late-batch', 'race:versions', erased, map:newer-wins]
+    ask: A late batch is about to write "placed" over "paid". How can the new database tell which is newer?
+    wrong:
+      - says: 'The last write to arrive wins'
+        breaks: 'the batch arrives last, and it is the older one'
+      - says: 'Finish the copy first, then start on the log'
+        works_at_a_cost: 'it is right if the log is kept from before the first batch, but days of changes wait, and a worker that wakes up late can still undo one'
+    exit: Order 7001's batch is stamped 501 and "paid" is 502. Why does the order they arrive in not matter?
+
+  - id: compare-copies
+    title: Prove that the two copies match
+    reason:
+      kind: requirement
+      says: 'We must show that the copies match before we rely on the new one. Equal counts are not enough: four orders on each side, and order 7003 still totals 45 in one and 50 in the other.'
+    idea: >-
+      Compare every order, not a sample. Split the
+      orders into ranges of ids. For each range, turn every field of every order into one short
+      number, a checksum, on each side. Equal checksums: the range is done. Different: split the range
+      until the bad order is found. The data still moves, so a difference may only be a change on
+      its way. The checker reads the old side, then notes the log position, and reads the new
+      side once it has passed that position. Both sides are put in one form first, since the layout changes a little. It looks at each suspect again. Only a difference that stays is a real one.
+      Then fix the bug in the copier first, and copy those orders again under the same version rule.
+    worked: >-
+      Orders 7001 to 7004. Counts: four and four. Checksums differ. Split: 7001 and 7002
+      agree, 7003 and 7004 don't. Order 7003 totals 45 in the old and 50 in the new. The copier dropped a discount.
+    moves: [tiny-example, wrong-answer-failing]
+    cost: >-
+      A full comparison reads everything again, so it takes about as long as the copy did. After that the checker
+      goes on running, over new and changed orders, until the end of the move.
+    leaves_open: The rows match. We haven't yet asked the new database to serve a single customer.
+    numbers: []
+    term: checksum
+    pictures: ['ranges:counts', 'ranges:checksums', recheck, map:compare-copies]
+    ask: Both databases hold the same number of orders. Are we done checking?
+    wrong:
+      - says: 'Yes, equal counts mean nothing was lost'
+        breaks: 'order 7003 is on both sides, with two different totals'
+      - says: 'Compare a random one percent'
+        breaks: 'a one percent sample misses a single bad order 99 times in 100'
+    exit: The checker finds an order that differs. How does it tell a real fault from a change still on its way?
+
+  - id: shadow-reads
+    title: Try the new database on real pages
+    reason:
+      kind: example
+      says: >-
+        The rows match, but Asha's "My orders" page takes four seconds on the new database, because
+        a query there has no index to use. Comparing rows could never show that.
+    idea: >-
+      Ask the new database, and don't use the answer. The shop answers from the old one as
+      before, sends the same read to the new one in the background, and compares the answers and the
+      time taken. Start with a small share of the reads and grow to all of them. Then the new database
+      carries the shop's full reads, and no customer depends on it yet.
+    moves: [numbered-flow]
+    cost: >-
+      For a while every read is done twice. Background reads have a time limit and are dropped
+      when the new database is slow, so they never hold up a page.
+    leaves_open: It looks ready. Nobody has been shown a page from it yet.
+    numbers: []
+    term: shadow-read
+    pictures: [shadow, map:shadow-reads]
+    ask: The rows match. How do you find out whether the new database can serve the shop, before customers depend on it?
+    wrong:
+      - says: 'Load-test it with made-up orders'
+        works_at_a_cost: 'worth doing, but made-up reads miss the odd queries that real pages send'
+      - says: 'The rows match, so switch all reads now'
+        breaks: 'the "My orders" page takes four seconds, for everyone at once'
+    exit: What can a background read show that a comparison of rows can't?
+
+  - id: move-reads
+    title: Move reads one group at a time
+    reason:
+      kind: requirement
+      says: 'Reads and writes must move in steps, and each step must be undone easily. One big change moves every customer in the same minute, a mistake included.'
+    idea: >-
+      Use the {{groups}} from step 4 as a dial. Reads of one group go to the new database, then ten
+      groups, then all. A customer's group never changes, so she always reads from one place. To go back,
+      turn the dial back: the old database is still in charge and has every order. The new database keeps
+      each group whole on one machine, with the copier's place for that group beside it. A group is
+      {{group_size}}, which one machine holds. The next steps lean on this: they change a group's state
+      and its orders in one transaction.
+    moves: [options-with-verdicts, deciding-number]
+    options:
+      - try: 'Send all reads to the new database at once'
+        verdict: 'works at a cost'
+        why: 'one fault then reaches every customer in the same minute'
+      - try: 'Send each read to one of the two at random'
+        verdict: 'works at a cost'
+        why: 'the same page can flip between the two copies on each reload'
+      - try: 'One group of customers, then ten, then all'
+        verdict: 'our pick'
+    cost: The move takes days longer, and the app has to look up a group before each read.
+    leaves_open: The new database is a moment behind. Who would notice?
+    numbers: [groups, group_size]
+    term: canary-release
+    pictures: [read-dial, group-home, map:move-reads]
+    ask: Every background read looks good. How do you let real customers read from the new database, and still limit a mistake?
+    wrong:
+      - says: 'Send one read in a hundred, picked at random'
+        works_at_a_cost: 'it limits the load, but one customer''s page flips between two copies that are a moment apart'
+      - says: 'Switch everybody, the checks were good'
+        works_at_a_cost: 'it may be fine, and if it isn''t, every customer has the problem at once'
+    exit: Why move a group of customers, and not a share of all reads?
+
+  - id: own-changes
+    title: Show Asha her own change
+    reason:
+      kind: example
+      says: >-
+        Group 42 now reads from the new database. Asha changes the lamp's address, and the page
+        reloads. The change is at position 730. The new database has reached 728. She sees the old address and thinks it failed.
+    idea: >-
+      When the old database saves a change, it returns the change's log position. The app keeps
+      730 with Asha's session. The copier saves, for each group, how far it has got. On her next
+      read, the app looks: has the new database reached 730 for group 42? If yes, read there. If not, read
+      from the old one, which always has it. With no saved position, it reads the new one. One
+      more rule: a read that decides a write, such as "can this still be cancelled?",
+      always goes to the database in charge.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Wait a second, then read the new database'
+        verdict: breaks
+        why: 'the copier can be further behind than that, just when it is busy'
+      - try: 'Read from the old database for five minutes after any change'
+        verdict: 'works at a cost'
+        why: 'five minutes is a guess, and wrong on the day the copier is ten minutes behind'
+      - try: 'Remember the position, and check that the new database has reached it'
+        verdict: 'our pick'
+    cost: >-
+      A slow copier sends customers with a recent change back to the old database, so it keeps room for them. And on a second device, or after a lost session, no position is saved, so she may see a page as old as the copier is behind.
+    leaves_open: The old database still takes every write. The next step is the one that can lose an order.
+    numbers: []
+    term: read-your-writes
+    pictures: [own-change, map:own-changes]
+    ask: Asha saves a new address, reloads, and sees the old one. What should the app check before it reads?
+    wrong:
+      - says: 'It is only a moment, so leave it'
+        breaks: 'she thinks it failed and does it again, and after a payment that means paying again'
+      - says: 'Move her reads and writes together'
+        works_at_a_cost: 'this problem goes away, but the new database''s first real customers are then the ones whose orders it can lose'
+    exit: The copier is ten minutes behind. Where does Asha read from, and what does she see?
+
+  - id: one-in-charge
+    title: Switch writes with one database in charge
+    reason:
+      kind: example
+      says: >-
+        Flip a setting to send writes to the new database, and the app servers don't all see it at the same moment. One saves
+        Asha's payment in the old database while another saves her cancellation in the new one. Now there are two truths.
+    idea: >-
+      Each database holds a small table that says, for each group, whether it is in charge. Every order write
+      checks it in the same transaction, with a shared lock on the group's row, and is refused if the answer is no. So a server with an
+      old setting can't do harm. That rule is for the shop and scripts. The copy job and the copiers get the opposite one:
+      a database takes copied rows for a group only while it isn't in charge of it. To switch group 42, the old database marks it closed. That takes the row's exclusive lock, so it
+      waits for writes already under way, and later ones are refused. The mark is itself a change,
+      so it goes into the old log, behind the group's last order. The copier works through the log in
+      order. When it reaches the mark, the new database already has everything before it, and in one
+      transaction it takes charge of group 42. In between, neither takes the group's writes, so there are never two in charge.
+      The app holds those writes and tries again. Order ids come from one place outside both
+      databases, set up before the first switch, so the two never hand out the same id.
+    moves: [wrong-answer-failing, deciding-number]
+    why_enough: >-
+      We start only when the copier is less than a second behind and the checker has no open
+      difference, so a switch normally takes about that long. We allow {{switch_limit}}. In that time
+      one group has about {{held_group}} waiting at peak, which the app can hold in memory. We switch one
+      group at a time because the new database has never taken a customer's own write. If that goes badly,
+      it hurts one customer in a hundred, and only that group goes back.
+    cost: >-
+      A customer who saves during the switch waits up to {{switch_limit}}. If it isn't done by then, we call it off, and the old
+      database takes charge again (Go deeper says how, safely).
+    leaves_open: Asha pressed Buy just before the switch, and never got an answer. Her phone tries again just after.
+    numbers: [switch_limit, held_group]
+    term: fencing
+    pictures: [two-truths, handover, map:one-in-charge]
+    ask: App servers learn about the switch at slightly different times. How do you make sure only one database takes Asha's writes?
+    wrong:
+      - says: 'Change the setting on every server at the same time'
+        breaks: 'there is no same time: one server is slow, or was asleep, and writes to the old database after the switch'
+      - says: 'Let both take writes, and merge later'
+        breaks: 'paid in one and cancelled in the other: no rule can say which one Asha meant'
+      - says: 'Wait ten seconds between closing one and opening the other'
+        breaks: 'if the copier is eleven seconds behind, the new database opens without the last orders'
+    exit: How does the new database know that it has every order of group 42 before it takes charge?
+
+  - id: same-order-again
+    title: Survive a retry across the switch
+    reason:
+      kind: example
+      says: >-
+        Asha buys the desk. The old database saves order 7950, and the reply is lost. Group 42
+        switches. Her phone sends the order again, and this time it reaches the new database. Two desks, two charges?
+    idea: >-
+      The phone gives each press of Buy a request id, and a retry sends the same one. The id
+      is saved on the order's row, and the database allows it once per customer. It's a column like any other, so
+      the copier carried it over, ahead of the mark. When the retry arrives, the new database finds order 7950 and returns it. The charge is guarded
+      the same way, with order 7950's id as its key. And the copier only writes rows. It never places an order or charges a card.
+    moves: [numbered-flow, wrong-answer-failing]
+    cost: Every order carries its request id, and the check for it needs an index in both databases.
+    leaves_open: Group 42 now lives in the new database. What if the new database turns out to be a mistake?
+    numbers: []
+    term: idempotency-key
+    pictures: [retry, map:same-order-again]
+    ask: Asha's first try was saved in the old database, and her retry reaches the new one. How does the new one know it's the same order?
+    wrong:
+      - says: 'It has the same order id, so the database refuses it'
+        breaks: 'the reply was lost, so the phone never learned the order id, and the retry looks like a new order'
+      - says: 'Look in the old database too before saving'
+        works_at_a_cost: 'it is right, but each new order then needs both databases up'
+    exit: Why is Asha's first try sure to be in the new database before her retry can be saved there?
+
+  - id: way-back
+    title: Keep the way back open
+    reason:
+      kind: example
+      says: >-
+        Three days after group 42 moved, the new database starts to slow down each evening. The old one stopped at the switch:
+        it has none of the group's last three days, not even that Asha's desk was shipped. Going back would lose them.
+    idea: >-
+      From the moment a group switches, copy its changes the other way: a reverse copier reads
+      the new database's log and repeats the changes in the old one. The old database is now
+      the copy, a moment behind and ready. Going back is the same switch in the other direction:
+      close group 42 in the new database, let the mark travel, and the old one takes charge. A way back we plan loses nothing, because the new database is still running to send its last changes.
+      The reverse copier starts at the new
+      database's log position when it took charge, and once the new database has accepted the mark, the first copier skips group 42. After a switch back, it starts again
+      where the old database took charge. The group's reads go back too. So each group is copied one way only. Positions of two different logs can't be compared, so a version now
+      starts with a switch number, which goes up by one at each switch. The higher switch number wins, then the higher position. The old
+      database keeps the versions of rows copied back in a small table of its own. The checker keeps comparing. When every group has moved and a full month-end
+      has gone well, stop the reverse copier, keep a last backup with an end date, and turn the old database off. Erasures are run again after any restore.
+    moves: [wrong-answer-failing]
+    cost: >-
+      We pay for two databases for weeks. And until the old one is off, an order can hold only what
+      both can store, so new features on the new database wait.
+    leaves_open: Nothing. Turning the old database off is the one step that can't be undone, so it is a decision with a date.
+    numbers: []
+    term: reverse-replication
+    pictures: [back, map:way-back]
+    ask: Group 42 has been on the new database for three days, and we want to go back. What must already be in place?
+    wrong:
+      - says: 'Point the group back at the old database'
+        breaks: 'the old one has none of the last three days of orders'
+      - says: 'Copy the missing orders back when we need them'
+        works_at_a_cost: 'it is the whole move again, written in a hurry, on a bad day'
+    exit: When does the way back close, and who decides?
+
+final:
+  picture: map:way-back
+  flows:
+    - id: flow-switch
+      title: Group 42 moves to the new database
+      lines:
+        - The switch tool checks the copier and the checker, and closes group 42.
+        - The old database finishes the writes under way and refuses the rest.
+        - The last changes are in the log, with the mark behind them.
+        - The copier applies them, and reaches the mark.
+        - The new database takes charge of group 42.
+        - The app tries its held writes again on the new database, and the reverse copier starts.
+    - id: flow-order
+      title: One order after the switch
+      lines:
+        - A customer of group 42 presses Buy, and the phone sends the order with its request id.
+        - The app takes the next order id. The new database checks that it's in charge of the group and hasn't seen the request id, and saves the order.
+        - The app charges the card with the order's id as the key.
+        - It saves the order as paid.
+        - The reverse copier repeats both changes in the old database.
+  stored: phases
+
+recap:
+  picture: map:way-back
+  check_yourself: from-exits
+
+go_deeper:
+  - id: stuck-switch
+    title: 'A switch that gets stuck'
+    covers: >-
+      Reopening the old database at once is unsafe: the mark may still arrive. Each switch has a number.
+      To call one off, first record a higher number in the new database, so it refuses the late mark. Then
+      reopen the old one, and go on copying the group. If the new one can't be reached, don't reopen: turn the
+      group's reads back to the old one, and a change gets "please try again".
+    pictures: [call-off]
+  - id: copier-trouble
+    title: 'The copier crashes, hangs or falls behind'
+    covers: >-
+      What survives a restart, a hung worker found by its missing heartbeat, and repeats that the version rule
+      refuses. A store of its own for the log's entries, and alarms on both copiers. After a failover: the copier
+      applies an entry only once the standby has it, what is lost, and whether the log still reaches its place.
+  - id: charge-in-flight
+    title: 'A charge caught by the switch'
+    covers: >-
+      The server waits for the payment provider while group 42 closes. The charge goes through, the old database refuses "paid", and the
+      new one takes it. If the server dies instead, a job finds the unfinished order in the database in charge and asks the
+      provider about that key, well inside the time the provider keeps keys.
+  - id: order-numbers
+    title: 'New order numbers while both take orders'
+    covers: 'With some groups on each side, two counters would both hand out 7951, and copying would overwrite one order. Ids come from one place, outside both databases.'
+    pictures: [two-counters]
+  - id: other-programs
+    title: 'Everyone else who uses the old database'
+    covers: >-
+      Finding every reader and writer from the database's own connections, and a check inside the old database that no script can skip. The copiers have an account of their own.
+      Reports over all customers can read either copy, a moment behind. Emails and warehouse messages are sent once, by the database in charge, never by a copied row.
+  - id: new-dies
+    title: 'The new database fails after the switch'
+    covers: >-
+      A planned way back loses nothing. If the new database is gone, its last moment of changes may not have been copied back.
+      Fail over to its own standbys first; go back to the old one without them only as a choice, once the new one is certain to take no writes,
+      with the list of orders to repair.
+  - id: real-difference
+    title: 'When the checker finds a real difference'
+    covers: 'Stop the dial, find the cause, repair under the version rule. Why the checker must not share the copier''s conversion code, and comparing each day''s sales total as a second check.'
+  - id: other-ways
+    title: 'Other ways to move'
+    covers: 'The databases'' own replication when both are the same kind, double writes with a repair job, a table of changes when the log can''t be read, filled by a rule in the database, moving each customer on first use, and one switch for everybody.'
+
+pictures:
+  - {id: question, shows: 'A shop taking orders while its orders move from the old database to the new one', kind: 'question picture', look: sketch, where: question}
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [close-the-shop, copy-while-open, write-both, follow-the-log, newer-wins, compare-copies, shadow-reads, move-reads, own-changes, one-in-charge, same-order-again, way-back]
+    note: >-
+      write-both adds an arrow from the shop to the new database, dropped at follow-the-log, when the copier comes. The copy job leaves at
+      shadow-reads. The two copiers are two boxes, so no two arrows run opposite ways.
+  - {id: closed-doors, shows: 'Close, copy, compare, reopen', kind: 'hand-made drawing', look: sketch, where: close-the-shop}
+  - {id: batches, shows: 'The orders in batches, the saved place, and order 7001 changing behind it', kind: 'hand-made drawing, two stages', look: sketch, where: [copy-while-open, write-both], stages: [copied, changed]}
+  - {id: half-written, shows: 'Two writes with a crash between them', kind: sequence, look: sketch, where: follow-the-log}
+  - {id: crossed, shows: 'Two servers whose writes cross', kind: 'hand-made drawing', look: sketch, where: follow-the-log}
+  - {id: old-log, shows: 'The old log''s entries by position, and how far the copier has got', kind: 'row of log entries with a pointer', look: sketch, where: follow-the-log}
+  - {id: race, shows: 'A late batch and a log change reach order 7001, without and with versions', kind: 'sequence, two stages', look: sketch, where: newer-wins, stages: [late-batch, versions]}
+  - {id: erased, shows: 'Ben''s erased order, its marker, and a late batch', kind: 'hand-made drawing', look: sketch, where: newer-wins}
+  - {id: ranges, shows: 'Orders 7001 to 7004 on both sides: the counts, then the checksums', kind: 'hand-made drawing, two stages', look: sketch, where: compare-copies, stages: [counts, checksums]}
+  - {id: recheck, shows: 'A difference that goes away once the change arrives, and one that stays', kind: 'timeline with lanes', look: clean, where: compare-copies}
+  - {id: shadow, shows: 'One page read, sent to both databases, answered by the old one', kind: sequence, look: sketch, where: shadow-reads}
+  - {id: read-dial, shows: 'The groups that read from the new database, stage by stage', kind: 'four bars', look: sketch, where: move-reads}
+  - {id: group-home, shows: 'Asha''s group, whole on one machine of the new database', kind: 'hand-made drawing', look: sketch, where: move-reads}
+  - {id: own-change, shows: 'Asha''s address change at 730, and a new database that has reached 728', kind: 'sequence, two stages', look: sketch, where: own-changes}
+  - {id: two-truths, shows: 'Two app servers with different settings, writing one order to two databases', kind: 'hand-made drawing', look: sketch, where: one-in-charge}
+  - {id: handover, shows: 'Group 42''s closing mark, travelling down the log behind its last order', kind: 'hand-made drawing, three stages', look: sketch, where: one-in-charge}
+  - {id: retry, shows: 'Asha''s order before the switch, and her retry after it', kind: sequence, look: sketch, where: same-order-again}
+  - {id: back, shows: 'Three days of group 42''s orders: only in the new database, then in both', kind: 'hand-made drawing, two stages', look: sketch, where: way-back}
+  - {id: flow-switch, shows: 'Group 42 moves to the new database', kind: 'numbered flow', look: sketch, where: final}
+  - {id: flow-order, shows: 'One order after the switch', kind: 'numbered flow', look: sketch, where: final}
+  - {id: phases, shows: 'Each stage of the move: who is in charge, where reads go, and the way back', kind: table, look: clean, where: final}
+  - {id: call-off, shows: 'A switch called off: the higher number first, then the old database reopens', kind: sequence, look: sketch, where: stuck-switch}
+  - {id: two-counters, shows: 'Two databases both handing out order 7951', kind: 'hand-made drawing', look: sketch, where: order-numbers}

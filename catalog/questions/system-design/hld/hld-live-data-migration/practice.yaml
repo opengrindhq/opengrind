@@ -1,0 +1,152 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Move a shop's {{data_size}} of customer orders from an old database to a new one while the shop keeps taking orders, at {{peak_writes}} in the evening. Every order must end up in the new database once, with its latest state, and nobody may be charged twice. Say how you check the copies, switch over in steps, and go back.
+plan:
+- part: 'Scope, and how long a plain copy takes'
+  minutes: 5
+- part: A copy behind an open shop
+  minutes: 5
+- part: Orders that change during the copy
+  minutes: 12
+- part: Checking, and moving reads
+  minutes: 8
+- part: Moving writes, retries and the way back
+  minutes: 15
+checkpoints:
+- id: copy-stops
+  case: Your copy has run for a day, and its machine restarts. Where does it go on from, and did the shop slow down?
+  passes: It goes on after the last batch it saved, and it runs slowly enough that the shop doesn't notice.
+  steps: [copy-while-open]
+  hints:
+  - What would have to be written down for it to go on?
+  - Copy in small batches, by order id.
+  - Save the last id after each batch, read from the standby, and run well below full speed.
+- id: paid-after-copy
+  case: Order 7001 is copied while it says "placed". A minute later Asha pays. What does the new database say an hour later?
+  passes: It says "paid". Every change is sent across as well, from before the first batch.
+  steps: [write-both, follow-the-log]
+  hints:
+  - Will the copy ever come back to this order?
+  - The change has to travel on its own.
+  - Send each change to the new database too, and start before the copy does.
+- id: crash-between
+  case: A server saves "paid" in the old database, and dies a moment later. Does the new database find out?
+  passes: Yes. The change comes from the old database's own log, not from the server that died.
+  steps: [follow-the-log]
+  hints:
+  - What did the server still have to do when it died?
+  - One database knows about the payment. Where did it write it down?
+  - Read the old database's log, and repeat each change in the new one.
+- id: late-batch
+  case: '"Paid" reaches the new database first. Then an older batch arrives, and says "placed". What does the row say at the end?'
+  passes: It says "paid". The batch carries an older log position, so it's refused.
+  steps: [newer-wins]
+  hints:
+  - Arriving last doesn't mean being newest.
+  - Both writes can carry a position from the same log.
+  - Accept a write only if its position is higher than the row's, in one statement.
+- id: erased-order
+  case: Ben asks you to erase order 6990. A batch that was read before that is still on its way. Is the order back tomorrow?
+  passes: No. A marker with the position of the erase stays in its place, and the batch is refused.
+  steps: [newer-wins]
+  hints:
+  - If the row is simply gone, what does the batch find?
+  - Something has to remember that the order was erased.
+  - Leave a marker with a position, and keep it until the move is over.
+- id: equal-counts
+  case: Both sides hold the same number of orders. Order 7003 totals 45 on one side and 50 on the other. Does your check find it?
+  passes: Yes. It compares the content of every order, a range at a time, and splits a range that differs.
+  steps: [compare-copies]
+  hints:
+  - What does a count say about what's inside an order?
+  - A sample would probably miss it.
+  - Compare a checksum for each range, and split the ranges that differ.
+- id: on-its-way
+  case: Your checker finds an order that differs. A second later it's the same on both sides. Was that a fault?
+  passes: No, the change was on its way. Only a difference that is still there on a second look counts.
+  steps: [compare-copies]
+  hints:
+  - The new database is always a moment behind.
+  - Could the checker wait until the new side has caught up?
+  - Note the log position after reading the old side, wait for the new side to pass it, and look twice.
+- id: slow-page
+  case: Every row matches, but "My orders" takes four seconds on the new database. Who finds out first?
+  passes: You do. Real reads were tried in the background, and no customer waited for them.
+  steps: [shadow-reads, move-reads]
+  hints:
+  - Comparing rows doesn't run the page's query.
+  - Use real reads, but don't use the answers.
+  - Send a copy of each read to the new database, and compare the answer and the time.
+- id: own-address
+  case: Asha saves a new address at position 730 and reloads. The new database has reached 728. What does she see?
+  passes: Her new address. The app sees that 730 hasn't arrived, and reads from the old database.
+  steps: [own-changes]
+  hints:
+  - Which database is certain to have her change?
+  - The app can remember the position of her last change.
+  - Read the new database only if it has reached that position. If not, read the old one.
+- id: old-setting
+  case: Writes have moved to the new database, but one server hasn't heard. It sends an order to the old one. What happens?
+  passes: The old database refuses it, because it isn't in charge of that group. The server tries the new one.
+  steps: [one-in-charge]
+  hints:
+  - Can you tell every server at the same moment?
+  - The database sees every write, so it can say no.
+  - Check who is in charge inside each write's transaction.
+- id: last-order
+  case: An order is saved one moment before the group is closed. The copier is eight seconds behind. Can the new database open without it?
+  passes: No. It opens only when the closing mark arrives, and the order is ahead of the mark in the same log.
+  steps: [one-in-charge]
+  hints:
+  - A fixed wait is a guess.
+  - What if the closing itself travelled the same way as the orders?
+  - Put a mark in the old log when the group closes. Take charge when it arrives.
+- id: two-tries
+  case: Asha's desk is saved in the old database, but the reply is lost. Her phone tries again after the switch. How many desks, and how many charges?
+  passes: One of each. The retry carries the same request id, which was copied with the order, and the charge has the order's id as its key.
+  steps: [same-order-again, charge-in-flight]
+  hints:
+  - The phone never learned the order id. What could it send both times?
+  - That id has to be in the new database before the retry is.
+  - Save a request id on the order, once for each customer, and give the provider a key.
+- id: three-days-later
+  case: Three days after the switch you go back. Is an order from yesterday in the old database?
+  passes: Yes. Changes have been copied back since the switch, and going back closes the new one first.
+  steps: [way-back]
+  hints:
+  - What has the old database heard since the switch?
+  - What kept the new one ready before it was in charge?
+  - Copy the changes in the other direction from the moment of the switch.
+- id: stuck-halfway
+  case: The group is closed in the old database, and the copier dies. Customers are waiting. How do you reopen safely?
+  passes: The new database first records a higher switch number, so it refuses the late mark. Only then does the old one reopen, and the copier goes on copying the group.
+  steps: [stuck-switch]
+  hints:
+  - What if the copier comes back after you reopen?
+  - The new database must be able to refuse that old mark.
+  - Number each switch. Record a higher number in the new database, then reopen the old one.
+self_check:
+  mid:
+  - I copied in small batches, and could start again from a saved place.
+  - I sent changes across from before the first batch.
+  - I compared more than the number of rows.
+  - I moved reads before writes, a few customers at a time.
+  senior:
+  - I took changes from the log, and said why saving twice isn't enough.
+  - I made sure that a late batch can't undo a newer change, or bring back an erased order.
+  - I closed the old database for a group before the new one opened.
+  - I copied changes back, so that going back loses no order.
+  staff:
+  - I showed how the new database knows that it has everything before it takes charge.
+  - I handled a retry across the switch, for the order and for the charge.
+  - I could call off a stuck switch without two databases in charge.
+  - I found the other programs that write orders, and set a date for turning the old database off.
+variants:
+- id: split-the-table
+  title: One database into many
+  change: The old database isn't replaced, but split over eight servers by customer. What stays the same, and what gets simpler?
+- id: no-log
+  title: No log to read
+  change: You aren't allowed to read the old database's log. How do changes reach the new one now, and what do you check more often?
+- id: new-shape
+  title: A new shape for the data
+  change: In the new database, one old order becomes three separate records. How do you compare the two sides, and how do you copy changes back?

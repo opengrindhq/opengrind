@@ -1,0 +1,180 @@
+# The interviewer's notes for Live Data Migration, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: A shop keeps all its orders in one database, and we need to move them to a new one while the shop keeps taking orders. Every order must end up in the new database exactly once. How would you do the move?
+clarifications:
+- ask: What are the two databases?
+  answer: The old one is one large relational database, nearly full. The new one spreads its data over many machines. Both can change one customer's rows in a single transaction.
+- ask: Can the shop close for a while?
+  answer: No. A customer may wait a few seconds, once. Nobody should see a closed shop.
+  shows: question
+- ask: How much data is there?
+  answer: About {{data_size}}. Reading it all at full speed runs at about {{copy_rate}}.
+- ask: How many writes are there?
+  answer: About {{peak_writes}} at the evening peak.
+- ask: Do orders change after they're placed?
+  answer: Yes, a few times each. Paid, shipped, cancelled, a new address.
+- ask: Are orders ever deleted?
+  answer: Rarely, when a customer asks us to erase their data. An erased order must not come back.
+- ask: Can we read the old database's change log?
+  answer: Yes. Each entry holds the whole row after the change.
+- ask: Who takes the payments?
+  answer: An outside provider. It remembers a key we send with a charge, for a day, and won't charge twice for the same key.
+- ask: Does the order's layout change?
+  answer: A little. Its meaning stays the same.
+- ask: Did we pick the new database already?
+  answer: Yes. Take it as given.
+path:
+- phase: Scope, and how long a plain copy takes
+  minutes: 5
+  steps: []
+- phase: 'A first design: copy with the shop closed, then behind an open one'
+  minutes: 5
+  steps: [close-the-shop, copy-while-open]
+- phase: 'Changes during the copy'
+  minutes: 12
+  steps: [write-both, follow-the-log, newer-wins]
+- phase: Checking the copies, and moving reads
+  minutes: 8
+  steps: [compare-copies, shadow-reads, move-reads, own-changes]
+- phase: Switching writes, repeats and the way back
+  minutes: 15
+  steps: [one-in-charge, same-order-again, way-back]
+probes:
+- step: copy-while-open
+  first: How long does your copy take, and what does it do to the shop meanwhile?
+  push:
+  - The copy stops after a day. What happens next?
+  good: 'Works out about {{copy_hours}} at full speed from {{data_size}} and {{copy_rate}}. Copies in small batches from a spare copy, well below full speed, and saves its place after each batch.'
+- step: write-both
+  first: An order is copied, and a minute later the customer pays. What does the new database say?
+  push:
+  - When does that have to start, compared with the copy?
+  good: Sees that the copy goes out of date behind itself, and sends every change across from before the first batch. Knows that copying the changed rows again never quite finishes, and misses erased orders.
+- step: follow-the-log
+  first: One of your servers dies right after it saves a payment. Which databases know about it?
+  push:
+  - A colleague fixes some rows with a script. Does the new database find out?
+  - Two changes to one order are handled by two workers. What could go wrong?
+  good: Sees that two separate writes can be split by a crash, with no error left. Takes changes from the old database's log, saves the position it has reached, and keeps one customer's changes on one worker.
+- step: newer-wins
+  first: Your copy and your stream of changes both reach the same order. Which one should win?
+  push:
+  - A customer's data was erased a second ago, and an old batch still holds it. What happens?
+  - Does your answer depend on which one arrives first?
+  good: Gives each row a version from the log, stamps a batch with the position noted before reading it, and accepts only a higher one, in one statement. Keeps a marker for an erased order.
+- step: compare-copies
+  first: Your manager asks how you know that the two copies match. What do you show?
+  push:
+  - The orders are still changing while you compare. How do you tell a fault from a delay?
+  good: Compares the content of every order, range by range, and splits a range that differs. Lines up both sides by log position and looks again, so only a lasting difference counts. A sample or a count isn't enough.
+- step: shadow-reads
+  first: Every row is right. What could still go wrong when a page reads from the new database?
+  push:
+  - How would you find a slow query before a customer does?
+  good: Knows that right rows can still be slow to fetch. Sends copies of real reads in the background, compares the answers and times, and never makes a page wait for them.
+- step: move-reads
+  first: How do customers start reading from the new database?
+  push:
+  - Why did you split it that way, and not by a share of the requests?
+  good: Moves a small, fixed set of customers first, then more, and can turn it back. A fixed set keeps one customer on one copy. The old database is still in charge.
+- step: own-changes
+  first: A customer changes her address and reloads the page. What might she see?
+  push:
+  - The delay between the databases is ten minutes today. Does your answer still hold?
+  good: Remembers the log position of her change, and reads the new database only once it has got that far. Otherwise reads the old one. A fixed wait is a guess.
+- step: one-in-charge
+  first: Take me through the moment when writes move. What does each server and each database do?
+  push:
+  - One server hasn't heard about the change yet. What does it do, and what happens?
+  - How do you know that the last order has arrived?
+  - How long does a customer wait?
+  good: 'Has the databases check who is in charge inside each write from the shop or a script, and lets the copiers write only where that database is not in charge. Closes one group in the old database, sends a mark down the same log, and opens the new one when the mark arrives. Holds writes for up to {{switch_limit}}, about {{held_group}} for one group.'
+- step: same-order-again
+  first: A customer presses Buy, gets no answer, and her phone tries again after the switch. How many orders does she get?
+  push:
+  - How many times is her card charged?
+  good: One order and one charge. The phone sends the same id for one press, the id is stored with the order and copied with it, and the database allows it once. The payment provider gets the order's id as its key.
+- step: way-back
+  first: Three days after the switch, you want to go back. Can you?
+  push:
+  - What stops a change from being copied back and forth forever?
+  - When do you give up the way back?
+  good: Copies changes from the new database to the old one from the moment of the switch, one direction for each group. Goes back with the same closing step in reverse, and turns the reads back too. Turning the old one off is a dated decision.
+- step: stuck-switch
+  first: You've closed a group in the old database, and then your copying process dies. What now?
+  good: Doesn't simply reopen the old one, since the new one may still take over. Numbers each switch, records a higher number in the new database first so that it refuses the late handover, and only then reopens. The copying goes on for that group, since the handover was refused. If the new one can't be reached, waits, and turns the group's reads back to the old one.
+- step: copier-trouble
+  first: The old database fails, and its spare copy takes over in the middle of your move. What do you check?
+  good: The spare may lack the last few changes. If the new database already applied those, it holds changes that never happened. So a change is applied only once the spare has it too. Checks that the spare's log reaches back to the saved place, and copies again if there is a gap.
+- step: other-programs
+  first: Who else writes to this database, and how would you know?
+  good: Lists the old database's own connections for a month, and puts the in-charge check inside the database, so a forgotten script is refused, while the copiers use an account of their own. Emails are sent by the app, never by a copied row.
+- step: new-dies
+  first: The new database is gone completely, an hour after the switch. What do you lose?
+  good: Whatever wasn't copied back yet, which is as much as that copying was behind. Tries the new database's own spares first. Going back without the last changes is a person's choice. First makes certain that the new one can take no more writes, then reopens the old one, and repairs orders from the provider's list of charges.
+wrong_roads:
+- says: Copy everything, then point the shop at the new database
+  exposes: Orders placed or changed behind the copy are missing or out of date.
+  shows: batches@changed
+- says: Have the app save every change to both databases, and stop there
+  exposes: A crash between the two saves leaves them different, with no error.
+  shows: half-written
+- says: Compare the number of rows on each side
+  exposes: An order can be on both sides with two different totals.
+  shows: ranges@counts
+- says: Flip a setting to move the writes
+  exposes: Servers see it at different moments, so both databases take writes for one order.
+  shows: two-truths@rows
+- says: Let both databases take writes, and merge
+  exposes: Paid in one and cancelled in the other can't be merged by a rule.
+- says: Go back by pointing the shop at the old database again
+  exposes: The old one has nothing since the switch.
+  shows: back@stranded
+levels:
+  mid: Copies in batches behind an open shop, and sends each change across as well. Compares more than row counts once asked. Moves reads before writes, and a few customers at a time.
+  senior: Sees alone that two separate writes can be split by a crash, and takes changes from the log. Uses versions so that a late batch can't undo a change. Closes the old database before the new one opens, and has a way back that keeps new orders.
+  staff: 'Proves that the new database has every order before it takes charge, by sending the closing mark down the same log. Handles a retry across the switch, a switch that gets stuck, and an old database that fails over mid-move. Finds the other programs that write orders, and sets a date for ending the way back.'
+rubric:
+- dimension: requirements
+  strong: Asks whether the shop may close, whether orders change or get erased, and who takes payments. Names what "exactly once" means for an order and for a charge.
+  weak: Starts copying tables without asking what changes meanwhile, or what must never happen.
+  level:
+    mid: Asks whether the shop may close, and how much data there is.
+    senior: Asks how orders change, whether they're erased, and how going back should work.
+    staff: Also asks who else uses the database, and how long two databases may run.
+- dimension: estimation
+  strong: Works out how long a plain copy takes, and uses it to rule out closing. Estimates how many writes wait during a switch.
+  weak: Never works out the copy time, or does sums that decide nothing.
+  level:
+    mid: Works out the copy time when asked.
+    senior: Works it out alone, and slows the copy so that the shop doesn't notice.
+    staff: Also sizes the wait during a switch, and how long the log must be kept.
+- dimension: architecture
+  strong: A slow copy, a copier that reads the log, versions on rows, a checker, reads and then writes moved by group, and a copier in the other direction.
+  weak: One copy and one switch, with nothing for the changes in between.
+  level:
+    mid: Reaches a copy with changes sent across, and a gradual switch.
+    senior: Adds versions, a full comparison and a way back without a push.
+    staff: Shows how the parts share one idea of position and group, and what each part does after a crash.
+- dimension: deepDive
+  strong: Explains why a crash can't make the log miss a change, why arrival order doesn't matter with versions, and why the closing mark proves that everything has arrived.
+  weak: Says "we make sure that they're in sync" without saying how.
+  level:
+    mid: Follows the late-batch case once shown it.
+    senior: Finds the late batch or the two servers with different settings alone.
+    staff: Argues that there are never two databases in charge, and handles a switch that stops halfway.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: days for a slow copy, a second of waiting at the switch, double reads for a while, two databases for weeks.'
+  weak: Presents the move as free, or as having no risk.
+  level:
+    mid: Names the cost of a slower copy.
+    senior: Weighs saving twice against reading the log, and picks one with a reason.
+    staff: Says what they would skip for a smaller shop, and what the way back holds up.
+- dimension: communication
+  strong: Starts from a move that is plainly correct, and says what each change gives up and how it earns it back.
+  weak: Lists tools, and can't say which problem each one solves.
+  level:
+    mid: Explains each part when asked.
+    senior: Follows one order through the move to test the design.
+    staff: Keeps time, and steers to the write switch as the hardest part.
+notes: 'Never hand over a fix. When a candidate is stuck, follow one order with them: it is copied, then paid, and ask what each database says. Saving every change to both databases is a fair first answer. Ask about a crash, and do not call it wrong if they add a job that repairs differences: it works, and orders are wrong until the job runs. Saving the change in a table in the same transaction is as good as reading the log, if every program that writes orders does it, or a rule inside the database does. Pausing the whole shop for a second at the switch can work for a small shop, so ask what happens if the new database then misbehaves. Waiting a fixed time before opening the new database, and letting both take writes and merging, both fail. Listen for how they know that the last change has arrived. Judge by what the candidate reached alone. Keep to the phase minutes, and leave a third of the time for the write switch and the way back.'
