@@ -8,7 +8,7 @@ The simplest way is to work out every sum, sort them, and read the `k`th. With 4
 
 The largest sum is easy: keep every positive number and leave out every negative one. Any other subsequence changes some of those choices.
 
-Each change makes the sum smaller by a fixed amount. Leaving out a 4 costs 4. Putting in a -2 costs 2. The cost is always the number without its sign, its absolute value.
+Each change lowers the sum by a fixed amount. Leaving out a 4 costs 4. Putting in a -2 costs 2. The cost is always the number without its sign, its absolute value. For a zero it is 0.
 
 The picture below works out the largest sum and the costs for `nums = [4, -2, 8, -3]`.
 
