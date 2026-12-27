@@ -11,7 +11,7 @@ The picture below does this on the fourth example. Watch the letters under the e
 
 <figure data-figure="add-edges"></figure>
 
-Each join comes from a real cycle, so it is allowed. None is missed either. The last edge of any cycle always finds its ends joined. If the search takes another path than the cycle does, the two paths already make cycles with each other, so their edges were joined before.
+Each join comes from a real cycle, so it is allowed. None is missed either. The last edge of any cycle always finds its ends joined. The search may find another path than the one on that cycle. Where the two paths differ, they make cycles of their own, and those were joined before. So joining along one path brings in the other.
 
 But every edge searches the graph again. With `n` nodes and `m` edges, that is O(m × (n + m)) time, about 200 million steps at the largest sizes. The space is O(n + m).
 
