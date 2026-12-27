@@ -4,6 +4,7 @@ class Solution {
             boolean matches = true;
             for (int i = 0; i < 4; i++) {
                 String q = query.get(i);
+                // An empty query field accepts any value.
                 if (!q.isEmpty() && !q.equals(address.get(i))) {
                     matches = false;
                     break;
