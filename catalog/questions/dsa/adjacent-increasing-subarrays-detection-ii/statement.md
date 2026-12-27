@@ -1,11 +1,12 @@
-A subarray is strictly increasing when each number in it is larger than the one before it. A single number counts as strictly increasing.
+You get a list of integers, `nums`. A block is a group of neighbouring numbers in the list.
 
-You are given an array of integers `nums`. Find the largest `k` for which there is a position `a` such that both of these hold:
+A block is strictly increasing when each number in it is larger than the one before it. Equal neighbours don't count. A single number is always strictly increasing.
 
-- The `k` numbers starting at position `a` are strictly increasing.
-- The `k` numbers starting at position `a + k` are strictly increasing.
+<figure data-figure="question"></figure>
 
-Positions are numbered from 0, and both blocks must fit inside the array. In other words, two blocks of length `k` sit side by side, and both blocks are strictly increasing. Return the largest such `k`.
+Find two blocks that sit side by side, have the same length `k`, and are both strictly increasing. If the first starts at position `a`, the second starts at position `a + k`. Both must fit inside the list.
+
+Return the largest `k` for which such a pair exists. Only the length is returned, not the position.
 
 ## Constraints
 
