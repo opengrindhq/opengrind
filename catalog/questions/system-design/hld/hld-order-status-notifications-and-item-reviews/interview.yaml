@@ -1,0 +1,245 @@
+# The interviewer's notes for Order Status Notifications and Item Reviews, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design two jobs for an online shop. First, tell customers when their order is paid, packed, shipped and
+  delivered, on the channels they chose. Second, let buyers who received an item leave stars and a few words, and show the
+  item's average and recent reviews to other shoppers. How would you build it?
+clarifications:
+- ask: Who tells us that an order moved?
+  answer: Payment, the warehouse and the carrier each report to the order service. Sometimes a report comes twice, or late.
+- ask: How many orders are there?
+  answer: About {{orders_day}}, and each goes through {{steps_per_order}}. The busiest hour is about {{peak_factor}} the average.
+  shows: question
+- ask: How soon should a notice arrive?
+  answer: Within a minute on a normal day.
+- ask: Which channels are there?
+  answer: Email, text and push. Each customer chooses which ones they want for each step.
+- ask: If we can't tell whether a message went out, should we send it again?
+  answer: Yes. A rare double is better than silence.
+- ask: If a notice is held up and the order has moved on, is it still wanted?
+  answer: No, the newer one is enough. The paid notice is the exception. It's also the receipt, so it always goes.
+- ask: How many item pages are opened?
+  answer: '{{item_loads}} at peak. Reviews are rare next to that, about {{reviews_day}}.'
+- ask: How much can one database take?
+  answer: Say about {{db_writes}}, and about {{db_reads}}. If it has to add rows up, it reads about {{db_rows}}.
+- ask: Can someone review an item they sent back?
+  answer: Yes. They received it. One review per buyer for each item, and they can edit it.
+- ask: How fresh must the rating be?
+  answer: A couple of minutes is fine, but the writer should see their own review at once.
+- ask: How long do we keep who bought what?
+  answer: The order service keeps every order. How much the reviews side keeps is up to you.
+- ask: Do we need photos in reviews, or marketing messages?
+  answer: Not now.
+path:
+- phase: Scope, and what sets the size
+  minutes: 5
+  steps: []
+- phase: A first design, and the server that dies
+  minutes: 9
+  steps:
+  - send-in-call
+  - outbox
+- phase: Channels, repeats and old news
+  minutes: 12
+  steps:
+  - each-channel
+  - sent-twice
+  - overtaken
+- phase: From the delivery to a review
+  minutes: 7
+  steps:
+  - second-reader
+  - real-buyer
+- phase: The rating on a busy page
+  minutes: 7
+  steps:
+  - star-counts
+  - ready-card
+- phase: Spam and paid reviews
+  minutes: 5
+  steps:
+  - check-first
+  - fake-burst
+probes:
+- step: send-in-call
+  first: The carrier reports the same step twice, and another report comes a day late. What does your design do?
+  push:
+  - A late report says packed, and the order already says shipped. What changes?
+  good: Saves each step of an order once, so a repeat does nothing. The order's own row changes only if the new step is
+    higher, tested and changed in one act. A late paid report still sends the receipt.
+- step: outbox
+  first: Walk me through what happens between the carrier's report and Ines's email.
+  push:
+  - The server dies at the worst moment in that walk. When is that, and what does Ines see?
+  - Does putting a queue in the middle change your answer?
+  good: Finds the gap between saving the step and asking for the email, and sees that a queue only moves it. Saves the need to
+    send in the same transaction as the step, and lets a worker send what isn't done.
+- step: each-channel
+  first: A customer wants an email and a text for one step, and only the email goes through. What do you do?
+  push:
+  - What if the worker that plans the messages dies halfway?
+  good: Keeps a row with its own state for each message, so only the text is tried again. The worker writes all the rows of a
+    change in one transaction, with a key made of the order and the step, so it can run again safely.
+- step: sent-twice
+  first: You called the text provider and heard nothing back. What now?
+  push:
+  - What if the provider did send it?
+  - Can you promise that nobody ever gets two?
+  good: Calls again with the same id, so the provider can tell a repeat. A claim on the row is longer than the {{call_timeout}} it waits
+    for an answer. Doesn't promise exactly one, since a provider forgets ids after a while and some take none. There we agreed on a
+    rare double over silence.
+- step: overtaken
+  first: The email provider was down all morning, and it's back. What does a customer whose order moved twice receive?
+  push:
+  - Which of those would you hold back, and how does your system know?
+  - Are there any you would send however old they are?
+  good: Skips a message when one for a higher step is planned on the same channel, checked just before the call. Always sends paid,
+    because it's the receipt. Knows the check and the call are two acts, and puts the step's time in the message.
+- step: second-reader
+  first: The reviews side needs to know about each delivery. How does it find out?
+  push:
+  - What happens to notices when the reviews side is slow?
+  - What if the same change arrives twice?
+  good: Puts the changes where several readers can each keep their own place, so neither slows the other. Every reader copes with
+    a repeat, by a key that is already taken or a row saved again. Says how long changes are kept.
+- step: real-buyer
+  first: How do you know that the person posting received the item?
+  push:
+  - She posts seconds after the parcel arrives. Does that still work?
+  - What does she see if the order service is down?
+  good: Takes the buyer from the sign-in and looks in its own rows of who received what. On a miss it asks the order service once,
+    so a copy that is behind never refuses a real buyer alone. One review for each buyer and item.
+- step: star-counts
+  first: A best-selling kettle has {{hot_reviews}} and its page is opened {{hot_loads}}. Where does the average come from?
+  push:
+  - A buyer changes five stars to four. What do you update?
+  good: Keeps counts for the item, changed in the same transaction as the review, so a page reads one row. Sees that an average alone
+    can't take one more star. An edit takes one count down and another up.
+- step: ready-card
+  first: We open {{item_loads}} at peak. What reaches your database?
+  push:
+  - How old can the rating on the page be?
+  - How does the writer see her own review straight away?
+  good: Keeps each item's counts and newest reviews in memory for a minute, and lets them run out. About {{card_misses}} still build one,
+    which one database can take. Only a browser that has just posted reads the writer's own row.
+- step: check-first
+  first: A real buyer posts one star with a link to his own shop. What happens in your design?
+  push:
+  - At which moment does his star count?
+  - Two workers check the same review. What goes wrong?
+  good: Saves a review as pending, checks it with rules and a model, and publishes or refuses. The star counts on publishing, in one
+    transaction that runs only if the review is still pending. Unsure ones go to people, and a refused writer is told why.
+- step: fake-burst
+  first: Thirty real buyers post well-written five-star reviews of one cable within an hour. Do you publish them?
+  push:
+  - What if it was an honest sale?
+  - Some were already published. What happens to their stars?
+  - What if the seller spreads them over an afternoon?
+  good: Compares the item's last hour, and its last day, with its usual, and puts the item on hold for a person to look at. Holds and doesn't refuse, so
+    honest reviews are only late. Removing takes the star back out, once.
+- step: relay-gaps
+  first: The worker that copies changes remembers the last id it copied. Can it miss one?
+  good: Yes. A row gets its id before its transaction commits, so a lower id can appear after a higher one. It asks for rows that
+    aren't marked done.
+- step: dead-channel
+  first: The customer's phone number no longer exists. What happens to their texts?
+  push:
+  - And if the whole provider is down for hours?
+  good: Stops at once on a dead number, and sends an email if none is planned. For an outage it pauses the channel, and lets one call
+    through now and then to see whether it's back.
+- step: two-parcels
+  first: Half of an order has shipped. What do you tell the customer?
+  push:
+  - The second parcel ships the next day. Does she hear about it?
+  good: Keeps the step for each parcel and not for the order, and names the items in the message. Moves every key from order and step to
+    order, parcel and step, with the key that stops a change being planned twice, or the second parcel goes unheard. Only the items in
+    a delivered parcel can be reviewed.
+- step: edit-review
+  first: A buyer edits her review while your worker is still checking it. What gets published?
+  good: Keeps an edit as a pending draft while the page shows the old words. Each edit raises a version, and the verdict names the version
+    it read. If a newer one exists, nothing is published, and the new words are checked.
+- step: lost-store
+  first: The machine under your order database dies for good. What is lost, and what do people notice?
+  push:
+  - The spare takes over, but it was a second behind. What happened to a step you had already said was saved?
+  good: Answers a save only once a second machine has it, so a step that was acknowledged survives. The carrier gets an error during the
+    switch and reports again, and the history makes that harmless. Wants the same of the shared list of changes.
+wrong_roads:
+- says: Save the step, then put a message on a queue
+  exposes: The server can die between the two. The step is saved, the message isn't, and a repeated report changes nothing.
+  shows: crash-between
+- says: Mark the message sent, then call the provider
+  exposes: A crash between the mark and the call loses the message for good, and we agreed that silence is worse than a double.
+- says: Use a queue that promises exactly once
+  exposes: It can't see inside the provider, so it doesn't know whether the text went out.
+- says: Send an order's messages strictly in order
+  exposes: One stuck message holds back every newer one, and they all arrive together in the end.
+- says: Add up an item's reviews on every page load
+  exposes: The kettle alone would need {{hot_rows}}, against the {{db_rows}} that one database reads.
+- says: Trust the order number that comes with the review
+  exposes: Anyone can type an order number, including someone else's.
+- says: Clear the item's stored rating whenever a review changes
+  exposes: It's fresher, but a load that read the old rows can put the old rating back just after. Letting it run out is simpler, and a
+    couple of minutes is fine.
+levels:
+  mid: Saves each step once, sends through a worker, and keeps a row for each message. Checks a buyer against delivered orders. Keeps
+    the rating ready and serves it from memory. Finds the crash between the save and the send once asked where a server could die.
+  senior: Finds that crash alone, and saves the need to send with the step. Calls again with the same id, and says when a double is still
+    possible. Skips old notices on the same channel. Lets two readers share the changes. Changes the star counts in the review's own
+    transaction, and only when it's published.
+  staff: Says why nobody can promise exactly one, and what that costs here. Covers a relay that skips a row, a provider that is down for
+    hours, a dead number and orders in two parcels. Puts bursts on hold rather than refusing them, and sizes the people it takes.
+    Compares both ends to find a notice that was missed.
+rubric:
+- dimension: requirements
+  strong: Asks about repeats and late reports, a double or silence, whether an old notice is still wanted, who counts as a buyer, and
+    how fresh the rating must be.
+  weak: Starts drawing two systems without asking what happens when a message is in doubt.
+  level:
+    mid: Asks about the channels and who may review.
+    senior: Asks whether a double or silence is worse, and how fresh the rating must be.
+    staff: Also asks about old notices, and sees that paid is a receipt.
+- dimension: estimation
+  strong: Shows that the status changes fit on one database and the page loads don't. Uses the difference to spend the time on failures
+    first, and on reading later.
+  weak: Opens with long arithmetic that decides nothing, or splits a database that isn't full.
+  level:
+    mid: Works out the changes a second when asked.
+    senior: Compares writes and page loads with what one database takes, without being asked.
+    staff: Also sizes the writes for each message, and the people the unsure reviews need.
+- dimension: architecture
+  strong: The need to send saved with the step, a row for each message, senders for each channel, one list of changes with two readers,
+    counts kept ready, and reviews checked before they show.
+  weak: The order service calls the providers and the reviews side directly.
+  level:
+    mid: Reaches a worker that sends, a row for each message and a stored rating, with some help.
+    senior: Joins the two halves at the delivered change, with a reader for each.
+    staff: Keeps each half working while the other is down, and says what each failure looks like to a customer.
+- dimension: deepDive
+  strong: Walks a crash through every gap between a save and a call, and closes it or says what it still costs.
+  weak: Says "exactly once" and moves on.
+  level:
+    mid: Sees the double after a lost answer once shown it.
+    senior: Finds both crashes alone, and uses an id that the provider can recognise.
+    staff: Also covers a worker that wakes up late, a verdict on old words, and a row that commits late.
+- dimension: tradeoffs
+  strong: 'Names each cost: a rare double, a notice that is never sent, a rating a minute old, honest reviews held for a while.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of an old rating once asked.
+    senior: Weighs holding messages in order against skipping old ones.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one order from report to review, and says what breaks before each new part.
+  weak: Lists parts, and can't say why each is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with what fails, then the fix.
+    staff: Keeps time across both halves, and spends it where the hard part is.
+notes: 'Two halves have to fit in one interview, so watch the clock. The first half is about failures and the second about reading. If
+  the candidate treats them as two systems, ask how the reviews side finds out about a delivery. Never hand over a fix. When they''re
+  stuck, ask where a machine could die, and what the customer would see. Accept any order of the two halves. A candidate may keep the
+  messages in the order database: ask how many writes that adds. Counting the orders is {{order_writes}} at peak, and the messages add
+  {{notice_writes}}. Holding messages in order works at a cost, and so does a done mark for each reader, so ask for the cost and don''t
+  call them wrong. Marking a message sent before the call does fail: we agreed that silence is worse than a double. For fakes, let them
+  find that each review looks fine alone. Judge by what the candidate reached alone: a step reached only after a nudge counts a level
+  lower.'

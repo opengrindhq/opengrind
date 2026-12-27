@@ -1,0 +1,183 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design an online shop's order notices and item reviews. Customers hear about each step of their order, on the channels they
+  chose, with none missed. Buyers who received an item can rate it, and its page shows the average and the newest reviews. There are
+  {{orders_day}}, and shoppers open {{item_loads}} at peak.
+plan:
+- part: 'Scope: steps, channels, a double or silence'
+  minutes: 5
+- part: 'A first design, and a server that dies'
+  minutes: 8
+- part: Channels, repeats and old notices
+  minutes: 12
+- part: From a delivery to a review
+  minutes: 7
+- part: The rating on a busy page
+  minutes: 7
+- part: Spam and paid reviews
+  minutes: 6
+checkpoints:
+- id: late-report
+  case: Order 4812 has shipped, and a packed report arrives late. What does the order say afterwards?
+  passes: Still shipped. The late step joins the history, but the order's row only moves up.
+  steps:
+  - send-in-call
+  hints:
+  - What would happen if you just wrote the newest report over the old one?
+  - Give the steps numbers.
+  - Change the row only if the new step is higher, in one update, and keep every step in a history.
+- id: crash-after-save
+  case: The server saves shipped and dies before anything is sent. Does Ines still hear?
+  passes: Yes. A row that says a notice is due was saved in the same transaction as the step, and a worker finds it.
+  steps:
+  - outbox
+  hints:
+  - What is left behind when the server dies?
+  - A repeated report won't help, because the step is already saved.
+  - Save the need to send together with the step, and let a worker send what isn't done.
+- id: half-sent
+  case: The email for shipped went out and the text failed. You try again. What does Ines get?
+  passes: Only the text. Each message has its own row and its own state.
+  steps:
+  - each-channel
+  hints:
+  - What does your record say after the first try?
+  - One mark for the whole notice can't say "half".
+  - Keep a row for each channel, and try only the one that failed.
+- id: planned-twice
+  case: The notifier saves both sends, then dies before it marks the change done. It reads the change again. How many sends are there?
+  passes: Two. The order and the step are a key, saved with the sends, so the second plan is refused.
+  steps:
+  - each-channel
+  hints:
+  - What is the same about the first read and the second?
+  - The order and the step together happen once.
+  - Save a row with that key in the same transaction as the sends. If the key is taken, plan nothing.
+- id: lost-answer
+  case: The provider sends the text, and your sender dies before it notes that. How many texts does Ines get?
+  passes: One, if the provider still knows the id. Two on a rare day when it doesn't.
+  steps:
+  - sent-twice
+  hints:
+  - Someone must take over the dead sender's row, so there will be a second call.
+  - Make the second call harmless.
+  - Send the same id on every try, so the provider can say "already sent".
+- id: frozen-sender
+  case: A sender freezes for two minutes in the middle of a call, then wakes up. Another sender has taken its row. What can go wrong?
+  passes: Little. Its claim ran out after {{claim_life}}, so its late mark is refused, and both calls carried the same id.
+  steps:
+  - sent-twice
+  hints:
+  - Who owns the row when the first sender wakes up?
+  - The mark should test something before it changes the row.
+  - Let a sender mark a row only while the claim is still its own.
+- id: old-news
+  case: Email was down from nine to two. Packed and shipped are both waiting. What does Ines receive at two?
+  passes: The shipped email only. Packed is skipped, because a higher step is planned on the same channel.
+  steps:
+  - overtaken
+  hints:
+  - Which of the two does she still want?
+  - The sender can look at the order's other sends just before it calls.
+  - Skip a send if a higher step is planned on its channel. Never skip paid.
+- id: slow-reviews
+  case: The reviews side is down for an hour. Are any notices late, and are any deliveries lost to reviews?
+  passes: Neither. Each reader keeps its own place in the log, and the reviews side reads on when it's back.
+  steps:
+  - second-reader
+  hints:
+  - Does one of them have to wait for the other?
+  - Reading a change shouldn't take it away.
+  - Put the changes on a log, and let each reader keep its own place.
+- id: quick-buyer
+  case: Ines posts a review ten seconds after the delivery, before your copy has heard of it. Is she refused?
+  passes: No. The service finds no row, asks the order service once, and saves her review.
+  steps:
+  - real-buyer
+  hints:
+  - A missing row can mean two things.
+  - Who knows for certain that the parcel was delivered?
+  - Look in your own rows first, and on a miss ask the order service.
+- id: one-more-star
+  case: Heron has 20 stars over 5 reviews. Ines adds a 5, then edits it to a 4. What does your design read and write each time?
+  passes: It adds one to a count, then moves one from fives to fours. It never reads the other reviews.
+  steps:
+  - star-counts
+  hints:
+  - What does the page need to work out an average?
+  - An average alone can't take one more star.
+  - Keep a count for each star, and change it in the review's own transaction.
+- id: busy-pages
+  case: '{{item_loads}} at peak. How many of them reach the database?'
+  passes: About {{card_misses}}. The rest read the counts and newest reviews from memory.
+  steps:
+  - ready-card
+  hints:
+  - How many shoppers need the same answer in the same minute?
+  - The rating may be a couple of minutes old.
+  - Keep each item's counts and newest reviews in memory for a minute.
+- id: own-review
+  case: Ines posts, then opens Heron's page again two seconds later. Does she see her review?
+  passes: Yes. Her browser says that she just posted, so the page also reads her own row.
+  steps:
+  - ready-card
+  - check-first
+  hints:
+  - What everyone shares can't know who is looking.
+  - Only people who have just posted need anything extra.
+  - Keep a short mark in her browser, and read her one row when it's there.
+- id: advert
+  case: Vic is a real buyer, and posts one star with a link to his shop. Does the average ever show it?
+  passes: No. It's pending until it's checked, and a star counts only when its review is published.
+  steps:
+  - check-first
+  hints:
+  - Buying proves who may write, not what they write.
+  - What state should a review have before anyone has looked at it?
+  - Save it as pending, and count the star in the transaction that publishes it.
+- id: thirty-fakes
+  case: Thirty paid buyers post five stars on one cable in an hour. What does the page show an hour later?
+  passes: The old average. The jump put the item on hold, and a person removed the few that got through.
+  steps:
+  - fake-burst
+  hints:
+  - Each review alone looks fine.
+  - Compare the item's last hour with its usual day.
+  - Put the item on hold for a person to judge. Removing a published fake takes its star back out.
+- id: late-row
+  case: Row 42 commits before row 41. Your relay has already copied 42. Does 41 ever go out?
+  passes: Yes. The relay asks for rows that aren't done, not for rows after the last id.
+  steps:
+  - relay-gaps
+  hints:
+  - When does a row get its id, and when can others see it?
+  - Ids don't appear in order.
+  - Ask for rows by their done mark.
+self_check:
+  mid:
+  - I asked whether a double or silence is worse.
+  - I saved each step once, and a late report couldn't move an order back.
+  - I kept a row for each message.
+  - I checked a buyer against delivered orders, not against what the form says.
+  - I kept the rating ready and served it from memory.
+  senior:
+  - I saved the need to send in the same transaction as the step.
+  - I sent the same id on every try, and said when a double can still happen.
+  - I skipped old notices on the same channel, and never the receipt.
+  - I let notices and reviews read the same changes, each at its own pace.
+  - I counted a star only when its review was published, in one transaction.
+  staff:
+  - I didn't promise exactly one message, and said why nobody can.
+  - I covered a provider that is down for hours, and a number that no longer exists.
+  - I put bursts on hold for a person, and said what that costs on a sale day.
+  - I said how I'd find a notice that was missed.
+variants:
+- id: quiet-hours
+  title: Quiet hours at night
+  change: No texts between ten at night and eight in the morning, in the customer's own time zone. What waits, and what is skipped by
+    morning?
+- id: seller-replies
+  title: Replies from sellers
+  change: A seller may answer a review, and the buyer hears about it. What do you reuse, and what has to be checked?
+- id: courier-live
+  title: The parcel on a map
+  change: On the last day, show where the van is, every few seconds. Which parts of this design would you not use for that?
