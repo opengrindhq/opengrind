@@ -8,15 +8,17 @@ public:
         int lo = 0, hi = (int)words.size() - 1;
         while (lo <= hi) {
             int mid = lo + (hi - lo) / 2;
-            int m = mid;
-            while (m >= lo && words[m].empty()) m--;
-            if (m < lo) {
-                lo = mid + 1;
+            int near = mid;
+            // Step back to the nearest word, but never past lo.
+            while (near >= lo && words[near].empty()) near--;
+            if (near < lo) {
+                lo = mid + 1;  // no word between lo and mid
                 continue;
             }
-            if (words[m] == target) return m;
-            if (words[m] < target) lo = mid + 1;
-            else hi = m - 1;
+            const string& word = words[near];
+            if (word == target) return near;
+            if (word < target) lo = mid + 1;
+            else hi = near - 1;
         }
         return -1;
     }
