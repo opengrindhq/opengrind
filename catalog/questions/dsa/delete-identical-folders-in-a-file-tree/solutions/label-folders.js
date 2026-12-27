@@ -1,42 +1,52 @@
+class Folder {
+    constructor(name) {
+        this.name = name;
+        this.kids = new Map(); // subfolder name -> Folder
+        this.label = 0;
+    }
+}
+
 /**
  * @param {string[][]} paths
  * @return {string[][]}
  */
 function deleteDuplicateFolder(paths) {
-    // A folder is {kids: Map(name -> folder), label}. Empty folders keep label 0.
-    const top = new Map();
+    const top = new Folder("/");
     for (const path of paths) {
-        let kids = top;
+        let folder = top;
         for (const name of path) {
-            if (!kids.has(name)) kids.set(name, { kids: new Map(), label: 0 });
-            kids = kids.get(name).kids;
+            if (!folder.kids.has(name)) folder.kids.set(name, new Folder(name));
+            folder = folder.kids.get(name);
         }
     }
-    const labelIds = new Map();
-    const counts = new Map();
+
+    const labels = new Map(); // what a folder holds, as text -> its label
+    const counts = new Map(); // label -> how many folders have it; empty folders are not counted
     const labelOf = (folder) => {
-        if (folder.kids.size === 0) return 0;
-        let key = "";
+        if (folder.kids.size === 0) {
+            folder.label = 0;
+            return 0;
+        }
+        const parts = [];
         for (const name of [...folder.kids.keys()].sort()) {
-            key += name + "#" + labelOf(folder.kids.get(name)) + ",";
+            parts.push(name + ":" + labelOf(folder.kids.get(name)));
         }
-        let id = labelIds.get(key);
-        if (id === undefined) {
-            id = labelIds.size + 1;
-            labelIds.set(key, id);
-        }
-        folder.label = id;
-        counts.set(id, (counts.get(id) || 0) + 1);
-        return id;
+        const key = parts.join(" ");
+        if (!labels.has(key)) labels.set(key, labels.size + 1);
+        folder.label = labels.get(key);
+        counts.set(folder.label, (counts.get(folder.label) || 0) + 1);
+        return folder.label;
     };
-    for (const child of top.values()) labelOf(child);
+    for (const child of top.kids.values()) labelOf(child);
+
     const kept = [];
-    const collect = (kids, prefix) => {
-        for (const [name, child] of kids) {
-            if (child.kids.size > 0 && counts.get(child.label) > 1) continue;
-            const path = [...prefix, name];
+    const collect = (folder, prefix) => {
+        for (const child of folder.kids.values()) {
+            const copies = counts.get(child.label) || 0;
+            if (copies > 1) continue;
+            const path = [...prefix, child.name];
             kept.push(path);
-            collect(child.kids, path);
+            collect(child, path);
         }
     };
     collect(top, []);

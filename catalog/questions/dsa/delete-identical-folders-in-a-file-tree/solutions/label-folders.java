@@ -1,57 +1,66 @@
 class Solution {
     private static class Folder {
-        final TreeMap<String, Folder> kids = new TreeMap<>();
+        final String name;
+        final TreeMap<String, Folder> kids = new TreeMap<>(); // sorted by subfolder name
         int label;
+
+        Folder(String name) {
+            this.name = name;
+        }
     }
+
+    // What a folder holds, as text -> its label.
+    private final Map<String, Integer> labels = new HashMap<>();
+    // Label -> how many folders have it. Empty folders are not counted.
+    private final Map<Integer, Integer> counts = new HashMap<>();
+    private final List<List<String>> kept = new ArrayList<>();
 
     public List<List<String>> deleteDuplicateFolder(List<List<String>> paths) {
-        Folder top = new Folder();
+        labels.clear();
+        counts.clear();
+        kept.clear();
+        Folder top = new Folder("/");
         for (List<String> path : paths) {
-            Folder node = top;
+            Folder folder = top;
             for (String name : path) {
-                node = node.kids.computeIfAbsent(name, k -> new Folder());
+                folder = folder.kids.computeIfAbsent(name, Folder::new);
             }
         }
-        Map<String, Integer> labelIds = new HashMap<>();
-        Map<Integer, Integer> counts = new HashMap<>();
         for (Folder child : top.kids.values()) {
-            labelOf(child, labelIds, counts);
+            labelOf(child);
         }
-        List<List<String>> kept = new ArrayList<>();
-        collect(top, new ArrayList<>(), kept, counts);
-        return kept;
+        collect(top, new ArrayList<>());
+        return new ArrayList<>(kept);
     }
 
-    private int labelOf(Folder folder, Map<String, Integer> labelIds, Map<Integer, Integer> counts) {
+    private int labelOf(Folder folder) {
         if (folder.kids.isEmpty()) {
+            folder.label = 0;
             return 0;
         }
-        StringBuilder key = new StringBuilder();
-        for (Map.Entry<String, Folder> e : folder.kids.entrySet()) {
-            int childLabel = labelOf(e.getValue(), labelIds, counts);
-            key.append(e.getKey()).append('#').append(childLabel).append(',');
+        List<String> parts = new ArrayList<>();
+        for (Folder child : folder.kids.values()) {
+            parts.add(child.name + ":" + labelOf(child));
         }
-        String text = key.toString();
-        Integer id = labelIds.get(text);
-        if (id == null) {
-            id = labelIds.size() + 1;
-            labelIds.put(text, id);
+        String key = String.join(" ", parts);
+        if (!labels.containsKey(key)) {
+            labels.put(key, labels.size() + 1);
         }
-        folder.label = id;
-        counts.merge(id, 1, Integer::sum);
-        return id;
+        folder.label = labels.get(key);
+        counts.merge(folder.label, 1, Integer::sum);
+        return folder.label;
     }
 
-    private void collect(Folder folder, List<String> prefix, List<List<String>> kept, Map<Integer, Integer> counts) {
-        for (Map.Entry<String, Folder> e : folder.kids.entrySet()) {
-            Folder child = e.getValue();
-            if (!child.kids.isEmpty() && counts.get(child.label) > 1) {
+    private void collect(Folder folder, List<String> prefix) {
+        for (Folder child : folder.kids.values()) {
+            int copies = counts.getOrDefault(child.label, 0);
+            if (copies > 1) {
                 continue;
             }
             List<String> path = new ArrayList<>(prefix);
-            path.add(e.getKey());
+            path.add(child.name);
             kept.add(path);
-            collect(child, path, kept, counts);
+            collect(child, path);
         }
     }
 }

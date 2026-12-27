@@ -1,32 +1,43 @@
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Folder:
+    name: str
+    kids: dict = field(default_factory=dict)  # subfolder name -> Folder
+    label: int | None = None
+
+
 def delete_duplicate_folder(paths: list[list[str]]) -> list[list[str]]:
-    # A folder is {"kids": {name: folder}, "label": int}. Empty folders keep label 0.
-    top = {"kids": {}, "label": 0}
+    top = Folder("/")
     for path in paths:
-        node = top
+        folder = top
         for name in path:
-            node = node["kids"].setdefault(name, {"kids": {}, "label": 0})
-    labels = {}  # sorted (name, child label) pairs -> label
-    counts = {}  # label -> how many non-empty folders have it
+            folder = folder.kids.setdefault(name, Folder(name))
+
+    labels = {}  # what a folder holds, as text -> its label
+    counts = {}  # label -> how many folders have it; empty folders are not counted
 
     def label_of(folder):
-        if not folder["kids"]:
+        if not folder.kids:
+            folder.label = 0
             return 0
-        key = tuple(sorted((name, label_of(child)) for name, child in folder["kids"].items()))
-        label = labels.setdefault(key, len(labels) + 1)
-        folder["label"] = label
+        key = " ".join(f"{name}:{label_of(folder.kids[name])}" for name in sorted(folder.kids))
+        label = folder.label = labels.setdefault(key, len(labels) + 1)
         counts[label] = counts.get(label, 0) + 1
         return label
 
-    for child in top["kids"].values():
+    for child in top.kids.values():
         label_of(child)
 
     kept = []
 
     def collect(folder, prefix):
-        for name, child in folder["kids"].items():
-            if child["kids"] and counts[child["label"]] > 1:
+        for child in folder.kids.values():
+            copies = counts.get(child.label, 0)
+            if copies > 1:
                 continue
-            path = prefix + [name]
+            path = prefix + [child.name]
             kept.append(path)
             collect(child, path)
 
