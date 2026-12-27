@@ -10,16 +10,17 @@ public:
         vector<int> longest(m, 1);
         for (int j = 0; j < m; j++) {
             for (int i = 0; i < j; i++) {
-                bool ok = true;
+                bool fits = true;
                 for (const string& row : strs) {
                     if (row[i] > row[j]) {
-                        ok = false;
+                        fits = false;
                         break;
                     }
                 }
-                if (ok) longest[j] = max(longest[j], longest[i] + 1);
+                if (fits) longest[j] = max(longest[j], longest[i] + 1);
             }
         }
-        return m - *max_element(longest.begin(), longest.end());
+        int most = *max_element(longest.begin(), longest.end());
+        return m - most;
     }
 };

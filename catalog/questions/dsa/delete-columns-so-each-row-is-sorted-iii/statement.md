@@ -1,6 +1,10 @@
-You get `n` strings, all the same length. You may delete any set of columns. A column is deleted from every string at once.
+You get `n` strings, all the same length. Write them one under another, and their letters line up in columns.
+
+You may delete any columns, or none. A deleted column loses its letter in every string at once.
 
 After the deletions, every string must be in non-decreasing order. That means each letter comes no later in the alphabet than the letter after it, and equal letters are fine.
+
+<figure data-figure="question"></figure>
 
 Return the fewest columns you have to delete.
 

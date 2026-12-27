@@ -5,18 +5,18 @@ class Solution {
         Arrays.fill(longest, 1);
         for (int j = 0; j < m; j++) {
             for (int i = 0; i < j; i++) {
-                boolean ok = true;
+                boolean fits = true;
                 for (String row : strs) {
                     if (row.charAt(i) > row.charAt(j)) {
-                        ok = false;
+                        fits = false;
                         break;
                     }
                 }
-                if (ok) longest[j] = Math.max(longest[j], longest[i] + 1);
+                if (fits) longest[j] = Math.max(longest[j], longest[i] + 1);
             }
         }
-        int best = 0;
-        for (int v : longest) best = Math.max(best, v);
-        return m - best;
+        int most = 0;
+        for (int length : longest) most = Math.max(most, length);
+        return m - most;
     }
 }
