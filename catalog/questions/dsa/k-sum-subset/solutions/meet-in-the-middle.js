@@ -5,21 +5,23 @@ function maxSubsetSum(arr, k) {
     let best = 0;
     let j = right.length - 1;
     for (const a of left) {
+        // Too big with a is too big with every later left sum, so j never moves back up.
         while (j >= 0 && a + right[j] > k) j--;
         if (j < 0) break;
-        best = Math.max(best, a + right[j]);
+        const total = a + right[j];
+        best = Math.max(best, total);
     }
     return best;
 }
 
 function subsetSums(arr, from, to, k) {
-    const out = [0];
+    const sums = [0];
     for (let i = from; i < to; i++) {
-        const count = out.length;
+        const count = sums.length;
         for (let t = 0; t < count; t++) {
-            const s = out[t] + arr[i];
-            if (s <= k) out.push(s);
+            const withX = sums[t] + arr[i];
+            if (withX <= k) sums.push(withX);
         }
     }
-    return out.sort((x, y) => x - y);
+    return sums.sort((x, y) => x - y);
 }
