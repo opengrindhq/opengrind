@@ -24,7 +24,7 @@ Which bombs start in the queue? A tempting mistake is to start from one active b
 
 It returns 5, but the answer is 3. Every active bomb explodes in minute 1, so all of them must be in the queue at the start.
 
-The picture below does it right. Watch the bottom row: the minutes never go down.
+The picture below does it right. Watch the list of exploded bombs under the queue: its minutes never go down.
 
 <figure data-figure="spread"></figure>
 
