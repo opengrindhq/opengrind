@@ -22,7 +22,7 @@ Frogs waiting for the same letter can be swapped, so only their number matters. 
 ## Traps
 
 - **Counting every c as a new frog.** Ask what the first frog does after its last letter. Let them run `repeat-one-frog`: that count says three, and one frog is enough.
-- **Looking only at the first and last letter of a call.** Ask who printed the first letter of `out-of-order-start`. The picture `too-early` shows the count missing it.
+- **Looking only at the first and last letter of a call.** Ask who printed the first letter of `out-of-order-start`. The last picture shows the count missing it.
 - **Forgetting the check at the end.** Let them run `example-2`, where the last call is cut short.
 - **Returning the total left at the end.** For a good string it is always zero. Let them run `single-call`.
 
