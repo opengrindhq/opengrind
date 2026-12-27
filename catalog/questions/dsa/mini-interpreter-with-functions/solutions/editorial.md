@@ -34,11 +34,11 @@ The loop in `expr` matters. Suppose that after a minus we called `expr` again fo
 
 When `factor` reads a name with `(` after it, that is a call. It works out the arguments with `expr`, in the line it is already reading. Then it reads the stored body with the same three routines, and the body's value takes the place of the call.
 
-The picture below follows `mix(3, 5)`. Watch the line change when a body starts, and change back when it ends.
+The picture below follows `mix(3, 5)`. Watch the line change to the body of `mix`, and change back when that body ends.
 
 <figure data-figure="arguments"></figure>
 
-The body gets a new map from names to values, never the caller's. In this program both functions have a parameter `x`. The picture below shows the two living side by side.
+The body gets a new map from names to values, never the caller's. In this program both functions have a parameter `x`. The picture below shows the names each body sees, and what is left when `twice` ends.
 
 <figure data-figure="own-names"></figure>
 
