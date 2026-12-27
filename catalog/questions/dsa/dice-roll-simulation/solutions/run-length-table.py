@@ -1,17 +1,20 @@
 def die_simulator(n: int, roll_max: list[int]) -> int:
     MOD = 10**9 + 7
-    # ways[f][r] counts the sequences so far that end in face f, rolled exactly r times in a row.
-    ways = [[0] * (cap + 1) for cap in roll_max]
+    # now[f][r] counts the sequences so far that end in face f + 1, rolled exactly r times in a row.
+    now = [[0] * (limit + 1) for limit in roll_max]
     for f in range(6):
-        ways[f][1] = 1
-    for _ in range(n - 1):
-        total = sum(sum(row) for row in ways) % MOD
-        nxt = []
-        for f, cap in enumerate(roll_max):
-            row = [0] * (cap + 1)
-            row[1] = (total - sum(ways[f])) % MOD
-            for r in range(2, cap + 1):
-                row[r] = ways[f][r - 1]
-            nxt.append(row)
-        ways = nxt
-    return sum(sum(row) for row in ways) % MOD
+        now[f][1] = 1
+    for roll in range(2, n + 1):
+        before = now
+        total = sum(sum(row) for row in before) % MOD
+        now = []
+        for face in range(1, 7):
+            limit = roll_max[face - 1]
+            old = before[face - 1]
+            own = sum(old)
+            row = [0] * (limit + 1)
+            row[1] = (total - own) % MOD  # a new run, after any other face
+            for r in range(2, limit + 1):
+                row[r] = old[r - 1]  # the same face again: its run is one longer
+            now.append(row)
+    return sum(sum(row) for row in now) % MOD
