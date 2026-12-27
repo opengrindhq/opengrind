@@ -4,7 +4,7 @@ A value may fit after many earlier ones, and we can't tell which choice leads to
 
 Say the new value is `v`. It can follow an earlier value that is smaller, by at most `k`. Among those, take the one with the longest subsequence and add 1. If there is none, `v` starts alone with length 1.
 
-The picture below walks the first example, one value at a time. Watch the green values: they are the ones `v` can follow.
+The picture below walks the first example, one value at a time. Watch the green boxes: they sit under the values `v` can follow.
 
 <figure data-figure="scan-back"></figure>
 
