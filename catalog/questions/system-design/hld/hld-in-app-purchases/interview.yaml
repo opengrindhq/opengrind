@@ -1,0 +1,228 @@
+# The interviewer's notes for In-App Purchases, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the purchase system for a mobile game. Players buy coins, single items and a monthly pass through their
+  phone's app store. How does what they paid for reach their account?
+clarifications:
+- ask: Who takes the payment?
+  answer: The phone platform's app store, always. We never see a card. The store keeps a purchase open until the app says
+    it's finished with it, and it can answer questions from our server.
+- ask: What can players buy?
+  answer: Packs of coins, single items such as a skin, and a monthly VIP pass. Coins are spent inside the game.
+- ask: How many stores do we sell through?
+  answer: Start with one. Assume a second one later, on the other phone platform.
+- ask: Does a player have one account across devices?
+  answer: Yes. They sign in, and the same coins and items show everywhere.
+- ask: How soon must the coins appear?
+  answer: Within a few seconds on a good connection. After a dropped one, later is fine, but never lost.
+- ask: Who decides on a refund, and what should happen to the coins?
+  answer: The store decides, and we hear about it afterwards. What happens to the coins is yours to propose.
+- ask: Can players get coins without paying?
+  answer: Yes, a few for each match they win.
+- ask: How many players are there?
+  answer: About {{daily_players}}. About {{buyers_pct}} of them buy something, which is {{peak_purchases}} on a busy evening.
+  shows: question@ask
+- ask: How often do coins change?
+  answer: Each player makes about {{coin_moves}} a day, earned or spent. On a busy evening that's {{peak_changes}} in all.
+- ask: How much can one database take?
+  answer: Assume about {{db_writes}} of this size.
+- ask: Do we handle prices, taxes or stolen cards?
+  answer: No. The store does all three.
+path:
+- phase: 'Scope: who takes the money, and what is sold'
+  minutes: 5
+  steps: []
+- phase: 'A first design: coins on a server, checked and granted'
+  minutes: 12
+  steps:
+  - sell-coins
+  - ask-the-store
+  - grant-once
+- phase: 'When the phone goes quiet'
+  minutes: 10
+  steps:
+  - close-last
+  - store-calls-us
+- phase: 'Coin history and refunds'
+  minutes: 10
+  steps:
+  - coin-history
+  - refund
+- phase: The pass, a second store, and what was missed
+  minutes: 8
+  steps:
+  - pass-until
+  - second-store
+  - compare-lists
+probes:
+- step: ask-the-store
+  first: The phone tells your server that a player bought 500 coins. What do you do with that?
+  push:
+  - A player sends you a copy of someone else's proof of purchase. Who gets the coins?
+  - Where does the number of coins come from?
+  good: Trusts nothing the phone says. Asks the store from the server, and checks that it's paid, for this game, which product
+    and which player. The player id was attached when the payment sheet opened. The number of coins comes from our own product
+    list.
+- step: grant-once
+  first: Your reply is lost, and the phone sends the same purchase again. Walk me through it.
+  push:
+  - Two copies arrive at the same moment, on two servers. What happens?
+  - What if the server crashes halfway through?
+  good: Uses the store's purchase id, allowed once by the database, and saves it in one transaction with the coins. A look
+    first and a write after fails when two copies arrive together. The reply says what the saved row says.
+- step: close-last
+  first: The player pays, and the connection drops before your server hears anything. What happens next?
+  push:
+  - When exactly does the game tell the store it's finished with the purchase?
+  good: The game closes the purchase only after the server confirms the grant. On every start it asks the store what's still
+    open and sends it again. Says that repeats are harmless because of the saved purchase id.
+- step: store-calls-us
+  first: The phone is broken for good, and the player's other device is on the other platform. How do they get their coins?
+  push:
+  - What do you do before you answer the store?
+  - The message says the purchase is paid. Do you grant it?
+  good: The store calls our server. We check the signature, save the message, then answer. A worker asks the store about the
+    purchase and grants it the same way as before, so a second messenger changes nothing. If a worker dies, another takes
+    the message after {{lease_min}}.
+- step: coin-history
+  first: A player says she paid for 500 coins and has only 100. How does support answer her?
+  push:
+  - How do you keep the balance and your history from disagreeing?
+  - How big does that get in a year?
+  good: 'Keeps a row for every change with its reason, never edited, and changes the balance in the same transaction. Sizes
+    it: {{history_year}} a year, about {{history_year_bytes}}, so old rows move to cheaper storage and are not deleted.'
+- step: refund
+  first: The store refunds a pack of 500 coins, and the player has already spent 400. What do you do?
+  push:
+  - The same news arrives twice, on two workers. What does each one do?
+  - What stops a player from doing this every week?
+  good: Takes back all 500 with a new row, so the balance is minus 400, or defends another rule with its cost. Changes the
+    purchase to refunded only where it still says granted, and adds the row only if that changed one. Stopping at zero gives a free item each round. Going below zero doesn't stop a repeat refunder either, so
+    stops selling to one.
+- step: pass-until
+  first: The monthly pass renews at night, with no game open. How do you know whether a player has it?
+  push:
+  - The store's message that it ended never arrives. What happens?
+  good: Stores the date it's paid until, copied from the store, and compares it with the server's clock. When the date passes, asks the store once, marks the pass ended if it says so, and keeps it on for a bounded time
+    while there is no answer, here up to {{quiet_margin}}.
+- step: second-store
+  first: We now sell through a second store. What changes in your design?
+  push:
+  - Could a purchase from one store be mistaken for one from the other?
+  good: Hides each store behind code that turns its answer into one shape. The key becomes the store and the purchase id together.
+    Each subscription keeps its own row, and the pass is on while any is paid.
+- step: compare-lists
+  first: For a whole weekend, your server answered the store's messages and threw them away. What did you lose, and how do
+    you find it?
+  push:
+  - How far back do you look each time?
+  - What would this still not find?
+  good: Fetches what each store lists every night, its refunds or its past messages, compares that with our rows, and sends what
+    differs through the same check. Covers several days, here {{compare_days}}, so a failed night doesn't matter. Knows it finds only what the store lists. With refunds alone,
+    a lost purchase stays hidden.
+- step: store-silent
+  first: The store's servers are down for an hour. What does a player who just paid see?
+  push:
+  - Would you ever grant first and check later?
+  good: Waits a few seconds at most, here {{store_wait}}, then says the receipt is being checked, and doesn't call it paid. Saves the proof and keeps trying
+    with growing, random waits. Grants nothing unchecked, because coins are spent in seconds.
+- step: early-refund
+  first: A refund is handled while the grant for the same purchase is still running. What does the player end up with?
+  good: Nothing extra. The refund saves the purchase as refunded, so the late grant finds the id taken and adds nothing. If the
+    grant lands first after all, the refund runs again on its row. The
+    reply says refunded.
+- step: two-workers
+  first: Two workers ask the store about the same pass, before and after it renews. The older answer is saved last. What happens?
+  good: A version number on the row, read before asking the store. The save with the old version is refused, and that worker
+    asks again.
+- step: both-spend
+  first: The player spends on two devices at the same moment, and has coins for only one. What stops the second?
+  good: The spend locks the player's row, so the check and the change are one step. Each tap has its own id, so a tap sent
+    twice counts once.
+- step: more-players
+  first: Your database's machine dies one second after you told the phone the coins were granted. What's lost?
+  push:
+  - And if the game grows ten times?
+  good: Nothing, if a second copy had every change before we replied, not only grants. Growing means splitting by player, so everything about
+    one player stays on one machine and one transaction still works.
+wrong_roads:
+- says: Let the game check the purchase and tell the server the result
+  exposes: The player controls the phone, so a changed game can claim anything.
+  shows: false-claim
+- says: Look up the purchase, and add the coins if it isn't there
+  exposes: Two copies arriving together both find nothing, and both add coins.
+  shows: lost-reply
+- says: Close the purchase with the store as soon as the player pays
+  exposes: If the game shuts right after, the store no longer offers the purchase, and nobody else knows about it.
+  shows: tunnel
+- says: Grant whatever the store's message says
+  exposes: Messages come late, twice or out of order. An old "paid" can arrive after a refund.
+- says: Stop the balance at zero after a refund
+  exposes: Buy, spend and refund, again and again, gives a free item each time.
+  shows: after-refund
+- says: Store a yes or no for the monthly pass
+  exposes: One lost message leaves it on for ever.
+  shows: pass-dates
+levels:
+  mid: Keeps coins on the server and asks the store before granting. Grants each purchase id once, in one transaction with
+    the coins. With a push, closes the purchase only after the grant, and takes a refund back.
+  senior: Breaks the happy path without being asked, at each arrow. Hears from the store as well as the phone, and saves a
+    message before answering it. Keeps a history of coins, picks a rule for spent coins after a refund and says what it costs,
+    and stores a date for the pass.
+  staff: Shows that every way in leads to one check and one grant, and names what each still misses. Finds lost messages by
+    comparing lists, and says what the lists can't show. Handles old answers, a refund that beats its grant, and a database
+    that dies right after a promise.
+rubric:
+- dimension: requirements
+  strong: Asks who takes the money, what is sold, how soon coins must appear and who decides on refunds. States that a purchase
+    is granted once and never lost.
+  weak: Starts designing card payments, or never asks about refunds and subscriptions.
+  level:
+    mid: Asks what is sold and who takes the payment.
+    senior: Also asks about refunds, several devices and what "never lost" allows.
+    staff: Separates what we control from what the store controls, before designing.
+- dimension: estimation
+  strong: Sees that a few purchases a second is small, so each can be checked with the store and one database is enough. Sizes
+    the coin history.
+  weak: Designs for huge scale without a sum, or does long arithmetic that decides nothing.
+  level:
+    mid: Works out purchases a second once asked.
+    senior: Uses the coin changes a second to justify one database and one transaction.
+    staff: Sizes a year of coin history and says where old rows go.
+- dimension: architecture
+  strong: One check with the store and one grant, reached from the phone, from the store's messages and from a nightly comparison.
+  weak: Separate code that grants coins on each path, or a design that depends on the phone coming back.
+  level:
+    mid: Reaches a server that checks with the store, a purchases table and balances.
+    senior: Adds the store's messages through a saved inbox, a coin history and a paid-until date.
+    staff: Adds the nightly comparison and one shape for several stores, with a single way to change what a player owns.
+- dimension: deepDive
+  strong: Walks one purchase through a crash at every point, and says what is saved and who tries again. Makes each check
+    and change one step.
+  weak: Says "exactly once" without showing how a repeat is caught or a loss is repaired.
+  level:
+    mid: Explains why the purchase and the coins are saved together.
+    senior: Explains two copies arriving together, and a refund of spent coins.
+    staff: Explains old answers saved late, a refund before its grant, and what the standby must have.
+- dimension: tradeoffs
+  strong: 'Names what each choice costs: a wait for the store, a balance below zero, a pass that may run a little long, a purchase
+    found a day late.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the wait for the store once asked.
+    senior: Compares rules for spent coins and picks one.
+    staff: Says when they'd choose differently, such as items that can safely be taken back.
+- dimension: communication
+  strong: Draws the happy path in a minute, then breaks it one arrow at a time, with one example purchase.
+  weak: Draws the final system at once, and can't say which failure each part is for.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Says what breaks before adding a part.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what each party knows at that moment: the phone, the store and
+  our server. The good answers above are for judging, not for saying. Listen for "exactly once". Ask which half stops a repeat
+  and which half stops a loss. Any clear rule for coins already spent is fine if its cost is named: below zero, taking the
+  item, or a limit on refunds. Stopping at zero, with nothing else, is not. If a candidate keeps only the store''s messages
+  and drops the phone''s call, ask how long a player waits when a message is late. If they keep only the phone, use the broken
+  phone. Checking only the store''s signature is a fair filter but can''t show a later refund, so it doesn''t replace asking.
+  Purchases are few here, so don''t push on scale before the core works. A step reached only after a nudge counts a level
+  lower. Move on when a phase runs out, so every phase gets asked.'

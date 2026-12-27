@@ -1,0 +1,350 @@
+# Sam's lesson for In-App Purchases: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: sell-coins
+  frame: We're building the purchase system of a mobile game. Maya buys 500 coins on her phone, through the phone's
+    app store. The store takes the money, and we hand out the coins.
+  ask: Maya buys coins on her phone and opens the game on her tablet. Where should her coins be kept?
+  answers:
+    right:
+    - On our server, in a row for each player. Every device asks the server.
+    - In our own database, under her account.
+    wrong:
+    - says: In the game's files on her phone
+      breaks: The tablet shows no coins, and losing the phone loses them all.
+      shows: where-coins-live@on-phone
+    - says: Leave them with the app store
+      breaks: The store knows what she bought, not what she has left. She spends coins inside our game, and the store never
+        hears about that.
+  hint: Two devices, one account. What can both of them reach?
+  beats:
+  - say: If the coins sit in the phone's files, the tablet shows none. So they belong on our server.
+    board: where-coins-live@on-server
+    note: coins live on our server
+  - say: Here's the simplest design that works. The game opens the store's payment sheet, the screen where Maya pays. The
+      store tells the phone it's paid.
+    board: map@sell-coins
+  - say: Then the phone tells our game server that Maya bought 500 coins, and the server adds 500 to her row in a database.
+  - say: So the store has the money and we have the coins. The only link between the two is a phone.
+    note: the phone is the only link
+  - say: Players need a connection to buy or spend. For an online game, that's fine.
+- step: ask-the-store
+  frame: Leo runs a changed copy of our game. It tells our server that Leo bought 500 coins, and he never paid anyone. Today
+    he gets them.
+  ask: How does the server find out whether Leo paid?
+  answers:
+    right:
+    - Ask the store, from our server.
+    - The phone sends proof of the purchase, and our server checks it with the store.
+    wrong:
+    - says: Have the game check the purchase before it calls us
+      breaks: Leo changed the game, so he can take that check out too.
+      shows: false-claim@believed
+    - says: Encrypt the call from the phone to our server
+      breaks: The lie is made on Leo's own phone, before it is encrypted.
+    - says: Check the store's signature on the proof, on our server
+      breaks: It can't tell us about a refund made since. It does prove the store wrote it, so it's a fair first filter, but
+        we still ask the store.
+    - says: Let the store call our server when somebody pays
+      breaks: Not enough yet. A message can be late or lost, and Maya is waiting now. We'll add it in step 5, and it will need
+        this same check.
+  hint: Who, apart from Leo, knows whether money moved?
+  beats:
+  - say: 'When someone pays, the store gives the phone a receipt: proof of the purchase. The phone passes it to us.'
+    note: 'receipt: proof of a purchase'
+  - say: Our server asks the store about it directly, one server to another. Leo can't get in between.
+    board: false-claim@asked
+  - say: The store answers with the purchase id and four facts. Is it paid, is it for our game, which product, and which player.
+    board: store-answer@tricks
+  - say: How does the store know the player? The game attaches Maya's player id when it opens the payment sheet, and the store
+      hands it back.
+  - say: So if Leo sends a copy of Maya's receipt, the coins go to Maya. And our own list of products says how many coins,
+      not the phone.
+  - say: Every purchase now waits for one call to the store. At {{peak_purchases}}, that's easy. If the store is silent, we
+      grant nothing yet.
+    board: map@ask-the-store
+  term: receipt
+- step: grant-once
+  frame: Leo's lies fail now. But Maya's receipt is real every time it's sent. Our server grants P-81, the reply gets lost,
+    and her phone sends it again.
+  ask: How does she end up with 500 coins, not 1,000?
+  answers:
+    right:
+    - Save the store's purchase id with the coins, and allow each id only once.
+    - A purchases table with a unique purchase id, written in the same transaction as the coins.
+    wrong:
+    - says: Look for the purchase first, and add the coins if it isn't there
+      breaks: Two copies arriving together both find nothing, and both add 500.
+    - says: Save the purchase, then add the coins as a second step
+      breaks: A crash in between marks P-81 as done, and Maya never gets her coins.
+    - says: Let the phone make a random id for each request
+      breaks: After a restart the phone makes a new id for the same purchase, and Leo can make as many as he likes.
+    - says: Have the phone close the purchase, so it isn't sent again
+      breaks: The reply was lost, so the phone doesn't know it may close. Closing comes in the next step.
+  hint: The store already gave this purchase a name of its own.
+  beats:
+  - say: Here's the problem drawn. One purchase, two receipts, 1,000 coins.
+    board: lost-reply@coins-only
+  - say: 'We use the store''s purchase id as an idempotency key: a value that marks repeats of the same request.'
+    note: 'idempotency key: marks a repeat'
+  - say: A purchases table allows each id once. We save the purchase and the coins in one transaction, a group of changes
+      saved all together or not at all.
+    board: grant-sql
+    note: purchase + coins, one transaction
+  - say: Now the second receipt finds P-81 there, and adds nothing. The server replies with what the row says, "granted",
+      and the phone stops asking.
+    board: lost-reply@with-row
+  - say: One transaction works because one database is enough. It takes {{db_writes}}, and we need {{peak_changes}}.
+    board: map@grant-once
+  - say: And "granted" is a promise. So a standby, a second copy of the database that can take over, must have every change before we reply.
+  term: idempotency-key
+- step: close-last
+  frame: Sending a receipt twice is harmless now. But somebody has to send it once. Maya pays, her train enters a tunnel, and
+    the phone shuts the game before the receipt leaves.
+  ask: How does the purchase still reach us?
+  answers:
+    right:
+    - The store keeps the purchase open until the game closes it. The game closes it only after our server says granted.
+    - When the game starts again, it asks the store what's still open and sends those receipts.
+    wrong:
+    - says: Close the purchase as soon as she pays, then tell our server
+      breaks: If the game shuts in between, the store no longer offers the purchase, and the phone has forgotten it.
+      shows: tunnel@close-first
+    - says: Have the game save the receipt and try again
+      breaks: The saved copy goes when the game is deleted. The store already keeps the purchase open for us, so we use that.
+    - says: The store can tell our server directly
+      breaks: It can, and that's our next step. But this phone will usually come back within minutes, and it can fix this
+        by itself.
+  hint: The store's software on the phone remembers the purchase. Until when?
+  beats:
+  - say: The store keeps each purchase open until the game says it's finished with it. So what matters is when the game says
+      so.
+  - say: Close it first, and after the tunnel nothing is open. The one place that remembered P-81 was told to forget it.
+    board: tunnel@close-first
+  - say: So close it last. Pay, send, grant, reply, close. Each time the game starts, it sends the receipt of every open purchase
+      again.
+    board: tunnel@close-after
+    note: pay, send, grant, reply, close
+  - say: Cut it off anywhere before the close, and the purchase is still open, so it's sent again.
+    board: cut-points
+  - say: 'That''s at-least-once delivery: a message is sent until it''s confirmed, so it may arrive twice. Step 3 makes the
+      extra copies harmless.'
+    note: 'at least once: sent until confirmed'
+  - say: So each purchase is granted no more than once, and once if this phone comes back in time. One store gives the money
+      back after {{open_days}}.
+    board: map@close-last
+  term: at-least-once
+- step: store-calls-us
+  frame: It all still waits for this phone. Now Maya drops it, and it breaks. Her tablet is from the other phone platform,
+    so its store has never heard of P-81.
+  ask: Maya's phone is broken for good, and she opens the game on her tablet. Who else knows that she paid?
+  answers:
+    right:
+    - The store. Let it call our server when a purchase happens.
+    - The store itself, so it should send our server a message.
+    wrong:
+    - says: Let the tablet ask its store for open purchases
+      breaks: The tablet is from the other platform, and its store has never heard of this purchase.
+    - says: Ask the store about every player every few minutes
+      breaks: That's {{poll_day}}, nearly all with nothing new in the answer.
+    - says: Have support add the coins when she writes in
+      breaks: It's slow, and it only helps players who complain.
+    - says: Compare our purchases with the store's lists each night
+      breaks: Maya would wait up to a day. We'll want that as the last safety net, in step 10.
+  hint: Three parties took part in this purchase. One is broken, and one is us.
+  beats:
+  - say: Let the store tell us. It calls an address on our server when something happens. That's a webhook.
+    note: 'webhook: the store calls us'
+  - say: 'A small service, the message receiver, does three things: check the signature, save the message, then answer "got
+      it".'
+    board: message-flow@saved
+  - say: Saved before answered. Once we say "got it", the store stops sending, so the message must already be in our inbox,
+      a table in our database.
+  - say: Then a worker, a program in the background, takes it. It asks the store how the purchase stands now, and grants it
+      just as step 3 does.
+    board: message-flow@handled
+  - say: Why ask again, when the message says "paid"? Messages come late, twice or out of order. The message is a hint, and
+      the store's answer is the truth.
+    note: a message is only a hint
+  - say: The answer names Maya, so no phone is needed. Two messengers now lead to one check and one grant. Whoever comes second
+      changes nothing.
+    board: ways-to-hear@store-calls-us
+  - say: If a worker dies holding a message, another takes it after {{lease_min}}. And if the oldest message waits more than
+      a few minutes, a person gets an alert.
+    board: map@store-calls-us
+  - say: One gap stays. A purchase with no player id on it can't be given to anyone this way. It waits for a signed-in phone.
+  term: webhook
+- step: coin-history
+  frame: 'The purchase reaches Maya. Two days later she writes to support: "I paid for 500 coins and I have 100." Her row
+    says 100, and that''s all we know.'
+  ask: What must we have saved to explain that to her?
+  answers:
+    right:
+    - A row for every change to her coins, with the reason.
+    - A history of coins in and out, not only the balance.
+    wrong:
+    - says: The balance is enough, and the server's logs have the rest
+      breaks: Logs are deleted after a while and can miss lines, so they can't prove where the coins went.
+    - says: Add up her purchases from the purchases table
+      breaks: That shows the 500 coming in, but not the 400 going out.
+  hint: One number can't say how it came to be. What would?
+  beats:
+  - say: 'Keep a ledger: a list of every change to her coins, where rows are added and never edited. Each says how many, and
+      why.'
+    note: 'ledger: rows added, never edited'
+  - say: Plus 500 for purchase P-81, minus 400 for a sword. That's 100, and support can answer her.
+    board: coin-rows@coin-history
+  - say: Her balance is the sum of the rows. We keep that sum in her player row too, and change both in the same transaction,
+      so they can't drift apart.
+  - say: Spending locks her row, checks she has enough, adds minus 400, and gives her the sword. Each spend has its own id, allowed
+      once, so a repeat adds nothing. The sword is a row too, in an owned-items table.
+  - say: Players also win coins in matches. Our server decides how many, from the match it ran, and that's a row as well, with the match's id.
+  - say: The cost is size, {{history_year}} a year. So old rows move to cheaper storage, and one row with their sum stays
+      behind.
+    board: map@coin-history
+  term: ledger
+- step: refund
+  frame: Every row so far is something Maya did. On 10 February the store refunds P-81 and gives her money back. We should
+    take 500 coins, and she has 100.
+  ask: The store refunds Maya's 500 coins, and she has already spent 400. What do we take back?
+  answers:
+    right:
+    - All 500. Her balance goes to minus 400, and she can't spend until it's above zero.
+    - Add a row of minus 500 and let the balance go negative.
+    wrong:
+    - says: Take what she has left and stop at zero
+      breaks: She can buy, spend and refund again and again, and gets a free sword each time.
+    - says: Take the sword back
+      breaks: We'd have to pick which of her things to remove, and she may have used it up. Some games do it. We prefer a rule
+        that always works.
+    - says: Delete the purchase and its ledger row
+      breaks: The history no longer explains the sword, and we can't see who refunds again and again.
+    - says: Block her account
+      breaks: Many refunds are honest, such as a parent whose child bought the coins.
+  hint: What if she could owe us coins?
+  beats:
+  - say: Hearing about it is the easy part. A message, the inbox, a question to the store. This time the answer is "refunded".
+  - say: Here are four choices side by side. We let the balance go below zero. She keeps the sword and can still play, but
+      she can't spend.
+    board: after-refund
+  - say: 'We don''t delete the old row. We add a reversal: a new row that cancels an old one. Minus 500, so she''s at minus
+      400.'
+    board: coin-rows@refund
+    note: 'reversal: a new row that cancels'
+  - say: She wins a match, our server gives her 50 coins, and she's at minus 350.
+  - say: What if the message comes twice? Change P-81 to refunded only where it still says granted. If that changed no row,
+      add nothing. That's one step in the database, so two workers can't both do it.
+    note: only where state = granted
+  - say: The cost is a player who never comes back, and keeps the sword for free. She could even buy more packs, spend, and refund
+      those too. So we stop selling to an account that refunds again and again.
+    board: map@refund
+  term: reversal
+- step: pass-until
+  frame: Coins go up and down. A subscription doesn't. Maya's VIP pass renews every month while she sleeps, with no game open.
+    If she cancels, it must stop when the paid month ends.
+  ask: What do we save, so that the pass stops by itself if she stops paying?
+  answers:
+    right:
+    - The date it's paid until, copied from the store.
+    - A paid-until date, compared with our server's clock.
+    wrong:
+    - says: A VIP flag that messages switch on and off
+      breaks: If the "ended" message is lost, she stays VIP for ever without paying.
+    - says: Have the game check with the store each time it starts
+      breaks: The tablet's store knows nothing about a pass bought on the phone.
+    - says: Add a month ourselves each time
+      breaks: We'd be guessing. If her card is refused, she'd get a month she didn't pay for.
+  hint: What could you store that goes out of date by itself?
+  beats:
+  - say: 'Store a date, not a yes or no. That record is an entitlement: what a player may use, and until when. Maya, VIP, paid
+      until 1 March.'
+    note: 'entitlement: what, and until when'
+  - say: She pays again. The store's message leads us to ask, and we copy the new date, 1 April.
+    board: pass-dates@renewed
+  - say: She cancels. We change nothing yet, because she paid until 1 March. When the date passes we ask the store, it says the
+      pass is over, and we mark the row ended.
+    board: pass-dates@cancelled
+  - say: What makes us ask? A small job looks every minute for passes past their date and still active. It marks each one "asking"
+      and puts it in the inbox, together, so none is queued twice.
+    board: pass-dates@silence
+  - say: If the store can't be reached, the pass stays on for up to {{quiet_margin}} more. So she's VIP while the row isn't marked
+      ended, and its date is less than {{quiet_margin}} ago.
+  - say: If a card is refused, some stores give the player extra days, and their answer holds that later date. If a pass is refunded, we mark it ended at once.
+    board: map@pass-until
+  term: entitlement
+- step: second-store
+  frame: So far we've read one store's answers and messages. Maya's tablet uses the other platform's store. Its receipts look
+    different, its messages use other words, and it may have a P-81 of its own.
+  ask: What has to change in our design?
+  answers:
+    right:
+    - A small piece of code per store that turns its answer into one shape, and a key made of the store and the purchase id.
+    - Only the part that talks to the store, plus the key.
+    wrong:
+    - says: Build a second purchase system for the second store
+      breaks: The grant and the refund rules are then written twice, and one day they differ.
+    - says: Keep the purchase id alone as the key
+      breaks: If both stores use the same id, the second player pays and gets nothing.
+    - says: Keep one paid-until date per player
+      breaks: With a pass in each store, the one that ends first can overwrite the one still paid.
+  hint: Which parts of the design care what a receipt looks like?
+  beats:
+  - say: 'Write one adapter for each store: a small piece of code that asks its store, and turns the answer into our own shape.'
+    board: two-answers
+    note: 'adapter: one per store'
+  - say: Everything behind it stays the same. The grant, the ledger, the refund, the pass.
+    board: map@second-store
+  - say: The key does change. It's now the store and the purchase id together. Otherwise the P-81 that Noor, another player, buys in the second store looks like a repeat of Maya's.
+    note: 'key: store + purchase id'
+  - say: Ledger rows and owned items that point at a purchase carry both too.
+  - say: Maya could buy VIP in both stores. So each subscription keeps its own row, and she's VIP while any of them is paid.
+  - say: Stores differ in what they allow. One lets our server close a purchase, another lets only the phone. The adapter says
+      so, and the worker skips that part.
+  term: adapter
+- step: compare-lists
+  frame: 'Every path so far starts with somebody telling us something. Now a bad release answers "got it" to the store''s
+    messages all weekend, and throws them away. Some were refunds.'
+  ask: The store won't send those messages again. How do we find out what we missed?
+  answers:
+    right:
+    - Fetch the store's own lists each night and compare them with our rows.
+    - Compare our purchases with the store's list of refunds, or of past messages.
+    wrong:
+    - says: The phones will send their open purchases again
+      breaks: That brings back purchases still open on a phone, but we can't count on a phone to tell us about a refund.
+    - says: Ask the store to keep trying for longer
+      breaks: The store stops as soon as we answer "got it", and we did answer.
+    - says: Look in our own inbox for them
+      breaks: They were thrown away before they were saved, so our inbox has nothing.
+  hint: Stop waiting to be told. Where could you go and look?
+  beats:
+  - say: 'Go and look. Every night a job fetches what each store lists. One may list every message it tried to send us, as drawn
+      here. Another lists only its refunds.'
+    board: two-lists@lists
+  - say: It matches them to our rows. Comparing two records and fixing what differs is reconciliation.
+    board: two-lists@verdicts
+    note: 'reconciliation: compare and fix'
+  - say: The job doesn't fix anything itself. What differs goes into the inbox, and the same workers ask the store. There's
+      still only one way to change what a player owns.
+    board: map@compare-lists
+  - say: Each night covers the last {{compare_days}}. So if one night's run fails, the next one covers it.
+  - say: That's three ways to hear. The phone, in seconds. The store's message, soon after. The lists, within about a day.
+    board: ways-to-hear@compare-lists
+    note: 'three ways: phone, message, lists'
+  - say: It finds only what a store lists. Where that's only refunds, a lost purchase waits for its phone, or the store may pay
+      the player back.
+  - say: So we also check that the coin packs in the store's sales reports match what we granted. And we ask the store about
+      a sample of new grants, though a rare bad one can slip past.
+  term: reconciliation
+recap:
+- say: Here's the whole system. We drew one purchase in four arrows, and broke it a different way each time.
+  board: map
+- say: A phone can lie, so we ask the store. It can repeat itself, so each purchase id counts once. It can go silent, so it
+    closes the purchase last.
+  board: flow-buy
+- say: It can break, so the store tells us too. And every message can be lost, so we compare lists each night.
+  board: ways-to-hear@compare-lists
+- say: After the grant, a ledger explains every coin. A refund is one more row, even below zero. And a pass is a date.
+  board: flow-refund
+- say: 'If you remember one thing, make it this: the phone and the store send at least once, and the purchase row makes it
+    count at most once.'
