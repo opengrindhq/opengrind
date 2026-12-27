@@ -28,7 +28,7 @@ The next picture reads the three formulas of the second example. Watch for `A1`.
 
 Each name has at most one entry, and that entry holds the last number set. A reset removes it, and so the cell reads as 0 again. Every read therefore gets what the cell holds now. Formulas are never stored, so no old total can go out of date.
 
-All of this depends on using the whole name. A row can have up to four digits. Suppose we keep only the first two characters of each name. Then `A1` and `A10` share one entry. The picture below shows that mistake on `trap-two-digit-rows`.
+All of this depends on using the whole name. A row number can have up to four digits. Suppose we keep only the first two characters of each name. Then `A1` and `A10` share one entry. The picture below shows that mistake on `trap-two-digit-rows`.
 
 <figure data-figure="cut-name"></figure>
 
