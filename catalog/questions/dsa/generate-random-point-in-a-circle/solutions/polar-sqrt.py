@@ -9,7 +9,8 @@ class Solution:
         self.y_center = y_center
 
     def rand_point(self) -> list[float]:
-        # The square root pulls distances toward the rim, matching how the area of each ring grows.
-        distance = self.radius * math.sqrt(random.random())
+        # The share of the circle's area that lies nearer the centre than this point.
+        share = random.random()
+        distance = self.radius * math.sqrt(share)
         angle = 2 * math.pi * random.random()
         return [self.x_center + distance * math.cos(angle), self.y_center + distance * math.sin(angle)]
