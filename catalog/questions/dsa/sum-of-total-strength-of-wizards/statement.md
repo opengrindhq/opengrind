@@ -1,4 +1,4 @@
-Wizards stand in a row. The wizard at index `i` has strength `strength[i]`.
+Wizards stand in a row. The wizard at index `i` has strength `strength[i]`. Strengths may repeat.
 
 A run is one or more neighbouring wizards. Its score is the strength of its weakest wizard times the sum of the strengths of everyone in it. So a wizard alone scores their strength squared.
 
