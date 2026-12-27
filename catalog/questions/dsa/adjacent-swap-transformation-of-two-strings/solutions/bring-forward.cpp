@@ -14,8 +14,10 @@ public:
         string s = source;
         states.push_back(s);
         for (int i = 0; i < (int)target.size(); i++) {
-            int j = i;
-            while (s[j] != target[i]) j++;
+            char ch = target[i];
+            int found = i;
+            while (s[found] != ch) found++;
+            int j = found;
             while (j > i) {
                 swap(s[j - 1], s[j]);
                 j--;

@@ -1,11 +1,12 @@
 def adjacent_swap_path(source: str, target: str) -> list[str]:
-    # Wrong on purpose: the needed letter is searched for from the start of the string, not from the current position.
+    # Wrong on purpose: the search for the needed letter begins at position 0, not at the position being fixed.
     if sorted(source) != sorted(target):
         return []
     s = list(source)
     states = [source]
     for i, ch in enumerate(target):
-        j = s.index(ch)
+        found = s.index(ch)
+        j = found
         while j > i:
             s[j - 1], s[j] = s[j], s[j - 1]
             j -= 1
