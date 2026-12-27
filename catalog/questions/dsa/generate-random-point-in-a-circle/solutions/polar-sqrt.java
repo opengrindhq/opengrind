@@ -13,8 +13,9 @@ class Solution {
     }
 
     public double[] randPoint() {
-        // The square root pulls distances toward the rim, matching how the area of each ring grows.
-        double distance = radius * Math.sqrt(random.nextDouble());
+        // The share of the circle's area that lies nearer the centre than this point.
+        double share = random.nextDouble();
+        double distance = radius * Math.sqrt(share);
         double angle = 2 * Math.PI * random.nextDouble();
         return new double[] {xCenter + distance * Math.cos(angle), yCenter + distance * Math.sin(angle)};
     }

@@ -14,8 +14,9 @@ class Solution {
      * @return {number[]}
      */
     randPoint() {
-        // The square root pulls distances toward the rim, matching how the area of each ring grows.
-        const distance = this.radius * Math.sqrt(Math.random());
+        // The share of the circle's area that lies nearer the centre than this point.
+        const share = Math.random();
+        const distance = this.radius * Math.sqrt(share);
         const angle = 2 * Math.PI * Math.random();
         return [this.xCenter + distance * Math.cos(angle), this.yCenter + distance * Math.sin(angle)];
     }
