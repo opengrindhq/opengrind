@@ -8,6 +8,8 @@ You are also given `queries`. Each query is a pair `[preferred, minSize]`, and i
 
 If no room is big enough, the answer is -1.
 
+Each query is answered on its own. No room is used up, so two queries may get the same one.
+
 The picture below shows the rooms and queries of the fourth example.
 
 <figure data-figure="question"></figure>
