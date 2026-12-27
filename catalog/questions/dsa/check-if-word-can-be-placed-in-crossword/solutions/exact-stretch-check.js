@@ -4,27 +4,35 @@
  * @return {boolean}
  */
 function placeWordInCrossword(board, word) {
-    const m = board.length, n = board[0].length;
-    for (const row of board) {
-        if (fitsInLine(row, word)) return true;
+    return fitsAcross(board, word) || fitsDown(board, word);
+}
+
+function fitsAcross(board, word) {
+    for (let row = 0; row < board.length; row++) {
+        if (fitsInLine(board[row], word)) return true;
     }
-    for (let j = 0; j < n; j++) {
-        const column = [];
-        for (let i = 0; i < m; i++) column.push(board[i][j]);
+    return false;
+}
+
+function fitsDown(board, word) {
+    for (let col = 0; col < board[0].length; col++) {
+        const column = board.map(cells => cells[col]);
         if (fitsInLine(column, word)) return true;
     }
     return false;
 }
 
-// Splits the line at blocked cells; the word must fill one whole stretch, read either way.
+// A stretch ends at a blocked cell, or just past the last cell. The word must fill one exactly.
 function fitsInLine(line, word) {
     let start = 0;
     for (let end = 0; end <= line.length; end++) {
         if (end === line.length || line[end] === "#") {
             const stretch = line.slice(start, end);
-            if (stretch.length === word.length &&
-                (fills(stretch, word) || fills(stretch, word.split("").reverse().join("")))) {
-                return true;
+            const length = stretch.length;
+            if (length === word.length) {
+                const forwards = fills(stretch, word);
+                const backwards = fills(stretch, word.split("").reverse().join(""));
+                if (forwards || backwards) return true;
             }
             start = end + 1;
         }
@@ -32,9 +40,11 @@ function fitsInLine(line, word) {
     return false;
 }
 
-function fills(stretch, word) {
-    for (let k = 0; k < word.length; k++) {
-        if (stretch[k] !== " " && stretch[k] !== word[k]) return false;
+function fills(stretch, letters) {
+    for (let k = 0; k < stretch.length; k++) {
+        const letter = letters[k];
+        const cell = stretch[k];
+        if (cell !== " " && cell !== letter) return false;
     }
     return true;
 }
