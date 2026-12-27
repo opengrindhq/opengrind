@@ -1,6 +1,6 @@
 You are given a card number as a string of digits. Return the name of the issuer it belongs to.
 
-Each issuer has its own range of first digits:
+Each issuer is known by its first digits:
 
 - Lynx: the first digit is 4.
 - Heron: the first two digits are 51 to 55.
@@ -11,8 +11,6 @@ Each issuer has its own range of first digits:
 Both ends of a range belong to it. A number with fewer digits than a range needs does not match that range. No number matches two issuers.
 
 If no issuer matches, return `Unknown`.
-
-The picture shows the second example beside the five ranges.
 
 <figure data-figure="question"></figure>
 

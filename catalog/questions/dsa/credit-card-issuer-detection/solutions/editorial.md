@@ -26,7 +26,7 @@ The correct code finds only three digits, skips Fenwick and returns `Unknown`.
 
 ### Both ends count
 
-A range such as 300 to 305 includes 305. The picture below runs a version that tests `three < 305`, on a longer number that starts with 305.
+A range such as 300 to 305 includes 305. The picture below runs a version that tests `three < 305`, on `30517482` again.
 
 <figure data-figure="end-left-out"></figure>
 
