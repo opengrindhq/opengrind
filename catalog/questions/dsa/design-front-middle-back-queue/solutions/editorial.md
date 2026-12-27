@@ -36,13 +36,13 @@ Both halves need to add and remove at both of their ends. A list that does this 
 
 An item only crosses at the cut, from the end of one half to the start of the other. So reading `front` and then `back` always gives the queue in order.
 
-The sizes tell us where the middle is. With an odd count, `front` has one extra item, and the same number of items stands on each side of it. With an even count, the halves are equal, and the last item of `front` is the first of the two middle items. That is the one the question asks for.
+The sizes tell us where the middle is. With an odd count, `front` has one extra item, so its last item has the same number of items on each side. With an even count, the halves are equal, and the last item of `front` is the first of the two middle items. That is the one the question asks for.
 
 A push in the middle follows from the same rule. If the halves are equal, the new item goes on the end of `front`. If `front` has the extra item, that old middle crosses first, and the new item takes its place.
 
 ### The pop that is easy to forget
 
-A pop at the front or the back never touches the middle item, so it seems to need no repair. But it changes the count, and that moves the middle. The picture below skips the repair after those pops, on the test that catches it.
+A pop at the front or the back takes from an end, not from the middle, so it seems to need no repair. But it changes the count, and that moves the middle. The picture below skips the repair after those pops, on the test that catches it.
 
 <figure data-figure="left-uneven"></figure>
 

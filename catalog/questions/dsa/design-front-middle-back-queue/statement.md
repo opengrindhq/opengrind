@@ -18,7 +18,7 @@ For example:
 - Pushing `9` into the middle of `[4, 5, 6]` gives `[4, 9, 5, 6]`.
 - Popping the middle of `[10, 20, 30, 40]` returns `20` and leaves `[10, 30, 40]`.
 
-The picture shows the calls of the first example, with what each one adds and returns.
+The picture shows the calls of Example 1, with what each one adds and returns.
 
 <figure data-figure="question"></figure>
 
