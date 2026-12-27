@@ -14,7 +14,7 @@ So we could report every queen that passes. The picture below does that on the s
 
 We can repair that check. For each queen that lines up, look through all the other queens for one that stands in between. Report the queen only if there is none.
 
-This is correct, but it compares queens with each other. With `q` queens, that is up to about `q × q` comparisons, or O(q²). On a full board, 63 queens make almost 4,000. The test for "in between" is also easy to get wrong.
+This is correct, but it compares queens with each other. With `q` queens, that is up to about `q × q` comparisons, or O(q²). On a full board, up to 27 queens line up with the king. Checking each against the other 62 takes up to about 1,700 comparisons. The test for "in between" is also easy to get wrong.
 
 ### Start from the king instead
 
