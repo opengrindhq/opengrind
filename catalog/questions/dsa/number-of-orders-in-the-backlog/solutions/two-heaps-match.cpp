@@ -15,8 +15,11 @@ public:
         for (auto& o : orders) {
             int price = o[0];
             long long count = o[1];
-            if (o[2] == 0) {
-                while (count > 0 && !sell.empty() && sell.top().first <= price) {
+            int kind = o[2];
+            if (kind == 0) {
+                while (count > 0 && !sell.empty()) {
+                    int best = sell.top().first;  // the cheapest sell
+                    if (best > price) break;
                     int i = sell.top().second;
                     long long take = min(count, amount[i]);
                     count -= take;
@@ -28,7 +31,9 @@ public:
                     buy.push({price, (int)amount.size() - 1});
                 }
             } else {
-                while (count > 0 && !buy.empty() && buy.top().first >= price) {
+                while (count > 0 && !buy.empty()) {
+                    int best = buy.top().first;  // the highest buy
+                    if (best < price) break;
                     int i = buy.top().second;
                     long long take = min(count, amount[i]);
                     count -= take;

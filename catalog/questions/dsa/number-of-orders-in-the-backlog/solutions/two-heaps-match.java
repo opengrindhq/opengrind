@@ -9,8 +9,11 @@ class Solution {
         for (int[] o : orders) {
             int price = o[0];
             long count = o[1];
-            if (o[2] == 0) {
-                while (count > 0 && !sell.isEmpty() && sell.peek()[0] <= price) {
+            int kind = o[2];
+            if (kind == 0) {
+                while (count > 0 && !sell.isEmpty()) {
+                    int best = sell.peek()[0]; // the cheapest sell
+                    if (best > price) break;
                     int i = sell.peek()[1];
                     long take = Math.min(count, amount[i]);
                     count -= take;
@@ -23,7 +26,9 @@ class Solution {
                     batches++;
                 }
             } else {
-                while (count > 0 && !buy.isEmpty() && buy.peek()[0] >= price) {
+                while (count > 0 && !buy.isEmpty()) {
+                    int best = buy.peek()[0]; // the highest buy
+                    if (best < price) break;
                     int i = buy.peek()[1];
                     long take = Math.min(count, amount[i]);
                     count -= take;

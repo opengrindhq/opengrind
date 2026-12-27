@@ -1,8 +1,11 @@
 A list `orders` describes batches of orders. Each entry `[price, amount, type]` means `amount` identical orders at `price`. Type `0` is a batch of buy orders, and type `1` is a batch of sell orders. Batches are placed in list order, and every order in a batch is placed before the next batch starts.
 
-A backlog holds orders that have not been filled yet. It starts empty. When a buy order arrives at price `p`, look at the cheapest sell order in the backlog. If that sell price is at most `p`, the two orders are filled and both leave the backlog. Repeat with the next cheapest sell order until the buy order is filled or no sell order is cheap enough. A buy order that is still unfilled joins the backlog.
+<figure data-figure="question"></figure>
 
-Sell orders work the same way against the highest-priced buy order in the backlog: a sell at price `p` fills against a buy whose price is at least `p`. A sell that is still unfilled joins the backlog.
+The backlog holds the orders that are not filled yet. It starts empty.
+
+- **A buy order** at price `p` looks at the cheapest sell order in the backlog. If that sell price is at most `p`, both orders are filled and leave. Otherwise the buy order joins the backlog.
+- **A sell order** at price `p` looks at the highest-priced buy order in the backlog. If that buy price is at least `p`, both orders are filled and leave. Otherwise the sell order joins the backlog.
 
 Return the number of orders in the backlog after every batch has been placed, modulo 1000000007.
 
