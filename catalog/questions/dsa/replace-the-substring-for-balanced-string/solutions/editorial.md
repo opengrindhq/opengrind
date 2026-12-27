@@ -22,7 +22,7 @@ Now the overwriting is gone from the problem. We want the shortest stretch that 
 
 ### Grow, then shrink
 
-The insight: when a stretch holds every extra, its counts are still good after we drop a letter from its left. So shrink it for as long as it works, and never count from nothing.
+The insight: dropping the left letter changes only one count, so we never count from nothing. When a stretch holds every extra, keep dropping while it still does.
 
 Keep a window from `left` to `right`, and count the over-used letters inside it. Take in one letter on the right. While the window holds every extra, record its length and drop its left letter. This technique is called a sliding window.
 
