@@ -6,7 +6,7 @@ First we need one number for each pair: how many letters they share when one fol
 
 <figure data-figure="shared-letters"></figure>
 
-Now fix an order. Glue the words one by one, and let each share as much as it can with the word before. The length is the sum of all the words, minus the letters shared at each join. No string with that order is shorter.
+Now fix an order. Glue the words one by one, and let each share as much as it can with the word before. The length is the sum of the words' lengths, minus the letters shared at each join. No string with that order is shorter.
 
 So glue every order and keep the shortest string. The picture below does this for the first example. Watch the pink rows.
 

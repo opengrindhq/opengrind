@@ -1,4 +1,4 @@
-You are given a list `words` of different strings. No word is a piece of another word.
+You are given a list of strings, `words`.
 
 Return the shortest string that contains every word in one piece, with its letters next to each other. Where the end of one word is also the start of another, those letters can be written once and used by both.
 
