@@ -14,7 +14,7 @@ A player may take a spare early, but that changes nothing. It passes the turn an
 
 That leaves one real choice: which group Alice opens from. The code plays both openings. Alice wins if either one leaves Bob with stones but no safe one.
 
-The leftover stones matter. On `odd-zeros-gap-two` Bob is next, but the row is empty, and that is a win for Bob.
+The leftover stones matter. Take the stones 3, 1, 1. After three safe removals Bob is next, but the row is empty, and that is a win for Bob.
 
 Each opening removes a stone at most once, so this is O(n) time. The three groups hold every stone, which is O(n) space.
 
@@ -47,8 +47,8 @@ Sorting numbers by what is left after dividing is called counting remainders, he
 
 Three near-misses each use half of this:
 
-- Checking only that both groups have a stone fails on `nine-and-fours`, the game with one spare above.
-- Accepting a gap of 2 fails on `odd-zeros-gap-two`, where the row empties.
-- Using the gap rule every time fails on `spread-six`. The groups tie there, but the two spares cancel.
+- Checking only that both groups have a stone fails on `nine-and-fours`: a 9 and five 4s, the game with one spare above.
+- Accepting a gap of 2 fails on `odd-zeros-gap-two`: the stones 3, 1, 1, where the row empties.
+- Using the gap rule every time fails on `spread-six`: the stones 4, 6, 8, 12, 14, 1. The groups tie there, but the two spares cancel.
 
 One pass over the stones makes this O(n) time. It keeps three counts, so it is O(1) space.
