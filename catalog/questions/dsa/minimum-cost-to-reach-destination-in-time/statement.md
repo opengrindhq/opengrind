@@ -1,4 +1,4 @@
-There are `n` cities, numbered from `0` to `n - 1`. Roads run in both directions. Road `[x, y, t]` joins cities `x` and `y` and takes `t` minutes to drive. Two cities may be joined by several roads with different times.
+There are `n` cities, numbered from `0` to `n - 1`. Roads run in both directions. Road `[x, y, t]` joins cities `x` and `y` and takes `t` minutes to drive. Two cities may be joined by more than one road.
 
 City `j` has a toll, `passing_fees[j]`. You pay it each time you enter the city. The start counts too, so you pay the toll of city `0` before you leave it. You may pass through a city or use a road more than once.
 
