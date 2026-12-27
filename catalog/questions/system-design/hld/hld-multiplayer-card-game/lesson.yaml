@@ -1,0 +1,410 @@
+# Sam's lesson for Multiplayer Card Game: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-table
+  frame: We're building an online card game. Nadia, Ben, Vik and Omar sit at a virtual table, each with a phone.
+    On your turn, match the top card or draw one. If there's nothing to draw, pass. First out of cards wins. Let's start with the simplest thing that works.
+  ask: Four phones, one deck. Where should the deck and the hands be kept?
+  answers:
+    right:
+    - On a server. It holds the whole table, checks every move, and tells the phones what changed.
+    - One server shuffles, deals and decides. Phones only ask for a move.
+    wrong:
+    - says: On the phone of the player who opened the table
+      breaks: That player can read every hand. And the game ends when they leave.
+    - says: Each phone keeps its own hand and tells the others what it plays
+      breaks: Nobody can check a claim. A changed app could play a card it never held.
+    - says: On a server, and the phones ask it for news every second
+      breaks: Nearly every ask brings nothing new, and a card shows up to a second late. The server's the right place, but keep a connection open and let it push.
+  hint: Who would you trust to hold the deck, if any of the four players might cheat?
+  beats:
+  - say: One server keeps the whole table in memory. That's the deck in order, every hand, the pile, and whose
+      turn it is. It shuffles and deals.
+    board: map@one-table
+    note: one true table, on the server
+  - say: A phone never changes the table. It sends what its player wants, "draw" or "play this card". The server
+      checks it, changes the table, and tells all four phones.
+  - say: That's called server-authoritative. The server holds the one true game, and phones only ask.
+    note: 'server-authoritative: phones only ask'
+  - say: 'Each phone keeps a WebSocket open: a connection that stays open, so either side can send at any time.'
+    note: 'WebSocket: stays open, both ways'
+  - say: For now, the server sends everyone the whole table, and the app draws other people's cards face down.
+      Keep that in mind, because it's about to go wrong.
+  - say: The cost is a round trip for every move. In a game where people think for seconds, nobody notices.
+  term: server-authoritative
+- step: private-views
+  frame: It's turn 9, and Nadia draws the seven of hearts. Vik's screen shows a face-down card. But Vik is curious,
+    and he can read every message his own phone gets. It holds the whole table.
+  ask: Nadia draws a card. What should the message to Vik's phone say?
+  answers:
+    right:
+    - That Nadia drew a card and now has four. Only Nadia's own message names the card.
+    - Only what Vik may see. Build a separate message for each player.
+    wrong:
+    - says: The card, marked as hidden
+      breaks: Vik reads the message, not the screen. The mark hides nothing.
+      shows: one-draw@same-message
+    - says: The card, encrypted
+      breaks: It's a lot of keys to keep in step, all to send Vik something he has no use for yet. It can be made safe, but sending less is simpler.
+    - says: Copy the table and remove the other hands
+      breaks: A field someone adds next month goes to everyone, until somebody remembers to remove it too. It's right today, though.
+  hint: What if you didn't trust the app at all, only what you send it?
+  beats:
+  - say: Here's what we send now. The same message to all four, with the seven of hearts in it. Vik reads it.
+    board: one-draw@same-message
+  - say: What a phone must not show, it must not be sent. So after each change, the server builds one view for
+      each seat.
+    board: one-draw@own-view
+    note: don't show it? don't send it
+  - say: Nadia's names the card. The other three say she has four cards, and the deck has 28. The seven is in one
+      message out of four.
+  - say: That's a per-player view. It holds your own cards, the top of the pile, whose turn it is, and counts for
+      everything else.
+    note: 'per-player view: built for one seat'
+  - say: How you build it matters. Don't copy the table and take secrets out. Start from empty, and add what this
+      seat may see. Then a field nobody thought about stays home.
+    board: map@private-views
+    note: start empty, add
+  - say: The cost is up to six small messages for each move, instead of one sent six times. That's cheap.
+  term: per-player-view
+- step: turns
+  frame: Phones now learn only what they should. What they send can still go wrong. In turn 9 Nadia taps Draw,
+    her signal is weak, and no answer comes. So her app opens a new connection and sends the tap again.
+  ask: Nadia's app sends the same tap twice, and the second copy lands on her next turn. How does the server
+    know it's old?
+  answers:
+    right:
+    - Every move names the turn it was made for. The second copy says turn 9, and the table is on turn 13.
+    - Put the turn number in the move, and refuse any move for a turn that's over.
+    wrong:
+    - says: Check that it's Nadia's turn
+      breaks: Turn 13 is hers too, so the old tap passes.
+      shows: late-tap@no-number
+    - says: Never send a tap again
+      breaks: If the first copy was the one that got lost, her move never happens.
+    - says: Refuse anything sent with an old view of the table
+      breaks: Any small change, such as another player's signal dropping, would refuse a good move too. A turn number is enough.
+    - says: Give every tap its own id, and drop repeats
+      breaks: It would catch the copy, but the server has to remember ids. And it wouldn't stop a late first copy from an old turn. The turn number does both.
+  hint: Turn 9 and turn 13 are both hers. What's different about them?
+  beats:
+  - say: Say both copies land at the same moment, on two threads. Each checks that it's Nadia's turn, and it is.
+      Then each draws a card.
+  - say: So never do two things to a table at once. Each table gets one queue, a line of waiting actions, and one
+      loop that finishes an action before it takes the next.
+    board: map@turns
+    note: 'single writer: one loop changes the table'
+  - say: That loop is the table's single writer. The first copy draws and ends the turn. The second finds it's
+      Ben's turn.
+  - say: Now the harder case. The two copies took two connections, so nothing keeps them in order. One crawls, and
+      lands in turn 13. That's Nadia's turn again, so she draws a card she never asked for.
+    board: late-tap@no-number
+  - say: So every move names its turn. This one says turn 9, and it's refused.
+    board: late-tap@turn-number
+    note: every move names its turn
+  - say: Three checks, in order. Is it for this turn? Is it from the player whose turn it is? Do the rules allow it,
+      with a card they really hold?
+    note: turn, player, rules
+  - say: A refused move gets the sender's own view back. So if the first copy did land, the phone sees the card.
+  - say: Sitting down and leaving use the same queue, with checks of their own. They can come on anyone's turn.
+  term: single-writer
+- step: turn-timer
+  frame: The old tap was refused, so it's still turn 13, and only Nadia can move. Then her train enters a tunnel.
+    Ben, Vik and Omar look at a table that will never change.
+  ask: Nadia is in a tunnel and it's her turn. What should the table do?
+  answers:
+    right:
+    - Give each turn a time limit on the server, and make a simple move for her when it runs out.
+    - Wait a fair time, then draw a card for her and move on.
+    wrong:
+    - says: Wait for her to come back
+      breaks: Three people are stuck for as long as she's gone, and she may never return.
+    - says: Let her phone say when her time is up
+      breaks: A phone in a tunnel can't say anything. And a changed app would never say it.
+    - says: Remove her as soon as the connection drops
+      breaks: A tunnel of ten seconds would lose her the game. We agreed she may come back.
+    - says: Give her seat to a bot
+      breaks: She'd lose her say over a ten-second tunnel. A bot is right for someone who's really gone, and we'll get there. First, one missed turn.
+  hint: Whose clock can you trust, and what move is nearly always possible?
+  beats:
+  - say: Every turn gets a deadline, {{turn_s}} after it starts, by the server's clock. The phones show a countdown,
+      but it's only for show.
+    note: 'turn deadline: the server''s clock'
+  - say: When it passes, the server puts a move for Nadia in the queue. Draw one card, or pass if there's nothing
+      to draw. It names turn 13, like any move.
+    board: map@turn-timer
+  - say: Now Nadia's signal flickers back at the last second. She taps to play the seven of hearts, just as the timer
+      goes off.
+    board: tap-and-timer@waiting
+  - say: The timer's draw is first in the queue, so the table goes to turn 14.
+    board: tap-and-timer@timer-first
+  - say: Her tap says turn 13. That's an old turn now, so nothing changes, and the seven stays in her hand. Had
+      she been first, the timer's move would've been the old one.
+    board: tap-and-timer@tap-second
+    note: only one counts
+  - say: The cost is that a forced draw may be a poor move. And someone who's really gone costs the others {{turn_s}}
+      every round. We'll fix that soon.
+  term: turn-deadline
+- step: come-back
+  frame: In turn 15, Nadia's train leaves the tunnel. Her phone still shows turn 13, and the connection it had is
+    gone.
+  ask: Nadia is back after missing some moves. What do we send her phone, and how do we know which seat is hers?
+  answers:
+    right:
+    - Her whole view as it is now, once. And the seat comes from her login.
+    - One full view of the table for her seat, found by who she's logged in as.
+    wrong:
+    - says: Send her every message she missed
+      breaks: The server has to keep a list of messages for each seat. Only the table as it is now matters, so it's work for nothing.
+    - says: Her phone says which seat it wants
+      breaks: Vik's changed app asks for Nadia's seat, and gets her cards.
+    - says: Send the whole table to everyone, so all are level again
+      breaks: It sends every hand to every phone.
+  hint: Does her phone need to know how the table got here, or only how it is?
+  beats:
+  - say: The seat belongs to the player, not to the connection. When a connection's lost, the server marks Nadia as
+      away, and keeps her seat and her cards.
+    board: map@come-back
+    note: the seat is hers, not the connection's
+  - say: But she could just be thinking. So each end sends a tiny ping when it's been quiet for {{ping_s}}. If nothing at
+      all arrives for {{quiet_s}}, the connection's gone.
+    note: 'ping: still here'
+  - say: Here's her phone in the tunnel. The table went on through turns 13 and 14.
+    board: missed-views@tunnel
+  - say: When she's back, she logs in on a new connection. The server finds the seat from her login, never from a
+      seat the message names.
+  - say: 'Then it sends one message: her whole view, as it is now. That''s a snapshot.'
+    board: missed-views@back
+    note: 'snapshot: everything, as it is now'
+  - say: It's built by the same function as every other view, so it can't show more than a normal push.
+  - say: Every change adds one to the table's version, and every view carries it. A phone drops any view older than
+      the one it shows.
+    note: 'version: +1 on every change'
+  - say: The view also clears any tap she was waiting on. If the tap counted, she'll see it. If not, she can tap
+      again. The cost is that she sees the table as it is, not how it got there.
+  term: snapshot
+- step: quit
+  frame: In turn 16, Omar presses Leave, and he isn't coming back. With only the deadline, every round now has {{turn_s}}
+    of waiting for an empty chair.
+  ask: Omar leaves for good, with cards in his hand. How do the others finish the game?
+  answers:
+    right:
+    - A bot plays his seat, and it sees only what Omar could see.
+    - Put a simple computer player in the seat, with that seat's view and nothing more.
+    wrong:
+    - says: End the game and call it a draw
+      breaks: Anyone about to lose could press Leave, and take the win from someone else.
+    - says: Let the timer play for him every round
+      breaks: The others wait out a full turn in every round, though the game does finish.
+    - says: Let the server play his cards, since it knows the whole table
+      breaks: A player who can see every hand is now at the table, and its moves give that away.
+    - says: Put his cards back in the deck and skip him
+      breaks: The odds change halfway, and some games need every seat. For this one game it would do.
+  hint: Somebody has to play his cards. What should they be allowed to know?
+  beats:
+  - say: A bot takes the seat. That's a simple player run by the server.
+    board: omar-seat@bot
+    note: 'bot: a player run by the server'
+  - say: It gets the view for Omar's seat, the same one his phone got. Its moves go in the same queue, and name
+      their turn. So it knows no more than he did.
+    board: map@quit
+    note: sees one seat, no more
+  - say: Omar pressed Leave, so he's lost, and can't take the seat back. Someone who only went quiet is different.
+  - say: After {{missed_turns}} missed in a row, a bot plays for them too. But the seat stays theirs, and when they
+      come back, the bot stops.
+  - say: So who wins if a bot runs out of cards first? If the player's only away, it's their seat, so they win. A seat
+      that was left just drops out, and the rest play on.
+    note: away can win, left can't
+  - say: If all but one press Leave, that one wins. If everyone who's left is away, the bots play to the end. The cost
+      is that a weak bot changes the game for the others.
+  term: bot
+- step: fill-table
+  frame: One table now plays to its end. But how did the four meet? Go back before the first card. A table has one
+    free seat. Vik and a stranger called Ines both tap Play.
+  ask: One seat is left, and two people tap Play at the same moment. Who decides which of them gets it?
+  answers:
+    right:
+    - The table itself. Sitting down goes in its queue, and the first one gets the seat.
+    - The table's single loop decides. A lobby can suggest a table, but it doesn't seat anyone.
+    wrong:
+    - says: The service that lists the free seats
+      breaks: Its list is a moment behind, so it can send both people to one seat.
+      shows: last-seat@sent
+    - says: Lock the table while someone is sitting down
+      breaks: A lock held by a phone that vanishes needs its own time limit. And the table's queue already does this job.
+  hint: Something already handles one action at a time for each table.
+  beats:
+  - say: 'People without a table need a service of their own: a lobby. It keeps a list of open tables, and picks one
+      for you, or opens a new one.'
+    board: map@fill-table
+    note: 'lobby: finds or opens a table'
+  - say: Its list may be a moment behind. So here, it sends Ines and Vik to the same seat.
+    board: last-seat@sent
+  - say: That's fine, because the lobby only suggests. "Sit" goes in the table's queue like any other action. Ines
+      is first. Vik is told it's full, and the lobby sends him to Nadia's table.
+    board: last-seat@taken
+    note: lobby suggests, table decides
+  - say: A game starts when six are seated, or {{start_wait_s}} after the second one sits. That's one more deadline
+      in the same queue, so nobody sits down halfway through the deal.
+  - say: Tap Play twice, and you get the same table twice. The lobby notes which table it sent each login to. If that
+      table's full, as it was for Vik, his note changes to the next one.
+    note: 'the note: where you were sent'
+  - say: A friend's table is never on the list. You find it by its code, and the friend who opened it presses Start.
+  term: lobby
+- step: many-tables
+  frame: So far, one server runs every table. One server holds {{conn_per_server}} at most. At the busiest hour, {{peak_players}}
+    each keep one open.
+  ask: One server can't hold everyone. What do we split by, and how does Nadia's phone find its table?
+  answers:
+    right:
+    - By table. Each table lives whole on one server, and a list says which server has it.
+    - Keep a table's players together on one server, and look up the server when a phone connects.
+    wrong:
+    - says: Let a load balancer send each phone to any server
+      breaks: Nadia and Ben land on different servers, and neither has their table.
+    - says: Split by player
+      breaks: One table's four players end up on four servers, and no single queue puts their moves in order.
+    - says: Keep every table in a shared cache that all servers use
+      breaks: Every move needs a lock or a version check, and servers must pass views to each other. It can be made to work, but it's more to get right.
+  hint: What do the queue, the timer and the views all belong to?
+  beats:
+  - say: Here's one server against the busiest hour, to scale.
+    board: player-load@gap
+  - say: Split by table, never inside one. A table lives on one server with its queue, its timer, its bots and all
+      its connections. Everything we've built still works.
+    note: a table is never split
+  - say: When the lobby opens a table, it picks the server with the most room, and writes a row in a table directory.
+      This table, that server.
+    board: map@many-tables
+    note: 'table directory: which server has it'
+  - say: The lobby's note for each player goes there too. So a phone that lost everything can still ask. When she leaves,
+      or the game ends, the note's cleared, but only if it still names that table. Then she can play again.
+  - say: 'The phone gets the server''s address and a ticket: a short-lived signed note with the player and the table on
+      it. It connects straight there, and the server checks the signature.'
+    note: 'ticket: signed, says who and where'
+  - say: We fill each server to half its limit, so there's room when one dies. That makes {{table_servers}}, with one spare.
+    board: player-load@fleet
+  term: table-directory
+- step: save-first
+  frame: Nadia's table is on Server A, and only in its memory. If A dies, the table's gone, so we have to save it somewhere.
+    Now it's turn 17, and she plays the seven of hearts.
+  ask: The server has to save the move and show it. Which comes first?
+  answers:
+    right:
+    - Save it first. Once people have seen a card, we can't take it back.
+    - Save, wait for the store to confirm, and only then send the views.
+    wrong:
+    - says: Show it first, so the game feels fast
+      breaks: If the server dies in between, the card goes back to her hand, and everyone has seen it.
+      shows: shown-then-lost@show-first
+    - says: Save the table every few seconds
+      breaks: A crash takes back several turns of cards that people have seen.
+    - says: Let the phones send their tables back after a crash
+      breaks: No phone knows the deck. And a changed app can claim any hand it likes.
+  hint: The server can die at any moment. Try it dying right between the two.
+  beats:
+  - say: Try showing it first. Everyone sees the seven. Then A dies, before the save. The saved copy still has the
+      seven in her hand, and now everyone knows.
+    board: shown-then-lost@show-first
+  - say: A card once seen can't be unseen. So save first, then show.
+    board: shown-then-lost@save-first
+    note: save, then show
+  - say: If A dies before the save, nobody saw anything, and she plays it again. If it dies after, the card's on the
+      pile, and everyone finds it there.
+  - say: What do we save? The whole table, deck order and all. The directory's row grows to hold it, and we now call
+      it the table store.
+    board: map@save-first
+  - say: The store keeps three copies, and confirms once two have it on disk. That's a durable write. If one copy dies,
+      the store must go on from one that has every confirmed save.
+    note: 'durable write: on disk, on two machines'
+  - say: On a slow connection, from tap to screen still takes only {{show_ms}}.
+  - say: One store node takes about {{store_writes}}, and we make {{moves_s}}. A move touches one row, so split the
+      store by table id. Filled to half, that's {{store_groups}}.
+    note: split by table id
+  term: durable-write
+- step: take-over
+  frame: The game now runs on Server B. In turn 18, Ben taps the nine of hearts, and B freezes. Server C takes the table,
+    and Ben plays the three there instead. Then B wakes up, with the nine still in its queue.
+  ask: Server B went quiet, so Server C runs the table now. Then B wakes up and carries on. What stops it?
+  answers:
+    right:
+    - The store does. Every save says which version it's based on, and C's claim moved the version on.
+    - A number that goes up when a server takes the table. The store refuses a save with the old one.
+    wrong:
+    - says: B checks that it's still in charge before each save
+      breaks: It can freeze between the check and the save, then save anyway.
+    - says: The lobby tells B to stop
+      breaks: A frozen or cut-off server doesn't hear it.
+    - says: Wait longer before giving the table away
+      breaks: A long enough freeze still gets through, and everyone waits longer each time.
+    - says: Phones stay with B until it closes the connection
+      breaks: A frozen server closes nothing, so Ben would wait for as long as B sleeps.
+  hint: B can't be trusted to know it was replaced. What can check it, at the very moment of the save?
+  beats:
+  - say: 'First, how do we know B is gone? Each server holds a lease in the store: a right to run its tables that ends
+      by itself. B renews it every second, and it lasts {{lease_s}}.'
+    note: 'lease: ends unless renewed'
+  - say: The lobby looks for leases that ran out, and shares those tables out. C claims one with a single write. Put
+      my name on it and add one to the version, if it's still B's, at version 40.
+    board: frozen-server@claim
+  - say: Every save has the same kind of condition. So B wakes up, tries to save the nine over version 40, and the row
+      is at 42. Refused. And B showed nobody anything, because it saves first.
+    board: frozen-server@refused
+    note: 'fencing: the store refuses the old server'
+  - say: Now Ben's phone. A frozen server closes nothing. So after {{quiet_s}} of silence, the phone asks the lobby where
+      its table is, and keeps asking. Before each try it waits a random moment, {{spread_s}} at most, since thousands ask at once.
+  - say: Add it up. The lease runs out, the lobby looks, C claims, and the phones come back. That's up to {{outage_s}}.
+    board: freeze-to-play
+  - say: A server that's only cut off from the store still sends pings, so its phones would stay. So once its lease has run out
+      and it can't save either, it closes its own connections.
+  - say: The lobby is important now, so run at least two. If they give one table to two servers, the claim lets one win.
+      A restarted lobby rebuilds its list from the store.
+    board: map@take-over
+  term: fencing
+- step: clear-up
+  frame: Nadia plays her last card in turn 33, and wins. But the table's still there. So is one a friend opened last
+    night, with a code nobody used.
+  ask: Games finish, and some tables never start. How do we make sure no table stays forever?
+  answers:
+    right:
+    - Give every table an end time, whatever state it's in, and a job that clears the ones past it.
+    - Each state has a time limit, and a sweeper finishes what a dead server left behind.
+    wrong:
+    - says: Remove a table when its last player leaves
+      breaks: A player who's only away never leaves. And a server that dies never tells anyone.
+    - says: Delete the table as soon as someone wins
+      breaks: If the server dies before the result is copied to the players' histories, the result is gone.
+    - says: Delete every table older than an hour
+      breaks: It can cut off a long game, and it leaves an empty table around for an hour.
+  hint: What's the longest a table can sit in each state before something's wrong?
+  beats:
+  - say: Here's a table's life. Every state has something that ends it.
+    board: table-life
+    note: 'time to live: how long it may stay'
+  - say: A waiting table closes after {{wait_limit}}. A finished one stays {{keep_finished}}, so anyone who was away can
+      see the result.
+  - say: A healthy game saves something every {{turn_s}}, because of the turn deadline. So if nothing's saved for {{stuck_after}},
+      it's not slow, it's broken, and has to move to another server.
+  - say: The save of the last card also marks the table finished and holds the result, all in one write. Then the result
+      is copied to each player's history, and the players' notes are cleared, so they can play again. Doing it twice
+      changes nothing.
+    note: last card and result, one write
+  - say: Dead servers don't tidy up. So a sweeper, a small job, looks every minute for tables past their end time. It
+      copies the result, clears the notes, then removes the row.
+    board: map@clear-up
+  - say: If a game has gone silent, the sweeper tells the lobby. The lobby gives it to another server, and tells the old
+      one to close that table's connections.
+  - say: After a store outage, every table looks silent. So the sweeper waits {{stuck_after}} before it judges any.
+  term: time-to-live
+recap:
+- say: Here's the whole system. We followed one card, from a secret in the deck to the pile.
+  board: map
+- say: One server holds the table, and each phone is sent only what its player may see. Every move goes through one queue,
+    and names its turn.
+  board: flow-play
+- say: Deadlines, whole views and bots mean a game goes on, whoever stalls, drops or quits.
+- say: The lobby finds you a table, and each table lives whole on one server.
+  board: flow-join
+- say: A move is saved before it's shown. And when a server is replaced, the store refuses its saves.
+- say: If you remember one thing, make it this. A card once seen can't be unseen, so decide who may see it before you
+    send anything.

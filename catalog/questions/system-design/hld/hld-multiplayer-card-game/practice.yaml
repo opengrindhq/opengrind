@@ -1,0 +1,180 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the backend for an online card game. Up to six people sit at a virtual table, take turns, and see shared cards as they're played. Nobody may see another player's cards, and a game must finish even if someone quits. At the busiest
+  hour, there are {{peak_players}}. A turn lasts {{turn_s}} at most.
+plan:
+- part: 'Scope: the game, a turn, quitting, a lost signal'
+  minutes: 5
+- part: One table on a server, and what each phone is sent
+  minutes: 8
+- part: Turns, late taps, tunnels and quitters
+  minutes: 12
+- part: Filling tables, and spreading them over servers
+  minutes: 7
+- part: Servers that die, and clearing up
+  minutes: 13
+checkpoints:
+- id: who-decides
+  case: Vik changes his app so it says he played his last card. Does your design believe it?
+  passes: No. The server holds every hand and checks the move. A phone only asks.
+  steps:
+  - one-table
+  hints:
+  - Which machine knows what's in Vik's hand?
+  - A phone's word can't be trusted, so something else must hold the cards.
+  - Keep the whole table on a server, and let phones send only what the player wants to do.
+- id: vik-reads
+  case: Nadia draws the seven of hearts. Vik reads every message his phone gets. What does he learn?
+  passes: That she drew a card, and how many she has now. The card is named in her message alone.
+  steps:
+  - private-views
+  - small-leaks
+  hints:
+  - What does the message to Vik's phone hold, whatever the app draws?
+  - What a phone must not show, it must not be sent.
+  - Build a separate message for each seat, from empty, with only what that seat may see.
+- id: new-field
+  case: Next month someone adds "cards marked to play next" to each hand on the server. Who gets sent it?
+  passes: Nobody, until someone adds it to a view on purpose.
+  steps:
+  - private-views
+  hints:
+  - Does your code pick what to send, or pick what to leave out?
+  - Taking secrets out of a copy misses the ones nobody thought of.
+  - Start each view from empty, and add to it.
+- id: old-tap
+  case: Nadia taps Draw in turn 9, and her app sends it twice. The second copy lands in turn 13, which is hers too. How many cards does she draw?
+  passes: One. The second copy says turn 9, so it's refused, and she's sent her current view.
+  steps:
+  - turns
+  hints:
+  - Would "is it her turn?" stop the second copy?
+  - The tap was made for one turn only.
+  - Put the turn's number in every move, and refuse a move for any other turn.
+- id: same-moment
+  case: Two copies of a tap reach the server in the same millisecond. Can both count?
+  passes: No. The table handles one action at a time, so the second finds the turn already over.
+  steps:
+  - turns
+  hints:
+  - What if both are checked before either one changes the table?
+  - Finish one action before you look at the next.
+  - Give each table one queue, and one loop that takes from it.
+- id: tunnel
+  case: It's Nadia's turn, and her phone goes silent. What do the other three see over the next minute?
+  passes: A countdown, then a forced draw after {{turn_s}} at most, and the next player's turn.
+  steps:
+  - turn-timer
+  hints:
+  - Can her phone tell you that her time is up?
+  - The server's clock has to end the turn.
+  - When the time passes, put a simple move for her in the queue. Draw, or pass if there's nothing to draw.
+- id: back-again
+  case: Nadia's phone is back in turn 15, still showing turn 13. What is it sent, and could Vik's phone ask for the same?
+  passes: One message with her whole view as it is now. The seat comes from her login, so Vik can only get his own.
+  steps:
+  - come-back
+  hints:
+  - Does she need the messages she missed, or the table as it is?
+  - Find the seat by who logged in, not by what the phone asks for.
+  - Send her whole view once, built the same way as every other view.
+- id: omar-leaves
+  case: Omar presses Leave with cards in his hand. Do the other three finish, and how long do they wait for his seat each round?
+  passes: They finish. A bot plays his seat within a second or two, and sees only what Omar could see.
+  steps:
+  - quit
+  hints:
+  - Waiting out his full turn each round works, but who'd stay?
+  - Something has to play the seat. What may it know?
+  - Let a bot play from that seat's view, through the same queue as anyone.
+- id: last-seat
+  case: One seat is left, and your list of open tables is a second old. Two people are sent to it. What happens?
+  passes: The table seats the first and turns the second away. They're sent to another table, and any record of where they were sent changes with them.
+  steps:
+  - fill-table
+  hints:
+  - Does the list have to be right?
+  - The table already handles one action at a time.
+  - Let the list suggest, and make "sit" an action in the table's own queue.
+- id: find-server
+  case: '{{peak_players}} are spread over your servers. Nadia''s phone restarts. How does it reach her table?'
+  passes: It asks for the table her login is at, gets that server's address and a signed ticket, and connects there.
+  steps:
+  - many-tables
+  hints:
+  - Would a load balancer pick the right server?
+  - Something must remember which server has which table, and who sits where.
+  - Keep a directory of both, and give the phone an address and a signed ticket.
+- id: seen-card
+  case: Nadia plays the seven of hearts, and her server dies a moment later. Can the seven end up back in her hand after someone saw it?
+  passes: No. The move is saved on two machines before any phone is told.
+  steps:
+  - save-first
+  hints:
+  - What does the saved copy say at the moment of the crash?
+  - A card once seen can't be unseen.
+  - Save the whole table, wait for the store to confirm, and only then show the move.
+- id: wakes-up
+  case: Server B freezes for a minute. Another server takes its tables. B wakes up and tries to save a move. What happens?
+  passes: The store refuses it, because the table's version has moved on. B showed the move to nobody.
+  steps:
+  - take-over
+  hints:
+  - Can B know for sure that it was replaced?
+  - The check has to happen in the store, in the same step as the write.
+  - Every save says which version it starts from. The new server's claim adds one, so the old server's save no longer fits.
+- id: stuck-phones
+  case: That frozen server never closed its connections. How long does Ben look at a dead table?
+  passes: A healthy server sends a ping every {{ping_s}}, even when nobody moves. So his phone gives up after {{quiet_s}} of silence and asks where the table is. He plays again within about {{outage_s}}.
+  steps:
+  - take-over
+  hints:
+  - Who can notice, if the server can't?
+  - A quiet table looks just like a dead server, unless a healthy one always says something.
+  - Send a small ping every couple of seconds. Let the phone give up when they stop, wait a short random time, and ask where its table is.
+- id: never-started
+  case: A friend opens a table, shares the code, and nobody comes. Is that table still there next week?
+  passes: No. A waiting table closes after {{wait_limit}}, even if its server has died.
+  steps:
+  - clear-up
+  hints:
+  - Which event would ever remove it?
+  - Give each state of a table a time by which it ends.
+  - Keep that end time in the store, and run a small job that clears whatever is past it.
+- id: guess-the-deck
+  case: Your shuffle starts from a 32-bit number, and Vik knows the code. He holds five cards. What can he work out?
+  passes: Everything. So the shuffle uses a secure random source that nobody can try out.
+  steps:
+  - fair-shuffle
+  hints:
+  - How many different decks can that shuffle make?
+  - He can try each one, and keep those that deal him his own cards.
+  - Shuffle with the system's secure random source, with enough of it to reach any order.
+self_check:
+  mid:
+  - I kept the deck, the hands and the turn on a server that checks every move.
+  - I sent each player only what they may see.
+  - I ended a turn after a time limit, by the server's clock.
+  - I let a dropped player come back to their own seat.
+  - I said how the game finishes when someone quits.
+  senior:
+  - I refused a late copy of a tap by its turn number.
+  - I handled one action at a time for each table.
+  - I kept each table whole on one server, and said how a phone finds it.
+  - I saved each move before showing it, and said why.
+  - I gave every table an end, even one that never starts.
+  staff:
+  - I walked one move through every point where a server can die.
+  - I showed what stops a server that wakes up after it was replaced.
+  - I added up how long players wait when a server dies.
+  - I covered leaks that no message shows, such as the shuffle.
+  - I said how to update a server, and what happens when the store can't save.
+variants:
+- id: teams
+  title: Two against two
+  change: Players across the table are partners, and one partner's hand is laid open after the first card. What changes in each seat's view, and when?
+- id: many-watchers
+  title: A final with a crowd
+  change: A hundred thousand people want to watch one table. What are they sent, who sends it, and what must they never see?
+- id: all-at-once
+  title: Everyone moves at once
+  change: Each round, all players pick a card in secret, and the cards are shown together. What does the server hold back, and when does a round end?
