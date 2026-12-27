@@ -1,0 +1,166 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the best-seller ranks of a large online shop. Each category ranks its products by units sold in the
+  last 7 days, and each product shows its place in its categories. Sales come from many order systems, {{lines_day}}
+  on a normal day and {{peak_changes}} at the peak of a sale day. Some are sent twice, and some are returned. The busiest
+  page gets {{page_views}}.
+plan:
+- part: 'Scope: which days, how live, returns, levels'
+  minutes: 5
+- part: One product's count, right after a repeat, a return and a week
+  minutes: 13
+- part: A sale day, and a database that stops
+  minutes: 9
+- part: A place in every category
+  minutes: 10
+- part: The busy page, and the page after it
+  minutes: 8
+checkpoints:
+- id: sent-again
+  case: The web shop sends Ilse's line of three Junos, hears nothing, and sends it again. What does Juno's count say?
+  passes: It goes up by 3, once. The second message finds the row for that order line, and adds nothing.
+  steps: [count-once]
+  hints:
+  - What does the second message have in common with the first, that no other sale has?
+  - Every order line has an order system, an order number and a line number.
+  - Make those three the key, and keep one row for each key.
+- id: twins
+  case: Two shoppers each buy three Junos in the same minute. Do you count six?
+  passes: Yes. They are two order lines with two names, so both count.
+  steps: [count-once]
+  hints:
+  - What would you wrongly drop, if you compared product, units and minute?
+  - Look for something that differs even when the sales look the same.
+  - Tell repeats by the order line's own key, never by what it looks like.
+- id: part-return
+  case: Two of Ilse's three kettles come back on Thursday, and the message is sent twice. Where does Juno stand?
+  passes: Two lower than before the return, however often it's sent. The message says 1 unit kept, with a newer version.
+  steps: [returns, ready-total]
+  hints:
+  - What goes wrong if the message says "minus 2"?
+  - Have the order system say how many units are kept now.
+  - Send the units kept and a version, and replace the row only if the version is higher.
+- id: overtaken
+  case: The return reaches you before the sale. What does each message do?
+  passes: The return is saved as version 2. The sale comes later as version 1, and is ignored.
+  steps: [returns]
+  hints:
+  - Can you trust the order in which messages arrive?
+  - The order system knows which one is newer. How can it tell you?
+  - Compare versions, and never let a lower one replace a higher one.
+- id: crash-between
+  case: The server stops right after saving a line. The line is sent again. Is the product's total right?
+  passes: Yes. The line and the total are saved in one transaction, so either both are there or neither is.
+  steps: [ready-total]
+  hints:
+  - After the restart, what does the repeated line find?
+  - If the line is saved and the total isn't, the repeat looks like nothing new.
+  - Save the line and the difference in the total together, or not at all.
+- id: quiet-week
+  case: Juno stands at 40, and 4 of those were sold in the hour that just became a week old. Nobody buys one. What does it
+    read next?
+  passes: 36. A job takes the hour's units off the total, and it's safe to run again if it stops.
+  steps: [hour-leaves]
+  hints:
+  - Which sales are still in the last 7 days?
+  - You need to know how many units each hour holds.
+  - Keep units by the hour, and take out each hour that is over a week old.
+- id: late-return
+  case: Ilse returns her last kettle ten days after buying it. What changes?
+  passes: The order line does, and no count. The hour it was sold in has already left.
+  steps: [hour-leaves]
+  hints:
+  - Is that kettle still in the count?
+  - The total only holds the hours you still keep.
+  - If the hour's count is gone, save the line and leave the total alone.
+- id: sale-peak
+  case: A sale day brings {{peak_changes}}. Which database does each line go to, and what is saved together there?
+  passes: The product's id picks it. The line, its hour and the product's total are all in that one database.
+  steps: [by-product]
+  hints:
+  - One database takes about {{db_changes}}.
+  - Which rows must change together?
+  - Split by product, so one transaction still covers all of them.
+- id: base-down
+  case: One database stops for {{standby_s}} on the sale day. What do the order systems hear, and what do shoppers see?
+  passes: Order systems hear yes, since the sale is safe on a log. Shoppers see the last ranks until the count catches up.
+  steps: [hold-sales]
+  hints:
+  - Where is a sale safe before it's counted?
+  - Put something that keeps messages on several machines in front.
+  - Say yes once the log's copies have it, and count it when the database is back.
+- id: middle-place
+  case: A product sits in the middle of {{home_ranked}}. How do you find its place, and how much do you read?
+  passes: An ordered list counts what's above it by skipping over stretches, in a few dozen steps.
+  steps: [ranked-list]
+  hints:
+  - What is a place? How many products sold more, plus one.
+  - You don't have to read them if something already knows how many there are.
+  - Keep a sorted set for each category, and ask it for the place.
+- id: two-branches
+  case: Juno sold 40, and sits in Kitchen and in Gifts. Both are under Home. What does Home show?
+  passes: 40. Its one total is set in every list it's in, so nothing is added up twice.
+  steps: [every-level]
+  hints:
+  - How many kettles were really sold?
+  - Units belong to the product, not to the category.
+  - Set the product's total in the list of every category it's in, at every level.
+- id: lists-behind
+  case: A worker saves Juno's new total and stops before it sets any list. When is Kettles right again?
+  passes: Seconds later. What to send was saved with the total, and another program sends it.
+  steps: [keep-in-step]
+  hints:
+  - Will the repeated message help? It finds nothing new.
+  - Something must remember that the lists are behind.
+  - Save a row to send in the same transaction, and mark it sent once every list has said yes.
+- id: crowd
+  case: '{{page_views}} hit one category. How many of them reach its list server, and how old is what they see?'
+  passes: Almost none. They read a copy made once a minute, and you can add up its age from the sale to the screen.
+  steps: [first-pages]
+  hints:
+  - Do two people see different pages in the same second?
+  - One list server reads out about {{page_reads}}.
+  - Copy the first places once a minute into a cache, and put a CDN in front.
+- id: next-page
+  case: You read page 1 for two minutes. Tern jumps from page 2 to first place. What does page 2 show you?
+  passes: Tern, where it stood when you opened page 1. The link names the copy you started in.
+  steps: [same-moment]
+  hints:
+  - Which products have you seen so far?
+  - The newest list has moved under you.
+  - Keep the last few copies, and name the copy in the link to page 2.
+- id: console
+  case: A console sells {{console_rate}}. Every sale changes the same row. Does your design keep up?
+  passes: Yes. A worker saves many lines at once, and changes the total once for all of them.
+  steps: [hot-product]
+  hints:
+  - How many changes a second can take turns on one row?
+  - More databases don't help, because the console lives in one.
+  - Read a batch of messages, save every line, and add up the differences first.
+self_check:
+  mid:
+  - I asked which days count, and what a return does.
+  - I counted a repeated sale once.
+  - I kept a total for each product, and didn't add up a week on every page.
+  - I served the busy page from a copy.
+  senior:
+  - I asked for the units kept and a version, not a subtraction.
+  - I saved the line and the total together, and split by product so I still could.
+  - I took each hour out as it became a week old.
+  - I set one total in every category's list, and added nothing up twice.
+  - I found what happens when a worker stops before it sets the lists.
+  staff:
+  - I made sure an old total can't replace a newer one.
+  - I added up the time from a sale to the page.
+  - I said what shoppers see when each part is down.
+  - I checked the busiest list and one very popular product against a real limit.
+variants:
+- id: last-hour
+  title: Best sellers of the last hour
+  change: Rank by the last hour in place of the last 7 days, moving every minute. What changes, and what stays the same?
+- id: by-country
+  title: A ranking for each country
+  change: Show each category's ranks for each country as well as for the whole shop. What is counted now, and how many lists
+    are there?
+- id: brand-filter
+  title: Best sellers of one brand
+  change: Let shoppers pick a brand on the ranking page. Which brands get a list of their own, and what do the rest do?
