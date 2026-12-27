@@ -11,24 +11,27 @@ class Solution {
             }
             Arrays.sort(spans, (a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[1], b[1]));
             List<int[]> merged = new ArrayList<>();
-            for (int[] sp : spans) {
-                if (!merged.isEmpty() && sp[0] <= merged.get(merged.size() - 1)[1]) {
+            for (int[] span : spans) {
+                if (!merged.isEmpty() && span[0] <= merged.get(merged.size() - 1)[1]) {
                     int[] last = merged.get(merged.size() - 1);
-                    last[1] = Math.max(last[1], sp[1]);
+                    last[1] = Math.max(last[1], span[1]);
                 } else {
-                    merged.add(new int[]{sp[0], sp[1]});
+                    merged.add(new int[]{span[0], span[1]});
                 }
             }
-            for (int[] mg : merged) {
-                events.add(new int[]{mg[0], 1});
-                events.add(new int[]{mg[1] + 1, -1});
+            for (int[] stretch : merged) {
+                events.add(new int[]{stretch[0], 1});
+                // The end itself is still free time, so this person is gone one moment later.
+                events.add(new int[]{stretch[1] + 1, -1});
             }
         }
-        events.sort((a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[1], b[1]));
-        int cur = 0;
-        for (int[] ev : events) {
-            cur += ev[1];
-            if (cur == k) return true;
+        List<int[]> ordered = new ArrayList<>(events);
+        ordered.sort((a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[1], b[1]));
+        int free = 0;
+        for (int[] ev : ordered) {
+            int change = ev[1];
+            free += change;
+            if (free == k) return true;
         }
         return false;
     }

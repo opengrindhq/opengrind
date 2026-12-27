@@ -14,22 +14,25 @@ public:
                 spans.push_back({flat[i], flat[i + 1]});
             sort(spans.begin(), spans.end());
             vector<pair<int, int>> merged;
-            for (auto& sp : spans) {
-                if (!merged.empty() && sp.first <= merged.back().second)
-                    merged.back().second = max(merged.back().second, sp.second);
+            for (auto& span : spans) {
+                if (!merged.empty() && span.first <= merged.back().second)
+                    merged.back().second = max(merged.back().second, span.second);
                 else
-                    merged.push_back(sp);
+                    merged.push_back(span);
             }
-            for (auto& mg : merged) {
-                events.push_back({mg.first, 1});
-                events.push_back({mg.second + 1, -1});
+            for (auto& stretch : merged) {
+                events.push_back({stretch.first, 1});
+                // The end itself is still free time, so this person is gone one moment later.
+                events.push_back({stretch.second + 1, -1});
             }
         }
-        sort(events.begin(), events.end());
-        int cur = 0;
-        for (auto& ev : events) {
-            cur += ev.second;
-            if (cur == k) return true;
+        vector<pair<int, int>> ordered = events;
+        sort(ordered.begin(), ordered.end());
+        int free = 0;
+        for (auto& ev : ordered) {
+            int change = ev.second;
+            free += change;
+            if (free == k) return true;
         }
         return false;
     }

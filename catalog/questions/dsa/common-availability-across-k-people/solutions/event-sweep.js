@@ -10,23 +10,24 @@ function commonFreeTime(people) {
         for (let i = 0; i + 1 < flat.length; i += 2) spans.push([flat[i], flat[i + 1]]);
         spans.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
         const merged = [];
-        for (const [s, e] of spans) {
-            if (merged.length && s <= merged[merged.length - 1][1]) {
-                merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], e);
+        for (const [start, end] of spans) {
+            if (merged.length && start <= merged[merged.length - 1][1]) {
+                merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], end);
             } else {
-                merged.push([s, e]);
+                merged.push([start, end]);
             }
         }
-        for (const [s, e] of merged) {
-            events.push([s, 1]);
-            events.push([e + 1, -1]);
+        for (const [start, end] of merged) {
+            events.push([start, 1]);
+            // The end itself is still free time, so this person is gone one moment later.
+            events.push([end + 1, -1]);
         }
     }
-    events.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    let cur = 0;
-    for (const [, d] of events) {
-        cur += d;
-        if (cur === k) return true;
+    const ordered = [...events].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    let free = 0;
+    for (const [, change] of ordered) {
+        free += change;
+        if (free === k) return true;
     }
     return false;
 }
