@@ -6,25 +6,24 @@ using namespace std;
 class Solution {
 public:
     vector<vector<int>> topInWindows(vector<int>& nums, int size, int top) {
-        priority_queue<pair<int, int>> heap;
+        priority_queue<pair<int, int>> heap; // (value, position), the largest value comes out first
         vector<vector<int>> result;
         for (int i = 0; i < (int)nums.size(); i++) {
             heap.push({nums[i], i});
-            int start = i - size + 1;
+            int start = i - size + 1; // the window is start..i
             if (start < 0) continue;
-            vector<pair<int, int>> picked;
+            vector<int> picked; // positions of this window's largest values, largest first
             while ((int)picked.size() < top) {
-                auto item = heap.top();
+                while (heap.top().second < start) heap.pop(); // left of the window, so never needed again
+                picked.push_back(heap.top().second);
                 heap.pop();
-                if (item.second < start) continue;
-                picked.push_back(item);
             }
-            vector<int> window;
-            for (auto& item : picked) {
-                window.push_back(item.first);
-                heap.push(item);
+            vector<int> largest;
+            for (int pos : picked) {
+                heap.push({nums[pos], pos}); // the next window may need it too
+                largest.push_back(nums[pos]);
             }
-            result.push_back(window);
+            result.push_back(largest);
         }
         return result;
     }

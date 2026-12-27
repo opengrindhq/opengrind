@@ -1,4 +1,11 @@
-Given a list of integers `nums`, a window size `size`, and a count `top`, look at every run of `size` consecutive values in `nums`, starting from the first value. For each run, collect its `top` largest values and list them from largest to smallest. Equal values count separately, so a run holding two 9s with `top` 2 lists both. Return one list for each run, in the order the runs appear.
+You are given a list of integers `nums`, a window size `size`, and a count `top`. The window covers `size` values in a row. It starts at the left end and slides one place right at a time, until it reaches the right end.
+
+<figure data-figure="question"></figure>
+
+For each window, list its `top` largest values, from largest to smallest. Return these lists in window order, starting with the leftmost window.
+
+- Values may be negative, and may repeat. Equal values count separately, so a window with two 5s and `top = 2` can list both.
+- The window always fits, so there are `nums.length - size + 1` lists.
 
 ## Constraints
 

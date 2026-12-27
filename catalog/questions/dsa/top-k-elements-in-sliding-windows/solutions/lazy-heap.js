@@ -7,6 +7,10 @@ class MaxHeap {
         return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
     }
 
+    peek() {
+        return this.items[0];
+    }
+
     push(item) {
         const h = this.items;
         h.push(item);
@@ -41,21 +45,26 @@ class MaxHeap {
     }
 }
 
+/**
+ * @param {number[]} nums
+ * @param {number} size
+ * @param {number} top
+ * @return {number[][]}
+ */
 function topInWindows(nums, size, top) {
-    const heap = new MaxHeap();
+    const heap = new MaxHeap(); // [value, position], the largest value comes out first
     const result = [];
     for (let i = 0; i < nums.length; i++) {
         heap.push([nums[i], i]);
-        const start = i - size + 1;
+        const start = i - size + 1; // the window is start..i
         if (start < 0) continue;
-        const picked = [];
+        const picked = []; // positions of this window's largest values, largest first
         while (picked.length < top) {
-            const item = heap.pop();
-            if (item[1] < start) continue;
-            picked.push(item);
+            while (heap.peek()[1] < start) heap.pop(); // left of the window, so never needed again
+            picked.push(heap.pop()[1]);
         }
-        for (const item of picked) heap.push(item);
-        result.push(picked.map(item => item[0]));
+        for (const pos of picked) heap.push([nums[pos], pos]); // the next window may need it too
+        result.push(picked.map(pos => nums[pos]));
     }
     return result;
 }
