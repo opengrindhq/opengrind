@@ -1,10 +1,20 @@
 function csvToJson(text) {
-    const lines = text.split("\n").filter(line => line !== "");
+    const pieces = text.split("\n");
+    const lines = [];
+    for (const piece of pieces) {
+        if (piece !== "") lines.push(piece);
+    }
+
     const header = lines[0].split(",");
     const objects = [];
-    for (const line of lines.slice(1)) {
-        const values = line.split(",");
-        const pairs = header.map((key, c) => `"${key}":"${values[c]}"`);
+    for (const row of lines.slice(1)) {
+        const values = row.split(",");
+        const pairs = [];
+        for (let c = 0; c < header.length; c++) {
+            const key = header[c];
+            const value = values[c];
+            pairs.push(`"${key}":"${value}"`);
+        }
         objects.push("{" + pairs.join(",") + "}");
     }
     return "[" + objects.join(",") + "]";
