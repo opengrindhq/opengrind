@@ -4,10 +4,11 @@ def stone_game_v(stone_value: list[int]) -> int:
         if len(row) == 1:
             return 0
         total = sum(row)
-        best_cut, best_gap, running = 0, None, 0
+        best_cut, best_gap, left_total = 0, None, 0
         for k in range(len(row) - 1):
-            running += row[k]
-            gap = abs(2 * running - total)
+            left_total += row[k]
+            right_total = total - left_total
+            gap = abs(left_total - right_total)
             if best_gap is None or gap < best_gap:
                 best_cut, best_gap = k, gap
         left, right = row[:best_cut + 1], row[best_cut + 1:]
