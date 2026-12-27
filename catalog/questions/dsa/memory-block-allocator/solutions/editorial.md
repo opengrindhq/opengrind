@@ -1,6 +1,6 @@
 ## Scan the memory row
 
-An owner can hold several blocks, and any block can be freed at any time. So the free units end up scattered in gaps of different lengths. `allocate` needs the leftmost gap that is long enough, and `freeMemory` needs every unit of one owner.
+An owner can hold several blocks, and any block can be freed at any time. So the free units end up scattered in gaps of different lengths. `allocate` needs the leftmost gap that is long enough, and `free_memory` needs every unit of one owner.
 
 We could keep a list of blocks and a list of gaps. Then every call has to split gaps, or join them again when a block between two of them is freed. That is easy to get wrong.
 
@@ -22,7 +22,7 @@ The next picture steps through the `allocate` calls, one unit at a time. Green m
 
 ### Freeing an owner
 
-`freeMemory` walks the whole row. It sets each unit that holds the id to 0 and counts it. It can't stop after the first block, because the owner may have another one further right. Gaps next to each other join by themselves: they are just zeros side by side.
+`free_memory` walks the whole row. It sets each unit that holds the id to 0 and counts it. It can't stop after the first block, because the owner may have another one further right. Gaps next to each other join by themselves: they are just zeros side by side.
 
 <figure data-figure="clear-owner"></figure>
 
