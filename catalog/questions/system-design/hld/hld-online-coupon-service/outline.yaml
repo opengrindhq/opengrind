@@ -1,0 +1,781 @@
+# Online Coupon Service: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml; a
+# picture is an id in figures.yaml (map:<step> is the growing map's stage for that step;
+# <figure>:<group> is a staged figure shown up to that group).
+#
+# The values numbers.yaml should reach (each a stated assumption, or worked out from them):
+#   order_deadline 15 minutes; guess_rate 1,000 guesses a second; live_codes 100 million;
+#   short_hit = 31^8 / live_codes / guess_rate = 8.5 seconds; long_hit = 31^12 / the same = 91 days;
+#   batch_codes 10 million; chunk_codes 1,000; batch_time = 10,000 chunks at 10 a second = 17 minutes;
+#   check_rate 20,000 a second; check_reads = 3 lookups each = 60,000 a second; db_reads 40,000 a second;
+#   miss_reads = 1 check in 10 is a cart's first, times 2 lookups = 4,000 a second; full_age 2 seconds;
+#   noon_cap 50,000 orders; hot_redeems 2,000 a second; lock_ms 5; row_rate = 1 / lock_ms = 200 a second;
+#   cap_parts 20 parts, twice what hot_redeems / row_rate needs; address_limit 3 orders;
+#   db_writes 30,000 row writes a second, against rush_writes = hot_redeems at 6 rows an order = 12,000;
+#   queue_rate = hot_redeems - row_rate = 1,800 a second.
+outline: 1
+question: hld-online-coupon-service
+
+hard: >-
+  A coupon is money with a limit on it, and people push on every limit. Two
+  people spend one code in the same second. A crowd spends the last uses of a
+  capped code. One person opens many accounts to be a new customer each time. The
+  service must hold every limit while cards are declined and servers die halfway,
+  and still answer each cart at once.
+
+way_in:
+  main: two-people-one-thing
+  also: [break-every-step, grow-by-pressure]
+  why: >-
+    Every limit on a coupon is a contest, and there are three: two people and
+    one code, a crowd and one cap, one person and many accounts. The first fits
+    on a napkin, so the story starts there, with a sister and brother who both
+    press Pay with the same code. It teaches the one idea the rest leans on: a
+    check only looks, and a redeem decides, by changing a row only if the limit
+    still allows it. Then each thing that can go wrong around that one redeem gets a step:
+    a lost reply, a declined card, a dead server. Only when one code is
+    right do numbers come in: a mailing of millions, carts that check all day, and
+    the crowd on one cap. The last contest, many accounts, is then answered by
+    the same guarded rows, keyed by things that are harder to fake than an
+    account. The brother's cart, which said yes to a code he couldn't have, is the
+    problem set in the question; step 2 answers it and step 5 finishes it.
+
+example:
+  story: >-
+    Lumo is a homeware shop. It mails Ines a code worth 20 dollars, good for one
+    order. She forwards it to her brother Theo. At 8:00 they both press Pay on
+    an 80 dollar lamp. Both carts had said the code was good. We follow that
+    one code through a tie, a lost reply, a declined card and a dead server.
+    Later Lumo sends everyone NOON15, 15 dollars off, and a crowd arrives at
+    noon. Dex wants more than his share, and opens 40 accounts. Mara, an
+    ordinary shopper, walks us through the final design.
+  small: >-
+    Three codes, one for each kind in the question. SPRING10 takes 10% off for
+    anyone, as often as they like, until Sunday. Ines's code, K7QM-2XRD-9HWT,
+    takes 20 dollars off one order, whoever uses it. NOON15 takes 15 dollars off
+    the first {{noon_cap}}, once for each customer. The tie to keep in mind:
+    Ines and Theo press Pay at 8:00 with the same code. Who gets the 20 dollars,
+    and what does the other one see? For the crowd, a tiny cap of 6 uses, kept
+    as three counts of 2.
+  values:
+    shop: Lumo
+    customer: Ines
+    brother: Theo
+    farmer: Dex
+    shopper: Mara
+    lamp: 80 dollars
+    open_code: SPRING10
+    single_code: K7QM-2XRD-9HWT
+    capped_code: NOON15
+    tie: '8:00'
+    dex_accounts: 40
+    dex_cards: 5
+    dex_addresses: 1
+
+scope:
+  asks:
+    - you: What kinds of codes are there?
+      them: Three. Some are open to anyone, some work for one order only, and some stop after a total number of orders.
+    - you: Can a customer pass a code on?
+      them: Yes. A mailed code works for whoever spends it first. But only once.
+    - you: Does a capped code also have a limit for each customer?
+      them: Usually one order each. The shop chooses when it sets the code up.
+    - you: May we go over a cap by a few?
+      them: No. The shop budgets for {{noon_cap}} and pays for each one.
+    - you: How big is a mailing, and how big is a rush?
+      them: Up to {{batch_codes}} in one mailing. When NOON15 goes out to every phone, expect {{hot_redeems}}.
+    - you: What if the order isn't paid, or is cancelled?
+      them: The customer keeps the code. After the parcel ships, a return doesn't bring the code back.
+    - you: How sure must we be that one person has two accounts?
+      them: Don't turn away real customers to catch every cheat. Make cheating not worth the trouble.
+  must:
+    - Let the shop create codes, a single one or millions at once, and give each customer on a list their own.
+    - Tell a cart whether a code works, and what it takes off.
+    - Redeem a code with an order, and never past any of its limits.
+    - Give the use back when the order isn't paid.
+    - Keep one person from using many accounts to pass a one-each limit.
+  well:
+    - 'A check is answered within 50 milliseconds for 99 carts in 100, at {{check_rate}}.'
+    - A code is never spent twice, whatever crashes or is sent again.
+    - The shopper hears a no before their card is charged.
+  not_now:
+    - Charging cards. Lumo's checkout service does that, and we work beside it.
+    - Choosing who deserves an offer. The shop brings the list.
+    - Gift cards, which hold a balance, and loyalty points.
+
+numbers_that_matter:
+  - n: batch_codes
+    decides: 'Making and mailing codes is a long job. It will be interrupted, and must carry on without giving anyone two. Step 8.'
+  - n: check_rate
+    decides: 'Carts look far more often than they buy, so a look must not cost the database a visit. Step 9.'
+  - n: hot_redeems
+    decides: 'They all add to the same count, and one row can''t change that often. Step 10.'
+
+steps:
+  - id: open-code
+    title: Take money off with a code everyone shares
+    reason:
+      kind: requirement
+      says: 'Lumo puts SPRING10 on its front page. Anyone who types it gets 10% off until Sunday.'
+    idea: >-
+      Two tables in one database. A campaign is the offer: what it takes off, the
+      smallest order, when it starts and ends. A code is a word that points to a
+      campaign. The cart sends the code and its items to the coupon service, which
+      finds the code, reads its campaign, and answers with the money off. Our
+      server works the discount out, never the phone. When the shopper presses
+      Pay, checkout, the shop's service that takes orders and charges cards, asks
+      again and uses that answer.
+    moves: [simplest-design, real-sql]
+    worked: >-
+      Ines's 80 dollar lamp with SPRING10: the code points to "10% off, any order,
+      until Sunday", so 8 dollars come off and she pays 72.
+    cost: Two small reads for each cart that asks.
+    leaves_open: Nothing remembers that a code was used. That's fine for SPRING10. Ines's code is worth 20 dollars once.
+    numbers: []
+    term: campaign
+    pictures: [map:open-code, code-tables]
+    ask: Anyone can use SPRING10, as often as they like. What do we need to store, and who works out the discount?
+    wrong:
+      - says: 'Let the app work out the discount and send the total'
+        breaks: 'anyone can change what their phone sends, and name their own price'
+      - says: 'Put the discount on the code itself, with no campaign'
+        works_at_a_cost: 'fine for one code; with a mailing of millions, changing the end date means changing millions of rows'
+    exit: Why are a code and its campaign two rows rather than one?
+
+  - id: one-use
+    title: Let one code be spent once
+    reason:
+      kind: example
+      says: >-
+        Ines and Theo press Pay at 8:00 with the same code. Checkout asks "is it
+        unused?" for each, both hear yes, and both mark it used. Lumo gives 20
+        dollars away twice.
+    idea: >-
+      Asking and marking must be one act. Checkout now sends a redeem as Pay is
+      pressed, before it charges the card. A redeem is one statement: mark this
+      code used by this order, only if no order has it. Only one statement at a
+      time can change a given row; the second waits, then looks again. So Ines's
+      changes the row and Theo's, a moment later, changes none. No row changed
+      means no discount. So there are two calls from here on. A check looks, and
+      can be wrong a second later. A redeem decides. Theo's cart wasn't lying: the
+      code was free when it looked. He hears "this code has just been used, your
+      total is 80 dollars" before anything is charged.
+    moves: [wrong-answer-failing, real-sql, options-with-verdicts]
+    options:
+      - try: 'Read the code, then mark it used'
+        verdict: breaks
+        why: 'both orders read "unused" before either one marks it'
+      - try: 'Take a lock on the code in a separate lock service, then read and mark'
+        verdict: 'works at a cost'
+        why: 'one more service on the way to Pay, and a lock that runs out while its owner is stalled lets a second one in'
+      - try: 'One statement that marks it only if it''s unused'
+        verdict: 'our pick'
+    cost: A write for each redeemed code, and a shopper can hear no at Pay after a yes in the cart.
+    leaves_open: One row can say who spent one code. NOON15 has two limits at once, one across everybody and one for each customer.
+    numbers: []
+    term: conditional-update
+    pictures: [map:one-use, two-reads, one-statement]
+    ask: Ines and Theo press Pay at the same moment with the same code. How do we make sure only one gets the 20 dollars?
+    wrong:
+      - says: 'Read the code, and if it''s unused, mark it used'
+        breaks: 'both read "unused" before either marks it, and the code is spent twice'
+      - says: 'Mark it used when the cart checks it'
+        breaks: 'someone who only looks, and never buys, uses up the code'
+      - says: 'Lock the code in a separate lock service first'
+        works_at_a_cost: 'one more service that can fail, and a lock can run out while its owner still thinks it has it'
+    exit: What can a redeem promise that a check can't, and why?
+
+  - id: every-limit
+    title: Apply every limit, or none
+    reason:
+      kind: example
+      says: >-
+        NOON15 has two limits, {{noon_cap}} in all and one for each customer, but
+        our mark on a code records only one. Count both, one after the other, and
+        this happens: Theo, who has used his, tries again. The total goes up by
+        one, then his own limit says no. That use is gone, and nobody got it.
+    idea: >-
+      Write each limit as a row with a count and a ceiling: one row for everybody
+      together, one for each customer who uses the campaign, and one, with a
+      ceiling of 1, for a single code like Ines's, in place of the mark from step 2. Using a
+      limit is that same statement: add one, only if the count is below the ceiling.
+      A customer's first use has no row yet, so create it at 0 if it's missing, then add one. A
+      redeem now changes several rows, so it runs as one transaction: either every
+      row changes or none does. If any limit says no, the rest are undone, and the
+      shopper hears which limit it was. A redemption row, written with them,
+      records the order, the code, the customer and the money off.
+    moves: [wrong-answer-failing, real-sql]
+    worked: >-
+      Theo's first NOON15 order: his row goes from 0 to 1, everybody's from 41 to
+      42. His second: everybody's goes to 43, his own is already at its ceiling of
+      1, so the transaction is undone and everybody's reads 42 again.
+    cost: Every NOON15 redeem changes the same "everybody" row, so they queue for it. Fine on a quiet day; step 10 comes back to it.
+    leaves_open: The database now decides correctly. But its answer travels back over a network, and answers get lost.
+    numbers: [noon_cap]
+    term: transaction
+    pictures: [map:every-limit, 'limit-rows:apart', 'limit-rows:together']
+    ask: NOON15 has a total limit and a limit for each customer. A redeem passes one and fails the other. What should be left behind?
+    wrong:
+      - says: 'Check both limits first, then change both rows'
+        breaks: 'another order can take the last use between the check and the change'
+      - says: 'If the second limit fails, subtract one from the first'
+        works_at_a_cost: 'a server that dies before the subtraction loses that use for good'
+      - says: 'Count the redemptions each time'
+        breaks: 'two orders both count one below the cap, and both get in; the count also gets slower with every order'
+    exit: Theo's second try fails on his own limit. What happened to the total, and why?
+
+  - id: resend
+    title: Give a repeated request the same answer
+    reason:
+      kind: example
+      says: >-
+        Ines's redeem works, and the reply is lost on the way. Checkout sends it
+        again. The code is already used, so Ines is told someone else has spent her
+        code. It was her.
+    idea: >-
+      Checkout gives each order an id before its first redeem, and sends the same
+      id every time it retries. The redemption row is keyed by that id, and is the first
+      thing the transaction writes. If the row is already there, nothing changes and the
+      saved answer goes back: yes, 20 dollars off. So the same order asking twice
+      hears the same yes, and Theo's order, with another id, still hears no.
+    moves: [wrong-answer-failing, tiny-example]
+    cost: Checkout must save one id for one order and keep it through every retry. A changed cart is a new order, with a new id.
+    leaves_open: The code is marked used when Pay is pressed. The card hasn't been charged yet, and it may be declined.
+    numbers: []
+    term: idempotency-key
+    pictures: [lost-reply, same-answer]
+    ask: The redeem worked, but checkout never heard back, so it asks again. What should the second request hear?
+    wrong:
+      - says: 'Nothing special: the code is used, so say no'
+        breaks: 'the shopper who spent the code is refused by her own first request'
+      - says: 'If the same customer asks again, say yes'
+        breaks: 'Ines could put one code on two different orders'
+      - says: 'Never retry a redeem'
+        breaks: 'checkout doesn''t know if the code was spent, so it either charges full price or loses the code'
+    exit: How does the service tell a retry from a second attempt to spend the code?
+
+  - id: reserve
+    title: Keep the code while the card is charged
+    reason:
+      kind: example
+      says: >-
+        Ines's card is declined. She closes the page. Her code says used, no order was
+        paid, and neither she nor Theo can ever spend it.
+    idea: >-
+      Give a redeem two halves, with the card between them. Pay reserves the code: it
+      belongs to this order, and nobody else can take it. Then checkout charges the
+      card. When the order is paid, checkout confirms. When it's cancelled, checkout
+      releases. Where the order stands is kept on its redemption row: reserved, then used or
+      released. A confirm moves reserved to used and nothing else. A release
+      moves reserved to released, and only if that row changed does it lower every
+      limit the order counted against, in the same transaction. So a second release changes nothing.
+      A release that arrives before its redeem writes the row itself, already released, and lowers
+      nothing, so the late redeem hears no. The reservation follows the order, not the card. If
+      Ines tries a second card on the same order, the code is still hers. If she
+      changes her cart, checkout cancels the old order and releases it,
+      then redeems under the new id; while the bank owes an answer about a charge, she waits. Checkout cancels an unpaid order after
+      {{order_deadline}}.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Mark it used at Pay, and leave it so'
+        verdict: breaks
+        why: 'a declined card burns the code'
+      - try: 'Charge first, then redeem'
+        verdict: breaks
+        why: 'Ines and Theo are both charged the lower price, and one of them has no code to cover it'
+      - try: 'Reserve, charge, then confirm or release'
+        verdict: 'our pick'
+    worked: >-
+      8:00, Ines's order reserves the code; Theo is told another order is using
+      it. Her card is declined and she leaves. At 8:15 checkout cancels her order
+      and the code is free. Theo tries again, reserves it, pays, and it's used.
+    cost: A code can be tied up for {{order_deadline}} by someone who never pays. NOON15 can look full, then open again as orders are cancelled.
+    leaves_open: This only works if checkout always comes back to confirm or release. A server that dies says nothing.
+    numbers: [order_deadline]
+    term: reservation
+    pictures: [map:reserve, code-states]
+    ask: Should the code be spent before the card is charged, or after?
+    wrong:
+      - says: 'After: charge the card, then redeem'
+        breaks: 'both are charged the lower price before either learns who has the code'
+      - says: 'Before: mark it used, and give it back if the card is declined'
+        works_at_a_cost: 'that''s nearly it; without a state between free and used, nobody can tell a paid order from one still trying'
+      - says: 'When she gives up, take one off each count'
+        breaks: 'the request may be sent twice, take off two, and let one order too many past the cap'
+    exit: Ines's first card is declined and she tries another. Who has the code in between, and why?
+
+  - id: settle
+    title: Settle a code nobody came back for
+    reason:
+      kind: example
+      says: >-
+        Now say Ines's card works. Checkout charges it, and the checkout server dies
+        before it confirms. The code stays reserved. Is it used or free?
+    idea: >-
+      The coupon service can't know, and mustn't guess. The order knows. A sweeper, a small
+      job that runs every minute, finds reservations older than
+      {{order_deadline}} and asks checkout how each order ended. Paid: confirm it.
+      Cancelled: release it. Still open: leave it and ask again. It's
+      safe because a cancelled order stays cancelled: checkout cancels an unpaid order after
+      {{order_deadline}}, unless its charge is still unanswered, and never takes an order from cancelled to paid.
+      If the sweeper and checkout both release, the second changes nothing (step 5).
+      When a redeem finds a code reserved by another order, it can ask about that
+      order straight away. That helps when the order has ended and nobody said so. An
+      order still open keeps its code.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Release every reservation after {{order_deadline}}'
+        verdict: breaks
+        why: 'Ines paid with the code, it goes free, and Theo spends it again'
+      - try: 'Mark it used after {{order_deadline}}'
+        verdict: breaks
+        why: 'every shopper who walked away loses the code, and NOON15 fills up with orders nobody paid for'
+      - try: 'Ask how the order ended'
+        verdict: 'our pick'
+    cost: While checkout is down, old reservations wait. The codes in them stay tied up, but none is spent twice.
+    leaves_open: One code now survives everything around it. Lumo wants to mail millions of them, each worth 20 dollars to whoever types it.
+    numbers: [order_deadline]
+    term: reconciliation
+    pictures: [map:settle, silent-server]
+    ask: A code has been reserved for an hour, and checkout never said how the order ended. What do we do with it?
+    wrong:
+      - says: 'Free it after a time limit'
+        breaks: 'the order may be paid, and then the code is spent twice'
+      - says: 'Keep it reserved until someone says otherwise'
+        breaks: 'no one will, so codes are lost and the cap slowly fills with orders that don''t exist'
+    exit: Why does the sweeper ask about the order instead of using a time limit?
+
+  - id: guess
+    title: Make codes nobody can guess
+    reason:
+      kind: number
+      n: short_hit
+      says: >-
+        With {{live_codes}} waiting to be used, a code of 8 characters can be
+        found by trying at random. At {{guess_rate}}, one works about every
+        {{short_hit}}.
+    idea: >-
+      A code is a bearer note: whoever types it has it. So its strength is how
+      rare a real code is among all the codes someone could type. Draw each
+      character at random, by a generator made for secrets, from 31 letters and
+      digits that can't be mistaken for each other: no 0 or O, no 1, I or L. Each extra character
+      makes a hit 31 times rarer. With 12 characters, the same guessing finds
+      one in about {{long_hit}}. Then count wrong codes for each account and each
+      network address, and make them wait after a few. The length is what protects us, since a
+      guesser can spread over many addresses; the limit on wrong codes makes it
+      slower still.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: 'Count up: LUMO-000001, LUMO-000002'
+        verdict: breaks
+        why: 'one code tells you all the others'
+      - try: '8 random characters'
+        verdict: breaks
+        why: 'a hit about every {{short_hit}}'
+      - try: 'A code that carries its own signature, so no list is needed to check it'
+        verdict: 'works at a cost'
+        why: 'longer to type, and we still need a row to know it was spent'
+      - try: '12 random characters, in groups of four'
+        verdict: 'our pick'
+    cost: Twelve characters to type. Most people tap a link in the mail that fills the code in. The counts of wrong codes sit in memory, so a restart forgets them; the length still holds.
+    leaves_open: Good codes, made one at a time. A mailing needs millions, each in the right hands.
+    numbers: [live_codes, guess_rate, short_hit, long_hit]
+    term: keyspace
+    pictures: [map:guess, code-lengths]
+    ask: Someone writes a script that tries random codes in a cart. What decides how often it finds a real one?
+    wrong:
+      - says: 'Block an address after a few wrong codes'
+        works_at_a_cost: 'it slows one machine; a script on thousands of addresses keeps going, so the code itself must be long enough'
+      - says: 'Use the customer''s number with some letters mixed in'
+        breaks: 'once someone sees the pattern in two codes, they can make the rest'
+    exit: What do four more characters buy, and why isn't a limit on wrong codes enough alone?
+
+  - id: mailing
+    title: Give everyone on a list one code
+    reason:
+      kind: number
+      n: batch_codes
+      says: >-
+        Lumo asks for {{batch_codes}}, one for each customer on a list. The job
+        takes a while, and its server can die in the middle. Who has a code, and who
+        would get a second?
+    idea: >-
+      Save the list first, so it can't change under the job. Cut it into chunks
+      of {{chunk_codes}}. For each chunk, one transaction draws a code
+      for each customer, writes the rows, and notes that the chunk is done. A chunk is
+      written whole or not at all, so after a crash the job carries on with
+      the chunks not marked done. The database takes one code for each
+      customer in a campaign, so a customer listed twice is skipped, and a code that already exists is
+      drawn again. Only then does a separate sender mail the codes, reading
+      them from the rows. If the sender dies and mails someone twice, both mails
+      show the same code.
+    moves: [wrong-answer-failing, numbered-flow, options-with-verdicts]
+    options:
+      - try: 'Make a code as each mail goes out, and save it after'
+        verdict: breaks
+        why: 'a crash in between leaves a customer with a code our database has never seen'
+      - try: 'Write all of them in one transaction'
+        verdict: 'works at a cost'
+        why: 'a crash near the end throws every code away, and the job starts again from nothing'
+      - try: 'Chunks, each marked done with its rows, and mail afterwards'
+        verdict: 'our pick'
+    cost: >-
+      The rows take about {{batch_time}} at a pace that leaves the database room
+      for people paying. The mail takes longer, at whatever pace the mail
+      provider allows. And someone may get two mails.
+    leaves_open: Millions of people have a code. They open their carts, and every cart asks us if it's good.
+    numbers: [batch_codes, chunk_codes, batch_time]
+    term: checkpoint
+    pictures: [map:mailing, 'chunks:first-run', 'chunks:after-a-crash']
+    ask: The job dies halfway through the list. How does it carry on without giving anyone two codes or none?
+    wrong:
+      - says: 'Start the list again'
+        breaks: 'everyone already served gets a second code worth 20 dollars'
+      - says: 'Remember the last customer mailed, and carry on after them'
+        works_at_a_cost: 'the mail and the note are two acts; a crash between them repeats a customer, so the code must already be on record'
+      - says: 'Mail a link, and give out a code when it''s tapped'
+        works_at_a_cost: 'a good design for a small stock of codes; it moves the same one-each rule to the moment of the tap'
+    exit: Why are the codes on record before the first mail goes out?
+
+  - id: quick-check
+    title: Answer carts from memory
+    reason:
+      kind: number
+      n: check_reads
+      against: db_reads
+      says: >-
+        A cart asks again each time it changes: {{check_rate}}, and each check
+        looks up the code, its campaign and the customer's limit. That's
+        {{check_reads}}, and one database serves {{db_reads}}.
+    idea: >-
+      A check only looks, and the redeem decides, so a check may be a little out
+      of date. Use that. There are few campaigns and every cart needs them, so each
+      coupon server keeps them all in its own memory, and refreshes them every
+      {{full_age}}, with whether each has reached its cap. A code and a
+      customer's limit go in a cache, a store in memory shared by the servers. A cart's first
+      check loads them, and its next ones find them there. That's one short trip, a few milliseconds, and a
+      read of the database on a miss or a no still fits in 50. It leaves the
+      database about {{miss_reads}}, plus the noes. The two answers
+      aren't equal. An old yes is put right at Pay. An old no isn't put right by
+      anything: the shopper gives up on a good code. So before we say no to a
+      single code or a customer, we read the database.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Read copies of the database'
+        verdict: 'works at a cost'
+        why: 'they can carry the reads, with a trip for each lookup and more machines, for answers that rarely change'
+      - try: 'Count and mark codes in the cache too'
+        verdict: breaks
+        why: 'a cache may drop or lose what it holds, and then a spent code is free again'
+      - try: 'Checks from memory, redeems in the database'
+        verdict: 'our pick'
+    cost: >-
+      A shopper can see "20 dollars off" and hear no at Pay, before being charged. A cap that
+      opens again shows full for up to {{full_age}} more. If the cache is lost,
+      checks fall back to the database, slowed down so that Pay keeps its share, and the carts
+      left out say "we'll check this code when you pay".
+    leaves_open: Looking is cheap now. Redeeming still goes to the database, and at noon a crowd redeems one code.
+    numbers: [check_rate, check_reads, db_reads, miss_reads, full_age]
+    term: cache
+    pictures: [map:quick-check, read-load, old-answers]
+    ask: Carts ask far more often than people pay. Which answers may be a few seconds old, and which may not?
+    wrong:
+      - says: 'Keep everything in the cache, and mark codes used there'
+        breaks: 'a cache can lose what it holds, and then a spent code is free again'
+      - says: 'Never use an old answer, since a code is money'
+        works_at_a_cost: 'every look pays for certainty that the redeem gives anyway'
+    exit: Why may we show an old yes, but not an old no?
+
+  - id: split-count
+    title: Let a crowd redeem one code
+    reason:
+      kind: number
+      n: hot_redeems
+      against: row_rate
+      says: >-
+        NOON15 reaches every phone at noon, and {{hot_redeems}} follow. Each adds
+        one to the same row, which is locked for about {{lock_ms}} each time, so one row takes
+        {{row_rate}}. The line grows by {{queue_rate}}, and every Pay hangs.
+    idea: >-
+      The database has room: at 6 rows an order, two of them from step 11, the crowd makes {{rush_writes}}, and we assume
+      it takes {{db_writes}}. One row doesn't. So give everybody's limit many rows. Cut the cap
+      into {{cap_parts}}, each with its own count and its own share of the
+      {{noon_cap}}. A redeem picks a part at random and adds one if that part
+      has room. If it's full, it tries another. The shares add up to the cap,
+      so the cap can't be passed, however the crowd falls. The redemption
+      remembers its part, so a release goes back to the right one. The crowd's
+      count is changed last in the transaction, so its lock is short. A server that finds every
+      part full marks the campaign full in its own memory and says no from there; the others learn
+      at their next refresh. That's an old no, which step 9 warned about. We accept it here,
+      for at most {{full_age}} after a use comes back, to keep the crowd off the rows.
+    moves: [breaking-number, tiny-example, options-with-verdicts]
+    options:
+      - try: 'A bigger database'
+        verdict: breaks
+        why: 'the wait is for one row''s lock, not for the machine'
+      - try: 'One count in a store in memory, such as Redis'
+        verdict: 'works at a cost'
+        why: 'fast enough, but the count and the redemptions now live in two places, and a copy a moment behind gives the last uses out again after a failure'
+      - try: 'Many rows, each with its share of the cap'
+        verdict: 'our pick'
+    worked: >-
+      A cap of 6, kept as three parts of 2. Five redeems land 2, 2 and 1. The
+      sixth picks the first part: full. It tries the second: full. The third has
+      room. The seventh finds all three full and hears no.
+    cost: Near the end some parts fill before others, so a redeem may try several. The total used is now a sum over the parts.
+    leaves_open: Every limit holds. But "one for each customer" counts accounts, and an account is free.
+    numbers: [hot_redeems, row_rate, lock_ms, cap_parts, noon_cap, rush_writes, db_writes, queue_rate]
+    term: sharded-counter
+    pictures: [map:split-count, row-load, 'parts-of-a-cap:one-count', 'parts-of-a-cap:three-parts', 'parts-of-a-cap:nearly-full']
+    ask: The crowd sends {{hot_redeems}} for one code, and its count is one row that takes {{row_rate}}. What do we change?
+    wrong:
+      - says: 'A bigger database, or more copies of it'
+        breaks: 'every redeem still waits for the same row'
+      - says: 'Let everyone in, and count afterwards'
+        breaks: 'the shop agreed to pay for {{noon_cap}} and no more'
+      - says: 'Keep the count in memory, such as in Redis'
+        works_at_a_cost: 'it''s quick, but count and redemptions are in two places, and a failure can bring back uses already given'
+    exit: Why can't the cap be passed, even though no redeem sees the whole count?
+
+  - id: one-person
+    title: Count people, not accounts
+    reason:
+      kind: example
+      says: >-
+        Dex opens 40 accounts and uses NOON15 on each. To our limit of one for each
+        customer, he is 40 customers.
+    idea: >-
+      An account costs nothing, so count what costs something. To gain from a
+      coupon, Dex must pay with a card and have a parcel arrive somewhere. By
+      Pay we know both. So a redeem adds two more limit rows, next to
+      the customer's: one for the card, one for the delivery address. They are the rows
+      of step 3, in the same transaction, given back the same way. The card is
+      known by its fingerprint, an id the payment provider gives that's the same whichever
+      account the card is typed into. A card gets one use, like a customer.
+      An address gets {{address_limit}}, because families and flatmates share
+      one; it's put in one standard form first, so "Flat 4" and "#4" count together.
+      If Ines switches cards on the same order, checkout sends a change of card before it
+      charges. In one transaction, the new card's row goes up, the old one's goes down, and the
+      redemption records the new card. If the new card has had its use, the answer is no, and nothing is charged.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'One use for each network address'
+        verdict: breaks
+        why: 'a whole office or phone network shares one, and Dex can change his in a second'
+      - try: 'Ask for an identity document'
+        verdict: 'works at a cost'
+        why: 'it nearly ends farming, and most customers leave rather than show one for 15 dollars'
+      - try: 'One for each card, a few for each delivery address'
+        verdict: 'our pick'
+    worked: >-
+      Dex's 40 accounts share 5 cards and one address. By account, all 40 get
+      15 dollars. By card, at most 5. By address, {{address_limit}}. To get
+      more he needs new cards and more addresses; at a pick-up point only the cards hold him.
+    cost: >-
+      It limits farming, and doesn't end it: someone with many cards and many
+      addresses still gets through, and the same card saved in a phone wallet can look like a
+      different card. And in a shared house, a fourth real customer hears no. Support can
+      let them through. A pick-up point is shared by thousands, so it isn't counted.
+    leaves_open: Nothing. This is the final design.
+    numbers: [address_limit]
+    term: card-fingerprint
+    pictures: [map:one-person, 'forty-accounts:by-account', 'forty-accounts:by-card-and-address']
+    ask: Dex has 40 accounts, so he looks like 40 customers. What could we count that he can't make for free?
+    wrong:
+      - says: 'Limit each network address'
+        breaks: 'an office shares one address, and a farmer changes his in a second'
+      - says: 'Limit each device'
+        works_at_a_cost: 'a useful hint, but clearing the app or the browser makes a new device'
+      - says: 'One use for each delivery address, strictly'
+        breaks: 'a family or a shared house gets one between them'
+    exit: Why does a card get one use and an address a few?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-mailing
+      title: A mailing, from the shop to the inbox
+      lines:
+        - Lumo creates a campaign, 20 dollars off one order, and uploads its list of customers.
+        - The maker saves the list and cuts it into chunks of {{chunk_codes}}.
+        - For each chunk, it draws the codes and writes one for each customer, and marks the chunk done with them.
+        - The sender reads the rows and mails each customer their code.
+        - It marks each mail sent once the mail provider has taken it.
+    - id: flow-order
+      title: Mara's order, from cart to paid
+      lines:
+        - Mara adds a second cushion, and her cart asks about NOON15 again. A coupon server checks the campaign in its memory and her limit in the cache, and shows 15 dollars off.
+        - She presses Pay. Checkout gives the order an id and asks the coupon service to redeem.
+        - One transaction writes the redemption, counts her account, her card and her address, and last adds one to a part of the cap.
+        - The answer goes back, reserved, with 15 dollars off, and checkout charges her card.
+        - The order is paid. Checkout confirms, and the redemption goes from reserved to used.
+        - If checkout never confirms, the sweeper asks it how the order ended.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: failover
+    title: 'When the database or the service is down'
+    covers: 'a redeem counts only once a second copy has it, so a failover loses no spent code; why that is most of the time a row stays locked; two copies, so that one slow copy stops nothing; and what the shopper sees while coupons are down: pay full price now, as a new order, or keep the cart'
+    pictures: [copy-first]
+  - id: count-in-memory
+    title: 'Keeping the cap in memory instead'
+    covers: 'the count in a store such as Redis: one step that checks and adds, what a failure gives back, repairing the count from the redemption rows, and when a shop that can pass its cap by a few should choose it'
+  - id: two-codes
+    title: 'Two codes on one order'
+    covers: 'which campaigns may be combined, percent before or after money off, reserving both or neither, and taking rows in one fixed order, the crowds'' parts last, so that two orders never each hold what the other needs'
+    pictures: [crossed-locks]
+  - id: returns
+    title: 'Cancelled orders and returns'
+    covers: 'a paid order cancelled before it ships gives the use back once, whether our row says reserved or used; splitting the money off across the items so that a return refunds what was really paid'
+    pictures: [split-refund]
+  - id: change-campaign
+    title: 'Stopping or changing a live campaign'
+    covers: 'a redeem reads the campaign from the database, so a stop holds at Pay at once while carts catch up; orders already reserved keep their price; raising or lowering a cap that is cut into parts'
+  - id: find-farms
+    title: 'Finding farms afterwards'
+    covers: 'linking accounts that share cards, addresses and devices, looking at the groups before parcels ship, what is done to a farm, measuring how many real customers are hit, and keeping cards and addresses only as keyed hashes for a limited time'
+    pictures: [linked-accounts]
+  - id: more-databases
+    title: 'More than one database, or region'
+    covers: 'when one database stops being enough, splitting by campaign and why a single code then stays on one shard, and a cap across two regions as a share for each, moved between them when one runs low'
+    pictures: [two-regions]
+
+pictures:
+  - id: question
+    shows: 'Ines and Theo, two carts, one code: both say 20 dollars off, and both press Pay at 8:00'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [open-code, one-use, every-limit, reserve, settle, guess, mailing, quick-check, split-count, one-person]
+    note: >-
+      Cart, checkout, coupon service and database first; one-use adds the redeem arrow, every-limit the limit rows, reserve the
+      confirm or release, settle the sweeper, guess the wrong-code limit, mailing the maker and the sender, quick-check the cache,
+      split-count the parts of a cap, one-person the card and address limits. resend shows the stage before.
+  - id: code-tables
+    shows: 'SPRING10 and Ines''s code, each pointing to its campaign'
+    kind: 'two small tables with arrows'
+    look: sketch
+    where: open-code
+  - id: two-reads
+    shows: 'Ines and Theo both read the code, then both mark it'
+    kind: sequence
+    look: sketch
+    where: one-use
+  - id: one-statement
+    shows: 'The same tie, with asking and marking in one statement'
+    kind: sequence
+    look: sketch
+    where: one-use
+  - id: limit-rows
+    shows: 'Theo''s second NOON15: the two limit rows changed one after the other, then together'
+    kind: 'rows with counts and ceilings, two stages'
+    look: sketch
+    where: every-limit
+    stages: [apart, together]
+  - id: lost-reply
+    shows: 'Ines''s redeem works, the reply is lost, and her retry is refused'
+    kind: sequence
+    look: sketch
+    where: resend
+  - id: same-answer
+    shows: 'The redemption row, keyed by order: Ines''s retry and Theo''s order each look for theirs'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: resend
+  - id: code-states
+    shows: 'Free, reserved, used, and what moves a code between them'
+    kind: 'state diagram'
+    look: sketch
+    where: reserve
+  - id: silent-server
+    shows: 'Reserved, charged, no word, then the sweeper asks: the code''s state along the clock'
+    kind: 'timeline with two rows, the order and the code'
+    look: clean
+    where: settle
+  - id: code-lengths
+    shows: '8 characters against 12: how long until a random guess works'
+    kind: 'hand-made drawing, two codes with their waits'
+    look: sketch
+    where: guess
+  - id: chunks
+    shows: 'A list cut into chunks: some done, one lost in a crash, and that one done again'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: mailing
+    stages: [first-run, after-a-crash]
+  - id: read-load
+    shows: 'Lookups a second: every check on the database, what one database serves, and what is left with memory'
+    kind: 'bar chart to scale'
+    look: clean
+    where: quick-check
+  - id: old-answers
+    shows: 'An old yes and an old no, followed to Pay'
+    kind: 'two short paths side by side'
+    look: sketch
+    where: quick-check
+  - id: row-load
+    shows: 'NOON15''s redeems a second against what one row takes'
+    kind: 'bar chart to scale'
+    look: clean
+    where: split-count
+  - id: parts-of-a-cap
+    shows: 'A cap of 6 as one count, as three parts of 2, and with the sixth and seventh redeem looking for room'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: split-count
+    stages: [one-count, three-parts, nearly-full]
+  - id: forty-accounts
+    shows: 'Dex''s accounts counted one by one, then by the cards and the address they share'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: one-person
+    stages: [by-account, by-card-and-address]
+  - id: flow-mailing
+    shows: 'A mailing, from the shop to the inbox'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-order
+    shows: 'Mara''s order, from cart to paid'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What is stored where, and what each table is keyed by'
+    kind: table
+    look: clean
+    where: final
+  - id: copy-first
+    shows: 'A redeem saved on two machines, the main database dying, and the retry answered by the copy'
+    kind: sequence
+    look: sketch
+    where: failover
+  - id: crossed-locks
+    shows: 'Two orders taking the same two codes in opposite order, then in the same order'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: two-codes
+  - id: split-refund
+    shows: '20 dollars off shared across two items, with what was paid for each'
+    kind: 'small table'
+    look: sketch
+    where: returns
+  - id: linked-accounts
+    shows: 'A farm the limits let through, a card for each account and one phone, beside a family at one address'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: find-farms
+  - id: two-regions
+    shows: 'One cap as a share for each region, and a share moved'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: more-databases

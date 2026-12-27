@@ -1,0 +1,198 @@
+# The interviewer's notes for Online Coupon Service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a coupon service for a shop. It makes discount codes and mails them out, tells a cart whether a code works, and takes the money off an order once. How would you start?
+clarifications:
+- ask: What kinds of codes are there?
+  answer: Three. Some are open to anyone, some work for one order only, and some stop after a total number of orders.
+- ask: Can a customer pass a code on to someone else?
+  answer: Yes. A mailed code works for whoever spends it first. But only once.
+  shows: question
+- ask: Does a capped code also have a limit for each customer?
+  answer: Usually one order each. The shop chooses when it sets the code up.
+- ask: May we go over a cap by a few?
+  answer: No. The shop budgets for {{noon_cap}} and pays for each one.
+- ask: What happens if the order isn't paid, or is cancelled?
+  answer: The customer keeps the code. After the parcel ships, a return doesn't bring the code back.
+- ask: Do we charge the card?
+  answer: No. The shop's checkout service takes orders and charges cards. It calls you. It keeps an unpaid order open for {{order_deadline}}.
+- ask: How big is a mailing?
+  answer: Up to {{batch_codes}}, one for each customer on a list the shop brings.
+- ask: How busy are the carts, and how big is a rush?
+  answer: About {{check_rate}} at a busy hour. When one capped code goes to every phone at noon, expect {{hot_redeems}} for it.
+- ask: How fast must a cart hear back?
+  answer: Within 50 milliseconds, 99 times in 100.
+- ask: How sure must we be that one person has two accounts?
+  answer: Don't turn away real customers to catch every cheat. Make cheating not worth the trouble.
+path:
+- phase: 'Scope: the kinds of codes, the caps, a cancelled order'
+  minutes: 5
+  steps: []
+- phase: 'A first design that never gives a discount twice'
+  minutes: 10
+  steps:
+  - open-code
+  - one-use
+  - every-limit
+- phase: 'When a reply, a card or a server fails'
+  minutes: 10
+  steps:
+  - resend
+  - reserve
+  - settle
+- phase: 'Making and mailing the codes'
+  minutes: 8
+  steps:
+  - guess
+  - mailing
+- phase: 'Busy carts, a crowd, and one person with many accounts'
+  minutes: 12
+  steps:
+  - quick-check
+  - split-count
+  - one-person
+probes:
+- step: open-code
+  first: What do you store for a code that anyone can use until Sunday?
+  push:
+  - The shop wants to move the end date of a mailing with millions of codes. What changes?
+  good: Keeps the offer apart from the codes, so one change covers every code. Works out the price on the server, and again at Pay.
+- step: one-use
+  first: A sister and brother press Pay in the same second with the same code. Walk me through both.
+  push:
+  - What exactly does the second one see, and has their card been charged?
+  - What happens between your read and your write?
+  good: Asks and marks in one statement that changes the row only if it's unused, before the card is charged. The second order changes nothing and hears the full price of 80 dollars.
+- step: every-limit
+  first: A code allows {{noon_cap}} in all and one for each customer. How do you hold both limits?
+  push:
+  - The first limit passes and the second says no. What's left in your tables?
+  - A customer uses it for the first time. What does their limit look like?
+  good: Keeps a count and a ceiling for each limit, and changes them all together or not at all. Creates a customer's row at 0 if it's missing.
+- step: resend
+  first: Your service said yes, but checkout never heard it and asks again. What does it get?
+  push:
+  - How do you tell that from another order trying the same code?
+  - The shopper changes the cart and presses Pay again. Same request, or a new one?
+  good: Saves the answer under the order's id, which checkout sends each time. The same order hears the same yes, and another order hears no. A changed cart gets a new id.
+- step: reserve
+  first: The shopper's card is declined. What happened to the code?
+  push:
+  - Checkout sends "give it back" twice. What are your counts now?
+  - They try a second card on the same order. Who has the code meanwhile?
+  - The order is cancelled, and "give it back" reaches you before the first request does. What then?
+  good: Holds the code for the order while the card is charged, then marks it used or gives it back. Each order can be given back only once, so counts never drop twice. Remembers a cancelled order it has never seen, so its late request hears no. The code follows the order, not the card.
+- step: settle
+  first: Checkout charges the card, then its server dies before telling you. What does your table say an hour later?
+  push:
+  - Why not use a time limit?
+  - The bank still hasn't answered about the charge. Is the order paid?
+  good: Asks checkout how the order ended, and marks the code used or frees it. Leaves an open order alone. Sees that a time limit either frees a paid code or burns an unpaid one.
+- step: guess
+  first: Someone writes a script that types random codes. How worried are you?
+  push:
+  - How long should a code be, and why?
+  - You block an address after a few wrong codes. Is that enough?
+  good: Compares possible codes with {{live_codes}} real ones. At {{guess_rate}}, {{short_length}} fall every {{short_hit}} and {{long_length}} every {{long_hit}}. Slows wrong tries down as well, but relies on the length.
+- step: mailing
+  first: The job that makes {{batch_codes}} dies halfway. What does the next server do?
+  push:
+  - Could anyone get two codes, or none?
+  - Your mail provider took a mail, and then the sender died. What does the customer get?
+  good: Writes codes in small groups, each saved together with its done mark. One code for each customer is a rule in the database. Mails only saved codes, so a repeated mail shows the same code.
+- step: quick-check
+  first: Carts make {{check_rate}}. Where do the answers come from?
+  push:
+  - Which old answer hurts more, a yes or a no?
+  - The store in memory goes down at a busy hour. What do carts and Pay see?
+  good: Answers carts from memory and lets the redeem decide. Reads the database before telling one person no. Slows the fallback so that Pay keeps its share, and the cart says the code will be checked at Pay.
+- step: split-count
+  first: At noon, {{hot_redeems}} arrive for one code. What's slow?
+  push:
+  - Would a bigger machine help?
+  - No redeem sees the whole count any more. Can you still go over the cap?
+  good: Sees that one row is locked for about {{lock_ms}} each time, so it takes {{row_rate}}. Gives the cap many rows with a share each, and argues that the shares can't add up to more than the cap.
+- step: one-person
+  first: One person opens 40 accounts to use a one-each code 40 times. What do you do?
+  push:
+  - Four people share a flat, and each has their own account and card. What happens to the fourth?
+  - An honest shopper switches to another card after a decline. What do you count?
+  good: Counts the card and the delivery address as well, with the same rows. One use for a card, a few for an address. Admits that it limits farming and doesn't end it, and that some real customers need support.
+- step: failover
+  first: The database dies a moment after a yes. Is the code spent?
+  push:
+  - What does the shopper see until it's back?
+  good: Answers only once a second copy has the change, so the copy still knows. Offers full price as a new order, or keeping the cart.
+- step: count-in-memory
+  first: Could you keep the cap's count in Redis?
+  good: Yes, at a cost. The count and the redemptions live in two places, and a copy that's a moment behind gives the last uses out again. Fits a shop that can go over by a few.
+- step: two-codes
+  first: A shopper uses two codes on one order. What can go wrong?
+  good: Fixes which discount comes first, holds both or neither, and takes the rows in one fixed order so two orders never each hold what the other needs.
+- step: returns
+  first: A shopper buys a lamp for 80 dollars and a vase for 20, with 20 dollars off, and returns the lamp. How much do they get back?
+  good: 64 dollars. The discount is shared over the items by price when the order is made. The code stays used after shipping.
+- step: change-campaign
+  first: The shop typed 50% by mistake, and wants to stop right now. When does it stop?
+  good: At Pay, as soon as it's saved, since a redeem reads the offer from the database. Carts catch up within {{full_age}}. Orders already held keep their price.
+wrong_roads:
+- says: Read the code, and if it's unused, mark it used
+  exposes: Two orders both read "unused" before either marks it, and the code is spent twice.
+  shows: two-reads
+- says: Charge the card first, then redeem
+  exposes: Two people can both be charged the lower price for one code.
+- says: Free a held code after a time limit
+  exposes: The order may have been paid, and then the code is spent twice.
+- says: Mark codes used in the cache
+  exposes: A cache can lose what it holds, and then a spent code is free again.
+- says: Make a code as each mail goes out, and save it after
+  exposes: A crash in between leaves a customer with a code the service has never seen.
+- says: One use for each network address
+  exposes: A whole office shares one, and a cheat changes theirs in a second.
+levels:
+  mid: Keeps offers and codes apart, and marks a single code used in one statement. Holds a total and a one-each limit together. Handles a repeated request and a declined card once pushed, and answers carts from memory.
+  senior: Reaches reserve, confirm and release without a push, and makes each safe to repeat. Asks how an order ended instead of trusting a time limit. Sizes the code's length, restarts a mailing safely, and sees that the crowd waits for one row.
+  staff: Says which old answers are safe and which lose a sale. Argues why a cap kept in parts can't be passed. Limits farming by what costs money, names the real customers it hurts, and covers a dead database, a lost cache and a campaign stopped halfway.
+rubric:
+- dimension: requirements
+  strong: Asks about the kinds of codes, whether a cap is strict, what a cancelled order does, and how hard to push on cheats.
+  weak: Designs one kind of code, and never asks about caps or unpaid orders.
+  level:
+    mid: Asks about single-use and capped codes once the opening is given.
+    senior: Asks whether a cap may be passed, and what happens when an order isn't paid.
+    staff: Also asks who charges the card, and how much harm to real customers is acceptable.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: guesses against the code''s length, checks against one database, a crowd against one row.'
+  weak: Opens with long arithmetic that decides nothing, or picks a code length with no reason.
+  level:
+    mid: Compares the checks a second with what one database serves.
+    senior: Works out how often a random guess hits, and picks the length from it.
+    staff: Finds the limit of a single row, and separates it from the limit of the machine.
+- dimension: architecture
+  strong: A check that looks and a redeem that decides, limits as rows changed together, a small job that settles old orders, and a mailing apart from the mail.
+  weak: A code table that's read, then updated, with the discount worked out in the app.
+  level:
+    mid: Reaches a coupon service, a database and a cache, with one statement that marks a code.
+    senior: Adds a held state between free and used, and the job that settles orders nobody closed.
+    staff: Ties every part to a failure or a number, and says what may be lost without harm.
+- dimension: deepDive
+  strong: Walks a tie, a lost reply, a decline and a dead server through the tables, and every count ends right.
+  weak: Says "use a lock" or "use a transaction", and can't say what the second shopper sees.
+  level:
+    mid: Finds the gap between reading and marking once shown the tie.
+    senior: Makes the redeem and the give-back safe to repeat, and says what each checks.
+    staff: Covers a repeated request while the cap is full, a card switched mid-order, and an unanswered charge.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: codes tied up by people who never pay, an old yes in the cart, a fourth flatmate refused.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of answering carts from memory once asked.
+    senior: Weighs a count in memory against rows in the database, and picks one for a strict cap.
+    staff: Names who is hurt by each rule, and how the shop would notice.
+- dimension: communication
+  strong: Starts with one code and two people, and adds a part only when something breaks.
+  weak: Draws every part first, and can't say why each is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across the phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, walk the sister and brother through their own tables, and ask what each row says. The good answers above are for judging, not for saying. Listen for three things: whether asking and marking are one act, whether giving a code back twice is harmless, and whether an old held code is settled by asking or by guessing. Marking it used at Pay and freeing it on a decline is close; ask what a repeated message does. A count in Redis is a fair choice only if the candidate says how it could pass the cap, and this shop''s cap is strict. A bigger database and more copies both fail for the crowd at noon, for the same reason. If the candidate asks how long to keep a held code, checkout cancels an unpaid order after {{order_deadline}}, unless the bank hasn''t answered yet. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so that every phase gets asked.'
