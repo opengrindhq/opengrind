@@ -11,6 +11,7 @@ public:
             unordered_set<char> seen(digits.begin(), digits.end());
             if (seen.size() < digits.size()) {
                 repeats++;
+                int repeat = number;  // a digit is there twice: this number counts
             }
         }
         return repeats;

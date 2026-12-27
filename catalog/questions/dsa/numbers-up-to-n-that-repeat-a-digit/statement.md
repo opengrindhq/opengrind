@@ -2,7 +2,7 @@ You are given a positive integer `n`. Count the numbers from 1 to `n`, both incl
 
 The two equal digits don't have to be side by side: 121 counts, because it has 1 twice. Numbers are written without leading zeros.
 
-Return that count. If no number repeats a digit, return 0.
+Return that count.
 
 <figure data-figure="question"></figure>
 

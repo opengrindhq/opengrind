@@ -24,7 +24,7 @@ A number repeats a digit in many ways, but it avoids repeats in only one: every 
 - **Forgetting n itself.** Every digit matched and none repeated, so one number is left uncounted. Let them run `boundary-is-distinct`.
 - **Letting the first digit be zero.** That is a shorter number, counted by length already. Let them run `four-digits`.
 - **Forgetting the shorter numbers.** The walk only counts numbers as long as n. Let them run `ninety-nine`.
-- **Counting a used digit as a choice.** A smaller digit that is in front already makes a repeat. Let them run `example-4`.
+- **Counting a used digit as a choice.** A smaller digit already used in front would repeat, so it is not a choice. Let them run `example-4`.
 - **Walking on after a repeat.** Once n repeats a digit, every number that still matches it does too. Let them run `repeat-in-middle`.
 
 ## Prerequisites

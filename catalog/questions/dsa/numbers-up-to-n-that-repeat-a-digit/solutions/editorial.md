@@ -50,7 +50,7 @@ Counting numbers up to a limit one place at a time is called digit DP. This one 
 
 Take any number below `n` with the same length. It has one first place where it differs from `n`, and its digit there is smaller. We count it at that place and at no other. Shorter numbers are counted by length, and `n` itself is checked at the end.
 
-Forgetting that last check is the usual slip. For `n` = 21 it returns 2, but only 11 repeats a digit. Another is walking on after a repeat. For `n` = 5252 that returns 2355 instead of 2358, because it adds numbers that start with 525.
+Forgetting that last check is the usual slip. For `n` = 21 it returns 2, but only 11 repeats a digit. Another is walking on after a repeat. For `n` = 5252 that returns 2356 instead of 2358, because it also takes 5250 and 5251 as all different.
 
 ### Cost
 

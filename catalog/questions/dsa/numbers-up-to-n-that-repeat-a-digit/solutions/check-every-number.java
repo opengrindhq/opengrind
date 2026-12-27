@@ -9,6 +9,7 @@ class Solution {
             for (char digit : digits.toCharArray()) seen.add(digit);
             if (seen.size() < digits.length()) {
                 repeats++;
+                int repeat = number;  // a digit is there twice: this number counts
             }
         }
         return repeats;

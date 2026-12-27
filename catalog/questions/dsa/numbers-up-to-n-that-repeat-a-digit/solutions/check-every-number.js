@@ -8,6 +8,7 @@ function numDupDigitsAtMostN(n) {
         const digits = String(number);
         if (new Set(digits).size < digits.length) {
             repeats++;
+            const repeat = number;  // a digit is there twice: this number counts
         }
     }
     return repeats;
