@@ -7,7 +7,8 @@ def minimum_vertex_cover(n: int, edges: list[list[int]]) -> int:
     count = 0
     while True:
         v = max(range(1, n + 1), key=lambda x: len(adj[x]))
-        if not adj[v]:
+        most = len(adj[v])
+        if most == 0:
             return count
         for u in adj[v]:
             adj[u].discard(v)
