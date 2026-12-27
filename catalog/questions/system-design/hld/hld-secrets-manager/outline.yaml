@@ -1,0 +1,668 @@
+# Secrets Manager: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-secrets-manager
+
+hard: >-
+  Anything that protects a password seems to need a password of its own: the key
+  that encrypts it, the login a service fetches it with. That chain has to end
+  somewhere nobody can copy. Then the password must change while dozens of running
+  copies still use the old one. And the product can't stop when our service does.
+
+way_in:
+  main: follow-one-thing
+  also: [break-every-step]
+  why: >-
+    A secrets manager sounds like a list of features: encryption, identity, access,
+    logging, changing passwords. Followed through one database password, they stop
+    being a list. The password moves out of the code, and each step asks one
+    question: who can still get it who shouldn't, or what stops the service that
+    should? The answer adds one part. A stolen backup asks for encryption, the
+    encryption key asks for a KMS, an anonymous request asks for identity. An
+    engineer who changes teams links access, logging and changing the password,
+    because ending his access doesn't make him forget. The last steps stop a
+    worker halfway, then stop our own servers.
+
+example:
+  story: >-
+    Checkout is a service with 60 running copies, owned by the Payments team. It logs in
+    to the Orders database with a password. Priya, an engineer on Payments, moves that
+    password out of the code. A backup is stolen. Search, another team's service, asks for
+    the password. Marco leaves Payments, and turns out to have read it, so the password
+    must change while Checkout keeps selling. Then our own servers go down.
+  small: >-
+    One secret, payments/orders-db. It holds a login name and a password together.
+    Version 1 is orders_a with maple-42, the one that was in the code. Version 2 is orders_b with cedar-77. "Current"
+    names the version that readers get. (Real passwords are long and random.)
+  values:
+    service: Checkout
+    team: Payments
+    other_service: Search
+    secret: payments/orders-db
+    version_1: 'orders_a / maple-42'
+    version_2: 'orders_b / cedar-77'
+    checkout_copies: 60
+    changed_at: '10:00'
+    outage_at: '14:00'
+
+scope:
+  asks:
+    - you: Who reads secrets, people or services?
+      them: Mostly services, when they start and while they run. Engineers save them, and seldom need to read one.
+    - you: Can we use the cloud's own key service, or must we build one?
+      them: Use it. It keeps keys inside special hardware, and it runs across the region's zones.
+    - you: Does something we trust start every service?
+      them: Yes. One platform starts every copy, and it knows which service each copy is.
+    - you: May a service pause while its password changes?
+      them: No. Changing a password must not fail a single customer's request.
+    - you: What should happen when the secrets manager is down?
+      them: Services already running must carry on. New copies should wait a minute at most if we lose one zone.
+    - you: If we can't log a read, may we still hand out the secret?
+      them: No. Security would rather have a refused read than one nobody knows about.
+    - you: Who decides which team may read what?
+      them: Each team has a named owner, who decides for that team's secrets.
+  must:
+    - Save a password, API key or certificate, and hand it to a service at run time.
+    - Give each secret only to the services and teams allowed to have it, and take that away again.
+    - Change a secret without breaking the services that use it.
+    - Keep a record of every read, and every refusal.
+  well:
+    - '{{copies}} of services running, each using {{secrets_per_copy}}.'
+    - Running services carry on while we're down.
+    - A stolen copy of our database gives away no secrets.
+  not_now:
+    - Building the key service itself, or the platform that starts services.
+    - Customers' own passwords. Those are only ever checked, never read back, so they're a different problem.
+    - Scanning code for passwords people left in it.
+
+steps:
+  - id: one-place
+    title: Take the password out of the code
+    reason:
+      kind: example
+      says: >-
+        Checkout's database password is written in its code. So it's on every
+        engineer's laptop, on the build machines, and in every old version of the code.
+        Deleting the line today removes none of those copies.
+    idea: >-
+      Keep the password in one place, and let the code hold only its name. Priya
+      saves it as payments/orders-db in a small service of ours: one secrets server with one
+      database, a row per secret. The row keeps the login name and the password together.
+      When a copy of Checkout starts, it asks for that name over an encrypted connection,
+      after checking that it really is our server. It keeps the answer in memory, and logs in to the
+      Orders database. The password itself, maple-42, hasn't changed, and every old version of the code
+      still has it. It must change too, once we can do that without failing an order.
+    moves: [simplest-design, api-call]
+    cost: Checkout now needs our server in order to start.
+    leaves_open: Every team's passwords now sit in one database, in plain text. We've made one very good thing to steal.
+    numbers: []
+    term: null
+    pictures: ['today:one-place', map:one-place]
+    ask: Checkout's password is written in its code. What's the simplest thing that gets it out?
+    wrong:
+      - says: 'Put it in an environment variable'
+        works_at_a_cost: 'the value still sits in some deploy file, copied wherever that file goes, and nobody can say who has read it'
+      - says: 'Delete the line from the code'
+        breaks: 'every old version of the code, and every laptop, still has it'
+    exit: What does Checkout's code hold now, and why isn't maple-42 safe yet?
+
+  - id: encrypt
+    title: Make a stolen backup useless
+    reason:
+      kind: example
+      says: 'A backup of our database is copied to the wrong place. Whoever opens it reads payments/orders-db, maple-42, and every other team''s passwords.'
+    idea: >-
+      The server encrypts each value before it saves it, and decrypts it when a
+      service asks. The database, its copies and its backups only ever hold scrambled
+      bytes. The key must not be in the database, or the thief gets both. For now it's
+      in a file on the secrets server.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Hash the password, as sites do with their users'' logins'
+        verdict: breaks
+        why: 'a hash can''t be turned back, and Checkout needs the real password to log in'
+      - try: 'Encrypt the database''s disk'
+        verdict: 'works at a cost'
+        why: 'it covers a stolen disk, but anyone who can query the database, or export it, still sees plain passwords'
+      - try: 'Encrypt each value in the server, before it is saved'
+        verdict: 'our pick'
+    cost: The key now matters more than any password. If we lose it, every secret is gone. If it leaks, every secret is out.
+    leaves_open: The key is a secret in a file, the very thing we set out to stop. A thief with that file and a backup reads everything.
+    numbers: []
+    term: encryption-at-rest
+    pictures: ['stolen-row:encrypt', map:encrypt]
+    ask: Someone has a copy of our database. How do we make sure it tells them nothing?
+    wrong:
+      - says: 'Hash the values'
+        breaks: 'Checkout needs the real password back, and a hash can''t be undone'
+      - says: 'Encrypt the disk'
+        works_at_a_cost: 'it covers a stolen disk, but an export or a query still shows plain passwords'
+      - says: 'Encrypt the values, and keep the key in the same database'
+        breaks: 'the backup then holds the key next to what it opens'
+    exit: Why can't we hash these passwords, as a site does with its users' logins?
+
+  - id: master-key
+    title: Keep the key where nobody can copy it
+    reason:
+      kind: example
+      says: 'The key is a file on our server. Someone who copies that file, and a backup, can read every secret at home, for years, without us knowing.'
+    idea: >-
+      End the chain at a key that can be used but not copied out. A KMS, a key management
+      service, holds a master key inside its hardware. You send it something small, it encrypts
+      or decrypts that with the master key, and the master key never comes out. So the
+      server makes a fresh key for each version of each secret, a data key. It encrypts maple-42 with the data
+      key, asks the KMS to encrypt the data key too, stores both encrypted things
+      side by side, and forgets the plain data key. To read, it sends the encrypted data key to the
+      KMS, gets the plain one back, and decrypts the value itself.
+    worked: >-
+      The row for payments/orders-db holds two things: maple-42 encrypted with data key
+      K1, and K1 encrypted by the master key. A thief with the row has a locked box, and
+      a second locked box with its key inside. The only thing that opens the second box is in the KMS.
+    moves: [one-hard-idea, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Have the KMS encrypt every value directly'
+        verdict: 'works at a cost'
+        why: 'fine for a short password, but a KMS takes only a few kilobytes, which a certificate with its chain can pass, and it then sees every secret'
+      - try: 'One data key for all secrets, opened when the server starts'
+        verdict: 'works at a cost'
+        why: 'few calls to the KMS, but one key, leaked once from memory, opens everything'
+      - try: 'A data key for each secret version, encrypted by the master key'
+        verdict: 'our pick'
+    cost: >-
+      Every read now needs the KMS as well. And this protects copies, not a running
+      server: someone who takes over the server can ask the KMS as we do. But they must do it
+      through the KMS, one key at a time, and it keeps a record of each call.
+    leaves_open: A stolen copy is useless now. But a thief doesn't need one. Our server hands maple-42, in plain text, to anyone who asks for it by name.
+    numbers: []
+    term: envelope-encryption
+    pictures: ['stolen-row:master-key', key-chain, map:master-key]
+    ask: The encryption key is itself a secret. Where can it live so that nobody can copy it?
+    wrong:
+      - says: 'Encrypt the key with another key, on another server'
+        breaks: 'that second key is now the file to steal, and we''re back where we started'
+      - says: 'Split the key between two admins, who type it in at each restart'
+        works_at_a_cost: 'no file to steal, but every restart waits for two people, at 3 in the morning too'
+      - says: 'Send every value to the KMS'
+        works_at_a_cost: 'it works for short passwords, but the KMS takes only a few kilobytes and sees every secret'
+    exit: What does a thief with the whole database still lack, and why can't they copy it?
+
+  - id: identity
+    title: Know who is asking
+    reason:
+      kind: example
+      says: 'Any program on our network can ask for payments/orders-db and get it. The server has no idea whether it''s talking to Checkout.'
+    idea: >-
+      Checkout can't prove itself with a password, because that password would need a safe
+      place too. So something that already knows Checkout vouches for it: the platform that
+      started it. The platform gives each copy a short-lived
+      token that says "this is payments/checkout, asking the secrets server", signed
+      with the platform's private key. The copy sends the token with its request. Our server checks the
+      signature with the platform's public key, that the token is meant for us, and that it hasn't expired. A token lasts
+      {{token_min}}, and the platform keeps handing the copy a new one.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      We trust the platform completely: whoever may deploy as Checkout is Checkout. And
+      a stolen token works for anyone until it expires.
+    leaves_open: Now we know who's asking. But we still say yes to everyone who can prove a name.
+    numbers: [token_min]
+    term: workload-identity
+    pictures: [prove-it, map:identity]
+    ask: How can Checkout prove it's Checkout, without a password of its own?
+    wrong:
+      - says: 'Give Checkout an API key for the secrets server'
+        breaks: 'that key now needs a safe place, which is the problem we started with'
+      - says: 'Only accept requests from inside our network'
+        breaks: 'every service, and anyone who breaks into one, is inside our network'
+      - says: 'Trust the address the request came from'
+        breaks: 'copies come and go all day, and their addresses pass on to other services'
+    exit: Who vouches for Checkout, and why doesn't that need a stored password?
+
+  - id: grants
+    title: Give each team only its own secrets
+    reason:
+      kind: example
+      says: 'Search proves it''s Search. Then it asks for payments/orders-db, and gets the Payments team''s password.'
+    idea: >-
+      Refuse by default, and allow by a written rule. A secret's name starts with the team that owns
+      it. A grant says who may do what to which names: "payments/checkout may read
+      payments/orders-db", "the Payments team may save payments/*". On every request the server looks for
+      a grant that fits. None means no. People sign in with their company login, and grants name teams
+      and services, never people. Who is on a team comes from the company's directory. So when Marco moves
+      from Payments to Search, his access goes with one change there. Saving and reading are
+      separate: Priya can save a password she can't read back. Only the team's named owner
+      writes its grants, so Priya can't give herself one. A grant that lets people read ends by itself after a
+      day, and a second person must agree to it.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'A list of people on each secret'
+        verdict: 'works at a cost'
+        why: 'when Marco moves, someone must find every list he is on, and one will be missed'
+      - try: 'Grants to teams and services, refused by default'
+        verdict: 'our pick'
+    cost: >-
+      A new service gets nothing until its team writes a grant. And a move in the
+      directory takes up to {{directory_min}} to reach us.
+    leaves_open: >-
+      Within {{directory_min}}, Marco is refused. But a grant only stops the next read. In March,
+      Payments had a read grant for a day, to chase a bug, and Marco was on the team. Did he use it?
+    numbers: [directory_min]
+    term: least-privilege
+    pictures: [who-may, map:grants]
+    ask: Search has proved it's Search, and asks for the Payments team's password. How should the server decide?
+    wrong:
+      - says: 'Once a service has proved who it is, let it read'
+        breaks: 'one broken-into service could then read every team''s passwords'
+      - says: 'Keep a list of allowed people on each secret'
+        works_at_a_cost: 'when someone moves team, every list they are on must be found and changed'
+    exit: Marco changes teams. What has to change in the secrets manager, and what does that not undo?
+
+  - id: audit
+    title: Record every read before it happens
+    reason:
+      kind: requirement
+      says: 'Marco has left Payments. The team asks who has ever read payments/orders-db. Today nobody can answer.'
+    idea: >-
+      The server writes a record of each request: who, which secret and version, when,
+      and whether it was allowed. Never the value. The order matters. The record is saved
+      first, and only then does the value leave. If the record can't be saved, nothing is handed out.
+      A crash between the two leaves a record of a read that didn't finish. That's a
+      false alarm we can live with. The other way round loses a real read. The same log keeps every save, and
+      every change to a grant. It is a separate store that only adds lines, filed by secret, and the people
+      who run the secrets server can't change or delete them. A server that's been taken over could skip one, which a deep dive takes up.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Answer first, and log in the background'
+        verdict: breaks
+        why: 'a crash in between hands out a password with no record of it'
+      - try: 'Save the record, then answer'
+        verdict: 'our pick'
+    cost: >-
+      Reads now stop when the audit log does. We agreed to that. Running copies keep the value they
+      already have, and new ones wait. The log also shows who received a password, not what they did
+      with it afterwards.
+    leaves_open: >-
+      The log answers: Marco read payments/orders-db in March. Nothing says he misused it, but he
+      may still have it. The password has to change, and 60 running copies of Checkout hold the old one in memory.
+    numbers: []
+    term: fail-closed
+    pictures: [value-first, record-first, map:audit]
+    ask: Every read must be on record. When exactly should the server write that record?
+    wrong:
+      - says: 'After sending the value, so reads stay fast'
+        breaks: 'a crash between the two hands out a password with no record of it'
+      - says: 'In the secrets server''s own log file'
+        breaks: 'whoever takes over that server can delete the lines about themselves'
+    exit: The server crashes between saving the record and sending the password. What does the log say, and why is that the better mistake?
+
+  - id: refresh
+    title: Get a new value to running copies
+    reason:
+      kind: example
+      says: 'Priya saves a new password. Checkout''s copies read theirs when they started, some of them this morning. They will hold maple-42 until they restart.'
+    idea: >-
+      Next to each copy runs a small helper of ours, the agent. It fetches the copy's
+      secrets, keeps them in memory, and asks again every {{refresh_min}}. Checkout asks the agent, on the same machine,
+      each time it opens a connection. So every copy has a new value
+      within {{refresh_min}}, with no restart. Agents start at random moments, so they
+      don't all ask at once. The agent carries Checkout's token, so the grants and the log
+      work as before.
+    moves: [options-with-verdicts, deciding-number]
+    options:
+      - try: 'Ask the server on every customer request'
+        verdict: breaks
+        why: '{{ask_always}}, and each one needs the KMS, which takes {{kms_limit}}. Every order would also wait on us'
+      - try: 'Push each change to the copies'
+        verdict: 'works at a cost'
+        why: 'faster, but it holds a connection open to every copy, and a copy that missed the push must still ask'
+      - try: 'Ask again every few minutes'
+        verdict: 'our pick'
+    cost: >-
+      A copy can be {{refresh_min}} behind. A service whose grant ends keeps the value it has until its
+      agent next asks. And every ask is a record: {{audit_day}}, kept for {{audit_days}}.
+    leaves_open: >-
+      Say the password changes at 10:00 in the Orders database. Until 10:05, some copies
+      still log in with maple-42, and the database refuses them. Customers see failed orders.
+    numbers: [ask_always, kms_limit, reads_per_s, refresh_min, audit_day, audit_days]
+    term: polling
+    pictures: [ask-rates, map:refresh]
+    ask: The password changes while Checkout is running. How does each copy find out?
+    wrong:
+      - says: 'Ask the server every time the password is needed'
+        breaks: 'that is {{ask_always}}, and the KMS takes {{kms_limit}}. Every order would also wait on us'
+      - says: 'Restart every copy'
+        works_at_a_cost: 'a restart of every service for every change, and each copy still switches at its own moment'
+    exit: How old can a copy's password be, and what would asking on every request cost?
+
+  - id: two-logins
+    title: Keep the old password working for a while
+    reason:
+      kind: example
+      says: 'The Orders database switches at 10:00 sharp. The 60 copies switch one by one over {{refresh_min}}. In between, one side has the wrong password.'
+    idea: >-
+      Let both passwords work until every copy has moved. The database keeps two logins for
+      Checkout, orders_a and orders_b, with the same rights. Copies are using orders_a. A rotation worker
+      gives the idle one, orders_b, a new password, cedar-77, and tests it. It saves the pair as version 2, and
+      makes it current. Over the next {{refresh_min}} each agent picks up version 2, and new connections
+      use orders_b. The worker switches orders_a off only when three things hold: {{overlap_min}} have passed,
+      every running copy holds version 2, and nobody is connected as orders_a. The server knows the second,
+      because each token names its copy, and each agent says which version it holds when it asks. If one fails, the worker waits and raises an alert.
+      Then maple-42 is dead, in Marco's memory and in every old version of the code. Next time, the two
+      swap roles. Checkout's code never changes, because the login name travels with the password.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Change the one login''s password'
+        verdict: breaks
+        why: 'copies that haven''t asked yet are refused, for up to {{refresh_min}}'
+      - try: 'Give one login two passwords for a while'
+        verdict: 'works at a cost'
+        why: 'just as good, but only some databases can do it'
+      - try: 'Two logins that take turns'
+        verdict: 'our pick'
+    cost: >-
+      The old password still works for {{overlap_min}} or more. A copy can hold version 1 for {{refresh_min}}, and
+      Checkout closes each connection after {{conn_min}}, so a healthy copy has left within {{moved_min}}. The rest is
+      slack for a slow or cut-off agent. That's fine for a planned change, and
+      too long for a leak we know of. And the worker holds a login that may change these two, so that
+      one is guarded most of all.
+    leaves_open: One change is now five actions, in two systems. The worker can stop after any of them.
+    numbers: [refresh_min, overlap_min, conn_min, moved_min]
+    term: rotation
+    pictures: [one-login, both-logins, map:two-logins]
+    ask: The database changes in an instant, and the copies over a few minutes. How do we change the password so that no login fails?
+    wrong:
+      - says: 'Change it in the secrets manager and the database at the same moment'
+        breaks: 'the copies still hold the old one in memory for up to {{refresh_min}}'
+      - says: 'Do it at night, when few people buy'
+        works_at_a_cost: 'fewer orders fail, but some still do, and we agreed on none'
+    exit: Why does Checkout need two logins, and what three things must hold before the old one is switched off?
+
+  - id: halfway
+    title: Survive a worker that stops halfway
+    reason:
+      kind: example
+      says: >-
+        Worker 1 makes up cedar-77 for orders_b, and freezes. Worker 2 takes over, makes up
+        birch-19 and sets that. Then Worker 1 wakes, and saves cedar-77 as current. The database wants
+        birch-19, and every copy of Checkout is told cedar-77.
+    idea: >-
+      Write the new password down before using it, once. The first action saves version 2 as
+      "pending", and the store accepts it only if no version is pending already. So the second worker
+      finds cedar-77 waiting and uses it too. Now every action can be done twice with the same result:
+      set orders_b to cedar-77, test it, make version 2 current if it's still pending. A failed test marks it abandoned.
+      A new worker reads how far the change got, and carries on from there. Which one of them does each
+      action no longer matters.
+    worked: >-
+      Worker 1 saves cedar-77 as pending and freezes. Worker 2 tries to save birch-19, is
+      refused, and reads cedar-77. It sets orders_b to cedar-77, tests it, and makes version 2
+      current. Worker 1 wakes and sets orders_b to cedar-77 again. Nothing changes. It tries to make version 2 current,
+      finds it's no longer pending, and stops.
+    moves: [wrong-answer-failing, tiny-example]
+    cost: >-
+      A worker that wakes up days later could still undo a later change. So the platform kills any
+      run after {{worker_limit_min}}, the Orders database cuts off a slow statement, and the next planned change to a secret
+      starts only once this one has ended and that long has passed. The {{overlap_min}} before the old login goes
+      off is a due time saved in our database, not a worker sitting there.
+    leaves_open: Everything so far needs our servers to answer. What if they don't?
+    numbers: [worker_limit_min, overlap_min]
+    term: idempotent
+    pictures: [two-passwords, one-pending]
+    ask: A worker stops partway through changing a password, and another takes over. How do we stop them ending with two different passwords?
+    wrong:
+      - says: 'Let only one worker run at a time, with a lock'
+        works_at_a_cost: 'a frozen worker''s lock runs out, a second one starts, and then the first wakes up'
+      - says: 'Start again from the beginning with a new password'
+        breaks: 'the first worker may only be slow, and then two passwords are in play'
+    exit: Why is the new password saved as pending before the database is touched?
+
+  - id: outage
+    title: Keep running services alive when we're down
+    reason:
+      kind: example
+      says: 'At 14:00 our servers stop answering, for {{outage_min}}. Every agent asks within {{refresh_min}}, and gets nothing back.'
+    idea: >-
+      "No answer" and "no" are different. When nobody answers, the agent keeps the value it has, and
+      asks again at its next turn. Checkout goes on opening connections and customers notice nothing.
+      Only one answer makes the agent drop a value: "you have no grant for this". Any other error, such as a KMS or an
+      audit log we can't reach, counts as no answer. Keeping the value through an outage gives little away: cedar-77 opens the
+      Orders database whether or not the agent forgets it. Only changing the password stops that.
+      And no old login is switched off meanwhile, since the worker needs our servers to
+      tell it that every copy has moved.
+    moves: [wrong-answer-failing]
+    cost: >-
+      During an outage, a service whose grant has just ended keeps its password. And an agent that
+      can't reach us for long needs an alert, since nothing else looks wrong.
+    leaves_open: The agent keeps values in memory. A copy that starts at 14:10 has nothing in it, so it waits.
+    numbers: [outage_min, refresh_min]
+    term: graceful-degradation
+    pictures: [no-answer]
+    ask: Our servers don't answer for half an hour. What should each agent do with the password it's holding?
+    wrong:
+      - says: 'Drop it after a few minutes, to be safe'
+        breaks: 'our outage then stops every service in the company, and the password still works for anyone who has it'
+      - says: 'Keep it whatever the server says'
+        breaks: 'a service whose grant is gone would then keep it for as long as it runs'
+    exit: Why does the agent treat "no answer" and "no" differently?
+
+  - id: new-copies
+    title: Let new copies start when a zone fails
+    reason:
+      kind: number
+      n: starts_in_outage
+      says: 'Copies are replaced all day, by deploys and by new machines. In {{outage_min}}, {{starts_in_outage}} would start with nothing in memory, and wait for us.'
+    idea: >-
+      So our service must not hang on any one machine, or any one building. A zone is a group of
+      data centers that fails on its own. Run secrets servers in three zones behind a load balancer, which sends
+      each request to one that works. The database becomes three copies, one in each zone. One of
+      them, the leader, takes every read and save, and a save counts once two copies have it. If the leader's zone fails, a copy that
+      has every such save takes over within {{failover_s}}. An agent with nothing yet tries again after a short
+      wait that grows, up to {{retry_cap_s}}. So a copy of Checkout waits {{start_wait_s}} at worst, inside the minute we
+      agreed. The KMS and the audit log run across the three zones too.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Let the agent save secrets on the machine''s disk'
+        verdict: 'works at a cost'
+        why: 'passwords then lie on every machine in the company, and a new machine''s disk is empty anyway'
+      - try: 'Copy the secrets into each service''s deploy files'
+        verdict: breaks
+        why: 'that''s the password back in a file, where step 1 found it'
+      - try: 'Run the service in three zones'
+        verdict: 'our pick'
+    cost: Three of everything, and each save waits for a second zone. It covers losing one zone, not the whole region.
+    leaves_open: Nothing we set out to do. This is the final design. Losing a whole region comes in Go deeper.
+    numbers: [starts_in_outage, outage_min, failover_s, retry_cap_s, start_wait_s]
+    term: failover
+    pictures: [three-zones, map:new-copies]
+    ask: Running copies are safe. But copies start all day with nothing in memory. How do we keep them starting when a machine, or its whole building, fails?
+    wrong:
+      - says: 'Let each agent keep secrets on disk'
+        works_at_a_cost: 'passwords on every machine''s disk, and a new machine has none'
+      - says: 'A second server, with the same database'
+        breaks: 'when the database''s machine fails, both servers have nothing to read'
+    exit: Which copies does the agent protect in an outage, and which need the three zones?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-fetch
+      title: A copy of Checkout starts
+      lines:
+        - The platform starts the copy and its agent, and gives them a signed token for payments/checkout.
+        - The agent sends the token to a secrets server, and asks for payments/orders-db.
+        - The server checks the token, and finds the grant that lets Checkout read this name.
+        - It reads the current version's row, and the KMS decrypts the data key.
+        - It saves the audit record. Only then does it send the login and password.
+        - The agent keeps them in memory, and Checkout logs in to the Orders database.
+    - id: flow-rotate
+      title: The password changes, on a normal day
+      lines:
+        - The rotation worker makes a new password, and the server saves it as pending, encrypted.
+        - The worker sets it on the idle login at the Orders database, and logs in once to test it.
+        - It makes the new version current.
+        - Agents pick it up when they next ask, within {{refresh_min}}, and new connections use the new login.
+        - After {{overlap_min}}, when every running copy has the new version and nobody is connected with the old login, the worker switches the old one off.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: leaked
+    title: 'When a password has leaked'
+    covers: 'the planned change keeps the old password alive for {{overlap_min}}, which is wrong here: the same actions with no wait, an agent that asks again at once when a login is refused, what customers see meanwhile, closing the connections already open, a leak found while a planned change is under way, how an older run is stopped from undoing it, and reading the log for who else had it'
+    pictures: [leak-login]
+  - id: other-secrets
+    title: 'API keys, certificates and one-hour logins'
+    covers: 'an outside company''s API key (two live keys, or a gap if it allows only one), a certificate (the new one is valid before the old one ends, renewed well ahead), and logins made on request for one copy, which end by themselves, and what they cost the database'
+  - id: swapped-rows
+    title: 'Someone who can write to our database, or runs our server'
+    covers: 'copying the payments row under a name Search may read; tying each value and data key to its secret''s name and version, so the swap fails to decrypt; and what the tie does not stop, someone editing the grants themselves: only the server may write them, and each is signed; and a server that has been taken over, which can skip the audit record but not the KMS''s own log'
+    pictures: [swapped-row]
+  - id: master-change
+    title: 'Changing the master key'
+    covers: 'why only the small data keys are encrypted again and never the values, keeping the old master key until the last one has moved, what that does not fix if data keys leaked, and why deleting a master key waits for weeks'
+    pictures: [rewrap]
+  - id: own-login
+    title: 'What the secrets manager logs in with'
+    covers: 'it can''t fetch its own password from itself: it proves itself to its database and the KMS the way Checkout does, by the platform''s token, so both chains end, one in the KMS''s hardware and one in the platform; starting everything from nothing without a circle, and how a person gets a password when we are down'
+    pictures: [chain-ends]
+  - id: all-at-once
+    title: 'Every copy starts at once'
+    covers: 'a region-wide restart sends every copy''s reads within half a minute: how many servers that needs with one zone gone, what the database''s leader takes, why the KMS is what gives way first, keeping plain data keys in a server''s memory for one minute and what that risks, and random waits between tries'
+    pictures: [restart-reads]
+  - id: second-region
+    title: 'Losing the whole region'
+    covers: 'a copy of the database in a second region that runs a little behind, a data key encrypted by each region''s master key, why a slightly old password usually still works there (the old login lives for {{overlap_min}}), the last saves, removed grants and records that may be lost, and who decides to switch'
+  - id: mistakes
+    title: 'Undoing a mistake'
+    covers: 'a wrong value saved (test it first, and move current back to the version before), a grant removed by mistake (show who used it lately before it goes), and a deleted secret: refused at once but kept for a week, then gone from the table, while backups still hold it until they expire, so the real delete is switching the password off where it is used'
+
+pictures:
+  - id: question
+    shows: 'Who saves secrets, who needs them, and what goes wrong'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: today
+    shows: 'Where maple-42 lies today, and where it lies once the code holds only a name'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: one-place
+    stages: [copies, one-place]
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-place, encrypt, master-key, identity, grants, audit, refresh, two-logins, new-copies]
+    note: 'the Orders database is there from the first stage, with Checkout; the key file comes at encrypt and leaves at master-key, when the KMS comes; halfway and outage add no part, so they show the stage before; new-copies is the last stage, so map:final equals it'
+  - id: stolen-row
+    shows: 'The payments/orders-db row as a thief sees it: plain, encrypted, then with its encrypted data key'
+    kind: 'one table row, three stages'
+    look: sketch
+    where: [encrypt, master-key]
+    stages: [plain, encrypt, master-key]
+  - id: key-chain
+    shows: 'Reading maple-42: the row, the KMS, the data key, the value'
+    kind: 'hand-made drawing, step-through'
+    look: sketch
+    where: master-key
+  - id: prove-it
+    shows: 'The platform vouches for a copy of Checkout'
+    kind: 'numbered flow'
+    look: sketch
+    where: identity
+  - id: who-may
+    shows: 'Requests from Checkout, Search, Priya and Marco, and the grant each one meets'
+    kind: table
+    look: clean
+    where: grants
+    note: 'Marco is refused after his move; Priya may save and not read'
+  - id: value-first
+    shows: 'A crash when the value leaves before the record'
+    kind: 'short sequence'
+    look: sketch
+    where: audit
+  - id: record-first
+    shows: 'The same crash when the record is saved before the value leaves'
+    kind: 'short sequence'
+    look: sketch
+    where: audit
+  - id: ask-rates
+    shows: 'Reads a second: on every request, and every few minutes, against what the KMS takes, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: refresh
+  - id: one-login
+    shows: 'Which password works, and which the copies use, around 10:00, with one login'
+    kind: 'bands on a time axis'
+    look: clean
+    where: two-logins
+  - id: both-logins
+    shows: 'The same, over the next hour, with two logins'
+    kind: 'bands on a time axis'
+    look: clean
+    where: two-logins
+  - id: two-passwords
+    shows: 'Workers 1 and 2 on the same change, each with its own password'
+    kind: 'step-through sequence'
+    look: sketch
+    where: halfway
+  - id: one-pending
+    shows: 'The same two workers, with the password saved first'
+    kind: 'step-through sequence'
+    look: sketch
+    where: halfway
+  - id: no-answer
+    shows: 'One agent from 14:00: no answer, and it keeps the value; a "no", and it drops it'
+    kind: 'bands on a time axis'
+    look: clean
+    where: outage
+  - id: three-zones
+    shows: 'Three zones, one lost: where requests go, and which database copy leads'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: new-copies
+    stages: [normal, lost, moved]
+  - id: flow-fetch
+    shows: 'A copy of Checkout starts and gets its password'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-rotate
+    shows: 'The password changes on a normal day'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where, and what is never stored'
+    kind: tables
+    look: clean
+    where: final
+  - id: leak-login
+    shows: 'A copy still holding a password that was switched off at once'
+    kind: 'short sequence'
+    look: sketch
+    where: 'go deeper'
+  - id: swapped-row
+    shows: 'The payments row copied under a name Search may read'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: rewrap
+    shows: 'One row before and after the master key changes'
+    kind: 'table row, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: chain-ends
+    shows: 'The two chains of trust, and where each one ends'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: restart-reads
+    shows: 'Reads a second when every copy starts at once, against the servers and the KMS'
+    kind: 'bar chart to scale'
+    look: clean
+    where: 'go deeper'

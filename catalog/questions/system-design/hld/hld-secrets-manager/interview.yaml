@@ -1,0 +1,227 @@
+# The interviewer's notes for Secrets Manager, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a secrets manager. Teams in a company store passwords, API keys and certificates in it, and their services
+  fetch them when they run, so nothing sits in the code. How would you build it?
+clarifications:
+- ask: Who reads the secrets, people or services?
+  answer: Mostly services, when they start and while they run. Engineers save them, and seldom need to read one.
+- ask: Can I use the cloud's key service?
+  answer: Yes. It keeps keys inside special hardware, runs across the region's zones, and takes {{kms_limit}} from us.
+- ask: What starts the services?
+  answer: One platform starts every copy of every service, and it knows which service each copy is. You can trust it.
+- ask: Who decides which team may read what?
+  answer: Each team has a named owner, who decides for that team's secrets.
+- ask: May a service pause while its password changes?
+  answer: No. A change must not fail a single customer's request.
+- ask: What if the secrets manager is down?
+  answer: Services already running must carry on. New copies should wait a minute at most if we lose one zone.
+- ask: If a read can't be logged, may we still answer?
+  answer: No. Security would rather have a refused read than one nobody knows about.
+- ask: How big is it?
+  answer: '{{copies}} of services running, each using {{secrets_per_copy}}. There are {{stored_secrets}} in all.'
+  shows: question
+- ask: How often do copies start?
+  answer: Each is replaced about once a day, by a deploy or a new machine.
+- ask: How many customer requests do the services get?
+  answer: About {{customer_requests}} at peak, over all of them.
+- ask: Do we store customers' own passwords here?
+  answer: No. Those are only ever checked, never read back. Leave them out.
+path:
+- phase: Scope, and who can be trusted
+  minutes: 5
+  steps: []
+- phase: Storing a secret so that a stolen copy is useless
+  minutes: 10
+  steps:
+  - one-place
+  - encrypt
+  - master-key
+- phase: 'Who is asking, what they may read, and the record of it'
+  minutes: 10
+  steps:
+  - identity
+  - grants
+  - audit
+- phase: Changing a password under a running service
+  minutes: 12
+  steps:
+  - refresh
+  - two-logins
+  - halfway
+- phase: When the secrets manager itself fails
+  minutes: 8
+  steps:
+  - outage
+  - new-copies
+probes:
+- step: encrypt
+  first: A backup of your database ends up in the wrong hands. What do they have?
+  push:
+  - Sites hash passwords. Why not here?
+  - Where does your key live?
+  good: Encrypts each value in the server before saving, not only the disk. Knows a hash can't be undone, and the service needs
+    the real password. Sees that the key can't sit beside the data.
+- step: master-key
+  first: Your key is a secret too. Where does it end?
+  push:
+  - What goes over the wire to the key service, and what comes back?
+  - What can someone who takes over your server still do?
+  good: Ends the chain at a key that hardware uses but never gives out. Encrypts each value with its own small key, has the key
+    service encrypt that one, and stores both together. Says this protects copies, not a server that's been taken over.
+- step: identity
+  first: A program asks for the Checkout password. How do you know it's Checkout?
+  push:
+  - Doesn't that need a secret of its own?
+  - Someone steals what it shows you. For how long does it work?
+  good: The platform that starts each copy signs a short-lived note saying who it is and that it's for us. The server checks the
+    signature with a public key. A stolen note works until it expires, {{token_min}} here.
+- step: grants
+  first: Marco moves from Payments to Search. What has to change?
+  push:
+  - Priya can save a secret. Can she let herself read it?
+  - What does ending his access not undo?
+  good: Refuses by default, and gives rights to teams and services, so one directory change ends his access within {{directory_min}}.
+    Only the team's owner writes grants. Sees that Marco may still remember what he read.
+- step: audit
+  first: The Payments team asks who has ever read this password. Can you answer?
+  push:
+  - The server crashes in the middle of a read. What does your log say?
+  - Could someone who runs your servers hide a read?
+  good: Saves the record before the value leaves, and refuses if it can't. A crash leaves a false alarm, never a missing read.
+    Records go to a separate store that only adds, filed by secret. Knows a server that's been taken over can skip the record, so
+    compares with the key service's own log, which that server can't touch. An opened key with no record is the alarm.
+- step: refresh
+  first: A password changes while Checkout is running. How does Checkout find out?
+  push:
+  - Why not ask you every time it needs the password?
+  good: Asks again every {{refresh_min}}, which makes {{reads_per_s}} in all. Asking on each customer request is {{ask_always}},
+    far past the {{kms_limit}} the key service takes, and every order would wait on us.
+- step: two-logins
+  first: You change the password in the Orders database at 10:00. What happens to Checkout at 10:01?
+  push:
+  - How do you get to no failed logins at all?
+  - When exactly do you switch the old one off?
+  good: Sees that copies switch one by one, so both passwords must work for a while, by two logins that take turns. Switches the
+    old one off after a wait, once every running copy holds the new version and nobody is connected with the old login.
+- step: halfway
+  first: The job that changes the password freezes halfway, and another copy of it takes over. What can go wrong?
+  push:
+  - The first one wakes up. Now what?
+  - Does a lock solve it?
+  good: Saves the new password as pending before touching the database, and allows one pending version per secret. Every action
+    can be done twice with the same result. A lock runs out, so it isn't enough. Old runs are killed after {{worker_limit_min}}.
+    A failed test marks the pending version abandoned, so the next change isn't blocked.
+- step: outage
+  first: Your service is down for {{outage_min}}. What do customers of Checkout see?
+  push:
+  - Your server is up, but it can't write its log. What does it tell a running service?
+  good: Nothing changes for them. Agents keep what they hold and ask again later. They drop a value only when told there is no
+    grant. Any other error, including a log or a key service that can't be reached, counts as no answer.
+- step: new-copies
+  first: A copy of Checkout starts while one of your zones is dark. How long does it wait?
+  push:
+  - Which copy of your database answers it?
+  good: Runs servers and database copies in three zones. A save counts once two copies have it, so one that's left has them all
+    and takes over within {{failover_s}}. With tries at most {{retry_cap_s}} apart, a new copy waits {{start_wait_s}} at worst.
+- step: leaked
+  first: A password is on a public site right now. What do you do differently?
+  push:
+  - What do customers see while you do it?
+  - What if a planned change is already halfway, and both logins are in use?
+  good: Makes the same change with no wait, switches the old login off, and closes connections open on it. A copy that's refused
+    asks again at once. Says orders in the middle of a database call fail unless they're tried again, and that it's worth it. Ends a change
+    that's under way instead of waiting for it. The old login goes at once, or if the current one leaked, everyone moves to the other
+    with a new password. Stops the older run from undoing that. Then reads the log.
+- step: other-secrets
+  first: An outside company gives you only one live API key at a time. How do you change it?
+  good: Says there will be a gap, and shortens it by letting a refused copy ask again at once. With two live keys, it works like
+    two logins. Knows a certificate is easier, since the new one is valid before the old one ends.
+- step: swapped-rows
+  first: Someone can write to your secrets table but can't decrypt anything. What can they get?
+  good: They could copy a row under a name they may read. Ties each value to its secret's name and version when encrypting, so the
+    copy won't open. Also protects the grants, since editing those gets round it.
+- step: all-at-once
+  first: A whole region restarts, and every copy starts within {{restart_s}}. What gives way first?
+  good: That's {{restart_reads}}. The servers left after losing a zone take {{servers_left_reads}}, but the key service takes only
+    {{kms_limit}}. Keeps opened data keys in a server's memory for a minute, and adds random waits between tries.
+- step: own-login
+  first: What does your own service log in to its database with?
+  good: The same kind of signed note from the platform, so there's no stored password. Can say where both chains of trust end, and
+    what must start first when everything is down.
+wrong_roads:
+- says: Hash the secrets, as you would users' passwords
+  exposes: A service needs the real value back, and a hash can't be undone.
+- says: Give each service an API key for the secrets manager
+  exposes: That key is one more secret with nowhere safe to live.
+- says: Answer first, and write the log in the background
+  exposes: A crash in between hands out a password with no record.
+  shows: value-first
+- says: Change the password in both places at the same moment
+  exposes: Running copies hold the old one in memory for minutes, and are refused.
+  shows: one-login
+- says: Drop every held password after a few minutes without an answer
+  exposes: An outage of the secrets manager then stops every service in the company.
+- says: Take a lock so only one job changes a password
+  exposes: A frozen job's lock runs out, another starts, and then the first wakes up.
+  shows: two-passwords
+levels:
+  mid: Moves passwords into one service, encrypts each value before it is saved, and keeps the key in a KMS. Checks who is asking and
+    refuses by default. Sees that running copies must ask again when a password changes, and keeps both passwords working once pushed.
+  senior: Gives each value its own key and says why. Lets the platform vouch for services, saves the record before the value leaves, and
+    changes a password with two logins. Says what must hold before the old one goes. Keeps running services going through
+    an outage without being asked.
+  staff: 'Shows where each chain of trust ends, and what the design does not stop. Walks a change through a worker that freezes and
+    wakes. Separates a real refusal from every other error. Covers a leak in the middle of
+    a planned change, a region that restarts at once, and a server that hides its own reads.'
+rubric:
+- dimension: requirements
+  strong: Asks who reads, what starts the services, whether a change may fail a request, and what happens when we're down or can't log.
+  weak: Starts drawing a database of passwords, and never asks about changes or outages.
+  level:
+    mid: Asks who reads secrets, and whether a key service can be used.
+    senior: Asks what must keep working when the secrets manager is down.
+    staff: Also asks whether a read that can't be logged may be answered, and sees that this pulls against staying up.
+- dimension: estimation
+  strong: 'Says the traffic is small, then does the few sums that decide something: asking on each request, how long a new copy waits,
+    a region restarting.'
+  weak: Spends minutes on storage sizes that change nothing.
+  level:
+    mid: Works out reads a second from the copies and how often they ask.
+    senior: Shows that asking on each customer request is past what the key service takes.
+    staff: Finds that the key service gives way first when a region restarts, and sizes the fix.
+- dimension: architecture
+  strong: A small server, a database of encrypted values, a key service, signed notes from the platform, grants, a separate log, an agent
+    beside each copy and a worker that changes passwords. All of it in three zones.
+  weak: A database with an encrypted disk and one API key per service.
+  level:
+    mid: Reaches encrypted values, a key service and a check on who may read, with help on identity.
+    senior: Adds the agent, the separate log and two logins, each tied to a need.
+    staff: Runs every part that can stop a read across zones, and keeps the platform's own secrets out of the loop.
+- dimension: deepDive
+  strong: Walks a password change second by second, then stops the worker after each action and shows it still ends with one password.
+  weak: Says passwords are changed regularly, and never looks at running copies.
+  level:
+    mid: Sees that copies switch one by one once asked about it.
+    senior: Keeps two logins, and says when the old one may be switched off.
+    staff: Handles a frozen worker that wakes, and says why a lock isn't enough.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: reads that stop with the log, copies a few minutes behind, an old password that lives on for a while.'
+  weak: Calls the design secure, and names nothing it doesn't stop.
+  level:
+    mid: Names the cost of depending on one service when asked.
+    senior: Weighs a wait that suits a planned change against a leak.
+    staff: Says plainly what a taken-over server or platform can still do.
+- dimension: communication
+  strong: Follows one password through the design, and names who could still get it before each new part.
+  weak: Lists security features, and can't say what each one stops.
+  level:
+    mid: Explains each part when asked what it's for.
+    senior: Leads the design, naming the threat before each fix.
+    staff: Keeps time across phases, and steers toward the change and the outage.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the threat, such as who holds the key now. Don''t
+  describe a mechanism; the good answers above are for judging, not for saying. Most candidates talk about encryption for too long. Move
+  on once the key can''t be copied, so that changing a password gets its time. Many say "rotate it" and stop there: ask what a running copy
+  does at that moment. One login with two live passwords is as good as two logins, where the database can do it. Sending each short password
+  to the key service is acceptable if they name its size limit and what it then sees. A push to every copy is fine if they say what
+  a copy that missed it does. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower.
+  Keep to the phase minutes, and move on when a phase runs out, so every phase gets asked.'
