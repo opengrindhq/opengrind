@@ -8,8 +8,9 @@ class Solution {
         Integer[] bySize = new Integer[n];
         for (int i = 0; i < n; i++) bySize[i] = i;
         Arrays.sort(bySize, (x, y) -> Integer.compare(byId[x][1], byId[y][1]));
-        // right[p] leads to the first room at or after position p that is still present;
-        // left[p + 1] leads to the last room at or before position p that is still present.
+        // Gap g is the place just before room g; gap n is past the last room.
+        // right[g] leads to the first gap at or after g with a room still present on its right, or to n.
+        // left[g] leads to the last gap at or before g with a room still present on its left, or to 0.
         int[] right = new int[n + 1];
         int[] left = new int[n + 1];
         for (int i = 0; i <= n; i++) {
@@ -35,8 +36,9 @@ class Solution {
             int r = findRoot(right, pos);
             int bestId = -1, bestDist = -1;
             if (r < n) {
+                int dr = ids[r] - preferred;
                 bestId = ids[r];
-                bestDist = ids[r] - preferred;
+                bestDist = dr;
             }
             int k = findRoot(left, pos);
             if (k > 0) {
