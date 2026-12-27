@@ -1,0 +1,183 @@
+# The interviewer's notes for Price Tracking, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a service that tracks prices on shopping sites. A person picks a product and a target price, and we tell them when it falls that far. They can also see what the product has cost over time. How would you build it?
+clarifications:
+- ask: How many products, and at how many shops?
+  answer: "{{listings}} at {{shops}}. The biggest shop, Harbor, has {{harbor_listings}} of them."
+  shows: question
+- ask: How often does a price change?
+  answer: About three times a day for each product.
+- ask: Will a shop tell us when a price changes?
+  answer: No. Assume we have to look.
+- ask: How often may we ask a shop?
+  answer: "Harbor allows {{harbor_limit}}, and its API can answer about up to {{batch_size}} in one request. A small shop has only its pages, and we send it one request a second at most."
+- ask: How long does one request take?
+  answer: About a second, nearly all of it waiting for the shop.
+- ask: How soon after a drop must people hear?
+  answer: Within {{promise_min}} for most alerts. If a shop's limit makes that impossible for some products, tell me which, and show people when we last looked.
+- ask: How far does a price usually fall at once?
+  answer: Usually by {{near_drop}} or less. A big sale can halve it. Assume {{near_share}} of products are that close to someone's target.
+- ask: If the price keeps falling below the target, do we tell them again?
+  answer: No, once for each drop below the target. If it goes back up and falls again later, tell them again.
+- ask: How many people watch one product?
+  answer: Usually a few. The most watched, a games console, has {{console_watches}}. There are {{watches}} in all.
+- ask: Do we match the same product across shops?
+  answer: Not now. A watch is for one product at one shop.
+path:
+- phase: Scope, and what the shops allow
+  minutes: 5
+  steps: []
+- phase: 'A first design: looking, and what to keep'
+  minutes: 8
+  steps:
+  - one-loop
+  - history
+  - fetchers
+- phase: Many looks within a shop's limit
+  minutes: 12
+  steps:
+  - polite
+  - batch
+  - near
+- phase: Prices that are wrong for a while
+  minutes: 8
+  steps:
+  - confirm
+- phase: Telling the right people, once
+  minutes: 12
+  steps:
+  - match
+  - once
+  - send
+probes:
+- step: one-loop
+  first: Walk me through how your design finds out that one lamp got cheaper. How late can it be?
+  good: Looks at the product on a timer, compares with the last price, and says it can be late by at most the time between two looks.
+- step: history
+  first: A person opens the chart for a product. What did you save to draw it?
+  push:
+  - The last row is three days old. What does that tell the person?
+  good: Saves a row only when the price changes, and never rewrites it. Keeps a "last checked" time, so a quiet history isn't mistaken for a stopped one.
+- step: fetchers
+  first: "{{listings}}, and a second for each look. How do you get through them?"
+  push:
+  - What if one of those machines dies with work in its hands?
+  good: Sees that the second is spent waiting. Uses a scheduler, a queue and machines that each keep hundreds of requests open. Knows a look can safely be made twice.
+- step: polite
+  first: How do you know that all your machines together stay within what Harbor allows?
+  push:
+  - One shop stops answering for an hour. Who else notices?
+  good: Sends all of a shop's requests through one holder at a time, with a queue for each shop. Slows down when the shop struggles. Other shops don't notice. A shared count checked by every machine is a fair second choice.
+- step: batch
+  first: How long does one round of Harbor take you now?
+  push:
+  - Does that same idea help at a small shop?
+  good: "Works out {{harbor_round}}, then asks for {{batch_size}} at a time and gets to {{batch_round}}. Sees that a small shop's pages hold one price each, so its round stays at {{small_round}}."
+- step: near
+  first: You still can't see everything in time. What do you do with the looks you have?
+  push:
+  - Which people now hear late, and how would they know?
+  - Show me that it fits within Harbor's limit.
+  good: "Looks often at products whose highest target an ordinary drop could reach, and rarely at the rest. Works out {{near_rps}} for Harbor's close products and {{far_rps}} for the others. Shows people when we last looked."
+- step: confirm
+  first: "One of your looks says that an $80 lamp costs $8. What happens next?"
+  push:
+  - What does that do to your {{promise_min}}?
+  - What can still get past you?
+  good: "Keeps the price as pending, looks again about {{second_look}} later ahead of other work, and acts only if both agree. Has a rule for a price that keeps moving. Adds up {{alert_worst}} at worst. Says that a longer mistake still gets through."
+- step: match
+  first: The console has {{console_watches}}, and its price drops by a dollar. How much do you read?
+  push:
+  - How does that part learn that there's a new price, if it was down at the time?
+  good: Keeps watches sorted by product and target, reads down from the highest and stops at the price. Finds its work in rows not yet marked as matched, so nothing is missed after a crash.
+- step: once
+  first: The part that writes alerts crashes halfway through a product and starts again. What does each person get?
+  push:
+  - The price falls again the next day. Does the same person hear again?
+  - And when it goes back up, then falls in spring?
+  good: "Keeps a waiting or told state on each watch, changed in one transaction with the alert row. Turns it back when the price rises some way above the target ({{rearm_gap}} in our numbers), and handles one product's changes in order."
+- step: send
+  first: You hand an alert to the phone's push service, and crash before you note it down. What now?
+  push:
+  - So is it exactly once, or not?
+  - The push service was down for three hours, and the price is back up. Do you still send?
+  good: Sends again with the same id, so a copy can take the place of one still showing. Says plainly that an alert is recorded once and sent at least once. Before a late try, checks that the confirmed price is still at or below the target. If it isn't, cancels the alert and turns the watch back to waiting together, so the next fall still reaches the person. Puts the time seen in the message.
+- step: long-mistake
+  first: The wrong price stays up for an hour. What do people see, then and later?
+  good: Sends it with a warning, since waiting would delay every big sale. Marks the row as wrong when the old price comes back, leaves it off the chart and out of "lowest price", and tells those who got the alert. Knows it's a guess.
+- step: page-changed
+  first: A shop redesigns its pages, and your code starts reading the shipping cost. How do you find out?
+  good: Watches the share of a shop's recent looks that find a new price, over enough looks to trust it (the last {{share_looks}} in our numbers), and holds that shop's prices when it jumps. Admits that a few can slip through first. Tells a break from a sale by checking the rest of the page.
+- step: sale-night
+  first: Harbor cuts every price at midnight. What does your request budget look like?
+  good: "Close products need {{near_sale_rps}} for both looks, which is all of Harbor's limit. Puts second looks first, then close products, and keeps a little for the rest. Doesn't let a guard against misread pages hold up a real sale."
+- step: crowd
+  first: One drop reaches nearly everyone who watches the console. What happens to someone else's alert?
+  good: "Works in groups, each its own transaction. Works out about {{crowd_s}} to send them all, and keeps a share of the sending for small drops."
+- step: new-watch
+  first: Someone sets a target that the price has already reached. Do they hear?
+  good: Reads the price after saving the watch, and alerts at once if it's reached. Both sides save first and read second, so neither misses the other.
+- step: takeover
+  first: A machine freezes for a minute, then carries on as if nothing happened. What can it break?
+  good: Holds that end by themselves, a machine that stops when it can't renew, and numbered claims so the database refuses its late writes.
+wrong_roads:
+- says: Look at every product every ten minutes, with enough machines
+  exposes: Harbor would get {{harbor_need}} and allows {{harbor_limit}}. More machines don't change that.
+  shows: shop-load
+- says: Look most often at the products with the most watchers
+  exposes: A popular product far above every target won't alert anyone with an ordinary drop.
+  shows: near-target@prices
+- says: Ignore any price that falls by more than half
+  exposes: Real half-price sales are the alerts people want most.
+- says: Remember which price each person was told about
+  exposes: A lower price the next day is a new price, so they're told twice about one drop.
+- says: Mark the alert as sent, then send it
+  exposes: A crash in between means nobody ever sends it.
+levels:
+  mid: Looks on a timer with a queue and many workers, keeps a price history of changes, and sends alerts. Keeps to a shop's limit once pushed. Sees that one wrong look can't be trusted, and finds the people to tell with an index.
+  senior: Works out how long a round of Harbor takes without being asked. Asks for many prices at a time, and spends looks where an alert is close. Adds up the worst wait with the second look in it. Keeps a state on each watch, changed together with the alert.
+  staff: 'Says exactly what "once" means: recorded once, sent at least once, with one id. Covers a page our code misreads, a sale that uses the whole budget, a crowd on one product, and a machine that wakes up late. Says which people hear late, and what they see.'
+rubric:
+- dimension: requirements
+  strong: Asks what a shop allows, how soon people must hear, and what counts as a new drop. Notices that shops won't tell us.
+  weak: Assumes shops send changes, or never asks how often we may ask them.
+  level:
+    mid: Asks how many products there are and how fast alerts must be.
+    senior: Asks what each shop allows, and whether a further fall means another alert.
+    staff: Also asks which alerts may be late, and what people should see then.
+- dimension: estimation
+  strong: Works out a round of the biggest shop, and what the close and far products take from its limit. Adds up the wait for an alert.
+  weak: Sizes our own machines and never compares the looks with the shop's limit.
+  level:
+    mid: Sees that one program looking at one product at a time is far too slow.
+    senior: Works out Harbor's round, before and after asking for many prices at once.
+    staff: Shows the whole budget fits, second looks included, and what a sale night does to it.
+- dimension: architecture
+  strong: A scheduler, a queue for each shop, fetchers, a price checker, matchers and senders, with one database for all that must not be lost.
+  weak: One crawler that also sends messages, with nothing that keeps to a shop's limit.
+  level:
+    mid: Reaches a scheduler, a queue, workers and a history.
+    senior: Splits looking, believing and telling, and gives each shop its own queue.
+    staff: Says what each part does when it dies, and what can be rebuilt from the database.
+- dimension: deepDive
+  strong: Explains why looks go to products close to a target, and why the told state and the alert are saved together.
+  weak: Names a queue and a notification service, and can't say what happens when one crashes halfway.
+  level:
+    mid: Finds a way to avoid repeats once shown the crash.
+    senior: Puts the state and the alert in one transaction unprompted, and says when a watch waits again.
+    staff: Handles price changes in order, late writes from a stuck machine, and a watch added as the price falls.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: late news for far products, two more minutes for a second look, a possible second buzz.'
+  weak: Promises instant alerts, exactly once, at no cost.
+  level:
+    mid: Names the cost of looking less often once asked.
+    senior: Weighs a second look against the promise, with the minutes added up.
+    staff: Names a cost for every choice unasked, and says who feels it.
+- dimension: communication
+  strong: Follows one product from a drop to a phone, and names what breaks before fixing it.
+  weak: Lists parts, and can't say how a price reaches a person.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, one problem at a time.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: "Never hand over a fix. When a candidate is stuck, ask a smaller question about the problem, such as what Harbor counts, or which looks could lead to an alert. The good answers above are for judging, not for saying. Listen for the shop's limit. Most candidates size their own machines and forget that the shop decides. If they never ask, let them design a round, then ask how long Harbor's takes. Looking at everything a bit less often can't keep the promise, so don't agree that it could work. Looking at the most watched products first spends many looks where no ordinary drop can alert anyone, so ask what those looks bring. A shared count for each shop is a fair choice, if they say what it costs. If they claim exactly once, ask what happens after a crash, and accept recorded once and sent at least once. Any second-look wait of one to five minutes is fine if they add it up. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out, so every phase gets asked."

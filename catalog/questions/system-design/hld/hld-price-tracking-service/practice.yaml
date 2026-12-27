@@ -1,0 +1,178 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: "Design a service that tracks {{listings}} at {{shops}}, keeps their price history, and tells people when a price falls to their target. Most alerts must arrive within {{promise_min}}. The biggest shop, Harbor, has {{harbor_listings}} and allows {{harbor_limit}}, with up to {{batch_size}} in each. A small shop allows one request a second, for one page."
+plan:
+- part: 'Scope: what a shop allows, how soon, what counts as a new drop'
+  minutes: 5
+- part: A first design that watches one product
+  minutes: 5
+- part: Millions of products within each shop's limit
+  minutes: 15
+- part: Wrong prices, and an honest history
+  minutes: 8
+- part: Telling each person once
+  minutes: 12
+checkpoints:
+- id: how-late
+  case: "Harbor lowers the lamp at 14:03. Your looks are at 14:00 and 14:10. When do you find out, and what's the worst case?"
+  passes: At 14:10. The worst case is the time between two looks.
+  steps:
+  - one-loop
+  hints:
+  - Does the shop tell you about the change?
+  - You only learn from a look made after it.
+  - Look on a timer. You're late by at most the time between two looks.
+- id: quiet-history
+  case: The newest history row for a product is three days old. Has the price stayed the same, or did you stop looking?
+  passes: The "last checked" time says which, and the person sees it too.
+  steps:
+  - history
+  hints:
+  - What do you save when a look finds nothing new?
+  - A row for each look would tell you, but nearly all of them repeat.
+  - Save rows only for changes, and move a "last checked" time at every look.
+- id: waiting-machine
+  case: Each look takes a second, and there are {{listings}}. What does a machine do while it waits for a shop?
+  passes: It starts other looks. Each machine keeps hundreds of requests open at once.
+  steps:
+  - fetchers
+  hints:
+  - Where does that second go?
+  - A faster machine would wait just as long.
+  - Take products from a queue, and keep many requests open on each machine.
+- id: shop-limit
+  case: All your machines pick up Harbor's products in the same second. How many requests does Harbor get?
+  passes: No more than it allows. All its requests go through one holder at a time, which spaces them out.
+  steps:
+  - polite
+  hints:
+  - Who counts the requests of all your machines together?
+  - What if only one machine ever spoke to Harbor?
+  - Give each shop its own queue, held by one fetcher at a time.
+- id: shop-down
+  case: A book shop stops answering for a whole day. What happens to its queue, and to looks at other shops?
+  passes: Only its own queue waits, and it can't grow past the shop's number of products. Other shops go on as before.
+  steps:
+  - polite
+  hints:
+  - Do products of different shops wait in the same line?
+  - What if the scheduler keeps adding the same product again and again?
+  - A queue for each shop, and no product in it twice.
+- id: harbor-round
+  case: One request to Harbor brings one price. How long does a round of its {{harbor_listings}} take, and how do you shorten it?
+  passes: "{{harbor_round}}. Asking for {{batch_size}} at a time brings it to {{batch_round}}, with no more requests."
+  steps:
+  - batch
+  hints:
+  - Divide its products by what it allows in a second.
+  - It limits requests. Does it limit prices?
+  - Ask its API for many products in each request.
+- id: which-first
+  case: "The lamp costs $80, with a highest target of $75. A sofa costs $900, with one target of $400. Which do you look at more often, and why?"
+  passes: The lamp. An ordinary drop reaches its target, and nothing ordinary reaches the sofa's.
+  steps:
+  - near
+  hints:
+  - When does a look lead to an alert?
+  - How far does a price usually fall at once?
+  - Look often where an ordinary drop would reach the highest target, and rarely elsewhere.
+- id: small-shop
+  case: An ordinary small shop has {{small_listings}}, one price a page, and allows one request a second. Can you keep your promise there?
+  passes: Yes, for its close products. With the others every two hours, it needs {{small_rps}}.
+  steps:
+  - batch
+  - near
+  hints:
+  - How long is one round, page by page?
+  - Asking for many at once doesn't help. There's one price on each page.
+  - Look every ten minutes only at the products close to a target.
+- id: eight-dollars
+  case: "The lamp's page says $8 from 8:59 to 9:01, and you look at 9:00. What does Asha get, and what does the chart show?"
+  passes: Nothing, and no $8. The second look finds $80, so the price is never confirmed.
+  steps:
+  - confirm
+  hints:
+  - Would you believe one look?
+  - What would you see two minutes later?
+  - Keep a new price as pending until a second look agrees.
+- id: worst-wait
+  case: Add up the slowest alert for a close product in your design. Is it inside {{promise_min}}?
+  passes: Yes. A wait for a look, a second look and the telling come to {{alert_worst}}.
+  steps:
+  - confirm
+  hints:
+  - Start the clock when the shop changes the price.
+  - Don't forget the wait before you believe it.
+  - "{{look_every}}, then {{second_look}}, then up to {{tell_time}}."
+- id: console-dollar
+  case: The console has {{console_watches}}. Its price drops by a dollar, and reaches nobody's target. How many watches do you read?
+  passes: One. The highest waiting target is already below the price, so you stop there.
+  steps:
+  - match
+  - once
+  hints:
+  - Do you need to see every target to know?
+  - What if they were in order?
+  - Keep an index by product, state and target, and read down from the highest.
+- id: crash-halfway
+  case: Your matcher writes Asha's alert and dies before it finishes the lamp. It starts again. How many alerts does she have?
+  passes: One. Her watch was turned to told in the same transaction as her alert.
+  steps:
+  - once
+  hints:
+  - What does the second run look for?
+  - Write down on her watch that she's been told. When is that saved?
+  - Change the watch to told and add the alert in one transaction.
+- id: up-and-down
+  case: "Asha's target is $70. The lamp goes to $64, $60, $80, then $66. How many alerts does she get?"
+  passes: "Two: at $64 and at $66. At $60 she's already told, and at $80 her watch waits again."
+  steps:
+  - once
+  hints:
+  - Is $60 a new drop, or the same one?
+  - When should her watch start waiting again?
+  - Turn it back to waiting once the price is some way above her target.
+- id: crash-after-send
+  case: The push service takes Asha's alert, and your sender dies before it writes "sent". What does she see?
+  passes: Usually one alert. The next try carries the same id, so it takes the first one's place. If she had cleared it, she may see it again.
+  steps:
+  - send
+  hints:
+  - Can the next sender know whether the first try went out?
+  - Which is worse, two buzzes or none?
+  - Send again, with one id for every try.
+- id: already-there
+  case: "The lamp is $64, and Dina changes her target to $65. No price is changing. Does she hear?"
+  passes: Yes. After saving the target, you read the price and alert her at once.
+  steps:
+  - new-watch
+  hints:
+  - What usually starts your matcher?
+  - Nothing will start it here. Who else could check?
+  - Save the target first, then read the confirmed price.
+self_check:
+  mid:
+  - I asked what a shop allows, and how soon people must hear.
+  - I looked with many requests at once, fed by a queue.
+  - I saved price changes, and when we last checked.
+  - I didn't act on a single look.
+  senior:
+  - I kept every shop within its limit, whatever our machines do.
+  - I worked out how long a round of Harbor takes, and shortened it.
+  - I spent looks where an ordinary drop reaches a target.
+  - I added up the slowest alert, second look included.
+  - I saved the told state and the alert together.
+  staff:
+  - I said what exactly once means, and what a person may still see twice.
+  - I said who hears late, and what their page shows.
+  - I handled a page our code misreads, and a sale that uses the whole budget.
+  - I covered a crowd on one product, and a machine that wakes up late.
+variants:
+- id: same-product
+  title: The same product at many shops
+  change: Let a person watch a product wherever it's sold, and tell them when any shop reaches the target. How do you know two pages show the same thing?
+- id: back-in-stock
+  title: Back in stock
+  change: Tell people when a sold-out product can be bought again. It may sell out in minutes. Which of your choices no longer fit?
+- id: flight-prices
+  title: Flight prices
+  change: Track the price of a flight on given days. It changes many times an hour, and each search costs money. Where do you spend your looks?
