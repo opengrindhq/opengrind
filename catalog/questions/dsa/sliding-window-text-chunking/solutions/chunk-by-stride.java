@@ -5,8 +5,10 @@ class Solution {
         int step = size - overlap;
         int start = 0;
         while (true) {
-            chunks.add(text.substring(start, Math.min(start + size, text.length())));
-            if (start + size >= text.length()) break;
+            int end = start + size;
+            String chunk = text.substring(start, Math.min(end, text.length()));
+            chunks.add(chunk);
+            if (end >= text.length()) break; // every character is in a chunk now
             start += step;
         }
         return chunks;

@@ -5,8 +5,10 @@ def chunk_text(text: str, size: int, overlap: int) -> list[str]:
     chunks = []
     start = 0
     while True:
-        chunks.append(text[start:start + size])
-        if start + size >= len(text):
+        end = start + size
+        chunk = text[start:end]  # stops at the end of the text by itself
+        chunks.append(chunk)
+        if end >= len(text):  # every character is in a chunk now
             break
         start += step
     return chunks
