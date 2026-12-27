@@ -10,12 +10,17 @@ def number_of_good_paths(vals: list[int], edges: list[list[int]]) -> int:
             x = parent[x]
         return x
 
-    answer = n
     # Join edges in order of the larger value at their ends, so each join is made at the value that limits it.
-    for a, b in sorted(edges, key=lambda e: max(vals[e[0]], vals[e[1]])):
-        w = max(vals[a], vals[b])
+    order = sorted(edges, key=lambda e: max(vals[e[0]], vals[e[1]]))
+    answer = n
+    for a, b in order:
+        limit = max(vals[a], vals[b])
         ra, rb = find(a), find(b)
-        answer += counts[ra].get(w, 0) * counts[rb].get(w, 0)
+        # Every node holding the limit in one group pairs with every one in the other.
+        in_a = counts[ra].get(limit, 0)
+        in_b = counts[rb].get(limit, 0)
+        new_paths = in_a * in_b
+        answer += new_paths
         if len(counts[ra]) < len(counts[rb]):
             ra, rb = rb, ra
         parent[rb] = ra
