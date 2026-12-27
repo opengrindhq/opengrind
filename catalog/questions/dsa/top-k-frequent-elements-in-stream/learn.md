@@ -23,7 +23,7 @@ One arrival changes one count. All the other numbers keep their order, so take t
 
 - **Leaving a listed number where it is.** Its count rose, so it may pass the number ahead. Let them run `tie-trap`: the last report should be `[4, 3]`.
 - **Placing a listed number without taking it out first.** It then sits on the list twice. Let them run `example-1`, where the second 1 makes `[1, 1]`.
-- **Forgetting the count of a number that falls off the list.** Let them run `example-4`. When the 9 comes back, it starts from 1 again and misses first place.
+- **Forgetting the count of a number that is not on the list.** Let them run `example-4`. When the 9 comes back, it starts from 1 again and misses first place.
 - **Leaving a tie in order of arrival.** Ask who goes first when two counts are equal. Let them run `falling-pair`: the second report should be `[8, 9]`.
 - **Saving the list itself, not a copy.** Every report then shows the final list. Let them run `example-1`.
 
