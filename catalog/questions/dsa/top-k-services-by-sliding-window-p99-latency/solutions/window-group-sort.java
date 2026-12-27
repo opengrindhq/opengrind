@@ -2,9 +2,10 @@ class Solution {
     public List<String> topKServices(int[] timestamps, String[] services, int[] latencies, int k) {
         int latest = timestamps[0];
         for (int t : timestamps) latest = Math.max(latest, t);
+        int cutoff = latest - 3600;
         Map<String, List<Integer>> groups = new HashMap<>();
         for (int i = 0; i < timestamps.length; i++) {
-            if (timestamps[i] > latest - 3600) {
+            if (timestamps[i] > cutoff) {
                 groups.computeIfAbsent(services[i], x -> new ArrayList<>()).add(latencies[i]);
             }
         }
@@ -20,6 +21,7 @@ class Solution {
             int pa = p99.get(a), pb = p99.get(b);
             return pa != pb ? pb - pa : a.compareTo(b);
         });
-        return new ArrayList<>(names.subList(0, Math.min(k, names.size())));
+        List<String> top = new ArrayList<>(names.subList(0, Math.min(k, names.size())));
+        return top;
     }
 }
