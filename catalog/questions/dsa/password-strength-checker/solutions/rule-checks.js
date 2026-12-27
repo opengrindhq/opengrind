@@ -1,14 +1,31 @@
+const LOWER = "abcdefghijklmnopqrstuvwxyz";
+const UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const DIGITS = "0123456789";
+
+function onlyFrom(text, kind) {
+    for (let at = 0; at < text.length; at++) {
+        if (!kind.includes(text[at])) return false; // one character of another kind is enough
+    }
+    return true;
+}
+
 function checkPasswords(passwords, commonWords) {
-    const lower = "abcdefghijklmnopqrstuvwxyz";
-    const upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    const digits = "0123456789";
-    const onlyFrom = (s, chars) => [...s].every(c => chars.includes(c));
-    return passwords.map(pw => {
-        const weak = pw.length < 6
-            || onlyFrom(pw, digits)
-            || onlyFrom(pw, lower)
-            || onlyFrom(pw, upper)
-            || commonWords.some(w => pw.includes(w));
-        return weak ? "weak" : "strong";
-    });
+    const result = [];
+    for (const pw of passwords) {
+        const tooShort = pw.length < 6;
+        const allDigits = onlyFrom(pw, DIGITS);
+        const allLower = onlyFrom(pw, LOWER);
+        const allUpper = onlyFrom(pw, UPPER);
+        let hasWord = false;
+        for (const word of commonWords) {
+            const start = pw.indexOf(word); // where the word begins, or -1
+            if (start >= 0) {
+                hasWord = true;
+                break;
+            }
+        }
+        const weak = tooShort || allDigits || allLower || allUpper || hasWord;
+        result.push(weak ? "weak" : "strong");
+    }
+    return result;
 }
