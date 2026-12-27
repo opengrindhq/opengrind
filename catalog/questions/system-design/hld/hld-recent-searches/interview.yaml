@@ -1,0 +1,229 @@
+# The interviewer's notes for Recent Searches, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the list that shows under a search box in a shopping app, with what each person searched for
+  last. People use it on several devices, and they can clear it or pause it. How would you build it?
+clarifications:
+- ask: What does the list show?
+  answer: The last ten different searches, newest first. As someone types, the older ones that match.
+- ask: Should all of a person's devices show the same list?
+  answer: Yes, wherever they're signed in. Someone signed out gets a list on that device only.
+  shows: question@ask
+- ask: What if two people share a signed-in device?
+  answer: It's one account. Whatever is typed there goes on that account's list.
+- ask: How fast should the box open?
+  answer: Usually it should feel instant, so under {{instant}}. A short wait now and then is fine.
+- ask: How soon must a clear show on the other devices?
+  answer: Within {{clear_within}} of seeing "Cleared", on any device that's online. The old searches must never come
+    back.
+- ask: What does pausing mean?
+  answer: Once the screen says "Paused", nothing they search is saved to their history, from any device, until they turn it back on. The
+    searches from before stay.
+- ask: May we lose a search?
+  answer: Yes, if it's rare. Losing a clear isn't fine.
+- ask: How busy does it get?
+  answer: At the busiest time, about {{peak_saves}} to save. The apps ask for the list about {{peak_checks}} on top.
+- ask: How many people have a list?
+  answer: About {{people_all}}.
+- ask: How slow can the network be?
+  answer: On a slow connection, plan for {{slow_network}} there and back.
+- ask: How much can one server take?
+  answer: Take {{db_writes}} for a single database. If you spread a simple store over many servers, take {{server_ops}}
+    for each, reads and writes together.
+- ask: Do we suggest what other people search for?
+  answer: No. Only the person's own searches.
+path:
+- phase: Scope, and what clear and pause promise
+  minutes: 5
+  steps: []
+- phase: 'A first design: the list, repeats, and a server'
+  minutes: 8
+  steps:
+  - on-phone
+  - once-each
+  - on-server
+- phase: Opening fast, and saving at the busiest time
+  minutes: 10
+  steps:
+  - paint-first
+  - one-record
+  - two-at-once
+- phase: Searches that arrive late, and the clear
+  minutes: 14
+  steps:
+  - unsent
+  - late-save
+  - clear
+- phase: Pause, and what other screens show
+  minutes: 8
+  steps:
+  - pause
+  - copy-age
+probes:
+- step: once-each
+  first: Someone searches for the same thing every day. What does their list look like after a month?
+  push:
+  - How many searches do you keep, and why that many?
+  good: Moves a repeat to the top, so each search is there once, and cuts the list at a fixed length. Keeps more than
+    the ten it shows, so there's something to match while the person types.
+- step: on-server
+  first: How does the server know whose list to send?
+  push:
+  - Your list service goes down. Can people still search?
+  good: Takes the person from the sign-in, never from an id in the request. Sends the save beside the search, so searching
+    works without the list service.
+- step: paint-first
+  first: On a slow connection, how long does your box take to fill?
+  push:
+  - Which part of that wait can you shorten on your side?
+  - What if what you show turns out to be old?
+  good: Splits the wait of {{slow_open}} and sees that the network is {{slow_network}} of it, and the database only {{store_time}}.
+    Shows a copy kept on the device at once, and corrects it when the server answers.
+- step: one-record
+  first: How do you store the lists, and what does one save do to the storage?
+  push:
+  - What do you split by, and can one part get too busy?
+  - She saves a search and asks for the list a moment later. Can the answer miss it?
+  good: Splits by user id, and says why one person can't overload a server. Keeps one record per person, or rows changed
+    in one transaction. With copies on several servers, reads in a way that always has the last confirmed write.
+- step: two-at-once
+  first: Two devices save a different search at the same moment. Walk me through what happens.
+  push:
+  - The slower one is turned away. What does it do next?
+  good: Sees that two read-and-write rounds can overlap and lose one search. Writes only if the record is unchanged since
+    the read, and reads again when refused.
+- step: unsent
+  first: I press Search, then open the box straight away. Is my search there?
+  push:
+  - What if the answer from the server was read before the save arrived?
+  - The phone restarts before the save gets through. What then?
+  good: Keeps unconfirmed searches in the device's storage and shows them together with the server's list. Sends them until
+    they're confirmed, and ignores an answer that's older than what it has.
+- step: late-save
+  first: A phone sends a search again half an hour later, because it never got a reply. What changes in the list?
+  push:
+  - The phone's clock is three minutes fast. Does your order still hold?
+  good: Orders by when a search was made, so sending it twice changes nothing and a late one goes in its place. Uses the
+    service's time, not the phone's clock.
+- step: clear
+  first: Someone clears their history while one of their phones is switched off. An hour later it's switched on. What
+    happens?
+  push:
+  - What's left in your storage after a clear?
+  - When exactly do you tell them it's cleared?
+  - They tap Clear with no signal, and it reaches you the next day. They searched for other things in between. What's
+    on the list now?
+  good: Removes every search made up to the clear and saves the clear's time, in one write. Ignores any later save of a search
+    made at or before it, from any device, and keeps what was made after it, even when the clear itself arrives late. Confirms only when the write is safe on more than one server, and keeps trying until then, even after the
+    app restarts.
+- step: pause
+  first: They pause on the phone. The laptop hasn't heard yet, and they search there. Is it kept?
+  push:
+  - They turn it back on, and then a search from the pause arrives. What now?
+  good: The service checks the switch in the record on every save, whatever the device believes. Resuming also writes a time,
+    so a search made during the pause is ignored when it arrives later. A laptop that's offline drops its search when it next connects. A pause that's sent again late can't undo a newer resume,
+    since the later tap wins.
+- step: copy-age
+  first: They clear on the phone. The laptop hasn't been opened for an hour. What does its box show first?
+  push:
+  - And if the laptop is offline?
+  - A search that never got through is still waiting on the laptop. Does it show?
+  good: Shows a copy only if the app asked the service less than {{clear_within}} ago, counted from the asking. Otherwise
+    asks first, for {{check_wait}} at most, and then leaves the box empty. Holds back old unsent searches by the same rule.
+- step: remove-one
+  first: Someone removes one search, not all of them. What changes?
+  good: Keeps a small mark for that search with the time it was removed, and drops it after {{unsent_life}}, when no app
+    would still send that search. Searching for it again later works, since the time is later.
+- step: server-dies
+  first: A storage server dies just after someone saw "Cleared". Is the clear safe?
+  good: Yes, because two of three servers had it before the screen said so, and only a server with every confirmed write
+    may take over. Saves and clears wait on the devices for the few seconds in between.
+- step: sizing
+  first: How many storage servers do you need?
+  good: Adds the reads for {{peak_checks}} and for each save to the writes on three servers, about {{store_work}}. At half
+    of {{server_ops}} each, that's {{store_servers}}. Sees that the requests set the number, not the space.
+- step: clear-reaches
+  first: You restore last night's backup. What happens to a clear made this morning?
+  push:
+  - The phones have seen newer lists than the one you restored. What do they do with your answer?
+  good: It would come undone, so a separate list of recent clears is kept as long as the backups are, and applied before
+    anyone reads. The restored list also has a lower version than the devices' copies, so they would throw it away. A
+    number that goes up with each restore, compared before the version, makes them take it.
+wrong_roads:
+- says: Put a cache in front of the database to make the box open fast
+  exposes: The database is only {{store_time}} of {{slow_open}}. The rest is the network.
+  shows: open-time@parts
+- says: Let the last write win when two devices save together
+  exposes: Each write holds the whole list, so one of the two searches is gone and nobody is told.
+  shows: two-saves-lost
+- says: Delete the record on a clear
+  exposes: A phone that was switched off sends an old search, and it starts a new list.
+  shows: after-clear@emptied
+- says: Pause on the device only
+  exposes: Another device that hasn't heard keeps sending, and its searches are saved.
+- says: Always show the copy first, since the right list comes a moment later
+  exposes: Cleared searches show for that moment, on a screen someone else may be looking at.
+levels:
+  mid: Moves repeats to the top and keeps a fixed length. Puts the list on a server under the user id, taken from the sign-in,
+    and keeps a copy on the device so the box opens at once. Empties the list on a clear, and handles a late save once shown
+    the case.
+  senior: Splits the wait and sees that a cache doesn't help. Finds the lost search when two devices save together. Orders
+    by when a search was made, and saves the time of a clear so nothing comes back. Checks the pause on the server.
+  staff: 'Follows the promises to every place a search can sit: the unsent list, an old copy on another device, a copy of the
+    store that''s behind, a backup. Says when "Cleared" may be shown, why resuming needs a time, and what a device shows
+    when it can''t ask.'
+rubric:
+- dimension: requirements
+  strong: Asks about several devices, how fast the box opens, and exactly what clear and pause promise. Sees that losing a
+    search is fine and losing a clear isn't.
+  weak: Designs a list of searches, and treats clear and pause as buttons to add later.
+  level:
+    mid: Asks what the list shows and whether devices share it.
+    senior: Asks how soon a clear must show elsewhere, and what may be lost.
+    staff: Pins down what pause promises on devices that haven't heard of it.
+- dimension: estimation
+  strong: Compares the saves with what one database writes, and splits the wait into network, service and database. Works out
+    little else.
+  weak: Opens with long sums that decide nothing, or never sizes the wait.
+  level:
+    mid: Compares {{peak_saves}} with one database.
+    senior: Splits the wait unasked, and lets it decide where the copy goes.
+    staff: Sizes the store by its reads and writes, and sees that the space hardly matters.
+- dimension: architecture
+  strong: A copy and an unsent list on each device, a small service, and one record per person that holds the list, its version,
+    the pause and the clear's time.
+  weak: A table of searches read on every open, with a cache in front.
+  level:
+    mid: Reaches a service, a store split by user id, and a copy on the device.
+    senior: Adds the unsent list, and writes that check for a change.
+    staff: Keeps everything that must change together in one record, and says why.
+- dimension: deepDive
+  strong: Shows how a cleared search can come back, and stops it with one time in the record that covers every device and every
+    late save.
+  weak: Says the devices will sync, and can't follow one late save through.
+  level:
+    mid: Sees the late save bring back a search once shown the case.
+    senior: Finds that case alone, and also the search lost between two servers.
+    staff: Finds the search made during a pause that arrives after it, and the old copy on a laptop.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: an old list for a moment, a lost search now and then, a wait on the first open after
+    a break.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names what showing a copy costs once asked.
+    senior: Weighs rows against one record, and a push against a check.
+    staff: Says what a device shows while the service is down, and why that's the right thing to give up.
+- dimension: communication
+  strong: Starts with one phone, and names what goes wrong before each part is added.
+  weak: Draws the whole system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with a small example, and walks it through the design.
+    staff: Moves quickly past the easy list, and spends the time on two devices and one clear.
+notes: 'Never hand over a fix. When a candidate is stuck, give them a case with two devices and a time on each action, and ask
+  what the list says after it. The usual failing is to clear the list and move on, so ask about a phone that was switched off.
+  Rows and one record both work; judge whether the changes happen together, not which they pick. Sending clears to devices over
+  an open connection is fine as an addition, but a device that misses it still needs a rule. If they put the lists in memory,
+  ask what the {{all_lists}} buys them. Keeping only an id for each save stops repeats, but not a late save from landing on top.
+  Don''t name the time that a clear saves, or an age limit: let them get there from the case. Judge by what the candidate reached
+  alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so that pause and the other screens
+  still get asked.'
