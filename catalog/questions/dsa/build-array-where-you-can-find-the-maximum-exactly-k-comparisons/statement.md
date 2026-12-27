@@ -16,4 +16,4 @@ The picture shows every array for `n = 2`, `m = 2` and `k = 1`.
 
 - `1 <= n <= 50`
 - `1 <= m <= 100`
-- `0 <= k <= n`
+- `0 <= k <= 50`
