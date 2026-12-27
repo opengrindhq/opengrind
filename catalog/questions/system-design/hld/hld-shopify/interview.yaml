@@ -1,0 +1,251 @@
+# The interviewer's notes for Shopify, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a platform that hosts online stores for thousands of merchants. Each store has its own
+  products, domain, look and checkout. Merchants can add apps made by others, and we charge a fee on each sale.
+  Where would you start?
+clarifications:
+- ask: How many stores are there, and how big are they?
+  answer: About {{stores}}. Most are tiny, a few orders a day. A handful are big brands whose sales draw a crowd
+    in one minute.
+  shows: question
+- ask: How much traffic is there?
+  answer: About {{peak_views}} across all stores on the busiest evening. One database answers about {{db_pages}}.
+- ask: Do merchants tell us before a big sale?
+  answer: The big brands usually do. Sometimes a small store goes viral with no warning.
+- ask: How big is a big sale?
+  answer: The largest sends about {{drop_rate}} for carts, checkouts and stock, for a few minutes.
+- ask: What do outside apps need to do?
+  answer: Read a store's products or orders. Some change the price at checkout, such as a discount.
+- ask: Who moves the money?
+  answer: A payment provider does. We call it, and keep the order.
+- ask: How do we charge merchants?
+  answer: A fee of 2% on each sale, invoiced monthly. If a sale is refunded, its fee is too.
+- ask: Whose midnight ends a month?
+  answer: UTC, for every store.
+- ask: Can a shopper see a page that's a little out of date?
+  answer: Yes, for about {{copy_life}}. The price and stock at checkout must be right.
+- ask: Do we need the page editor, shipping or a search across stores?
+  answer: Not now.
+path:
+- phase: Scope, and who hurts whom
+  minutes: 5
+  steps: []
+- phase: 'A first design: stores share one app, and stay apart'
+  minutes: 8
+  steps:
+  - one-app
+  - no-leak
+  - pages
+- phase: 'The busy evening and the noon sale'
+  minutes: 12
+  steps:
+  - pods
+  - noisy
+  - move
+- phase: Code that others wrote
+  minutes: 7
+  steps:
+  - app-access
+  - sandbox
+- phase: 'One order: the stock, the money and the fee'
+  minutes: 13
+  steps:
+  - last-pair
+  - pay-once
+  - meter
+  - invoice
+probes:
+- step: one-app
+  first: Most of these stores sell a few things a day. How do you host them cheaply?
+  push:
+  - How does a request find its store?
+  good: Shares one app and one database, with a store id on every row and the domain naming the store. Knows that
+    a database per store costs too much for tiny stores, and says what sharing risks.
+- step: no-leak
+  first: An engineer ships a query without the store filter. What does the merchant see?
+  push:
+  - How would you make that mistake harmless, for every query, including ones not written yet?
+  - Where does the store's name come from, and could someone fake it?
+  good: Lets the database add the filter from a store set at the start of each transaction, so a forgotten filter
+    returns only that store's rows and a missing store returns none. Takes the store from the domain or the signed-in
+    merchant. Knows that naming the wrong store still leaks, and that saved pages need the store's name too.
+- step: pages
+  first: The busiest evening brings {{peak_views}}. What reaches your database?
+  push:
+  - Two stores have a page at the same path. What do shoppers get?
+  good: Keeps copies of pages near shoppers, named by domain and path, for about {{copy_life}}. Never copies carts
+    or checkouts. Works out that about {{pages_left}} are left if copies answer {{copy_share}}.
+- step: pods
+  first: What the copies can't answer is still too much for one database. How do you split it?
+  push:
+  - One of those databases goes down. Which stores notice?
+  - How does a request find the right one?
+  good: Splits by store, so an order and its stock stay together. Gives each group of about {{stores_per_pod}} its
+    own servers and database, with a lookup table and a router. Uses {{pods}}, more than the load needs, so a failure
+    touches few stores.
+- step: noisy
+  first: A sneaker sale opens at noon, and a candle shop shares its machines. What happens to the candle shop's checkout?
+  push:
+  - Would adding servers save it?
+  - What exactly do you count, per store?
+  good: Works out that {{drop_rate}} at {{request_ms}} each hold {{drop_workers}}, against {{pod_workers}}. Caps
+    the workers each store may hold, {{cap_workers}} on each server here, and says why that beats requests a second.
+    Knows that {{loud_stores}} loud stores fit, not every store at once. Refused pages retry after a growing, random
+    wait.
+- step: move
+  first: The sneaker brand told you a week ago. Can you do better than turning its shoppers away?
+  push:
+  - The store must stay open. Walk me through the last minute.
+  - Your job dies just after it stopped the old side. What now?
+  good: Copies the store to machines of its own while it's open, sized for the crowd at {{rally_servers}} or more, follows the changes, stops writes for seconds, compares
+    and changes one row in the lookup table. That row decides. A new job cancels the move there before the old side
+    opens again, and a late message from the first job is ignored. Growing the shared group to {{big_servers}} is a fair second choice, with its cost named.
+- step: app-access
+  first: A merchant adds a discount app from another company. What do you hand the app?
+  push:
+  - What stops it reading another store's customers?
+  - The merchant removes it. What can it still do?
+  good: A token for one store with a short list of permissions, checked on each call, with the store taken from the
+    token. Limits calls per app and store. Admits that data already read can't be taken back.
+- step: sandbox
+  first: The app decides a discount in the middle of a checkout. Where does its code run?
+  push:
+  - It never finishes. What does the shopper see?
+  - It returns a discount bigger than the price. What do you do?
+  good: Runs it on our machines with no network, little memory and about {{app_budget_ms}}. Treats the answer as a
+    suggestion that our checkout checks. If it's stopped, the shopper sees the full price before paying.
+- step: last-pair
+  first: One pair is left, and two shoppers press buy together. What happens?
+  push:
+  - One of them never pays. When can someone else buy it?
+  good: Checks and takes the stock in one statement, in the same transaction as the order's hold of about {{hold_min}}.
+    A job ends the hold and returns the pair, only if the order is still held.
+- step: pay-once
+  first: The provider charges the shopper, and its reply never reaches you. What happens next?
+  push:
+  - She presses Pay again. What does your server find?
+  - The yes comes after her hold has ended. Now what?
+  - You decide to give the money back, and your server dies. Who gives it back?
+  good: Saves the try under one name before calling, and sends the same name every time, so the provider charges
+    once. A job asks about tries open
+    longer than about {{try_wait}}. Marks the order paid only if it's still held, and otherwise takes stock again or
+    saves that a refund is owed, which a worker sends until it's confirmed. Each yes is acted on once. Stops waiting
+    for the provider after about {{pay_wait}}.
+- step: meter
+  first: The server marks the order paid, then dies. How do you still charge the merchant's fee?
+  push:
+  - What if the fee is sent twice?
+  - The same order gets two part refunds. Do both count?
+  good: Saves the fee with the order in one transaction, and a worker sends it later. Each fee's id says what it's
+    for, with a refund's own number in it, so copies are ignored and refunds aren't.
+- step: invoice
+  first: June's invoice has gone out, and in July a shopper returns the goods. What changes?
+  push:
+  - A sale happens a second before midnight. Which month is it in, and who says so?
+  - How do you know that June is complete?
+  good: Adds a new line dated in July and never edits June. One clock, the store's database, dates each line. Each
+    group reports its own count and total after a wait, and they must match before invoices go out.
+- step: pod-fails
+  first: The database of one group of stores fails in the middle of the day. What do its shoppers see?
+  good: About {{failover_s}} of failed checkouts for those stores only, while pages with copies still open. A second
+    database already has every order that got a yes, and the old one is cut off first. The other groups can't take over, because
+    they don't have those stores' rows.
+- step: crowd
+  first: Everyone at the sneaker sale wants the same size. What's the limit now?
+  good: One stock row takes about {{row_rate}}. Lets shoppers in through a waiting page at that pace, or splits the
+    row into several and tries the others before saying it's sold out.
+- step: other-noise
+  first: Besides servers, what else could one loud store fill up?
+  good: Background jobs, workers waiting for a slow payment provider, slow queries, page copies that end during a
+    sale, and app calls. Workers take jobs from each
+    store in turn, and queries have a time limit.
+- step: month-close
+  first: The sneaker brand moved to new machines in the middle of June. Who reports its June fees?
+  good: Only the side that the lookup table names. The move copies every fee of the open month, including those already
+    sent, so its count covers the whole month.
+wrong_roads:
+- says: Give every store its own database from the start
+  exposes: It keeps stores apart, but tens of thousands of databases sit mostly idle and each needs upgrades. It's
+    a cost, not a mistake, so ask what it costs for a store with three orders a day.
+- says: Split the data by order number so the load is even
+  exposes: Every store's orders are then in every database, so any failure touches every store.
+  shows: split-ways
+- says: Add servers automatically when the sale starts
+  exposes: Servers take minutes and the crowd takes seconds. The candle shop waits in between, and the database hasn't
+    grown.
+  shows: noon-load
+- says: Read the stock, check it, then save the new number
+  exposes: Two shoppers can both read one before either saves, and both are told yes.
+  shows: both-yes
+- says: Treat a missing reply from the provider as a failed payment
+  exposes: The provider may have charged her. Trying again as a new payment charges twice.
+- says: Call billing right after the order is saved
+  exposes: A crash between the two loses the fee, and nothing says so.
+  shows: crash-between
+- says: Mark the order paid whenever the provider says yes
+  exposes: The hold may have ended and the pair may have been sold to someone else.
+  shows: late-approval
+levels:
+  mid: Hosts stores together with a store id on every row, keeps page copies near shoppers, and splits the data
+    by store. Takes stock in one statement, and uses one name for each payment once pushed.
+  senior: Makes a forgotten filter harmless without being asked. Works out how many workers the sale wants and caps
+    each store. Gives an app a narrow token and runs its code in a closed box. Saves the fee with the order, and
+    handles a lost reply from the provider.
+  staff: Moves a big store while it's open, and survives a crash in the middle of the switch. Handles a yes that comes
+    after the hold ended. Closes a month with counts from both sides, including a store that moved. Names what each
+    choice costs, and where the cap stops protecting.
+rubric:
+- dimension: requirements
+  strong: Asks how big the stores are, whether sales are announced, what apps may do, and how fees and refunds work.
+  weak: Designs one online shop, and never asks what stores share.
+  level:
+    mid: Asks about the number of stores and the traffic.
+    senior: Asks about big sales, outside apps and refunds.
+    staff: Also asks which promises matter most when a store is loud, and whose midnight ends a month.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: views against one database, and the sale''s workers against the
+    shared ones.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the sale.
+  level:
+    mid: Compares the views a second with what one database answers.
+    senior: Turns the sale's requests a second into workers held.
+    staff: Works out how many loud stores the cap can stand, and what it takes to keep the big store where it is.
+- dimension: architecture
+  strong: Page copies, a router and lookup table, groups of stores with their own servers and database, a closed box
+    for apps' code, and one billing list fed from every group.
+  weak: One database for all stores, or a full set of machines for each tiny store.
+  level:
+    mid: Reaches page copies and a split by store.
+    senior: Adds the lookup table, the cap per store, and a safe way to send fees.
+    staff: Explains how many groups to run, and how a store moves between them.
+- dimension: deepDive
+  strong: Walks a payment through a lost reply, a second press and a late yes, with the check at each write.
+  weak: Says "use a transaction" without saying what is in it.
+  level:
+    mid: Finds the two-shoppers case once shown it, and fixes it.
+    senior: Finds the lost reply and the lost fee without help.
+    staff: Finds the late yes, the crash during a move, and the fee sent from two places.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: idle room in every group, shoppers turned away, prices a minute old, a discount
+    lost.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of old page copies once asked.
+    senior: Weighs a full split per store against sharing, and picks by store size.
+    staff: Says when they'd choose differently, such as keeping a big store where it is and adding servers.
+- dimension: communication
+  strong: Starts simple, and says how one store could hurt another before adding each part.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across the two halves, the shared machines and the single order.
+notes: Never hand over a fix. When a candidate is stuck, ask what the two stores still share at that point. The two
+  halves need about equal time, so leave the sale by minute 25. A candidate who uses a database per store for the
+  biggest brands and shares the rest is fine; ask how a store goes from one to the other. Raising the cap and adding
+  servers before the sale does fit on these numbers, so don't call it wrong. Ask what it does to the candle shop. If
+  they lock the stock row and check it inside a transaction, that's as good as one statement. If they set money aside
+  before taking it, the late yes is easier, so ask what they do when the item is gone, and what stops
+  the hold ending just as they take the money. Reading the stock again before
+  saving and disabling the Pay button both fail. Judge by what the candidate reached alone, and count a step reached
+  only after a nudge a level lower.

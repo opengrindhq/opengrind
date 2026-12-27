@@ -1,0 +1,791 @@
+# Shopify: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# The values numbers.yaml starts from, all assumptions: 50,000 stores, 500,000 page
+# views a second at peak, 95% answered by a page copy (so 25,000 left), one database
+# answers 10,000 requests a second, 20 pods (2,500 stores each, 1,250 requests a second,
+# 125 busy workers), 10 servers a pod with 40 workers each (400), a request holds a worker
+# 100 ms, Rally's sale sends 6,000 requests a second (600 workers), a store's cap is 4
+# workers a server (40 in the pod, so 400 requests a second), Rally's own pod needs 15
+# servers for its crowd, a server waits 5 seconds for the payment provider, a hold lasts 10 minutes, an
+# app's code gets 10 ms, a payment try is checked after 30 seconds, a pod reports a month
+# complete an hour after it ends.
+outline: 1
+question: hld-shopify
+
+hard: >-
+  Sharing is what makes a store cheap to host, and it's also what lets one store
+  hurt another. Two stores share tables, so a missed filter shows one's orders to
+  the other. They share machines, so one's sale can stop the other's checkout. They
+  share a checkout that runs code we didn't write. And every sale, whichever
+  machines it ran on, must be paid for once and billed once.
+
+way_in:
+  main: two-people-one-thing
+  also: [grow-by-pressure, follow-one-thing]
+  why: >-
+    The question is about neighbours, so it starts with two of them: a tiny candle
+    shop and a sneaker brand whose sale opens at noon. Everything begins shared, in
+    one app and one database. Then each step asks the same question: what do these
+    two stores still share, and how could one hurt the other through it? There are
+    only three answers: share it safely, split it, or limit it. That one question
+    gives steps 1 to 7 a reason a newcomer can see. Then the story follows one candle
+    order through the outside app's code, the stock, the payment and the invoice. That
+    drives steps 8 to 12, because that's where being exact matters.
+
+example:
+  story: >-
+    Pia sells candles in her store, Wick, a few orders a day. Rally is a sneaker
+    brand with a new shoe that goes on sale at noon, and a huge crowd. Both stores
+    run on our platform. At noon, Noor is buying candles from Wick. Nothing that
+    happens at Rally may change her order. Later, Pia adds Threefold, a discount app
+    made by an outside developer, and Noor presses Pay twice. In July she sends the
+    candles back.
+  small: >-
+    Noor puts three candles in her cart at $20 each. Threefold makes the third one
+    free, so she pays $40. Our fee is 2% of the sale, so Wick owes us 80 cents for
+    this order. When Noor returns the candles, the 80 cents go back to Wick.
+  values:
+    small_store: Wick
+    merchant: Pia
+    big_store: Rally
+    shopper: Noor
+    app: Threefold
+    candle_price: '$20'
+    paid: '$40'
+    fee: '80 cents'
+
+scope:
+  asks:
+    - you: How big are the stores?
+      them: Most are tiny, a few orders a day. A handful are big brands whose sales draw a crowd in one minute.
+    - you: Do merchants tell us before a big sale?
+      them: The big brands usually do. Sometimes a small store goes viral with no warning.
+    - you: What do outside apps need to do?
+      them: Read a store's products or orders, and some change the price at checkout, such as a discount.
+    - you: Who moves the money?
+      them: A payment provider does. We call it, and keep the order.
+    - you: How do we charge merchants?
+      them: A fee of 2% on each sale, invoiced monthly, with months ending at midnight UTC. If a sale is refunded, its fee is too.
+  must:
+    - Give each merchant a store with its own domain, theme, products and checkout, and let no store see another's data.
+    - Take orders that never sell the same item twice or charge a shopper twice.
+    - Let merchants add apps made by others, including ones that change the price at checkout.
+    - Bill each merchant for every sale once, and return the fee on a refund.
+  well:
+    - '{{stores}}, and {{peak_views}} across all of them on the busiest evening.'
+    - One store's crowd, or one app's bug, doesn't slow another store's checkout.
+    - When a machine fails, only a small share of the stores notice.
+  not_now:
+    - Moving the money itself, and fraud checks.
+    - The editor where merchants design their theme.
+    - Shipping, and search across all stores.
+
+numbers_that_matter:
+  - n: peak_views
+    decides: Fifty times what one database can answer, so most page views must never reach it.
+  - n: pages_left
+    decides: What the page copies can't answer is still more than one database takes, so the stores must be split up.
+  - n: drop_rate
+    decides: One store's sale, on its own, asks for more than the machines it shares with thousands of others.
+
+steps:
+  - id: one-app
+    title: Put every store in one app
+    reason:
+      kind: requirement
+      says: 'Pia wants a store at her own domain. So do thousands of others, and most take a few orders a day.'
+    idea: >-
+      Run one app and one database for everyone. The domain in the request says
+      which store it's for. One table maps domains to stores. Every other table,
+      products, orders, themes, has a store id on each row. A new store is a few new
+      rows, ready in seconds, and one release updates every store.
+    moves: [simplest-design, options-with-verdicts, real-sql]
+    options:
+      - try: 'A server and a database for each store'
+        verdict: 'works at a cost'
+        why: 'nothing is shared, but we run and upgrade a database for every store, and most of them sit idle all day'
+      - try: 'One app and one database, with a store id on every row'
+        verdict: 'our pick'
+        why: 'an idle store costs a few rows'
+    worked: >-
+      The orders table holds Wick's order for candles beside Rally's order for
+      shoes. Wick's page for its last orders is one query, with "where the store is
+      Wick".
+    cost: Everything is shared now. Any mistake, slow query or crash can reach every store.
+    leaves_open: Only a filter in the query keeps Wick's orders apart from Rally's.
+    numbers: []
+    term: tenant
+    pictures: [map:one-app, 'store-rows:one-app']
+    ask: Thousands of merchants want a store, and most sell a few things a day. What's the cheapest way to host them all?
+    wrong:
+      - says: 'A server and a database for each store'
+        works_at_a_cost: 'thousands of databases to run and upgrade, most of them idle all day'
+      - says: 'A table for each store'
+        works_at_a_cost: 'every change to a table is repeated once per store, and it still shares the machine'
+    exit: How does the app know which store a request is for, and which rows belong to it?
+
+  - id: no-leak
+    title: Never show one store another's rows
+    reason:
+      kind: example
+      says: >-
+        An engineer adds an export of recent orders and forgets the store filter. Pia
+        presses Export and gets the names and addresses of Rally's customers.
+    idea: >-
+      Stop relying on people to remember. At the start of each request, one piece of
+      code works out the store and tells the database, for this transaction only.
+      With the rule turned on for a table, the database adds the store filter to every query on it.
+      A query that forgets the filter gets only Wick's rows. A request that never named
+      a store gets no rows at all. So a forgotten filter shows no other store's rows. For a
+      shopper, the store comes from the domain. For a merchant, it must be a store
+      that the signed-in person belongs to, never just an id typed in the address.
+    moves: [wrong-answer-failing, real-sql]
+    worked: >-
+      Two orders, one of Wick's and one of Rally's. The export asks for all orders.
+      Without the rule it gets both. With the store set to Wick it gets one. With no
+      store set it gets none.
+    cost: >-
+      The rule is only as good as the one place that names the store: name the wrong
+      one and the wrong rows come back. So that code is small and tested hard. The app's
+      login must not be one that the rule skips, such as the tables' owner. And the rule
+      guards the database only, so anything we keep elsewhere, such as a saved page or a
+      cached answer, carries the store's name too.
+    leaves_open: The data is apart. The machines aren't, and the busiest evening is coming.
+    numbers: []
+    term: row-level-security
+    pictures: ['store-rows:no-leak', map:no-leak]
+    ask: One forgotten filter showed Pia the customers of another store. How do we make that mistake harmless?
+    wrong:
+      - says: 'Review every query carefully'
+        breaks: 'thousands of queries change every month, and it takes one miss'
+      - says: 'Give each store its own database'
+        works_at_a_cost: 'a forgotten filter leaks nothing, but we are back to running a database per store'
+      - says: 'Put the filter in a shared library'
+        works_at_a_cost: 'it helps until someone writes a query without the library'
+    exit: What does a query with no store filter return now, and what does a request that named no store get?
+
+  - id: pages
+    title: Serve store pages without the database
+    reason:
+      kind: number
+      n: peak_views
+      against: db_pages
+      says: 'The busiest evening brings {{peak_views}}. One database answers about {{db_pages}}.'
+    idea: >-
+      Nearly every view of a product page gets the same page. So build it once, from
+      Pia's theme and her products, and keep the copy on servers near shoppers, a
+      content delivery network. The next shopper gets the copy. Those servers are shared by
+      all stores too, so the copy's name must hold the domain as well as the path:
+      Wick and Rally both have a page at /products/new. Carts and checkouts are never
+      copied, since each belongs to one shopper. We assume the copies answer {{copy_share}}
+      of all views, which is 19 in 20.
+    moves: [breaking-number, tiny-example]
+    cost: >-
+      A copy lives for {{copy_life}}, and a few seconds more while a new one is built, so a page can
+      show an old price or a sold-out item for that long. Checkout always reads the real price and stock from the
+      database, and shows the total before Noor pays.
+    leaves_open: 'The one view in 20 that no copy answers still comes to {{pages_left}}, and every order still has to be written. All of it lands on one database.'
+    numbers: [peak_views, db_pages, copy_share, copy_life, pages_left]
+    term: content-delivery-network
+    pictures: [page-copies, map:pages]
+    ask: '{{peak_views}} arrive on the busiest evening, and one database answers about {{db_pages}}. What do most of those views have in common?'
+    wrong:
+      - says: 'Add read copies of the database'
+        works_at_a_cost: 'about fifty of them, each building the same pages again and again'
+      - says: 'Keep copies by path'
+        breaks: 'Wick and Rally both have /products/new, so one store shows the other''s page'
+      - says: 'Copy every page, the cart too'
+        breaks: 'the next shopper would open a cart that belongs to Noor'
+    exit: Why must the name of a page's copy include the domain, and which pages are never copied?
+
+  - id: pods
+    title: Split the stores into groups
+    reason:
+      kind: number
+      n: pages_left
+      against: db_pages
+      says: >-
+        {{pages_left}} still need the database, more than twice what one takes. And if that
+        one database stops, every store stops with it.
+    idea: >-
+      Split by store. Make {{pods}} full copies of the system, each with its own app
+      servers and database, and give each one about {{stores_per_pod}}. Such
+      a copy is a pod. A store lives whole in one pod, so an order and its stock
+      are always in the same database. A small table, the directory, says which pod
+      each store is in. A router in front reads the domain, looks up the store's pod
+      and sends the request there. Wick and Rally are both in Pod 7.
+    moves: [options-with-verdicts, breaking-number]
+    options:
+      - try: 'Split the orders table by order id'
+        verdict: breaks
+        why: 'Wick''s orders end up in every database, so any failure touches every store'
+      - try: 'Pick the pod by hashing the store id'
+        verdict: 'works at a cost'
+        why: 'nothing to look up, but we can''t choose where one big store lives'
+      - try: 'Pick the pod from a directory'
+        verdict: 'our pick'
+        why: 'one more part to run, and any store can be placed or moved by itself'
+    why_enough: >-
+      {{load_dbs}} would carry the load. We use {{pods}} so that a failure in one
+      pod stops one store in {{pods}}, not one in three, and so that each has room
+      left for a busy store.
+    cost: >-
+      {{pods}} of everything, each with idle room of its own. A question about all stores
+      now has to ask every pod. And every request needs the directory, so each router
+      keeps a copy: if the directory stops, stores stay open, and only new stores and
+      moves wait.
+    leaves_open: Wick is safe from stores in other pods. Rally is in Wick's.
+    numbers: [pages_left, load_dbs, pods, stores_per_pod]
+    term: pod
+    pictures: [split-ways, map:pods]
+    ask: One database can't feed what's left. We have to split the data. What do we split it by?
+    wrong:
+      - says: 'Split by order id, so the load is even'
+        breaks: 'one store''s page then asks every database, and any failure touches every store'
+      - says: 'Hash the store id to pick the group'
+        works_at_a_cost: 'it spreads stores well, but one big store can''t be moved by itself'
+      - says: 'One database for products and one for orders'
+        works_at_a_cost: 'each still holds every store, so a failure still stops them all'
+    exit: Why does a store live whole in one pod, and why use so many more pods than the load needs?
+
+  - id: noisy
+    title: Stop one store taking every server
+    reason:
+      kind: number
+      n: drop_workers
+      against: pod_workers
+      says: >-
+        At noon, Rally's crowd sends {{drop_rate}} that no page copy can answer. Each
+        holds a worker for {{request_ms}}, so Rally wants {{drop_workers}}. Pod 7 has
+        {{pod_workers}} for all its stores. Noor's checkout waits behind the crowd.
+    idea: >-
+      A worker is one slot on a server that handles one request at a time. Cap how
+      many of them one store may hold at once: {{cap_workers}} out of the {{server_workers}}
+      on each server. Each server counts only its own, so it never has to ask
+      another machine. When Rally is at its cap, its next request is turned away before it
+      takes a worker. That shopper sees a page that says the store is busy. It tries
+      again by itself, after a random wait that grows each time, so the refused crowd
+      doesn't all come back at once. Noor's request finds a free worker.
+    moves: [breaking-number, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Add servers when the pod gets busy'
+        verdict: 'works at a cost'
+        why: 'the crowd comes in seconds and servers take minutes, and more servers only push harder on the one database'
+      - try: 'Cap each store''s requests a second'
+        verdict: 'works at a cost'
+        why: 'if the database slows down, the same number of requests holds far more workers'
+      - try: 'Cap how many workers a store holds at once'
+        verdict: 'our pick'
+        why: 'slow requests count for as long as they last'
+    worked: >-
+      One server with {{server_workers}} workers. Before the cap, Rally's requests fill
+      them all and Noor waits. With it, Rally holds {{cap_workers}}, the other stores
+      hold the ones they need, and some stay free.
+    why_enough: >-
+      {{cap_workers}} is a choice, a tenth of each server, not a law. On the busiest
+      evening all of Pod 7's stores together leave {{free_workers}} free. A store at its
+      cap holds a tenth of the pod, so {{loud_stores}} can be at their caps at once and Noor still finds a worker.
+    cost: >-
+      Rally's shoppers are turned away while some workers stand idle. And the cap
+      protects against a few loud stores, not many: a seventh at its cap would fill the
+      pod. So known big sellers are spread over different pods.
+    leaves_open: This is right for Wick. For Rally, who told us a week ago, it's a ruined sale.
+    numbers: [drop_rate, request_ms, drop_workers, pod_workers, cap_workers, server_workers, free_workers, loud_stores]
+    term: noisy-neighbor
+    pictures: [noon-load, worker-slots, map:noisy]
+    ask: At noon Rally wants more workers than the whole pod has, and Noor is paying at Wick. What protects her?
+    wrong:
+      - says: 'Add servers automatically'
+        works_at_a_cost: 'they take minutes to start, the crowd takes seconds, and the pod still has one database'
+      - says: 'Cap the pod''s requests in total'
+        breaks: 'the cap fills with Rally''s requests, and Noor is turned away with them'
+      - says: 'Limit each shopper to a few requests'
+        breaks: 'Rally''s crowd is thousands of people, each sending only a few'
+    exit: Why count the workers a store holds, rather than its requests a second?
+
+  - id: move
+    title: Move a big store while it stays open
+    reason:
+      kind: number
+      n: drop_rate
+      against: cap_rate
+      says: >-
+        Under the cap, Rally gets about {{cap_rate}} answered. Its sale sends
+        {{drop_rate}}. Most of its buyers see the busy page.
+    idea: >-
+      Give Rally a pod of its own before the sale, big enough for its crowd: at least {{rally_servers}}, and
+      a few spare. The
+      store must stay open during the move. Copy Rally's rows to the new pod, then
+      keep sending over each change until the new pod is seconds behind. Then comes
+      the cutover: Pod 7 saves "stopped" in a row that every write for Rally checks, the last changes cross, the
+      counts are compared, and the directory row changes to the new pod. The
+      directory alone decides where Rally lives. A router with an old copy still
+      reaches Pod 7, which answers "moved", so it looks again.
+    moves: [numbered-flow, options-with-verdicts]
+    options:
+      - try: 'Add servers to Pod 7 before noon, and raise Rally''s cap'
+        verdict: 'works at a cost'
+        why: 'it takes {{big_servers}} and the database can carry it, but Rally then shares that one database with thousands of stores, with little room left, and the cap no longer protects them'
+      - try: 'Close the store, copy it, open it'
+        verdict: 'works at a cost'
+        why: 'simple and safe, but the store is shut for the whole copy, which can take hours'
+      - try: 'Copy while open, then a short cutover'
+        verdict: 'our pick'
+        why: 'shoppers wait a few seconds, once'
+    worked: >-
+      The copy job dies halfway through the cutover, with Pod 7 already refusing
+      writes. Pod 7 may not simply open again after a while, because the directory may
+      be about to change. The job's replacement first writes "cancelled" on Rally's
+      move in the directory. Only then does Pod 7 take writes again. If the row
+      already names the new pod, the move is done. Each move has a number, so Pod 7
+      ignores a late message from a cancelled one.
+    cost: >-
+      For a few seconds, Rally's checkouts wait and try again. The new pod sits mostly
+      idle between sales, and Rally's plan has to pay for it. Copying takes hours, so
+      this helps with a sale we know about. A surprise one gets the cap.
+    leaves_open: Stores no longer hurt each other through machines. But merchants also install code that other people wrote.
+    numbers: [cap_rate, drop_rate, big_servers, big_rate, db_pages, rally_servers]
+    term: cutover
+    pictures: [moving, map:move]
+    ask: Rally's sale needs more than Pod 7 has to give. How do we give it more, without closing the store or hurting Wick?
+    wrong:
+      - says: 'Add servers to Pod 7 and raise its cap'
+        works_at_a_cost: 'it can fit, but Rally and Wick then share one database that is nearly full, and the cap no longer protects Noor'
+      - says: 'Write to both pods for a while, then switch'
+        breaks: 'one write can succeed and the other fail, and then two copies of the stock disagree'
+      - says: 'Change the directory first, then copy'
+        breaks: 'the new pod takes orders for products and stock it doesn''t have yet'
+    exit: Who decides which pod a store lives in, and what happens to a request that reaches the old one?
+
+  - id: app-access
+    title: Let an app in, but only so far
+    reason:
+      kind: example
+      says: >-
+        Pia installs Threefold, and it asks for her password. With it, the app could
+        read every customer and change where Wick's money goes. To shut it out, she'd
+        have to change her own password.
+    idea: >-
+      The app never gets a password. Pia sees a short list of what Threefold asks
+      for, read products and write discounts, and approves it. We give Threefold a
+      token, a secret string sent with each call to our API. The token names one store and
+      the things it may do. The router and our API take the store from the token, so the database's
+      own store rule covers apps as well. It checks each call against the list, and
+      caps how many calls one app makes for one store. Removing the app ends the
+      token.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Threefold calls with Wick's token. Read Wick's products is allowed. Read Wick's
+      orders is refused, since Pia never approved it. Read Rally's products can't even
+      be asked, because the token names Wick.
+    cost: >-
+      We control what an app reads, not what it does with it afterwards. An app
+      that was allowed to read customers may keep a copy after it's removed. So the
+      list is short by default, and asking for customer data needs a review.
+    leaves_open: Threefold can now read and write through our API. But its discount has to be worked out in the middle of a checkout.
+    numbers: []
+    term: oauth-scope
+    pictures: [token-doors, map:app-access]
+    ask: Pia wants Threefold to read her products and set discounts, and nothing else. What do we give the app?
+    wrong:
+      - says: 'Pia''s login'
+        breaks: 'the app can do anything Pia can, and she can''t remove it without changing her password'
+      - says: 'One key for the app, for all stores'
+        breaks: 'if that key leaks, or the app has a bug, every store that installed it is open'
+    exit: What two things does a token name, and what stops Threefold reading Rally's products?
+
+  - id: sandbox
+    title: Run an app's code inside checkout
+    reason:
+      kind: example
+      says: >-
+        Noor's cart has three candles, and Threefold decides the third is free. That
+        must be known before she pays. One version of Threefold has a loop that never
+        ends.
+    idea: >-
+      The developer uploads a small discount program, and we run it ourselves, in a
+      sandbox. It gets a copy of the cart and returns a list of discounts. It has no
+      network, no files and no view of any other memory. It has {{app_budget_ms}} and a
+      small fixed amount of memory, then it's stopped. What comes back is only a
+      suggestion: our checkout checks it and works out the total. If the program is
+      stopped or returns nonsense, the checkout goes on without the discount, Noor
+      sees the full price before paying, and Pia is told.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Call the developer''s server during checkout'
+        verdict: 'works at a cost'
+        why: 'every checkout waits on it, and when it''s down, so is the discount in every store that uses the app'
+      - try: 'Load the app''s code into our own server'
+        verdict: breaks
+        why: 'its endless loop holds our worker, and it can read other stores'' data from memory'
+      - try: 'Run it in a sandbox, with a time limit'
+        verdict: 'our pick'
+        why: 'a loop or a crash costs a discount, not a checkout'
+    worked: >-
+      Threefold gets three candles at $20. It returns "one candle free". We check that
+      a discount is never more than the item's price, and the total is $40. The broken
+      version loops, is stopped at {{app_budget_ms}}, and the total is $60.
+    cost: >-
+      Developers must write small programs with no outside calls, so anything slow,
+      like looking up a loyalty card, has to be fetched before checkout. And our check
+      stops an impossible discount, not an unwise one, so Pia sets the most an app may
+      take off an order.
+    leaves_open: The price is settled at $40. Now the stock and the money have to be right.
+    numbers: [app_budget_ms]
+    term: sandbox
+    pictures: [sealed-box, map:sandbox]
+    ask: Threefold's discount has to be worked out before Noor pays, by code we didn't write. Where does that code run?
+    wrong:
+      - says: 'On the developer''s server, called from checkout'
+        works_at_a_cost: 'a slow or stopped server delays checkout in every store that uses the app'
+      - says: 'Inside our server, after we review it'
+        breaks: 'a review misses one endless loop, and it holds our workers in every store that has the app'
+    exit: What does Noor see when Threefold's code never finishes, and who works out the total?
+
+  - id: last-pair
+    title: Sell the last pair once
+    reason:
+      kind: example
+      says: >-
+        Rally has one pair left in size 42. Ines and Jun press buy at the same moment.
+        Both checkouts read "one left", both save zero, and both are told yes.
+    idea: >-
+      Make the check and the change one step. A single update takes one pair only if
+      at least one is left, and the database does such updates to a row one after
+      another. Ines's goes first and changes a row. Jun's finds none left, changes
+      nothing, and he's told it's sold out. In the same transaction we save a hold:
+      this pair is kept for Ines for {{hold_min}} while she pays. If she doesn't, a job
+      ends the hold and puts the pair back, again in one transaction, and only if the
+      order still says "held". All of it happens inside one pod, so it's one ordinary
+      transaction.
+    moves: [wrong-answer-failing, real-sql]
+    cost: >-
+      Everyone who wants size 42 lines up at one row. A crowd is slow there, but it's
+      in Rally's own pod now, so only Rally's shoppers wait. And a pair held by someone
+      who walks away is off sale until the hold ends.
+    leaves_open: The item is held. The money hasn't moved yet, and a payment can go wrong in a stranger way.
+    numbers: [hold_min]
+    term: conditional-update
+    pictures: [both-yes, one-pair, map:last-pair]
+    ask: One pair is left, and two shoppers press buy at the same moment. How do we make sure one of them is told no?
+    wrong:
+      - says: 'Read the stock again just before saving'
+        breaks: 'both can still read one, a moment before either saves'
+      - says: 'Take the pair after the payment'
+        breaks: 'both pay, and one has to be refunded for shoes that never existed'
+      - says: 'Keep the stock count in the cache'
+        works_at_a_cost: 'it''s fast, but the count and the orders are in two places, and a crash between them leaves them apart'
+    exit: Why can't Ines and Jun both get the pair, and what happens if Ines never pays?
+
+  - id: pay-once
+    title: Charge a shopper once
+    reason:
+      kind: example
+      says: >-
+        Noor presses Pay. The provider charges her $40, and the reply is lost on the way
+        back. Her page spins, so she presses Pay again. Now she has paid $80 for one
+        order.
+    idea: >-
+      Give each payment try a name that never changes: a key, made when the pay page
+      opens and saved on the order, so a second tab gets the same key and an order has one
+      open try at a time.
+      Before calling the provider, we save a row with that key, and the
+      database refuses a second row with the same one. Noor's second press finds the
+      row, so it waits for the first try's answer rather than starting another. We send the
+      same key to the provider, which also charges once per key. A job looks for tries
+      still open after {{try_wait}} and asks the provider about each key. If the provider
+      never saw it, the job sends it again with the same key. A new key is made only after a
+      clear no. When the yes comes, one transaction closes the try, only if it's still
+      open, and makes the order paid, only if it still says "held". If the hold has ended, the
+      same transaction takes the stock again, or saves a row that says a refund is owed. A
+      worker sends each refund, with its own key, until the provider confirms it.
+    moves: [wrong-answer-failing, numbered-flow, real-sql]
+    worked: >-
+      Ines pays for the last pair, and the provider's yes takes twelve minutes. The hold
+      ended at ten, and Jun bought the pair. The update to "paid" finds no held order, there
+      is no pair to take, so a refund is saved and sent, and Ines is told so.
+    cost: >-
+      One more write before every payment, and a job to finish what a crash left. A server
+      waits {{pay_wait}} for the provider and then frees the worker. When the provider is slow, Noor sees "checking your payment" for a while. We can't tell her yes
+      or no until we know.
+    leaves_open: Noor paid $40, once. Wick owes us 80 cents for it, and nothing has written that down.
+    numbers: [try_wait, pay_wait]
+    term: idempotency-key
+    pictures: [two-presses, late-approval, map:pay-once]
+    ask: The provider charged Noor, but its reply was lost, and she pressed Pay again. How do we avoid charging her twice?
+    wrong:
+      - says: 'Disable the Pay button after the first press'
+        breaks: 'she can reload the page, and our own server also tries again after a lost reply'
+      - says: 'If no reply comes, treat it as failed'
+        breaks: 'the provider did charge her, so the money left with no order to show for it'
+      - says: 'Refuse a second payment of the same amount'
+        breaks: 'someone who really wants to buy the same candles twice is refused'
+    exit: What does Noor's second press find, and what happens if the yes comes after her hold has ended?
+
+  - id: meter
+    title: Record the fee with the sale
+    reason:
+      kind: example
+      says: >-
+        The server marks Noor's order paid, then dies before it tells billing. Wick is
+        never billed. If it told billing first and then died, Wick would pay a fee for
+        an order that doesn't exist.
+    idea: >-
+      Write both in one transaction, in the pod's own database: the order becomes
+      paid, and a fee of 80 cents goes into a table of messages to send. They're saved
+      together or not at all. A sender then reads that table and passes each fee to
+      billing, one place that covers every pod. If the sender dies after sending and
+      before marking a fee as sent, it sends it again. Each fee's id is made from what it's for: the order and "sale", or
+      the order, "refund" and the refund's own number. So a copy has an id that billing
+      already has, and it's ignored, while a refund never looks like a copy of its sale.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Save the order, then call billing'
+        verdict: breaks
+        why: 'a crash in between loses the fee, and nothing says so'
+      - try: 'Count sales from the server''s logs each night'
+        verdict: 'works at a cost'
+        why: 'fine for a chart, but lines get lost when a server dies, and an invoice can''t be nearly right'
+      - try: 'Save the fee with the order, and send it after'
+        verdict: 'our pick'
+        why: 'a crash can delay a fee, but not lose it'
+    worked: >-
+      Rally moved pods mid-month. Its fees went along, and a few had been sent but not yet
+      marked as sent, so the new pod sends them again. The ids are the same, so billing
+      keeps one of each.
+    cost: >-
+      Billing is a few seconds behind the sale, or longer if the sender is stopped. The
+      fees wait safely in the pod until it runs again.
+    leaves_open: Billing has every fee, once. But a month ends, an invoice goes out, and then someone returns something.
+    numbers: []
+    term: outbox
+    pictures: [crash-between, saved-together, map:meter]
+    ask: The server dies right after marking Noor's order paid. How does billing still learn about the 80 cents?
+    wrong:
+      - says: 'Call billing before saving the order'
+        breaks: 'if the server dies next, Wick pays a fee for an order that doesn''t exist'
+      - says: 'Try the call again until it works'
+        breaks: 'the server that would try again is the one that died'
+    exit: Why can't a crash lose the fee, and why doesn't sending it twice bill Wick twice?
+
+  - id: invoice
+    title: Make an invoice nobody has to correct
+    reason:
+      kind: example
+      says: >-
+        June's invoice has gone out, with Noor's 80 cents on it. On 3 July she returns the
+        candles. If we delete the fee, June's invoice no longer matches what we have.
+    idea: >-
+      Never change or delete a line. Billing keeps a ledger, a list that only grows.
+      The sale added 80 cents on 28 June. The return travels the same way as the sale,
+      with an id of its own, and adds minus 80 cents on 3 July, so it comes off July's
+      invoice. An invoice is the sum of one store's lines dated in that month, in whole
+      cents, and adding them up again always gives the same answer. One clock dates a line:
+      the pod database's, in the transaction that made the order paid. Each line also saves
+      the rate it was charged at, so a new plan in the middle of June changes only the
+      lines after it.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Wick's ledger. 28 June, Noor's order, 80 cents at 2%. June closes and is
+      invoiced. 3 July, Noor's return, minus 80 cents. June still adds up to
+      what Pia was sent, and July starts 80 cents lower.
+    cost: >-
+      The ledger only grows, and we keep it all. And June can't be added up at midnight,
+      because a pod may still hold some of its fees. The final design shows how June closes.
+    leaves_open: Nothing new to build. What is left is the order in which June closes.
+    numbers: []
+    term: ledger
+    pictures: [fee-lines, map:invoice]
+    ask: June's invoice has gone out, and in July Noor returns the candles. What do we do with the 80 cents?
+    wrong:
+      - says: 'Delete the fee from June'
+        breaks: 'June no longer adds up to the invoice Pia was sent, and nobody can say why'
+      - says: 'Keep one running total for each store'
+        breaks: 'when Pia questions the total, no line shows where it came from'
+    exit: Why is a refund a new line, and which clock says whether a sale belongs to June or July?
+
+final:
+  picture: map:invoice
+  flows:
+    - id: flow-order
+      title: Noor's order, end to end
+      lines:
+        - Noor's checkout request arrives at Wick's domain. The router finds Wick in its copy of the directory and sends it to Pod 7.
+        - A server in Pod 7 sees that Wick is under its cap, gives the request a worker and sets the store to Wick.
+        - It reads the real prices and runs Threefold's code in the sandbox. The third candle is free, so the total is $40.
+        - In one transaction, it takes three candles if three are left, and holds them for Noor.
+        - Noor presses Pay. The server saves the payment's key, then asks the provider for $40 with that key.
+        - The provider says yes. In one transaction, the order goes from held to paid, and the 80 cent fee is saved to send.
+        - The sender passes the fee to billing, which adds a line to Wick's ledger.
+    - id: flow-invoice
+      title: June closes for Wick
+      lines:
+        - An hour after June ends, no sale from June can still be on its way into Pod 7's database. Its sender passes on the last of June's fees.
+        - For each store that the directory puts in Pod 7, it sends its own count and total of June's fees.
+        - Billing compares them with that store's June lines in the ledger.
+        - Wick's match, so the invoice job adds them up and sends Pia the invoice. A store that doesn't match waits until someone finds out why.
+  stored: stores
+
+recap:
+  picture: map:invoice
+  check_yourself: from-exits
+
+go_deeper:
+  - id: pod-fails
+    title: 'A pod''s database fails'
+    covers: 'a standby in another building that has each order before we say yes, about half a minute of errors for one pod''s stores, why a standby that lags would lose paid orders, why the other pods don''t take over its stores, and a standby for the directory and the ledger'
+    pictures: [standby]
+  - id: crowd
+    title: 'Rally''s crowd at one stock row'
+    covers: 'what one row takes each second, a waiting page that lets shoppers into checkout at that pace, splitting a row into several, and telling the rest quickly that it''s sold out'
+    pictures: [waiting-line]
+  - id: other-noise
+    title: 'Other ways a store gets loud'
+    covers: 'a huge product import in the shared job queue and taking turns by store, a slow payment provider and a limit on the workers that wait for it, a slow query and its time limit, an app that calls the API too often, and copies of pages that all expire in a sale'
+    pictures: [job-turns]
+  - id: themes-domains
+    title: 'Themes and custom domains'
+    covers: 'why a theme is a template with a few safe commands and not a program, limits on how long a page takes to build, how Pia proves that a domain is hers, and a certificate for every domain'
+  - id: late-yes
+    title: 'The provider says yes after the hold ends'
+    covers: 'setting money aside first and taking it only for held stock, a "paying" state that the job that ends holds leaves alone, a try the provider never saw, and a store that moves in the middle of a payment'
+    pictures: [set-aside]
+  - id: app-events
+    title: 'Telling an app about an order'
+    covers: 'sending order messages from the same table of messages to send, trying again when the app''s server is down, a signature so the app knows it''s from us, and turning off one bad version of an app in every store'
+  - id: every-store
+    title: 'Working across every pod'
+    covers: 'a separate copy of the data for reports, releasing a new version to one pod first, and changing a table while old and new versions of the app both run'
+  - id: month-close
+    title: 'Closing the month'
+    covers: 'why a pod waits an hour before it reports, a store that moved in June, counts that don''t match, a line that turns up after the invoice, and rounding on part refunds'
+
+pictures:
+  - id: question
+    shows: 'Wick and Rally on one platform at noon: a few shoppers and a crowd'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-app, no-leak, pages, pods, noisy, move, app-access, sandbox, last-pair, pay-once, meter, invoice]
+    note: 'no-leak changes the database''s note to a store rule; pods turns the app and database into Pod 7, beside one box for the other pods, with the router and the directory in front; noisy changes the servers'' note to the cap; move adds Rally''s pod; last-pair changes the database''s note to holds'
+  - id: store-rows
+    shows: 'One orders table with Wick''s and Rally''s rows, and what the export gets'
+    kind: 'table rows, staged'
+    look: clean
+    where: [one-app, no-leak]
+    stages: [header, one-app, no-leak]
+  - id: page-copies
+    shows: 'The same path on two domains, and the copy each shopper gets'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: pages
+  - id: split-ways
+    shows: 'Wick''s and Rally''s orders split by order, then by store, with one database down'
+    kind: 'side by side, two stages'
+    look: sketch
+    where: pods
+    stages: [by-order, by-store]
+  - id: noon-load
+    shows: 'Workers Rally wants at noon against the workers Pod 7 has'
+    kind: 'bar chart to scale'
+    look: clean
+    where: noisy
+  - id: worker-slots
+    shows: 'One server''s workers at noon, before and after the cap'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: noisy
+    stages: [no-cap, cap]
+  - id: moving
+    shows: 'Rally''s move: copy, follow the changes, stop, compare, switch'
+    kind: 'numbered sequence, step-through'
+    look: sketch
+    where: move
+  - id: token-doors
+    shows: 'Threefold''s token: which calls it opens and which it doesn''t'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: app-access
+  - id: sealed-box
+    shows: 'What goes into Threefold''s code, what comes out, and what checks it'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: sandbox
+    stages: [works, loops]
+  - id: both-yes
+    shows: 'Ines''s and Jun''s checkouts both read one, and both save zero'
+    kind: 'step-through sequence'
+    look: sketch
+    where: last-pair
+  - id: one-pair
+    shows: 'Ines and Jun at one stock row, with one update each'
+    kind: 'step-through sequence'
+    look: sketch
+    where: last-pair
+  - id: two-presses
+    shows: 'Noor''s two presses, the lost reply and the saved key'
+    kind: 'numbered sequence'
+    look: sketch
+    where: pay-once
+  - id: crash-between
+    shows: 'A crash between saving the order and telling billing'
+    kind: 'step-through sequence'
+    look: sketch
+    where: meter
+  - id: saved-together
+    shows: 'The order and its fee saved together, and the fee sent twice'
+    kind: 'step-through sequence'
+    look: sketch
+    where: meter
+  - id: fee-lines
+    shows: 'Wick''s ledger lines in June and July, and the invoice each is on'
+    kind: 'table rows, staged'
+    look: clean
+    where: invoice
+  - id: flow-order
+    shows: 'Noor''s order, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-invoice
+    shows: 'June closes for Wick'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: per pod, and once for everyone'
+    kind: tables
+    look: clean
+    where: final
+  - id: standby
+    shows: 'An order saved on two databases before the shopper sees yes, then the first one fails'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
+  - id: waiting-line
+    shows: 'Rally''s crowd, the waiting page and the stock row'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: job-turns
+    shows: 'Rally''s import and Wick''s one job, first in one line, then taking turns'
+    kind: 'side by side'
+    look: sketch
+    where: 'go deeper'
+  - id: late-approval
+    shows: 'A hold that ends before the provider answers'
+    kind: timeline
+    look: clean
+    where: pay-once
+  - id: set-aside
+    shows: 'Money set aside, then let go because the pair was sold'
+    kind: 'step-through sequence'
+    look: sketch
+    where: 'go deeper'
