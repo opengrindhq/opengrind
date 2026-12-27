@@ -8,9 +8,12 @@ public:
     int longestBeautifulSubstring(string word) {
         int n = word.size(), best = 0, start = 0;
         for (int end = 1; end <= n; end++) {
-            if (end == n || word[end] < word[end - 1]) {
-                set<char> letters(word.begin() + start, word.begin() + end);
-                if (letters.size() == 5) best = max(best, end - start);
+            char before = word[end - 1];
+            if (end == n || word[end] < before) {
+                // The letters from start to end - 1 never go backwards, so only the five vowels are left to check.
+                int length = end - start;
+                int vowels = set<char>(word.begin() + start, word.begin() + end).size();
+                if (vowels == 5) best = max(best, length);
                 start = end;
             }
         }
