@@ -24,8 +24,8 @@ class Solution {
         for (int d : dist) if (d == 2) count++;
         int[] result = new int[count];
         int k = 0;
-        for (int v = 0; v < users; v++) {
-            if (dist[v] == 2) result[k++] = v;
+        for (int user = 0; user < users; user++) {
+            if (dist[user] == 2) result[k++] = user;
         }
         return result;
     }

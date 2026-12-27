@@ -25,8 +25,8 @@ public:
             }
         }
         vector<int> result;
-        for (int v = 0; v < users; v++) {
-            if (dist[v] == 2) result.push_back(v);
+        for (int user = 0; user < users; user++) {
+            if (dist[user] == 2) result.push_back(user);
         }
         return result;
     }
