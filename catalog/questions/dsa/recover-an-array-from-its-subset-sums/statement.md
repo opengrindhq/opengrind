@@ -4,7 +4,7 @@ You are given `n` and those `2^n` sums, in no particular order.
 
 <figure data-figure="question"></figure>
 
-Return an array of length `n` whose subset sums are exactly the given values, each appearing the same number of times.
+Return an array of length `n` whose subset sums are exactly the given values, each as many times as it appears in `sums`.
 
 - Entries may be negative, zero or repeated.
 - At least one such array always exists. If there are several, return any of them, with its entries in any order.
