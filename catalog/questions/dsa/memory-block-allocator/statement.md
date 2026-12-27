@@ -1,15 +1,16 @@
-You manage a row of `n` memory units, numbered from 0. All units start out free. A unit in use belongs to one owner, named by an id `mID`. One owner can hold several blocks, and the blocks do not have to sit next to each other.
+You manage a row of `n` memory units, numbered from 0. All units start out free. A unit in use belongs to one owner, named by an id `mID`. One owner can hold several blocks, and they don't have to sit next to each other.
 
-Build an `Allocator` class with two operations:
+Build an `Allocator` class:
 
-- `allocate(size, mID)` looks for the leftmost run of `size` free units that sit next to each other. It marks those units with `mID` and returns the index of the first one. If no such run exists, it returns `-1`.
-- `freeMemory(mID)` frees every unit owned by `mID`, even when they came from different blocks. It returns how many units it freed. If `mID` owns nothing, it returns `0`.
+- `Allocator(n)` creates a row of `n` free units.
+- `allocate(size, mID)` finds the leftmost block of `size` free units that sit side by side. It gives those units to `mID` and returns the index of the first one. If there is no such block, it changes nothing and returns `-1`.
+- `freeMemory(mID)` frees every unit owned by `mID`, whichever blocks they came from. It returns how many units it freed, or `0` if `mID` owns none.
 
-The class is built with the constructor `Allocator(n)`.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= n <= 1000`
-- `1 <= size <= 1000`
+- `1 <= size <= 1000`, so `size` can be larger than `n`
 - `1 <= mID <= 1000`
 - At most 1000 calls are made to `allocate` and `freeMemory` in total.
