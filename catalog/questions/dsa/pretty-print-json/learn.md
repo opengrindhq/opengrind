@@ -22,7 +22,7 @@ A line's indent is the number of brackets still open around it, so one number ca
 ## Traps
 
 - **Printing a closing bracket at once.** Its comma ends up on a line of its own. Ask what may come right after the bracket. Let them run `comma-after-close`.
-- **Counting only curly braces.** Items in a list then get no extra indent. Ask where the 1 in `{a:[1,2]}` should sit. Let them run `bracket-trap`.
+- **Counting only curly braces.** A list's items then get no line or indent of their own. Ask where the 1 in `{a:[1,2]}` should sit. Let them run `bracket-trap`.
 - **Lowering the depth before printing what waits.** The last item inside the brackets lands one level too shallow. Let them run `single-field`.
 - **Printing an empty line.** In `{}` nothing waits when `}` is read. Ask what gets printed then. Let them run `example-3`.
 - **Forgetting the last line.** No character comes after the final bracket to end its line. Let them run `min-size`.

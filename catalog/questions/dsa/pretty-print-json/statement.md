@@ -2,7 +2,7 @@
 
 Read `text` from left to right:
 
-- An opening `{` or `[` ends the current line. What follows it is one level deeper.
+- An opening `{` or `[` is added to the current line and ends it. What follows it is one level deeper.
 - A closing `}` or `]` starts a new line, one level shallower than what it closes. So it lines up with the line that opened it.
 - A comma ends the current line and stays on it, even right after a closing `}` or `]`. The level doesn't change.
 - Any other character is added to the current line.
