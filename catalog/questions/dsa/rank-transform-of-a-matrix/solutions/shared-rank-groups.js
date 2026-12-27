@@ -19,12 +19,15 @@ function matrixRankTransform(matrix) {
     const answer = Array.from({ length: m }, () => new Array(n).fill(0));
     let start = 0;
     while (start < cells.length) {
+        const value = cells[start][0];
         let end = start;
-        while (end < cells.length && cells[end][0] === cells[start][0]) end++;
+        while (end < cells.length && cells[end][0] === value) end++;
+        // Equal cells in one row or column must share a rank, so each cell joins its row to its column.
         for (let k = start; k < end; k++) {
             const r = cells[k][1], c = m + cells[k][2];
             parent[rootOf(r)] = rootOf(c);
         }
+        // For each group, the largest rank used so far in any of its rows and columns.
         const best = new Map();
         for (let k = start; k < end; k++) {
             const r = cells[k][1], c = m + cells[k][2];
@@ -34,11 +37,13 @@ function matrixRankTransform(matrix) {
         }
         for (let k = start; k < end; k++) {
             const r = cells[k][1], c = cells[k][2];
-            const value = best.get(rootOf(r)) + 1;
-            answer[r][c] = value;
-            lastRank[r] = value;
-            lastRank[m + c] = value;
+            const bar = best.get(rootOf(r));
+            const newRank = bar + 1;
+            answer[r][c] = newRank;
+            lastRank[r] = newRank;
+            lastRank[m + c] = newRank;
         }
+        // Undo the joins: the next value makes its own.
         for (let k = start; k < end; k++) {
             parent[cells[k][1]] = cells[k][1];
             parent[m + cells[k][2]] = m + cells[k][2];

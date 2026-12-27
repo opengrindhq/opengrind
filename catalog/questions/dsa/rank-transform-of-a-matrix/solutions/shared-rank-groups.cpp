@@ -29,12 +29,15 @@ public:
         vector<vector<int>> answer(m, vector<int>(n, 0));
         size_t start = 0;
         while (start < cells.size()) {
+            int value = get<0>(cells[start]);
             size_t end = start;
-            while (end < cells.size() && get<0>(cells[end]) == get<0>(cells[start])) end++;
+            while (end < cells.size() && get<0>(cells[end]) == value) end++;
+            // Equal cells in one row or column must share a rank, so each cell joins its row to its column.
             for (size_t k = start; k < end; k++) {
                 int r = get<1>(cells[k]), c = m + get<2>(cells[k]);
                 parent[rootOf(r)] = rootOf(c);
             }
+            // For each group, the largest rank used so far in any of its rows and columns.
             map<int, int> best;
             for (size_t k = start; k < end; k++) {
                 int r = get<1>(cells[k]), c = m + get<2>(cells[k]);
@@ -43,11 +46,13 @@ public:
             }
             for (size_t k = start; k < end; k++) {
                 int r = get<1>(cells[k]), c = get<2>(cells[k]);
-                int value = best[rootOf(r)] + 1;
-                answer[r][c] = value;
-                lastRank[r] = value;
-                lastRank[m + c] = value;
+                int bar = best[rootOf(r)];
+                int newRank = bar + 1;
+                answer[r][c] = newRank;
+                lastRank[r] = newRank;
+                lastRank[m + c] = newRank;
             }
+            // Undo the joins: the next value makes its own.
             for (size_t k = start; k < end; k++) {
                 parent[get<1>(cells[k])] = get<1>(cells[k]);
                 parent[m + get<2>(cells[k])] = m + get<2>(cells[k]);

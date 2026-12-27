@@ -5,8 +5,10 @@ def matrix_rank_transform(matrix: list[list[int]]) -> list[list[int]]:
     row_last = [0] * m
     col_last = [0] * n
     answer = [[0] * n for _ in range(m)]
-    for _, r, c in sorted((matrix[r][c], r, c) for r in range(m) for c in range(n)):
-        rank = max(row_last[r], col_last[c]) + 1
+    for value, r, c in sorted((matrix[r][c], r, c) for r in range(m) for c in range(n)):
+        row_bar, col_bar = row_last[r], col_last[c]
+        bar = max(row_bar, col_bar)
+        rank = bar + 1
         answer[r][c] = rank
         row_last[r] = rank
         col_last[c] = rank
