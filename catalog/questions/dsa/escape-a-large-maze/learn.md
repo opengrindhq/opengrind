@@ -13,7 +13,7 @@ A few walls can close in only a small area. So a search that has seen more cells
 3. The target was one step away. How many cells did the search see? What if the target were 1,000 steps away?
 4. The grid is huge. What in this question is small?
 5. You have four walls. Where would you put them to close in the most cells? Show `most-room` up to the walls.
-6. Look at the lowest wall. How many open cells are in its row? How many can the next row up have? Now show the counts, then the total.
+6. Look at the lowest wall. How many open cells are in its row? How many can the next row up have? Show the counts. Could it have two more? Show the wall too far right, then the total.
 7. What does the same sum give for 200 walls?
 8. So what do you know once a search has seen 20,000 cells?
 9. And what do you know if the queue runs dry before that? Show `closed-in`, then step through it.

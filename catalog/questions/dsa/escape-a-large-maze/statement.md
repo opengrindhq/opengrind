@@ -12,6 +12,7 @@ Return `true` if you can reach `target` from `source`, and `false` otherwise.
 
 - `0 <= blocked.length <= 200`
 - `blocked[i].length == 2`
+- No cell is listed twice in `blocked`.
 - `0 <= blocked[i][0], blocked[i][1] < 10^6`
 - `source.length == target.length == 2`
 - `0 <= source[0], source[1], target[0], target[1] < 10^6`
