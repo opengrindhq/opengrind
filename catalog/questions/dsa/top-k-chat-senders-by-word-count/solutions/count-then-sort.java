@@ -7,7 +7,7 @@ class Solution {
             for (char c : texts[i].toCharArray()) {
                 if (c == ' ') {
                     inWord = false;
-                } else if (!inWord) {
+                } else if (!inWord) {  // the first character of a new word
                     inWord = true;
                     words++;
                 }
@@ -17,9 +17,10 @@ class Solution {
         List<String> ranked = new ArrayList<>(totals.keySet());
         ranked.sort((a, b) -> {
             int ta = totals.get(a), tb = totals.get(b);
-            if (ta != tb) return Integer.compare(tb, ta);
-            return a.compareTo(b);
+            if (ta != tb) return Integer.compare(tb, ta);  // higher total first
+            return a.compareTo(b);  // then the smaller name
         });
-        return new ArrayList<>(ranked.subList(0, Math.min(k, ranked.size())));
+        List<String> top = new ArrayList<>(ranked.subList(0, Math.min(k, ranked.size())));
+        return top;
     }
 }

@@ -6,7 +6,7 @@ function topKSenders(senders, texts, k) {
         for (const c of texts[i]) {
             if (c === ' ') {
                 inWord = false;
-            } else if (!inWord) {
+            } else if (!inWord) {  // the first character of a new word
                 inWord = true;
                 words++;
             }
@@ -14,6 +14,8 @@ function topKSenders(senders, texts, k) {
         totals.set(senders[i], (totals.get(senders[i]) || 0) + words);
     }
     const ranked = [...totals.keys()];
+    // Higher total first, then the smaller name.
     ranked.sort((a, b) => (totals.get(b) - totals.get(a)) || (a < b ? -1 : a > b ? 1 : 0));
-    return ranked.slice(0, k);
+    const top = ranked.slice(0, k);
+    return top;
 }
