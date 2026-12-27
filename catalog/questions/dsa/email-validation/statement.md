@@ -1,13 +1,15 @@
-Given a string, decide whether it is shaped like a well-formed email address under four structural rules.
+You are given a string `email`. Decide whether it is shaped like an email address.
 
-The string passes only when every rule below holds:
+Return `Accepted` if all four rules hold, and `Rejected` if any of them fails:
 
-- There is exactly one `@` in it.
-- At least one `.` appears after that `@`.
-- The `@` is neither the first nor the last character.
-- Two or more characters follow the final `.`.
+- The string has exactly one `@`.
+- The `@` is neither the first character nor the last.
+- At least one `.` comes after the `@`.
+- At least two characters come after the last `.`.
 
-Answer with the label Accepted when the string passes every rule, and with the label Rejected when it does not.
+<figure data-figure="question"></figure>
+
+Nothing else is checked. For example, `user@.org` is accepted. The string can be empty, and an empty string is rejected.
 
 ## Constraints
 
