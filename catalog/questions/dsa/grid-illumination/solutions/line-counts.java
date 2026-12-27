@@ -1,5 +1,5 @@
 class Solution {
-    // Rows, columns and diagonals are packed into one long key, so no two cells share a key.
+    // A cell's row and column packed into one long, so no two cells share a key.
     private static long key(long r, long c) {
         return r * 3_000_000_000L + c;
     }
@@ -19,28 +19,30 @@ class Solution {
         Map<Long, Integer> diagonals = new HashMap<>();
         Map<Long, Integer> anti = new HashMap<>();
         for (int[] lamp : lamps) {
-            long r = lamp[0], c = lamp[1];
-            if (lit.add(key(r, c))) {  // a lamp listed twice is still one lamp
-                bump(rows, r, 1);
-                bump(cols, c, 1);
-                bump(diagonals, r - c, 1);
-                bump(anti, r + c, 1);
+            long lampR = lamp[0], lampC = lamp[1];
+            if (lit.add(key(lampR, lampC))) {  // a lamp listed twice is still one lamp
+                bump(rows, lampR, 1);
+                bump(cols, lampC, 1);
+                bump(diagonals, lampR - lampC, 1);
+                bump(anti, lampR + lampC, 1);
             }
         }
         int[] answer = new int[queries.length];
         for (int q = 0; q < queries.length; q++) {
             long r = queries[q][0], c = queries[q][1];
-            boolean illuminated = countOf(rows, r) > 0 || countOf(cols, c) > 0
-                    || countOf(diagonals, r - c) > 0 || countOf(anti, r + c) > 0;
+            long diagonal = r - c, antiDiagonal = r + c;
+            int inRow = countOf(rows, r), inCol = countOf(cols, c);  // lamps on, for each line through the cell
+            int inDiagonal = countOf(diagonals, diagonal), inAnti = countOf(anti, antiDiagonal);
+            boolean illuminated = inRow > 0 || inCol > 0 || inDiagonal > 0 || inAnti > 0;
             answer[q] = illuminated ? 1 : 0;
             for (long dr = -1; dr <= 1; dr++) {
                 for (long dc = -1; dc <= 1; dc++) {
-                    long nr = r + dr, nc = c + dc;
-                    if (lit.remove(key(nr, nc))) {
-                        bump(rows, nr, -1);
-                        bump(cols, nc, -1);
-                        bump(diagonals, nr - nc, -1);
-                        bump(anti, nr + nc, -1);
+                    long lampR = r + dr, lampC = c + dc;
+                    if (lit.remove(key(lampR, lampC))) {
+                        bump(rows, lampR, -1);
+                        bump(cols, lampC, -1);
+                        bump(diagonals, lampR - lampC, -1);
+                        bump(anti, lampR + lampC, -1);
                     }
                 }
             }
