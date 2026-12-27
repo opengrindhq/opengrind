@@ -3,7 +3,7 @@ Integers arrive one at a time. After each one, say whether the last `k` integers
 Implement the `DataStream` class:
 
 - `DataStream(int value, int k)` sets the target and the length, and starts with an empty stream.
-- `boolean consec(int num)` adds `num` to the end of the stream. It returns `true` if the last `k` integers, `num` included, are all equal to `value`. Otherwise it returns `false`. If fewer than `k` integers have arrived, it returns `false`.
+- `boolean consec(int num)` adds `num` to the end of the stream. It returns `true` if the last `k` integers, `num` included, are all equal to `value`. If fewer than `k` integers have arrived, it returns `false`.
 
 <figure data-figure="question"></figure>
 
