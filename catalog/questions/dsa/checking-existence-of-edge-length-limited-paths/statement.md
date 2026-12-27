@@ -1,13 +1,18 @@
-You are given `n` nodes, numbered from 0 to `n - 1`, and a list of edges. Each edge is `[u, v, distance]`. It joins nodes `u` and `v` in both directions, and it has the given distance. Two nodes may be joined by more than one edge.
+There are `n` nodes, numbered from 0 to `n - 1`. Each edge `[u, v, distance]` joins nodes `u` and `v` in both directions. Two nodes may be joined by more than one edge.
 
-You are also given a list of queries. Each query is `[p, q, limit]`. It asks whether there is a route from `p` to `q` in which every edge used has a distance strictly less than `limit`.
+Each query `[p, q, limit]` asks one thing. Is there a route from `p` to `q` where every edge has a distance strictly less than `limit`? Only the distance of each single edge matters, not the length of the whole route.
 
-Return one boolean for each query, in the same order as the queries. The answer is `true` when such a route exists, and `false` otherwise.
+Return a list with one boolean for each query, in the order the queries are given: `true` if such a route exists, `false` if not.
+
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
-- 2 <= `n` <= 10^5
-- 1 <= the number of edges <= 10^5
-- 1 <= the number of queries <= 10^5
-- Each edge has three values `[u, v, distance]`, with 0 <= `u`, `v` <= `n - 1` and `u` != `v`.
-- Each query has three values `[p, q, limit]`, with 0 <= `p`, `q` <= `n - 1` and `p` != `q`.
-- 1 <= `distance`, `limit` <= 10^9
+
+- `2 <= n <= 10^5`
+- `1 <= edge_list.length <= 10^5`
+- `1 <= queries.length <= 10^5`
+- `0 <= u, v, p, q <= n - 1`
+- `u != v` and `p != q`
+- `1 <= distance, limit <= 10^9`
