@@ -3,15 +3,17 @@ class Solution {
         int lo = 0, hi = words.length - 1;
         while (lo <= hi) {
             int mid = lo + (hi - lo) / 2;
-            int m = mid;
-            while (m >= lo && words[m].isEmpty()) m--;
-            if (m < lo) {
-                lo = mid + 1;
+            int near = mid;
+            // Step back to the nearest word, but never past lo.
+            while (near >= lo && words[near].isEmpty()) near--;
+            if (near < lo) {
+                lo = mid + 1;  // no word between lo and mid
                 continue;
             }
-            if (words[m].equals(target)) return m;
-            if (words[m].compareTo(target) < 0) lo = mid + 1;
-            else hi = m - 1;
+            String word = words[near];
+            if (word.equals(target)) return near;
+            if (word.compareTo(target) < 0) lo = mid + 1;
+            else hi = near - 1;
         }
         return -1;
     }

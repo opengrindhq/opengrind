@@ -1,6 +1,8 @@
-You are given an array of strings `words` and a string `target`. The non-empty strings in `words` are all different and sorted in increasing alphabetical order, so `ca` comes before `cat`. Empty strings can appear anywhere in the array. They hold a position but are not words, so they never match `target`.
+You are given an array of strings `words` and a string `target`. Any number of strings in `words`, even all of them, may be empty, anywhere in the array. The others are words. The words are all different and in alphabetical order, so `ca` comes before `cat`.
 
-Return the index of `target` in `words`, counting empty strings in the index. Return -1 if `target` is not among the non-empty strings.
+<figure data-figure="question"></figure>
+
+Return the index of `target` in `words`. Empty strings count as positions. If no word equals `target`, return -1.
 
 ## Constraints
 
