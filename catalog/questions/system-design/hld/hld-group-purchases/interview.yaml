@@ -1,0 +1,237 @@
+# The interviewer's notes for Group Purchases, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a group-buying platform. A product gets cheaper if enough people join a deal before
+  its deadline. If too few join, nobody pays. If enough do, everyone pays the lower price. How would you
+  build it?
+clarifications:
+- ask: When is the money taken?
+  answer: After the deadline, once. If enough people joined, everyone pays the group price. If not, nobody
+    pays anything.
+- ask: Can people still join after the target is reached?
+  answer: Yes, until the deadline, at the same price. The seller has enough stock for everyone.
+- ask: Can a buyer leave a deal?
+  answer: Not in this version. Joining is a promise to buy if the deal is on.
+- ask: Someone taps before the deadline, and their bank answers after it. Are they in?
+  answer: They tapped in time, so they should be, as long as nobody waits long for the result.
+- ask: How live must the progress be?
+  answer: Within about ten seconds. The final result must be right.
+- ask: How long do deals run?
+  answer: At most {{deal_max_days}}.
+- ask: How big do deals get?
+  answer: Most have a few dozen buyers. Now and then one goes viral, with {{watchers}} watching and up to
+    {{tap_rate}} joining.
+  shows: question
+- ask: Who moves the money?
+  answer: A payment provider, a company that talks to the buyers' banks. It takes {{hold_rate}} from us.
+- ask: How soon after the deadline must the result be known?
+  answer: A few minutes is fine.
+- ask: Is the price fixed, or does it keep dropping with more buyers?
+  answer: One target and one lower price. More price steps can come later.
+path:
+- phase: 'Scope: money, the last taps, how live'
+  minutes: 5
+  steps: []
+- phase: 'A first design: a row per buyer, and the money'
+  minutes: 6
+  steps:
+  - join-list
+  - hold-money
+- phase: 'The close: one decision, the deadline, the last taps'
+  minutes: 12
+  steps:
+  - one-decision
+  - the-deadline
+  - last-taps
+- phase: Charging or releasing each buyer once
+  minutes: 10
+  steps:
+  - settle
+  - no-second-charge
+- phase: The viral deal
+  minutes: 12
+  steps:
+  - watchers
+  - join-burst
+  - line-limit
+  - hot-count
+probes:
+- step: join-list
+  first: A buyer's phone sends the same join twice. What does your count say?
+  push:
+  - What do you store for each buyer?
+  good: Stores a row for each deal and buyer, with a rule in the database that refuses a second one. The
+    repeat gets the same answer. Says a bare number couldn't tell whom to charge.
+- step: hold-money
+  first: A buyer joins on Monday, and the deal ends on Wednesday. When do you talk to their bank, and what
+    do you ask for?
+  push:
+  - What does the buyer's account look like while they wait?
+  - Is there a limit on how long a deal can run?
+  good: Asks the bank to set the money aside at the join, and takes or releases it after the decision.
+    Counts a join only after the bank's yes. Knows a hold runs out, here after {{hold_days}}, so deals run
+    at most {{deal_max_days}}. Charging later is acceptable if the candidate says how many cards may fail.
+- step: one-decision
+  first: How does the platform decide whether a deal made it?
+  push:
+  - The last buyer's yes arrives while you're deciding. Walk me through it.
+  - Can the page and the result ever disagree?
+  good: Keeps the count and the state on one row, and lets both the join and the close change it only while
+    the deal is open. Names the two possible orders, and shows that each ends in a consistent state.
+- step: the-deadline
+  first: What makes the deal stop at exactly 20:00?
+  push:
+  - The machine that closes deals was restarting at 20:00. What happens?
+  - Whose clock is it?
+  good: The check is in the statement that adds a join, by the database's clock. The closing job only writes
+    down the answer, so it may run late or twice. A statement still running at the deadline is settled by
+    the state check.
+- step: last-taps
+  first: Someone taps two seconds before the deadline, and their bank takes five seconds. Tell me what
+    happens.
+  push:
+  - What does the page say in the meantime?
+  - How long are you willing to wait, and why that long?
+  good: Taps stop at the deadline and the decision comes a little later, here {{grace_min}}. A call is given
+    up after {{call_timeout_s}}, so that leaves room for several tries. A deal that has its target can say so
+    at once, because the count only grows.
+- step: settle
+  first: The deal is on, with thousands of buyers. How do they get charged?
+  push:
+  - The server doing it dies halfway. What now?
+  - A bank says yes five minutes after you decided. Who notices?
+  good: The decision is saved once, and each join's row is its own to-do that workers claim for a short
+    time. Rows still waiting after the decision are work too. The worker looks them up at the provider,
+    releases any hold and tells the buyer.
+- step: no-second-charge
+  first: You ask for a charge, and no answer comes back. What do you do?
+  push:
+  - How does the provider know it's the same charge?
+  - What if you retry two days later?
+  good: Repeats the request with the same key, made from the join and the try, so the provider returns its
+    first answer. Knows providers forget keys, often after a day, and looks the join up by its id after that.
+- step: watchers
+  first: A singer shares a deal, and {{watchers}} open its page. What happens to your servers?
+  push:
+  - Does it matter if two people see different numbers?
+  good: Works out {{progress_reads}} against {{db_reads}} for one database. Lets copies close to people
+    answer for about a second, so our servers see only {{origin_reads}}. Says the decision never reads a copy.
+- step: join-burst
+  first: '{{tap_rate}} tap Join. The payment provider takes {{hold_rate}}. What does each person see?'
+  push:
+  - Is someone in line counted yet?
+  good: Writes each tap as a waiting row and answers at once. Workers call the provider at its pace, the deal that closes soonest first. Charges call the same provider, so they share one limit with the joins, and joins go first. A join counts only after the bank's yes.
+- step: line-limit
+  first: It's a minute before the deadline, and joins are still pouring in. Do you take them all?
+  push:
+  - How do you know how long the line is, without slowing every tap down?
+  - Another deal closes five minutes later. What happens to its buyers?
+  good: Takes a tap only if the line can clear in time, here at most {{line_last}} at the deadline. Uses a
+    count that may be {{line_age_s}} old, and says the slack covers the error. Checks that a new tap doesn't
+    push buyers of later deals past their time.
+- step: hot-count
+  first: All of those yeses belong to one deal. What happens to its row?
+  push:
+  - Does your close still see an exact count?
+  - A late group of answers arrives just after the decision. What happens to those buyers?
+  good: Sees that one row takes about {{row_rate}}, and saves many answers for one deal in one transaction. If the deal is already decided, that transaction is undone, and those joins are released. Other deals' answers have their own transactions, so they aren't undone. Splitting the count or
+    keeping it in memory is fine if the candidate says what the close must then do.
+- step: refused-charge
+  first: The deal is on with exactly enough buyers, and then one bank refuses the charge. What now?
+  good: The deal stands. That buyer gets about a day to give another card, which is charged as a new try. Otherwise only their order is cancelled. The platform or the seller carries the small loss, as their contract says.
+- step: provider-down
+  first: The payment provider goes down five minutes before a deal ends. What do you do at the deadline?
+  good: Taps still stop on time. The decision moves until the provider is back and the line has cleared, at least {{grace_min}} later and at most {{outage_max_min}} after the deadline. Then it uses the holds it has, and anyone still in line is told they're out. A deal that already has its target waits too, for the people in its line. The page says so.
+- step: daily-check
+  first: How would you find out that someone was charged for a deal that never happened?
+  push:
+  - The provider also calls you with results, sometimes late or twice. How do you treat those calls?
+  good: Compares our rows with the provider's list each day by join id, and says what each difference leads
+    to. Calls from the provider go through the same checked updates as a worker's reply, so a repeat changes
+    nothing and a late yes is released.
+wrong_roads:
+- says: Count the paid buyers at the deadline, then write the result
+  exposes: A buyer can be added between the count and the write, so the page and the result disagree.
+  shows: close-race
+- says: A timer sets the deal to closed at 20:00, and joins look only at that
+  exposes: The timer's machine can be late, and joins get in until it wakes.
+  shows: late-job
+- says: Retry the charge with a new request when no answer comes
+  exposes: If the first one went through, the buyer pays twice.
+  shows: lost-reply
+- says: Charge everyone in one database transaction
+  exposes: The bank isn't part of our database, so undoing our side doesn't undo a charge.
+- says: Send every tap straight to the payment provider
+  exposes: It takes {{hold_rate}}, and {{tap_rate}} come at the peak. The rest are refused.
+  shows: waiting-line
+- says: Read the progress from the database for every page
+  exposes: '{{progress_reads}} against {{db_reads}}.'
+  shows: watch-load
+levels:
+  mid: Stores a row for each buyer, holds money before the deadline, and charges after it. Sees the race
+    between a join and the close once shown a case, and fixes it on one row. Caches the count for a viral
+    deal.
+  senior: Finds that race alone, and checks the time inside the join. Splits the end of taps from the
+    decision. Makes each charge safe to repeat, and resumes after a crash from the join rows. Puts a line
+    between the taps and the provider.
+  staff: Covers what a late yes leaves behind, and who releases it. Bounds the line by the time left, and
+    keeps the promise to people already in it. Keeps the close exact while the count is saved in groups.
+    Plans for a provider that is down, a refused charge, and a daily comparison with the provider's list.
+rubric:
+- dimension: requirements
+  strong: Asks when money is taken, what happens to a tap just before the deadline, how live the progress is
+    and who moves the money. Separates the number on the page from the final result.
+  weak: Never asks when buyers pay, or what counts as joining in time.
+  level:
+    mid: Asks when buyers are charged, and how big deals get.
+    senior: Asks about taps just before the deadline, and how old the count may be.
+    staff: Also asks how soon the result must be known, and uses it to give slow banks time.
+- dimension: estimation
+  strong: 'Does a sum only where it decides something: watchers against one database, taps against the
+    provider, joins against one row.'
+  weak: Opens with long arithmetic, or never notices the provider's limit.
+  level:
+    mid: Works out the requests for the count, and compares them with one database.
+    senior: Sees that the provider's limit, not our servers, sets the pace of joins.
+    staff: Works out how long the line may be from the time left, and what one row takes.
+- dimension: architecture
+  strong: One database that decides, workers that go through the join rows, copies near people for the count,
+    and a line in front of the provider.
+  weak: Services that each keep their own idea of whether the deal is on.
+  level:
+    mid: Reaches a deal service, a database, a closing job and a provider, with a cache for the page.
+    senior: Adds workers that resume from the rows, and separates taps from bank calls.
+    staff: Keeps one place that decides, and says why each other part may be a little out of date.
+- dimension: deepDive
+  strong: Walks through the join and the close in both orders, and a charge whose reply is lost. Says what
+    each buyer sees.
+  weak: Says "use a transaction" or "use a queue", without following a case through it.
+  level:
+    mid: Follows one race to its end with help.
+    senior: Follows the race, the crash and the lost reply without help.
+    staff: Also follows a yes that arrives after the decision, and a group of answers that arrives late.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: money set aside for days, a result that comes minutes late, taps
+    turned away in the last minute.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names what a held amount costs the buyer once asked.
+    senior: Weighs a strict deadline against waiting for slow banks, and picks one.
+    staff: Names who loses in each failure, and who should carry it.
+- dimension: communication
+  strong: Gets one small deal right first, on named buyers, then grows it.
+  weak: Starts from the viral case, and never finishes a simple join.
+  level:
+    mid: Explains each part when asked what it's for.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time, and steers toward the hardest open problem.
+notes: 'Get the small deal right before the viral one. If a candidate starts with scale, ask them to walk one
+  deal with three buyers through its last ten seconds. Never hand over a fix. When they''re stuck, ask a
+  smaller question about the case, such as which of two events the database sees first. Listen for "check, then
+  write" at the close: most candidates count the buyers and then set the result. Two ideas both fail there.
+  Counting again just before the write only makes the gap shorter, and wrapping both in a transaction leaves
+  it open at most databases'' usual setting. Locking the deal''s row for both is right. On money, saving the
+  card and charging later is a fair choice if they say what happens when cards fail. For the page, open
+  connections and frequent polling both work; ask what each costs. For the busy row, a count in memory or in
+  several rows works too, if they say how the close gets an exact number. Listen for who cleans up after a
+  yes that comes too late; few think of it. Judge by what the candidate reached alone: a step reached only
+  after a nudge counts a level lower. Keep to the phase minutes, so every phase gets asked.'

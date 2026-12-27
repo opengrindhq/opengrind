@@ -1,0 +1,412 @@
+# Sam's lesson for Group Purchases: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: join-list
+  frame: We're building a platform for group deals. A product gets cheaper if enough people join before a
+    deadline. If too few join, nobody pays. We'll follow one small deal, the Kettle deal. It needs 3 people
+    before 20:00.
+  ask: Asha's phone is slow, so she taps Join twice. What's the least we must store so that she counts once,
+    however often she taps?
+  answers:
+    right:
+    - A row for each buyer who joins, and a rule that one deal and buyer can have only one row.
+    - A joins table with a unique constraint on deal and buyer. A repeat finds the row that's there.
+    wrong:
+    - says: Keep one number for the deal, and add one for each tap
+      breaks: Asha's two taps count as two buyers. And later we don't know whom to charge.
+    - says: Turn off the button after the first tap
+      breaks: Her phone can still resend the request by itself, and she can open the page on her laptop.
+    - says: Put each tap in a queue and count them in memory
+      breaks: The queue holds her two taps as two messages, so something must still know they're the same
+        buyer. And this deal has three buyers, so there's nothing to speed up yet.
+  hint: At the end we must charge people. What do we need to know about each of them?
+  beats:
+  - say: Start with one server, which we'll call the deal service, and one database. The deal is a row. It
+      holds the price, the target and the deadline.
+    board: join-rows@deal
+  - say: Each buyer who joins is a row in a second table. Asha has one, and Ben has one.
+    board: join-rows@joins
+    note: one row per buyer
+  - say: 'The table has a unique constraint. That''s a rule in the database that refuses a second row with the
+      same deal and buyer.'
+    note: 'unique constraint: no second row'
+  - say: So Asha's second tap finds the row that's already there, and the server says "you're in" again.
+  - say: The open page asks for the count every few seconds, and the count is just the number of rows. For a
+      few dozen people, that's plenty.
+    board: map@join-list
+  term: unique-constraint
+- step: hold-money
+  frame: Now we have a list of names, but nothing shows that Asha can pay. If the deal is missed, nobody
+    pays. If it's reached, all of them must be able to.
+  ask: Asha joins today, and we only know after 20:00 whether she pays. What do we ask her bank for now?
+  answers:
+    right:
+    - Ask the bank to set the money aside, without taking it. Later we take it or release it.
+    - An authorization hold for the group price.
+    wrong:
+    - says: Charge her now, and refund if the deal is missed
+      breaks: She pays for a deal that never happened, and waits days for her money. It can be built, but
+        there's a kinder way.
+      shows: money-ways@charged
+    - says: Save her card, and charge it after the deadline
+      breaks: Some cards fail then. We'd have told everyone the deal is on, with too few who can pay.
+  hint: When you check in to a hotel, what does it often do with your card?
+  beats:
+  - say: Here's what a refund looks like. We have her money for two days, and then it takes days to come
+      back.
+    board: money-ways@charged
+  - say: A bank can also set money aside without moving it. That's an authorization hold. Later we take it,
+      or we release it.
+    board: money-ways@held
+    note: 'authorization hold: set aside, not paid'
+  - say: So a join now has a state. We write her row first, as waiting. Then we ask the payment provider,
+      the company that talks to the banks.
+    board: first-join
+  - say: When the bank says yes, her row becomes held. Only held rows count. If it says no, the row becomes refused. She can try another card, and the same row goes back to waiting.
+    note: only held rows count
+  - say: Why write the row first? If the server dies during the call, the row still says someone is waiting
+      for an answer.
+    board: map@hold-money
+  - say: Two costs. She can't spend that money while she waits. And a hold runs out, often after about
+      {{hold_days}}, so a deal runs for at most {{deal_max_days}}.
+  term: authorization-hold
+- step: one-decision
+  frame: The holds are in place, and 20:00 comes. A closing job counts the held rows, and finds 2. In that
+    instant Chen's bank says yes, and his row becomes held. Then the job writes "missed".
+  ask: The page now says 3 of 3, and the deal is lost. How do we make that impossible?
+  answers:
+    right:
+    - Put the count and the state on the deal's row. A join adds one only if the deal is open, and the job
+      closes it only if it's open.
+    - Make both of them conditional updates on the same row, so one goes first and the other sees it.
+    - Lock the deal's row for both the join and the close.
+    wrong:
+    - says: Count again just before writing
+      breaks: The gap is shorter, but Chen can still land in it.
+      shows: close-race
+    - says: Put the count and the write in one transaction
+      breaks: At most databases' usual setting, other changes are still saved while a transaction runs. So Chen's row can land between the count and the write.
+    - says: Give Chen a few more minutes
+      breaks: Whenever the job counts, someone can still arrive between its count and its write. A later
+        moment has the same gap. We'll come to slow banks in a moment.
+  hint: The job looks at the rows, then writes somewhere else. What if both of them had to change the same
+    row?
+  beats:
+  - say: The job checked, then acted, and Chen came in between.
+    board: close-race
+    note: check, then act
+  - say: So keep the count on the deal's own row, next to its state. When Chen's bank says yes, we add one,
+      but only if the deal is still open.
+  - say: 'The closing job does the same: it sets on or missed by the count, only if the deal is still open.'
+    board: one-row
+  - say: Each of those is a conditional update. It's one statement that checks a row and changes it, with
+      nothing able to come in between.
+    note: 'conditional update: check and change in one'
+  - say: The database lets one change touch a row at a time. If Chen goes first, the job sees 3, and the
+      deal is on. If the job goes first, Chen's update changes nothing. He hears he's out, and his hold is
+      released.
+  - say: Marking his row held and adding one happen in one transaction, so both happen or neither does.
+  - say: The cost is that all joins to a deal now take turns on one row. For a small deal nobody notices.
+      Keep it in mind for later.
+    board: map@one-decision
+  term: conditional-update
+- step: the-deadline
+  frame: The job starts when an alarm wakes it. Tonight its machine was busy, and it wakes at 20:00:03. Dev
+    tapped at 20:00:02. The deal still said open, so he got in.
+  ask: The closing job wakes three seconds late. How do we make sure that changes nothing?
+  answers:
+    right:
+    - Check the time in the join itself. Every statement that adds a join compares the database's clock with
+      the deadline.
+    - Let the clock end the deal, and let the job only write down the result.
+    wrong:
+    - says: Use a more exact timer
+      breaks: The job can still be late, because its machine is busy or restarting.
+      shows: late-job@by-the-job
+    - says: Compare the time on the buyer's phone
+      breaks: Phone clocks are off by seconds or minutes, and a buyer can change theirs.
+    - says: Run several closing jobs
+      breaks: All of them can be late, and Dev is let in until the first one wakes. Several copies are
+        useful, but not for this.
+  hint: The job's lateness only matters because joins look at the state. What else could a join look at?
+  beats:
+  - say: Here's what went wrong. The deal stayed open until the job woke, and Dev tapped in the gap.
+    board: late-job@by-the-job
+  - say: So don't let the job end the deal. Let the clock do it. Every statement that adds a join or raises the count also checks the time, by the database's clock. The close checks it too.
+    board: late-job@by-the-clock
+    note: one clock, the database's
+  - say: A statement that starts after 20:00 changes nothing. One that began just before may still be waiting for its turn at the row. The state check settles that one. It reaches the row before the job, or it finds the deal closed.
+  - say: We'll call the job the closer. It only writes the answer down now. A second late or a minute late,
+      it finds the same count.
+  - say: It looks every second for deals that are past their deadline and still open. Several copies can run,
+      because only the first one's update changes the row.
+  - say: One cost. A phone with a slow clock may show a few seconds left on a deal that has closed.
+- step: last-taps
+  frame: Dev is out, as he should be. But so is Chen. He tapped at 19:59:58, in time. His bank said yes at
+    20:00:01. By our rule he's out, and the deal is missed for Asha and Ben too.
+  ask: Is Chen in, and when can we know?
+  answers:
+    right:
+    - He's in if his bank says yes soon. Stop taps at 20:00, and decide a little later.
+    - Give the banks a short wait after the deadline, for people who tapped in time.
+    wrong:
+    - says: He's out, because rules are rules
+      breaks: One slow bank costs Asha and Ben their deal too. It's simple, and some platforms do it, but we
+        agreed that a tap in time should count.
+    - says: He's in as soon as he taps
+      breaks: His bank may still say no, after we told everyone the deal is on.
+    - says: Wait until every bank has answered
+      breaks: One bank that never answers would keep everyone waiting.
+  hint: The deadline is doing two jobs. It ends the taps, and it ends something else.
+  beats:
+  - say: Here are those few seconds. Chen taps, time runs out, and then his bank says yes.
+    board: two-times@last-seconds
+  - say: 'So split the deadline in two. Taps stop at 20:00. The deal is decided at 20:02.'
+    board: two-times@two-ends
+    note: 'taps stop 20:00, decide 20:02'
+  - say: The wait between them is a grace period. Banks may still answer, but only for people who tapped in
+      time.
+    note: grace period
+  - say: So the deal's row has two times now. Adding a waiting row checks 20:00. Raising the count checks 20:02, and so does the closer.
+  - say: 'Is {{grace_min}} enough? We assume most banks answer in a second or two. We give up on a call after
+      {{call_timeout_s}}, so there''s room to ask several times.'
+  - say: 'Remember the page that said 2 of 3 at 20:00? The deal was still on. Chen''s yes came a second
+      later, and made it 3.'
+  - say: The cost is that a deal short of its target hears its result {{grace_min}} later. A deal that has
+      its target already can say so at once, because the count only grows.
+  term: grace-period
+- step: settle
+  frame: At 20:02 the Kettle deal is on, with Asha, Ben and Chen. But that's one word in a row. A server
+    starts to charge them. It charges Asha, takes Ben's row, and dies.
+  ask: How does the next server know who is left?
+  answers:
+    right:
+    - From the join rows. Each one says whether it's done, so the next server takes the ones that aren't.
+    - Mark each join as charged or released, and work through the rows that are still held.
+    wrong:
+    - says: Keep the list of buyers in the server's memory
+      breaks: The list dies with the server.
+    - says: Charge everyone in one database transaction
+      breaks: Undoing our transaction doesn't undo a charge at the bank.
+    - says: If one charge fails, refund the others
+      breaks: Asha loses a deal that was reached, because our server died.
+    - says: Put a message for each buyer on a queue
+      breaks: A crash between saving the decision and sending the messages loses buyers. You can save the
+        messages with the decision, but that's a second copy of rows we already have.
+  hint: What do we already store for each buyer?
+  beats:
+  - say: Three charges can't happen in one instant. What happens once is the decision. It's saved first, and
+      it never changes, so every buyer gets the same answer.
+  - say: 'Now each join''s row is its own to-do. Held means work left. Charged or released means done.'
+    board: to-do-rows@first-charge
+    note: held means work left
+  - say: Settle workers take the rows that aren't done. If the deal is on, they take the money, which is
+      called a capture. If it's missed, they release it. Then they tell the buyer, and mark the row.
+    board: map@settle
+    note: 'capture: take the held money'
+  - say: A worker claims a row for half a minute, which is longer than it waits for any call. If it dies, the claim runs out, and another worker takes the row.
+    board: to-do-rows@carried-on
+  - say: There's one more kind of work. A row can still say waiting after the decision, because its bank was
+      too late. That late yes may have left money held.
+  - say: We ask for no new hold after the decision, and give up on a call after {{call_timeout_s}}. So a settle worker waits that long. Then it looks the join up at the provider by its id, releases any hold, and tells that buyer they're out.
+  - say: Could a hold still slip in after that? Yes, if a stalled server sends its call late. So once a day a
+      job compares our rows with the provider's list, and releases what it finds.
+  - say: Here are all the states. If a bank refuses the charge, the row becomes unpaid, and the deal stays
+      on. We can come back to that at the end.
+    board: join-life
+  - say: Buyers of one deal are charged over seconds or minutes. They're together in the decision, not in the
+      moment.
+  term: capture
+- step: no-second-charge
+  frame: A worker asks the provider to charge Ben 30 dollars. {{call_timeout_s}} pass, and no answer comes.
+    The charge may have gone through, with only the reply lost.
+  ask: Do we charge Ben again?
+  answers:
+    right:
+    - Ask again, but with the same name on the request, so the provider can see it's the same charge.
+    - Yes, with an idempotency key made from his join, so a repeat does nothing.
+    - First ask the provider whether that charge exists.
+    wrong:
+    - says: No, mark it failed
+      breaks: He may have paid, and he'd get no kettle.
+    - says: Yes, send the charge again
+      breaks: To the provider that's a new request. If the first one went through, he pays twice.
+      shows: lost-reply
+    - says: Save "charging" in our row before the call
+      breaks: The row then says that we tried, not whether the bank did it.
+  hint: The provider knows whether it charged him. How could it tell that our second request is the same one?
+  beats:
+  - say: Here's the danger. The first charge worked, the reply was lost, and a new request charges him again.
+    board: lost-reply
+  - say: We can't know which it was, so it must be safe to ask again. Every request carries an idempotency
+      key. That's a name for this one action, such as "join 2, charge".
+    board: same-key
+    note: 'idempotency key: one name, one action'
+  - say: The provider remembers the key and its answer. When the same key comes again, it sends back the
+      first answer, and no money moves.
+  - say: The key is made from the join's row, not made up each time. So any worker, on any day, makes the
+      same one. Holds and releases have their own keys. A new card needs a new key too, or the provider would repeat the old card's no.
+  - say: This also fixes an earlier crash. If a server dies while a bank is answering, the row stays waiting.
+      Settle workers look for rows that have been waiting for half a minute, and ask again with the same key.
+  - say: A slow worker can't do harm either. It marks the row only if it still says held. At worst, Ben gets
+      the same message twice.
+  - say: The cost is that we lean on the provider's memory. Providers forget keys after a while, often a day.
+      After that, a worker looks the join up by its id first.
+  term: idempotency-key
+- step: watchers
+  frame: The small deal is right, from the first tap to the last charge. A week later, a singer shares the
+    Headphones deal. {{watchers}} have the page open, each asking for the count every {{poll_s}}. That's
+    {{progress_reads}}.
+  ask: One database answers about {{db_reads}}. They all want the same number. Who should answer them?
+  answers:
+    right:
+    - Copies of the answer, close to people. A CDN that keeps the count for a second.
+    - Cache the count at the edge, and let each place ask us once a second.
+    wrong:
+    - says: Push every change to every page
+      breaks: It's not needed here. It means looking after an open connection for each of {{watchers}}, to
+        gain a few seconds nobody asked for.
+    - says: Add copies of the database
+      breaks: That takes {{progress_dbs}} or more, all repeating one number.
+      shows: watch-load@gap
+    - says: Put a cache in front of the database
+      breaks: The database rests, but every request still comes through our own servers.
+  hint: They all get the same answer. Does each of them need to reach us?
+  beats:
+  - say: Here are the two, to scale.
+    board: watch-load@gap
+  - say: A CDN is a network of servers close to people that keep copies of our answers. Each of its
+      {{edge_sites}} keeps the count for {{edge_s}}, then asks us for a new one.
+    board: near-copies
+    note: 'CDN: copies close to people'
+  - say: We assume that when many phones find the copy out of date at once, the site sends us one request for
+      all of them. Most CDNs can.
+  - say: So our servers see at most {{origin_reads}}, however many people watch.
+    board: watch-load@copies
+  - say: The cost is that a page can be {{progress_age_s}} behind. We agreed on about ten.
+  - say: And that can't hurt the decision. The closer reads the deal's row, never a copy. The number on the
+      page is only for show.
+    board: map@watchers
+  term: cdn
+- step: join-burst
+  frame: Watching is cheap now. Joining isn't. At the peak, {{tap_rate}} tap Join. The payment provider takes
+    {{hold_rate}} from us, whatever we do.
+  ask: What do we tell the rest?
+  answers:
+    right:
+    - Tell them they're in line. Write the tap down now, and ask the bank when there's room.
+    - Save a waiting row, answer at once, and let workers call the provider at its pace.
+    wrong:
+    - says: Add servers
+      breaks: The limit is the provider's, not ours. The extra calls are refused.
+    - says: Turn away everyone above the limit
+      breaks: Two of every three buyers would hear no, though most could be served a little later.
+    - says: Count them now, and ask the bank later
+      breaks: A bank may still say no, and then the count was wrong. Only a yes counts.
+  hint: What does the buyer need to hear right now, and what can wait?
+  beats:
+  - say: Here are the two sides. Taps come in three times as fast as the provider takes calls.
+    board: waiting-line@taps
+  - say: So split the tap from the bank call. The tap only writes the waiting row. The answer is "you're in
+      line, we're checking your card".
+    board: waiting-line@line
+    note: write it down, answer at once
+  - say: Is the database fast enough? Each tap writes a row of its own, so none waits for another, and one
+      database takes about {{db_writes}}. Yes.
+  - say: New workers, the hold workers, claim rows from the line and ask the banks. They also take over the rows a crash left waiting.
+    board: waiting-line@workers
+  - say: A line that takes work in fast, and lets a slow part do it at its own pace, is called load leveling.
+    note: load leveling
+  - say: Settle workers call the same provider. So before each call, every worker asks one shared limiter, a
+      counter that lets through only what the provider takes. It serves holds first, and charges get what's left.
+      They can wait an hour without harm.
+    note: one limiter, holds first
+  - say: Among the joins, the deal that closes soonest goes first.
+  - say: The cost is the wait. A buyer may hear only minutes later that the card was fine, by a message.
+    board: map@join-burst
+  term: load-leveling
+- step: line-limit
+  frame: Every second of the peak adds {{line_growth}} to the line. After 20:00, the provider can clear
+    {{grace_clears}} before the deal is decided. Everyone further back is dropped, though we told them they
+    were in line.
+  ask: It's 19:59, and the line is growing. When do we stop letting people into it?
+  answers:
+    right:
+    - As soon as the line is too long to clear in time. Compare its length with the time left.
+    - Refuse a tap if the joins ahead of it can't be done before the decision.
+    wrong:
+    - says: Never, just let the line grow
+      breaks: Joins still in it at 20:02 are dropped, though we told those buyers they were in line.
+    - says: Stop taps for everyone at 19:59
+      breaks: On most days the line is nearly empty then. We'd turn people away for nothing.
+    - says: Keep an exact count of the line, changed by every tap
+      breaks: Every tap would wait its turn for that one count, and it doesn't need to be exact.
+    - says: Serve people in the order they tapped
+      breaks: A viral deal that ends tomorrow would hold up a small one that ends in a minute.
+  hint: If you know how fast the line empties and how much time is left, how long may it be?
+  beats:
+  - say: Take a tap only if the line can clear in time. If it can't, say "too many people are joining" at
+      once. That's backpressure. When the slow part is full, say so at the front.
+    note: 'backpressure: say no at the front'
+  - say: 'How long is too long? We aim to finish a minute after the deadline, half of the {{grace_min}} we
+      wait. So at 20:00 the line may hold {{line_last}}. Earlier, it may be longer.'
+    board: line-length
+  - say: Many deals share the line, so there are two questions. Will everyone ahead of this tap be done in
+      time? And will everyone behind it still be done in time?
+    note: who is ahead, who is behind
+  - say: The second one keeps our word. Say a Lamp deal closes at 20:05, and its line is full. A Headphones
+      tap would go ahead of it. If that pushes a Lamp buyer past their time, we refuse the tap.
+  - say: How do we know the length? Once a second, the closer counts the waiting rows by when their deals
+      close. The deal services read those counts.
+    board: map@line-limit
+  - say: So a count can be {{line_age_s}} old, and we go on taking taps for that long after the line is full. At the peak that's {{overshoot}} too many, or {{overshoot_s}} of the provider's time. The minute we kept free covers it.
+  - say: 'The honest cost: if the last minute is too busy, some late taps are turned away, though they came before 20:00.'
+  - say: And if the provider itself is down at the deadline, taps still stop on time. The decision waits until the
+      line has cleared, up to {{outage_max_min}}.
+  term: backpressure
+- step: hot-count
+  frame: Now yeses come back at up to {{hold_rate}}. For one viral deal, every one of them adds one to the
+    same row. Each change waits {{row_change_ms}} for the one before it to reach the disk.
+  ask: So one row takes about {{row_rate}}. How do we keep one exact count?
+  answers:
+    right:
+    - Save many answers in one change. Mark them all held, and add that many to the count.
+    - Gather the answers for a moment, then write them as one batch.
+    wrong:
+    - says: Count in Redis, and write it down later
+      breaks: A crash can lose the last changes, so the close would have to count the rows anyway. It can be
+        made to work, at that cost.
+    - says: Split the count over ten rows
+      breaks: The close must now lock and add up all ten. It works, but the simple close is gone.
+    - says: Use a bigger database machine
+      breaks: The row still takes one change at a time, and each waits for the disk.
+  hint: Does the row have to change once for every join?
+  beats:
+  - say: Here's the row now. One join, one turn, and no gap between them.
+    board: row-turns@one-at-a-time
+  - say: So touch it less often. A hold worker has many calls open at once. It gathers the answers of the last {{batch_s}}, and saves all those for one deal in one transaction.
+    board: row-turns@together
+  - say: It marks about {{batch_size}} held, and adds that many to the count. That's batching. The {{hold_workers}} now make at most {{batched_changes}} to any one deal's row.
+    note: 'batching: many joins, one change'
+  - say: There's still one row with one count, so the close works as before. And a worker adds only the joins
+      it changed from waiting to held, so an answer that comes twice adds nothing.
+  - say: What if a batch arrives after 20:02? The count doesn't change, so that deal's transaction is undone. Those joins stay waiting, and the settle workers release them.
+  - say: And that's why each deal gets a transaction of its own. In a shared one, a deal that was just decided
+      would undo the joins of all the others.
+  - say: If a worker dies with answers in its hands, their rows still say waiting. Another worker asks again
+      with the same keys.
+    board: map@hot-count
+  term: batching
+recap:
+- say: Here's the whole system. We followed one deal, and added a part wherever it got stuck.
+  board: map
+- say: Joining gave us a row for each buyer, and money held but not taken. The line gave us a fast answer now,
+    and the bank's answer later.
+  board: flow-join
+- say: The close gave us one row that decides, one clock, and a short wait for slow banks. Then each join's row
+    says what's left to do.
+  board: flow-close
+- say: A lost reply is safe, because we ask again with the same key.
+- say: And the viral deal gave us copies of one small answer, a line we keep short, and many joins in one change.
+- say: If you remember one thing, make it this. Decide once, in one place, and let everything after it be safe to
+    repeat.
