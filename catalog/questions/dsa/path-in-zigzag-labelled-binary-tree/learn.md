@@ -11,7 +11,7 @@ Every spot has a label and a plain number, the one it would have if all rows ran
 1. Show `question`. Which label is the parent of 10? Which label is the parent of 6?
 2. Would half of 10 have found that parent?
 3. Suppose every row ran left to right. What would the children of number 6 be? So how do you get from a child to its parent?
-4. Show `mirror` with only the labels. What number would label 10 have, counting from the left?
+4. Show `mirror` with only the labels. If row 4 were numbered from left to right like the others, what number would label 10's spot have?
 5. Show the plain numbers, then the sums. Why is the sum the same in every column?
 6. So how do you turn a label in row 4 into its plain number? And how do you turn it back?
 7. Which rows need no change at all?
