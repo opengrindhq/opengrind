@@ -5,15 +5,17 @@
  * @return {number[]}
  */
 function minCosts(regular, express, expressCost) {
-    let regularCost = 0;
-    let expressRoute = expressCost;
+    let onRegular = 0;
+    // Being on express at stop 0 means the switch fee is already paid.
+    let onExpress = expressCost;
     const result = [0];
     for (let i = 0; i < regular.length; i++) {
-        const newRegular = Math.min(regularCost, expressRoute) + regular[i];
-        const newExpress = Math.min(expressRoute, regularCost + expressCost) + express[i];
-        regularCost = newRegular;
-        expressRoute = newExpress;
-        result.push(Math.min(regularCost, expressRoute));
+        const switched = onRegular + expressCost;
+        const newRegular = Math.min(onRegular, onExpress) + regular[i];
+        const newExpress = Math.min(onExpress, switched) + express[i];
+        onRegular = newRegular;
+        onExpress = newExpress;
+        result.push(Math.min(onRegular, onExpress));
     }
     return result;
 }
