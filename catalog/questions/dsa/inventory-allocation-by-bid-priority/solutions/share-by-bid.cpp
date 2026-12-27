@@ -10,11 +10,11 @@ public:
         for (int i = 0; i < n; i++) order[i] = i;
         sort(order.begin(), order.end(), [&](int a, int b) { return bids[a] > bids[b]; });
         vector<int> unfilled;
-        int pos = 0;
-        while (pos < n) {
-            int end = pos;
-            while (end < n && bids[order[end]] == bids[order[pos]]) end++;
-            vector<int> group(order.begin() + pos, order.begin() + end);
+        int start = 0;
+        while (start < n) {
+            int end = start;
+            while (end < n && bids[order[end]] == bids[order[start]]) end++;
+            vector<int> group(order.begin() + start, order.begin() + end);
             sort(group.begin(), group.end());
             long long demand = 0;
             int maxReq = 0;
@@ -25,20 +25,24 @@ public:
             if (stock >= demand) {
                 stock -= (int)demand;
             } else {
-                auto total = [&](int t) {
+                auto unitsFor = [&](int rounds) {
                     long long s = 0;
-                    for (int i : group) s += min(requests[i], t);
+                    for (int i : group) s += min(requests[i], rounds);
                     return s;
                 };
+                // Find the most full rounds the stock can pay for.
                 int lo = 0, hi = maxReq;
                 while (lo < hi) {
                     int mid = (lo + hi + 1) / 2;
-                    if (total(mid) <= stock) lo = mid; else hi = mid - 1;
+                    long long needed = unitsFor(mid);
+                    if (needed <= stock) lo = mid; else hi = mid - 1;
                 }
-                long long extra = stock - total(lo);
+                int rounds = lo;
+                // The next round can't finish: its units go to the first customers still waiting.
+                long long extra = stock - unitsFor(rounds);
                 for (int i : group) {
-                    int got = min(requests[i], lo);
-                    if (requests[i] > lo && extra > 0) {
+                    int got = min(requests[i], rounds);
+                    if (requests[i] > rounds && extra > 0) {
                         got++;
                         extra--;
                     }
@@ -46,7 +50,7 @@ public:
                 }
                 stock = 0;
             }
-            pos = end;
+            start = end;
         }
         sort(unfilled.begin(), unfilled.end());
         return unfilled;
