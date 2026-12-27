@@ -8,7 +8,8 @@ def k_centers(dist: list[list[int]], k: int) -> int:
             if c in chosen:
                 continue
             trial = chosen + [c]
-            worst = max(min(dist[city][s] for s in trial) for city in range(n))
+            nearest = [min(dist[city][s] for s in trial) for city in range(n)]
+            worst = max(nearest)
             if best_worst is None or worst < best_worst:
                 best_city, best_worst = c, worst
         chosen.append(best_city)
