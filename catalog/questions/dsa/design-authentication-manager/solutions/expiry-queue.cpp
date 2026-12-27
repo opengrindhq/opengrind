@@ -19,11 +19,12 @@ class AuthenticationManager {
 
     void purge(int currentTime) {
         while (!order.empty() && order.front().second <= currentTime) {
-            pair<string, int> front = order.front();
+            string token = order.front().first;
+            int ended = order.front().second;
             order.pop_front();
             // A pair left over from an earlier renewal no longer matches the map, so it is skipped.
-            auto it = expiry.find(front.first);
-            if (it != expiry.end() && it->second == front.second) expiry.erase(it);
+            auto it = expiry.find(token);
+            if (it != expiry.end() && it->second == ended) expiry.erase(it);
         }
     }
 

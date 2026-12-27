@@ -14,9 +14,9 @@ class AuthenticationManager:
 
     def _purge(self, current_time: int) -> None:
         while self.order and self.order[0][1] <= current_time:
-            token, expires = self.order.popleft()
+            token, ended = self.order.popleft()
             # A pair left over from an earlier renewal no longer matches the dictionary, so it is skipped.
-            if self.expiry.get(token) == expires:
+            if self.expiry.get(token) == ended:
                 del self.expiry[token]
 
     def generate(self, token_id: str, current_time: int) -> None:

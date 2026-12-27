@@ -17,9 +17,9 @@ class AuthenticationManager {
 
     purge(currentTime) {
         while (this.front < this.order.length && this.order[this.front][1] <= currentTime) {
-            const [token, expires] = this.order[this.front++];
+            const [token, ended] = this.order[this.front++];
             // A pair left over from an earlier renewal no longer matches the map, so it is skipped.
-            if (this.expiry.get(token) === expires) this.expiry.delete(token);
+            if (this.expiry.get(token) === ended) this.expiry.delete(token);
         }
     }
 
