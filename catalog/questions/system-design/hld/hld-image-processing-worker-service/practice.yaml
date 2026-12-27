@@ -1,0 +1,170 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a service that takes uploaded images and processes them, such as turning, resizing and making thumbnails. It starts with one worker and grows to a pool. {{jobs_day}} arrive in a day, most taking {{job_s}}, a few taking {{slow_min}}. Results must be right even when workers crash, and one customer's {{burst_jobs}} must not hold up the rest.
+plan:
+- part: 'Scope: what a job is, how long, how big a burst'
+  minutes: 5
+- part: One worker, a repeated request, then many workers
+  minutes: 8
+- part: Workers that die, run twice or come back late
+  minutes: 12
+- part: Failing jobs and huge images
+  minutes: 8
+- part: One customer's burst, and too much work
+  minutes: 8
+- part: Cancelling
+  minutes: 4
+checkpoints:
+- id: restart-after-yes
+  case: An API server answers "yes, job 71" and restarts one second later. Is the job still there?
+  passes: Yes. The photo and the job's row were saved before the answer.
+  steps:
+  - one-worker
+  hints:
+  - Where does job 71 live when the server restarts?
+  - Memory doesn't survive a restart.
+  - Save the photo and a row in the jobs table, then answer.
+- id: sent-twice
+  case: Juniper sends the same request twice, and both copies arrive at the same moment. How many jobs are there?
+  passes: One. Both carry the same request id, and a unique rule in the database lets only one row in.
+  steps:
+  - same-request
+  hints:
+  - Who knows that the two are the same request?
+  - Looking first and inserting later leaves a gap between the two.
+  - Take an id from the customer, and let a unique rule refuse the second row.
+- id: two-free-workers
+  case: Two workers ask for a job at the same moment, and job 71 is the oldest. What does each one get?
+  passes: One gets 71 and the other gets 72. Finding a job and marking it is one act.
+  steps:
+  - share-queue
+  hints:
+  - What can happen between reading a row and marking it?
+  - The database can lock the row as it's picked.
+  - Pick and mark in one statement, and have the second worker skip locked rows.
+- id: power-cut
+  case: A worker loses power one second into a job. When is the job back in the queue, and who puts it there?
+  passes: Within {{takeover_s}}. Its lease runs out, and any other worker's sweep puts it back.
+  steps:
+  - dead-worker
+  hints:
+  - A dead worker can't tell you it's dead.
+  - Give the job for a short time only, and let live workers extend it.
+  - Use a lease with regular extensions, and a sweep that requeues what ran out.
+- id: slow-but-alive
+  case: A healthy worker needs {{slow_min}} for one image. Does it lose the job on the way?
+  passes: No. It keeps extending its lease for as long as it works.
+  steps:
+  - dead-worker
+  hints:
+  - How do you tell slow from dead?
+  - Slow workers can still send messages.
+  - Extend the lease every few seconds while the worker is alive.
+- id: turned-once
+  case: Worker A turns Boot upright, saves it, and dies. Worker B runs the same recipe. Which way up is Boot?
+  passes: Upright. B starts from the untouched upload, and saves the same picture under the same name.
+  steps:
+  - second-run
+  hints:
+  - Which file does B read?
+  - If A saved over the upload, B turns a photo that is already upright.
+  - Never change the upload, and name each result after the job.
+- id: late-voice
+  case: A frozen worker wakes and says "job 71 failed", after another worker finished it. What does the row say now?
+  passes: Done. The report is for try one, and the row is on try two, so it changes nothing.
+  steps:
+  - late-report
+  hints:
+  - What tells an old report from a new one?
+  - The worker's name isn't enough, since it may hold the job twice.
+  - Number each try, and change the row only if the number matches.
+- id: short-outage
+  case: Storage returns errors for {{storage_down_min}}. How many good photos end as failed?
+  passes: None. Each new try waits longer, and even the shortest waits outlast the outage.
+  steps:
+  - failed-job
+  hints:
+  - How fast does a job use up its tries if it goes straight back?
+  - Wait longer after each failure, without holding a slot.
+  - Save the time of the next try in the row, doubling the wait, with a random part.
+- id: worker-killer
+  case: One photo crashes every worker that opens it. When does that stop, and what do the jobs beside it lose?
+  passes: With limits on its own process, it fails after one try in each pool, and its neighbours lose nothing. If it gets past the limits and kills the worker, it stops after {{tries}}, because a try counts when it starts.
+  steps:
+  - failed-job
+  - huge-image
+  hints:
+  - Nobody is left to report the failure.
+  - Count the try when the job is taken.
+  - Let the sweep fail a job with no try left. Run each job in its own process with limits, and send one that breaks them to the large pool, once.
+- id: atlas
+  case: A scan needs {{atlas_memory}} once opened. Which worker takes it, and how did you know?
+  passes: One in the large pool. The API server read the width and height from the start of the file.
+  steps:
+  - huge-image
+  hints:
+  - Does the file's size tell you how much memory it needs?
+  - An image file says its width and height in its first bytes.
+  - Sort by width times height, and give large images a pool of their own.
+- id: shop-behind-archive
+  case: Harbor sends {{burst_jobs}}, and a second later Juniper sends one photo. How long does Juniper wait?
+  passes: Seconds. Customers take turns, so Juniper waits for about one job of each customer.
+  steps:
+  - take-turns
+  hints:
+  - Should the wait depend on jobs, or on customers?
+  - Juniper's first job should stand beside Harbor's next one.
+  - Give each job a turn, and start a new customer at the lowest turn waiting.
+- id: at-the-limit
+  case: You run the most workers you can pay for, and jobs still pile up. What do a big sender and a small one see?
+  passes: The big one gets a rough time, then a refusal before it sends its images. The small one still gets in.
+  steps:
+  - too-many
+  hints:
+  - What number tells you how bad it is?
+  - Work out how long the queue would take to finish.
+  - Set one limit for each customer and one for the whole queue, and let small senders through.
+- id: cancel-race
+  case: A cancel and a worker's "done" reach the same row together. What does the customer see?
+  passes: Whichever came first. Both are ends, so the second changes nothing.
+  steps:
+  - cancel
+  hints:
+  - Can a finished job change its state?
+  - The database puts the two updates in order.
+  - Cancel only if not ended, and finish only if still running.
+- id: spare-behind
+  case: The database fails, and its spare is one second behind. Can two workers now hold the same try number?
+  passes: No. A change isn't finished until the spare has it too.
+  steps:
+  - table-fails-over
+  hints:
+  - What did the last second of changes hold?
+  - A try number the spare never saw can be given out again.
+  - Wait for the second copy before a yes or a taken job counts.
+self_check:
+  mid:
+  - I saved the job before answering, and marked it done only after its files were saved.
+  - I let two workers ask at once without giving both the same job.
+  - I took a dead worker's job back after a set time.
+  - I made a repeated request find the same job.
+  senior:
+  - I said that a job can run twice, and made the second run harmless.
+  - I refused a late report by its try number.
+  - I spaced out retries, and stopped them.
+  - I kept huge images away from small ones.
+  - I made one customer's batch wait without holding up the rest.
+  staff:
+  - I handed out turns in one update, so many servers can add jobs at once.
+  - I acted on how long the queue would take, with a limit for each customer and one for all.
+  - I said what happens when the database fails over, and when storage is down for an hour.
+  - I said what each part costs when it's idle.
+variants:
+- id: paid-tiers
+  title: Customers who pay for speed
+  change: Some customers pay to have their jobs done sooner. What do you change, and what stops them from shutting out everyone else?
+- id: chained-jobs
+  title: Jobs that depend on each other
+  change: A thumbnail may only be made after another job has cropped the photo. What does the jobs table need now?
+- id: video
+  title: Short videos
+  change: Some uploads are short videos that take many minutes. Does running a job again from the start still make sense?

@@ -1,0 +1,203 @@
+# The interviewer's notes for Image Processing Worker Service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a service that takes uploaded images and processes them, such as turning, resizing and making thumbnails. It starts with one worker and has to grow to many. Many customers share it, and each photo has to come out right. How would you build it?
+clarifications:
+- ask: What is one job?
+  answer: One image and a short recipe, such as turn it, make a thumbnail, save it as WebP. All its results count together. Jobs don't depend on each other.
+- ask: How many jobs do we get?
+  answer: '{{jobs_day}} a day. The busy hours bring {{peak_factor}} the average rate.'
+  shows: question
+- ask: How long does a job take?
+  answer: About {{job_s}} on one core for most. A few huge images take up to {{slow_min}}.
+- ask: Does the customer wait on the line for the result?
+  answer: No. They can get a job id and ask later.
+- ask: Is it a problem if a job runs twice?
+  answer: Not in itself. The customer must see one job and one right set of results, and pay once.
+- ask: How soon must a job finish?
+  answer: A photo or two from a customer with nothing else waiting, usually within {{target_s}}. A huge batch can take longer, but the customer wants to know how long.
+- ask: How big can one customer's burst be?
+  answer: '{{burst_jobs}} at once is real. Other customers must not notice.'
+- ask: Can we add machines without limit?
+  answer: No. The budget stops at {{budget_workers}}, each with {{worker_slots}} and {{worker_memory}} of memory unless you choose otherwise.
+- ask: Can customers cancel?
+  answer: Yes, one job or a whole batch, at any time.
+- ask: Do we show the results on web pages?
+  answer: No. We store them and give the customer links.
+path:
+- phase: 'Scope: what a job is, how long, how big a burst'
+  minutes: 5
+  steps: []
+- phase: 'A first design: a table, one worker, then many'
+  minutes: 8
+  steps:
+  - one-worker
+  - same-request
+  - share-queue
+- phase: Workers that die, run twice or come back late
+  minutes: 12
+  steps:
+  - dead-worker
+  - second-run
+  - late-report
+- phase: Jobs that fail, and huge images
+  minutes: 8
+  steps:
+  - failed-job
+  - huge-image
+- phase: One customer's burst, and too much work
+  minutes: 8
+  steps:
+  - take-turns
+  - too-many
+- phase: Cancelling
+  minutes: 4
+  steps:
+  - cancel
+probes:
+- step: one-worker
+  first: A photo arrives. What happens before the customer hears back from us?
+  push:
+  - The server restarts one second after answering. What happens to the photo?
+  good: Saves the photo and a job row first, then answers with a job id. A worker does the job later, and marks it done only after the files are saved.
+- step: same-request
+  first: The customer's server never hears our answer, and sends the photo again. What happens?
+  push:
+  - Both copies arrive at the same moment. Walk me through it.
+  good: The customer sends its own id with each request and repeats it on a retry. A unique rule in the database makes the second insert find the first job. Sees that looking first and inserting later lets two copies through.
+- step: share-queue
+  first: Now there are many workers. Two are free and ask for work at the same instant. What does each one get?
+  push:
+  - What does the second worker do while the first is choosing?
+  - How many workers do you need in the busy hours?
+  good: Finds and marks a job in one transaction, skipping rows another worker has locked, and doesn't hold the lock while the work runs. Or uses a message queue and says what that costs. Needs about {{pool_workers}}, since {{peak_jobs}} meet {{worker_rate}} a worker, with room to spare.
+- step: dead-worker
+  first: A worker loses power in the middle of a job. Take me through the next minute.
+  push:
+  - How do you tell a dead worker from one that has a huge image?
+  - Why that length of time, and not half of it?
+  good: The worker holds the job for a short time and keeps extending it. When it goes silent, the time runs out and the job is queued again, here within {{takeover_s}}. Says that shorter finds death sooner but takes jobs from workers that only pause.
+- step: second-run
+  first: The recipe says turn the photo a quarter to the right. The worker did that, saved it, and died before saying so. What does the customer get in the end?
+  push:
+  - What if it died after the first of two files?
+  - What is each result file called, and why?
+  good: Never changes the upload, so every run starts from the same file, and names results after the job, so a second run writes the same files again. Says a job can't be made to run only once.
+- step: late-report
+  first: A worker freezes for a minute, and another one finishes its job. Then the first one wakes up and says the job failed. What does the customer see?
+  push:
+  - What if it's the same worker both times?
+  - How do you charge for a job that ran twice?
+  good: Each time a job is taken it gets a new number, and a report counts only if its number is the current one, checked in the same update. Charges for the job turning done, which happens once.
+- step: failed-job
+  first: Storage gives errors for {{storage_down_min}}. What happens to the jobs that are running?
+  push:
+  - One file crashes the worker every time, so nobody reports a failure. What stops it?
+  good: Waits longer before each new try, with a random part, and stops after a few. The wait is in the row, so it holds no slot. Counts a try when the job is taken, and the sweep fails a job with no try left.
+- step: huge-image
+  first: One scan is {{atlas_pixels}}. What does it do to the worker that opens it?
+  push:
+  - How do you know it's that big before you open it?
+  - A job hangs, but its worker is healthy. Who stops it?
+  good: Works out about {{atlas_memory}}, more than the whole worker. Reads the width and height from the start of the file, sends large images to a pool of their own, and works on each picture in its own process with limits on time and memory. The pool has {{large_have}} and needs {{large_need}} at worst. Doesn't count time spent waiting for storage against the limit.
+- step: take-turns
+  first: One customer sends {{burst_jobs}}. A second later, a small shop sends two photos. When are the shop's photos ready?
+  push:
+  - The big customer splits its batch into thousands of small ones. Does your design still hold?
+  - Many servers add that customer's jobs at once. What keeps the order right?
+  good: Shares workers among waiting customers, not jobs, so the shop waits for about one job of each customer. Hands out the place in line in one atomic update for each customer. Lets the big customer use everything when it's alone.
+- step: too-many
+  first: Work arrives faster than the pool finishes it. How does the system notice, and what does it do?
+  push:
+  - You're at the most machines you can pay for. Now what?
+  - No single customer is over its limit, but there are thousands of them.
+  good: Watches how long the small pool's queue would take, not how busy the processors are. Adds workers, but keeps {{min_workers}} at night, since new ones take minutes to start. Gives a pool of minute-long jobs its own sum, by its slots and how long its jobs take. At the most workers, gives customers a time, then refuses new batches before the images are sent. Has a limit for each customer and one for the whole queue, with small senders still let in.
+- step: cancel
+  first: A customer cancels a job at the instant a worker finishes it. What do they see?
+  push:
+  - The worker had saved one of its two files. What happens to it?
+  good: The first change to the row wins, since ended states never change. The worker finds out when it next checks in. A later job deletes the files, whose names come from the job. For a batch, marks the batch itself first, so scans still being added are refused.
+- step: one-table-limit
+  first: At ten times the jobs, what breaks first in your design?
+  good: Counts about three writes a job, {{job_writes}} at the most workers, against {{db_writes}} for one database. Moves ended jobs out, then splits by customer, and says what that does to sharing fairly between customers.
+- step: long-outage
+  first: Storage is down for an hour, not two minutes. What do customers find when it's back?
+  good: Workers stop taking jobs when nearly all fail for one reason, test with one now and then, and come back slowly, so queued jobs keep their tries. Nothing adds workers meanwhile.
+- step: hostile-image
+  first: Someone uploads a file made to crash or take over your worker. What can it reach?
+  good: Opens images in a process with no network, no keys and no other customer's files, with limits on time and memory. Doesn't trust the size the file claims.
+- step: table-fails-over
+  first: The database fails, and its spare takes over a second behind. What goes wrong?
+  good: Accepted jobs vanish and the same number can be given to two workers. Waits for the second copy before answering or handing out a job, and gives live workers time to check in after a switch.
+- step: watch-and-cost
+  first: It's running. What do you look at each morning, and who deals with the jobs that failed for good?
+  push:
+  - Which machines do you pay for while they do nothing, and why keep them?
+  good: Looks at the wait of customers with few jobs, tries for each job and failures by reason. A person groups the failed ones by reason, and runs them again as new jobs on the same uploads. Pays for an idle pool for huge images, and for {{min_workers}} at night so a quick photo stays quick. Uses cheap machines that can be taken away for the rest, since losing one is only a dead worker.
+wrong_roads:
+- says: Do the work while the customer's request waits
+  exposes: The connection may stay open for minutes, and a drop loses the work and the answer together.
+  shows: answer-time
+- says: Read the oldest job, then mark it as taken
+  exposes: Two workers can read the same job before either marks it.
+  shows: both-want-it@both-read
+- says: Save the finished photo over the upload
+  exposes: A second run starts from a photo that is already turned.
+  shows: boot
+- says: Promise that each job runs exactly once
+  exposes: Nobody can tell how far a dead worker got, so its job has to run again.
+- says: Serve jobs in the order they came
+  exposes: Everyone waits behind one customer's batch.
+  shows: line-of-jobs@by-arrival
+- says: Add workers whenever the processors are busy
+  exposes: They look just as busy with a short queue as with a huge one.
+- says: Sort images by the size of the file
+  exposes: A small file can open into a picture that needs more memory than the worker has.
+  shows: opened-size
+levels:
+  mid: Saves the job before answering, and lets workers take jobs from one queue without two getting the same one. Takes a dead worker's job back after a time. Sees, once shown a case, that a second run can spoil the photo.
+  senior: Says without being asked that a job can run twice, and makes the second run harmless by keeping the upload and naming results after the job. Refuses a late report by its number. Spaces out retries and stops them. Keeps huge images and huge batches from holding up everyone else.
+  staff: Hands out turns safely when many servers add jobs at once, and says when the promise of a quick photo breaks. Acts on how long the queue would take, with a limit for each customer and one for everyone. Covers the database failing over, a long storage outage, hostile files, and what the idle workers cost.
+rubric:
+- dimension: requirements
+  strong: Asks what a job is, how long it takes, whether running twice matters, how soon it must finish and how big a burst can be.
+  weak: Starts drawing workers without asking how long a job takes or who shares the service.
+  level:
+    mid: Asks how long a job takes, and whether the customer waits.
+    senior: Asks whether a job may run twice, and what other customers may notice.
+    staff: Also asks what happens at the budget's limit, and what a customer is told.
+- dimension: estimation
+  strong: 'Does a sum where it decides something: workers for the busy hours, the wait behind a batch, the memory of an opened image.'
+  weak: Lists daily totals that change nothing, or never sizes the pool.
+  level:
+    mid: Works out how many workers the busy hours need, with help.
+    senior: Leaves room for a lost worker, and works out the wait behind the big batch.
+    staff: Works out when the quick-photo promise breaks, and how long a full limit takes to clear.
+- dimension: architecture
+  strong: API servers that save first and answer, one jobs table, workers in two pools, untouched uploads, named results, a scaler and a cleaner.
+  weak: Work done inside the request, or a queue with no record of each job's state.
+  level:
+    mid: Reaches a saved job, a queue and a pool of workers.
+    senior: Adds uploads that never change, and a separate pool for huge images.
+    staff: Orders the queue by customer, and ties each part to the break it fixes.
+- dimension: deepDive
+  strong: Follows one job through a crash, a second run and a late report, and says at each point what the row and the files hold.
+  weak: Says the job is retried, without saying what the second run finds.
+  level:
+    mid: Takes back a dead worker's job after a time limit.
+    senior: Explains why a second run and a late report can't spoil the result.
+    staff: Follows the same failures through a database that fails over with changes missing.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a short hold against a paused worker, a table against a message queue, an idle second pool.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of answering before the work is done, once asked.
+    senior: Weighs a table against a message queue, and picks one with a reason.
+    staff: Names a cost for every choice unasked, and says at what size they'd choose again.
+- dimension: communication
+  strong: Starts with one worker, and names what breaks before each fix.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design from one worker to many, one break at a time.
+    staff: Keeps time across the phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what the row says or what the file holds at that moment. The good answers above are for judging, not for saying. A message queue in place of the table is a fine road: ask how they cancel a job in it, and whose job goes next. Listen for the second run. Most candidates say the job is retried and move on; ask what the second worker finds. If they keep a note of finished steps instead of an untouched upload, ask what happens between the save and the note. A candidate who names results after the photo''s content is right about safety; ask what happens when one of two customers deletes. Limits on slots for each customer are a workable answer to the burst; ask what happens at night, when one customer is alone. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out, so every phase gets asked.'

@@ -1,0 +1,337 @@
+# Sam's lesson for Image Processing Worker Service: one entry per outline step, in its order, written
+# ahead for speech. Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-worker
+  frame: "Customers send us photos, with a short recipe for each: turn it, shrink it, save it in another format. Juniper, a small shoe shop, sends a photo called Boot. It wants Boot turned upright, and a thumbnail."
+  ask: Turning Boot and shrinking it takes a couple of seconds, sometimes far longer. Should Juniper's request stay open until it's done?
+  answers:
+    right:
+    - No. Save the job first, answer with a job id, and let a worker do it afterwards.
+    - Write the job in a table, say yes, and do the work in the background.
+    wrong:
+    - says: Yes, answer with the finished pictures
+      breaks: The connection stays open for the whole job. If it drops, the work and the answer are both lost.
+      shows: answer-time@held
+    - says: Answer at once, and keep the job in memory
+      breaks: A restart forgets a job we already said yes to.
+    - says: Start with many workers
+      breaks: We don't need them yet, and they bring new problems. Let's get one job right first, then add workers.
+  hint: What does Juniper lose if the connection drops in the middle?
+  beats:
+  - say: Write the job down, answer, and do the work afterwards. The answer takes a moment, and the work happens later.
+    board: answer-time
+  - say: 'Here is what happens to Boot. An API server, the program that takes requests, saves the photo in object storage. That''s a store for whole files, such as S3.'
+    board: map@one-worker
+  - say: 'Then it adds a row to a jobs table in a database: job 71, this photo, this recipe, queued. It answers Juniper with the id, 71.'
+    note: save the job, then answer
+  - say: A worker, a program on another machine, takes the oldest queued job. It fetches Boot, turns it and saves it back, then makes the thumbnail and saves that. Only then does it mark the job done.
+    note: save the files, then say done
+  - say: 'A list of work that is saved first and done later is a job queue. Ours is the jobs table itself.'
+    note: 'job queue: saved first, done later'
+  - say: If the worker crashes, the row still says queued, so the job isn't lost. The cost is that Juniper has to ask again, and gets links once the job is done.
+  - say: One warning. The worker saves the turned photo over the upload. That will hurt us in step 5.
+  term: job-queue
+- step: same-request
+  frame: We save job 71 and answer, but the answer is lost on the way. Juniper's server hears nothing, so it sends Boot again. Now there are two jobs, and Juniper pays for both.
+  ask: Juniper's server never heard our answer, so it sends Boot again. How do we know it's the same request?
+  answers:
+    right:
+    - The customer's server sends an id with each request, and the same id when it repeats it. The table allows one row for each id.
+    - A request id from the customer, with a unique rule in the database.
+    wrong:
+    - says: Compare the photo with recent ones
+      breaks: A customer may really want the same job twice. And two copies that arrive together both find nothing to compare with.
+    - says: Look up the request id first, then insert if it's not there
+      breaks: Two copies can both look, both find nothing, and both insert.
+  hint: Who knows for certain that the second request is a repeat?
+  beats:
+  - say: Let the customer's server make up an id for each request, say k-9. When it tries again, it sends the same id.
+    board: lost-answer@one-job
+  - say: That id is an idempotency key. The jobs table gets a unique rule, one row for each customer and request id.
+    note: 'idempotency key: the same id on a repeat'
+  - say: The second insert runs into the first row and adds nothing, so we answer 71 again. The database checks and adds in one act, so two copies at the same moment still make one job.
+  - say: The row keeps a fingerprint, a short code worked out from the photo and the recipe. If k-9 comes with a different one, we refuse it. That's a mistake in the customer's code.
+  - say: The repeat also saved Boot's file twice. A small nightly job, the cleaner, deletes uploads that no row names once they're a day old. It also blanks request ids after {{request_keep_h}}.
+    board: map@same-request
+  - say: A customer who sends no id can still get two jobs. That's the cost.
+  term: idempotency-key
+- step: share-queue
+  frame: A worker is a machine with {{worker_slots}}, one for each core. So it finishes {{worker_rate}}. The busy hours bring {{peak_jobs}}, so we run a pool of {{pool_workers}}. Now two of them can want the same job.
+  ask: Worker A and Worker B are both free, and job 71 is the oldest in the queue. How does exactly one of them get it?
+  answers:
+    right:
+    - Find the job and mark it in one transaction, with the row locked, and let the other worker skip locked rows.
+    - One update that picks the oldest queued row and marks it running, skipping rows someone else has locked.
+    wrong:
+    - says: Each reads the oldest queued job and marks it running
+      breaks: B can read job 71 before A has marked it. Then both do it.
+      shows: both-want-it@both-read
+    - says: Give each worker its own list of jobs
+      breaks: One gets a long list while another sits idle, and a dead worker's list is stuck.
+    - says: Use a message queue
+      breaks: We'd pay for it later. It hands jobs out well, but the job's state then lives in two places, and choosing or cancelling one is hard. It's a fair answer if you say that.
+    - says: Mark who has it, and take it back if they die
+      breaks: That's the next step. It doesn't yet say how two workers asking together get two different jobs.
+  hint: What can happen between reading that job 71 is free and writing that it's taken?
+  beats:
+  - say: Here's one worker against the busy hours, and the pool. We keep each worker about {{busy_share}} busy, so there's room when a machine dies.
+    board: one-against-peak
+  - say: Now the race. Each worker reads the oldest job, then marks it. B reads 71 before A has marked it, and both do the job.
+    board: both-want-it@both-read
+  - say: So finding a job and marking it must be one act. A transaction does that. It's a group of database steps that happen together or not at all.
+    note: find and mark in one act
+  - say: The database locks the row A picks. SKIP LOCKED tells B to pass over locked rows and take the next one. So B gets 72.
+    board: both-want-it@one-act
+    note: 'SKIP LOCKED: pass over, don''t wait'
+  - say: The lock is gone in milliseconds. After that, the word running in the row keeps others away while the work goes on. A slot with nothing to do asks again every second.
+    board: map@share-queue
+  - say: The cost is that one table keeps the records and hands out the work too. At our size, that fits.
+  term: skip-locked
+- step: dead-worker
+  frame: Worker A takes job 71, turns Boot, and loses power. The row still says running, Worker A. No other worker will touch it, and Juniper waits for ever.
+  ask: Worker A loses power holding job 71. How does anyone find out, and how soon?
+  answers:
+    right:
+    - A takes the job on a short loan and keeps extending it. When it stops, the loan runs out and the job goes back.
+    - Workers send a message every few seconds. If they stop, the job is queued again.
+    wrong:
+    - says: Give the job back if it takes longer than usual
+      breaks: A huge image takes {{slow_min}}. A healthy worker would lose its job again and again.
+    - says: Ask Worker A whether it's alive
+      breaks: No answer can mean a dead worker, a slow one or a broken network. We still have to pick a time to stop waiting.
+    - says: The next worker carries on from where A got to
+      breaks: Nobody knows where A got to. And first, someone has to notice that A is gone.
+  hint: A dead worker can't tell us anything. What could a live one keep telling us?
+  beats:
+  - say: 'A worker takes a job on a lease: a loan that runs out by itself. It lasts {{lease_s}}, by the database''s clock.'
+    note: 'lease: a loan that runs out'
+  - say: While a worker is alive, it sends one message every {{heartbeat_s}}. That extends the leases of all its jobs.
+  - say: Here A sends its last message, then goes silent. Nothing extends the lease, so it ends.
+    board: silent-worker
+  - say: Every {{sweep_s}}, each worker runs a small sweep. It's one update that puts jobs with an ended lease back in the queue. So job 71 is queued again within {{takeover_s}}.
+    board: map@dead-worker
+    note: any worker can sweep
+  - say: A shorter lease finds a dead worker sooner, but a worker that pauses for a moment loses its jobs. With ours, one message can get lost and the next still arrives in time.
+  - say: So Worker B now has job 71, and starts from the beginning. But A had already turned Boot.
+  term: lease
+- step: second-run
+  frame: This is the problem from the start. A turned Boot a quarter and saved it over the upload. Now B follows the same recipe on that file.
+  ask: Worker A turned Boot, then died. Worker B runs the same recipe. How do we make sure Boot isn't turned twice?
+  answers:
+    right:
+    - Never change the upload. Every run starts from it, and saves its results under names made from the job.
+    - Keep the original, and write the result to the same place each time, so a second run just writes it again.
+    wrong:
+    - says: Note in the table that the turn is done, so B skips it
+      breaks: A can die between saving the turned photo and writing the note. Then B turns it again.
+    - says: Make sure a job never runs twice
+      breaks: A dead worker's job has to run again, and nobody can tell how far it got.
+    - says: Give each run's files a new random name
+      breaks: Every crash leaves files that no row points to.
+      shows: result-names@new-names
+  hint: What should B be reading, if A may have changed the file?
+  beats:
+  - say: B turns a photo that was already upright. So Boot lies on its other side.
+    board: boot@second-turn
+  - say: We can't promise that a job runs only once. So make the second run harmless, with two rules.
+  - say: 'Rule one: the upload is never changed, and every run starts from it.'
+    board: boot@from-upload
+    note: always start from the upload
+  - say: 'Rule two: each result has a name made from the job. 71 upright, and 71 thumbnail. So B saves the same picture in the same place.'
+    board: result-names
+    note: name results after the job
+  - say: Object storage swaps a file in whole, so nobody ever reads half of one. It doesn't matter how far A got.
+  - say: Work that is safe to run again is called idempotent. The cost is keeping the upload, and doing a whole job again after a crash. For {{job_s}} of work, that's cheap.
+    board: map@second-run
+    note: 'idempotent: safe to run again'
+  term: idempotent
+- step: late-report
+  frame: This time Worker A only freezes, for a minute. Its lease runs out, and B takes job 71 and marks it done. Then A wakes, finds its old connection broken, and reports that the job failed.
+  ask: Worker A wakes up after B finished job 71, and reports that the job failed. What should happen to that report?
+  answers:
+    right:
+    - It should be refused. Number each try, and accept a report only from the current one.
+    - Ignore it, because the row shows a newer try than A's.
+    wrong:
+    - says: Believe the latest report
+      breaks: A finished job turns into a failed one, though its pictures are there and right.
+    - says: Have A check the time before it reports
+      breaks: A can freeze after the check, and report late anyway.
+    - says: Accept it only if A's name is in the row
+      breaks: One worker can hold the same job twice. A report from its first try would count for its second.
+  hint: What could A's report carry, that would show it's out of date?
+  beats:
+  - say: Number the tries. Each time a worker takes a job, the row's try number goes up by one, and the worker remembers its number.
+    board: late-word@report
+  - say: Every report says which try it speaks for. A says try one failed. The row says try two, done. Nothing matches, so nothing changes.
+    board: late-word@refused
+    note: only the current try counts
+  - say: The check and the change are one update, so nothing slips in between.
+  - say: 'A number like this is a fencing token: it goes up with each new holder, so an old one can be refused.'
+    board: map@late-report
+    note: 'fencing token: the try number'
+  - say: If A saves a file late, step 5 has the answer. Same upload, same recipe, same name.
+  - say: A row turns done only once, so that's what we charge for. A done job, never a try.
+  term: fencing-token
+- step: failed-job
+  frame: So far jobs only go wrong when workers do. Now object storage returns errors for {{storage_down_min}}. A job gets {{tries}}, and tried again straight away, they're all gone in seconds. Good photos are marked failed.
+  ask: Storage is down for two minutes and every job fails. When should each one be tried again?
+  answers:
+    right:
+    - After a wait that gets longer each time, with a random part, and only so many times.
+    - Wait, then wait twice as long, and give up after a few tries.
+    wrong:
+    - says: Straight away
+      breaks: All its tries are gone in seconds, while storage is still down.
+      shows: tries-line@at-once
+    - says: Keep trying until it works
+      breaks: A file that isn't an image never works. Jobs like it would fill the pool over time.
+    - says: Stop taking jobs while storage is down
+      breaks: Not enough alone. The job that just failed still needs a time to try again. For a long outage it's right, and the pages go into it under Go deeper.
+  hint: If storage needs a minute or two to come back, what should a failed job do meanwhile?
+  beats:
+  - say: Wait before trying again, and wait longer each time. {{first_wait_s}} first, then double. Here the fourth try finds storage back.
+    board: tries-line@spaced
+    note: 'exponential backoff: double the wait'
+  - say: That's exponential backoff. A random part shortens each wait by up to half, so thousands of jobs don't all come back together.
+  - say: The waits add up to {{tries_span_min}} at the longest, and {{tries_least_min}} at the shortest. Both outlast this outage.
+  - say: The wait lives in the row, not in the worker. The row says waiting, with the time of the next try, so it takes up no slot. The sweep puts it back in the queue.
+    board: map@failed-job
+  - say: A file that isn't an image fails at once, with its reason. No retry will help.
+  - say: Some jobs take the whole worker down, so nobody reports them. The try number still stops them, because it goes up when a job is taken, not when it fails.
+    note: count a try when it starts
+  - say: So the sweep puts a job back only if it has a try left. If not, it marks the job failed.
+  - say: But each of those crashes takes the jobs beside it too, and each of them loses a try for nothing.
+  term: exponential-backoff
+- step: huge-image
+  frame: Harbor, a museum archive, sends a scan called Atlas. It's a modest file, but opened, with its turned copy, it takes {{atlas_memory}}. A whole worker has {{worker_memory}}. The worker dies, and the small jobs beside Atlas die with it.
+  ask: Atlas needs more memory than a whole worker has, and takes minutes. How do we keep it from hurting the small photos beside it?
+  answers:
+    right:
+    - Send huge images to workers of their own, with more memory and their own limits.
+    - Split jobs by the image's width and height into a small pool and a large pool.
+    wrong:
+    - says: Sort by the size of the file
+      breaks: A small file can open into a huge picture. The file's size says little about the memory.
+    - says: Only set a time limit
+      breaks: Memory can run out in a second or two, long before the time limit.
+    - says: Give every worker more memory
+      breaks: Nearly all of it would sit unused, on every worker. And Atlas would still hold a slot for minutes.
+    - says: Limit each job in one shared pool
+      breaks: Limits loose enough for Atlas are far too loose for Boot. And large images could still fill every slot for minutes.
+  hint: What could tell us how big Atlas will be, before we open it?
+  beats:
+  - say: Here's Boot opened, a whole worker, and Atlas opened.
+    board: opened-size
+  - say: An image file says its width and height in its first bytes. So the API server can sort it without opening it. Up to {{small_pixels}} is small.
+    note: sort by width and height
+  - say: Large images go to a pool of their own. It's {{large_workers}}, with two slots each and room for an image like Atlas in both. At worst, the busy hours fill {{large_need}} of its {{large_have}}. It comes out of the same budget.
+    board: worker-inside@two-pools
+  - say: Now each pool has limits that fit. A small job is stopped after {{small_limit_s}}, a large one after {{large_limit_min}}. The work on each picture runs in its own process, so only that job stops.
+  - say: 'A wall like this between groups of work is a bulkhead, after the walls that keep one leak from sinking a ship.'
+    board: map@huge-image
+    note: 'bulkhead: a wall between groups'
+  - say: A small job that breaks a limit gets its next try in the large pool. One that breaks a limit there has failed.
+  - say: The time limit leaves out storage. If a storage call hangs, that's a failed try, and the job waits like any other. So slow storage can't fill the large pool with good photos.
+  - say: The cost is a second pool, idle much of the time. Large images wait for each other.
+  term: bulkhead
+- step: take-turns
+  frame: At noon Harbor sends {{burst_jobs}}, all small. A moment later Juniper sends two photos, Sandal and Clog. First come, first served, they wait {{burst_wait}}. We promised about {{target_s}}.
+  ask: Harbor has just put {{burst_jobs}} in the queue. Juniper sends one photo. Where in the queue should it go?
+  answers:
+    right:
+    - Near the front. Customers take turns, so Juniper's photo goes after about one of Harbor's.
+    - Share the workers among the customers waiting, not among their jobs.
+    wrong:
+    - says: At the end, it came last
+      breaks: One photo waits {{burst_wait}} behind another customer's batch.
+      shows: line-of-jobs@by-arrival
+    - says: Add workers until the queue is short
+      breaks: New workers take minutes to start, and the budget stops us. Juniper would still be behind the batch.
+    - says: Give Juniper its own workers
+      breaks: Thousands of customers would each need some, and nearly all would stand idle.
+    - says: Small batches first
+      breaks: Harbor can cut its batch into tiny ones. And an honest big batch may never finish.
+  hint: Should the wait depend on how many jobs are waiting, or on how many customers?
+  beats:
+  - say: Give each job a turn number as it enters, and take the lowest turn first. A customer's jobs get turns one after another.
+    note: lowest turn first
+  - say: Say Harbor sent five scans, turns 1 to 5, and two are already taken. The lowest turn waiting is 3. That's where Juniper starts, so Sandal gets 3 and Clog gets 4.
+    board: line-of-jobs@by-turn
+  - say: When two jobs have the same turn, the older goes first. And when nobody else waits, Harbor gets every slot.
+  - say: 'This is fair queueing: the workers are shared among the customers waiting, not among their jobs.'
+    board: map@take-turns
+    note: fair queueing
+  - say: Each customer's last turn in each pool is kept in a row of its own. One update moves it on, in the same transaction that adds the job. So Harbor's many calls at once still get different turns.
+    note: one update hands out the turn
+  - say: The busy pool finishes {{pool_rate}}. So one turn for each of {{round_customers}} passes in {{round_s}}. Sandal is ready well inside {{target_s}}.
+  - say: It has a limit. Past about {{customers_max}} waiting at once, the promise breaks, because one turn each takes too long. Then we need a larger pool.
+  term: fair-queueing
+- step: too-many
+  frame: Step 3 sized the pool for {{peak_jobs}}. Harbor's batch comes on top. In the busy hours, the spare room needs {{burst_busy}} for it. And at night the same workers stand nearly idle.
+  ask: Jobs arrive faster than the pool finishes them. What should we measure, and what do we do at the most workers we can pay for?
+  answers:
+    right:
+    - How long the queue would take to finish. Add workers while we can, then say how long, then refuse new work.
+    - Divide the waiting jobs by what the pool can finish, and act on that time.
+    wrong:
+    - says: Add workers whenever the processors are busy
+      breaks: Busy processors look the same with a short queue and a huge one. We can't tell how many to add.
+    - says: Never refuse a job
+      breaks: The queue can grow without end, and we say yes to work nobody will want by the time it's done.
+    - says: Use the number of jobs waiting
+      breaks: The number alone doesn't say much. A thousand jobs is nothing for a big pool, and minutes for one worker.
+  hint: What would Harbor most like to know about its batch?
+  beats:
+  - say: Measure how long the waiting jobs would take to finish. For the small pool, that's the jobs waiting, divided by what it can finish. What it finished lately won't do, since that's next to nothing in a quiet hour.
+    note: time to finish the queue
+  - say: Over {{clear_target_min}}, a small service called the scaler adds workers. It does the same when so many customers wait that our promise is close to breaking. When the queue stays short, it takes workers away, but it always keeps {{min_workers}}, what an average hour needs.
+    board: pile-up
+  - say: At {{max_workers}} it stops. Harbor's batch then takes {{burst_busy_max}} if no other big batch is waiting, and we tell Harbor so, roughly.
+    board: clear-times@most
+  - say: The large pool never grows. Its time is the images waiting, times the minutes each takes, divided by its slots. We use it only to give a time, or to refuse.
+  - say: Past some point we say no. One customer may have {{customer_limit}} waiting, which clears in {{limit_busy}} even in the busy hours, if it's the only big one.
+  - say: Thousands of customers could still bury us together. So when a pool's whole queue would take {{total_limit_min}}, we refuse anyone with more than {{few_waiting}} waiting. A small sender still gets in.
+  - say: Refusing new work when too much is waiting is backpressure. The customer hears it before sending the images, with a time to try again.
+    board: map@too-many
+    note: 'backpressure: say no early'
+  - say: New workers take minutes to start. So it's the turns that protect Juniper, not the new workers.
+  term: backpressure
+- step: cancel
+  frame: Harbor hears how long its batch will take, looks again, and sees it sent the wrong folder. It cancels. Some scans are queued, some are running, some are done.
+  ask: Harbor cancels a scan at the same moment a worker finishes it. What should Harbor see, and who decides?
+  answers:
+    right:
+    - The first change to the row wins. Done and cancelled are both ends, so the second one changes nothing.
+    - The database decides. Cancel only if the job hasn't ended, and finish only if it's still running.
+    wrong:
+    - says: Cancel only jobs that haven't started
+      breaks: Not good enough here. A large job may run for minutes after the customer said stop.
+    - says: Delete the row
+      breaks: The worker still saves its files, and nothing is left to say they should go.
+    - says: Tell the worker to stop, and wait until it says it has
+      breaks: A frozen or dead worker never answers.
+  hint: Two updates reach one row together. Can they both happen first?
+  beats:
+  - say: Write down every state a job can be in, and the only moves allowed between them. That's a state machine.
+    board: job-states@life
+    note: 'state machine: states and allowed moves'
+  - say: Queued, running and waiting can become cancelled. Done, failed and cancelled are ends, and nothing leaves them.
+    board: job-states@cancel
+  - say: The database puts two updates to one row in order. So the one that changes the row first wins, and Harbor sees what the row says.
+    board: who-is-first@ends
+    note: the first change wins
+  - say: If the cancel came first, the worker's "done" changes nothing. The worker finds out when it next extends its leases, and stops. That's up to {{heartbeat_s}} of work we pay for.
+  - say: It may have saved a file by then. The cleaner deletes it a little later. It knows the name, because the name is made from the job.
+    board: map@cancel
+  - say: Every scan carries the same batch id, so Harbor cancels the batch in one go. The batch has a row too. We mark that first, so no late scan can join, then work through the scans a thousand rows at a time.
+  term: state-machine
+recap:
+- say: Here's the whole system. We started with one worker and a table, and fixed one break at a time.
+  board: map
+- say: A yes is saved before we give it, and a repeated request finds the same job. One photo goes from the upload to its results like this.
+  board: flow-photo
+- say: Workers can die, freeze or come back late. A short lease, an untouched upload and a try number take care of all three.
+- say: Customers can bury each other. A pool for huge images, turns, and acting on the time to finish the queue take care of that.
+  board: flow-batch
+- say: If you remember one thing, make it this. We can't make a job run only once, so we make the second run harmless.
