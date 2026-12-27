@@ -1,8 +1,15 @@
-You have two identical eggs and a building with `n` floors, numbered from 1 up to `n`. Somewhere in the building is a hidden floor `f`, where 0 <= f <= n. An egg dropped from a floor above `f` breaks. An egg dropped from floor `f`, or from any floor below it, survives.
+You have two identical eggs and a building with `n` floors, numbered from 1 to `n`. There is a hidden floor `f`, with `0 <= f <= n`:
 
-On each move you take an egg that is still whole and drop it from a floor of your choice. A broken egg is gone for good. An egg that survives can be dropped again.
+- An egg dropped from any floor above `f` breaks.
+- An egg dropped from floor `f` or lower survives.
 
-Return the fewest moves that always settle the value of `f`, whatever the eggs do.
+So `f` is 0 if an egg breaks from every floor, and `n` if it breaks from none.
+
+<figure data-figure="question"></figure>
+
+For each drop, you choose a floor, and you see what happens before you choose the next one. An egg that breaks is gone. An egg that survives can be used again.
+
+Return the fewest drops that are always enough to find `f`, even with the worst luck.
 
 ## Constraints
 
