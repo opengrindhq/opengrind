@@ -6,6 +6,8 @@ To push the box, the player stands right next to it and steps into its cell. The
 
 Return the fewest pushes that get the box onto the target `T`, or -1 if that can't be done.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= m, n <= 20`, where `m` is the number of rows and `n` the number of columns
