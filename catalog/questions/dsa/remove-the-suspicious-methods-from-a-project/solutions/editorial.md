@@ -44,6 +44,6 @@ A tempting shortcut checks only the calls into the buggy method itself. The pict
 
 ### Cost
 
-Let `m` be the number of calls. Each method goes on the stack at most once, and each call is read three times: to list it, to follow it and to check it. That is O(n + m) time. The lists of calls take O(n + m) space, and the marks and the stack take O(n).
+Let `m` be the number of calls. Each method goes on the stack at most once, and each call is read at most three times: to list it, to follow it and to check it. That is O(n + m) time. The lists of calls take O(n + m) space, and the marks and the stack take O(n).
 
-Keep the stack in a list of your own. A recursive search would go 100,000 calls deep on `long-chain`, which is too deep for Python's default limit.
+Keep the stack in a list of your own. On a chain of 100,000 methods, a recursive search would go 100,000 calls deep. That is far past Python's default limit, and can overflow the call stack in other languages too.

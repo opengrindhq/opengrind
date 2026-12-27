@@ -25,7 +25,7 @@ Once the whole group is marked, two lookups tell where any call starts and ends.
 - **Marking only the methods the bug calls directly.** Ask what those methods call in turn. Let them run `chain-cut`.
 - **Following the calls backwards.** A method that calls the bug is not suspicious because of it. Let them run `bug-calls-out`.
 - **Not skipping marked methods.** Ask what happens when the calls lead round in a circle. Let them run `loop-back`.
-- **Searching by recursion.** Ask how deep the calls could go. Let them run `long-chain`.
+- **Searching by recursion.** Ask: "How deep could the calls go?" A chain of all the methods is 100,000 deep, far past Python's default limit. No test here is sure to catch it, so talk it through.
 
 ## Prerequisites
 
