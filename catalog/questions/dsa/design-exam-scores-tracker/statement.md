@@ -1,10 +1,15 @@
-Write a tracker that stores scores from a timed exam, as pairs of a time and a score.
+Write a tracker that stores scores from a timed exam. Each record is a pair of integers: a time and a score.
 
-`record(time, score)` adds one pair. Every new `record` call uses a time larger than the time of every earlier `record` call. A new tracker holds nothing.
+- `record(time, score)` adds one record. Its time is always later than the time of every earlier record.
+- `total_score(start_time, end_time)` returns the sum of the scores whose time is from `start_time` to `end_time`, counting both ends. If no record fits, it returns 0.
 
-`total_score(start_time, end_time)` adds up the scores of the stored pairs whose time lies between `start_time` and `end_time`, counting both ends. If no stored pair fits, the answer is 0.
+A new tracker holds no records. The two calls can come in any order, so more records may arrive after a query.
 
-There can be many calls, so checking every stored pair on each call is too slow. The tests check only the answers and a time limit; aim for about `O(log n)` per call, where `n` is how many pairs are stored.
+The picture shows the first example: three records, then three queries.
+
+<figure data-figure="question"></figure>
+
+There can be many queries, so reading every record on each one is too slow. Aim for about `O(log n)` per query, where `n` is how many records are stored.
 
 ## Constraints
 
