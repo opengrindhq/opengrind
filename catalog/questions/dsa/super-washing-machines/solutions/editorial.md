@@ -34,7 +34,7 @@ So every busiest machine passes a dress in every move, and the largest count fal
 
 A machine's surplus is what it holds minus the share. Add the surpluses from the left. After each machine, the total is the net number of dresses that must cross the next gap. Below 0 means they go left. This running total is a prefix sum.
 
-A machine that passes to one side only passes exactly what crosses that gap. So take the largest total, ignoring its sign.
+If a machine passes to just one side, it passes exactly what crosses that gap. So take the largest total, ignoring its sign.
 
 <figure data-figure="walk"></figure>
 
