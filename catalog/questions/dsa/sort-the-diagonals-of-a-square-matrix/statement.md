@@ -1,6 +1,6 @@
 You are given a square grid of integers `grid`, with `n` rows and `n` columns.
 
-A diagonal is a line of cells that goes one row down and one column right at each step, until it leaves the grid. The main diagonal starts in the top-left corner and ends in the bottom-right corner.
+A diagonal starts in the first row or the first column. It goes one row down and one column right at each step, until it leaves the grid. The main diagonal starts in the top-left corner and ends in the bottom-right corner.
 
 Sort the values on every diagonal:
 

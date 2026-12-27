@@ -16,7 +16,7 @@ One step along a diagonal adds 1 to the row and 1 to the column. The difference,
 - At 0, it is the main diagonal, which starts in the top-left corner.
 - Above 0, it is above the main one. It starts in the first row, at column `d`.
 
-The picture below walks every diagonal of the fourth example. Watch the list of sums: every line of a list gives the same number.
+The picture below walks every diagonal of the fourth example. Watch the list beside the grid: every cell of a diagonal gives the same difference.
 
 <figure data-figure="number"></figure>
 
