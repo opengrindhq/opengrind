@@ -1,9 +1,14 @@
 def count_dropped(timestamps: list[int]) -> int:
+    widths = [1, 10, 60]
+    limits = [3, 20, 60]
     dropped = 0
     for i, t in enumerate(timestamps):
-        for width, limit in ((1, 3), (10, 20), (60, 60)):
-            count = sum(1 for s in timestamps[: i + 1] if s > t - width)
-            if count > limit:
-                dropped += 1
-                break
+        counts = [0, 0, 0]
+        over = False
+        for k in range(3):
+            counts[k] = sum(1 for j in range(i + 1) if timestamps[j] > t - widths[k])
+            if counts[k] > limits[k]:
+                over = True
+        if over:
+            dropped += 1
     return dropped
