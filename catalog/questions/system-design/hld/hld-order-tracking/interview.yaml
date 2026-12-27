@@ -1,0 +1,216 @@
+# The interviewer's notes for Order Tracking, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design parcel tracking for a delivery company. Depots and vans scan each parcel's label on its way, and the
+  customer opens a page to see each step, from pickup to doorstep. How would you build what sits between the scanners and
+  that page?
+clarifications:
+- ask: How many parcels a day, and how many scans for each?
+  answer: About {{parcels_per_day}}, each scanned about {{scans_per_parcel}} on its way.
+  shows: question
+- ask: How busy is the busiest hour?
+  answer: About {{peak_factor}} the average for scans.
+- ask: How many people look at once?
+  answer: On a busy morning, about {{open_pages}} are open at the same time.
+- ask: How soon should a new scan show?
+  answer: Within a minute on a page that's open, when the scanner has signal.
+- ask: Do scanners always have signal?
+  answer: No. A van can be out of reach for hours. Scanners can keep scans and send them later.
+- ask: Do we know the route in advance?
+  answer: Yes. The booking lists the planned stops, and the latest time for each. The plan can change on the way.
+- ask: Can a parcel go back?
+  answer: Yes. When nobody is home, the van takes it back to the depot, and tries again the next day.
+- ask: Do we show the van moving on a map?
+  answer: No, only the steps.
+- ask: How long do we keep a parcel's history?
+  answer: '{{keep_days}}.'
+- ask: Do we send texts or emails?
+  answer: Not today. Just the page.
+path:
+- phase: Scope, and what a scan holds
+  minutes: 5
+  steps: []
+- phase: 'The two sizes, scans and open pages'
+  minutes: 4
+  steps:
+  - ready-page
+- phase: 'A first design: every step, in the true order'
+  minutes: 8
+  steps:
+  - last-status
+  - every-scan
+  - scan-time
+- phase: Scans that come twice, wrong or never
+  minutes: 14
+  steps:
+  - sent-twice
+  - planned-stops
+  - wrong-clock
+  - overdue
+- phase: Serving the crowd, and staying right
+  minutes: 14
+  steps:
+  - ready-page
+  - owed-page
+  - older-page
+probes:
+- step: scan-time
+  first: A pickup scan is read at 17:10, but reaches you at 19:20, after the first depot's scan from 19:00. What does the
+    page say at 19:21?
+  push:
+  - Now it's Tuesday, and nobody is home. Walk me through what the page says that evening.
+  - Three scans can reach you in any order. How do you know the page comes out right?
+  good: Keeps every scan, and sorts by the time the label was read. Works the page out from all of the parcel's scans, so
+    the order of arrival can't matter. Sees that a status that only moves forward fails when the van brings the parcel
+    back to the depot.
+- step: sent-twice
+  first: The scanner sends a scan and hears nothing back. What does it do, and what do you do?
+  push:
+  - The parcel is scanned at the same depot on two different days. What does your design keep?
+  - A worker pulls the trigger twice on one label. What does the customer see?
+  good: The scanner keeps the scan and sends it again with the id it made when it read the label. The table keeps one line
+    for each id. Two real reads have two ids, so both stay in the log, and the page shows two in a row at one place as one
+    step.
+- step: planned-stops
+  first: One depot on the way never scans the parcel. The next one does. What does the page show?
+  push:
+  - Why not work out a time for the missing one?
+  - Its scan turns up a day later. What has to happen?
+  good: Compares the scans with the planned stops from the booking, and marks the stop as having no scan. Never saves a
+    made-up scan. The late scan fills the gap, because the page is worked out again from all the scans.
+- step: wrong-clock
+  first: A driver scans a parcel at 8:05, and the scan you receive says 5:05. What happens on the page, and what can you do
+    about it?
+  push:
+  - What if that scanner was out of reach for two hours before it sent?
+  good: The scanner also sends its own time at the moment of sending. The server takes the gap from its own clock and shifts
+    the scan by it. Works for a scan kept for hours, since one clock stamped both. Saves both times, and knows it fails if
+    the clock is changed in between.
+- step: overdue
+  first: At 11:20 nobody is home. It's now 21:00, and no scan has come since. What does the customer see?
+  push:
+  - Nothing has arrived, so what in your system makes that happen?
+  - Would you tell them the parcel is lost?
+  good: Each scan sets what's due next, and by when. The server compares that with its clock when someone looks, so no timer
+    runs. Says "no scan since 11:20, expected at the depot by 20:00", and doesn't claim more than that.
+- step: ready-page
+  first: '{{open_pages}} are open, and each asks every {{ask_s}}. What does that do to your database?'
+  push:
+  - How often does one parcel's page really change?
+  - Would keeping each answer for a minute be enough?
+  good: Works out {{page_reads}}, against about {{db_history_reads}} for one database. Makes the page when a scan arrives and
+    keeps it in memory. Knows that keeping answers for a minute helps little, since nearly everyone looks at a different
+    parcel, and still leaves {{cached_reads}}.
+- step: owed-page
+  first: The server saves "Delivered", tells the scanner so, and crashes. What does the customer see tomorrow?
+  push:
+  - A new scan lands while a worker is still making the page for the last one. Is anything lost?
+  - The database itself dies a second later. Is that scan safe?
+  - How long can a scan take to reach an open page?
+  good: Saves a note of the page still to be made in the same transaction as the scan, one for each scan. A worker makes the
+    page and removes only its own note, and another takes over after {{note_wait_s}} if it dies. Says "saved" only once a
+    second copy of the database has it. In an outage the notes wait, and no try is counted. A note is set aside only when
+    its own page keeps failing to build, and staff put it back after a fix. Adds up {{scan_to_screen}} at worst, and {{failed_to_screen}} when a worker dies.
+- step: older-page
+  first: Two workers make a page for the same parcel at the same moment, and one of them stalls. What can go wrong?
+  push:
+  - How does the store know which page is newer?
+  - Would one worker for each parcel make that go away?
+  good: Gives each page the number of scans it was made from, and has the store take it only if that's higher, checked and
+    written in one step. Sees that the time of the newest scan can tie, and that a replaced worker can still write late.
+- step: push-or-ask
+  first: Why does the page ask, and not wait to be told?
+  good: With one viewer for each parcel, at most {{useful_share}} of the asks find anything new, but each is one cheap lookup. Being told means holding
+    {{open_pages}} connected. Asking keeps the one-minute promise. Would hold connections for a promise of a second or two.
+- step: store-lost
+  first: The store of finished pages comes back empty at nine in the morning. What happens next?
+  push:
+  - Now say it isn't empty, but can't be reached for ten minutes. What happens to the scans that come in?
+  good: Every ask misses, and {{page_reads}} would hit a database that serves half of that. Caps rebuilding at about
+    {{rebuild_cap}}, so the open pages are back in about {{refill_min}}. Open pages keep what they show, with its time. If the store is
+    only out of reach, the same cap holds, the notes wait in the database, and the minute is missed until it's back.
+- step: depot-returns
+  first: A depot was cut off all night, and now sends {{depot_scans}} at once. Who waits?
+  good: Runs {{builders}} for the busiest hour, one spare, and clears the backlog in about {{backlog_s}}. Takes freshly read
+    scans first, so the old ones wait. Scanners keep what isn't saved yet.
+- step: wrong-scan
+  first: A driver marks the wrong parcel as delivered. How do you undo it?
+  good: Adds a line that cancels the wrong one by its id, with a note of its own, so the page is worked out again. Doesn't delete the line, or the
+    count goes down and the store refuses the right page.
+wrong_roads:
+- says: Keep one status for each parcel, and update it on every scan
+  exposes: The steps are lost, and a late scan writes an old status over a new one.
+  shows: status-row
+- says: Only let the status move forward
+  exposes: On a failed delivery the parcel really does go back to the depot.
+  shows: back-to-depot
+- says: Use the time each scan arrives
+  exposes: A scan held in a van for two hours lands two hours late on the page.
+  shows: late-page@arrival
+- says: Keep each answer for a minute in front of the database
+  exposes: Nearly every viewer has a different parcel, so half the asks still reach the database.
+- says: Save the scan, then store the page, and try again if that fails
+  exposes: The server that would try again is the one that crashed, and Delivered is the last scan.
+  shows: crash-between
+levels:
+  mid: Keeps every scan, sorts by the time it was read, drops repeats by an id from the scanner, and serves a page kept
+    ready. Marks a missing stop once asked about it.
+  senior: Sees without a push that a status that only moves forward breaks on a failed delivery, that a crash can strand
+    Delivered, and that an older page can win. Corrects a slow clock, and says why keeping answers for a minute helps little.
+  staff: Says what the page may claim when it doesn't know. Shows that one database is enough, and when it stops being
+    enough. Adds up the wait from scan to screen, failures included, and names what to watch, such as the oldest owed page
+    and the share of stops with no scan.
+rubric:
+- dimension: requirements
+  strong: Asks whether scanners always have signal, whether the route is known, and whether a parcel can go back. Asks how
+    soon a scan must show.
+  weak: Assumes that every scan arrives once, on time and in order.
+  level:
+    mid: Asks how many parcels, and how soon a scan must show.
+    senior: Asks about signal and the planned stops before designing.
+    staff: Also asks what the page may say when it doesn't know.
+- dimension: estimation
+  strong: Works out both sizes, and sees that open pages are the load and scans are not. Uses that to keep one database.
+  weak: Splits the database on the first day, or never compares asks with scans.
+  level:
+    mid: Works out the scans a second.
+    senior: Works out the asks a second, and compares both with one database.
+    staff: Counts every row written for a scan, and adds up the wait from a scan to a screen.
+- dimension: architecture
+  strong: A log of scans, a page worked out from all of them, a store of finished pages, and workers that make every page
+    that's owed.
+  weak: One status for each parcel, changed by whichever scan arrives last.
+  level:
+    mid: Reaches a log of scans and a store of finished pages.
+    senior: Separates taking scans from making and serving pages, and says why.
+    staff: Keeps the scans as the only truth, and can rebuild everything else from them.
+- dimension: deepDive
+  strong: Shows that working the page out from all the scans makes late arrivals, retries and repeated builds harmless.
+  weak: Fixes each mishap with a special case.
+  level:
+    mid: Sorts by the time the label was read, and drops repeats by id.
+    senior: Finds the crash and the older page, and fixes both.
+    staff: Explains why a count of scans is a safe version, and the time of the newest scan isn't.
+- dimension: tradeoffs
+  strong: 'Names a cost for each choice: a page that trails its scan, a plan that can be out of date, a log that can''t be
+    trimmed while a parcel moves.'
+  weak: Presents each choice as free.
+  level:
+    mid: Says a stored page can be a little behind.
+    senior: Weighs asking against holding connections, and picks one for the promise given.
+    staff: Says when they'd choose differently, such as a queue once one database isn't enough.
+- dimension: communication
+  strong: Follows one parcel through the design, and says what the customer sees at each point.
+  weak: Lists parts without saying what the customer sees when one fails.
+  level:
+    mid: Explains the path of one scan clearly.
+    senior: Names what goes wrong before each fix.
+    staff: States the one idea, and shows each later answer coming from it.
+notes: 'Never hand over a fix. When a candidate is stuck, tell them one more thing that happens to the parcel, and ask what
+  the customer sees. The facts of the example: pickup read Monday 17:10, received 19:20. Bristol depot Monday 19:00.
+  Birmingham hub, never scanned. Leeds depot Tuesday 5:30. Out for delivery Tuesday 8:05, stamped 5:05. Nobody home 11:20.
+  Back in Leeds Tuesday 19:40, received Wednesday 10:45. Out again Wednesday 8:10. Delivered Wednesday 10:45. If a candidate
+  offers "only forward", don''t say it''s wrong: ask what the page says on Tuesday evening. Copies of the database for
+  reading do carry the load. A message queue between the scanners and the database is sound too. Ask what each costs, and
+  don''t mark either as an error. Saying "saved" only after the page is stored also works, if they see that a slow page
+  store then holds up the scanners. Judge by what the candidate reached alone: a step reached only after a nudge counts a
+  level lower. Keep to the phase minutes, so every phase gets asked.'

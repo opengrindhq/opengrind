@@ -1,0 +1,145 @@
+# Order Tracking's numbers. Each one shows only where it decides something; the outline names which step
+# shows which. The given values are assumptions, stated as such. A "history" is all of one parcel's scans.
+given:
+  - id: parcels_per_day
+    label: Parcels booked in a day
+    value: 3000000
+    unit: parcels
+  - id: scans_per_parcel
+    label: Times a parcel is scanned on its way
+    value: 8
+    unit: times
+  - id: peak_factor
+    label: The busiest hour against the average hour
+    value: 4
+    unit: times
+  - id: writes_per_scan
+    label: Rows written for one scan, its note included
+    value: 4
+    unit: writes
+  - id: scan_bytes
+    label: Bytes for one scan in the log
+    value: 300
+    unit: bytes
+  - id: keep_days
+    label: How long we keep a parcel's scans
+    value: 90
+    unit: days
+  - id: db_writes
+    label: Writes a second one database takes
+    value: 10000
+    unit: writes a second
+  - id: db_history_reads
+    label: Parcels' whole histories one database reads in a second
+    value: 10000
+    unit: histories a second
+  - id: open_pages
+    label: Tracking pages open at once on a busy morning
+    value: 600000
+    unit: pages
+  - id: ask_s
+    label: How often an open page asks again
+    value: 30
+    unit: seconds
+  - id: cache_try_s
+    label: How long an answer is kept, in the option we turn down
+    value: 60
+    unit: seconds
+  - id: store_ops
+    label: Lookups a second one in-memory store takes
+    value: 100000
+    unit: lookups a second
+  - id: page_bytes
+    label: Bytes for one finished page
+    value: 2000
+    unit: bytes
+  - id: days_in_store
+    label: How long a parcel's page stays in the store, on the road and just after
+    value: 4
+    unit: days
+  - id: send_s
+    label: Longest a scanner with signal takes to send a scan
+    value: 5
+    unit: seconds
+  - id: build_s
+    label: Longest a healthy builder takes to pick up a note and store the page
+    value: 5
+    unit: seconds
+  - id: note_wait_s
+    label: How long a taken note waits before another builder may take it
+    value: 30
+    unit: seconds
+  - id: builder_rate
+    label: Pages one builder makes in a second
+    value: 500
+    unit: pages a second
+  - id: depot_scans
+    label: Scans a big depot's scanners hold after a night with no link
+    value: 60000
+    unit: scans
+  - id: rebuild_cap
+    label: Pages a second the page servers may rebuild from the log
+    value: 5000
+    unit: pages a second
+
+sums:
+  - id: peak_scans
+    label: Scans a second in the busiest hour
+    formula: parcels_per_day * scans_per_parcel / DAY * peak_factor
+    unit: scans a second
+    how: '{{parcels_per_day}}, each scanned {{scans_per_parcel}}, spread over the seconds of a day. The busiest hour is {{peak_factor}} the average.'
+  - id: peak_writes
+    label: Writes a second in the busiest hour
+    formula: peak_scans * writes_per_scan
+    unit: writes a second
+    how: '{{peak_scans}}, and {{writes_per_scan}} for each: the scan, its note, taking the note, and removing it.'
+  - id: log_bytes
+    label: The log, for as long as we keep it
+    formula: parcels_per_day * scans_per_parcel * scan_bytes * keep_days
+    unit: bytes
+    how: '{{parcels_per_day}} a day, each scanned {{scans_per_parcel}}, at {{scan_bytes}} a scan, for {{keep_days}}.'
+  - id: page_reads
+    label: What the open pages ask for in a second
+    formula: open_pages / ask_s
+    unit: asks a second
+    how: '{{open_pages}}, each asking once every {{ask_s}}.'
+  - id: cached_reads
+    label: Asks that still reach the database when each answer is kept a minute
+    formula: open_pages / cache_try_s
+    unit: histories a second
+    how: 'Each of the {{open_pages}} reads its parcel again once every {{cache_try_s}}, when the kept answer runs out.'
+  - id: pages_bytes
+    label: The finished pages in the page store
+    formula: parcels_per_day * days_in_store * page_bytes
+    unit: bytes
+    how: '{{parcels_per_day}} a day, each page kept for {{days_in_store}}, at {{page_bytes}} a page.'
+  - id: scan_to_screen
+    label: From a scan to an open page, at worst, when nothing fails
+    formula: send_s + build_s + ask_s
+    unit: seconds
+    how: 'Up to {{send_s}} to send, up to {{build_s}} to build, and up to {{ask_s}} until the open page asks again.'
+  - id: failed_to_screen
+    label: From a scan to an open page, when the first builder dies
+    formula: scan_to_screen + note_wait_s
+    unit: seconds
+    how: 'The usual {{scan_to_screen}} at worst, and {{note_wait_s}} until another builder may take the note.'
+  - id: useful_share
+    label: Asks that find something new, at most, with one viewer for each parcel
+    formula: 100 * peak_scans / page_reads
+    unit: '%'
+    how: 'Even if every one of the {{peak_scans}} were for a parcel with one page open, against {{page_reads}}.'
+  - id: builders
+    label: Page builders for the busiest hour, with one spare
+    formula: ceil(peak_scans / builder_rate) + 1
+    unit: builders
+    how: '{{peak_scans}} means as many pages. At {{builder_rate}} for each builder, round up, and add one.'
+  - id: backlog_s
+    label: How long a silent depot's backlog takes to clear in the busiest hour
+    formula: ceil(depot_scans / (builders * builder_rate - peak_scans))
+    unit: seconds
+    how: '{{depot_scans}}, against what {{builders}} can make beyond the usual {{peak_scans}}.'
+  - id: refill_min
+    label: How long an empty page store takes to fill for the open pages
+    formula: open_pages / rebuild_cap / 60
+    unit: minutes
+    how: '{{open_pages}}, rebuilt at {{rebuild_cap}}.'
