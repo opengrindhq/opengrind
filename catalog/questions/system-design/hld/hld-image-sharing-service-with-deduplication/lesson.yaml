@@ -1,0 +1,314 @@
+# Sam's lesson for image sharing with deduplication: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: own-copy
+  frame: >-
+    We're building a service where people upload pictures and share them by link. Maya has a picture called Goat, a goat in a
+    raincoat, and wants a link she can send to anyone.
+  ask: What do we store for Maya's upload, and in what order?
+  answers:
+    right:
+    - The picture's bytes as a file in object storage first, then a row with the link, its owner and where the file is.
+    - A file and a row. Save the file first, so the link never points at nothing.
+    wrong:
+    - says: Keep the pictures inside the database
+      breaks: The database fills with bytes it never searches, at a far higher price than a store made for files.
+    - says: Number the links in order
+      breaks: Then anyone can count upwards and open every picture. A link has to be impossible to guess.
+    - says: Store each picture only once
+      breaks: We can't tell yet that two uploads are the same picture. That's the very next step. First, one upload that works.
+  hint: There are two things here, a large one and a small one. If the server crashes between saving them, which order leaves less harm?
+  beats:
+  - say: We store two things. The picture's bytes go into object storage, a service that keeps whole files by name, such as S3.
+    note: 'object storage: whole files, by name'
+  - say: A small row goes into a database. It holds the link, its owner, and which file it leads to.
+    board: own-rows@maya
+  - say: The upload server saves the file first and the row second. If it crashes halfway, the worst it leaves is a file nobody uses. A link never points at nothing.
+    note: file first, then the row
+  - say: The link ends in a long random string, so nobody can guess one.
+  - say: Another server, the image server, answers views. It finds the row by the link, gets the file, and sends it.
+    board: map@own-copy
+  - say: Omar, who has never met Maya, uploads the same picture. He gets his own row and his own file. To delete, remove your row, then your file. Nobody else is touched.
+    board: own-rows@omar
+  - say: Deleting is this easy because nothing is shared. The price is that Goat is stored again for every person who uploads it.
+  term: object-storage
+- step: by-content
+  frame: >-
+    Every upload keeps its own file, and {{same_share}} of uploads are copies of a picture we already have. Let's see what those
+    copies cost.
+  ask: Omar uploads the very file Maya uploaded yesterday. How does the server find that out, among billions of pictures?
+  answers:
+    right:
+    - Hash the file's bytes with something like SHA-256, and look for that hash. The same bytes always give the same hash.
+    - Name each stored picture by a hash of its content, and keep a separate link row for each person.
+    wrong:
+    - says: Compare the file name and the size
+      breaks: Two different pictures can share both, and then one link shows the wrong picture.
+    - says: Use the hash itself as the link
+      breaks: Maya and Omar would then share one link, so neither could delete theirs alone.
+    - says: Let the phone work out the hash and send only that
+      breaks: A phone could name one picture and send another, or claim a picture it never had. The server has to read the bytes itself.
+    - says: Compare how the pictures look
+      breaks: We agreed that the same means byte for byte. Pictures that only look alike belong to different people, and must stay apart.
+  hint: You can't compare Omar's file with every stored one. What short name could you work out from the bytes alone?
+  beats:
+  - say: With a file for every upload, a year adds {{year_all}}. Stored once each, the same pictures take {{year_shared}}.
+    board: year-storage
+  - say: So name the picture by its bytes. A hash function turns any file into one short value, and the same bytes always give the same value. That's its content hash.
+    note: 'content hash: same bytes, same value'
+  - say: Use SHA-256, a newer kind of hash, since nobody has ever found two files that share one. With MD5, an older kind, people can build such pairs on purpose.
+  - say: Goat's hash is long, so we'll say only its start, b7e. On Monday there's no b7e, so the server stores the file and adds a picture row and Maya's link.
+  - say: On Tuesday Omar's file hashes to b7e too. It's there already, so the server adds only his link.
+    board: rows@by-content
+  - say: So there are two tables. A link row belongs to a person. A picture row belongs to nobody.
+    note: link = a person's, picture = nobody's
+  - say: A copy that a chat app has saved again has other bytes, so for us it's another picture.
+  - say: The saving rests on a guess about how many uploads are copies. So before building this, hash real uploads for a few weeks and count the repeats.
+    board: map@by-content
+  term: content-hash
+- step: count-links
+  frame: Now it's Wednesday, and Maya presses delete. If we remove her row and then the file, as before, Omar's link shows a broken picture.
+  ask: What do we remove when Maya deletes, and how do we know when the file itself may go?
+  answers:
+    right:
+    - Remove her link at once. Keep a count of links on the picture's row, and remove the file only when it reaches zero.
+    - Her link row goes. The file goes only when no link leads to it any more, which a count tells us.
+    wrong:
+    - says: Make Maya the owner of the file, since she was first
+      breaks: Then her delete breaks Omar's link, or she can't delete at all.
+    - says: Mark the picture as deleted and keep everything
+      breaks: One mark can't say whose link stopped, and we go on paying for pictures that everybody deleted.
+    - says: Look for another link with the same hash on each delete
+      breaks: When two people delete at once, each can still see the other's link. So neither removes the file, and it stays for ever.
+  hint: Two things were saved for Maya. Which one is hers alone?
+  beats:
+  - say: Split the delete in two. Maya's link goes at once, always, because it's hers. The file goes only when no link needs it.
+    note: the link now, the file maybe later
+  - say: To know when, keep a number on the picture's row that says how many links lead to it. That's a reference count.
+    board: rows@counted
+    note: 'reference count: links per picture'
+  - say: An upload adds one, and a delete takes one off. At zero, the picture's row and its file go.
+  - say: The link's row and the count change together, in one transaction. That's a group of changes to a database that all happen or none do. So a crash can't leave the count wrong. Removing the picture's row at zero is part of the same transaction.
+    note: 'transaction: all or none'
+  - say: Goat's count goes from 2 to 1. Maya's link says "not found", and Omar's opens as before.
+    board: rows@count-links
+  - say: If Maya presses delete twice, the second try finds no link to remove, so it takes nothing off.
+  - say: Every upload and delete now changes the picture's row too. And the count is right only as long as people take turns.
+    board: map@count-links
+  term: reference-count
+- step: same-moment
+  frame: >-
+    On Friday Omar deletes the last link, in the same second as Priya uploads Goat. Her server looks, finds b7e, and stores no
+    file. Then his removes it.
+  ask: Priya now has a link to nothing. How do we make sure her link works?
+  answers:
+    right:
+    - Don't look first. Add one to the count and read how many rows changed. If none did, the picture is gone, so store her file.
+    - Make the change itself the check, inside a transaction, so the database puts the two in order.
+    wrong:
+    - says: It's too rare to matter
+      breaks: We take in {{uploads_day}} a day, so it will happen. And each time, someone gets a link that is broken for good.
+    - says: Check again right before saving
+      breaks: The delete can still land between that check and the save. A smaller gap is still a gap.
+      shows: same-second
+    - says: Take a lock on the hash in a separate lock service
+      breaks: A lock runs out after a while, so a slow server can act after losing it. And it's one more system to run. The database already lets one change to a row through at a time.
+    - says: Give the new file a different name
+      breaks: That helps the file, and we'll need it soon. But her server never stored a file here, because it believed what it saw.
+  hint: Her server looked, and acted a moment later. What if looking and acting were the same thing?
+  beats:
+  - say: Here is that second. Priya's server looks, Omar's deletes, and then hers acts on what it saw before.
+    board: same-second
+  - say: 'That''s a race condition: the result depends on which of two things finishes first.'
+    note: 'race condition: who finishes first?'
+  - say: So don't look first. Her server just adds one to b7e, and reads how many rows changed.
+    note: the change is the check
+  - say: A database lets one transaction change a row at a time, and the other waits. If Priya's is first, the count goes up before Omar's takes one off. The file stays.
+    board: taking-turns@priya-first
+  - say: If Omar's is first, the row is gone, and her add changes nothing. That tells her server to store the file as a new picture. It still has her bytes.
+    board: taking-turns@omar-first
+  - say: Either way her link works. The cost is that two people changing one picture wait for each other, a few milliseconds.
+  - say: No box on the map changes. The rows now always agree. But the file isn't in the database, and no transaction covers it.
+    board: map@same-moment
+  term: race-condition
+- step: delete-file
+  frame: >-
+    Say Omar's change was first. His server asks object storage to remove the file b7e, and the request is slow. Meanwhile
+    Priya's server stores Goat again, under the same name.
+  ask: How do we remove the old file, so that a slow or a lost request does no harm?
+  answers:
+    right:
+    - Give each stored file its own random place, and keep a list of places no picture uses. A cleaner removes them later.
+    - Don't reuse the name. Write down what to delete in the same transaction, and let a job do it and retry.
+    wrong:
+    - says: Remove the file first, then the row
+      breaks: A crash in between leaves links that lead to nothing.
+    - says: Try the removal again until it works
+      breaks: Under one shared name, a late try removes Priya's new copy.
+      shows: late-request
+    - says: Compare all files with all rows every night
+      breaks: That reads billions of names, and it can't tell a lost file from an upload still in progress.
+  hint: The late request says "remove b7e". What if the old file and the new file didn't share a name?
+  beats:
+  - say: The old request arrives late, and removes her new file. There's also a second problem. If his server crashes first, nobody remembers the file at all.
+    board: late-request
+  - say: First, give every stored file a place of its own, with a random name. Omar's Goat is at goat-a and Priya's at goat-b. The picture's row says which.
+    note: a new place for every file
+  - say: Second, write down every place that no picture uses. That's the delete list, a table beside the rows.
+    board: place-list@listed
+  - say: A server puts a new place on the list before it stores the file. Saving the picture's row takes it off. Removing the row puts it back on.
+    board: place-list@used
+  - say: A cleaner, a small job on two machines in case one dies, removes files that have been listed for {{file_wait}}. Only then does it cross them off.
+    board: place-list@cleaned
+  - say: So every file is either in use or on the list, and a crash anywhere leaves a note. Removing unused things later like this is called garbage collection.
+    note: 'garbage collection: remove later'
+  - say: What if two people upload a new picture together? The first makes the row, the second adds one to it, and both links work. The second one's file stays on the list and goes.
+  - say: And a very slow upload? The cleaner marks a place before removing its file. The upload has to take its place off the list, unmarked. If it's marked or gone, nothing is saved, and the server stores the file again somewhere new.
+    note: 'marked or gone: store it again'
+  - say: A server also gives up on storing a file after a minute. So no file can turn up after the cleaner has crossed its place off.
+    board: map@delete-file
+  term: garbage-collection
+- step: split-database
+  frame: >-
+    Uploads and deletes are safe on one database. But a year of rows takes {{rows_year}}, and we're comfortable with {{db_holds}}
+    on one. Every year adds as much again.
+  ask: What do we split the rows by, so that a link and its count stay together?
+  answers:
+    right:
+    - By the picture's hash, so a picture's row and all its links are on one database. The link carries a hint of which one.
+    - By picture. Adding a link and changing the count are then still one transaction.
+    wrong:
+    - says: By link, since views look up links
+      breaks: Every upload and delete then changes two databases, and a crash between them leaves the count wrong.
+      shows: split-ways@by-link
+    - says: By owner, so listing your pictures is easy
+      breaks: Maya's link and Omar's need one count, and now they're on different databases. We'll give each owner a list another way.
+      shows: split-ways@by-owner
+    - says: By the day of the upload
+      breaks: Maya's Monday copy and Omar's Tuesday copy land apart, so the second is never seen as a copy.
+    - says: Just add copies of the database
+      breaks: Each copy holds every row, so none of them has less to store.
+  hint: Which rows have to change together when Omar uploads or deletes?
+  beats:
+  - say: We cut the rows into shards, which are separate databases that each hold a part of the data. The value that decides where a row goes is the shard key.
+    note: 'shard key: where a row goes'
+  - say: Split by the picture's hash. Goat's row, both links to it and its places on the delete list then sit in one shard. So steps 3 to 5 still work.
+    board: split-ways@by-picture
+  - say: But a viewer brings a link, not a hash. So the link starts with two characters that say which part of the data it's in.
+    board: link-parts@finds
+  - say: Those two characters can name {{partitions}}. We start with {{shards}} and give each many parts. To add a database, move whole parts to it, and no link changes.
+  - say: Each shard has a standby, a second machine that saves and applies every change before we confirm it. If the shard's machine dies, nothing we confirmed is lost.
+    note: 'standby: has every confirmed change'
+  - say: The switch takes up to a minute. Until then, uploads and deletes of those pictures wait, and views read the standby.
+  - say: The cost is that Omar's pictures are spread over every shard. So a second table, split by owner, holds each person's list. It has a row for every link, so it's cut into several databases too. A list worker fills it, a second or two behind.
+    board: map@split-database
+  - say: Views still read these rows, {{shard_views}} for each shard at peak. Caches will take most of that. They come next.
+  term: shard-key
+- step: near-viewers
+  frame: >-
+    Lena, in Sydney, opens Priya's link. Our servers are on the other side of the world. One trip there and back takes
+    {{round_trip}}, and a picture needs several trips.
+  ask: How do we get Goat to Lena quickly?
+  answers:
+    right:
+    - Keep copies in caches near the viewers, in many cities. The one in Sydney answers, and asks us only if it has no copy.
+    - Rent a CDN and let it cache the pictures close to people.
+    wrong:
+    - says: Add image servers at home
+      breaks: The wait is distance. More servers in one place are no closer to Sydney.
+      shows: far-load@far
+    - says: Keep a full copy of everything on every continent
+      breaks: Then we'd store each picture once per continent, right after we worked to store it once, and mostly for pictures nobody there opens.
+    - says: Keep it in the phone's own cache
+      breaks: That helps the second time Lena opens it. This is her first.
+  hint: Count the trips. You can't make a trip across the world faster. What else could you change about it?
+  beats:
+  - say: Two trips open a secure connection. Then the bytes come, twice as many on each trip as on the last. That makes {{load_trips}}, and {{far_load}} before Lena sees Goat.
+    board: far-load@far
+  - say: So keep copies near the viewers. A cache is a fast store of copies. A CDN is a network of caches in cities around the world, which we rent.
+    note: 'CDN: rented caches in many cities'
+  - say: We'll call each city's cache a site. Lena's phone asks the site in Sydney. If it has the picture, it answers at once.
+  - say: If not, it asks our image server, passes the picture on, and keeps it for the next person.
+    board: map@near-viewers
+  - say: The trips are the same, but each goes only as far as Sydney. Together they take {{near_load}} on a fast connection. A slow phone line adds its own time.
+    board: far-load@near
+  - say: The sites also take the load off us. If they answer {{hit_share}} of the views, only {{misses}} reach us at peak.
+  - say: The first viewer in each city still waits the long way. And the world now holds copies that our deletes don't reach.
+  term: cdn
+- step: check-link
+  frame: >-
+    On Saturday Maya uploads Goat again, and Lena opens Priya's link and Maya's. Sydney now keeps Goat twice, once under each
+    link. Then Priya deletes hers, and Sydney goes on showing it.
+  ask: What should the site in Sydney forget, and what should it keep?
+  answers:
+    right:
+    - Forget where Priya's link leads, and keep the picture. Cache the link's answer for a short time and the bytes for a long time.
+    - Check the link often, and keep the bytes under the file's place, so Maya's link is still fast.
+    wrong:
+    - says: Remove Goat from every cache
+      breaks: Maya's viewers would then get it the slow way, for a delete that wasn't hers.
+    - says: Let each copy run out by itself after a year
+      breaks: Priya's link would go on working long after she deleted it. We promised about a minute.
+    - says: Tell every site to drop Priya's link
+      breaks: It's quick, but one lost message leaves her picture up. And Goat is still kept once for each link.
+    - says: Send the viewer on to the file's own address
+      breaks: Whoever saves that address can still open it after the delete.
+  hint: Our database keeps two rows for this, one for the link and one for the picture. What if the site did the same?
+  beats:
+  - say: Here's what Sydney keeps now. Goat twice, once for each link.
+    board: site-copies@per-link
+  - say: So the site keeps two things instead. First, a small program at the site asks our image server where the link leads. It trusts that short answer for {{link_ttl}}.
+    note: the link's answer, for a minute
+  - say: Then it takes the bytes from its own cache, under the file's place. A place never gets new contents, so the bytes may stay for a year.
+    board: site-copies@per-file
+    note: the bytes, for a year
+  - say: The name a cache keeps something under is its cache key. We changed it from the link to the file's place.
+    note: 'cache key: the name it''s kept under'
+  - say: Priya deletes. Within about a minute every site asks again and hears "not found". Goat's bytes stay, and Maya's link still works.
+    board: site-copies@priya-gone
+  - say: Lena's browser keeps pictures too. So it's told to ask the site "is my copy still good?" each time before it shows one. The site can say yes, without sending the bytes.
+  - say: The cost is the checks. If the sites answer {{link_hit_share}} of them, {{link_checks}} reach our databases at peak. That share is a guess, and only busy links get there.
+  - say: At worst, every view is a check, and that's {{shard_views}} for each shard. Each reads two small rows, and the shard and its standby share them.
+    board: map@check-link
+  term: cache-key
+- step: cheaper-store
+  frame: Deletes work, and views are quick. But even stored once, pictures add {{year_shared}} a year, and most are hardly opened after their first weeks.
+  ask: How do we pay less for them, and how do we choose which ones?
+  answers:
+    right:
+    - Move files nobody has asked for lately to a cheaper kind of storage, and back when someone asks.
+    - Choose by when a file was last read, not when it was uploaded, and use a class that still answers at once.
+    wrong:
+    - says: Delete pictures nobody has opened for a year
+      breaks: We promised that a link nobody deleted always opens.
+    - says: Move them by the date of the upload
+      breaks: A shared file can be old and busy at once. In the class you'd move it to, each read is charged.
+    - says: Use the cheapest class of all
+      breaks: That one takes hours to answer. An old link must still open when someone clicks it.
+    - says: Make the pictures smaller
+      breaks: That changes the bytes people gave us, and we said a changed picture is another picture.
+  hint: Two years ago someone uploaded Goat. Today Omar's new link to it is on a busy forum. Is that file old or busy?
+  beats:
+  - say: 'Object storage sells more than one storage class: a price plan for files, cheaper a month for the ones rarely read.'
+    note: 'storage class: a price plan'
+  - say: We use the kind that watches each file. When nobody has asked our store for a file in {{cold_after}}, it moves to the cheap class by itself. At the next read, it moves back.
+  - say: It still answers in well under a second there. So an old link opens as it always did.
+  - say: What counts is the last read, not the upload. Goat was stored two years ago, and today Omar's new link to it is on a busy forum. An old file can be busy.
+    note: by last read, not by age
+  - say: Say {{cold_share}} of the bytes sit there, at {{cold_price}} of the normal price. Then keeping the files costs {{bill_left}} of what it did.
+    board: bill@cheap
+  - say: Storing copies once saved about the same number of bytes. But this takes a bigger share of what was left.
+  - say: There's a small fee for keeping track of each file's last read, on top. And that share is our guess for a store a few years old, since nothing is cold in its first {{cold_after}}.
+    board: map@cheaper-store
+  term: storage-class
+recap:
+- say: Here's the whole system. We started with two people and two files, where a delete was easy.
+  board: map
+- say: Storing the picture once tied two people together. A hash found the copies, and a count said when the last link had gone.
+  board: flow-upload
+- say: Then two people acted in the same second. Changing the count without looking settled who came first. A place for each file and a delete list made a late removal harmless.
+  board: flow-delete
+- say: Splitting by picture kept a picture and its links on one database.
+- say: Sites near the viewers made it quick. They check the link often and keep the bytes long, so they obey a delete. And files nobody asks for cost less.
+  board: flow-view
+- say: 'If you remember one thing, make it this: a link belongs to a person, and a file belongs to nobody.'

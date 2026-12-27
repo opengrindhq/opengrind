@@ -1,0 +1,227 @@
+# The interviewer's notes for image sharing with deduplication, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a service where people upload pictures and share them by link. The same picture is often uploaded by many
+  different people, and we'd like to store it only once. Each person should still be able to delete their own. How would you
+  build it?
+clarifications:
+- ask: What counts as the same picture?
+  answer: The same file, byte for byte. A cropped or resaved one is a different picture.
+- ask: How often is an upload a copy?
+  answer: Assume {{same_share}} of uploads are copies of a picture we already have.
+- ask: Who may open a picture?
+  answer: Anyone who has a link to it. Nobody should be able to guess a link.
+- ask: How fast must a deleted link stop working?
+  answer: Everywhere in the world, within about a minute.
+- ask: May uploaders know that others have the same picture?
+  answer: No. To each of them it's simply their own picture.
+- ask: How big is a picture?
+  answer: About {{picture_size}}, and at most {{max_size}}.
+- ask: How many uploads and views do we get?
+  answer: '{{uploads_day}} a day, and about {{views_per_upload}} for each. That makes about {{peak_views}} at peak.'
+  shows: question
+- ask: Where are the viewers?
+  answer: All over the world. You may assume our own servers are in one place.
+- ask: Do we need albums, comments or links with a password?
+  answer: Not now. And a changed picture is simply a new upload.
+- ask: How much can one database hold?
+  answer: Say {{db_holds}} comfortably, and about {{db_writes}}. A link's row is about {{link_row}}, and a picture's about {{picture_row}}.
+path:
+- phase: 'Scope: what is the same, and what a delete means'
+  minutes: 5
+  steps: []
+- phase: 'A first design: rows, files and links'
+  minutes: 5
+  steps:
+  - own-copy
+- phase: 'One file for many people: finding copies, deleting, two at once'
+  minutes: 15
+  steps:
+  - by-content
+  - count-links
+  - same-moment
+  - delete-file
+- phase: 'At size and around the world: the split, quick views, deletes'
+  minutes: 15
+  steps:
+  - split-database
+  - near-viewers
+  - check-link
+- phase: The storage bill, and what you would watch
+  minutes: 5
+  steps:
+  - cheaper-store
+probes:
+- step: own-copy
+  first: Walk me through one upload. What is saved, where, and in what order?
+  push:
+  - Your server dies halfway through. What is left behind?
+  good: Puts the bytes in a store made for files and a small row in a database, file first. A crash leaves at worst an unused
+    file, never a link to nothing. Links are long and random.
+- step: by-content
+  first: Two people upload the same file a day apart. How do you notice?
+  push:
+  - Who works that value out, the phone or the server?
+  - How sure are you that two different pictures never get the same one?
+  good: The server hashes the bytes it received with SHA-256 and looks the hash up. Keeps a row per link, each with its owner,
+    apart from one row per picture. Won't trust a hash sent by a phone, and knows MD5 can be made to clash on purpose.
+- step: count-links
+  first: Maya deletes her picture, and Omar uploaded the same one. What happens, row by row?
+  push:
+  - She taps delete twice. What changes the second time?
+  good: Removes Maya's link at once and keeps the file while any link needs it, with a number on the picture's row. The link's
+    row and the number change in one transaction, and a second tap finds no row, so it changes nothing.
+- step: same-moment
+  first: The last owner deletes in the same second as someone else uploads that picture. What can happen?
+  push:
+  - Your server has already seen that the picture exists. Is that enough?
+  - Show me both orders.
+  good: Sees that looking first and acting later leaves a gap. Adds one without looking and reads how many rows changed. If none
+    did, the picture is gone, and the server stores the bytes it still holds.
+- step: delete-file
+  first: The rows say the picture is gone. How does the file itself go?
+  push:
+  - Your request to remove it is slow, and the same picture is uploaded again meanwhile.
+  - The server crashes just before it sends that request.
+  good: Never reuses a file's name, and records what to remove in the same transaction as the row's removal. A job removes it
+    later and retries safely. New files are on that record too until a row uses them, so a crashed
+    upload is cleaned up. The upload's transaction must take its place off the record, unmarked. If the cleaner has marked it or
+    already crossed it off, the server stores the file again at a new place. Storing a file has a time limit far shorter than the
+    cleaner's wait.
+- step: split-database
+  first: A year of rows is about {{rows_year}}. What does that do to your database?
+  push:
+  - A viewer arrives with only a link. Which machine do you ask?
+  - One of those machines dies. What is lost, and what do people see?
+  good: Splits by picture, so a picture and all its links stay in one transaction, and puts a hint of the part into the link. A
+    second machine has saved and applied each change before it's confirmed. During a switch, uploads and deletes wait and views go on. Owners get
+    a list of their own.
+- step: near-viewers
+  first: Someone in Sydney opens a link, and your servers are {{round_trip}} away. What do they feel?
+  push:
+  - Would more servers at home help?
+  good: Counts the trips, about {{load_trips}} and {{far_load}}, sees that the wait is distance, and puts copies in caches in many
+    cities. Knows a slow phone line adds its own time. Names the first viewer's wait, and that copies out there don't hear about deletes.
+- step: check-link
+  first: Someone deletes a picture, and it's sitting in caches all over the world. What happens next?
+  push:
+  - Another person still shares that same picture. What do their viewers notice?
+  - What about the copy in the viewer's own browser?
+  good: Keeps the answer about a link for about a minute, and the bytes for long under the file's own name. One delete stops one
+    link everywhere, and the shared bytes stay near viewers. The browser asks each time. Sizes the checks that reach the
+    databases, and says the share answered nearby is a guess.
+- step: cheaper-store
+  first: Storage is the biggest bill. What else would you do about it?
+  push:
+  - How do you decide which files to move?
+  good: Moves files that nobody has asked for lately to a cheaper kind of storage that still answers at once. Chooses by last read,
+    because a shared file can be old and busy. Works out what is left of the bill, and names the fee for tracking reads.
+- step: hash-only
+  first: Could the phone send just a short fingerprint of the picture, and skip the upload when you have it?
+  good: Says it saves the uploader time, but a fingerprint is no proof of having the picture, so a stranger could claim it. And
+    the quick answer tells people that someone else uploaded it.
+- step: straight-in
+  first: Why should {{upload_bytes}} go through your servers at all?
+  push:
+  - A {{max_size}} upload drops near the end. What then?
+  good: A few machines can carry it, so it's a choice. Could give the phone a short-lived signed address for one new place and take
+    parts. A worker still reads and hashes the file itself before any row uses it.
+- step: take-down
+  first: A picture turns out to be illegal, and hundreds of people have uploaded it. What do you do?
+  good: Blocks the picture's row, which every link leads to, and clears the caches. Keeps the row so new uploads are refused, since
+    adding one and saving a new picture both check for the block. Knows
+    a resaved copy gets past that, and that looking alike is a reason for review, never for merging.
+- step: count-check
+  first: A bug has left some of those numbers wrong. Which way is worse, and how would you find out?
+  good: Too low is worse, because the picture's row goes while a link needs it, and that link is broken until the repair, up to a day. Counts the real link rows each night and compares under a lock.
+    Uses the wait before a file is removed as a last check.
+- step: busy-row
+  first: One picture is a tenth of all uploads today. What happens to its row?
+  good: Compares about {{viral_uploads}} with about {{row_changes}} that one row takes, so it fits. If it didn't, gathers several people's
+    links into one transaction.
+- step: dark-region
+  first: The whole region your servers are in goes dark. What do uploaders and viewers see?
+  good: Keeps a second copy of files and rows elsewhere. Rows are a second or so behind and files can be minutes behind, so the last
+    uploads can be lost, and some links have no picture. Commits a delete at home as usual, and tells the user it's done only once
+    the far copy has it. Sites may use old answers for up to ten minutes, and that gives up the one-minute promise.
+wrong_roads:
+- says: Compare pictures by file name and size
+  exposes: Two different pictures can share both, and then one person's link shows another person's picture.
+- says: Remove the file when the person who uploaded it first deletes
+  exposes: Everyone else who uploaded that picture now has a broken link.
+  shows: two-links
+- says: Look the picture up, and if it's there just add a link
+  exposes: The last owner's delete can land between the look and the save, and the new link leads to nothing.
+  shows: same-second
+- says: Split the rows by link, or by owner
+  exposes: Both put a link and the picture's number on different databases, so one crash leaves the number wrong. Both can be repaired
+    by a later job, so ask what that costs.
+- says: Keep the pictures in caches for a year and wait
+  exposes: A deleted link goes on working for up to a year, and the promise was about a minute.
+- says: Redirect the viewer to the stored file's address
+  exposes: Whoever keeps that address can open the picture after the delete. A signed address that runs out soon does stop in time,
+    but makes the bytes hard to share between viewers.
+- says: Move files to cheap storage a set time after upload
+  exposes: A file first uploaded long ago can be the busiest picture today, and each read of it is then charged.
+levels:
+  mid: Stores files apart from rows, finds copies by hashing the bytes, and gives each person their own link. Keeps a count, so one
+    person's delete leaves the others alone. Puts caches near viewers, and sees the race and the stale caches once pushed.
+  senior: Finds the race between the last delete and a new upload alone, and closes it with one atomic change. Never reuses a file's
+    name, and records what to clean up. Splits by picture and says why. Checks links often and keeps bytes long, so a delete
+    works everywhere in about a minute.
+  staff: Shows that a crash at any point leaves nothing broken and nothing forgotten. Sizes the link checks, with the worst case, and
+    the bill. Says what a dead machine and a dark region cost each promise. Raises the leaks in telling people a file is
+    already there, take-downs, and how counts are checked.
+rubric:
+- dimension: requirements
+  strong: Asks what counts as the same picture, who may open one, how fast a delete must work, and whether uploaders may learn of each
+    other.
+  weak: Starts drawing without asking what a delete should do when others share the picture.
+  level:
+    mid: Asks about sizes and what the same picture means.
+    senior: Asks how fast a delete must reach every viewer, and designs to it.
+    staff: Also asks whether people may learn that others have the picture, and what a take-down must do.
+- dimension: estimation
+  strong: 'Does a sum only where it decides something: a year with and without copies, a year of rows against one database, the trips to
+    Sydney, the link checks.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the storage.
+  level:
+    mid: Works out what a year of pictures takes, with and without copies.
+    senior: Sees that a year of rows is more than one database should hold, and counts the trips of a far view.
+    staff: Sizes the link checks, says which share is a guess, and gives the worst case.
+- dimension: architecture
+  strong: Link rows and picture rows, files in their own places, a cleaner, shards split by picture, caches near viewers that check links,
+    and cheap storage by last read.
+  weak: One table and one folder of files, with no way to tell who still needs a file.
+  level:
+    mid: Reaches links apart from pictures, a count, a file store and caches near viewers.
+    senior: Adds a cleaner with a list, a split by picture, and the link check at the caches.
+    staff: Ties each part to a promise, and says what happens when each one is lost.
+- dimension: deepDive
+  strong: Walks both orders of the race, and shows why neither leaves a broken link. Does the same for a late removal and for a delete in
+    the caches.
+  weak: Says "use a transaction" or "use a lock" without saying what goes in it.
+  level:
+    mid: Sees the race once shown the two people, and proposes a transaction.
+    senior: Finds the race and the late removal without help, and fixes both.
+    staff: Also covers a crash at every point, a very slow upload, and two first uploads at once.
+- dimension: tradeoffs
+  strong: 'Names what each choice costs: a day of extra storage, a minute of an old link, a trip home for a check, an owner''s list a little
+    behind.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names what sharing a file costs once asked.
+    senior: Weighs a short check against telling every cache, and picks one with a reason.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Uses two named people and one picture to test each idea, and says what breaks before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads with what goes wrong before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask about the two people: what did Maya own, and what does Omar still need? The good
+  answers above are for judging, not for saying. Most candidates reach a count quickly, then stop. The interview starts there: push on two
+  people in the same second, then on the file that is outside the database, then on the caches. A candidate who says "in one transaction"
+  should say which changes are in it. A nightly repair of counts is fine as a safety net, but not as the only answer to the race. Splitting
+  by link with a repair job can work; ask what goes wrong until the repair runs. Judge by what the candidate reached alone: a step reached
+  only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out, so every phase gets asked.'
