@@ -1,0 +1,779 @@
+# Restaurant Reservation: the story's spine, written before any other file, from the question
+# alone. Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's stage
+# for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# The assumptions behind the numbers, for numbers.yaml: 50,000 restaurants, 30 bookings each
+# a day, 30 days ahead, 40 searches for each booking, 25 restaurants on a results page, a
+# busiest time 5 times the average, 4 changes for each booking (so peak_changes is about 350
+# a second, against 2,000 that one database takes), 5,000 evenings worked out a second by one
+# database (page_reads), against about 87,000 (page_lookups), so 18 copies and a spare, or
+# about 250 reads for each change. A lock held for 10 ms, a tablet asking every 5 seconds, an
+# offer and a wait of 15 minutes, an hour at most for an offer whose text never left, 2 days to
+# contest and 2 to answer, 2 hours before the meal for a late cancel, 3 marks in 180 days,
+# 20,000 taps for a new date, 2 silent minutes for a tablet, 50,000 reads a second for one cache.
+outline: 1
+question: hld-restaurant-reservation
+
+hard: >-
+  A diner asks for a time and a party size, not a table. A meal lasts, so two
+  bookings that start at different times can still need the same table. Each table
+  then changes hands: it is cancelled, offered to someone waiting, given to people
+  at the door, or left empty by a diner who never comes. Every one of those changes
+  is a chance to promise the table twice, to skip the person who waited longest, or
+  to blame the wrong diner.
+
+way_in:
+  main: follow-one-thing
+  also: [two-people-one-thing, grow-by-requirement]
+  why: >-
+    A restaurant used to run on a paper book: one page an evening, tables down the
+    side, times across the top. A newcomer can read that page in a few seconds, and
+    everything asked for here is someone writing on it. So the story follows one
+    entry, Table 3 at 19:00 on a Friday at a restaurant of four tables, and watches
+    who has it: Nadia books it, Omar wants it in the same instant, Nadia cancels,
+    Omar is offered it, Lin takes it, Lin never comes. Each change of hands breaks
+    the design so far, and one part is added. It also shows what is special here
+    against a ticket sale: the thing to protect is one small page, so changing one
+    page at a time is cheap. The load on the whole service comes in only once, where
+    it decides something: showing free times to everyone who searches.
+
+example:
+  story: >-
+    Marlow is a small restaurant with four tables, run by its host, Elena. Nadia
+    books a table for four on Friday at 19:00, and gets Table 3. Omar asks for four at
+    20:00 in the same instant, and is told it's full. Any start from 19:00 to 20:00
+    will do for him, so he joins the waiting list. Lin joins after him. On Thursday
+    Nadia cancels. Omar is offered 19:00 and doesn't answer; Lin is next, and says yes.
+    On Friday two people walk in without a booking. Then it's 19:15, and Lin isn't there.
+  small: >-
+    Marlow opens 18:00 to 23:00. Tables 1 and 2 seat two, Table 3 seats four, Table 4
+    seats six. A party of one or two keeps a table for an hour and a half, a larger
+    one for two hours. Friday's page at the start: Ada has Table 2 from 18:00 to
+    19:30, Ben has Table 1 from 20:00 to 21:30, Hana's party of six has Table 4 from
+    19:00 to 21:00. Then Raj, a party of two, gets Table 1 from 18:00 to 19:30, and
+    Nadia gets Table 3 from 19:00 to 21:00. Omar's 20:00 to 22:00 shares two half
+    hours with hers, 20:00 and 20:30. The next start for four is 21:00.
+  values:
+    restaurant: Marlow
+    host: Elena
+    evening: Friday
+    tables: ['Table 1, seats 2', 'Table 2, seats 2', 'Table 3, seats 4', 'Table 4, seats 6']
+    the_entry: 'Table 3, Friday 19:00 to 21:00'
+    first: 'Nadia, party of 4, 19:00'
+    rival: 'Omar, party of 4, asks for 20:00; then waits for any start from 19:00 to 20:00, so he is offered 19:00'
+    next_in_line: 'Lin, party of 3, waiting for 19:00'
+    already_booked: ['Ada, Table 2, 18:00', 'Ben, Table 1, 20:00', 'Hana, Table 4, 19:00', 'Raj, Table 1, 18:00']
+    cancelled_at: 'Thursday 18:00'
+    instant: 'Ivy, party of 4, joins the list for 19:00 at Thursday 18:30, as an offer ends with nobody else waiting'
+    normal_case: 'Theo books two for Saturday 20:00; Kim is waiting for the same time'
+
+scope:
+  asks:
+    - you: What does a diner choose?
+      them: A restaurant, a day, a start time on the half hour, and how many people. Not a table. They're told the table's size, never its number.
+    - you: How long does a party keep a table?
+      them: The restaurant sets it. Take an hour and a half for one or two people, and two hours for more.
+    - you: What happens when it's full?
+      them: Diners can join a waiting list for that evening, with the earliest and latest start that suit them. When a table frees up, the first in line it can seat gets the first chance at it.
+    - you: Who decides that someone didn't come?
+      them: The restaurant. But a diner must not be marked by mistake with no way to put it right.
+    - you: Do restaurants still take people at the door?
+      them: Yes, all evening, from the same tables.
+    - you: How big is it, and how far ahead do people book?
+      them: '{{restaurants}}, about {{bookings_per_restaurant}} each a day, up to {{days_ahead}} ahead.'
+  must:
+    - Show the times a restaurant can seat a party of a given size.
+    - Confirm a booking, and never promise one table to two parties at the same time.
+    - Let the restaurant run its floor, with walk-ins, early leavers and late diners.
+    - Offer a freed table to the waiting list in order, and move on if nobody answers.
+    - Send confirmations, offers and reminders, and let a diner cancel.
+    - Handle a diner who doesn't come by a rule they knew, with a way to contest it.
+  well:
+    - '{{peak_searches}} at the busiest time, each showing free times for {{restaurants_per_page}}.'
+    - A time shown as free may be a few seconds old. A confirmed booking may not be wrong.
+    - An offer or a confirmation goes out within seconds.
+  not_now:
+    - Finding restaurants by food, price or distance. A search that returns a list of nearby restaurants exists.
+    - Moving card money. A payment service takes a deposit when our rule asks for one.
+    - Reviews, menus and ordering food.
+
+numbers_that_matter:
+  - n: peak_changes
+    decides: 'every booking, cancel, offer and seating fits one database with room to spare, so nothing in this story is there to spread writes'
+  - n: page_lookups
+    decides: 'working out free times for every restaurant on every results page is more than one database does, and there are {{reads_per_change}} for each change, so step 8 works each evening out when it changes'
+
+steps:
+  - id: the-book
+    title: Read the evening as a page
+    reason:
+      kind: requirement
+      says: 'Nadia wants a table for four at Marlow on Friday at 19:00. The restaurant''s page must say yes or no.'
+    idea: >-
+      One server and one database. A tables list says how many people each table
+      seats. A bookings list says which table is taken, from when to when. Drawn as a
+      page, the tables run down the side and the half hours across the top, and a
+      booking is a bar. A start time is free for a party when some table seats them
+      and has a gap as long as their whole meal.
+    moves: [simplest-design, tiny-example]
+    worked: >-
+      Friday holds Ada, Ben and Hana. For Nadia's four at 19:00, Tables 1 and 2 are too
+      small. Table 4 is Hana's from 19:00. Table 3 has nobody from 19:00 to 21:00, so
+      yes. Now a party of six at 18:00: twelve seats are free at that minute, but Table
+      4 is free for only one hour, and they need two. So no.
+    cost: Every look at an evening reads its tables and bookings and works out the gaps.
+    leaves_open: We know that a table is free. When several are, which one does the party get?
+    numbers: []
+    term: turn-time
+    pictures: [map:the-book, 'evening:nadia-asks']
+    ask: Nadia wants a table for four at 19:00. What must we know about Friday to say yes?
+    wrong:
+      - says: 'How many seats are free at 19:00'
+        breaks: 'at 18:00 twelve seats are free, and still no table can take six people for their two hours'
+      - says: 'Whether a table that seats four is free at 19:00'
+        breaks: 'Table 4 is free at 18:00 and taken at 19:00; the table must be free for the whole meal'
+    exit: Why isn't it enough that a table is free at the moment the party arrives?
+
+  - id: pick-table
+    title: Choose a table for the party
+    reason:
+      kind: example
+      says: >-
+        Just before Nadia, Raj asks for two at 18:00. Tables 1 and 3 are both free.
+        Give Raj Table 3 until 19:30, and there's no table left for Nadia's four at
+        19:00.
+    idea: >-
+      Give a party the smallest table that seats them and is free for their whole
+      meal. Raj gets Table 1, and Table 3 stays open for a four. The booking keeps the
+      table it was given, so the page always shows a real plan. The diner is told "a
+      table for four at 19:00", never "Table 3", so the restaurant can still swap
+      tables behind the promise.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Any free table'
+        verdict: breaks
+        why: 'Raj''s two can sit at Table 3, and Nadia''s four is turned away'
+      - try: 'Only count free tables of each size, and choose at the door'
+        verdict: 'works at a cost'
+        why: 'right while tables of a size are alike, but Elena has no plan to look at until people arrive'
+      - try: 'The smallest free table that fits, which can be changed later'
+        verdict: 'our pick'
+    cost: >-
+      The smallest table now isn't always the best plan for the whole evening. Elena
+      can move a booking to another table that seats the party.
+    leaves_open: It works while bookings come one at a time.
+    numbers: []
+    term: best-fit
+    pictures: ['raj-table:small-table']
+    ask: Raj wants a table for two at 18:00, and Tables 1 and 3 are free. Which one, and what do we tell Raj?
+    wrong:
+      - says: 'Let diners pick their own table'
+        works_at_a_cost: 'two people take the table for four, and Elena can''t move them without breaking a promise'
+    exit: Why does the diner get a promise of a size and a time, and not a table number?
+
+  - id: same-moment
+    title: Let only one booking take a table
+    reason:
+      kind: example
+      says: >-
+        Nadia asks for four at 19:00. In the same instant Omar asks for four at 20:00.
+        Both requests read the page, both find Table 3 free, and both save. Two parties
+        now have Table 3 from 20:00 to 21:00.
+    idea: >-
+      Keep a row for every table and half hour that is taken, and let the database
+      refuse a second row for the same table and half hour. Nadia's booking writes
+      four rows for Table 3: 19:00, 19:30, 20:00 and 20:30. The rows and the booking
+      are saved in one transaction, all or nothing. Omar's booking writes 20:00 first,
+      and is refused. The server undoes it, finds no other table for four, and shows
+      him 21:00, the next start that fits.
+    moves: [wrong-answer-failing, options-with-verdicts, real-sql]
+    options:
+      - try: 'Look again just before saving'
+        verdict: breaks
+        why: 'both requests can look again before either one saves'
+      - try: 'Refuse two bookings with the same table and start time'
+        verdict: breaks
+        why: 'Nadia starts at 19:00 and Omar at 20:00, so nothing looks the same'
+      - try: 'Have the database refuse two bookings of one table whose times overlap'
+        verdict: 'works at a cost'
+        why: 'right where the database has such a rule, and not all do'
+      - try: 'A row for each table and half hour, never two alike'
+        verdict: 'our pick'
+        why: 'any database can do it, and the offers and the search reuse the same rows'
+    cost: >-
+      Three or four small rows for each booking, and every meal is rounded to half
+      hours. If two bookings meet, the later one waits a few milliseconds for the first
+      to finish before it hears no.
+    leaves_open: Omar still wants to come, and any time from 19:00 to 20:00 will do. And Nadia's plans may change.
+    numbers: []
+    term: unique-constraint
+    pictures: [map:same-moment, 'overlap:half-hours', slot-inserts]
+    ask: Nadia at 19:00 and Omar at 20:00 both want the last table for four, in the same instant. What stops both getting it?
+    wrong:
+      - says: 'Check once more before saving'
+        breaks: 'both checks can happen before either save, and both see a free table'
+      - says: 'Refuse a second booking with the same table and start time'
+        breaks: 'their start times differ, and their meals still overlap from 20:00 to 21:00'
+    exit: Omar's booking starts an hour after Nadia's. What exactly does the database refuse?
+
+  - id: waiting-list
+    title: Pass a freed table to the first in line
+    reason:
+      kind: example
+      says: >-
+        Omar has been waiting since Tuesday, for any start from 19:00 to 20:00. Lin has waited since Wednesday, for 19:00. On Thursday Nadia
+        cancels, and Table 3 shows as free. A stranger who happens to be looking books
+        it a second later.
+    idea: >-
+      A freed table doesn't go back on show while someone who fits is waiting. The
+      cancel looks down the list, in the order people joined, for the first party the
+      evening can now seat. It offers the earliest start in their window that fits, so Omar,
+      who gave 19:00 to 20:00, is offered 19:00. One transaction ends Nadia's booking,
+      deletes her four rows, and writes the offer's rows. Omar's four are the same four; a
+      party of two would need three of them, and the fourth stays free. The stranger's page never shows
+      Table 3 free, and a booking for it is refused as before. After that, the server texts Omar a link.
+      Only when nobody on the list fits do the rows simply go. Every change that frees half hours runs the same match:
+      a cancel, an early leaver, a table move, an offer that ends.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Free the table, then text everyone who is waiting'
+        verdict: breaks
+        why: 'it goes to whoever taps first, who may never have waited at all'
+      - try: 'Free it, and let a job match the list every minute'
+        verdict: breaks
+        why: 'for up to a minute anyone can book it'
+      - try: 'Hand it to the first who fits, inside the cancel itself'
+        verdict: 'our pick'
+    cost: >-
+      Table 3 is taken by an offer that may come to nothing. And strict order means a
+      party of two at the front can get a table for four; a restaurant that minds can
+      set a smallest party for a table.
+    leaves_open: Omar has the offer, and doesn't answer.
+    numbers: []
+    term: table-hold
+    pictures: ['handover:to-omar', map:waiting-list]
+    ask: Nadia cancels while Omar and Lin are waiting. How do we make sure a stranger can't get Table 3 first?
+    wrong:
+      - says: 'Text everyone waiting, and the first to tap gets it'
+        breaks: 'the order people joined in stops mattering, and a stranger can book before any of them'
+      - says: 'Give Omar the booking without asking'
+        breaks: 'he may have other plans by now, and we would have made a no-show ourselves'
+    exit: At what moment, if any, was Table 3 free after Nadia cancelled?
+
+  - id: offer-ends
+    title: Move on when nobody answers
+    reason:
+      kind: example
+      says: 'Omar''s phone is off. Table 3 is kept for him, and Lin, who would say yes at once, hears nothing.'
+    idea: >-
+      An offer has a deadline, {{offer_min}} after it's made. A worker, a small program
+      that runs beside the servers, looks every few seconds for offers past their
+      deadline. In one transaction it ends Omar's, deletes his rows and writes an offer for the next in line, Lin. A yes and
+      an ending can meet, so each is a change with a condition. A yes works only if the
+      offer is still open and the database's clock is before the deadline. An ending works
+      only if it is still open and the clock is past it. Whichever comes second changes
+      nothing.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Offer it to everyone at once, first yes wins'
+        verdict: 'works at a cost'
+        why: 'it fills the table fastest, but rewards the quickest thumb, not the longest wait'
+      - try: 'One offer at a time, with a deadline'
+        verdict: 'our pick'
+    worked: >-
+      Omar is offered Table 3 at 18:00 on Thursday, so his deadline is 18:15. At 18:15
+      the worker passes it to Lin, whose deadline is 18:30. Omar taps yes at 18:17. His
+      offer has ended, so he's told the table has gone, and can join the list again. Lin taps
+      yes at 18:20, and her offer becomes a booking on the same four rows. Had Omar tapped no, his offer would
+      have ended at once, and the same transaction would have made Lin's.
+    cost: >-
+      Each person who doesn't answer costs {{offer_min}} in which the table earns
+      nothing. If the worker stops, no wrong yes gets through, but the table stays stuck
+      on Omar, so we watch the oldest overdue offer. On the evening
+      itself a restaurant can set a shorter deadline.
+    leaves_open: All of this assumes the text reached the phone.
+    numbers: [offer_min]
+    term: conditional-update
+    pictures: [offer-times, late-yes, map:offer-ends]
+    ask: Omar doesn't answer, and Lin is waiting behind him. What do we do, and what if he says yes just as we give up?
+    wrong:
+      - says: 'Wait until Omar answers'
+        breaks: 'he may never answer, and the table stays empty with Lin waiting'
+      - says: 'Let the worker alone decide when an offer is over'
+        breaks: 'if the worker is slow or down, a yes long after the deadline would still count'
+    exit: Omar taps yes two minutes late, and the worker is down. What happens, and why?
+
+  - id: messages
+    title: Send every text, even after a crash
+    reason:
+      kind: example
+      says: >-
+        The offer to Lin is saved at 18:15. The worker's machine dies before it sends the
+        text. Lin's time runs out while her phone stays silent. Reminders have to go out
+        too, a day before each meal, when no request is running.
+    idea: >-
+      Save the text along with the change. A messages table gets a row in the same
+      transaction as the booking, offer or cancel, with the time it is due: now for an
+      offer or a confirmation, a day before the meal for a reminder. A sender reads the rows
+      that are due, hands each to a text or mail service, and marks it sent. Two senders run, so a sender first
+      takes a row, by a conditional update that puts its name there for a minute, and the other passes over it. An
+      offer's deadline is set twice: when it is made, to {{offer_limit_h}} later, or the start of the meal if
+      that is sooner; and when its text is handed over, to {{offer_min}} from then, unless it is already sooner. So a
+      late text costs Lin nothing, and the yes and the worker still check one deadline. A cancel also crosses out the booking's unsent reminder.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Send the text, then save the change'
+        verdict: breaks
+        why: 'if the save fails, Lin has been offered a table she can''t have'
+      - try: 'Save the change, then send the text'
+        verdict: breaks
+        why: 'a crash between the two loses the text, and nothing knows it was owed'
+      - try: 'Save the text as a row with the change, and send it from there'
+        verdict: 'our pick'
+    worked: >-
+      Nadia's reminder is due on Thursday at 19:00. She cancels at 18:00, and the row is
+      crossed out in the same transaction. Hana's is due at the same time, and goes: "Friday
+      19:00, six people. Still coming?" with a link to cancel. A no a day early gives
+      someone on the waiting list a table.
+    cost: >-
+      A text handed over but not marked, because its sender died, goes twice.
+      That does no harm, and never moves an offer's deadline back. If the text service is down, or Lin's number is wrong, her offer still shows
+      in the app, and Elena sees "on offer until 19:15" on Table 3. At its latest end the offer goes to whoever is
+      behind Lin, and Lin, who never got her turn, keeps her place on the list. She is skipped for this table only,
+      since each offer carries the names already asked. An offer made at night
+      is due at nine in the morning, and both times count from then.
+    leaves_open: The list and the page can still miss each other.
+    numbers: [offer_min, offer_limit_h]
+    term: outbox
+    pictures: [silent-phone, message-rows, map:messages]
+    ask: The offer to Lin is saved, and the machine dies before it sends her the text. How does the text still go out?
+    wrong:
+      - says: 'Try again if sending fails'
+        breaks: 'the machine that would try again is the one that died'
+      - says: 'Every night, text everyone who has a booking the next day'
+        works_at_a_cost: 'fine for reminders, but offers and confirmations need the same safety within seconds'
+    exit: Why can't there be an offer without its text, or a text without its offer?
+
+  - id: one-at-a-time
+    title: Make changes to one evening take turns
+    reason:
+      kind: example
+      says: >-
+        Suppose Lin hadn't answered either. Her offer ends on Thursday at 18:30, with nobody else waiting. In that
+        instant Ivy asks for four at 19:00. Her request sees Table 3 taken, and adds her to the list. The worker
+        sees an empty list, and frees Table 3. Neither is refused. Table 3 is free, Ivy is waiting for it,
+        and nothing matches them.
+    idea: >-
+      The paper book had one pen, and we need one too. Each restaurant's evening gets a
+      row of its own. Anything that changes the evening locks that row first, then reads
+      the page and the list, decides, writes, and lets go once its transaction is saved. If Ivy is first,
+      the worker finds her on the list. If the worker is first, Ivy finds Table 3 free.
+      So every change that frees half hours matches the list under this one lock.
+    moves: [wrong-answer-failing, options-with-verdicts, deciding-number]
+    options:
+      - try: 'Trust the refused half hours from step 3'
+        verdict: breaks
+        why: 'they stop two bookings, but Ivy and the worker never wrote the same row'
+      - try: 'Sweep every minute for a free table with someone waiting'
+        verdict: 'works at a cost'
+        why: 'it finds Ivy in the end, but until then a stranger can book the table'
+      - try: 'Lock the evening''s row before reading it'
+        verdict: 'our pick'
+    why_enough: >-
+      A change holds the lock for about {{lock_ms}}, so one evening takes
+      {{evening_rate}}, one after another. Marlow's Friday has a few dozen in a month, and other
+      restaurants and other evenings have rows of their own. One lock for a whole stadium's
+      seats would be a different matter.
+    cost: >-
+      Changes to one evening wait for each other. Every change must take the lock, and code
+      that forgets it brings the gap back. The refused half hours stay as a second guard, so
+      even then no table is promised twice.
+    leaves_open: Changes are safe now. But most people are only looking.
+    numbers: [lock_ms, evening_rate]
+    term: row-lock
+    pictures: [missed-each-other, one-pen, map:one-at-a-time]
+    ask: Ivy joins the list at the very instant the last offer for Table 3 ends, and nothing is refused. What goes wrong, and how do we prevent it?
+    wrong:
+      - says: 'The rule against two rows for one half hour catches it'
+        breaks: 'one of them wrote to the list and the other removed rows, so there is no pair to refuse'
+      - says: 'One lock for the whole service'
+        breaks: 'every restaurant would wait for every other, though they share no tables'
+    exit: Two bookings can't clash even without the lock. So what does the lock add?
+
+  - id: search
+    title: Show free times to everyone searching
+    reason:
+      kind: number
+      n: page_lookups
+      against: page_reads
+      says: >-
+        Nadia didn't start at Marlow. She searched for four at 19:00 nearby, and each results
+        page shows the free times of {{restaurants_per_page}}. Working each one out from its
+        evening is more than one database can do, and nearly always gives the same answer as last time: there are
+        {{reads_per_change}} for each change.
+    idea: >-
+      Work each evening out once, when it changes, not each time someone looks. A free-times
+      sheet holds, for each start time, the largest party that can still be seated. It lives
+      in a cache. Every change to an evening saves one more row in the messages table, "this
+      page changed", and a sheet builder reads the evening and writes its sheet again. Each change now
+      adds one to a change number on the evening's row. The
+      sheet carries that number, and an older one never replaces a newer one.
+      Search takes its list of restaurants, and fetches all their sheets in one go.
+    moves: [breaking-number, options-with-verdicts, tiny-example]
+    options:
+      - try: 'More copies of the database for reading'
+        verdict: 'works at a cost'
+        why: '{{copies_needed}} at the peak and one spare, all working out the same evenings again and again'
+      - try: 'Keep each answer in a cache for a few minutes'
+        verdict: 'works at a cost'
+        why: 'cheap, but a full evening looks free for minutes, and people tap times that are gone'
+      - try: 'A sheet for each evening, written again when it changes'
+        verdict: 'our pick'
+    worked: >-
+      With Nadia booked, Friday's sheet at Marlow has nothing before 19:30. Then 19:30, 20:00 and
+      20:30 take a party of up to two, 21:00 takes up to six, and 21:30 up to two. Someone
+      searching for four at 19:00 sees 21:00. One number for each start is enough, because
+      a smaller party fits the same table and never stays longer.
+    cost: >-
+      A sheet runs a second or two behind. Tap a time that has just gone, and the booking is
+      refused with the times that are left. It's never booked twice, because a booking
+      reads the page and not the sheet. A missing sheet shows as "tap to see times", which reads the page itself.
+      If the cache comes back empty, the builder writes all {{sheets}} again from a copy of the database, tonight's
+      first, in about {{rebuild_min}}. If the builder stops, sheets go stale without a sign, so we watch the oldest unhandled
+      "page changed" row.
+    leaves_open: The page now knows everything that happens online. The restaurant has a front door too.
+    numbers: [restaurants_per_page, page_lookups, page_reads, reads_per_change, copies_needed, sheets, rebuild_min]
+    term: cache
+    pictures: [page-load, 'sheet:sheet', map:search]
+    ask: Every results page shows free times for {{restaurants_per_page}}. How do we do that without working out every evening on every search?
+    wrong:
+      - says: 'Add database copies'
+        works_at_a_cost: '{{copies_needed}} of them and a spare, working out the same evenings over and over'
+      - says: 'Book from the sheet, since it is faster'
+        breaks: 'the sheet can be seconds behind, so it would promise tables that have gone'
+    exit: The sheet says 19:00 is free, and it isn't. What does the diner see, and why is nothing booked twice?
+
+  - id: the-door
+    title: Put the front door on the same page
+    reason:
+      kind: example
+      says: >-
+        On Friday, Ada leaves early, at 18:55. Two people walk in, and Elena seats them at Table 2
+        at 19:00. Nobody tells the page. At 19:05 someone online books two for 19:30, and is given Table 2.
+    idea: >-
+      Elena's tablet writes on the same page as everyone else. When she taps that Ada has left, the
+      rest of Ada's half hours go, and the list is matched as after a cancel. When she seats two people, that's a booking that
+      starts now, with the same rows, the same lock and the same refusals. Moving a party to
+      another table is one transaction too: the new rows in, the old ones out. The tablet asks
+      every {{tablet_poll_s}} whether the evening's change number has moved, which the cache can answer, and
+      reads the page again when it has.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'The restaurant keeps its own list, and the two are matched every few minutes'
+        verdict: breaks
+        why: 'between two matches, both can give away Table 2'
+      - try: 'Keep some tables for the door and the rest for online'
+        verdict: 'works at a cost'
+        why: 'they never clash, but one side sits empty while the other turns people away'
+      - try: 'One page for both'
+        verdict: 'our pick'
+    cost: >-
+      Elena has to tap when people sit down and when they leave, on a busy night. A tap she
+      forgets makes the page wrong. The tablets add {{tablet_polls}} at most to the {{page_lookups}} that search sends the cache.
+    leaves_open: It's 19:00, and Lin isn't here.
+    numbers: [tablet_poll_s, tablet_polls, page_lookups]
+    term: source-of-truth
+    pictures: ['walk-in:on-the-page', map:the-door]
+    ask: Two people walk in, and Elena seats them at Table 2. What must happen so nobody is given that table online?
+    wrong:
+      - says: 'Match the restaurant''s list with ours every few minutes'
+        breaks: 'the online booking for 19:30 comes in at 19:05, before the next match'
+      - says: 'Keep tables aside for the door'
+        works_at_a_cost: 'no clash, but a table kept for the door can sit empty while diners online are told it''s full'
+    exit: What is a walk-in, as far as the page is concerned?
+
+  - id: nobody-came
+    title: Free the table when nobody comes
+    reason:
+      kind: requirement
+      says: >-
+        Table 3 stands empty at 19:00. If it's freed too soon, Lin arrives at 19:05 to
+        find someone in her seat. If it's never freed, it earns nothing until 21:00.
+    idea: >-
+      Wait a set time, then let a person decide. The confirmation told Lin that her table is
+      kept for {{grace_min}}. At 19:00, if she isn't seated, she gets a text asking if she's on her way. From
+      19:15, and not before, Elena's tablet lets her mark a no-show. A booking has one status:
+      booked, then seated, cancelled or no-show; a no-show who comes after all is seated. Each change says which status it starts from,
+      so a mark works only on a booking that's still booked. The mark frees the half hours still to come,
+      from 19:30, and the waiting list gets its chance first, as with any cancel. If Omar were back on the list for
+      19:00 to 20:00, he'd be offered 19:30. Tonight nobody is waiting, so Table 3 shows as free from 19:30.
+    moves: [options-with-verdicts, state-diagram]
+    options:
+      - try: 'Free it automatically at 19:15'
+        verdict: breaks
+        why: 'Lin may be sitting there, if Elena forgot to tap; software can''t see the room'
+      - try: 'Let Elena free it whenever she likes'
+        verdict: breaks
+        why: 'a busy host could give it away at 19:02, and Lin was promised longer'
+      - try: 'A set wait, then Elena decides'
+        verdict: 'our pick'
+    cost: >-
+      The table is empty for at least {{grace_min}}. If Elena never taps at all, the booking ends
+      the night still booked, and that never counts against Lin.
+    leaves_open: Lin now has a mark against her name. Is it right, and what does it do?
+    numbers: [grace_min]
+    term: state-machine
+    pictures: [the-wait, statuses]
+    ask: It's 19:15 and Lin isn't here. Who frees Table 3, and when?
+    wrong:
+      - says: 'A timer frees it when the wait is over'
+        breaks: 'if Elena seated Lin and forgot to tap, we give away a table people are sitting at'
+      - says: 'Keep it for the whole two hours'
+        works_at_a_cost: 'Lin can''t lose it, but the table is empty all evening and others are turned away'
+    exit: Lin taps cancel at the same moment Elena marks a no-show. How many of them take effect?
+
+  - id: fair-count
+    title: Count a no-show only when it holds up
+    reason:
+      kind: example
+      says: >-
+        Lin says she rang Marlow at noon to cancel. Elena took the call and forgot to write
+        it down. If one tap blocks Lin's account, she pays for Elena's mistake.
+    idea: >-
+      A mark is the restaurant's word, so it waits before it counts. Lin is told at once, and has
+      {{contest_days}} to contest it. Every change to a booking also adds a line to its history:
+      what changed, who did it, and when. Lines are only ever added. Elena sees Lin's
+      claim beside the history, agrees, and the mark goes, while the booking keeps its status. If the restaurant doesn't answer within {{answer_days}}, it
+      goes too. If the two disagree, our support staff read the history. It can't show a phone call nobody wrote
+      down, so when nothing settles it the diner is believed, the first time. A mark nobody contests
+      counts. So does a cancel less than {{late_cancel_h}} before the meal, unless someone else takes the table.
+      {{strikes}} that count within {{strike_window_days}} mean the next booking needs a deposit. While it is paid,
+      the table is held with a deadline, like an offer, and the charge carries the booking's id.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Charge a fee the moment the mark is made'
+        verdict: 'works at a cost'
+        why: 'it puts people off not coming, but a wrong tap takes real money, and has to be paid back'
+      - try: 'Block the account after one'
+        verdict: breaks
+        why: 'one missed train, or one wrong tap, and a good diner is gone'
+      - try: 'Tell them, wait, count, then ask for a deposit'
+        verdict: 'our pick'
+    cost: >-
+      Someone who often doesn't come keeps booking freely until enough marks count. A new account
+      would start clean, so an account needs a phone number that has been checked. The limits are the
+      business's choice, and are told to diners before they book.
+    leaves_open: Nothing from the task. This is the final design.
+    numbers: [contest_days, answer_days, late_cancel_h, strikes, strike_window_days]
+    term: audit-log
+    pictures: [booking-history, mark-times, map:fair-count]
+    ask: Lin says she rang to cancel, and Elena forgot to write it down. What should a no-show mark do, and when?
+    wrong:
+      - says: 'Block diners who don''t come'
+        breaks: 'one mistaken tap would lock out a diner who did everything right'
+      - says: 'Never hold it against anyone'
+        breaks: 'restaurants keep losing tables to the same few people, and stop giving us their tables'
+    exit: When does a no-show mark start to count, and what can stop it?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-book
+      title: One booking, from search to confirmed
+      lines:
+        - Theo searches for two on Saturday at 20:00. The search service takes the nearby restaurants and fetches their free-times sheets from the cache.
+        - Marlow's sheet shows 20:00, and Theo taps it. A booking server locks the row for Marlow's Saturday.
+        - It reads the page, and picks Table 1, the smallest table free for the whole meal.
+        - In one transaction it saves the booking, its three half hours, a history line, the confirmation, the reminder and a "page changed" row, and adds one to the change number.
+        - The server answers Theo that it's confirmed, and the sender texts it too.
+        - The sheet builder writes Saturday's sheet again.
+    - id: flow-cancel
+      title: A cancel that reaches the next in line
+      lines:
+        - Theo answers his reminder with a cancel. A booking server locks the row for Marlow's Saturday.
+        - It ends his booking, and finds Kim first on the list for two at 20:00.
+        - In the same transaction, Theo's three half hours pass to an offer for Kim, and her text is saved as a row.
+        - The sender hands Kim's text over, and her {{offer_min}} start.
+        - Kim taps yes. The offer is still open and in time, so it becomes her booking.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: new-date
+    title: 'A famous restaurant opens a new date'
+    covers: '{{rush_taps}} at 10:00 for one evening, which would take {{rush_line_s}} through one lock; refusing from the sheet once it is full, before the lock; a cap on how many may wait for one evening, and what the rest see; and a draw among the first few minutes as the fairer choice'
+    pictures: [rush]
+  - id: runs-long
+    title: 'A meal that runs long'
+    covers: 'Raj was due to leave Table 1 at 19:30, was given the free half hour, and is still there at 20:00, when Ben is due. The page refuses to stretch Raj over Ben, so Elena first sees who is in the way, then moves Ben to Table 3, free since Lin did not come, and stretches Raj, in one transaction. And when no table is free: Ben waits, and is told how long'
+    pictures: [runs-long]
+  - id: count-tables
+    title: 'Counting tables without naming one'
+    covers: 'if tables of a size are alike, a count per half hour that never passes the number of tables is enough: taken in order of start time, each meal finds a table free. It breaks once tables differ or a party may not be moved. And why we take no bookings beyond the tables to make up for no-shows'
+    pictures: [count-tables]
+  - id: house-rules
+    title: 'Joined tables, and a kitchen with a limit'
+    covers: 'a party of eight on Tables 3 and 4 takes the half hours of both or neither, and the kitchen takes only so many new diners in a half hour; both are read and decided under the evening''s lock, which the half-hour rows alone could not do'
+  - id: floor-changes
+    title: 'The restaurant changes its floor'
+    covers: 'Elena takes Table 4 out for a night, closes early, or makes meals longer. Under the evening''s lock the change is refused while bookings stand in its way, and she sees which; each is moved or called first. Old bookings keep the rows they have, and new lengths hold for new bookings only'
+  - id: same-diner
+    title: 'One diner, two bookings'
+    covers: 'a booking sent twice after a lost reply carries the same request id and returns the first booking; and one diner keeping 19:00 at four restaurants, stopped by the same trick as step 3, one row per diner and half hour. That rule spans restaurants, so if the data is ever split by restaurant, those rows live with the diner, and a booking takes them first and gives them back if the table is refused'
+  - id: offline
+    title: 'The restaurant loses its connection'
+    covers: 'the tablet keeps a copy of tonight and goes on seating people. The search service notes when each tablet last asked, and a worker checks it for restaurants that are open. After {{tablet_silent_min}} of silence we stop selling tonight online, so only the door gives out tables. When it returns, its changes are sent in order, and any clash from the silent minutes is shown to Elena to settle'
+    pictures: [offline]
+  - id: database-fails
+    title: 'When the database fails, or fills up'
+    covers: 'a commit waits for either of two copies, or a failover could lose Lin''s booking and sell Table 3 again; the old main machine, cut off from both, can''t confirm a yes after the switch; what diners see during the switch; an offer''s deadline that passes meanwhile; and splitting by restaurant one day, since only the one-row-per-diner rule reaches across restaurants'
+
+pictures:
+  - id: question
+    shows: 'Nadia and Omar asking for tables, people at the door, and Elena''s four tables'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [the-book, same-moment, waiting-list, offer-ends, messages, one-at-a-time, search, the-door, fair-count]
+    note: 'phones, one booking server and the database first; half-hour rows at same-moment; the list, then the offer worker; the sender and text service; evening rows; search, cache and sheet builder; the tablet at the-door; the history and the payment service at fair-count. pick-table and nobody-came show the stage before'
+  - id: evening
+    shows: 'Friday''s page at Marlow: tables down, half hours across, then Nadia''s ask on Table 3'
+    kind: 'grid of tables by half hour, two stages'
+    look: sketch
+    where: the-book
+    stages: [booked, nadia-asks]
+  - id: raj-table
+    shows: 'Raj''s party of two at Table 3, then at Table 1, and what is left for a four at 19:00'
+    kind: 'grid of tables by half hour, two stages'
+    look: sketch
+    where: pick-table
+    stages: [large-table, small-table]
+  - id: overlap
+    shows: 'Table 3''s half hours: what Nadia needs, what Omar needs, and the two they share'
+    kind: 'strips of half hours, three stages'
+    look: sketch
+    where: same-moment
+    stages: [nadia, omar, half-hours]
+  - id: slot-inserts
+    shows: 'Nadia''s and Omar''s rows reaching the database, and one refusal'
+    kind: sequence
+    look: clean
+    where: same-moment
+  - id: handover
+    shows: 'Table 3''s four rows after Nadia cancels: freed and taken by a stranger, then passed to Omar'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: waiting-list
+    stages: [stranger, to-omar]
+  - id: offer-times
+    shows: 'Thursday evening: Omar''s offer, then Lin''s, and her yes'
+    kind: 'timeline with bands'
+    look: clean
+    where: offer-ends
+  - id: late-yes
+    shows: 'Omar''s yes arriving after his offer has ended'
+    kind: sequence
+    look: clean
+    where: offer-ends
+  - id: silent-phone
+    shows: 'The offer saved, the machine gone, and Lin''s phone with nothing on it'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: messages
+  - id: message-rows
+    shows: 'The messages table: Lin''s offer due now, Hana''s reminder due at 19:00, Nadia''s crossed out'
+    kind: 'table with example rows'
+    look: clean
+    where: messages
+  - id: missed-each-other
+    shows: 'Ivy joining and the last offer ending at once, each reading before the other writes'
+    kind: sequence
+    look: clean
+    where: one-at-a-time
+  - id: one-pen
+    shows: 'The same two changes, one after the other, on Friday''s row'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: one-at-a-time
+  - id: page-load
+    shows: 'Evenings to work out a second, what one database takes, and evenings that change'
+    kind: 'bar chart to scale'
+    look: clean
+    where: search
+  - id: sheet
+    shows: 'Friday''s page, and the free-times sheet made from it'
+    kind: 'grid turned into a strip of numbers, two stages'
+    look: sketch
+    where: search
+    stages: [page, sheet]
+  - id: walk-in
+    shows: 'Table 2 from 18:00 to 21:00: seated but not written down, then on the page'
+    kind: 'strips of half hours, two stages'
+    look: sketch
+    where: the-door
+    stages: [not-written, on-the-page]
+  - id: the-wait
+    shows: 'Friday from 19:00: Lin''s table kept, the text, and when Elena may mark it'
+    kind: 'bands on a time axis'
+    look: clean
+    where: nobody-came
+  - id: statuses
+    shows: 'A booking''s statuses, and who may change each'
+    kind: 'state diagram'
+    look: sketch
+    where: nobody-came
+  - id: booking-history
+    shows: 'The history of Lin''s booking, a line for each change'
+    kind: 'table with example rows'
+    look: clean
+    where: fair-count
+  - id: mark-times
+    shows: 'A mark from Friday night to the day it counts, or goes'
+    kind: 'timeline with bands'
+    look: clean
+    where: fair-count
+  - id: flow-book
+    shows: 'One booking, from search to confirmed'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-cancel
+    shows: 'A cancel that reaches the next in line'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: rush
+    shows: 'Taps in the first seconds against what one evening''s row takes'
+    kind: 'bar chart to scale'
+    look: clean
+    where: 'go deeper'
+  - id: runs-long
+    shows: 'Raj past his time, Ben due, and Ben''s move to Table 3'
+    kind: 'grid of tables by half hour, two stages'
+    look: sketch
+    where: 'go deeper'
+    stages: [in-the-way, moved]
+  - id: count-tables
+    shows: 'Overlapping meals counted per half hour, then laid onto tables'
+    kind: 'strips of half hours'
+    look: sketch
+    where: 'go deeper'
+  - id: offline
+    shows: 'The tablet silent, online sales stopped, and its changes sent on return'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
