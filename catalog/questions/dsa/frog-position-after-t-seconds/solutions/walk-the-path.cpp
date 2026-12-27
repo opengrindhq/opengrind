@@ -31,10 +31,18 @@ public:
         reverse(path.begin(), path.end());
         int dist = (int)path.size() - 1;
         if (dist > t) return 0.0;
+        // Unvisited neighbours of u: every neighbour except the parent, and vertex 1 has no parent.
         auto choices = [&](int u) { return (int)adj[u].size() - (u == 1 ? 0 : 1); };
+        // The frog can only reach path[second] at that second.
         double prob = 1.0;
-        for (int i = 0; i < dist; i++) prob /= choices(path[i]);
-        if (dist == t || choices(target) == 0) return prob;
+        for (int second = 1; second <= dist; second++) {
+            int u = path[second - 1];
+            int ways = choices(u);
+            prob /= ways;
+        }
+        int onward = choices(target);
+        int spare = t - dist;
+        if (spare == 0 || onward == 0) return prob;
         return 0.0;
     }
 };
