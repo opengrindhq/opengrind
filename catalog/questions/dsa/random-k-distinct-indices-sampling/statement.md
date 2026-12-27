@@ -1,6 +1,16 @@
-Choose a count `k` at random from `low` to `high`, both included, with each value equally likely. Then return `k` different indices taken from `0` to `11`, chosen at random. No index may appear twice, and the order of the answer does not matter. Each run can give a different answer. The tests check only that the answer is valid: its length is between `low` and `high`, and its indices are all different and between `0` and `11`. They cannot check that the choices are random or equally likely, so that part is up to you. The time bound below is also not measured by the tests.
+Choose a count `k` at random from `low` to `high`, both included. Each count must be equally likely.
+
+Then return `k` different indices from `0` to `11`, chosen at random. Every index not chosen yet must be equally likely to come next.
+
+<figure data-figure="question"></figure>
+
+- The indices can be in any order.
+- When `k` is 0, return an empty list.
+- Each call can give a different answer. The examples show one possible answer each.
+
+The tests check that the length is between `low` and `high`, and that the indices are different and in range. They can't check that your choices are fair, so that part is up to you.
 
 ## Constraints
 
 - `0 <= low <= high <= 12`
-- Aim for about `O(k + 12)` time: each pick should cost constant work.
+- Aim for about `O(k + 12)` time: each pick should cost constant work. The tests don't measure this.

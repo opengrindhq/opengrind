@@ -7,7 +7,8 @@ class Solution {
             pool[i] = i;
         }
         for (int i = 0; i < k; i++) {
-            int j = i + rnd.nextInt(12 - i);
+            int unused = 12 - i;  // spots i to 11 hold the indices not used yet
+            int j = i + rnd.nextInt(unused);
             int tmp = pool[i];
             pool[i] = pool[j];
             pool[j] = tmp;
