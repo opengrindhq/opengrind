@@ -12,7 +12,7 @@ Turn the schedule round, so each lamp has a day. A pair of ends works if the fir
 2. When lamp 5 lights, which lamps could pair with it if three must stand between them?
 3. One of those is lit. Is that enough? Show `each-day`, then step through it to day 4.
 4. How many looks is that for 100,000 lamps with a gap of 50,000?
-5. In the grid, what does the top of each lamp's colour tell you? What if you knew only that for every lamp?
+5. In the grid, what does the top of each lamp's color tell you? What if you knew only that for every lamp?
 6. For two ends, from which day are both lit? Show `pairs`, then step through it. What must be true of the blue columns?
 7. Do you need every lamp between, or just one of them? Which one?
 8. The first pair that works has been found. Can you stop?
