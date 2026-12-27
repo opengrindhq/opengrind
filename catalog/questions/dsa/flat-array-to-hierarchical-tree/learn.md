@@ -25,7 +25,7 @@ An object names its parent, so one pass can put every object in its parent's lis
 - **Pushing the children first to last.** Ask which one comes off the stack first. Let them run `reversed-siblings`.
 - **Adding an object only when its parent has been read.** Ask what happens to a child that comes before its parent. Let them run `chain-reversed`.
 - **Writing brackets for every object.** Ask how an object with no children is written. Let them run `example-2`.
-- **Walking with recursion.** Ask how many calls are open at the bottom of one long line. Let them run `chain-big`.
+- **Walking with recursion.** Ask how many calls are open at the bottom of one line of 100,000 objects. No test here catches it, because the tests allow a very deep call stack. With default settings, Python stops at about 1,000 nested calls.
 
 ## Prerequisites
 

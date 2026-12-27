@@ -30,11 +30,11 @@ Going to the bottom of one branch before starting the next is called depth-first
 
 At every step, the text written so far followed by the stack, top first, describes the whole answer. Taking a piece off and writing it keeps that true. So does replacing an id with its brackets and children. When the stack is empty, only the answer is left.
 
-Three near misses give wrong answers or crash:
+Two near misses give wrong answers, and a third works only while the tree is shallow:
 
 - **Taking the first object as the root.** The root can be anywhere. On `root-last-trap` this returns `9` instead of `6[9,4]`.
 - **Pushing the children first to last.** The last one pushed comes off first, so they are written backwards. On `reversed-siblings` this returns `4[1,2,3]` instead of `4[3,2,1]`.
-- **Walking with recursion.** A function that calls itself for each child gives the right text on a shallow tree. But `chain-big` is one line of 100,000 objects, which needs 100,000 nested calls. Python stops at about 1,000 by default. The stack here is an ordinary list, limited only by memory.
+- **Walking with recursion.** A function that calls itself for each child gives the right text. It passes the tests here too, because they allow a very deep call stack. But one line of 100,000 objects needs 100,000 nested calls, and with default settings Python stops at about 1,000. The stack here is an ordinary list, limited only by memory.
 
 ### Cost
 
