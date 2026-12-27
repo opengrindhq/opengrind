@@ -4,7 +4,7 @@ Every bracket pair needs a value, but the values sit in a separate list. We have
 
 The simplest way is to start from the list. Take each known key, look for its bracket pair everywhere in the text, and write the value in its place. A pair still in brackets at the end has an unknown key, so one last pass turns it into `?`.
 
-The picture below runs this on the first example. Watch the blue rows: each one is the whole text, read again for one more key.
+The picture below runs this on the first example. Watch the blue rows: each one is the whole text, read again for one more key, and once more for the pairs left over.
 
 <figure data-figure="key-by-key"></figure>
 
