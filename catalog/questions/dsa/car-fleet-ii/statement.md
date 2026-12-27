@@ -1,10 +1,12 @@
-A single-lane road carries several cars, all heading toward the same end, and each keeps its own constant speed. You get `cars`, where `cars[i] = [position, speed]`: car `i` starts `position` metres from the start of the road and drives at `speed` metres per second. Positions are in increasing order, so each car starts ahead of the one before it.
+Several cars drive the same way along one long lane, and no car can pass another. You get `cars`, where `cars[i] = [position, speed]`. Car `i` starts `position` metres along the road and drives at `speed` metres per second. The cars are listed from back to front, so positions increase and no two are equal.
 
-Treat each car as a point. Two cars collide when they reach the same position. After a collision, the cars join into one fleet that keeps moving together at the speed of the slowest car in it. A fleet can collide with other cars in the same way.
+<figure data-figure="question"></figure>
 
-For each car, return the time in seconds at which it first collides with the car or fleet directly ahead of it. Return `-1` if it never collides with one.
+Treat each car as a point. Two cars collide when they reach the same position. From then on they drive together as one fleet, at the speed of the slowest car in it. A fleet can run into the next car or fleet in the same way.
 
-Answers within `10^-5` of the true value are accepted.
+For each car, return the time in seconds when it first collides with the car or fleet ahead of it. Being hit from behind doesn't count. Return `-1` for a car that never runs into anything ahead.
+
+Return one number for each car, in the order given. Answers within `10^-5` of the true value are accepted.
 
 ## Constraints
 
