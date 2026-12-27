@@ -1,0 +1,193 @@
+# The interviewer's notes for live scores, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a live sports site. It shows the score and written commentary for thousands of matches, to millions of fans, while the matches are played. How would you get a goal from the stadium onto a fan's phone?
+clarifications:
+- ask: How fast must a goal reach a fan?
+  answer: Within {{promise_s}} of a feed telling us, for nearly everyone with the page open. We can't control how fast the feed is.
+- ask: How many matches and how many fans?
+  answer: '{{matches}} live at once on a busy day. {{peak_fans}} have a page open at the busiest moment, and {{big_match_fans}} of them can be on one match.'
+- ask: How often does something happen in a match?
+  answer: About one update a minute, counting commentary. More around a goal.
+- ask: Where do the events come from?
+  answer: Our own scouts at the big matches, and data providers for the rest. Big matches have both. Our writers add the commentary.
+- ask: Can a score be wrong?
+  answer: Yes. A goal can be ruled out a minute or two later, and a scout can mistype. The right score should be up quickly, and fans should see what changed.
+  shows: question
+- ask: How many people open the page after a goal?
+  answer: In the biggest match, {{spike_fans}} within {{spike_window_s}}.
+- ask: How much can one server hold?
+  answer: Say {{conn_capacity}} on one server, and {{db_reads}} from one database. Take those as given.
+- ask: Which sports?
+  answer: Football first. Others count points their own way, on the same system.
+- ask: Do we need video, chat or betting?
+  answer: No. Leave all three out.
+path:
+- phase: 'Scope: how fast, how many, and what a correction looks like'
+  minutes: 5
+  steps: []
+- phase: 'Taking events in: one score, and one record of it'
+  minutes: 8
+  steps:
+  - one-score
+  - match-log
+  - many-feeds
+- phase: 'Getting out to millions, and the crowd after a goal'
+  minutes: 13
+  steps:
+  - push
+  - many-gateways
+  - refresh-spike
+- phase: Old answers, missed lines and a goal taken back
+  minutes: 11
+  steps:
+  - newest-wins
+  - missed-lines
+  - take-back
+- phase: When something is lost, silent or wrong
+  minutes: 8
+  steps:
+  - lost-ruling
+  - silent-feed
+  - feeds-differ
+probes:
+- step: match-log
+  first: The scout's tablet sends a goal twice, and then the goal is ruled out. What does your database hold after each one?
+  push:
+  - How would someone find out which goal was wrong?
+  - Two taps arrive at the same moment. What stops them mixing up?
+  good: Stores every event with an id, refuses an id it has seen, and records a ruling as a new event that names the goal. Counts the goals that stand. Gives each event the next number, in one transaction with the id check.
+- step: many-feeds
+  first: A scout and a data provider both report the same goal. What does your system do with the second report?
+  push:
+  - The slower feed is often {{feed_lag_s}} behind. Does that change your answer?
+  good: Trusts one feed for each match and keeps the other's events aside, without counting them. Sees that waiting for both breaks the promise of {{promise_s}}, and that ids differ between feeds.
+- step: push
+  first: The goal is saved. How does an open page find out?
+  push:
+  - What does your choice cost when nothing is happening in the match?
+  - What would make you choose the other way?
+  good: Either choice, with its cost. Asking a server that has the newest score every {{poll_s}} can keep the promise, since the save and the network take about a second and a half more. But it makes {{poll_rate}}, nearly all of them empty. Asking a CDN copy can't keep it, because the copy's age is added to the wait. An open connection saves the wait, and costs a connection for every fan. Server-sent events are enough, since fans only listen.
+- step: many-gateways
+  first: One server holds {{conn_capacity}}. How does one goal reach every fan of the biggest match?
+  push:
+  - How does the part that saves the goal know where to send it?
+  - One of those servers wasn't listening when you sent it. What happens?
+  good: Runs about {{gateways}} with room to spare, publishes each update once to a channel for the match, and lets each gateway write to its own fans. Saves to the log before publishing. Sees that the channel keeps nothing. Each gateway asking the log every second is fine too, if they say it adds up to a second.
+- step: refresh-spike
+  first: A goal goes in, and the crowd opens the page. Walk me through what your database sees.
+  push:
+  - How old can the page be that a fan gets?
+  - What happens at the moment that copy runs out?
+  good: Makes the page once, keeps it in a CDN for about a second, and lets one request from each city through while the rest wait. States the age, up to {{stale_s}}. Notices that the gateways mustn't read the log for each new connection.
+- step: newest-wins
+  first: A fan's page gets 2–1 from one place, and then 1–1 from another. Which should it show?
+  push:
+  - What if the goal really has been ruled out?
+  - Could you decide by time?
+  good: Puts the number of the newest update in every score, and keeps the higher number. Explains that the higher score is wrong after a ruling, and that a sending time says nothing about the age of the score inside.
+- step: missed-lines
+  first: A fan's phone has no signal for 45 seconds. What's on the page when it's back?
+  push:
+  - What does the phone send you, exactly?
+  good: Sees that the score is right after one message, but the lines aren't. The page sends the last line it has with no gap before it, not the number of its score, and the gateway sends the rest from memory, or a fresh page after a long absence.
+- step: take-back
+  first: The goal is ruled out. What does a fan see change?
+  push:
+  - What about someone who opens the page ten minutes later?
+  good: Sends the ruling as a new update that names the goal's. The page changes the score, crosses out the line and gives the reason. A page opened later shows the same. Doesn't delete the row.
+- step: lost-ruling
+  first: One of your servers missed the ruling, and now it's half-time. What do its fans see, and for how long?
+  push:
+  - What if the update was saved, but never sent out at all?
+  - The server is fine, but the phone's connection died without a sign. Now what?
+  good: Knows no later update will show the gap for 15 minutes. Has each gateway compare its newest numbers with the log every couple of seconds, all its matches in one query, and tell each fan what it has checked. If the log hasn't answered for a few seconds, it says that too. A page that hears nothing says its score isn't current.
+- step: silent-feed
+  first: The lead feed has sent nothing for two minutes. What do you do?
+  push:
+  - The old feed comes back, and sends everything it saved. What happens to that?
+  - The old feed's last goal went in just before it stopped. The other feed reports it a moment after the switch. What's the score?
+  - What if neither feed is sending anything?
+  good: Can't tell a quiet match from a dead feed by events, so asks feeds for a regular sign of life, and switches after about {{silent_s}} of silence. The log checks who leads in the same transaction as the write, so the old lead's late events are refused. For a few minutes after a switch, a goal from the new lead is first compared with the old lead's goals in the log, by team, order and time, so it isn't counted twice. If no feed is left, pages say "updates paused", and a person is called.
+- step: feeds-differ
+  first: Your two feeds have a different number of goals. What does the fan see, and who sorts it out?
+  push:
+  - How do you know that two reports are the same goal?
+  - When is a difference just one feed being slow?
+  - Both feeds have the goal, but only one says it was ruled out. Who notices?
+  good: Pairs goals by team, order and time, with ruled-out goals included. Adds a goal the new lead has and the log lacks. Treats a goal that only one feed has ruled out as a difference too. Waits about {{differ_s}} before calling a difference real, then marks the goal as being checked, and has a person decide. A late report that makes a pair clears the mark.
+- step: crash-halfway
+  first: The server that works out the score dies just after a goal reaches you. Is the goal lost?
+  good: No. The adapter confirms to the feed only after saving. Another running copy of the service looks for saved events that aren't in the log, and the id check makes a second try safe.
+- step: budget
+  first: Add up the seconds for me, from the feed to the phone, on a bad day.
+  good: 'Sums the slow end of each part: about {{path_total}}, and {{repair_total}} when the channel loses the update and the check has to find it. Both fit in {{promise_s}}.'
+- step: full-gateways
+  first: A server holding {{fans_per_gateway}} dies in the middle of the match. What happens next?
+  good: Its pages wait a random few seconds and connect to others, which have room to spare and answer from memory. If none has room, pages ask the CDN on a timer, and the promise isn't kept for them.
+- step: log-machine
+  first: The database that holds your record of the match fails. What could go wrong with the numbers?
+  good: If the copy is behind, it can give out a number that's already in use, and pages would ignore the new one. So an update counts as saved only when a second machine has it too. Scores say "unconfirmed" until the copy takes over, and connections stay open.
+wrong_roads:
+- says: Add one to the score when a goal arrives, and take one off for a ruling
+  exposes: A goal sent twice leaves the wrong score, and nothing shows why.
+  shows: score-row@row
+- says: Take events from both feeds, and drop repeats by id
+  exposes: The two feeds use different ids for the same goal.
+  shows: one-goal@both
+- says: Keep whichever score is higher
+  exposes: It works until a goal is ruled out, and then the page is stuck on the wrong score.
+- says: The next update will put any screen right
+  exposes: At half-time the next update is 15 minutes away.
+  shows: half-time@missed
+- says: Switch feeds when no event has come for a minute
+  exposes: Half-time looks just like a dead feed.
+- says: Delete the goal's row when it's ruled out
+  exposes: Pages that already show the goal never hear that it's gone.
+levels:
+  mid: Saves events in one place, pushes updates to open pages through several gateways, and keeps the page in a CDN. Sends the new score when a goal is ruled out. With help, sees that an old copy can replace a new score.
+  senior: Stores events rather than a total, and gives each a number. Uses that number so an old score never wins, and so a fan gets the lines they missed. Sizes the gateways and the crowd after a goal. Shows the ruling on the goal's own line.
+  staff: Asks unprompted what happens to a screen that misses the ruling at half-time, and has every copy checked against the log or marked as unsure. Handles a silent feed, its late events, and two feeds that disagree. Adds up the seconds with a repair included, and says what each choice costs.
+rubric:
+- dimension: requirements
+  strong: Asks how fast, how many on one match, where events come from, and what a fan should see when a score is corrected.
+  weak: Designs a page that shows scores, and never asks about corrections or the size of one match.
+  level:
+    mid: Asks about speed and the number of fans.
+    senior: Asks what a correction should look like, and how much of the crowd is on one match.
+    staff: Also asks what a page should say when it can't be sure of its score.
+- dimension: estimation
+  strong: Sees that writing is tiny and reading is huge, and sizes the gateways and the crowd after a goal when each decides something.
+  weak: Splits the database for writes, or does long sums that decide nothing.
+  level:
+    mid: Compares the fans on one match with what one server holds.
+    senior: Sizes the crowd after a goal against one database, and says how much reaches it.
+    staff: Adds up the whole path in seconds at its slow end, with a lost update included.
+- dimension: architecture
+  strong: One numbered log, one lead feed, a channel per match, gateways, and a copy of the page in a CDN, each tied to a need.
+  weak: Every page reads the database, or one server holds every connection.
+  level:
+    mid: Reaches several gateways and a cached page.
+    senior: Saves to the log before publishing, and keeps the crowd away from the database.
+    staff: Adds the gateways' check on the log and the watch on the feeds, and says why each exists.
+- dimension: deepDive
+  strong: Follows the ruling as carefully as the goal, and finds the screen that never hears about it.
+  weak: Says that the next update will fix it.
+  level:
+    mid: Sees the problem of an old score arriving late, once shown a case.
+    senior: Uses the update numbers for old scores and for missed lines, and knows why they need two numbers.
+    staff: Covers the lost ruling, the old lead's late events and the two feeds that differ, each with a time.
+- dimension: tradeoffs
+  strong: Says what push costs against asking on a timer, how old a cached page is, and what waiting before a switch buys.
+  weak: Calls one choice right and the rest wrong, with no cost for any.
+  level:
+    mid: Names one cost of an open connection for every fan.
+    senior: Says when asking on a timer would be enough.
+    staff: Names a cost for every choice unasked, including the person at the desk.
+- dimension: communication
+  strong: Follows one goal through the design, and says what breaks before adding each part.
+  weak: Draws the final picture first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design, one problem at a time.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, give a case instead: the tablet that sends twice, the phone in a tunnel, the server that missed the ruling at half-time. Asking on a timer is a fair answer to the fourth step. So is each gateway asking the log every second. Ask what they cost, and move on. Two ideas that both fail for a lost ruling are waiting for the next update, and a channel that stores messages, which still misses an update that was never sent out. Don''t say that either one could work. Most candidates design the goal and forget the ruling, so save eight minutes for the last phase. A candidate who puts a time on each score should be asked how old the score inside is. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes.'

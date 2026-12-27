@@ -1,0 +1,170 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a site that shows live scores and commentary for {{matches}} at once, to {{peak_fans}}. An update must reach an open page within {{promise_s}} of a feed telling you. A score that turns out to be wrong must be put right on every screen, and fans must see what changed.
+plan:
+- part: 'Scope: how fast, how many, what a correction looks like'
+  minutes: 5
+- part: Taking events in, and what you store
+  minutes: 8
+- part: Reaching every open page, and the crowd after a goal
+  minutes: 13
+- part: Old scores, missed lines and rulings
+  minutes: 11
+- part: Lost updates and feeds that fail
+  minutes: 8
+checkpoints:
+- id: sent-twice
+  case: It's 1–1. The scout's tablet sends Larkfield's goal twice, and then the goal is ruled out. What does your score say?
+  passes: 1–1. The second copy has the same id and is refused, and the ruling cancels the goal by name.
+  steps: [match-log]
+  hints:
+  - What can tell the second copy from a second goal?
+  - Store what happened, not the total.
+  - Keep a row for each event with an id. A ruling is a row that names the goal it cancels. Count the goals that stand.
+- id: two-sources
+  case: The scout reports a goal as A-19. A data provider reports the same goal as B-507, {{feed_lag_s}} later. How many goals do you count, and when?
+  passes: One, as soon as the first trusted feed reports it. The other report is kept aside.
+  steps: [many-feeds]
+  hints:
+  - The ids differ, so checking ids won't help.
+  - Do both feeds need a say in the score?
+  - Give each match one lead feed. Save the other's events, and don't count them.
+- id: no-refresh
+  case: A goal is saved while Nadia looks at her page. She doesn't touch the phone. How long until she sees it, and what did that cost while nothing happened?
+  passes: Within {{promise_s}}, and you can name the cost, whether open connections or empty requests.
+  steps: [push]
+  hints:
+  - Who speaks first, the page or the server?
+  - The page can ask on a timer, or keep a connection open.
+  - Keep one connection open for each page and send updates down it. Asking a server with the newest score every {{poll_s}} also keeps the promise, with nearly all requests empty.
+- id: big-match
+  case: '{{big_match_fans}} are on one match, and one server holds {{conn_capacity}}. How many times does your score service send one goal?'
+  passes: Once, to a channel. Each gateway gets a copy, and writes to its own fans.
+  steps: [many-gateways]
+  hints:
+  - Should the score service know where each fan is connected?
+  - Let the servers that hold the fans ask for the matches they need.
+  - Publish once to the match's channel. Every gateway with a fan of the match subscribes.
+- id: crowd
+  case: After a goal, you get {{spike_rate}}. Then twice as many. How much does the load on your database change?
+  passes: Hardly at all. A CDN answers from a copy that each city renews every second, and only one request from each city goes through.
+  steps: [refresh-spike]
+  hints:
+  - How different are the pages they want?
+  - Make it once, and keep it near the fans for a short time.
+  - Keep a copy in the CDN for {{hold_s}}. When it runs out, one request renews it and the others wait.
+- id: old-copy
+  case: Omar's page shows 2–1. Then an older copy arrives that says 1–1. Later the goal is ruled out, and 1–1 arrives again. What does the page show each time?
+  passes: 2–1 the first time, and 1–1 the second. It compares update numbers, not scores.
+  steps: [newest-wins]
+  hints:
+  - The two 1–1s look the same. What's different about them?
+  - Each was made from a different point in the log.
+  - Put the newest update's number in every score, and ignore a score with a lower one.
+- id: in-a-tunnel
+  case: Nadia has line 41. She loses signal, and misses 42 and 43. Her page connects again and shows the right score. Does she get the two lines?
+  passes: Yes. Her page sends 41, the last line with no gap before it, and gets everything after it.
+  steps: [missed-lines]
+  hints:
+  - The score is right. What else is on the page?
+  - The page has to say where its gap begins.
+  - Keep two numbers, one for the score and one for the last line without a gap. Send the second when connecting.
+- id: line-and-score
+  case: The goal is ruled out. The score goes back to 1–1. What happens to the line that says "Goal, Duarte"?
+  passes: It's crossed out, with the reason beside it, on open pages and on pages opened later.
+  steps: [take-back]
+  hints:
+  - Would the page agree with itself?
+  - The ruling has to say which goal it's about.
+  - Send the ruling with the number of the goal's update. The page crosses out that line and shows why.
+- id: quiet-half-time
+  case: One gateway misses the ruling, and then it's half-time for 15 minutes. How long do its fans see 2–1?
+  passes: A few seconds. The gateway compares its newest number with the log on a short timer.
+  steps: [lost-ruling, budget]
+  hints:
+  - What would normally show that something was missed?
+  - Nothing new is coming, so someone has to ask.
+  - Every {{check_s}}, each gateway asks the log for the newest number, and reads what it lacks.
+- id: dead-connection
+  case: A phone's connection dies without a sign. The page still shows a score. What does the fan see after half a minute?
+  passes: A score that's grey and says "reconnecting", or a fresh one. Never an old score that looks live.
+  steps: [lost-ruling]
+  hints:
+  - How would the page know that it stopped hearing from you?
+  - Silence has to mean something.
+  - Send a small message every {{beat_s}}. A page that hears none for {{grey_s}} turns grey and connects again.
+- id: quiet-or-dead
+  case: The lead feed sends nothing for two minutes in the second half. When do you switch, and why not at half-time?
+  passes: You switch on missing signs of life, not on missing events. Half-time has no events, but the feed still says it's there.
+  steps: [silent-feed]
+  hints:
+  - What do a dull match and a dead feed have in common?
+  - Ask the feed for something it sends even when nothing happens.
+  - Have each feed say "still here" every {{beat_s}}. Switch after {{silent_s}} of silence.
+- id: late-taps
+  case: You've switched to the provider. Tom's tablet comes back, and sends the goals it saved. What happens to them?
+  passes: The log refuses them, because Tom's feed no longer leads. They're kept aside, and pair up with the provider's.
+  steps: [silent-feed, feeds-differ]
+  hints:
+  - Are those goals in the log already, under another id?
+  - The log has to know who leads at the moment it adds a row.
+  - Check the lead in the same transaction that takes the next number.
+- id: reported-after-the-switch
+  case: Tom's tablet logs a goal, and goes silent. You switch to the provider. A few seconds later it reports the same goal, with its own id. What does the score say?
+  passes: One goal. The new lead's goal pairs with Tom's, which is in the log already, so nothing is added.
+  steps: [feeds-differ]
+  hints:
+  - Can the id check help here?
+  - The provider leads now, so its goals go into the log. What should you look for first?
+  - For a few minutes after a switch, compare each new goal with the old lead's goals in the log, by team, order and time. If they pair, add nothing.
+- id: one-goal-more
+  case: One feed has a goal, and the other doesn't. What does the fan see now, and after {{differ_s}}?
+  passes: At first, the lead's score. After that, the goal is marked as being checked, until a person decides.
+  steps: [feeds-differ]
+  hints:
+  - Right after a goal, is a difference strange?
+  - Give the slower feed time, and then stop guessing.
+  - Pair the goals by team, order and time. If one has no partner after {{differ_s}}, mark it and ask a person.
+- id: ruling-on-one-side
+  case: Both feeds have the goal. The standby says it was ruled out, and the lead says nothing. What does the fan see after {{differ_s}}?
+  passes: The goal marked as being checked, and a person decides. The wrong score doesn't stay up unnoticed.
+  steps: [feeds-differ]
+  hints:
+  - Every goal has a partner. Do the two sides agree?
+  - Compare what each feed says about the goal, not only whether it has it.
+  - Treat a pair with one side ruled out like a goal with no partner. Wait, mark it, and ask a person.
+- id: crash-in-between
+  case: The adapter saves a goal and tells the feed "got it". Then the score service dies before the goal is in the log. The feed is fine. Is the goal lost?
+  passes: No. Another copy of the service looks for saved events that aren't in the log, and adds it.
+  steps: [crash-halfway]
+  hints:
+  - The feed won't send it again. Where does the goal still exist?
+  - Someone has to compare what was saved with what was counted.
+  - Look in the feed store every few seconds for the lead's events that aren't in the log. The id check makes a second try safe.
+self_check:
+  mid:
+  - I asked how fast, how many on one match, and what a correction looks like.
+  - I pushed updates to open pages, and said what that costs.
+  - I used several gateways, with one message to each.
+  - I kept the crowd after a goal away from the database.
+  senior:
+  - I stored events, and worked the score out from them.
+  - I numbered every update, and an old score never replaces a new one.
+  - A fan who loses signal gets the lines they missed.
+  - A ruling changes the goal's own line as well as the score.
+  - I counted one goal once when two feeds reported it.
+  staff:
+  - I found the screen that misses a ruling at half-time, and gave a time for fixing it.
+  - Every screen is checked, or says that it isn't.
+  - I told a quiet match from a dead feed, and refused the old lead's late events.
+  - I settled two feeds that disagree, and said who decides.
+  - I added up the seconds with a lost update included.
+variants:
+- id: basketball
+  title: Basketball, with a score every half-minute
+  change: Points come in ones, twos and threes, many times a minute. A shot can change from three points to two after a review. What changes in the log and in the page?
+- id: election-night
+  title: Election night
+  change: Thousands of places report their counts through the evening, and some counts are corrected. Everyone watches the same few totals. What stays the same?
+- id: own-feed-only
+  title: No scouts, and one provider
+  change: Every match has a single feed. What can you no longer notice, and what do you tell the fan?
