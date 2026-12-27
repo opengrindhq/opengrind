@@ -1,12 +1,14 @@
 class Solution {
     public boolean hasIncreasingSubarrays(int[] nums, int k) {
         int n = nums.length;
-        int[] run = new int[n]; // length of the strictly increasing stretch that ends at each index
+        int[] stretch = new int[n]; // how many values the rising stretch ending at each index holds
         for (int i = 0; i < n; i++) {
-            run[i] = (i > 0 && nums[i] > nums[i - 1]) ? run[i - 1] + 1 : 1;
+            stretch[i] = (i > 0 && nums[i] > nums[i - 1]) ? stretch[i - 1] + 1 : 1;
         }
         for (int a = 0; a + 2 * k <= n; a++) {
-            if (run[a + k - 1] >= k && run[a + 2 * k - 1] >= k) {
+            int first = stretch[a + k - 1];
+            int second = stretch[a + 2 * k - 1];
+            if (first >= k && second >= k) {
                 return true;
             }
         }

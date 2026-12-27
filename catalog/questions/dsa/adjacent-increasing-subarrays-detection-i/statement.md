@@ -1,11 +1,13 @@
-You get a list of integers, `nums`, and a window size, `k`.
+You get a list of integers, `nums`, and a window size, `k`. A window is any `k` neighbouring values.
 
-Look for two windows of length `k` that sit side by side. The first window starts at some index `a`, and the second starts right after it, at index `a + k`. Both windows must be strictly increasing, meaning each number is larger than the one before it. Equal neighbours do not count as increasing.
+A window rises when every value in it, after the first, is larger than the value before it. Equal neighbours do not count as rising. A window of one value always rises.
 
-Return true if two such windows exist, and false otherwise.
+<figure data-figure="question"></figure>
+
+Return true if there are two windows, one right after the other, that both rise. If the first starts at index `a`, the second starts at index `a + k`. Otherwise return false.
 
 ## Constraints
 
 - `2 <= nums.length <= 100`
-- `1 < 2 * k <= nums.length`
+- `1 <= k <= nums.length / 2`
 - `-1000 <= nums[i] <= 1000`
