@@ -1,9 +1,11 @@
-Integers arrive one at a time in a stream. Build a class that is set up with a target `value` and a length `k`. Each time a new integer arrives, the class reports whether the last `k` integers in the stream are all equal to `value`.
+Integers arrive one at a time. After each one, say whether the last `k` integers are all equal to a target `value`.
 
-The class has two parts:
+Implement the `DataStream` class:
 
-- The constructor takes `value` and `k` and starts with an empty stream.
-- `consec(num)` adds `num` to the stream. It returns `true` if the last `k` integers are all equal to `value`, and `false` otherwise. If fewer than `k` integers have arrived, the answer is `false`.
+- `DataStream(int value, int k)` sets the target and the length, and starts with an empty stream.
+- `boolean consec(int num)` adds `num` to the end of the stream. It returns `true` if the last `k` integers, `num` included, are all equal to `value`. Otherwise it returns `false`. If fewer than `k` integers have arrived, it returns `false`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
