@@ -9,8 +9,9 @@ public:
         vector<vector<pair<int, double>>> graph(n);
         for (size_t i = 0; i < pairs.size(); i++) {
             int a = pairs[i][0], b = pairs[i][1];
+            double back = 1.0 / rates[i];
             graph[a].push_back({b, rates[i]});
-            graph[b].push_back({a, 1.0 / rates[i]});
+            graph[b].push_back({a, back});
         }
         vector<double> amount(n, -1.0);
         amount[source] = 1.0;
@@ -20,9 +21,10 @@ public:
             int cur = q.front();
             q.pop();
             if (cur == target) return amount[cur];
-            for (auto [nxt, rate] : graph[cur]) {
+            for (auto [nxt, buys] : graph[cur]) {
+                double bought = amount[cur] * buys;
                 if (amount[nxt] < 0) {
-                    amount[nxt] = amount[cur] * rate;
+                    amount[nxt] = bought;
                     q.push(nxt);
                 }
             }
