@@ -1,0 +1,742 @@
+# Serverless Platform: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# Numbers live in numbers.yaml: all are assumptions, or sums from them. A place on a host
+# is room for one environment. Every place is busy, paused or empty; a paused environment
+# gives its place up when room runs short.
+outline: 1
+question: hld-serverless-platform
+
+hard: >-
+  A call that runs for a tenth of a second needs a private place to run, and
+  making one takes over ten times as long. So the platform must have places ready
+  before anyone asks, share the room between strangers when it runs short, and
+  still account for every call when a machine dies halfway through one.
+
+way_in:
+  main: grow-by-pressure
+  also: [follow-one-thing, break-every-step]
+  why: >-
+    Everyone can picture the first design: a server that starts a program when a
+    call comes. Each part of a real platform is there because something breaks
+    that picture. Strangers' code needs walls, and walls take time to put up. That one fact
+    leads to keeping environments, then finding them, then starting them ahead of
+    time, then sharing them out. So the story follows one bakery's calls and lets
+    each problem ask for the next part. The first seven steps are about having a
+    place ready. The last four keep the promises, by breaking a run partway
+    through: before it is saved, after its work is done, after its bill is
+    written, and when a whole building goes dark.
+
+example:
+  story: >-
+    Loaf is a small online bakery with two functions. Mira orders bread, and the
+    shop calls place-order while she waits. The shop then sends an event for
+    add-stamp, which puts one stamp on her loyalty card, some time soon. Encore
+    sells concert tickets on the same platform. At 10:00 its sale opens, and its
+    calls jump from almost none to {{surge_calls}}. Each of those calls holds a seat, and takes {{surge_run_s}}, not a tenth of one.
+  small: >-
+    Mira's card has 5 stamps and should end with 6. Add-stamp writes the sixth,
+    then its host dies before it can report, so the event runs again. Without a
+    fix, she has 7. For sharing: 12 free places. Loaf wants 2, Paws, a pet
+    clinic, wants 3, and Encore wants 30. None of them holds a place yet. Fair sharing gives them 2, 3 and 7.
+  values:
+    customers: [Loaf, Paws, Encore]
+    shopper: Mira
+    functions: [place-order, add-stamp]
+    event: e-41
+    stamps_before: 5
+    free_places: 12
+    wants: [2, 3, 30]
+    gets: [2, 3, 7]
+
+scope:
+  asks:
+    - you: Does every caller wait for the answer?
+      them: Some do, like a shop with a customer at the till. Others hand us an event, get told it's accepted, and leave.
+    - you: How long may a function run?
+      them: Most take about a tenth of a second. Each function has a time limit its owner sets, up to 15 minutes.
+    - you: May one call ever run twice?
+      them: A call someone waits for, only if they send it again. An event may, after a failure, but its owner must be able to make that harmless.
+    - you: How exact must the bill be?
+      them: Never charge twice for a run. If a fault of ours loses a record, that run is free.
+    - you: If a function fails and we try again, do we charge for the second try?
+      them: Yes, if the customer's own code failed. A repeat caused by us is free.
+    - you: What should happen when one customer suddenly wants more than we have?
+      them: That customer gets a clear "too busy" for the calls that don't fit. The others shouldn't notice.
+  must:
+    - Run a customer's function for each call, and start a place for it when none is ready.
+    - Keep every event we accepted until it has run, or put it where its owner can see it failed.
+    - Charge for each run by the time it took, and never twice. A fault of ours may make a run free.
+    - Keep one customer's surge, bug or crash away from the others.
+  well:
+    - '{{peak_calls}} at peak, for {{businesses}} businesses.'
+    - A ready function answers with only a few milliseconds of ours added. A new one adds about half a second, for a function whose own setup is {{init_ms}}.
+    - One building can go dark, and live traffic carries on.
+  not_now:
+    - Chaining functions into long workflows, and databases for the functions to use.
+    - Functions that need a graphics card.
+    - Running in more than one part of the world.
+
+numbers_that_matter:
+  - n: fresh_start_ms
+    decides: 'Making a private place takes far longer than the call that needs it, so places must be ready ahead of time.'
+  - n: busy_calls
+    decides: 'This many calls are running at any moment, so the work needs hundreds of machines, and a quick way to find a free environment on them.'
+  - n: surge_places
+    decides: 'One customer can ask for more places than we have free, so someone must decide who gets the next one.'
+
+steps:
+  - id: run-one-call
+    title: Run a function when a call comes
+    reason:
+      kind: requirement
+      says: 'Loaf wants its place-order code to run when someone orders bread, and to pay nothing while nobody does.'
+    idea: >-
+      Loaf uploads its code once. We keep the file in a store, and a row in a
+      table that says where the file is, how much memory it needs and its time
+      limit. When the shop calls place-order, our server looks up the row,
+      fetches the file, starts it as a program, passes it the call and sends the
+      answer back. Then the program ends. Between calls, Loaf uses nothing but a
+      little storage.
+    moves: [simplest-design]
+    cost: The program is started again for every call.
+    leaves_open: The server runs Encore's code too, next to Loaf's. We've never seen either.
+    numbers: []
+    term: null
+    pictures: [map:run-one-call]
+    ask: Loaf uploads a function. What is the least we need to run it when a call comes, and cost Loaf nothing in between?
+    wrong:
+      - says: 'Give each customer a server of its own that is always on'
+        breaks: 'Loaf pays all night while nobody buys bread, which is what it came to us to avoid'
+    exit: What do we keep for Loaf between two calls, and what do we not keep?
+
+  - id: wall-off
+    title: Keep strangers' code apart
+    reason:
+      kind: example
+      says: >-
+        A stranger uploads a function that looks for other customers' files. File
+        permissions stop it. Then it uses a bug in the server's kernel, which every
+        program there shares, and reads Loaf's code, with the password of Loaf's
+        database in it.
+    idea: >-
+      Give each function its own environment: a microVM, a very small virtual
+      machine with its own memory, disk and kernel, the core of the operating
+      system. The stranger's code sees only its own. An environment belongs to one
+      version of one function, and is never handed to anyone else, even when it
+      is empty again. Its memory and its share of the processor are fixed, so a
+      function stuck in a loop slows only itself.
+    moves: [options-with-verdicts, wrong-answer-failing]
+    options:
+      - try: 'Run each function as its own user, or in a container'
+        verdict: 'works at a cost'
+        why: 'files and memory are kept apart, but every function still talks to one shared kernel; fine for one company''s own code, thin for strangers'''
+      - try: 'Give each customer whole machines'
+        verdict: 'works at a cost'
+        why: 'a strong wall, and a mostly idle machine for every small bakery'
+      - try: 'Run each function in a microVM'
+        verdict: 'our pick'
+    cost: >-
+      A new environment takes {{fresh_start_ms}}: start the microVM, start the
+      language, fetch the code, and run the function's own setup.
+    leaves_open: Every call now pays for that start before its code runs.
+    numbers: [fresh_start_ms]
+    term: microvm
+    pictures: [map:wall-off, walls]
+    ask: Strangers' programs share our server. What should stand between them?
+    wrong:
+      - says: 'Containers'
+        works_at_a_cost: 'they share one kernel, so a single bug in it lets a stranger through to everyone on the machine'
+      - says: 'Scan the code before we run it'
+        breaks: 'no scan can tell every harmful program from a harmless one, and it does nothing about a bug'
+    exit: What does a container share that a microVM doesn't, and why does it matter here?
+
+  - id: keep-it
+    title: Keep the environment for the next call
+    reason:
+      kind: number
+      n: fresh_start_ms
+      against: run_ms
+      says: 'Mira waits {{fresh_start_ms}} for code that runs for {{run_ms}}.'
+    idea: >-
+      Don't throw the environment away when a call ends. Pause it with the program
+      still loaded, and give it Loaf's next call for the same function. That call starts almost at
+      once. A call that finds no free environment still waits for a new one: a
+      cold start. An environment runs one call at a time, so two calls at the same
+      moment need two. If the code crashes or runs past its time limit, that one environment is
+      thrown away, and no other call is touched. An environment belongs to one
+      version of the code. After an upload, new calls ask for the new version, so
+      old environments get no more of them.
+    worked: >-
+      Mira's order is the first of the day. It gets a new environment, E1, and
+      waits. A second order comes after hers is done, and E1 answers it at once. A
+      third comes while E1 is still busy with the second. It can't share, so E2 is
+      started, and that shopper waits like Mira did.
+    moves: [breaking-number, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Run many calls in one environment at once'
+        verdict: 'works at a cost'
+        why: 'fewer cold starts, but the calls share memory and processor, one crash ends them all, and customers must write code that allows it'
+      - try: 'Keep it, and give it one call at a time'
+        verdict: 'our pick'
+    cost: >-
+      A paused environment holds memory that earns nothing. And the program's
+      memory outlives the call, so Loaf's code must not leave one shopper's
+      details lying in it.
+    leaves_open: That works on one server. How many calls run at once, and do they fit?
+    numbers: [fresh_start_ms, run_ms]
+    term: cold-start
+    pictures: [map:keep-it, reuse]
+    ask: Starting takes over ten times as long as running. How can the next call skip the start?
+    wrong:
+      - says: 'Keep a few environments ready for any customer'
+        works_at_a_cost: 'it saves starting the microVM and the language, but Loaf''s code and its own setup still come after the call, every time'
+      - says: 'Let one environment take many calls at once'
+        works_at_a_cost: 'calls share memory, and one crash ends them all'
+    exit: An environment is ready and yet an order still has a cold start. How can that be?
+
+  - id: find-one
+    title: Find a free environment on many machines
+    reason:
+      kind: number
+      n: busy_calls
+      against: envs_per_host
+      says: >-
+        Calls a second times seconds each gives the calls running at once:
+        {{busy_calls}}. One machine has room for {{envs_per_host}}.
+    idea: >-
+      Spread the environments over hundreds of machines, called hosts. Routers
+      take the calls. But which host has a free environment for place-order? An
+      assigner keeps that list in memory: each environment, its host, and
+      whether it's free. The router asks, and the assigner picks a free one and
+      marks it busy in one step, so two calls can't get the same one. If none is free, it asks a host with room to
+      start one. One assigner answers {{assigner_rate}}, so we need {{assigners}}. The
+      function's id picks which one, through a small table every router has a copy of. A
+      function too busy for one assigner is split over a few, and each has its
+      own environments. The host has the last word: it refuses a second call for a
+      busy environment. So a list that's a moment out of date costs one more ask, never two
+      calls in one environment. Each host sends a sign of life every second. After {{host_silence_s}} of
+      silence, its environments leave the list and waiting callers are told their calls failed.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Send each call to any host'
+        verdict: breaks
+        why: 'few hosts hold a place-order environment, so most of Loaf''s calls would start a new one'
+      - try: 'Let each router remember the environments it used'
+        verdict: 'works at a cost'
+        why: 'no extra ask, but a free environment one router knows is hidden from the others, so there are more cold starts'
+      - try: 'Keep the list in a database'
+        verdict: 'works at a cost'
+        why: 'two disk writes for every call, for facts that are stale in a tenth of a second'
+      - try: 'Keep it in the memory of one assigner for each function'
+        verdict: 'our pick'
+    cost: >-
+      Every call asks the assigner first, about a millisecond. And an assigner can
+      stop. A standby hears the same news from the hosts and takes over, but
+      calls for those functions wait a few seconds.
+    leaves_open: Finding a free one is quick. When there is none, a shopper still waits for a whole start.
+    numbers: [peak_calls, busy_calls, envs_per_host, assigner_rate, assigners, host_silence_s]
+    term: littles-law
+    pictures: [map:find-one, one-claim]
+    ask: Hundreds of machines hold environments. A call for place-order arrives. How do we find a free one that already has Loaf's code?
+    wrong:
+      - says: 'Use a load balancer that picks any machine'
+        breaks: 'most machines have no environment for this function, so almost every call is a cold start'
+      - says: 'Look for a free one, then mark it busy'
+        breaks: 'two calls can both look before either marks, and both get the same one. Looking and marking must be one step'
+    exit: Why may the assigner's list be a little wrong without two calls landing in one environment?
+
+  - id: start-early
+    title: Do most of the start before the call
+    reason:
+      kind: number
+      n: fresh_start_ms
+      says: 'A call that finds nothing free still takes {{fresh_start_ms}} to start. Which parts of that need to wait for the call?'
+    idea: >-
+      Split the start into its four parts. The first two, starting the microVM and the
+      language, are the same for every customer. So each host keeps a warm pool: a few
+      environments already started, with nobody's code in them. A call takes one,
+      and the host starts another to replace it. The third part, fetching the code, is
+      mostly distance, so keep copies of the code in a cache near the hosts, filled when
+      the code is uploaded. The fourth, the function's own setup, is Loaf's code. Only
+      that must still run while the shopper waits. The new start takes {{quick_start_ms}}.
+    moves: [cost-split, breaking-number]
+    cost: >-
+      The pool takes memory on every host, for each language we offer and each
+      memory size: a function's memory limit is rounded up to one of a few. Loaf's setup takes
+      {{init_ms}}, and a function with a slower setup starts slower. Once an
+      environment has had Loaf's code in it, it never goes back in the pool.
+    leaves_open: This needs hosts with room. What if they're all full?
+    numbers: [fresh_start_ms, init_ms, quick_start_ms]
+    term: warm-pool
+    pictures: [map:start-early, start-parts]
+    ask: A start has four parts. Which of them can be done before we know whose call it is?
+    wrong:
+      - says: 'Keep a free environment for every function at all times'
+        breaks: 'most functions are hardly ever called, so most of our memory would hold code nobody is using'
+      - says: 'Ping every function every few minutes so it stays ready'
+        works_at_a_cost: 'it keeps one environment ready; the second order at the same moment still waits'
+    exit: Which part of the start is left for the shopper to wait for, and why that one?
+
+  - id: grow-shrink
+    title: Add machines before they are needed
+    reason:
+      kind: number
+      n: host_join_min
+      says: 'A new environment takes half a second. A new machine takes {{host_join_min}} to join, and no shopper waits that long.'
+    idea: >-
+      Every place on a host is busy with a call, holds a paused environment, or is empty.
+      Grow at two speeds. Environments follow the calls: started when none is
+      free, removed after {{idle_minutes}} without a call, or sooner if room is short. Machines can't follow
+      the calls, so they stay ahead of them. We keep enough empty room for the
+      growth that can come while new machines are joining: {{growth_per_min}} for
+      {{host_join_min}}, or {{spare_places}}. A scaler watches the empty room,
+      not how busy the machines are. When it drops below that line, it adds
+      machines. When there is far more, it empties one: no new environments go
+      there, the calls on it finish, and the machine is given back.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: 'Add machines when the ones we have are full'
+        verdict: 'works at a cost'
+        why: 'until the new ones join, every new environment pushes out a paused one, which is a cold start later; when those are gone too, calls fail'
+      - try: 'Add them by the clock, from last week''s pattern'
+        verdict: 'works at a cost'
+        why: 'good for the evening rush, and blind to a surprise; it goes on top of the spare room'
+      - try: 'Keep room for the growth that fits in one join'
+        verdict: 'our pick'
+    cost: >-
+      The spare machines are paid for and earn nothing. They buy fewer cold starts, and a margin for a surprise. A function called less
+      often than every {{idle_minutes}} has a cold start every time. And a machine
+      may take up to {{max_run_min}} to empty, the longest a call can run.
+    leaves_open: The spare room covers normal growth. It belongs to nobody, so the first to ask can take it all.
+    numbers: [host_join_min, growth_per_min, spare_places, idle_minutes]
+    term: autoscaling
+    pictures: [map:grow-shrink, places, spare-room]
+    ask: A new machine takes {{host_join_min}} to join. How much empty room should we keep?
+    wrong:
+      - says: 'Add machines when the processors are 80% busy'
+        breaks: 'paused environments use memory and no processor, so the machines can be full while they look idle'
+      - says: 'Double everything'
+        works_at_a_cost: 'safe and far too dear: it''s the join time that decides, not the size'
+    exit: If machines joined in one minute instead, what would change, and by how much?
+
+  - id: share-fairly
+    title: Share the free room when it runs short
+    reason:
+      kind: number
+      n: surge_places
+      against: free_room
+      says: >-
+        At 10:00, our busiest hour, Encore's sale opens. Its calls take {{surge_run_s}} each, so it wants
+        {{surge_places}}. Even if every paused environment makes way, we have {{free_room}}. A minute later
+        Loaf needs two, and there is nothing left.
+    idea: >-
+      Until now each assigner chose a host by itself, and none saw a customer as a
+      whole. Put one part, the placer, in charge of every new environment. It knows
+      how many each customer holds. While room is plentiful, everyone gets what
+      they ask for. When it runs short, the next free place goes to the waiting
+      customer who holds the fewest. Small customers fill up first, and the big one
+      gets everything that's left. Running calls are never stopped, so places come
+      free only as calls end, when the placer takes some back while others wait. Those calls can be long. So the last {{reserve_share}} of
+      the free room is kept for customers who hold less than an equal share. A
+      call that gets no place within {{place_wait_s}} is refused with "too busy, try
+      again later", and counted where its owner can see it.
+    worked: >-
+      12 free places. Loaf wants 2, Paws 3, Encore 30, and nobody holds any yet.
+      Give one each, again and again. After two rounds Loaf has its 2. After
+      three, Paws has its 3. That's 8 places given. Encore takes the last 4, and
+      ends with 7. First come, first served would have given Encore all 12.
+    moves: [breaking-number, tiny-example, options-with-verdicts]
+    options:
+      - try: 'First come, first served'
+        verdict: breaks
+        why: 'Encore asks first, and for more than there is'
+      - try: 'A cap for each customer, and nothing else'
+        verdict: 'works at a cost'
+        why: 'a cap that guarantees everyone room is {{equal_cap}} each, useless to Encore; the usual cap of {{usual_cap}} adds up to {{caps_total}}, far more than we have'
+      - try: 'The next place goes to whoever holds the fewest'
+        verdict: 'our pick'
+        why: 'the cap stays, as a guard against a runaway bug; Encore had its own raised before the sale'
+    cost: >-
+      Part of Encore's sale is turned away until more machines join. A customer who
+      knows its hour can pay to have room held. And paused environments made way,
+      so some quiet functions elsewhere have a cold start.
+    leaves_open: Encore's callers are told no, and can try again. An event's sender has already left.
+    numbers: [surge_calls, surge_run_s, surge_places, free_room, reserve_share, place_wait_s, usual_cap, caps_total]
+    term: max-min-fairness
+    pictures: [map:share-fairly, share-rounds, surge-room]
+    ask: Encore wants half as much again as the room we have free. Loaf wants two places. Who gets the next free one?
+    wrong:
+      - says: 'Give every customer a cap'
+        works_at_a_cost: 'small enough to guarantee room, it is useless to a big customer; big enough to be useful, the caps add up to far more than we own'
+      - says: 'Split the room equally'
+        breaks: 'Loaf''s part would sit empty while Encore turns shoppers away'
+    exit: Why does Loaf get everything it asked for, and Encore only part, without anyone setting a limit for either?
+
+  - id: accept
+    title: Keep every event we said yes to
+    reason:
+      kind: example
+      says: >-
+        The shop sends the event for Mira's stamp. A router says "accepted", and
+        the shop moves on. The router restarts with the event in its memory. The
+        stamp never comes, and nobody knows.
+    idea: >-
+      Write first, then say yes. The router puts the event in a durable queue,
+      with a copy in each of three buildings, and answers "accepted" once two of
+      them have it on disk. So losing any one building loses no event. A dispatcher claims the event, gets an environment as a router
+      does, and runs it. The claim lasts {{claim_s}} and is renewed while the call
+      runs and its host sends signs of life. If the dispatcher dies or the host goes silent, the claim runs out and the
+      event is claimed again. An event that finds no place stays in the queue, and that is not one of its tries. An event leaves the queue in two ways only: its run finished, or it
+      is set aside in a list its owner can see. It's set aside after three tries in which the
+      customer's code failed, with a longer wait before each, or after {{event_life_h}} of waiting.
+    moves: [wrong-answer-failing, break-it]
+    cost: >-
+      The write adds a few milliseconds before "accepted". Events can wait behind
+      others, so each customer's events wait in a line of their own, taken from in turn, and Encore's
+      million don't hold up Mira's one. And an event can now run twice.
+    leaves_open: A claim that runs out says only that we heard nothing. The run may have finished.
+    numbers: [claim_s, event_life_h]
+    term: dead-letter-queue
+    pictures: [map:accept, 'event-path:accept']
+    ask: Nobody waits for an event's answer. When may we say "accepted"?
+    wrong:
+      - says: 'As soon as the router has it'
+        breaks: 'a restart loses it, after we said yes, and nobody is told'
+      - says: 'After the function has run'
+        works_at_a_cost: 'then the shop waits for the stamp, and events exist so that it doesn''t have to'
+    exit: What are the only two ways an event can leave the queue?
+
+  - id: run-again
+    title: Run it again without doing the work twice
+    reason:
+      kind: example
+      says: >-
+        Add-stamp put the sixth stamp on Mira's card. Then its host died, before it
+        could say so. The claim ran out, and the event ran again. Mira has seven.
+    idea: >-
+      We can't tell "died before the work" from "died after it". So we always run
+      an accepted event again, and make the repeat recognisable: every event gets
+      an id when it's accepted, and every run of it gets the same id. The function
+      inserts that id as a unique key in the same database transaction as its work. So only
+      one run can commit, even if two run at once: the other's insert is refused, and it changes nothing. If the work happens elsewhere,
+      such as a payment, the function passes the id along. A waiting caller is
+      different: once the code may have started, we don't run it again. We say it
+      failed and may have run, and the caller decides. A caller can send an id of its own
+      with the call, so the function recognises an order sent again.
+    worked: >-
+      Event e-41. Run 1 saves "e-41" and changes 5 stamps to 6 in one transaction,
+      then the host dies. Run 2 tries to insert "e-41", is refused, takes that as already done, and finishes.
+      The card says 6. Had the host died before the transaction, nothing would be
+      saved, and run 2 would do all of it.
+    moves: [tiny-example, options-with-verdicts, real-sql]
+    options:
+      - try: 'Never run an event twice'
+        verdict: breaks
+        why: 'if the host died before the work, Mira''s stamp is lost'
+      - try: 'Promise that the code runs exactly once'
+        verdict: breaks
+        why: 'after a silence, nobody can tell whether the work was done, so no platform can keep that promise for work outside it'
+      - try: 'Run it again with the same id'
+        verdict: 'our pick'
+    cost: >-
+      The customer has to do their part. A function that ignores the id can do its
+      work twice, and we must say that plainly in the docs.
+    leaves_open: Mira has six stamps. But our machines ran add-stamp twice. How many times do we charge Loaf?
+    numbers: []
+    term: idempotency-key
+    pictures: [map:run-again, stamps]
+    ask: The host went silent during add-stamp. Should we run the event again?
+    wrong:
+      - says: 'No, the stamp might already be there'
+        breaks: 'it might also not be, and then we lost an event we accepted'
+      - says: 'Check the card first, then decide'
+        breaks: 'we don''t know what a customer''s function does or where it saves; only the function can check'
+    exit: Why must the id be saved in the same transaction as the stamp?
+
+  - id: bill-once
+    title: Charge for each run once
+    reason:
+      kind: example
+      says: >-
+        Take a case where both runs finish. The first run of e-41 takes 120 ms. The dispatcher writes down the time
+        used, then dies before it takes the event off the queue. The event runs again, for 90 ms.
+        Both runs finished, and the second one was our fault.
+    idea: >-
+      The host times the run, and reports the time with the answer. The router or
+      dispatcher writes one usage record to a log with a copy in each building, and
+      only then passes the answer on or removes the event. The record's key is
+      the call's id and its try number. The queue keeps the try number
+      with the event, on disk, and raises it only after the customer's code failed. When the platform is to blame, the repeat keeps the
+      same number, and so the same key. When the bill is added up, each key counts
+      once, by its first record. A record carries the time the event was accepted, and goes on that hour's bill, which
+      stays open for a day. So a repeat hours later still meets the first record.
+    worked: >-
+      The log holds two records with the key "e-41, try 1": 120 ms, then 90 ms. The first
+      counts, and Loaf pays for 120 ms. Now suppose add-stamp itself had thrown an
+      error on try 1. The next run is try 2, a new key, and Loaf pays for both, as
+      agreed. A run cut off by a dead host has no record at all, and is free.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Each host keeps a total for each customer, and sends it in'
+        verdict: breaks
+        why: 'a dead host takes its totals with it, and a total sent twice is counted twice'
+      - try: 'Answer first, write the record after'
+        verdict: 'works at a cost'
+        why: 'a few milliseconds faster, but a router that stops loses the records it hadn''t written yet'
+      - try: 'One record for each run, with a key, before the answer'
+        verdict: 'our pick'
+    cost: >-
+      About {{log_write_ms}} on every call. If the log is slow, we don't fail a
+      customer's call over our own bill: after {{log_wait_ms}} we answer anyway
+      and keep sending the record. Unsent records have a limit, and beyond it they are dropped. A lost one makes that run free. We'd
+      rather lose a charge than make one twice.
+    leaves_open: One host, one router, one dispatcher can now die. What if a whole building does?
+    numbers: [log_write_ms, log_wait_ms]
+    term: deduplication
+    pictures: [map:bill-once, 'event-path:bill-once', one-charge]
+    ask: One event, two finished runs, and the second was our fault. What do we write down so that Loaf pays once?
+    wrong:
+      - says: 'Charge for every run'
+        breaks: 'Loaf pays for our dead dispatcher'
+      - says: 'Charge each event once, however many tries'
+        works_at_a_cost: 'code that always fails would get its later tries for nothing'
+    exit: When does a repeat get a new try number, and when does it keep the old one?
+
+  - id: lose-a-zone
+    title: Keep running when a building goes dark
+    reason:
+      kind: number
+      n: lost_zone_calls
+      against: two_zone_room
+      says: >-
+        A third of our machines sit in one building. If its power fails,
+        {{lost_zone_calls}} that were running there need a place elsewhere at once. The other two
+        buildings have {{two_zone_room}} that aren't busy.
+    idea: >-
+      Don't plan to add anything at the moment something fails. Have it there
+      already. Each of three buildings, called zones, gets its own routers,
+      assigners, placer and hosts, and any two of them have room for every running
+      call and the usual spare room. A function has an assigner in each zone, and each placer shares out
+      its own zone. The extra room is kept for this: the placer never gives it to a surge. When one goes dark, the load balancer in
+      front stops sending calls to it within about {{notice_s}}, and the other two
+      carry on. The same rule covers our own smaller parts. Routers keep a copy of
+      the function table, and a free environment is found without the placer, the
+      scaler or the upload service. If those stop, nobody can upload or grow for a
+      while, but ready functions keep answering.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Start replacement machines when a zone fails'
+        verdict: breaks
+        why: 'they take {{host_join_min}} to join, when every other customer of the building wants machines too'
+      - try: 'A second copy of everything, switched off'
+        verdict: 'works at a cost'
+        why: 'twice the machines, and a switch nobody has tried under load'
+      - try: 'Three zones, all in use, any two enough'
+        verdict: 'our pick'
+    cost: >-
+      Each zone has {{zone_places}}, where {{zone_today}} would do on a normal day. Calls running in the dead zone are cut:
+      waiting callers get an error, and events run again after their claims run
+      out. The room elsewhere is ready, but the environments aren't, so for a few
+      seconds many calls have a cold start. And a free environment in one zone
+      is no use to a call in another, so quiet functions have a few more on any day.
+    leaves_open: Nothing for the core. This is the final design.
+    numbers: [lost_zone_calls, two_zone_room, host_join_min, notice_s, zone_places, zone_today]
+    term: static-stability
+    pictures: [map:lose-a-zone, 'zones:lose-a-zone']
+    ask: A building with a third of our machines loses power. What must already be true for live traffic to carry on?
+    wrong:
+      - says: 'The scaler adds machines in the other buildings'
+        breaks: 'they take minutes to join, and the calls are here now'
+      - says: 'Keep the spare room from step 6'
+        breaks: 'even with every paused environment gone, the two buildings left have fewer free places than the lost calls need'
+    exit: Which parts of the platform can stop while Mira's order still goes through, and why?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-order
+      title: Mira's order, with a free environment
+      lines:
+        - The shop calls place-order. The load balancer picks a zone, and a router there takes the call and gives it an id.
+        - The router asks the assigner for place-order. The assigner marks a free environment busy, and says which host.
+        - The router sends the call to that host, which runs it in the environment.
+        - The host returns the answer and the time it took.
+        - The router writes the usage record to the log.
+        - The router sends the answer to the shop. The environment is paused, and free again.
+    - id: flow-new
+      title: An order with no free environment
+      lines:
+        - The router asks the assigner, which has no free environment for place-order.
+        - The assigner asks the placer for a new one.
+        - The placer picks a host with room. If room is short, whoever holds the fewest goes first.
+        - The host takes an environment from its warm pool, and loads Loaf's code from the cache nearby.
+        - Loaf's own setup runs, and the host tells the assigner that the environment is up, already claimed for this call.
+        - The assigner tells the router which host it is on.
+        - The router sends the call to that host, and the rest is as before.
+    - id: flow-stamp
+      title: Mira's stamp, a moment later
+      lines:
+        - The shop sends the event. The router gives it the id e-41 and writes it to the queue, which keeps a copy in each zone.
+        - Two copies are on disk. The router answers "accepted", and the shop moves on.
+        - A dispatcher claims e-41, and renews the claim while it works.
+        - It gets an environment from the assigner, and add-stamp runs.
+        - Add-stamp saves the id and the sixth stamp in one transaction, and finishes.
+        - The dispatcher writes the usage record, with the key "e-41, try 1".
+        - The dispatcher takes e-41 off the queue.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: pool-size
+    title: 'Sizing the warm pool'
+    covers: 'starts a second times the seconds to replace one, with room for a burst; why each host has its own few; what a call sees when the pool is empty (a longer start, not a failure), and the limit on that wait; languages few people use'
+    pictures: [pool-level]
+  - id: new-version
+    title: 'When Loaf uploads new code'
+    covers: 'the list, the cache and the environments are all keyed by function version; the switch, once every router has the new row; calls already running finish on the old code; starting some environments first so a busy function doesn''t start cold; sending a small share of calls to the new version, and going back'
+    pictures: [switch-over]
+  - id: snapshots
+    title: 'Skipping the function''s own setup'
+    covers: 'save the memory of an environment once its setup is done, at upload, and restore copies of it; what must be made fresh after a restore: random seeds, connections, short-lived passwords; what a snapshot costs to keep'
+    pictures: [snapshot-parts]
+  - id: other-surges
+    title: 'Other ways to crowd out a neighbour'
+    covers: 'a flood of calls that fills the routers (a limit for each customer at the router); network and disk on a shared host; calls of 15 minutes that hold places; when the last tenth runs out; taking back a big customer''s environment when its call ends; a cap counted across three zones; room held for a fee; an event whose host dies every time'
+  - id: assigner-stops
+    title: 'When an assigner or a host stops'
+    covers: 'who notices and after how long; how the standby takes over and the old one is refused; what the standby may have missed, and how the hosts correct it; environments that were claimed but never got their call; rebuilding the list from the hosts when both are gone; the placer''s standby, its counts rebuilt from the hosts, and what waits; a silent host'
+    pictures: [standby]
+  - id: exact-bill
+    title: 'Edges of the bill'
+    covers: 'records that come late, which hour they belong to, and when an hour''s bill is closed (after no event of that hour can still run); a caller who hangs up; a router that dies between the record and the answer; whose timer counts; how a lost record would be noticed'
+  - id: zone-storm
+    title: 'The first minute after a zone goes dark'
+    covers: 'tens of thousands of cold starts at once; a limit on starts for each host and a bounded wait; callers that all retry together; events that come back when their claims run out; the zone''s return'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'many calls in one environment, light isolates inside one process, environments kept ready for a fee, and when a customer is better off with servers that are always on'
+
+pictures:
+  - id: question
+    shows: 'Two businesses'' calls reach one platform, and each runs in a place of its own'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [run-one-call, wall-off, keep-it, find-one, start-early, grow-shrink, share-fairly, accept, run-again, bill-once, lose-a-zone]
+    note: 'the single server leaves at find-one, when routers, the assigner and hosts come. start-early adds the pool and the code cache, share-fairly the placer, accept the queue, dispatcher and set-aside list. keep-it and run-again change only words'
+  - id: walls
+    shows: 'What two functions share: as programs, in containers, in microVMs'
+    kind: 'side-by-side layers, three stages'
+    look: sketch
+    where: wall-off
+    stages: [first, second, third]
+  - id: reuse
+    shows: 'Three orders on E1 and E2: who waits for a start'
+    kind: 'timeline with a lane per environment, an order per stage'
+    look: sketch
+    where: keep-it
+  - id: one-claim
+    shows: 'Two calls ask for a free environment at the same moment'
+    kind: 'sequence: the assigner gives E1 to one and E2 to the other'
+    look: sketch
+    where: find-one
+  - id: start-parts
+    shows: 'The four parts of a start, before and after, to scale'
+    kind: 'boxes to scale around the moment of the call, two stages'
+    look: sketch
+    where: start-early
+    stages: [before, after]
+  - id: places
+    shows: 'Every place in the fleet at the busiest hour: busy, paused or empty'
+    kind: 'one bar in three parts, to scale'
+    look: clean
+    where: grow-shrink
+  - id: spare-room
+    shows: 'Environments growing while new machines join, without spare room and with it'
+    kind: 'a rising line against steps of room, two stages'
+    look: sketch
+    where: grow-shrink
+  - id: surge-room
+    shows: 'What Encore wants against the room that is free, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: share-fairly
+  - id: share-rounds
+    shows: '12 free places given to Loaf, Paws and Encore, a round at a time'
+    kind: 'grid of places, filled in rounds'
+    look: sketch
+    where: share-fairly
+  - id: event-path
+    shows: 'Event e-41 from the shop to its run, and where each part can die'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: [accept, bill-once]
+    stages: [accept, bill-once]
+    note: 'the bill-once stage adds the usage record between the end of the run and the removal of the event'
+  - id: stamps
+    shows: 'Mira''s card after run 1 and run 2, without the id and with it'
+    kind: 'two small tables side by side, a run per stage'
+    look: sketch
+    where: run-again
+  - id: one-charge
+    shows: 'Usage records in the log, and the ones that count'
+    kind: 'table, a record per stage'
+    look: clean
+    where: bill-once
+  - id: zones
+    shows: 'Three zones on a normal day, and two of them after one goes dark'
+    kind: 'three bars of used and empty room, two stages'
+    look: sketch
+    where: lose-a-zone
+    stages: [normal, lose-a-zone]
+  - id: flow-order
+    shows: 'Mira''s order, with a free environment'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-new
+    shows: 'An order with no free environment'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-stamp
+    shows: 'Mira''s stamp, a moment later'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where, on disk and in memory'
+    kind: tables
+    look: clean
+    where: final
+  - id: pool-level
+    shows: 'What a surge asks of one host, against its pool and what it can start'
+    kind: 'bar chart to scale'
+    look: clean
+    where: 'go deeper'
+  - id: switch-over
+    shows: 'Calls moving from one version to the next, by version of the environment'
+    kind: 'two lanes over time'
+    look: sketch
+    where: 'go deeper'
+  - id: snapshot-parts
+    shows: 'A start with and without a snapshot, to scale'
+    kind: 'stacked bars to scale'
+    look: clean
+    where: 'go deeper'
+  - id: standby
+    shows: 'A standby assigner takes over, and a host corrects its list'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
