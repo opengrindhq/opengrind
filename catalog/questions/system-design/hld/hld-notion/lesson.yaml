@@ -1,0 +1,426 @@
+# Sam's lesson for Notion: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: save-page
+  frame: We're building an app where a company keeps its pages. Priya and Tom keep one called Handbook. Let's start
+    with one person at a time. Priya writes the page today, and Tom opens it tomorrow.
+  ask: What's the simplest way to save a page, so that someone else can open it tomorrow?
+  answers:
+    right:
+    - One table with a row per page, holding the whole page.
+    - Save the page as one piece of JSON, and read it back by its id.
+    wrong:
+    - says: Give every paragraph its own row from the start
+      breaks: Nothing needs it yet. With one person editing, it only means many rows to read and put in order. Hold on to
+        that idea, though.
+    - says: Save the page as a file
+      breaks: Nothing gained yet. A file per page works like a row per page, and we'd lose the database's transactions,
+        which we'll want soon.
+  hint: You open a page, you save a page. What's the least you could read and write each time?
+  beats:
+  - say: Browsers talk to our API servers, and those talk to one database.
+    board: map@save-page
+  - say: The database has a row for each page. An id, a title, and the whole page as one piece of JSON.
+    board: page-row
+    note: 'one row: the whole page'
+  - say: Opening a page reads its row. Saving writes the row again. A page inside another page is a link to that page's
+      id.
+  - say: For now, anyone in the same workspace may open any page. A workspace is one company's own space. We'll come back
+      to who may see what.
+    note: 'workspace: one company''s space'
+- step: block-rows
+  frame: Every save writes the whole page. Now let two people in. Priya ticks a to-do called Get a laptop, and saves. Tom's
+    copy is a minute older. He changes the welcome text, and saves.
+  ask: Priya's tick was wiped by Tom's save, though they touched different parts of the page. What should a save send?
+  answers:
+    right:
+    - Only what changed. Give each piece of the page its own row.
+    - Split the page into blocks, and save one property of one block.
+    wrong:
+    - says: Lock the page while someone edits it
+      breaks: Only one person could write at a time, and we said people must edit together.
+    - says: Refuse a save made from an old copy, and make Tom try again
+      breaks: He'd be refused over and over on a busy page, for changes nowhere near his. Nothing is lost, but nobody
+        would enjoy it.
+      shows: stale-save
+    - says: Compare the two pages and merge them on the server
+      breaks: The server can't tell a line Tom deleted from a line he never had. It needs to know what each person changed.
+  hint: Tom changed one paragraph. What did his browser send?
+  beats:
+  - say: Here's what went wrong. Tom's copy has no tick, so when he saves the whole page, hers is gone.
+    board: stale-save
+  - say: 'So save what changed, not the page. Every piece of a page is a block, with a row of its own. A type, its properties,
+      such as the text or the tick, and its parent: the block it sits in.'
+    board: block-table@rows
+    note: 'a row per block: type, properties, parent'
+  - say: Priya's tick now changes one property of one row. Tom's edit changes another row. Neither can wipe the other.
+    board: block-table@tick
+  - say: Who makes a block's id? The browser that creates it. It's long and random, so two never clash.
+  - say: Follow the parents, and the rows make a tree. A block tree. This one is ours for the whole lesson.
+    board: handbook-tree@rows
+    note: 'block tree: each block names its parent'
+  - say: A page is a block too. A file's block only names the file. Its bytes go to a file store, which is cheap storage
+      for large files.
+    board: map@block-rows
+  term: block-tree
+- step: order
+  frame: Opening a page now gathers many rows. And a row says which block it sits in, but not where. Priya adds Say hello
+    between Get a laptop and Meet the team.
+  ask: How do we store its place without touching any other row?
+  answers:
+    right:
+    - Give each block a key that sorts, and pick one between its two neighbours.
+    - A position that can always be split, such as a short text between two others.
+    wrong:
+    - says: Number them one, two, three, and shift the rest down
+      breaks: One new line at the top of a long page changes every row below it.
+    - says: Keep an ordered list of children in the parent
+      breaks: Everyone adding to the page rewrites the same long list. And a move has to change two lists and the block
+        together.
+    - says: Sort by when each block was made
+      breaks: A block added later always goes last, so nothing can go in between.
+    - says: Use a number with decimals, halfway between the two
+      breaks: It runs out of digits after about fifty inserts in one gap. The idea is right, though. What could grow without
+        a limit?
+  hint: Two words in a dictionary. Can you always find one that sorts between them?
+  beats:
+  - say: Get a laptop has the key M, and Meet the team has T. Priya's block takes P, which sorts between them. No other
+      row changes.
+    board: place-keys@priya
+    note: 'a key between its neighbours: M, P, T'
+  - say: A key like this is a fractional index.
+    note: fractional index
+  - say: Can the gap run out? No, a key can grow. Between M and N there's M M. One rule keeps it true. A key never ends
+      in A, the lowest letter, because nothing fits between M and M A.
+  - say: Now Tom adds a block in the same gap, and his browser also picks P. The database allows a key only once under one
+      parent. So it turns down the second to arrive, the server gives that one R, and both screens show the same order.
+    board: place-keys@tom
+  - say: The cost is long keys, when people keep adding in one gap. Past a set length, a job gives that parent's children
+      fresh, short ones.
+  term: fractional-index
+- step: push
+  frame: The rows are right in the database. But Tom's screen still shows the page as it was when he opened it. He should
+    see Priya's tick within about a second.
+  ask: How does Tom's open page find out, even if a server dies halfway?
+  answers:
+    right:
+    - Keep a connection open and push. Save the message in the same transaction as the change, and send it from there.
+    - A list of changes saved with each change, and something that reads it and sends to open pages.
+    wrong:
+    - says: Have every browser ask once a second
+      breaks: That's {{open_tabs}} asking every second, and nearly every answer is "nothing new".
+    - says: Save, then send the message straight from the API server
+      breaks: The server can die between the two. Then the tick is saved, and no open screen ever hears of it.
+      shows: saved-then-sent@crash
+    - says: Send the message first, then save
+      breaks: If the save fails, Tom sees a tick that never happened.
+  hint: The server can die right after it saves. Where could the news be, so that it isn't lost?
+  beats:
+  - say: Each browser keeps a connection open to a push server, over a WebSocket. That's a line both sides can send on.
+    board: map@push
+    note: 'WebSocket: a line both sides use'
+  - say: Now the save. In one transaction, the API server saves the tick, and adds a line to a list of changes. A transaction
+      is a group of writes that all happen, or none do.
+    note: 'one transaction: the tick + a line'
+  - say: A relay, a small program on its own machine, reads that list and hands each line to the push servers with the page open. Each of them tells the relay what it has open. It tries again until they answer, then marks the line as done.
+  - say: So here's the crash. The server dies right after it saves. The line is still there, the relay finds it, and Tom
+      sees the tick.
+    board: saved-then-sent@sent
+  - say: A list saved with the change, and sent on afterwards, is a transactional outbox.
+    note: transactional outbox
+  - say: Priya's browser never heard back, so it sends the tick again. Every change carries an id her browser made up. An
+      id we've saved already is skipped.
+    board: saved-then-sent@again
+  - say: If the relay dies, a spare asks the push servers what they have open, and sends every line not marked as done. If a push server dies, its browsers connect to another, start listening,
+      and load the page again.
+  - say: On a slow day, the trip up, the save, the relay and the trip down take {{seen_ms}} together. That's inside our
+      second.
+  term: transactional-outbox
+- step: two-changes
+  frame: Tom hears of every change now. But he can also change the same block as Priya. She ticks Get a laptop while he
+    colours it red. Two messages about one block go out, and they may arrive in the wrong order.
+  ask: Two messages about one block reach Tom's screen in the wrong order. How does his browser know which one to show?
+  answers:
+    right:
+    - The database gives each save a higher number, and the browser keeps the highest.
+    - A version on each block, raised by every save.
+    wrong:
+    - says: Use the time on each person's computer
+      breaks: A computer whose clock runs fast would win every time, even with the older change.
+    - says: Show whichever message comes last
+      breaks: A late message puts the old block back, and that screen stays different from all the others.
+  hint: One place sees every save to a block, one after the other. What could it add to each?
+  beats:
+  - say: The database saves changes to one row one after the other. So let it number them. Each save raises the block's
+      version by one.
+    board: tick-and-colour@saves
+    note: 'version: up by one each save'
+  - say: The message carries the whole block as saved, with its version. The browser keeps the higher one, and ignores the
+      rest.
+    board: tick-and-colour@arrive
+  - say: The tick and the colour both stay, because each change names one property. If they both pick a colour, the one
+      saved last stays, on every screen. That's last write wins.
+    note: last write wins, per property
+  - say: A browser puts its own unsaved changes back on top of what arrives. So Priya's tick doesn't flicker off.
+  - say: And remember the ids. Priya's red, sent again after a lost reply, is skipped. So it can't undo the blue Tom has
+      picked since.
+  term: last-write-wins
+- step: merge-text
+  frame: Dropping one of two colours is fine. Dropping someone's sentence isn't. The welcome text says "Bring your badge".
+    Priya types "blue" before "badge", while Tom types "on Monday" at the end.
+  ask: What must an edit say, so both people's words land where they were meant?
+  answers:
+    right:
+    - It says which character it comes after, by an id that never changes.
+    - Use a CRDT for the text, or shift positions on the server.
+    wrong:
+    - says: The last save wins, as with colours
+      breaks: One person's words vanish while they watch.
+    - says: Send the position in the line, and the new letters
+      breaks: Priya's letters push everything after them along. Tom's words land in front of "badge".
+      shows: two-typists@by-position
+    - says: Lock the block while someone types in it
+      breaks: We agreed that two people can type in one line.
+  hint: Position sixteen moved. What could you point at that never moves?
+  beats:
+  - say: Tom's edit says "at position 16", the end of the line he saw. Priya's five characters go in first. Now position 16
+      is in front of "badge".
+    board: two-typists@by-position
+  - say: One fix is to have the server shift each position past the edits it missed. That's operational transformation, and
+      with one server deciding it's a fair choice. It gets long after hours offline, so we'll take another way.
+  - say: Give every character an id that never changes. Tom's edit says "after the last e of badge". Apply the two in
+      either order, and the line ends the same.
+    board: two-typists@by-id
+    note: '"after this character", not "at 16"'
+  - say: If both type after the very same character, their ids decide whose words come first. Every copy uses the same rule.
+  - say: A deleted character is only hidden. Its id stays, so an edit that points at it still finds its place.
+  - say: Text kept this way is a CRDT. Data whose copies can take the same edits in any order, and end the same.
+    note: 'CRDT: any order, same end'
+  - say: Two servers could merge into the same row at once, and drop words. So a server locks the row, reads it, merges
+      and saves, in one transaction.
+  - say: The browser merges too. Text that arrives goes into its own copy, so typing that isn't saved yet stays.
+  - say: The cost is space for ids and hidden characters. After {{trash_days}} with no edit to a block, a job drops the
+      hidden ones.
+  term: crdt
+- step: move-blocks
+  frame: Now they drag blocks around. Priya drags the list First week into the page Hiring. At the same moment, Tom drags
+    Hiring into First week. Each move changes one row, that block's parent.
+  ask: What happens if we save both?
+  answers:
+    right:
+    - Each ends up inside the other, and both vanish from the page.
+    - A loop. Neither hangs from Handbook any more.
+    wrong:
+    - says: The last one wins, as with colours
+      breaks: They change two different rows, so both are kept. Now follow the parents from First week.
+      shows: two-moves@both-saved
+    - says: Walk up and check for a loop before each save
+      breaks: Two servers can both check before either has saved, and both find nothing wrong. It's the right check, but
+        it needs one more thing.
+  hint: Draw First week and Hiring, each with an arrow to its parent. Where do the arrows lead?
+  beats:
+  - say: Two different rows, so both are saved. Now each sits inside the other, and neither hangs from Handbook. Everything
+      in them has vanished, and nobody deleted a thing.
+    board: two-moves@both-saved
+  - say: Blocks inside each other like that are a cycle.
+    note: 'cycle: no way up to the page'
+  - say: The server can catch it. Before a move, walk up from the new parent to the top. If you meet the block being moved,
+      it's a loop.
+  - say: But two servers can check at the same time. So the check and the save are one step. Each workspace has a row that
+      a move locks first, and holds until it's saved.
+    board: move-lock
+    note: one lock per workspace
+  - say: Priya's move goes first. Tom's walk then meets Hiring, so his move is refused. His screen puts Hiring back, and
+      says why.
+    board: two-moves@refused
+  - say: Is one lock too slow? The busiest workspace makes {{tree_changes}}, each holding it for {{lock_ms}}. So it's held {{lock_busy}} of the time. If saves turn slow and a move waits a second, it's turned away, and
+      the browser tries again.
+  - say: Ticks, typing and new blocks never wait for it. Nor does a new order under the same parent. That's one statement,
+      which writes the key only if the parent is still the one the browser saw.
+  term: cycle
+- step: trash
+  frame: Moves can't lose a block now. A delete still can. Priya deletes the list First week. At the same moment, Tom adds
+    a block inside it, called Read the guide.
+  ask: What should the delete change, so his block isn't lost?
+  answers:
+    right:
+    - One row. Mark the list as deleted, and hide what's below it.
+    - Nothing is removed. A mark on the top block, which can be taken off again.
+    wrong:
+    - says: Remove the list and everything in it
+      breaks: Tom's block arrives a moment later, with a parent that no longer exists. And at the top of a tree, that's
+        {{handbook_blocks}} to remove.
+    - says: Move the children up to the parent
+      breaks: Deleting a list would spill everything in it onto the page.
+    - says: Refuse to save Tom's block, since its list is gone
+      breaks: His words would be lost, and he did nothing wrong.
+  hint: What's the smallest change that makes the whole list go out of sight?
+  beats:
+  - say: Remove nothing. Mark one row, the list, as in the trash. Everything below keeps its parent, and is hidden because
+      something above it is in the trash.
+    board: handbook-tree@in-trash
+    note: 'delete = mark one row'
+  - say: That's a soft delete.
+    note: soft delete
+  - say: The trash hides blocks from reading. It doesn't refuse a write. Tom's block is saved where he put it, and his screen
+      says Priya deleted the list, and offers to bring it back.
+  - say: If Priya restores it tomorrow, one row changes back, and Tom's block is there too.
+  - say: After {{trash_days}}, a cleaner removes the rows. It takes the workspace's lock for one small change. The top row
+      is marked as past restoring, so nobody brings back half a list, and nothing moves in or out of it.
+    board: map@trash
+  - say: Then it lets go of the lock, and removes the rows in small batches. So nobody's move waits behind a huge cleanup.
+  term: soft-delete
+- step: first-screen
+  frame: No block goes missing now. But some pages get very large. The largest have {{big_page_blocks}}, and sending them
+    all takes {{big_page_time}}. We promised a first screen within one second.
+  ask: What does the server need to send before Tom can start reading?
+  answers:
+    right:
+    - Only the blocks that fill his first screen. The rest as he scrolls.
+    - The first screen, and a way to ask for what comes after it.
+    wrong:
+    - says: Compress the page
+      breaks: We'd still read every block, and the browser would still draw every one, to show one screen.
+    - says: Send it in numbered chunks, one to sixty, then sixty-one to a hundred and twenty
+      breaks: Someone adds a block above, every number shifts, and Tom sees one block twice.
+    - says: Send all the top-level blocks first, then what's inside them
+      breaks: A list at the top would show with nothing in it. Tom reads down the page, not level by level.
+  hint: How much of the page can he see?
+  beats:
+  - say: Only what fills his screen, about {{first_screen}}. The rest is fetched as he scrolls. That's lazy loading.
+    board: open-time@first
+    note: 'lazy loading: the rest on scroll'
+  - say: Blocks go out in reading order. A block, then what's inside it, then the next one. A folded list sends only its
+      own line. A page inside sends only its title.
+    board: first-screen@sent
+  - say: The server reads one level at a time, skips what's in the trash, and takes at most {{first_screen}} from each. Then it puts them in reading order, and
+      cuts.
+  - say: How do we ask for more? With a bookmark. The keys on the way from the page down to the last block we have. First
+      week is J, and Meet the team is T inside it. So the bookmark is J, T.
+    board: first-screen@rest
+    note: 'bookmark: J, T'
+  - say: What comes next is anything inside Meet the team, then anything in First week after T, then anything in Handbook
+      after J. That's Hiring. A block added above changes none of those keys.
+  - say: The job that gives a list fresh keys does change them. So the bookmark names its blocks too. If a key no longer
+      matches, the browser loads what's on its screen again.
+  - say: The cost is that the browser doesn't hold the whole page. So finding a word in a page has to ask the server.
+  term: lazy-loading
+- step: sharing
+  frame: One thing has waited since the start. Everyone can open every page. But Pay bands is for the People team only. And
+    Priya wants to share Handbook with Lena, a contractor.
+  ask: Priya shares Handbook with Lena, and {{handbook_blocks}} are below it. What do we write?
+  answers:
+    right:
+    - One rule on Handbook. To check a block, walk up and look for a rule.
+    - Store it at the top, and let everything below follow, except a private page.
+    wrong:
+    - says: Add Lena to every block below
+      breaks: One click rewrites {{handbook_blocks}}, and taking her off rewrites them again. Until it ends, some follow
+        the old list.
+      shows: share-cost@copies
+    - says: Check the page when she opens it, and trust the browser after that
+      breaks: She can ask for a Pay bands block by its id, and say it's in Handbook.
+  hint: Every block below Handbook can find its way up to it.
+  beats:
+  - say: One row. A sharing rule sits only on the page where someone set it. It says who, and whether they may view or edit.
+    board: share-cost@rule
+    note: 'one rule: who, view or edit'
+  - say: Handbook already has one. Everyone in the company may edit. That lets Priya and Tom in. Now Priya adds that Lena
+      may view.
+  - say: To check a block, walk up from it. Each rule on the way can let Lena in. A page can be marked private. Then its own
+      rules still count, but the walk stops there.
+    board: handbook-tree@who-sees
+  - say: So Interview guide is fine, because the walk reaches Handbook. Pay bands is private, and its one rule is for the
+      People team. Priya is on it. Lena isn't, so she doesn't even see its title.
+  - say: Taking your access from what you sit in is inherited permission.
+    note: inherited permission
+  - say: A change is checked from the block itself, never from the page the browser says it's in. And a move needs the right
+      to edit at both ends.
+  - say: The same walk meets the trash mark. It hides the block from readers, and doesn't stop a write by someone who may
+      edit.
+  term: inherited-permission
+- step: links
+  frame: Sharing writes one row, but every check now walks up {{depth}}. At peak we save {{peak_changes}}. That adds {{check_reads}},
+    nearly all of the same few rows near the top. And a push server must check before it sends.
+  ask: What can a server safely remember, so that taking Lena off still works at once?
+  answers:
+    right:
+    - The tree itself. Each block's parent and rules, and a number that says when they changed.
+    - Remember what the walk needs, not the answers, and check one version number first.
+    wrong:
+    - says: Walk up in the database every time, in one query
+      breaks: A push server would have to ask the database before each message, and every save walks up {{depth}}. Still,
+        it's a fair answer. Once we split the blocks, it's {{check_reads_each}} on each database, which fits. We'd rather pay
+        with memory.
+    - says: Remember who may read each block
+      breaks: One change at the top makes the answers for {{handbook_blocks}} wrong, for each person. All must be found and cleared.
+    - says: Remember it, and let it expire after five minutes
+      breaks: Lena could keep reading for five minutes after her contract ended.
+  hint: Priya takes Lena off Handbook. Of the things a server might remember, which ones are now wrong?
+  beats:
+  - say: Don't remember answers. Remember only what the walk needs. Each block's parent, its rules, and its trash mark. We'll
+      call that a link.
+    board: links-kept@rows
+    note: 'link: parent, rules, trash mark'
+  - say: Now take Lena off Handbook. Of all the links, one changes.
+    board: links-kept@taken-off
+  - say: How does a server know its link is old? Each workspace counts every change to a link, such as a share, a move,
+      a delete or a restore. That count is its tree version. It sits in the row we already lock.
+    note: 'tree version: counts changes to links'
+  - say: Every request reads that one number first. This server is one change behind. It fetches that change, walks, and Lena
+      is refused.
+    board: tree-version@catch-up
+  - say: Making sure an old copy isn't used once the real thing has changed is called cache invalidation.
+    note: cache invalidation
+  - say: Push servers do the same. When the relay reads a line, it reads the tree version at the same moment, and sends
+      both. A push server catches up to that number before it decides who gets the line.
+    board: map@links
+  - say: Why? Say Priya drags a block into Pay bands, then edits it. A push server that missed the move would send the new
+      text to all of Handbook.
+  - say: Why not take the number when the edit is saved? An edit takes no lock, so a move can slip in while it's being
+      saved. The number would be from before the move.
+  - say: A share or a move is a line in that list too. It goes to every push server with any page of the workspace open. So
+      Lena's open page closes within seconds.
+  term: cache-invalidation
+- step: workspaces
+  frame: One last number. All the blocks together take {{all_bytes}}. One database holds about {{db_bytes}}.
+  ask: So the blocks must be split over many databases. What do we split by?
+  answers:
+    right:
+    - By workspace. A company's whole tree stays on one database.
+    - By workspace, so a move's walk and its lock stay in one transaction.
+    wrong:
+    - says: By block id, so the load is even
+      breaks: One page would be spread over every database, and a move couldn't check for a loop in one transaction.
+      shows: split-ways@by-block
+    - says: By page
+      breaks: Opening a page is quick, but a walk to the top crosses databases, and so does moving a block between pages.
+      shows: split-ways@by-page
+  hint: Think of the walk, the lock and the tree version. What do they all stay inside?
+  beats:
+  - say: Split by workspace. A page, a move and its walk, the lock, the tree version. They all stay inside one workspace,
+      so each still happens on one database.
+    board: split-ways@by-workspace
+  - say: The workspace is the shard key. That's the field that decides which database a row lives on.
+    note: 'shard key: the workspace'
+  - say: A small directory says which database has which workspace. It has a copy ready to take over. We run {{databases}}, each about half full, to leave room
+      to grow.
+    board: map@workspaces
+  - say: What about a huge company? The largest has {{big_workspace_bytes}} of blocks. That fits on one database, and it can
+      have one to itself.
+  - say: Each database has two standbys, copies in other buildings. We say "saved" once at least one of the two has the change. So losing
+      a machine loses nothing we said was saved.
+  - say: If both standbys are down, saves wait, and screens say "not saved yet". People can still read.
+  term: shard-key
+recap:
+- say: Here's the whole system. Every part came from one small tree, and one question asked of it.
+  board: map
+- say: A row for each block, a key for its place, and a version for each save. Text merges by character ids.
+  note: 'one block: row, key, version'
+- say: Two moves could make a loop, so a workspace moves one block at a time, under one lock.
+  board: two-moves@refused
+- say: A delete marks one row, and a share writes one row. Everything below follows, by walking up.
+  board: handbook-tree@who-sees
+  note: write one row, walk up for the rest
+- say: The walk runs in memory, and one number says whether that memory is old. And a workspace never leaves its database,
+    so all of it stays in one transaction.
