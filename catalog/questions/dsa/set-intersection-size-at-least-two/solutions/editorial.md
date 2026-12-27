@@ -40,11 +40,13 @@ The picture below takes the longer one first, on `[[5, 6], [3, 5], [0, 2], [2, 5
 
 <figure data-figure="tie"></figure>
 
-The end was picked already, so picking it again adds to the count but not to the set. With the larger start first, this never happens.
+The end was picked already, so picking it again adds to the count but not to the set. With the larger start first, this never happens. Here are the same four intervals in the right order.
+
+<figure data-figure="tie-right"></figure>
 
 ### Near misses
 
-Sorting by start fails too. On `[[1, 10], [2, 3]]` it gives the long interval 9 and 10, then the short one 2 and 3. That is 4 numbers, but 2 and 3 alone serve both.
+Sorting by start fails too. We compare only starts with `prev` and `last`, and that works because no pick is past the current end. On `[[1, 10], [2, 3], [4, 5]]`, sorted by start, the long interval picks 9 and 10. The other two start before 9, so they look full with nothing inside. The count is 2, but the answer is 4.
 
 The starting values of `prev` and `last` matter as well. They must be below every start. Starts can be 0, so if both begin at 0, the interval `[0, 1]` looks as if it holds two picks. The code begins at -2.
 

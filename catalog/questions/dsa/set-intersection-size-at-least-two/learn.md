@@ -17,7 +17,7 @@ The interval that ends first needs two numbers inside it. Its last two are the b
 7. Many numbers are picked by now. Which of them do you have to compare with the next interval's start? Show `walk`, then step through it.
 8. At the second step of `walk`, one stripe turns grey. Why can we forget it?
 9. In `walk`, two bars end at the same place. Which one went first? What does the other one get from it?
-10. What if the longer one went first? Show `tie`, then step through it and count the stripes.
+10. What if the longer one went first? Show `tie`, then step through it and count the stripes. Then show `tie-right` and compare.
 11. Look back at `walk`. Was a number ever added when no bar was short? What does that say about the total?
 
 ## Traps
@@ -25,7 +25,7 @@ The interval that ends first needs two numbers inside it. Its last two are the b
 - **Taking equal ends in the wrong order.** Ask which of two intervals with the same end has fewer numbers to choose from. Let them run `same-end-ties`.
 - **Stopping at one pick.** Ask how many numbers an interval holds when only the larger pick lies inside it. Let them run `adjacent`.
 - **Counting a pick on the start as outside.** Ask whether an interval that starts at 4 covers 4. Let them run `chain`.
-- **Sorting by start.** Ask what happens when a short interval sits inside a long one. Let them run `nested-short`.
+- **Sorting by start.** Ask what a long interval that starts early leaves for a short one inside it. Let them run `example-4`.
 - **Starting both picks at zero.** Ask what an interval that starts at 0 sees before anything is picked. Let them run `zero-start`.
 
 ## Prerequisites
