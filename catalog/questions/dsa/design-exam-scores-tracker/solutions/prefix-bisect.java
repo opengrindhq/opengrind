@@ -1,27 +1,35 @@
+import java.util.ArrayList;
+import java.util.List;
+
 class ExamTracker {
-    private final int[] times = new int[100000];
-    private final int[] prefix = new int[100001];
-    private int count = 0;
+    private final List<Integer> times = new ArrayList<>();
+    // prefix.get(k) is the total of the first k scores.
+    private final List<Integer> prefix = new ArrayList<>();
+
+    public ExamTracker() {
+        prefix.add(0);
+    }
 
     public void record(int time, int score) {
-        times[count] = time;
-        prefix[count + 1] = prefix[count] + score;
-        count++;
+        times.add(time);
+        prefix.add(prefix.get(prefix.size() - 1) + score);
     }
 
     public int totalScore(int startTime, int endTime) {
         int lo = firstAtLeast(startTime);
+        // Times are integers, so the first one after endTime is the first at endTime + 1 or later.
         int hi = firstAtLeast(endTime + 1);
-        return prefix[hi] - prefix[lo];
+        return prefix.get(hi) - prefix.get(lo);
     }
 
     private int firstAtLeast(int value) {
-        int lo = 0, hi = count;
-        while (lo < hi) {
-            int mid = (lo + hi) >>> 1;
-            if (times[mid] < value) lo = mid + 1;
-            else hi = mid;
+        // Records before left are too early. Records from right on are at value or later.
+        int left = 0, right = times.size();
+        while (left < right) {
+            int mid = (left + right) / 2;
+            if (times.get(mid) < value) left = mid + 1;
+            else right = mid;
         }
-        return lo;
+        return left;
     }
 }
