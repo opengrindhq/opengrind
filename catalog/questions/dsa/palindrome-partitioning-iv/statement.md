@@ -1,6 +1,11 @@
-You get a lowercase string `s`. Decide whether you can cut it into exactly three pieces, one after another, so that every piece is non-empty and reads the same forwards and backwards. The three pieces must join back into `s` with nothing left over.
+You get a string `s` of lowercase letters. Return `true` if two cuts can split it into three pieces that are all palindromes, and `false` if they can't.
 
-Return `true` if such a cut exists, and `false` if it does not.
+A palindrome reads the same forwards and backwards. A single letter is one.
+
+- Each piece has at least one letter.
+- The pieces keep the order of the letters. Joined, they give back all of `s`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

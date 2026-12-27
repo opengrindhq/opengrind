@@ -19,14 +19,18 @@ function checkPartitioning(s) {
         suffixOk.push(isPalindrome(i, n - 1));
     }
     for (let center = 0; center < n; center++) {
+        // The middle piece grows from the letter at center, then from the gap after it.
         for (let extra = 0; extra < 2; extra++) {
             let left = center, right = center + extra;
             while (left >= 0 && right < n && s[left] === s[right]) {
-                if (left >= 1 && prefixOk[left - 1] && right + 1 < n && suffixOk[right + 1]) {
-                    return true;
+                const before = left - 1, after = right + 1;
+                if (before >= 0 && after < n) {  // room for a first and a last piece
+                    if (prefixOk[before] && suffixOk[after]) {
+                        return true;
+                    }
                 }
-                left--;
-                right++;
+                left = before;
+                right = after;
             }
         }
     }
