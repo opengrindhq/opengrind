@@ -13,11 +13,14 @@ class ATM:
         taken = [0, 0, 0, 0, 0]
         due = amount
         for i in range(4, -1, -1):
-            use = min(self.notes[i], due // VALUES[i])
+            value = VALUES[i]
+            held = self.notes[i]
+            fit = due // value  # how many notes of this value the amount still owed has room for
+            use = min(held, fit)
             taken[i] = use
-            due -= use * VALUES[i]
+            due -= use * value
         if due > 0:
             return [-1]
-        for i in range(5):
-            self.notes[i] -= taken[i]
+        for j in range(5):
+            self.notes[j] -= taken[j]
         return taken
