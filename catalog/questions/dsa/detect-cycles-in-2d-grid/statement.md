@@ -4,6 +4,8 @@ Two cells that sit next to each other, up, down, left or right, are linked when 
 
 Return `true` if such a loop exists, otherwise return `false`.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= m, n <= 500`
