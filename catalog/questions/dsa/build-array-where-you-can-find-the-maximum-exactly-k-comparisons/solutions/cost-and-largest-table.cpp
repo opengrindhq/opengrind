@@ -7,17 +7,19 @@ public:
         const long long MOD = 1000000007LL;
         // ways[c][v]: arrays built so far with c raises whose largest value is v.
         vector<vector<long long>> ways(k + 1, vector<long long>(m + 1, 0));
-        ways[0][0] = 1;
-        for (int step = 0; step < n; step++) {
-            vector<vector<long long>> nxt(k + 1, vector<long long>(m + 1, 0));
+        ways[0][0] = 1;  // the empty array: the running best is 0
+        for (int length = 1; length <= n; length++) {
+            vector<vector<long long>> before = ways;
+            ways.assign(k + 1, vector<long long>(m + 1, 0));
             for (int c = 0; c <= k; c++) {
-                long long below = 0;
+                vector<long long> keep(m + 1, 0);  // the new value is at most v, and v was already the best
+                vector<long long> rise(m + 1, 0);  // the new value is v, and it beats a smaller best
                 for (int v = 1; v <= m; v++) {
-                    if (c > 0) below = (below + ways[c - 1][v - 1]) % MOD;
-                    nxt[c][v] = ((long long)v * ways[c][v] + below) % MOD;
+                    keep[v] = v * before[c][v] % MOD;
+                    if (c > 0) rise[v] = (rise[v - 1] + before[c - 1][v - 1]) % MOD;
+                    ways[c][v] = (keep[v] + rise[v]) % MOD;
                 }
             }
-            ways = nxt;
         }
         long long total = 0;
         for (int v = 1; v <= m; v++) total = (total + ways[k][v]) % MOD;
