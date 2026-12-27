@@ -1,0 +1,684 @@
+# Music playlist service: the story's spine, written before any other file.
+# Every other file names these step ids. A number is an id in numbers.yaml; a picture
+# is an id in figures.yaml (map:<step> is the growing map's stage for that step;
+# <figure>:<group> is a staged figure shown up to that group).
+# The reviews are folded in: step 10 counts every lookup and splits the database, and Go deeper
+# shows how. The standbys are in Go deeper.
+outline: 1
+question: hld-music-playlist-service
+
+hard: >-
+  The list has an order, and several people change it at once. Each edit is made on
+  a screen that may already be out of date, so "the third song" can mean a different
+  song by the time it arrives. Every edit must land where its maker meant, once, and
+  only if they may still edit. And most playlists are opened far more than they are
+  edited, so opening one must not cost what editing one does.
+
+way_in:
+  main: two-people-one-thing
+  also: [grow-by-pressure, break-every-step]
+  why: >-
+    Everything difficult about a playlist shows up with two phones and four songs. So
+    the story starts there: Maya and Leo edit the same list in the same second, and one
+    song vanishes. Each of the first steps is one small clash a newcomer can replay by
+    hand, and each fix is one idea: send the edit, name the entry, give it an order key,
+    check the version. The version number that settles clashes is then the thing that
+    everything else leans on: it stops a removed friend's edit, tells a phone what it
+    missed, and names a cached copy that never holds the wrong list. Only the last two steps
+    are about size, and there a number breaks the design.
+
+example:
+  story: >-
+    Maya owns a playlist called Road Trip. Leo is a collaborator: he may edit it too.
+    Priya, another friend, may only look: she has it open and watches it change. Nora
+    helped with last year's trip and can still edit, until Maya takes her off while
+    Nora's last edit is on its way. At the end Maya makes Road Trip public, the app puts
+    it on its front page, and millions of fans open it.
+  small: >-
+    Four songs in order: Amber, Breeze, Comet, Dune. The first clashes each start again
+    from these four. From step 5 on, the list keeps its changes. Its order keys are 1,
+    2, 3, 4 and its version is 41. Maya adds Ember after Breeze: key 2.5, version 42.
+    Leo adds Fable after Breeze: key 2.25, version 43. Maya removes Nora: version 44.
+    Leo moves Dune to just after Amber: key 1.5, version 45. The list then reads Amber, Dune, Breeze, Fable, Ember,
+    Comet. Maya makes it public: version 46. Later, private again: version 47.
+  values:
+    owner: Maya
+    collaborator: Leo
+    viewer: Priya
+    removed_friend: Nora
+    playlist: Road Trip
+    songs: [Amber, Breeze, Comet, Dune]
+    added: [Ember, Fable]
+    first_version: 41
+
+scope:
+  asks:
+    - you: Who can see a playlist, and who can edit it?
+      them: 'A private one is open only to people the owner invites, to edit or just to look. The owner can make it public, and then anyone may look.'
+    - you: How fast must an edit reach the other screens?
+      them: 'Within a second or so for people sharing a private playlist. Fans of a public one can be about ten seconds behind.'
+    - you: If two people move the same song at once, who wins?
+      them: 'Either is fine, as long as everyone ends up seeing the same list, with the song in it once.'
+    - you: Can the same song be in a playlist twice?
+      them: 'Yes, if someone adds it twice on purpose.'
+    - you: How long can a playlist get?
+      them: 'Up to {{max_songs}}. Most have about a hundred.'
+    - you: Can people edit with no signal?
+      them: 'Yes. The edits go in when the phone is back.'
+  must:
+    - Create, open and delete playlists, and add, move and remove songs.
+    - Let the owner invite collaborators, and remove them at any time.
+    - Show each edit to everyone who has the playlist open.
+  well:
+    - An edit the app says is saved is never lost, and never lands twice.
+    - Everyone who has seen the same edits sees the same songs in the same order.
+    - '{{opens_peak}} and {{edits_peak}} at peak.'
+    - Someone who is removed can't save another edit after that moment.
+  not_now:
+    - Playing music, and the song catalogue. We store song ids; another service turns them into titles and covers.
+    - Playlists made by a recommender, and searching for playlists.
+    - Following people, likes and comments.
+
+numbers_that_matter:
+  - n: opens_peak
+    decides: 'Opening a playlist must cost less than reading every one of its songs from the database.'
+  - n: edits_peak
+    decides: 'Edits are few enough that each can be saved carefully, one at a time for each playlist.'
+  - n: max_songs
+    decides: 'Moving one song must not rewrite the whole list.'
+
+steps:
+  - id: one-list
+    title: Save and open a playlist
+    reason:
+      kind: requirement
+      says: 'Maya makes a playlist, puts songs in the order she likes, and finds them in that order next time.'
+    idea: >-
+      One server and one database. A playlist is one row: its name, its owner, and the
+      list of its songs in order. To open it, the app reads the row. After any change,
+      the app saves the whole list back.
+    moves: [simplest-design]
+    cost: 'Every change writes the whole list, even to move one song.'
+    leaves_open: 'It works while one person edits from one phone. Maya wants Leo to add songs too.'
+    numbers: []
+    term: null
+    pictures: [map:one-list]
+    ask: Maya makes a playlist and orders her songs. What's the least we can store to bring it back tomorrow, in order?
+    wrong:
+      - says: 'A row per song, with no order saved'
+        breaks: 'a database returns rows in any order unless the query sorts them by something'
+      - says: 'A row per song, with its place number'
+        works_at_a_cost: 'it works, and we get there next; for one person on one phone a single list is simpler'
+    exit: What does the app read to open a playlist, and what does it write after a change?
+
+  - id: send-edits
+    title: Keep both people's changes
+    reason:
+      kind: example
+      says: >-
+        Maya and Leo both have the four songs open. Maya adds Ember at the end. Leo moves
+        Dune to the top. Each phone saves its whole list, and Leo's lands second. His list
+        never had Ember, so Ember is gone.
+    idea: >-
+      Send the edit, not the list. Maya's phone sends "add Ember at the end"; Leo's sends
+      "move Dune to the top". The server applies each one to the list as it is now, so
+      both changes survive: Dune, Amber, Breeze, Comet, Ember. The database now keeps a
+      row per song with its place number, so an edit can touch part of the list. For now,
+      one server applies all edits, one at a time.
+    moves: [wrong-answer-failing, tiny-example]
+    cost: 'The server must know what each kind of edit means. It can no longer just store what it is sent.'
+    leaves_open: 'An edit made on an old screen can still point at the wrong song.'
+    numbers: []
+    term: lost-update
+    pictures: [two-saves, map:send-edits]
+    ask: Maya adds Ember while Leo moves Dune. Both phones save their whole list, and Ember vanishes. What should the phones send instead?
+    wrong:
+      - says: 'Let only one person edit at a time'
+        works_at_a_cost: 'nothing is lost, but friends wait for each other, and a phone that loses signal keeps everyone out until its turn times out'
+      - says: 'Merge the two lists on the server'
+        breaks: 'from two lists alone, it can''t tell whether Maya added Ember or Leo removed it'
+      - says: 'Refuse a save made from an old list, and make the phone try again'
+        works_at_a_cost: 'nothing is lost, but the phone must load the new list and work out what its person meant; sending that in the first place is simpler'
+    exit: Why did Ember vanish, and why doesn't it now?
+
+  - id: entry-ids
+    title: Point at a song that may have moved
+    reason:
+      kind: example
+      says: >-
+        Leo sees Comet in third place and removes it: "remove number 3". A moment earlier,
+        Maya added Ember at the top. Number 3 is now Breeze, so the server removes Breeze.
+    idea: >-
+      Give every entry in a playlist its own id when it is added, and name entries by
+      that id. The phone that adds a song makes the id, a long random one, so it can move or remove
+      its own new song before the server has answered. Leo's phone sends "remove entry c3",
+      which is Comet wherever it now stands. A place is named the same way: "move entry d4 to just after entry a1".
+      The id belongs to the entry, not the song, because the same song can be in the
+      list twice. A removed entry is marked as removed, not erased, so "just after" a song
+      someone has just removed still means a place.
+    moves: [wrong-answer-failing, real-api]
+    cost: 'Removed rows stay for a while. A nightly job erases those older than {{keep_days}}.'
+    leaves_open: 'The rows still store place numbers, so one move changes many of them.'
+    numbers: [keep_days]
+    term: entry-id
+    pictures: [wrong-song]
+    ask: 'Leo''s phone says "remove number 3". By the time it arrives, number 3 is a different song. What should it say?'
+    wrong:
+      - says: 'Send the song''s id'
+        breaks: 'the same song can be in the list twice, so it can''t say which one'
+      - says: 'Send the number and the song, and refuse if they don''t match'
+        works_at_a_cost: 'it never removes the wrong song, but it refuses good edits whenever someone changes the list above'
+    exit: Why does an edit name an entry's id, and not its place or its song?
+
+  - id: order-keys
+    title: Move one song in a long list
+    reason:
+      kind: number
+      n: max_songs
+      says: 'Leo moves the last song to just after the first. Every song between them shifts by one, so nearly every row in the playlist is written again.'
+    idea: >-
+      Store an order key instead of a place number, and sort by it. Keys only have to
+      be in the right order; they can have gaps. The four songs have keys 1, 2, 3 and
+      4. Move Dune to just after Amber: its new key is halfway between Amber's 1 and
+      Breeze's 2, so 1.5. One row changes. A song added at the end takes the last key
+      plus one. A song put at the top takes the first key minus one. The key is an exact decimal, so there is
+      always room for another between two different keys.
+    moves: [deciding-number, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Renumber the songs in between'
+        verdict: 'works at a cost'
+        why: 'fine for a hundred songs; for the longest lists, one drag writes thousands of rows'
+      - try: 'Each entry points to the next one'
+        verdict: 'works at a cost'
+        why: 'a move changes three rows, but opening the list means following it link by link, and one bad link loses the rest'
+      - try: 'An order key between its two neighbours'
+        verdict: 'our pick'
+    cost: >-
+      Keys grow a digit each time a song goes into the same small gap. A long run of
+      those needs a tidy-up, in Go deeper.
+    leaves_open: 'One server applies every edit. If it stops, nobody can edit. And with several, two of them can use the same gap at once.'
+    numbers: [max_songs]
+    term: fractional-indexing
+    pictures: [number-line]
+    ask: Leo drags the last song of a long playlist to just after the first. How can we save that by changing one row?
+    wrong:
+      - says: 'Leave gaps of 100 between the place numbers'
+        works_at_a_cost: 'it''s the same idea with whole numbers, but a gap of 100 is full after about six inserts at one spot, and then rows are renumbered'
+      - says: 'An ordinary floating-point number halfway between'
+        works_at_a_cost: 'a gap holds about fifty halvings, then two songs get the same key; an exact decimal doesn''t run out'
+    exit: Dune moves to just after Amber. Which rows change, and what is Dune's new key?
+
+  - id: same-gap
+    title: Drop two songs into the same gap
+    reason:
+      kind: example
+      says: >-
+        One server applying every edit stops everyone when it fails, so we run several. Now
+        Maya adds Ember after Breeze, and Leo adds Fable after Breeze. Two servers read the
+        same gap, 2 to 3, and both pick 2.5. Two songs share a key: their order is a coin
+        toss, and nothing fits between them.
+    idea: >-
+      Give each playlist a version number, one more with every saved edit. A
+      server reads the version first and then the gap, picks a key, and saves only if the version is
+      still the one it read. The check, the song's row and the new version are saved in one
+      transaction. Maya's server saves Ember at 2.5 and moves the version from 41 to 42.
+      Leo's server read 41, so its save is refused. It reads again: the gap after Breeze
+      is now 2 to 2.5. Fable gets 2.25, and version 43. Leo sees none of this.
+      Edits to one playlist now happen one after another, whichever servers they reach.
+    moves: [tiny-example, real-sql, options-with-verdicts]
+    options:
+      - try: 'Break ties by entry id'
+        verdict: breaks
+        why: 'everyone sees the same order, but no key exists between two equal ones, so the next song dropped there has nowhere to go'
+      - try: 'Refuse a second entry with the same key'
+        verdict: 'works at a cost'
+        why: 'it stops ties and nothing else; the song limit, and a friend being removed, can still slip in between'
+      - try: 'Lock the playlist''s row for each edit'
+        verdict: 'works at a cost'
+        why: 'just as safe, but other edits wait on whichever server holds the lock, and we want the version anyway'
+      - try: 'Save only if the version hasn''t moved'
+        verdict: 'our pick'
+    worked: >-
+      Because edits happen one after another, each clash has a plain answer. Two people
+      move the same song: it has one row and one key, so the later move wins and it is
+      never in two places. One moves a song and one removes it: it ends up removed,
+      whichever comes first. Both remove it: the second changes nothing. Both add a song
+      in one spot: both are kept, the later one nearer the song it follows. Both add to a
+      list with room for one more: the playlist's row counts its songs, the save checks the
+      count, and the second person is told the list is full.
+    cost: >-
+      An edit that loses the race is done again. Edits to one playlist go one at a time,
+      so one playlist takes about {{edits_one_playlist}}. Friends sharing a list come
+      nowhere near it.
+    leaves_open: 'The save can work and its reply can still get lost.'
+    numbers: [edits_one_playlist]
+    term: optimistic-locking
+    pictures: ['same-gap:tie', two-servers, 'same-gap:apart', map:same-gap]
+    ask: Two servers both read the gap between Breeze and Comet, and both pick 2.5. How does the second one find out?
+    wrong:
+      - says: 'Put each edit in a transaction'
+        breaks: 'at a database''s usual setting, both can read the gap before either saves, and both saves go through'
+      - says: 'Merge edits on the phones, as shared text editors do'
+        works_at_a_cost: 'it works with no server in the middle, but each phone carries the merge rules, and we have a server in the middle anyway'
+    exit: Leo's server finds the version has moved. What does it do next, and what key does Fable get?
+
+  - id: resend
+    title: Save a resent edit once
+    reason:
+      kind: example
+      says: >-
+        Leo's phone sends "add Fable". The server saves it, and the reply is lost in a
+        tunnel. The phone can't tell a lost edit from a lost reply. If it gives up, the
+        song may be missing. If it sends again, Fable is in the list twice.
+    idea: >-
+      The phone keeps an edit until the server says it is saved, and sends it again until
+      then. It gives each edit an id once, and every resend carries the same one. The
+      server writes the edit and its id to an edits table in the same transaction as the
+      song, and the table refuses an id it already has. When Leo's edit comes back, the
+      server finds it there and answers "saved, version 43" without changing the list.
+      Meanwhile the phone shows the change at once, before any reply.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      One more row for each edit, kept {{keep_days}}. And "saved" must mean it: the database
+      answers only once a second machine has the edit too. What happens when the first one
+      fails is in Go deeper.
+    leaves_open: 'The server saves any edit it is sent, from anyone.'
+    numbers: [keep_days]
+    term: idempotency-key
+    pictures: [resend, map:resend]
+    ask: Leo's phone never hears back about his edit. Should it send it again? What could go wrong?
+    wrong:
+      - says: 'Don''t send it again'
+        breaks: 'if the edit itself was lost, Leo''s song is gone'
+      - says: 'Skip a song that''s already in the list'
+        breaks: 'adding a song twice on purpose is allowed, and it doesn''t help a move'
+      - says: 'Repeating a move is harmless, so only adds need an id'
+        breaks: 'if Maya moved the song in between, Leo''s repeat undoes her move'
+    exit: Why does the phone make the edit's id, and not the server?
+
+  - id: access
+    title: Let friends in, and take one out mid-edit
+    reason:
+      kind: example
+      says: >-
+        Maya invites friends to edit. Nora helped last year, and now Maya takes her off.
+        Nora's "remove Amber" is already on a server, which checked a moment ago that she
+        may edit. Maya's change
+        saves first. Then Nora's edit saves too, though she is out.
+    idea: >-
+      A members table says who may do what: owner, collaborator or viewer. The server
+      looks up the role on every edit, never trusting the app. It looks up the edit's id
+      first, so a resend of a saved edit still hears "saved". The check and the save
+      must not be split, so a change of members is an edit like any other: it moves the version, and
+      has a row in the edits table.
+      Nora's server read her role at version 43. Maya's removal makes it 44. Nora's save
+      is refused, her server reads again, and now she has no role. Her phone puts Amber
+      back and says why. The version check already in place does all of it.
+    moves: [wrong-answer-failing, numbered-flow]
+    worked: >-
+      What each role may do. Owner: see, edit, invite, remove people, make it public or
+      private, delete it. Collaborator: see and edit the songs. Viewer: see it. Anyone
+      may see a public playlist, and still only the owner and collaborators edit it.
+      Deleting is an edit too: it marks the playlist deleted and moves its version, so
+      every later open and edit is told it is gone. The rows go after {{keep_days}}.
+    cost: 'A change of members makes any edit in flight read again. That is rare, and is what we want.'
+    leaves_open: 'Priya has Road Trip open. Nothing tells her phone that the list has changed.'
+    numbers: [keep_days]
+    term: access-control-list
+    pictures: [last-edit, map:access]
+    ask: Nora may edit when her server checks, and may not a moment later when it saves. How do we close that gap?
+    wrong:
+      - says: 'Hide the edit buttons in her app'
+        breaks: 'an old screen, or a program calling our servers directly, still sends edits'
+      - says: 'Put her role in her login token'
+        breaks: 'the token says "collaborator" until it expires, long after Maya removed her'
+      - says: 'Check her role just before saving'
+        breaks: 'the gap is smaller but still there, unless the check and the save are one step'
+    exit: Why does removing a collaborator move the playlist's version?
+
+  - id: live
+    title: Show each edit on every open screen
+    reason:
+      kind: requirement
+      says: 'Maya adds Ember. Priya, with Road Trip open, should see it within a second or so, without reloading.'
+    idea: >-
+      Keep a connection open and push. While a playlist is on screen, the phone
+      holds a connection to a live server, which first checks that this person may see
+      it. After saving an edit, the playlist server publishes it once on that playlist's channel.
+      Every live server with that playlist open listens to the channel, and
+      passes the edit on to its phones. The message is the edit as it was saved, not the list: version 42, entry e5, Ember,
+      key 2.5. The key is the one the server chose, so every phone sorts by the same keys
+      and shows the same order. It is sent as text, so no phone rounds it. A change of members goes out the same way. When it takes
+      someone off, the live servers close the list on that person's screens.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Every phone asks "anything new?" every two seconds'
+        verdict: 'works at a cost'
+        why: '{{poll_rate}} to learn about {{edits_peak}}, and nearly every answer is no'
+      - try: 'The server that saved the edit tells the phones itself'
+        verdict: breaks
+        why: 'the phones are connected to other servers, and it doesn''t know which'
+      - try: 'Live servers that listen to a channel for each playlist'
+        verdict: 'our pick'
+    cost: '{{open_screens}} can be on at once, so we run a separate set of servers that do little but hold connections.'
+    leaves_open: 'The channel keeps nothing. A message can be lost, and the phone never knows.'
+    numbers: [poll_rate, edits_peak, open_screens]
+    term: pub-sub
+    pictures: [poll-load, live-push, map:live]
+    ask: Maya adds a song while Priya has the playlist open. How does her phone find out?
+    wrong:
+      - says: 'Ask the server every two seconds'
+        works_at_a_cost: '{{poll_rate}}, and nearly every answer is "nothing new"'
+      - says: 'Push the whole list after each edit'
+        works_at_a_cost: 'it''s right, but a long playlist is sent to every screen to move one song'
+    exit: Maya's edit is saved by one server and Priya's phone is connected to another. How does it get across?
+
+  - id: catch-up
+    title: Fill in the edits a phone missed
+    reason:
+      kind: example
+      says: >-
+        Priya's phone shows version 42. Leo's Fable, version 43, is published, but the channel
+        drops it on the way to her live server. Her connection never breaks. Then version
+        44 arrives, the edit that took Nora off. If the phone just goes on, Priya's list has
+        no Fable, and nothing looks wrong.
+    idea: >-
+      Every pushed edit carries its version, so a missing one shows as a hole. A phone at
+      42 that receives 44 waits, and asks a playlist server "what came after 42?". The server checks that she may still see the list, and the edits table answers: 43 and
+      44. The phone applies them in order. When a phone connects, the live server listens
+      first, then reads the version and the role. If the version has moved, the phone asks the
+      same question. If the very last edit was the one lost, no later number gives it away, so
+      each live server compares versions with the database every {{check_every}} for the
+      playlists it has open. That is at most {{check_rows}}, a third of what one database
+      does. The same check catches a lost change of
+      members. The push makes it fast; the edits table makes it right.
+    moves: [tiny-example, numbered-flow]
+    cost: >-
+      A lost last edit can stay hidden for up to {{check_every}}. And a phone away for longer
+      than the edits are kept, or hundreds of edits behind, loads the whole playlist again.
+    leaves_open: 'Sharing now works. But every open still reads every row of the playlist.'
+    numbers: [check_every, check_rows]
+    term: delta-sync
+    pictures: [missing-number, map:catch-up]
+    ask: Priya's phone is at version 42, and the next message it gets says 44. What should it do?
+    wrong:
+      - says: 'Apply 44 and carry on'
+        breaks: '43 added a song, and Priya will not see it until she reloads'
+      - says: 'Load the whole playlist again'
+        works_at_a_cost: 'always right, and what we do when far behind; for one missed edit it is a lot to send'
+      - says: 'Use a channel that never loses a message'
+        works_at_a_cost: 'it must then keep every message for every phone that is away; the edits table already keeps them once'
+    exit: How does a phone learn that it missed an edit, even the last one?
+
+  - id: ready-copy
+    title: Open a playlist without reading every row
+    reason:
+      kind: number
+      n: opens_peak
+      against: db_opens
+      says: 'Each open reads about a hundred rows, for a list that hasn''t changed since the last person opened it.'
+    idea: >-
+      Keep a ready-made copy of the list in a cache, a fast store in memory, and put the version in
+      its name: "Road Trip, version 44". An open first reads two small rows from the
+      database: the playlist's version, and this person's role. Then it takes
+      the copy with that version from the cache. Version 44 never changes, so that copy is never
+      out of date. An edit makes version 45, which has a new name; the old copy is never asked for again and
+      expires. On a miss, the server reads the rows and the version together, and saves the
+      copy under the version it read. Rights are never cached with the songs.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add read copies of the database'
+        verdict: 'works at a cost'
+        why: 'at least {{open_copies}} of the whole database, each still reading a hundred rows for an open, and a copy that lags hides the song Leo just added'
+      - try: 'Cache by playlist id, and delete the copy on each edit'
+        verdict: 'works at a cost'
+        why: 'a slow server that read version 44 can put it back just after version 45 deleted it, and the old list stays until it expires'
+      - try: 'Cache by playlist id and version'
+        verdict: 'our pick'
+    cost: >-
+      Every open still reads two small rows, and the live server reads them again when the
+      phone connects. With the version checks that is {{all_lookups}}, and one database does
+      {{db_lookups}}. So the playlists are spread over {{databases}}, each doing
+      {{each_lookups}}, with each playlist whole on one of them.
+    leaves_open: 'That is fine when opens are spread over millions of playlists. What if they all want the same one?'
+    numbers: [opens_peak, db_opens, open_copies, all_lookups, db_lookups, databases, each_lookups]
+    term: versioned-cache-key
+    pictures: [open-load, old-copy, two-copies, map:ready-copy]
+    ask: Most opens want a list that hasn't changed. How do we keep a ready copy that is never the old one?
+    wrong:
+      - says: 'Cache it for a minute'
+        breaks: 'Leo adds a song, opens the playlist again, and his song isn''t there'
+      - says: 'Delete the cached copy on every edit'
+        works_at_a_cost: 'a slow reader can put the old copy back just after the delete'
+      - says: 'Cache the whole answer, with who may see it'
+        breaks: 'Nora could go on opening a private list after Maya removed her'
+    exit: Why can't the cached copy of version 44 ever be out of date?
+
+  - id: front-page
+    title: Open one playlist for millions of fans
+    reason:
+      kind: number
+      n: fan_opens
+      against: db_lookups
+      says: 'Maya makes Road Trip public, and the app puts it on its front page and alerts its fans. Every open reads the same small row.'
+    idea: >-
+      Fans of a public playlist all get the same answer, so a CDN, servers near the
+      users that keep copies, can give it. Each CDN server keeps two things: the
+      current version number, for {{pointer_s}}, and that version's songs, for {{songs_s}}.
+      When a copy runs out and many fans ask at once, the CDN server sends us one request and
+      the rest wait for its answer. So however many fans come, our servers hear only from
+      the CDN: about {{cdn_asks}} for the version, and now and then one for the songs. A fan's
+      phone holds no live connection. While the list is on screen it asks the CDN for the version every
+      {{pointer_s}}. Everyone Maya invited still
+      opens it from our servers, and still gets live edits. When she makes it private or
+      deletes it, our servers refuse the next question and tell the CDN to drop both copies.
+    moves: [breaking-number]
+    why_enough: >-
+      Asking again and again was wasteful in step 8, because each question reached our own
+      servers. Here the answer is the same for every fan, so the CDN gives it from a copy.
+      The load on us depends on the number of CDN servers, not the number of fans.
+    cost: >-
+      A fan can see a list up to {{fan_lag_s}} old: {{pointer_s}} on the CDN, then {{pointer_s}} until
+      the phone asks again. If Maya makes it private and the message to the CDN is lost, someone who
+      kept the address of the songs can fetch them for {{songs_s}} more. That is the worst case
+      even when our servers are down: the CDN may stretch its version copy that far, and no
+      further. A private playlist never
+      goes to the CDN.
+    leaves_open: 'Nothing we set out to build. This is the final design.'
+    numbers: [fan_opens, db_lookups, pointer_s, songs_s, cdn_asks, fan_lag_s]
+    term: cdn
+    pictures: [many-fans, going-private, map:front-page]
+    ask: Millions of fans open the same playlist in one minute, and all of them read the same row. What can we do for a public playlist that we couldn't for a private one?
+    wrong:
+      - says: 'Split the playlists over more databases'
+        breaks: 'one playlist lives on one of them, so its opens still all go there'
+      - says: 'Put every playlist on the CDN'
+        breaks: 'a CDN copy goes to anyone who asks, and private playlists need a check each time'
+      - says: 'Keep the small row in our own cache for a few seconds'
+        works_at_a_cost: 'it saves the database, but our own servers still answer every fan, far from most of them'
+    exit: Why don't more fans mean more work for our database?
+
+final:
+  picture: map:front-page
+  flows:
+    - id: flow-edit
+      title: Leo moves Dune, end to end
+      lines:
+        - 'Leo''s phone shows the move at once, and sends "move Dune to just after Amber" with the edit''s id.'
+        - 'A playlist server checks that the edit is new, then reads the version, 44, Leo''s role, and the keys on both sides of the gap, 1 and 2.'
+        - 'In one transaction, only if the version is still 44, it saves Dune''s key 1.5, the edit, and version 45.'
+        - 'The database answers once a second machine has the save too.'
+        - 'The server tells Leo''s phone "saved, version 45".'
+        - It publishes edit 45 on Road Trip's channel.
+        - The live servers with Road Trip open pass it to Maya's and Priya's phones, which move Dune.
+    - id: flow-open
+      title: Priya opens Road Trip while it is private
+      lines:
+        - Priya's phone asks a playlist server for Road Trip.
+        - 'The server reads the small rows: version 45, and that Priya may see it.'
+        - It takes the copy for version 45 from the cache. On a miss, it reads the rows and saves the copy.
+        - 'The phone connects to a live server and says "I have version 45".'
+        - 'The live server starts listening to the channel, and only then reads the same small rows, so an edit made in between isn''t missed.'
+        - 'The version is still 45, so the phone has everything.'
+  stored: stores
+
+recap:
+  picture: map:front-page
+  check_yourself: from-exits
+
+go_deeper:
+  - id: long-keys
+    title: 'When order keys grow long'
+    covers: 'why a floating-point key runs out after about fifty halvings, an exact decimal growing a digit each time, halving by multiplying so nothing is rounded, spreading an album''s songs evenly over a gap, and renumbering one playlist, removed entries too, as an ordinary versioned edit that makes phones reload'
+    pictures: [long-keys]
+  - id: party
+    title: 'A party where everyone adds songs at once'
+    covers: 'many refused saves on one playlist, a short random wait, taking the row lock after a few tries, a limit per person, and what the phone shows meanwhile'
+  - id: failover
+    title: 'When a machine fails'
+    covers: 'a database: each save waits for one of two standbys, both are cut off from the old machine before the one ahead takes over, and what people see meanwhile; a live server: its phones come back after a random wait and ask what they missed; a channel machine: a spare, and the version check; a cache machine: the rows its opens then read, and how busy each database gets'
+    pictures: [failover]
+  - id: shards
+    title: 'Splitting the database'
+    covers: 'lookups and not size made us split, playlist id as the split key, every row of a playlist together so an edit is still one transaction, and the "my playlists" list, kept by person and filled a moment later'
+    pictures: [shards]
+  - id: offline
+    title: 'Editing on a plane'
+    covers: 'edits queued on the phone in order, sent one by one on landing, a song or a place that is gone by then, a role that was taken away, and an edit whose later edits have been erased'
+  - id: undo
+    title: 'Undo, and a friend who removes everything'
+    covers: 'undo as a new edit, bringing back marked entries with their old keys, which stay free because a gap counts removed entries too, returning the list to an earlier version from the edits table, whose rows keep what was there before, and deleting and restoring a whole playlist'
+  - id: invites
+    title: 'Invite links, and leaving'
+    covers: 'a link with a long random secret and an end date, turning it off, a forwarded link, leaving, the owner''s account closing, and what a removed friend still has'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'one stored list with a version check, which is a good answer for short playlists, linked entries, operational transformation and conflict-free replicated types, and when each is the better choice'
+
+pictures:
+  - id: question
+    shows: 'Road Trip open on three phones: Maya and Leo each add a song, Priya watches'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-list, send-edits, same-gap, resend, access, live, catch-up, ready-copy, front-page]
+    note: >-
+      Entry-ids and order-keys add no part and show the stage before. Several servers come at
+      same-gap, the edits table at resend, the members table at access. The standby is drawn
+      in the failover picture, not on the map.
+  - id: two-saves
+    shows: 'Maya adds Ember, Leo moves Dune: whole lists saved, then edits sent'
+    kind: 'side-by-side lists, three stages'
+    look: sketch
+    where: send-edits
+    stages: [start, whole-lists, edits]
+  - id: wrong-song
+    shows: '"Remove number 3" and "remove entry c3", after Ember goes in at the top'
+    kind: 'one list, two edits, staged'
+    look: sketch
+    where: entry-ids
+    stages: [seen, by-number, second-try]
+  - id: number-line
+    shows: 'Four songs on a line at 1, 2, 3 and 4, and Dune moving to 1.5'
+    kind: 'hand-made number line, staged'
+    look: sketch
+    where: order-keys
+    stages: [four-songs, moved]
+  - id: same-gap
+    shows: 'The gap after Breeze: two songs at 2.5, then one at 2.25'
+    kind: 'hand-made number line, staged'
+    look: sketch
+    where: same-gap
+    stages: [tie, apart]
+  - id: two-servers
+    shows: 'Two servers saving into one playlist, with the version each one read'
+    kind: sequence
+    look: sketch
+    where: same-gap
+  - id: resend
+    shows: 'Leo''s edit, a lost reply, and the same edit again'
+    kind: 'sequence, numbered'
+    look: sketch
+    where: resend
+  - id: last-edit
+    shows: 'Maya removes Nora while Nora''s edit is on a server'
+    kind: sequence
+    look: sketch
+    where: access
+  - id: poll-load
+    shows: 'Phones asking every two seconds against edits made, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: live
+  - id: live-push
+    shows: 'One edit, published once, reaching the phones on two live servers'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: live
+  - id: missing-number
+    shows: 'Priya''s phone: 42, a hole, 44, then the edits table filling it. The channel dropped 43'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: catch-up
+    stages: [hole, filled]
+  - id: open-load
+    shows: 'Opens a second against what one database serves, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: ready-copy
+  - id: old-copy
+    shows: 'A slow server puts version 44 back after the delete'
+    kind: sequence
+    look: sketch
+    where: ready-copy
+  - id: two-copies
+    shows: 'The small row says 45, and picks one of two named copies'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: ready-copy
+  - id: many-fans
+    shows: 'Fans, CDN servers and our servers: who asks whom, and how often'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: front-page
+    stages: [before, after]
+  - id: going-private
+    shows: 'Maya makes the list private: our servers, the CDN copies and a fan''s next question'
+    kind: 'sequence, numbered'
+    look: sketch
+    where: front-page
+  - id: flow-edit
+    shows: 'Leo''s move, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-open
+    shows: 'Priya opening the playlist, end to end'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: playlists, entries, edits, members, cached copies'
+    kind: tables
+    look: clean
+    where: final
+  - id: long-keys
+    shows: 'A key growing a digit with each song put in the same gap'
+    kind: 'step-through table'
+    look: clean
+    where: 'go deeper'
+  - id: failover
+    shows: 'A saved edit, a failed machine, and two standbys, the one ahead taking over'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: shards
+    shows: 'Playlists split over machines, each playlist whole on one'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'

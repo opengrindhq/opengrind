@@ -1,0 +1,190 @@
+# The interviewer's notes for the playlist service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design shared playlists for a music app. People make playlists of songs, in an order they choose, and invite friends to add, move and remove songs with them. Everyone with the playlist open should see each change. How would you build it?
+clarifications:
+- ask: Who can see a playlist, and who can edit it?
+  answer: A private one is open only to people the owner invites, to edit or just to look. The owner can make it public, and then anyone may look.
+- ask: How fast must an edit reach other screens?
+  answer: Within a second or so for people sharing a private playlist. Fans of a public one can be about ten seconds behind.
+- ask: If two people move the same song at once, who wins?
+  answer: Either is fine, as long as everyone ends up with the same list, and the song is in it once.
+- ask: Can the same song be in a playlist twice?
+  answer: Yes, if someone adds it twice on purpose.
+- ask: How long can a playlist get?
+  answer: Up to {{max_songs}}. Most have about a hundred.
+- ask: Can people edit with no signal?
+  answer: Yes. The edits go in when the phone is back.
+- ask: How many opens and edits do we get?
+  answer: About {{opens_peak}} at peak, and {{edits_peak}}.
+  shows: question
+- ask: How many people have a playlist on screen at once?
+  answer: About {{open_screens}} at peak.
+- ask: How popular can one playlist get?
+  answer: One on the app's front page can be opened by {{fans_minute}} in its busiest minute.
+- ask: Do we store the music?
+  answer: No. Store song ids. Another service turns them into titles, covers and sound.
+path:
+- phase: Scope, and what happens on a clash
+  minutes: 5
+  steps: []
+- phase: 'A first design: a saved list, then two people editing it'
+  minutes: 8
+  steps:
+  - one-list
+  - send-edits
+  - entry-ids
+- phase: 'The order, two edits at once, and a resend'
+  minutes: 12
+  steps:
+  - order-keys
+  - same-gap
+  - resend
+- phase: Who may edit, and live screens
+  minutes: 10
+  steps:
+  - access
+  - live
+  - catch-up
+- phase: Opening a playlist, and one that everybody opens
+  minutes: 10
+  steps:
+  - ready-copy
+  - front-page
+probes:
+- step: send-edits
+  first: One friend adds a song at the end while another moves a song to the top. Walk me through what each phone sends, and what's stored after.
+  push:
+  - The second phone hadn't heard about the new song when it sent its change. Is the song still there?
+  good: Sends what the person did, not the whole list, and applies it to the list as it is now. Shows that saving whole lists loses the added song.
+- step: entry-ids
+  first: Someone removes the third song, and the list changed a moment before. Which song goes?
+  push:
+  - What if the same song is in the list twice?
+  - And if the place it should go to hangs on a song someone just removed?
+  good: Names one entry in the list by its own id, not by its place or its song. Marks removed entries and keeps them a while, so a place next to one still means something.
+- step: order-keys
+  first: In a list of {{max_songs}}, I drag the last song to second place. What gets written?
+  push:
+  - What if I keep dropping songs into the same spot all evening?
+  good: Stores something to sort by that leaves room between neighbours, so one row changes. Knows the room runs out or the values grow, and says how the list is tidied up. Renumbering is fine for a hundred songs if they say so.
+- step: same-gap
+  first: Two people drop different songs at the same spot, and the edits reach two servers. What does each server read and write?
+  push:
+  - Both servers read before either one writes. What now?
+  - What does the person whose save didn't go through see?
+  - The list has room for one more song, and both of them add one. What happens?
+  good: 'Finds the clash at the moment of saving: a number on the playlist that must not have moved, or a lock on its row, in one transaction with the song. The second server reads again and picks a new place. A lock is as good an answer if they say what waits. The song limit is safe only if the count is checked in the same save.'
+- step: resend
+  first: The server saves an edit, and the phone never gets the answer. What does the phone do?
+  push:
+  - What if the edit was a move, and someone else moved the same song in between?
+  - The edit was saved, then its maker was taken off the playlist, and now it comes again. What do they hear?
+  good: Sends it again with an id the phone made once. The server records that id in the same transaction as the change, and answers as before without changing the list again. Looks up the id before the role, so an edit that was saved still hears "saved".
+- step: access
+  first: The owner removes a collaborator whose edit is already on a server. What happens to that edit?
+  push:
+  - The server checked, and they were still a collaborator at that moment.
+  - And if they have the playlist open on screen?
+  good: Checks the role on the server for every edit, and ties the check to the save so a change of members in between makes it fail. Closes the removed person's open screen too.
+- step: live
+  first: I have the playlist open, and a friend adds a song. How does it reach my screen?
+  push:
+  - My phone is connected to one server, and the edit was saved by another.
+  - What exactly is in the message?
+  good: Holds connections open and pushes. Servers that hold connections listen for the edits of the playlists they have open. The message carries the saved edit, its number and its sort value, not the whole list.
+- step: catch-up
+  first: One of those messages gets lost, and the connection stays up. How would anyone notice?
+  push:
+  - What if it was the last edit of the day?
+  good: Numbers the edits, so a jump shows a gap, and reads the missing ones from the stored edits. For the last one, compares numbers with the database now and then. Checks the right to look again before answering.
+- step: ready-copy
+  first: We get {{opens_peak}}. What does each one read?
+  push:
+  - A friend adds a song and opens the list again. Can they get the old one?
+  - Where do you check that this person may look?
+  - Add up what your database still reads at peak. Does it fit on one machine?
+  good: Keeps finished lists in memory, each under a name that includes its number, and reads the current number and the role from the database first. If they delete the copy on each edit instead, finds the slow server that puts the old list back. Counts every small read, on the open, on the live connection and in the checks, about {{all_lookups}} against {{db_lookups}} for one database. Splits by playlist, so an edit stays one transaction.
+- step: front-page
+  first: One public playlist gets {{fan_opens}}. What gives first?
+  push:
+  - And when the owner makes it private again?
+  - What happens when a copy runs out, with everyone asking at once?
+  - What if your own servers are down when a copy runs out?
+  good: Sees that all of them read one row, and lets servers near the fans answer with a copy that lasts a few seconds. Lets one request through when it runs out. Drops the copies on a switch to private, and says how long a leftover copy can live, {{songs_s}} here, even while our servers don't answer.
+- step: party
+  first: '{{party_people}} at a party add a song at the same moment, to one playlist. What happens?'
+  good: Sees that racing saves are mostly wasted, and lines the edits up with a lock after a few tries. Works out that the last guest waits at least {{party_wait}}, while each phone already shows its own song.
+- step: failover
+  first: The database machine dies right after it told someone "saved". Is the edit safe?
+  push:
+  - What if the old machine was only slow, and is still answering?
+  good: Only if a second machine had it before the answer went out. Says what people see during the switch, and why a copy made later could give one number to two edits. Cuts the old machine off from every spare copy before picking the one that's ahead, and waits if one can't be reached.
+- step: offline
+  first: Someone edits for six hours on a plane, and lands. What happens to those edits?
+  good: They go in one at a time, in order, each onto the list as it is now. Says what happens when a song, a place or the person's role has gone.
+wrong_roads:
+- says: Save the whole list after each change
+  exposes: Two saves in the same second, and one person's song is gone.
+  shows: two-saves@whole-lists
+- says: Send the position of the song in the list
+  exposes: Someone changes the list first, and the wrong song is removed.
+  shows: wrong-song@by-number
+- says: Store positions 1, 2, 3 and renumber on each move
+  exposes: In the longest list, one drag rewrites thousands of rows. It's fine if they cap the list at a few hundred songs.
+- says: Check the role first, then save
+  exposes: The owner removes the person between the two.
+- says: Have every open phone ask for changes every two seconds
+  exposes: That's {{poll_rate}}, to hear about {{edits_peak}}.
+  shows: poll-load
+- says: Delete the cached list on each edit, and call it done
+  exposes: A slow server puts the old list back after the delete.
+- says: Cache each person's finished answer, with their rights in it
+  exposes: Someone who was removed goes on opening a private list.
+levels:
+  mid: Stores a row per song with something to sort by, and sends single edits, not whole lists. Finds the two-servers clash once shown it, and fixes it with a check at save time or a lock. Checks roles on the server, pushes edits to open screens, and caches opens.
+  senior: Names entries by their own id, and changes one row per move. Makes a repeated edit harmless. Ties the role check to the save. Notices a lost message by its number, and keeps a cached list from being the old one, without being shown the case.
+  staff: Uses one number on the playlist for clashes, rights, missed edits and copies, and says why that's enough. Bounds how long a private list can still be fetched. Covers a database that dies after "saved", edits from a long flight, and a crowd of guests. Says when one stored list would be the better answer.
+rubric:
+- dimension: requirements
+  strong: Asks who may see and edit, how fresh each kind of viewer needs to be, what should happen on a clash, whether a song may repeat, and about editing offline.
+  weak: Starts with tables, and never asks what should happen when two people edit at once.
+  level:
+    mid: Asks who can edit, and how big a playlist gets.
+    senior: Asks what a clash should do, and separates friends sharing a list from fans of a public one.
+    staff: Also asks what "removed" must mean, from which moment, and for which screens.
+- dimension: estimation
+  strong: 'Does a sum where it decides something: rows read for each open, questions if phones keep asking, and one playlist''s opens against one database.'
+  weak: Works out yearly storage that changes nothing.
+  level:
+    mid: Sees that opens far outnumber edits.
+    senior: Compares opens with what one database serves, and finds the one-playlist case unasked.
+    staff: Also sizes what's left after caching, and says when one database stops being enough.
+- dimension: architecture
+  strong: Servers that can each take any edit, one database that decides, servers that hold connections, and copies that can be thrown away.
+  weak: Every open and every edit rewrites or rereads the whole list, with nowhere for the order to be decided.
+  level:
+    mid: Reaches an edit service, a database, a way to push, and a cache.
+    senior: Keeps every edit as a row, and uses it for repeats and for missed messages.
+    staff: Can say which parts are the truth, and which can be lost and made again.
+- dimension: deepDive
+  strong: Walks two edits into the same spot through two servers, value by value, and ends with the same list on every screen. Does the same for a removed collaborator.
+  weak: Says "the database handles it", and can't show how.
+  level:
+    mid: Works through the clash once it's set out.
+    senior: Finds the clash, and the split between checking a role and saving, alone.
+    staff: Finds the slow server that puts an old copy back, and the last message that nobody misses.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: retries, growing sort values, a delay for fans, a short time when a private list can still be fetched.'
+  weak: Says conflicts can't happen, or that everything is instant.
+  level:
+    mid: Names the delay that a cache brings.
+    senior: Compares a lock with a check at save time, and picks one with a reason.
+    staff: Says when a single stored list, or merging on the phones, would be better.
+- dimension: communication
+  strong: Uses a few songs and two people, and says what each phone shows after every step.
+  weak: Talks about consistency in general, with no example.
+  level:
+    mid: Gives an example when asked.
+    senior: Leads with the case that breaks, then the fix.
+    staff: Keeps time, and steers to the hardest case left.
+notes: 'Keep to one short list and two people, and ask what each screen shows. That finds a gap faster than a general question. Never hand over a fix: ask what the message said, what the server had read, or what is stored now. Two answers to the same-spot clash are both good, a check at save time and a lock on the playlist''s row. Don''t push a candidate from one to the other; ask what happens to the second person. A single stored list per playlist is a good answer for short playlists, if they still avoid losing a change. If they pick merging on the phones, ask how someone is removed from one moment on. If two ideas both fail, say which case breaks each, and don''t call either one workable. Repeats need an id from the phone; "the song is already there" fails when a song may repeat. Ask about the front-page playlist only once ordinary opens work. Judge by what they reached alone: a step reached only after a nudge counts a level lower. Move on when a phase runs out, so every phase gets asked.'
