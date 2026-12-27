@@ -1,0 +1,228 @@
+# The interviewer's notes for the multiplayer game server, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the server for a fast multiplayer shooter. Players in one match must see the same world,
+  and nobody may cheat by sending impossible moves. Then we run thousands of matches at once, and a crash in one
+  must not touch the others. Where would you start?
+clarifications:
+- ask: How many players are in a match?
+  answer: Twenty, ten a side.
+- ask: How many people play at once?
+  answer: '{{peak_players}} at the evening peak, all over the world.'
+- ask: If two actions compete, which one wins?
+  answer: The first one the server receives. A player's own clock can't be trusted.
+- ask: How slow a connection must still play well?
+  answer: Up to {{max_rtt}} for a message to go to the server and back. Past that, warn the player.
+- ask: Who decides which players are in a match together?
+  answer: A matchmaker that groups them by skill. It exists, and it can use any delay times you give it. It hands you the
+    twenty names.
+- ask: If a match crashes, must it carry on from the same second?
+  answer: No. A match is played in rounds of about two minutes, and losing the current round is fine. Other matches must
+    notice nothing.
+- ask: How big is one player's state?
+  answer: About {{player_bytes}} for where they are, where they look and their health. One packet safely holds
+    {{packet_limit}}.
+- ask: How much computing does a match need?
+  answer: About {{tick_work}} each time the server moves the world. A machine has {{cores}}.
+- ask: Can two players see different things?
+  answer: For a moment, yes. Messages take time. What's not allowed is two different results.
+  shows: question
+path:
+- phase: Scope, and what makes it hard
+  minutes: 5
+  steps: []
+- phase: 'One fair match: who decides, cheating, time and lost messages'
+  minutes: 10
+  steps:
+  - one-world
+  - send-presses
+  - even-steps
+  - newest-only
+- phase: Hiding the delay
+  minutes: 14
+  steps:
+  - own-moves
+  - replay
+  - others-smooth
+  - fair-shots
+- phase: Where a match runs
+  minutes: 6
+  steps:
+  - near-players
+- phase: Crashes
+  minutes: 10
+  steps:
+  - own-process
+  - next-round
+probes:
+- step: one-world
+  first: One player's PC says a shot hit, and the other's says it missed. What happens in your design?
+  push:
+  - What would go wrong if one of the players ran the server?
+  good: One server holds the only world and decides, and PCs draw what it sends. Knows a player as host has no delay, can
+    cheat, and ends the match by leaving.
+- step: send-presses
+  first: What exactly does a player's PC send to the server?
+  push:
+  - A changed copy of the game says its player is now inside a locked room. What does your server do?
+  - Does that stop every cheat?
+  good: The PC sends key presses, and the server works out the move with its own speed and walls. Checking claimed
+    positions with a limit works at a cost, since late honest messages look too far. Says that a program that aims for you still sends
+    possible presses.
+- step: even-steps
+  first: One PC sends four times as many messages as the others. What does that player gain?
+  push:
+  - Two shots arrive almost together, and both would kill. Who dies?
+  good: Nothing. The server moves the world in fixed steps on its own clock, {{tick_rate}}, and takes at most one press from
+    each player in a step. Of two shots taken in one step, the first received counts, and the other player is
+    already out, so theirs is not fired. A strong answer sees that a shot behind a waiting press can be passed, and keeps queues short.
+- step: newest-only
+  first: One of the server's updates is lost on its way to a player. What do you do about it?
+  push:
+  - What if a key press is lost?
+  - How big is one update?
+  good: Skips the lost update, since the next one is {{tick_ms}} away and holds the whole world, in {{snapshot_bytes}}. Uses UDP
+    and ignores older numbers. Repeats the last few presses in every packet, because those do matter.
+- step: own-moves
+  first: A player presses forward. The round trip is {{mia_rtt}}. When do they see themselves move?
+  push:
+  - What may their PC show before the server answers, and what may it not?
+  good: At once, on their own screen, as a guess made with the server's movement code. Waiting would take up to
+    {{press_wait}}. Never shows a kill before the server says so.
+- step: replay
+  first: The server's answer is about where the player was a moment ago. What does their PC do with it?
+  push:
+  - The two disagree by 0.4 metres. How does the PC know whether something is really wrong?
+  - Something really is wrong. What does the player see?
+  good: Starts from the server's position, plays the presses it doesn't include yet again, and compares. A match means nothing was wrong. Otherwise takes the
+    new position at once and slides the picture over in about {{slide_ms}}.
+- step: others-smooth
+  first: How does a player's PC draw the other nineteen?
+  push:
+  - The other player turns sharply. What does your player see?
+  good: Draws them slightly late, about {{view_delay}}, between two positions they were really at, so one lost update doesn't
+    show. Guessing ahead costs no delay, but overshoots when they turn.
+- step: fair-shots
+  first: A player aims exactly at someone running past a doorway and fires. Does your server call it a hit?
+  push:
+  - The other player says he was already behind the wall. What do you tell him?
+  - How do you stop someone from using this with a slow connection?
+  good: Yes. The server keeps the last few positions, and checks the shot against the ones on the shooter's screen. Says who pays for
+    it, and caps it at a few hundred ms. Ours is {{rewind_cap}}, from travel, drawing late, the wait for a step and the queue. Checking
+    against the present is simpler, but players must aim ahead.
+- step: near-players
+  first: Three friends live far apart and want to play together. Where does their match run?
+  push:
+  - The best average leaves one of them unable to play. Now what?
+  - Two matches are being placed at the same moment. Can they get the same server?
+  good: Times every player to every region, and picks by the slowest player, or by average within the limit, and names the
+    trade. Claims an empty server in one atomic step. Says what happens when no region works for all.
+- step: own-process
+  first: How do you fit {{peak_matches}} onto machines?
+  push:
+  - One match hits a bug and crashes. What do the matches beside it notice?
+  - Another match is stuck in a loop. What do its neighbours notice?
+  good: Works out about {{matches_per_machine}} on a machine, with cores half busy, then gives each match its own process with limits on memory and
+    computing. A machine for each match is safe but nearly idle.
+- step: next-round
+  first: A match crashes in round 8, at 4 to 3. What do its players see next?
+  push:
+  - Who notices that it's gone, and after how long?
+  - The first server was only frozen, and wakes up. What stops it from doing harm?
+  good: Saves the score after each round and starts the round over elsewhere. A watcher sees a dead process, and players' games ask after
+    {{dead_after}} of silence. Numbers each start, refuses saves from an older one, and has games order by start first. Keeps the store on more than one machine, since no match can start without it.
+- step: late-press
+  first: A key press arrives just after the step that needed it. What does the server do?
+  good: Keeps about one press waiting to absorb it. If that's not enough, repeats the keys last held, never a shot, briefly under the missing number, and
+    doesn't let the late one move the player a second time.
+- step: unseen-cheats
+  first: A changed copy of the game shows its player everyone behind the walls. What can your server do?
+  good: Leaves out players who can't be seen or heard, and sends them slightly early so they don't pop up. Knows a little still leaks.
+- step: hundred-players
+  first: The studio now wants a hundred players in a match. What breaks first?
+  good: The update no longer fits in one packet, and the total sent grows 25 times. Sends near players every time and far ones less often, or only
+    what changed since the update a PC says it has. A strong answer adds that far players must then be drawn later, and shots at them looked back
+    further.
+- step: cut-off
+  first: The service that places matches can't reach a machine, but its players are still playing. What should it do?
+  good: Nothing, until most of the players who were still connected ask. The old match stops itself if it loses most of its players. Avoids a rule that would stop every match when that service
+    is down.
+- step: fleet
+  first: How do you roll out a new version of the server while people are playing?
+  good: Stops giving a machine new matches, lets the old ones finish, then restarts it. Starts with a few machines, and keeps players and
+    servers on the same version.
+wrong_roads:
+- says: Let each PC send its player's position
+  exposes: A changed copy can claim to be anywhere, such as inside a locked room.
+  shows: claimed-move@claim
+- says: Apply each press the moment it arrives
+  exposes: Whoever sends more presses moves more.
+- says: Send everything over a connection that delivers in order
+  exposes: One lost packet holds back every newer one, so the screen stops for at least a round trip.
+- says: Put a player exactly where each server answer says
+  exposes: The answer is older than their last few presses, so they'd be thrown back every time.
+- says: Pick the region with the lowest average delay
+  exposes: One friend can end up past the limit while the average looks best.
+  shows: region-pick@times
+- says: Run all matches on a machine inside one program
+  exposes: One bug stops {{players_per_machine}} at once.
+- says: Save the whole world on every step
+  exposes: That's {{world_writes}} at the peak, for a round that may be lost.
+levels:
+  mid: Puts one server in charge, sends key presses and not positions, and moves the world in fixed steps. Moves a player
+    at once on their own screen, and picks a nearby region. Gives each match its own process once asked about crashes.
+  senior: Explains how a PC checks an old answer against its newer presses, and why the others are drawn late. Skips lost updates
+    but repeats presses. Judges a shot by what the shooter saw and says who pays. Sizes the matches on a machine, and saves the
+    score after each round.
+  staff: 'Adds up the whole delay behind a shot and sets the cap from it. Picks the region by its slowest player and says what that costs.
+    Follows a crash to the end: who notices, how games find the new match, and what stops an old one that wakes up. Makes sure that
+    a service which is down stops no running match.'
+rubric:
+- dimension: requirements
+  strong: Asks how many players, whose action counts first, how slow a connection must work, and what a crash may lose.
+  weak: Starts drawing servers without asking what "the same world" or "low delay" means.
+  level:
+    mid: Asks for the number of players and the delay limit.
+    senior: Asks whose clock decides, and what may be lost in a crash.
+    staff: Also asks who forms the match, and what to do when friends are too far apart.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: the parts of the delay, an update against a packet, the matches on a machine.'
+  weak: Lists requests a second and storage that change nothing here.
+  level:
+    mid: Adds up the trip and the wait for a step.
+    senior: Sizes an update against one packet, and the matches on one machine.
+    staff: Adds up the oldest shot to judge fairly, and sets the cap from it.
+- dimension: architecture
+  strong: One process that decides for each match, presses in and whole updates out, a service that places matches, a watcher, and a
+    small store for scores.
+  weak: A web service and a shared database that every player's move goes through.
+  level:
+    mid: Reaches a server that decides, with fixed steps and a nearby region.
+    senior: Keeps a running match free of any shared service, and adds a process for each match.
+    staff: Adds start numbers, and keeps matches running when the placing service is down.
+- dimension: deepDive
+  strong: Follows one press and one shot from key to verdict, and says which moment each screen shows.
+  weak: Names the techniques without saying what each PC does with an old answer.
+  level:
+    mid: Explains why a player's own move is shown at once.
+    senior: Works through a correction on an example, and explains judging by the shooter's view.
+    staff: Covers late and lost presses, and what stops a player from faking the moment they saw.
+- dimension: tradeoffs
+  strong: 'Says who pays for each choice: the one hit behind a wall, the friend with a nearer server, the round lost in a crash.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names a cost once asked.
+    senior: Says that judging by the shooter's view is unfair to the one who is hit, and limits it.
+    staff: Compares picking by the slowest player with picking by the average, and says when each is right.
+- dimension: communication
+  strong: Uses one running example, and says what breaks before each fix.
+  weak: Jumps between drawing, networking and servers, and loses the thread.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads from one fair match to thousands of them.
+    staff: Keeps time, and leaves room for crashes at the end.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the two players. The good answers are for judging, not for saying.
+  Don''t name the techniques for them, and accept any name they use: many know the ideas and not the words. Listen for whether they know that an answer from
+  the server is old. That is where most candidates go wrong, and the 0.4 metre push finds it. Checking a shot against the present is a real choice that some
+  games make, so accept it if they say what players must then do. Guessing ahead for the other players is also a choice with a cost. A machine for each match, or
+  one container for each, is fine if they see the cost or the limits. Leave time for crashes: many spend all of it on delay. If they start with servers and regions,
+  ask what happens inside one match first. A step reached only after a nudge counts a level lower. Keep to the phase minutes.'
