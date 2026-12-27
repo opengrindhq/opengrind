@@ -1,8 +1,15 @@
-Each object in a flat list has an id and a parent id. Object `i` has id `ids[i]` and parent id `parent_ids[i]`. The root has parent id `0`. Every other parent id is the id of another object in the list.
+A flat list holds objects, each with an id and a parent id. Object `i` has id `ids[i]` and parent id `parent_ids[i]`. The root has parent id `0`. Every other parent id is the id of another object in the list. An object can come before its parent in the list, and the root can be anywhere.
 
-Turn the list into a single tree in which each object holds its children: the objects whose parent it is. Children keep the order they have in the input.
+Turn the list into a tree in which each object holds its children: the objects whose parent it is. Children keep the order they have in the list.
 
-Return the tree as text. Write an object's id. If it has children, follow the id with `[`, then the texts of its children separated by commas, then `]`. An object with no children is just its id. For example, an object with id `3` whose only child has id `8` is written `3[8]`.
+Return the tree as text:
+
+- An object with no children is written as its id.
+- An object with children is written as its id, then `[`, then the texts of its children separated by commas, then `]`. There are no spaces.
+
+The picture shows the last example, whose text is `5[8[7],3]`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
