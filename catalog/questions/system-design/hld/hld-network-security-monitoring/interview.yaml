@@ -1,0 +1,226 @@
+# The interviewer's notes for Network Security Monitoring, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: A company has hundreds of offices and a few data centres. Design a system that watches their logs and network
+  traffic, and tells the security team when something looks like a break-in. Where would you start?
+clarifications:
+- ask: What are we watching?
+  answer: '{{offices}} and {{centres}}. Logs from servers, sign-ins and gateways, and the traffic on each site''s network.'
+  shows: question
+- ask: Do we have to keep the traffic itself?
+  answer: You tell me. Investigators need to know who talked to whom, when, and how much.
+- ask: How much traffic and how many logs are there?
+  answer: The traffic is about {{traffic_rate}} over all the sites, and a conversation averages {{conversation_bytes}}. Logs
+    are about {{lines_avg}}. Peaks are three times that.
+- ask: How fast must an alert arrive?
+  answer: Within a minute of the last line we needed reaching our machine at its site. If the site is cut off, the minute
+    starts when its link is back.
+- ask: How many alerts can the team take?
+  answer: '{{analysts}} are on duty at any hour, and one case takes about {{case_minutes}}.'
+- ask: How long do we keep things?
+  answer: A year, and longer for an open case. Nobody may change or delete anything early, our own administrators included.
+- ask: Should the system block an attacker by itself?
+  answer: No. It raises a case, and a person decides.
+- ask: Can a site lose its connection to us?
+  answer: Yes, for hours, and now and then for days. Its people keep working, and so might an intruder.
+- ask: Who may search the logs?
+  answer: Only the security team, and every search is recorded.
+- ask: How many people and machines are there?
+  answer: About {{watched}}.
+- ask: Do we write the detection rules?
+  answer: Not the full set. Assume {{rules}} exist, and each marks about {{rule_fires}}. You build what runs them.
+path:
+- phase: 'Scope: what is watched, how fast, how many cases'
+  minutes: 5
+  steps: []
+- phase: 'Getting events in: servers, the network, a cut-off site'
+  minutes: 8
+  steps:
+  - one-place
+  - flow-records
+  - site-collector
+- phase: 'At full size: intake, search, and who was behind an address'
+  minutes: 9
+  steps:
+  - event-stream
+  - search
+  - names
+- phase: From odd events to one page
+  minutes: 13
+  steps:
+  - signals
+  - timelines
+  - cases
+- phase: Evidence, and knowing when we can't see
+  minutes: 10
+  steps:
+  - evidence
+  - silence
+probes:
+- step: one-place
+  first: An intruder has full control of a server. What can you still know about how they got in?
+  push:
+  - How long after a line is written does your design have it somewhere else?
+  good: Sends each line off the machine within seconds, so the earlier lines are safe. Admits that later lines from that
+    machine can't be trusted.
+- step: flow-records
+  first: Someone scans forty machines and no server logs it. How do you see that?
+  push:
+  - How much would it cost to keep what you just described for a year?
+  - What can you no longer answer?
+  good: Watches the network at each site and keeps one short row for each conversation, not the packets. Works out {{traffic_day}}
+    a day against {{flow_day}}. Says the content is lost.
+- step: site-collector
+  first: An office loses its link to you for two hours. Walk me through what happens to its lines.
+  push:
+  - The link comes back and an acknowledgement goes missing. What does your centre end up with?
+  - What if the link is down for two weeks?
+  good: A machine at the site saves to disk first and deletes only what the centre has confirmed. Gateways, which can't run a program of ours, send to it too. Numbered batches stop a resend
+    counting twice. One office holds {{spool_days}} on {{spool_bytes}}. Past that, it says what was dropped.
+- step: event-stream
+  first: What takes in {{peak_events}}?
+  push:
+  - Whatever stores the events is down for an hour. What does an office notice?
+  - One of your readers crashes and starts again. What gets counted twice?
+  good: A partitioned, replicated stream that collectors append to, with readers that keep their own place. About {{writers}} at {{server_rate}} each. Every reader gives the same result on a repeat.
+- step: search
+  first: Has this person ever used this server before, at any time this year? How long does your answer take?
+  push:
+  - What kind of search is slow in your design?
+  good: Knows a full read takes hours, {{full_scan}} with {{scan_machines}}. Cuts the time range, then uses a small index of
+    people, machines and addresses with each file, so most files are never opened. Names the searches it doesn't help.
+- step: names
+  first: Your network records hold addresses. The analyst thinks in people. How do you join the two?
+  push:
+  - A record comes in four hours late. Does anything change?
+  good: Reads who was lent each address and when, and looks it up by the time the event happened, not when it arrived. Keeps
+    the address on the event. When the loan comes late, sends the event again with the same id, and moves any odd mark it made to the right person.
+- step: signals
+  first: The intruder has a real password. What would look wrong?
+  push:
+  - A backup server touches hundreds of machines every night. What does your rule do?
+  - This person's events come from six sites. Which of your machines knows what's usual for them?
+  good: Compares each person or machine with their own past, not one limit for all. Splits the events by person, so one machine
+    has the whole picture. Handles new employees, who have no past.
+- step: timelines
+  first: Your rules mark {{signals_day}}, and the team can check {{cases_capacity}}. What now?
+  push:
+  - Two of the clues are an hour apart, and one arrives late. Does your design still link them?
+  - How long do you keep adding things up, and why not longer?
+  good: Keeps the rare odd events for each person, adds up different kinds within a few days, and opens a case past a limit. Puts
+    a late one at the time it happened and adds up again. Gives a reason for the length, {{window_days}} here, from how many
+    cases chance alone would open.
+- step: cases
+  first: A case is open and the intruder is still busy. What does the analyst's phone do?
+  push:
+  - The program that sends pages crashes right after a case opens. Who finds out?
+  - Add up the time from a line reaching the site's machine to the phone.
+  good: One open case for each person, repeats join it, and it pages again only for something worse, such as a new server or another account. Saves the case and the page
+    together. Sums the whole path at its slow end, {{path_delay}} here, against {{alert_target}}.
+- step: evidence
+  first: A lawyer asks how you know nobody edited these lines. What do you show?
+  push:
+  - Your own administrator's password was stolen. Does your answer still hold?
+  - What does your answer not prove?
+  good: A locked raw copy that no account can change, plus fingerprints linked from batch to batch, with the newest kept where
+    our administrators can't write. Knows it proves nothing about what the server said in the first place.
+- step: silence
+  first: It's half past eleven, and one office has shown no alerts all night. Is that good news?
+  push:
+  - Which parts of your system can stop without that showing?
+  - Who notices if the thing that checks stops?
+  good: Sends test lines down the same path as real ones, with a checker outside the system that pages by its own route. Picks
+    a wait longer than the path's slowest time, {{blind_after}} against {{beat_worst}}. Also checks what the test lines miss, such as pages nobody has picked up, and how far behind the writers and the archive are. Two checkers watch each other.
+- step: restart
+  first: One of the programs that runs rules hangs for a minute, then wakes up. What goes wrong?
+  good: Its work moves to another within seconds, from a saved copy, reading up to a minute again. Repeats have the same id. The
+    old one's late writes carry an old number, and both the saved copy and the timelines refuse them.
+- step: pivot
+  first: From the file server, the intruder switches to an account that programs use. Do you still see one break-in?
+  good: Joins timelines through a machine that both odd events name, one step only, and never through ordinary sign-ins. Pages again when an account joins. Counts
+    attacks spread over many accounts by where they come from.
+- step: tuning
+  first: Who picks the limit that opens a case, and how do they know it's right?
+  good: Replays past odd events at several limits against the team's day, and runs practice attacks that must still open a case.
+    New rules run silently first.
+- step: own-attacks
+  first: You're the intruder, and you know this system exists. What do you attack?
+  good: Forged lines, a flood, slow teaching of what's usual, and misuse of the search itself. Each machine proves who it is and has
+    a limit, some rules never adapt, and searches are recorded.
+wrong_roads:
+- says: Send every log and all the traffic to one big search cluster, and write alerts as searches
+  exposes: The traffic alone is {{traffic_day}} a day, and every slow search holds up taking events in.
+  shows: intake@gap
+- says: Page the team for every rule that fires
+  exposes: That's {{signals_day}} against the {{cases_capacity}} they can check.
+- says: Join the raw events over a time window in a stream processor
+  exposes: A window long enough for this break-in holds over a hundred billion events. A short one closes before the late line comes.
+- says: Look up who has the address when the event arrives
+  exposes: The address may have moved to someone else while the event waited.
+  shows: address-owner@records
+- says: Treat a site with no alerts as a healthy site
+  exposes: A cut link looks exactly the same.
+  shows: same-screen@screens
+levels:
+  mid: Ships logs off each machine, buffers at the site, and takes events in through a stream with separate readers. Stores a
+    year with a way to search it. Sees, with a push, that paging on every odd event can't work.
+  senior: Keeps a short row for each conversation unprompted, and says what's lost. Names an address by when the event happened.
+    Links odd events for each person over days, handles the late one, and opens one case. Finds that an empty screen may mean
+    a cut link.
+  staff: Sizes the limit that opens a case from what the team can check, and says how to measure it. Shows what the evidence does and
+    doesn't prove. Watches the whole path from outside, with a wait that fits its slowest time. Covers crashes, a switch of
+    account, and attacks on the system itself.
+rubric:
+- dimension: requirements
+  strong: Asks what must be kept, how fast an alert is needed, how many cases the team can check, and what happens when a site
+    is cut off.
+  weak: Starts drawing a log store, and never asks who reads the alerts.
+  level:
+    mid: Asks about the sources, the scale and how long to keep things.
+    senior: Asks how many alerts the team can take, and lets that shape the design.
+    staff: Also asks who might tamper with the data, and what an investigator must be able to show.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: the traffic against short records, the peak against one server, odd events
+    against the team''s day.'
+  weak: Works out storage in detail, and never compares alerts with people.
+  level:
+    mid: Compares the peak with what one server takes.
+    senior: Sizes the traffic, and drops the idea of keeping it. Sets odd events against the team's day.
+    staff: Sums the path to the page at its slow end, and estimates how many cases chance alone would open.
+- dimension: architecture
+  strong: Agents and sensors, a collector with a disk at each site, a stream, readers that name, store and check events, timelines,
+    and a locked copy.
+  weak: Every server writes straight to one search cluster.
+  level:
+    mid: Reaches agents, a stream and a store, with a buffer at the site after a push.
+    senior: Puts naming before the rules, and splits events by person so one machine sees all of them.
+    staff: Keeps the raw copy apart from the working one, and watches the whole path from outside it.
+- dimension: deepDive
+  strong: Links clues hours apart, including one that arrives late, without joining raw events. Explains what each person's timeline
+    holds, and why it's small.
+  weak: Says "run it through a model" or "use a stream join", with no idea of what is kept or for how long.
+  level:
+    mid: Adds up odd events for each person once the case is shown.
+    senior: Places a late event at the time it happened, and adds up again.
+    staff: Limits what can add up, so one noisy cause can't open a case, and follows a switch of account.
+- dimension: tradeoffs
+  strong: Says what each choice gives up, such as content for records, slow intruders for fewer cases, and early deletion for proof.
+  weak: Claims it catches every break-in with no false alarms.
+  level:
+    mid: Names what is lost by not keeping the traffic, once asked.
+    senior: Says who slips under the limit, and who trips it by accident.
+    staff: Offers a second, slower way to find what the limit misses.
+- dimension: communication
+  strong: Follows one break-in through the design, and names what would lose it before adding each part.
+  weak: Lists products and boxes without saying which problem each one solves.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads, with one example that runs through the whole design.
+    staff: Keeps time for evidence and blind spots, which others leave out.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what would happen to one line in their design. The running case is Omar:
+  a sign-in from a new country at 21:40, forty machines tried at 22:10, a first sign-in to files-07 at 23:15, and that server''s
+  log wiped at 23:20. The office is cut off from 23:00 to 01:00. Bring these in one at a time. Say the office was cut off only when the
+  design reaches it, and don''t say that nobody would notice. Many candidates design a log store and stop there. If the first two phases run
+  long, move on, since linking the clues is the heart of it. A candidate who uses scores and one who writes rules for several clues are both fine;
+  ask each what slips past. A learned model is also fine for finding odd events, but ask what it does with a late one, and how an
+  analyst sees why it fired. Joining raw events and a short window both fail here, so don''t say either could work. A step reached only
+  after a nudge counts a level lower.'
