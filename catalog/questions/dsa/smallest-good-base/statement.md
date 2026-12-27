@@ -1,6 +1,6 @@
-You are given a whole number `n`, written as a string of decimal digits. Find the smallest base `k`, with `k >= 2`, in which every digit of `n` is a 1. Return `k` as a string.
+You are given a whole number `n`, written as a string of decimal digits. Find the smallest base `k`, with `k >= 2`, in which `n` is written with only 1s. Return `k` as a string.
 
-In base `k`, the last digit counts ones, the digit before it counts `k`s, the next one counts `k × k`s, and so on. For example, 7 in base 2 is `111`, because 7 = 4 + 2 + 1.
+In base `k`, a 1 in the last place is worth 1. In the place before it, a 1 is worth `k`, then `k × k`, and so on. For example, 7 in base 2 is `111`, because 7 = 4 + 2 + 1.
 
 <figure data-figure="question"></figure>
 
