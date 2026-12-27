@@ -51,4 +51,5 @@ def expand_expression(expression: str, evalvars: list[str], evalints: list[int])
     expanded = expr()
     keys = [key for key, coef in expanded.items() if coef != 0]
     keys.sort(key=lambda key: (-len(key), key))
-    return ["*".join([str(expanded[key])] + list(key)) for key in keys]
+    terms = ["*".join([str(expanded[key])] + list(key)) for key in keys]
+    return terms

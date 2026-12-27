@@ -36,7 +36,7 @@ The picture below fills in the table of each part of the third example.
 
 ### Write the terms
 
-Drop every row whose coefficient is 0. This is done once, at the end, because a later part could still change the row. Then sort the rows: longer lists of names first, and equal lengths by comparing the names in order. `z * m` is stored as `[m, z]`, so it sorts by `m`.
+Drop every row whose coefficient is 0. Once, at the end, is enough: a later part may still add to a row that is 0 now. Then sort the rows: longer lists of names first, and equal lengths by comparing the names in order. `z * m` is stored as `[m, z]`, so it sorts by `m`.
 
 ### Why it's correct
 
