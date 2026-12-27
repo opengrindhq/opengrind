@@ -4,7 +4,7 @@ def range_add_queries(n, queries):
         diff[r1][c1] += 1
         diff[r1][c2 + 1] -= 1
         diff[r2 + 1][c1] -= 1
-        # Missing: the +1 at (r2 + 1, c2 + 1) that undoes the two subtractions.
+        # Missing: the +1 at (r2 + 1, c2 + 1), a cell that both -1 marks reach.
     for r in range(n + 1):
         for c in range(n + 1):
             if r:

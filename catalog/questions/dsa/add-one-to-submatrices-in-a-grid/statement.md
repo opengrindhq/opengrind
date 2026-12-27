@@ -1,8 +1,12 @@
 You have an `n` by `n` grid, with every cell starting at 0. Rows and columns are numbered from 0.
 
-You get a list `queries`. Each query is `[r1, c1, r2, c2]`, and for it you add 1 to every cell of the rectangle whose top-left corner is at row `r1`, column `c1` and whose bottom-right corner is at row `r2`, column `c2`. Both corner cells are part of the rectangle.
+You also get a list `queries`. Each query `[r1, c1, r2, c2]` names a rectangle by two of its cells. Its top-left corner is at row `r1`, column `c1`. Its bottom-right corner is at row `r2`, column `c2`. Both corners are part of the rectangle, so it can be a single cell. For each query, add 1 to every cell of its rectangle. Rectangles can overlap, and the same query can come more than once.
 
-Apply every query, then return the grid. Return it as a list of rows, each row a list of `n` integers.
+Return the grid after all the queries, as a list of `n` rows with `n` integers each.
+
+The picture below shows the third example before any query.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
