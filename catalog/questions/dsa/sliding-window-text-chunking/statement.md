@@ -4,7 +4,7 @@ Given a string `text` and two integers `size` and `overlap`, return the chunks i
 
 - The first chunk starts at the first character.
 - Each chunk takes `size` characters. The last one stops at the end of the text, so it may be shorter.
-- Each chunk after the first begins with the last `overlap` characters of the chunk before it.
+- Each chunk after the first starts `size - overlap` characters after the start of the one before. So it repeats that chunk's last `overlap` characters.
 - Stop after the first chunk that reaches the end of the text.
 
 <figure data-figure="question"></figure>
