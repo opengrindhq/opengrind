@@ -1,4 +1,4 @@
-There are `n` nodes, numbered from 0 to `n - 1`. Each edge `[u, v, distance]` joins nodes `u` and `v` in both directions. Two nodes may be joined by more than one edge.
+There are `n` nodes, numbered from 0 to `n - 1`. Each edge `[u, v, distance]` in `edge_list` joins nodes `u` and `v` in both directions. Two nodes may be joined by more than one edge.
 
 Each query `[p, q, limit]` asks one thing. Is there a route from `p` to `q` where every edge has a distance strictly less than `limit`? Only the distance of each single edge matters, not the length of the whole route.
 
