@@ -34,7 +34,7 @@ Each node is visited once, so this is O(n) time. The two new lists hold all `n` 
 
 In an interview you may get only the head node, with no list and no count. You could go round once to count, then walk to the last node of the first half.
 
-One lap is enough if you use two walkers. Both start at the head. `slow` moves one node at a time and `fast` moves two. Stop when `fast` is one node before the last. It has gone twice as far as `slow`, so `slow` is on the last node of the first half. This is the slow and fast pointer technique.
+One lap is enough if you use two walkers. Both start at the head. `slow` moves one node at a time and `fast` moves two. Stop when `fast` is one node before the last, that is, when `fast.next.next` is the head. It has gone twice as far as `slow`, so `slow` is on the last node of the first half. This is the slow and fast pointer technique.
 
 Now change the two links from the picture. Save `slow.next` first, because it is the head of the second list. Once `slow` leads back to the head, nothing else tells you where the second list starts. Then link the last node, `fast.next`, to the saved node, and `slow` to the head.
 
