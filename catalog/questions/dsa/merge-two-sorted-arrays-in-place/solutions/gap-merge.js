@@ -4,6 +4,7 @@ function mergeInPlace(first, second) {
     while (gap > 0) {
         for (let i = 0; i + gap < n + m; i++) {
             const j = i + gap;
+            // Positions n and up live in second, at position - n.
             const a = i < n ? first[i] : second[i - n];
             const b = j < n ? first[j] : second[j - n];
             if (a > b) {

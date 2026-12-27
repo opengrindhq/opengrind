@@ -5,6 +5,7 @@ class Solution {
         while (gap > 0) {
             for (int i = 0; i + gap < n + m; i++) {
                 int j = i + gap;
+                // Positions n and up live in second, at position - n.
                 int a = i < n ? first[i] : second[i - n];
                 int b = j < n ? first[j] : second[j - n];
                 if (a > b) {
