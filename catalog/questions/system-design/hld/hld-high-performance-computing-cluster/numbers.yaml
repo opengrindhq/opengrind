@@ -1,0 +1,171 @@
+# High-Performance Computing Cluster's numbers. Each one shows only where it decides something; the outline names
+# which step shows which. Every given value is an assumption of ours. The eight-node examples have their own small
+# values, in the given of figures.yaml.
+given:
+- {id: nodes, label: Nodes in the cluster, value: 4000, unit: nodes}
+- {id: jobs_per_day, label: Jobs sent in, value: 20000, unit: jobs a day}
+- {id: run_nodes, label: "Nodes in Mira's run", value: 500, unit: nodes}
+- {id: run_hours, label: "Hours of work in Mira's run, with swaps on the fast network", value: 72, unit: hours}
+- {id: limit_h, label: "The time limit Mira states", value: 84, unit: hours}
+- {id: tile_cells, label: Cells in one node's tile, value: 100000000, unit: cells}
+- {id: edge_cells, label: Edge cells a node sends in one step, value: 400000, unit: cells}
+- {id: cell_bytes, label: State kept for one cell, value: 640, unit: bytes}
+- {id: compute_ms, label: Working out one step on one node, value: 150, unit: milliseconds}
+- {id: slow_net, label: "A node's link on an ordinary network", value: 10, unit: gigabits a second}
+- {id: fast_net, label: "A node's link on the fast network", value: 200, unit: gigabits a second}
+- {id: node_life, label: How long one node runs between failures, value: 5, unit: years}
+- {id: repair_h, label: How long a broken node is away for repair, value: 24, unit: hours}
+- {id: spares, label: Nodes kept empty as spares, value: 8, unit: spare nodes}
+- {id: beat, label: Time between a node's heartbeats, value: 10, unit: seconds}
+- {id: lost_after, label: Silence after which a node counts as lost, value: 60, unit: seconds}
+- {id: run_write, label: What the file system can write in all, value: 128, unit: GB a second}
+- {id: save_every, label: From the start of one checkpoint to the start of the next, value: 4, unit: hours}
+- {id: disk_write, label: What a node writes to its own disk, value: 5, unit: GB a second}
+- {id: balance_nh, label: Node-hours the Storm project has left, value: 60000, unit: node-hours}
+- {id: last_save_at, label: The hour of the last checkpoint before the failure, value: 40}
+- {id: lost_at, label: The hour Node 317 dies, value: 42}
+
+sums:
+- id: swap_slow_ms
+  label: Swapping one step's edges on an ordinary network
+  formula: edge_cells * cell_bytes * 8 / (slow_net * 10 ** 9) * 1000
+  unit: milliseconds
+  how: '{{edge_cells}} of {{cell_bytes}}, eight bits to a byte, at {{slow_net}}.'
+- id: swap_fast_ms
+  label: The same swap on the fast network
+  formula: edge_cells * cell_bytes * 8 / (fast_net * 10 ** 9) * 1000
+  unit: milliseconds
+  how: 'The same edges at {{fast_net}}.'
+- id: one_node_years
+  label: "Mira's run on one node"
+  formula: run_nodes * run_hours * compute_ms / (compute_ms + swap_fast_ms) / 8760
+  unit: years
+  how: 'The {{run_hours}} on {{run_nodes}}, less the share spent swapping, all on one node.'
+- id: run_gap_h
+  label: "Time between failures among Mira's nodes"
+  formula: node_life * 8760 / run_nodes
+  unit: hours
+  how: '{{node_life}} shared among {{run_nodes}}.'
+- id: run_fail_pct
+  label: "Chance the run loses a node"
+  formula: 100 * (1 - 2.718281828 ** (0 - run_hours / run_gap_h))
+  unit: '%'
+  how: 'One failure every {{run_gap_h}} on average, over {{run_hours}}, at random moments.'
+- id: fleet_gap_h
+  label: Time between failures in the whole cluster
+  formula: node_life * 8760 / nodes
+  unit: hours
+  how: '{{node_life}} shared among {{nodes}}.'
+- id: broken_now
+  label: Nodes away for repair at any moment, on average
+  formula: repair_h / fleet_gap_h
+  unit: nodes
+  how: '{{repair_h}} away for each, with a new one every {{fleet_gap_h}}.'
+- id: zero_end
+  label: The hour a restart from the beginning would end
+  formula: lost_at + run_hours
+  how: 'Hour {{lost_at}}, plus the whole {{run_hours}} again.'
+- id: tile_bytes
+  label: One node's tile
+  formula: tile_cells * cell_bytes
+  unit: bytes
+  how: '{{tile_cells}} of {{cell_bytes}}.'
+- id: save_bytes
+  label: One checkpoint of the run
+  formula: run_nodes * tile_bytes
+  unit: bytes
+  how: '{{run_nodes}}, {{tile_bytes}} each.'
+- id: save_min
+  label: Time one checkpoint takes
+  formula: ceil(save_bytes / (run_write * 10 ** 9) / 60)
+  unit: minutes
+  how: '{{save_bytes}} at {{run_write}}, with no other run saving, rounded up to the next minute for stopping and starting again.'
+- id: save_best_h
+  label: The cheapest time between checkpoints
+  formula: sqrt(2 * save_min / 60 * run_gap_h)
+  unit: hours
+  how: 'The square root of twice {{save_min}} times {{run_gap_h}}: there, both parts of the cost are equal.'
+- id: save_part_4h
+  label: 'Every four hours: the part lost to saving'
+  formula: 100 * save_min / 60 / save_every
+  unit: '%'
+  how: '{{save_min}} in every {{save_every}}.'
+- id: redo_part_4h
+  label: 'Every four hours: the part lost to redoing'
+  formula: 100 * save_every / 2 / run_gap_h
+  unit: '%'
+  how: 'Half of {{save_every}}, once every {{run_gap_h}}.'
+- id: save_share_4h
+  label: 'Every four hours: lost in all'
+  formula: save_part_4h + redo_part_4h
+  unit: '%'
+  how: 'The saving and the redoing together.'
+- id: save_share_1h
+  label: 'Every hour: lost in all'
+  formula: 100 * (save_min / 60 + 1 / 2 / run_gap_h)
+  unit: '%'
+  how: '{{save_min}} in every hour, plus half an hour once every {{run_gap_h}}.'
+- id: save_share_12h
+  label: 'Every twelve hours: lost in all'
+  formula: 100 * (save_min / 60 / 12 + 12 / 2 / run_gap_h)
+  unit: '%'
+  how: '{{save_min}} twice a day, plus six hours once every {{run_gap_h}}.'
+- id: save_share_24h
+  label: 'Once a day: lost in all'
+  formula: 100 * (save_min / 60 / 24 + 24 / 2 / run_gap_h)
+  unit: '%'
+  how: '{{save_min}} a day, plus twelve hours once every {{run_gap_h}}.'
+- id: lost_all_nh
+  label: Node-hours thrown away by starting again from zero
+  formula: lost_at * run_nodes
+  unit: node-hours
+  how: '{{run_nodes}} for the first {{lost_at}} hours.'
+- id: lost_some_nh
+  label: Node-hours thrown away with the last checkpoint
+  formula: (lost_at - last_save_at) * run_nodes
+  unit: node-hours
+  how: '{{run_nodes}} from hour {{last_save_at}} to hour {{lost_at}}.'
+- id: end_at
+  label: The hour the run ends
+  formula: ceil(run_hours + lost_at - last_save_at + (run_hours / save_every + 1) * save_min / 60)
+  how: '{{run_hours}} of work, the lost hours again, and {{save_min}} for each checkpoint and one load, rounded up.'
+- id: hold_nh
+  label: "The most Mira's run can use"
+  formula: run_nodes * limit_h
+  unit: node-hours
+  how: '{{run_nodes}} for {{limit_h}}, her time limit.'
+- id: two_holds_nh
+  label: The most two such runs can use
+  formula: 2 * hold_nh
+  unit: node-hours
+  how: 'Twice {{hold_nh}}.'
+- id: hold_two_nh
+  label: The most attempt 2 can use
+  formula: (limit_h - lost_at) * run_nodes
+  unit: node-hours
+  how: '{{run_nodes}} for what is left of {{limit_h}} after hour {{lost_at}}.'
+- id: attempt_two_nh
+  label: Node-hours attempt 2 held
+  formula: (end_at - lost_at) * run_nodes
+  unit: node-hours
+  how: '{{run_nodes}} from hour {{lost_at}} to hour {{end_at}}.'
+- id: net_nh
+  label: What the Storm project pays
+  formula: lost_all_nh - lost_some_nh + attempt_two_nh
+  unit: node-hours
+  how: 'Attempt 1, less the refund, plus attempt 2.'
+- id: left_nh
+  label: What the Storm project has left afterwards
+  formula: balance_nh - net_nh
+  unit: node-hours
+  how: '{{balance_nh}} less {{net_nh}}.'
+- id: rounds
+  label: Rounds to add a number across the run in pairs
+  formula: ceil(log2(run_nodes))
+  unit: rounds
+  how: '{{run_nodes}}, taken up to the next power of two, and halved until one is left.'
+- id: local_save_s
+  label: "Writing two tiles to one node's disk"
+  formula: round(2 * tile_bytes / (disk_write * 10 ** 9))
+  unit: seconds
+  how: 'Its own tile and a neighbour''s, {{tile_bytes}} each, at {{disk_write}}.'

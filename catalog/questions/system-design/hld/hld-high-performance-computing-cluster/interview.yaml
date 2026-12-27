@@ -1,0 +1,187 @@
+# The interviewer's notes for the High-Performance Computing Cluster, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design a cluster for scientists. It has thousands of machines, and each one is called a node. A scientist simulates a hurricane on hundreds of nodes at once, for about three days. Others send in jobs of every size. How would you build the system that runs all of these jobs?'
+clarifications:
+- ask: How big is the cluster, and how big is one job?
+  answer: '{{nodes}}, all alike. Jobs take from one node to more than a thousand. A typical large one takes {{run_nodes}} for about three days.'
+  shows: question
+- ask: How many jobs are sent in?
+  answer: 'About {{jobs_per_day}}. Most are small.'
+- ask: Do jobs share a node?
+  answer: No. A job gets whole nodes, and has them to itself until it ends.
+- ask: Can a job run on fewer nodes than it asked for?
+  answer: No. Its model is cut into exactly that many pieces.
+- ask: Do the pieces of a job talk to each other?
+  answer: Yes, for the large ones. Each piece needs its neighbours' newest values, several times a second.
+- ask: Do we know how long a job will run?
+  answer: Roughly. Every job states a time limit, and it's stopped when it gets there.
+- ask: Can the programs save their own state?
+  answer: The long ones can, when asked. It's up to you when, where, and which copy to trust.
+- ask: How often do nodes fail?
+  answer: 'One node, about once in {{node_life}}. A repair takes about a day.'
+- ask: What does a project get?
+  answer: A budget of node-hours for the year. One node held for one hour is one node-hour. It must not overspend.
+- ask: What must never happen?
+  answer: Two jobs on one node. And someone publishing from half a result.
+path:
+- phase: 'Scope: sizes, time limits, what must never happen'
+  minutes: 5
+  steps: []
+- phase: Tiles that need each other, a store and one controller
+  minutes: 6
+  steps: [split, record]
+- phase: All the nodes or none, a promised start, short jobs in the gap
+  minutes: 12
+  steps: [whole, reserve, fill]
+- phase: The network, a dead node, how often to save, which save to trust
+  minutes: 14
+  steps: [network, notice, save, manifest]
+- phase: What finished means, and the bill
+  minutes: 8
+  steps: [finish, account]
+probes:
+- step: split
+  first: The hurricane is cut into pieces, one on each node. What does a node need before it can work out the next step?
+  push:
+  - One node is slow for a moment. Who notices?
+  good: Says each node needs its neighbours' edge values at every step, so a delay passes from node to node until the whole run waits. Uses that later to explain why jobs start and stop as one.
+- step: record
+  first: Two scientists start their programs on the same node. How does your design prevent that?
+  push:
+  - Your program that hands out nodes restarts. What does it still know?
+  good: Gives the decision to one controller, saves every grant in a store before anything starts, and has an agent on each node that starts only what was granted.
+- step: whole
+  first: Eight nodes are coming free one by one. Two jobs are waiting, and each needs six. What happens?
+  push:
+  - What does a job hold while it waits?
+  good: Sees that both can end with four and wait for ever. Grants all of a job's nodes in one write, or none.
+- step: reserve
+  first: A large job is first in line, but small jobs keep taking every node that comes free. When does it start?
+  push:
+  - Would a higher priority help?
+  - What do you know about when the running jobs end?
+  good: Uses the running jobs' time limits to find the first hour with enough free nodes, and promises certain nodes to the large job from that hour. Tells the owner the start time, and says when it can move.
+- step: fill
+  first: Three nodes will be needed in three hours, and they're empty now. What do you do with them?
+  push:
+  - A job says it usually takes an hour, but its limit is four. Does it go in?
+  - What if it runs long?
+  good: Lets in only jobs whose stated limit ends by the promised start, and relies on the node to enforce that limit. Knows that limits stated too high leave gaps unused.
+- step: network
+  first: 'Working out one step takes {{compute_ms}}. Swapping the edge values takes {{swap_slow_ms}}. What would you do about it?'
+  push:
+  - Would more nodes help?
+  - On a very fast link, what else slows a message down?
+  good: Sees that the swap takes more than half the time and that more nodes make it worse. Wants a faster link, and a network card that moves data between memories without the operating system copying it.
+- step: notice
+  first: One of the hurricane's nodes loses power after 42 hours. What do the other 499 do?
+  push:
+  - Can a new node take over that one piece?
+  - The job had a time limit. What happens to it now?
+  - The node may only be cut off, with its program still running. When may another job use it?
+  good: Knows the others wait rather than fail, so silence must be noticed by regular messages. Stops the whole attempt and starts again on the same nodes and a spare. Keeps one time limit over all attempts, so promised starts hold. Gives a lost node no work until it has been restarted.
+- step: save
+  first: 'You can write the whole run to disk, and it takes {{save_min}}. How often should it be done?'
+  push:
+  - What does each choice cost?
+  - When would you do it more often?
+  good: Balances the time spent saving against the work redone after a failure, and lands near four hours. Says a larger run fails more often, so it should save more often.
+- step: manifest
+  first: The node died while the run was being saved. There are 500 files in the newest folder. Do you restart from it?
+  push:
+  - How could you know that every file is whole?
+  good: Doesn't trust the folder or the count. Writes a list with sizes and checksums after every file is stored, records the save as whole, and restarts from the newest recorded one.
+- step: finish
+  first: A job is stopped at its time limit with 90 of 100 parts written. Another job is waiting for its result. What happens?
+  push:
+  - A node you gave up on comes back, and says it has finished a save. What do you do?
+  - Could that node write into the files of the new attempt?
+  - A job is about to hit its limit. Is its work lost?
+  good: Decides from the job's recorded state, with a separate state for each way of ending. Numbers the attempts, and refuses an old one in the same transaction that would have written the row. Gives each attempt its own folders. Asks the program for one last save shortly before the limit.
+- step: account
+  first: 'A project has {{balance_nh}} left. Two of its jobs may each need {{hold_nh}}. Both could start now. What does your system do?'
+  push:
+  - When exactly do you check the budget?
+  - Our node broke, and two hours of work were lost. Who pays?
+  good: Sets aside nodes times time limit in the same transaction that promises or grants the nodes, then charges what was held and returns the rest. Writes entries that are never changed, with keys that make a repeat harmless.
+- step: fair-share
+  first: One project sends in a hundred large jobs on Monday morning. Does everyone else wait?
+  good: Orders the line by what each project used against its share, and lets old use fade. Keeps the promise already made to the job at the front.
+- step: stuck-node
+  first: A node still sends its regular messages, but its program hangs. Who notices?
+  push:
+  - A switch fails, and dozens of nodes go silent together. Do you restart everything on them?
+  good: Has the program report its step number, and acts when it stops moving. Treats many silent nodes under one switch as one fault, waits a few minutes, and then paces the restarts.
+- step: controller-dies
+  first: The controller dies while the hurricane is running. What happens to the run?
+  good: Nothing. The nodes carry on, and a standby reads the store. It waits before calling any node lost, and the old controller's writes are refused if it wakes up.
+- step: faster-saves
+  first: 'Could a save cost less than {{save_min}}?'
+  good: Writes to the node's own disk and a copy to another node, then to the shared file system in the background. Says what a failure of both nodes would cost.
+wrong_roads:
+- says: Let each job collect nodes as they come free
+  exposes: Two large jobs can each hold half of what they need, and neither ever starts.
+  shows: two-jobs@halves
+- says: Give the large job a higher priority
+  exposes: It's already first. Priority doesn't bring six free nodes together at one moment.
+  shows: hours@passed
+- says: Replace the dead node and let the others carry on
+  exposes: Its piece of the storm was only in its memory, so all pieces must go back to a moment they share.
+  shows: silent-node@lost
+- says: Save every few minutes to be safe
+  exposes: 'Each save stops the run for {{save_min}}, so most of the time would go to saving.'
+  shows: save-costs
+- says: Restart from the newest folder
+  exposes: The newest is the one that was being written when the node died.
+  shows: half-folder@inside
+- says: Charge each job when it ends
+  exposes: Two jobs that each fit the budget start together, and overspend it.
+  shows: two-holds@both
+levels:
+  mid: Keeps every grant in a store behind one controller, and starts a job only with all its nodes. Notices a dead node by its silence, and saves the run to shared storage. Reaches a promised start and a rule for the gap with a push.
+  senior: Works out the large job's start from time limits, and fills the gap by the stated limit. Weighs saving against redoing to pick how often to save. Trusts only a save that was recorded as whole, and sets a job's node-hours aside before it starts.
+  staff: 'Ties the design back to one fact: the nodes of a job move together. Numbers the attempts and refuses old ones in the same transaction as the write. Keeps one time limit over all attempts so promises hold. Covers a hung program, a silent switch and a dead controller, and says what each choice costs.'
+rubric:
+- dimension: requirements
+  strong: Asks how large one job is, whether it can run on fewer nodes, whether time limits are known, and what must never happen.
+  weak: Designs a queue for small separate jobs, and never asks whether the pieces of a job depend on each other.
+  level:
+    mid: Asks how big the cluster and the jobs are.
+    senior: Asks whether a job can start with fewer nodes, and whether run times are known.
+    staff: Also asks what counts as a finished result, and what a budget must prevent.
+- dimension: estimation
+  strong: Works out how likely a long run is to lose a node, and uses it with the time of one save to decide how often to save.
+  weak: Calls failures rare because one node lasts for years, or picks a save interval without a reason.
+  level:
+    mid: Sees that hundreds of nodes for days will often lose one.
+    senior: Compares the time spent saving with the work redone, and lands on a few hours.
+    staff: Also sizes the spare nodes and the write speed of the shared storage.
+- dimension: architecture
+  strong: One controller over a store, an agent on each node, a separate fast network for the job's own data, shared storage for saved runs, and a ledger in the same database as the grants.
+  weak: Workers that each pull the next job from a queue, with nothing that gives many nodes to one job at once.
+  level:
+    mid: Reaches a controller, a store and agents, with help on starting all pieces together.
+    senior: Adds the promised start, the filled gap and saved runs without a push.
+    staff: Puts grants, attempts and budget in one transaction, and says why.
+- dimension: deepDive
+  strong: Explains why one stopped node stops the run, how a restart knows which save is whole, and how an old attempt is kept out.
+  weak: Says the job is retried, and never says from where or with which nodes.
+  level:
+    mid: Sees that the other nodes wait when one dies.
+    senior: Finds the half-written save alone, and proves a save whole before using it.
+    staff: Finds the node that comes back, and closes the race between checking its number and writing.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: empty nodes for a promise, spare nodes, time spent saving, and budget tied up by a high limit.'
+  weak: Presents each part as free.
+  level:
+    mid: Names the cost of saving often once asked.
+    senior: Weighs a promised start against the nodes that stand empty for it.
+    staff: Names a cost for each choice unasked, and says which jobs would need a different one.
+- dimension: communication
+  strong: Follows one job from the line to the bill, and shows what breaks before adding each part.
+  weak: Lists parts of a cluster, and can't say which problem each one solves.
+  level:
+    mid: Explains a part when asked why it's there.
+    senior: Leads the design, and draws the nodes over time when talking about starts.
+    staff: Keeps time across phases, and steers to the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the problem, such as how many nodes each job holds now. The good answers above are for judging, not for saying. Some ideas come early. If saving the run comes up while you talk about starts, say it''s a good idea and that you''ll get to it when a node fails. If the budget comes up early, say you''ll ask about it at the end. Listen for the reason the pieces need each other, since a candidate who misses it will retry one piece alone. Someone who uses a file written last instead of a row in a store is fine; ask what an old attempt could do to it. Judge by what the candidate reached alone. A step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when one runs out.'

@@ -1,0 +1,153 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: 'Design a cluster of {{nodes}} where scientists send in large parallel jobs. A typical large one needs {{run_nodes}} at once for about three days. A job starts only when its full size fits, a lost node must not cost days, a partial result must never pass for a whole one, and each project has a budget of node-hours.'
+plan:
+- part: 'Scope: sizes, time limits, what must never happen'
+  minutes: 5
+- part: Who hands out nodes, and where it's written
+  minutes: 6
+- part: Large and small jobs in one line
+  minutes: 12
+- part: Moving data, a dead node and saved state
+  minutes: 14
+- part: What finished means, and the bill
+  minutes: 8
+checkpoints:
+- id: one-slow-node
+  case: One node of a run takes twice as long over a single step. What happens to a node that never talks to it?
+  passes: It waits too, a step or more later. Each node needs its neighbours' edges, so the delay passes from one to the next.
+  steps: [split]
+  hints:
+  - What does a node need before it can finish a step?
+  - The slow node's neighbours wait. Who needs their edges?
+  - Edges are swapped at every step, so one slow node soon holds up the whole run.
+- id: controller-restart
+  case: The part that hands out nodes restarts while forty jobs are running. Which nodes does it think are free?
+  passes: Exactly the ones nobody holds. Every grant is in a store, and it reads them back. The running jobs never noticed.
+  steps: [record, controller-dies]
+  hints:
+  - Where does it look, once its memory is empty?
+  - Each node needs a saved line that says who holds it.
+  - Write every grant to a store before any program starts.
+- id: two-halves
+  case: Eight nodes. Two runs need six each, and nodes come free one by one. After an hour, does at least one of them run?
+  passes: Yes. Neither holds anything until six are free for one of them, and then that one gets all six in one write.
+  steps: [whole]
+  hints:
+  - What does each run hold while it waits?
+  - If each takes what comes free, they can end with four each.
+  - Grant all of a job's nodes in one transaction, or none.
+- id: never-six
+  case: A six-node job is first in line, and a new one-node job arrives every minute. When does the large job start?
+  passes: At an hour you can name. From the running jobs' limits you worked out when six nodes are free, and kept those nodes for it from then.
+  steps: [reserve]
+  hints:
+  - It's first already. What does it still lack?
+  - Every running job must end by a known hour.
+  - Find the first hour with six free nodes, and promise them from that hour.
+- id: gap-guest
+  case: Three nodes are empty for three hours before a promised start. A one-node job with a limit of four hours asks to use one, and says it usually takes one hour. Do you let it in?
+  passes: No. Its limit runs past the promised start, and only the limit is enforced.
+  steps: [fill]
+  hints:
+  - What if this is the day it runs long?
+  - Which number can the node hold the job to?
+  - Start time plus time limit must not go past the promised hour.
+- id: swap-longer
+  case: 'A step takes {{compute_ms}} to work out and {{swap_slow_ms}} to swap. Does using twice as many nodes help?'
+  passes: Not much. The work per node halves, but the edges shrink by only a quarter. The swap itself must get faster.
+  steps: [network]
+  hints:
+  - Cut a square tile in half. What happens to its area, and to its edges?
+  - The share of time spent waiting grows.
+  - Use a faster link, and let the network card move data from memory to memory.
+- id: silent-wait
+  case: Node 317 loses power. The other 499 programs are still running. How long until anyone knows?
+  passes: 'About {{lost_after}}. The node''s regular messages stop, and the controller counts it as lost.'
+  steps: [notice]
+  hints:
+  - What do the other programs look like from outside?
+  - They look busy, so you can't wait for one of them to fail.
+  - Have every node say "still here" every few seconds, and act on the silence.
+- id: past-the-limit
+  case: 'A run with a limit of {{limit_h}} is restarted at hour 42. Can it now hold its nodes until hour 126?'
+  passes: No. One limit covers all of its attempts, so the starts you promised to other jobs stay true.
+  steps: [notice]
+  hints:
+  - Which other jobs were planned around this one's end?
+  - A fresh limit for each attempt would break their promised starts.
+  - Count one limit over all the attempts, in hours the nodes are held.
+- id: how-often
+  case: 'A save takes {{save_min}} and a node is lost every {{run_gap_h}}. Why not save every ten minutes, or once a day?'
+  passes: 'Every ten minutes, half the time goes on saving. Once a day, each failure loses twelve hours on average. About {{save_every}} is where the two costs meet.'
+  steps: [save]
+  hints:
+  - Name the two ways a run loses time.
+  - One grows when you save more often, the other when you save less often.
+  - The cheapest interval is where the two are equal, about four hours here.
+- id: cut-in-half
+  case: The run is stopped in the middle of a save. The newest folder has all 500 files, and 100 of them are cut off. Which folder does the restart read?
+  passes: The one before. The newest has no list of its files and no row, so it doesn't count.
+  steps: [manifest]
+  hints:
+  - When does a file start to exist?
+  - Counting files proves nothing. What could be written last?
+  - Write a list with sizes and checksums after all the files, then a row that says it's whole.
+- id: ninety-of-hundred
+  case: A job is stopped at its limit with 90 of 100 parts written. Another job is waiting for its result. Does it start?
+  passes: No. The first job's state is "timed out". Only "completed" lets the next one start, and the folder is marked partial.
+  steps: [finish]
+  hints:
+  - What does the waiting job look at, the folder or the job?
+  - Every way of ending needs its own name.
+  - Start the next job only when the first one's row says completed.
+- id: back-from-the-dead
+  case: Node 317 was only cut off. An hour later it's back, still in the first attempt, and reports a finished save. What do you do with it?
+  passes: Refuse it. The report names an old attempt, and the check and the write are one transaction.
+  steps: [finish, notice]
+  hints:
+  - How can you tell its report from a report of the new attempt?
+  - Number the attempts, and put the number on every report.
+  - Check that the number is the current one in the same transaction that writes the row.
+- id: both-fit
+  case: 'A project has {{balance_nh}} left. Two of its jobs may each use {{hold_nh}}. Both are ready to start. What happens?'
+  passes: One starts. Its full amount was set aside in the same write that gave it nodes. The other waits for budget, and its owner sees why.
+  steps: [account]
+  hints:
+  - What does the second job see if you check only what has been used so far?
+  - Set aside the most the first job can use.
+  - Take the hold in the same transaction that promises or grants the nodes.
+- id: silent-switch
+  case: A switch fails, and the sixty nodes under it go silent together. Do you restart every job that had a node there?
+  passes: Not at once. That's one network fault, and their memory is intact. Wait a few minutes. If it stays down, restart the jobs a few at a time.
+  steps: [stuck-node]
+  hints:
+  - How likely is it that sixty nodes died in the same minute?
+  - What would you do with so few spares?
+  - Treat it as one fault, wait a little, and pace the restarts so they don't all load at once.
+self_check:
+  mid:
+  - I said why the nodes of one job need each other at every step.
+  - I kept every grant in a store, and never only in memory.
+  - I started a job only with all of its nodes.
+  - I saved the run's state somewhere that outlives a node.
+  senior:
+  - I gave the first large job a start time, worked out from time limits.
+  - I let short jobs into the gap by their stated limit.
+  - I worked out how often to save from two costs.
+  - I trusted a save only once its list and its row were there.
+  - I set hours aside in the same write that gives out nodes.
+  staff:
+  - I refused an old attempt that came back, in the same transaction as the write.
+  - I kept one time limit over all attempts, and said why.
+  - I covered a hung program, a silent switch and a dead controller.
+  - I said what I'd do differently for jobs that don't talk to each other.
+variants:
+- id: small-and-many
+  title: A million small jobs
+  change: Each job needs one node for a minute, and none of them talk to each other. What can you throw away, and what becomes the new hard part?
+- id: urgent-forecast
+  title: An urgent forecast
+  change: Twice a day, a forecast needs half the cluster within ten minutes, whatever is running. What happens to the jobs already there?
+- id: can-shrink
+  title: Jobs that can shrink
+  change: The programs can now cut their model again and carry on with fewer nodes. Which steps change, and which stay?
