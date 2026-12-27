@@ -67,27 +67,33 @@ class DinnerPlates {
      * @return {void}
      */
     push(val) {
-        while (this.hasRoom.size > 0 && this.stacks[this.hasRoom.peek()].length === this.capacity) {
-            this.hasRoom.pop();
+        let leftmost = 0;
+        while (this.hasRoom.size > 0) {
+            leftmost = this.hasRoom.peek();
+            const filled = this.stacks[leftmost].length;
+            if (filled < this.capacity) break;
+            this.hasRoom.pop();  // full now, so it has no room
         }
         if (this.hasRoom.size === 0) {
+            leftmost = this.stacks.length;
             this.stacks.push([]);
-            this.hasRoom.push(this.stacks.length - 1);
+            this.hasRoom.push(leftmost);
         }
-        const i = this.hasRoom.peek();
-        this.stacks[i].push(val);
-        this.hasPlates.push(-i);
+        this.stacks[leftmost].push(val);
+        this.hasPlates.push(-leftmost);
     }
 
     /**
      * @return {number}
      */
     pop() {
-        while (this.hasPlates.size > 0 && this.stacks[-this.hasPlates.peek()].length === 0) {
-            this.hasPlates.pop();
+        while (this.hasPlates.size > 0) {
+            const rightmost = -this.hasPlates.peek();
+            const plates = this.stacks[rightmost].length;
+            if (plates > 0) return this.take(rightmost);
+            this.hasPlates.pop();  // empty now, so it has no plates
         }
-        if (this.hasPlates.size === 0) return -1;
-        return this.take(-this.hasPlates.peek());
+        return -1;
     }
 
     /**

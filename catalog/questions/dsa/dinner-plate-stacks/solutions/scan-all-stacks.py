@@ -4,16 +4,16 @@ class DinnerPlates:
         self.stacks = []
 
     def push(self, val):
-        for stack in self.stacks:
-            if len(stack) < self.capacity:
-                stack.append(val)
+        for i in range(len(self.stacks)):
+            if len(self.stacks[i]) < self.capacity:
+                self.stacks[i].append(val)
                 return
         self.stacks.append([val])
 
     def pop(self):
-        for stack in reversed(self.stacks):
-            if stack:
-                return stack.pop()
+        for i in range(len(self.stacks) - 1, -1, -1):
+            if self.stacks[i]:
+                return self.stacks[i].pop()
         return -1
 
     def pop_at_stack(self, index):

@@ -18,24 +18,30 @@ class DinnerPlates {
     }
 
     public void push(int val) {
-        while (!hasRoom.isEmpty() && stacks.get(hasRoom.peek()).size() == capacity) {
-            hasRoom.poll();
+        int leftmost = 0;
+        while (!hasRoom.isEmpty()) {
+            leftmost = hasRoom.peek();
+            int filled = stacks.get(leftmost).size();
+            if (filled < capacity) break;
+            hasRoom.poll();  // full now, so it has no room
         }
         if (hasRoom.isEmpty()) {
+            leftmost = stacks.size();
             stacks.add(new ArrayList<>());
-            hasRoom.offer(stacks.size() - 1);
+            hasRoom.offer(leftmost);
         }
-        int i = hasRoom.peek();
-        stacks.get(i).add(val);
-        hasPlates.offer(i);
+        stacks.get(leftmost).add(val);
+        hasPlates.offer(leftmost);
     }
 
     public int pop() {
-        while (!hasPlates.isEmpty() && stacks.get(hasPlates.peek()).isEmpty()) {
-            hasPlates.poll();
+        while (!hasPlates.isEmpty()) {
+            int rightmost = hasPlates.peek();
+            int plates = stacks.get(rightmost).size();
+            if (plates > 0) return take(rightmost);
+            hasPlates.poll();  // empty now, so it has no plates
         }
-        if (hasPlates.isEmpty()) return -1;
-        return take(hasPlates.peek());
+        return -1;
     }
 
     public int popAtStack(int index) {
