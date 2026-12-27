@@ -27,22 +27,23 @@ def second_best_mst(n, edges):
     stack = [0]
     while stack:
         x = stack.pop()
-        for y, w in tree[x]:
+        for y, weight in tree[x]:
             if not seen[y]:
                 seen[y] = True
                 up[y] = x
-                pw[y] = w
+                pw[y] = weight
                 depth[y] = depth[x] + 1
                 stack.append(y)
     best = -1
-    for u, v, w in non_tree:
-        biggest = 0
-        while u != v:
-            if depth[u] < depth[v]:
-                u, v = v, u
-            biggest = max(biggest, pw[u])
-            u = up[u]
-        delta = w - biggest
-        if best < 0 or delta < best:
-            best = delta
+    for a, b, added in non_tree:
+        p, q = a, b
+        heaviest = 0
+        while p != q:
+            if depth[p] < depth[q]:
+                p, q = q, p
+            heaviest = max(heaviest, pw[p])
+            p = up[p]
+        price = added - heaviest
+        if best < 0 or price < best:
+            best = price
     return -1 if best < 0 else mst + best
