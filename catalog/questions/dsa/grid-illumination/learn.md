@@ -21,7 +21,7 @@ A query only asks whether some lamp stands on one of the four lines through its 
 ## Traps
 
 - **Remembering only that a line is lit.** One lamp goes out and the whole line is marked dark. Ask: "Who else is in that row?" Let them run `example-4`.
-- **Counting a repeated position twice.** Show `repeated-lamp` and ask how many lamps are really on. Let them run `duplicate-lamp-trap`.
+- **Counting a repeated position twice.** Show the picture of the repeated lamp and ask how many lamps are really on. Let them run `duplicate-lamp-trap`.
 - **Switching off only the eight neighbours.** The query cell's own lamp goes out too. Let them run `one-lamp-repeat-queries`.
 - **Switching off before answering.** The query is answered first, with every lamp still on. Let them run `lamp-next-to-edge`.
 - **Keeping the whole grid in memory.** Ask how many cells a billion by a billion is. Let them run `far-apart-lamps`.
