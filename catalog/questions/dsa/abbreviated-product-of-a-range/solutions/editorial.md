@@ -26,7 +26,7 @@ Dividing by ten moves the point and changes no digit. So keep the product as a d
 
 The product has one digit more than the tens set aside. Take off the zeros and we know how many digits are left. If ten or fewer are left, multiply the leftovers and the spare 2s or 5s exactly, and write every digit.
 
-Otherwise the first five digits of the decimal are the ones we need. Cut them, don't round: rounding gives a wrong fifth digit on the test `whole-range`. The decimal carries a tiny error, which you can see in the picture. It sits far behind the fifth digit. The code adds a millionth before cutting, in case the error is just below a whole number. On a few ranges that does harm. For 5098 to 5147 the decimal × 10,000 is about 29785.9999999, so the answer starts `29785`, but the millionth tips it to `29786`. Cutting without it gives the right digits there.
+Otherwise the first five digits of the decimal are the ones we need. Cut them, don't round: rounding gives a wrong fifth digit on the test `whole-range`. The decimal carries a tiny error, which you can see in the picture. It sits far behind the fifth digit. Don't add a little before cutting to guard against that error. For 5098 to 5147 the decimal × 10,000 is about 29785.9999999, so the answer starts `29785`, and adding a millionth tips it to `29786`.
 
 ### The last digits
 

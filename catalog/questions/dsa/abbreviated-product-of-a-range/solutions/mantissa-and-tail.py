@@ -26,7 +26,7 @@ def abbreviate_product(left, right):
             rest *= x
         rest *= 2 ** (twos - zeros) * 5 ** (fives - zeros)
         return f"{rest}e{zeros}"
-    first_five = str(int(mantissa * 10000 + 1e-6))
+    first_five = str(int(mantissa * 10000))
     tail = 1
     for k in range(left, right + 1):
         x = k
