@@ -1,11 +1,11 @@
 function ipsWithServerErrors(lines) {
     const found = new Set();
     for (const line of lines) {
-        const ip = line.slice(0, line.indexOf(' '));
-        const first = line.indexOf('"');
-        const second = line.indexOf('"', first + 1);
-        const status = line.slice(second + 1).trim().split(' ')[0];
-        if (status[0] === '5') found.add(ip);
+        const [before, request, after] = line.split('"'); // the only two quotes are around the request
+        const ip = before.trim().split(' ')[0];
+        const status = after.trim().split(' ')[0];
+        const serverError = status[0] === '5';
+        if (serverError) found.add(ip);
     }
     return [...found];
 }
