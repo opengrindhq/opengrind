@@ -1,0 +1,695 @@
+# Local Delivery Service: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml; a
+# picture is an id in figures.yaml (map:<step> is the growing map's stage for that step;
+# <figure>:<group> is a staged figure shown up to that group).
+#
+# One idea carries the whole story: a driver's plan, an ordered list of stops with a time on each.
+# Choosing a driver, reacting to a delay, rescuing a parcel and tracking one all read or change plans.
+#
+# The example's street grid: one block is one minute, streets run only across and up, so the
+# minutes between two places are the blocks across plus the blocks up. Minutes at the door are left
+# out of the example, and the text says so. (across, up): June (0,3) and Idris (6,6) at 14:00;
+# Tess's shop (6,4); Hill Road (16,6); Canal Street (14,3); North Gate (2,14); the bakery (10,1);
+# Mill Lane (16,9); Nia (12,6) at 14:31; June's fall (14,1) at 14:38.
+#
+# Numbers for numbers.yaml. Given: drivers 2,000; parcels_hour 6,000 at the peak; solo_min 30 (one
+# parcel carried alone, door to door, with minutes at both doors); added_min 15 (what a well-placed
+# parcel adds, an assumption); promise_min 60; bag_max 5 parcels; max_stops 8 in a full plan;
+# shortlist 30 drivers; routing_rate 5,000 travel times a second; report_s 5; page_poll_s 5;
+# db_rate 10,000 small reads and writes a second; silent_min 2.
+# desk_min 10; zones_read 9.
+# Sums: solo_drivers = parcels_hour * solo_min / 60 = 3,000; fitted_drivers = parcels_hour *
+# added_min / 60 = 1,500; times_per_driver = 2 * (max_stops + 1) + 2 * max_stops + 1 = 35;
+# lookups_all = drivers * times_per_driver * parcels_hour / 3600 = about 117,000 a second;
+# lookups_short = shortlist * times_per_driver * parcels_hour / 3600 = 1,750 a second; report_rate = drivers / report_s = 400 a second; page_loads = parcels_hour / page_poll_s = 1,200 a
+# second (every parcel of the last hour watched at once, a high guess); row_reads = page_loads * 3 rows (the
+# parcel, the driver, the plan) = 3,600 a second; retime_rate = drivers * max_stops / 60 = about 267 a second.
+# plan_reads = parcels_hour * (zones_read + shortlist) / 3600 + 2 * drivers / 60 = about 132 rows a second; db_load =
+# 2 * report_rate (each written, and its plan's version read) + row_reads + plan_reads = about 4,530 a second.
+#
+# A parcel's row holds two names. "Coming" is the driver coming to collect it, written when a driver is
+# chosen. "Has it" is the driver holding it, and starts at the collection. Step 1 has the first; step 8 adds
+# the second, when Tess asks who has the bouquet; steps 10 and 11 need both.
+#
+# Its status: quoted (step 4, until the shop agrees; no driver can be given it), waiting, given (someone is coming),
+# collected (someone has it), stranded (step 11: a driver has it and can't go on; someone may be coming), delivered,
+# cancelled. A dispatcher takes waiting and stranded parcels. Tess can cancel only while nobody has it.
+outline: 1
+question: hld-local-delivery-service
+
+hard: >-
+  The city is small for a computer. What's hard is that drivers carry several
+  parcels at once. A new parcel must join a route already promised to other
+  shops, so the closest driver is often the wrong one. Two parcels can be fitted
+  into the same route at the same moment, and one is lost. And a driver who
+  stops riding still has other people's parcels in the bag.
+
+way_in:
+  main: one-hard-idea
+  also: [follow-one-thing, break-every-step]
+  why: >-
+    Everything asked here turns on one thing: a driver's plan, a list of stops in
+    order with a time on each. So steps 2 to 4 build that idea slowly, on a street
+    grid where one block is one minute and a reader can count every trip. Matching
+    and route planning, which sound like two problems, turn out to be one sum:
+    how many minutes does this parcel add to this plan? After that, each step breaks the
+    plan in a new way: too many plans to try, two writers, a phone that can't hear, a
+    puncture, a dead battery, a fall. The answer is always to change plans, safely.
+    It pays off in the last step, where rescuing a parcel from a hurt
+    driver is the sum from step 3 again, with a new pickup place. The way in also
+    keeps the design honest: the load is light, so no part is there for scale alone.
+
+example:
+  story: >-
+    At 14:00 Tess, who runs a flower shop, sends a bouquet to Hill Road. Idris is
+    2 minutes from the shop, with a cake for North Gate, across town. June is 7 minutes
+    away, taking shoes to Canal Street. June gets the bouquet, then a loaf
+    from the bakery. Then her afternoon goes wrong: a puncture, a dead phone, and
+    a fall. We follow the bouquet to its door, and Tess watching it.
+  small: >-
+    A street grid, one block to the minute. Tess's bouquet can join Idris's plan or
+    June's. Idris is closer, but going to the shop and Hill Road adds at least 24
+    minutes to his plan. June's way to Canal Street passes a block from the shop, and Hill Road is
+    just past Canal Street, so it adds 7 to hers. The question shows only the streets
+    and the two drivers, as a problem to keep in mind: who should collect the bouquet?
+    Step 3 pays it off.
+  values:
+    shop_owner: Tess
+    parcel: 'the bouquet'
+    asked: '14:00'
+    promised: '15:00'
+    closest_driver: Idris
+    chosen_driver: June
+    later_driver: Nia
+    drops: ['Hill Road (bouquet)', 'Canal Street (shoes)', 'North Gate (cake)', 'Mill Lane (loaf)']
+
+scope:
+  asks:
+    - you: Does a driver carry one parcel at a time, or several?
+      them: Several. A bag holds {{bag_max}}, and drivers pick up and drop off along the way.
+    - you: Within the hour from when?
+      them: From the moment the shop asks. If we can't do it, say so before the shop agrees.
+    - you: Can a driver turn a parcel down?
+      them: No. They're on shift and take what they're given. But they can tell us they can't go on.
+    - you: How big is the city?
+      them: '{{drivers}} on the road and {{parcels_hour}} at the busiest time.'
+    - you: What does the shop owner see?
+      them: Who has the parcel, where they are, and when it will arrive. Not the driver's other customers.
+  must:
+    - Choose one driver for each parcel, and tell the shop when it will arrive.
+    - Give each driver an ordered list of stops that keeps every promise in it.
+    - React when a driver is late, goes silent or can't go on.
+    - Show the shop owner each parcel until it is delivered.
+  well:
+    - Every parcel delivered within an hour of being asked for.
+    - A parcel belongs to exactly one driver at any moment.
+    - A driver chosen within seconds, and a place on the map a few seconds old.
+  not_now:
+    - Prices, payments and drivers' pay.
+    - Planning shifts, and guessing tomorrow's demand.
+    - Building the map and its travel times. A routing service gives us those.
+
+numbers_that_matter:
+  - n: solo_drivers
+    decides: 'one parcel at a time would need more drivers than the city has, so each must carry several'
+  - n: lookups_all
+    decides: 'trying every driver for every parcel asks for far more travel times than we can get, so we try a few'
+  - n: report_rate
+    decides: 'one database takes the whole city, so parcels and plans can change together in one transaction'
+
+steps:
+  - id: closest-free
+    title: Send the closest free driver
+    reason:
+      kind: requirement
+      says: 'Tess has a parcel at her shop. Someone has to come and take it to the customer.'
+    idea: >-
+      Start on a quiet morning, when every driver is free. One database holds a row for
+      each parcel and a row for each driver. Tess's app calls our server, which saves
+      the parcel as waiting. The drivers' apps send where they are every few seconds,
+      over the last place in their row. A dispatcher, a small program that looks for
+      waiting parcels, picks the closest free driver, writes on the parcel who is coming for it,
+      and marks the driver busy, in one save. The driver collects, delivers, and is free
+      again. The parcel is saved before anyone is chosen, so if the dispatcher stops halfway, or nobody is
+      free, the parcel is still there, waiting. For now there is one dispatcher, so nobody else is choosing drivers.
+    moves: [simplest-design]
+    cost: A driver is busy from the moment they're chosen until the parcel is delivered, even with an almost empty bag.
+    leaves_open: Fine on a quiet morning. Are there enough drivers for the busiest hour?
+    numbers: []
+    term: dispatcher
+    pictures: [map:closest-free]
+    ask: Every driver is free, and Tess has one parcel. What's the simplest system that gets it collected?
+    wrong:
+      - says: 'Show the parcel to every driver, and let the first to tap take it'
+        works_at_a_cost: 'drivers are on shift and take what they are given, and the first to tap is often not the closest'
+    exit: What does the dispatcher write down when it chooses a driver, and why save the parcel before choosing?
+
+  - id: several-at-once
+    title: Carry several parcels at once
+    reason:
+      kind: number
+      n: solo_drivers
+      against: drivers
+      says: 'Carried alone, a parcel takes a driver about half an hour. {{parcels_hour}} would need {{solo_drivers}}, and there are {{drivers}}.'
+    idea: >-
+      Let a driver collect a second parcel before dropping off the first. Now "busy" says
+      too little about a driver. Each driver gets a route plan: the stops still to make, in order,
+      with the time we expect them at each. A stop is a pickup or a drop-off, and stops for different
+      parcels may mix. One rule always holds: a parcel's pickup comes before its drop-off.
+    worked: >-
+      June has the shoes for Canal Street, 14 minutes away. One parcel at a time, she drops the
+      shoes, rides to Tess's shop, then to Hill Road: 14 + 9 + 12 = 35 minutes.
+      Collecting the bouquet on the way, she rides shop, Canal Street, Hill Road: 7 + 9 + 5 = 21
+      minutes, for the same two parcels. The example counts riding only; the real sum
+      adds minutes at each door.
+    moves: [breaking-number, tiny-example]
+    options:
+      - try: 'Give each driver a queue of parcels, one after another'
+        verdict: breaks
+        why: 'each parcel still takes its own half hour, so we are still short of drivers'
+      - try: 'Hire more drivers'
+        verdict: 'works at a cost'
+        why: 'half as many again, each riding with one parcel in a bag that holds {{bag_max}}'
+      - try: 'Keep a plan whose stops can mix'
+        verdict: 'our pick'
+    cost: The order of stops now matters. A poor order can be longer than two separate trips.
+    leaves_open: Every driver now has a plan, and no driver is simply free. Which plan should a new parcel join, and where in it?
+    numbers: [parcels_hour, solo_drivers, drivers, bag_max]
+    term: route-plan
+    pictures: [two-trips, map:several-at-once]
+    ask: '{{parcels_hour}} at half an hour each needs {{solo_drivers}}. We have {{drivers}}. What has to change?'
+    wrong:
+      - says: 'Queue the parcels up behind each driver'
+        breaks: 'each parcel still takes its own half hour, so the queues only grow'
+      - says: 'Hire more drivers'
+        works_at_a_cost: 'half as many again, each with one parcel in a bag that holds {{bag_max}}'
+    exit: Why does a queue of parcels save nothing, when a plan with mixed stops does?
+
+  - id: fewest-added
+    title: Choose the plan it adds least to
+    reason:
+      kind: example
+      says: 'The problem: Idris is 2 minutes from the shop and June is 7. But Idris is taking a cake across town, and June''s way passes a block from the shop.'
+    idea: >-
+      Don't ask who is closest. Ask how many minutes the parcel adds to each driver's plan. For
+      one plan, try the pickup in every gap, and the drop-off in every gap after it, and leave the other stops
+      in their order. The cheapest place is the plan's price for this parcel. Then compare
+      drivers by price. This is cheapest insertion. It answers both questions at once: which
+      driver, and in what order. The travel times come from a routing service, which knows the roads. For two
+      places it gives the minutes between them, and the way.
+    worked: >-
+      June's plan is 14 minutes long. Shop, Canal Street, Hill Road is 21, so it adds 7. Shop, Hill
+      Road, Canal Street adds 10. Canal Street first adds 21. Idris's plan is 12 minutes long. His
+      cheapest order is shop, Hill Road, North Gate, 36 in all, so it adds 24. June takes the bouquet:
+      shop 14:07, Canal Street 14:16, Hill Road 14:21.
+    why_enough: >-
+      If a well-placed parcel adds about 15 minutes, doors included, the busiest hour keeps
+      {{fitted_drivers}} busy, and the rest is room for bad luck. The 15 is an assumption to check
+      against real plans. It holds only when there are many plans to choose from.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'The closest driver to the shop'
+        verdict: breaks
+        why: 'it picks Idris, and costs 24 minutes where June costs 7'
+      - try: 'Try every order of every stop, for each driver'
+        verdict: 'works at a cost'
+        why: 'finds better orders at times, but there are thousands to try in a long plan, and a driver''s stops could reshuffle at every new parcel'
+      - try: 'Fit the new stops in, and keep the others in their order'
+        verdict: 'our pick'
+    cost: It can miss an order that is a little shorter, because the old stops never swap places.
+    leaves_open: We only counted minutes. Is the cheapest order always one we may use?
+    numbers: [fitted_drivers]
+    term: cheapest-insertion
+    pictures: ['streets:two-plans', fits, map:fewest-added]
+    ask: Idris is 2 minutes from Tess's shop, June is 7. How do we decide who collects the bouquet?
+    wrong:
+      - says: 'Idris, he is the closest'
+        breaks: 'his cake goes the other way, so the bouquet adds at least 24 minutes to his plan, and only 7 to June''s'
+      - says: 'The driver with the fewest parcels'
+        breaks: 'both carry one, and the count says nothing about which way they are riding'
+    exit: Why does June, who is further away, cost less than Idris?
+
+  - id: keep-promises
+    title: Refuse a fit that breaks a promise
+    reason:
+      kind: example
+      says: 'Look again at Idris''s cheapest order. The cake was promised at North Gate by 14:30, and that order brings it at 14:36.'
+    idea: >-
+      Give every drop-off its latest time, the end of its time window: the promise made to that shop. A fit is allowed only
+      if every stop in the new plan is still on time, the parcels already there included, and the bag never
+      holds more than {{bag_max}}. Take the cheapest fit that passes, across all the drivers we tried.
+      Tess's app shows that fit's time as a quote. A quote lasts a minute, and holds no place in the plan. Until she agrees the parcel is
+      quoted, and no driver can be given it. Then it turns to waiting, we check that the
+      fit still works, and only then save it. If it no longer does, we fit the parcel in again, and she sees the
+      new time before anything is saved. If no fit passes, she sees the earliest time that
+      would, and decides. So we never promise first and look for a driver after.
+    worked: >-
+      Suppose June weren't there. Idris's order shop, Hill Road, North Gate adds 24 and brings the
+      cake at 14:36, 6 minutes late: refused. Shop, North Gate, Hill Road adds 26, the cake
+      arrives at 14:16 and the bouquet at 14:38, before 15:00: allowed. Two minutes longer, and
+      both promises kept.
+    moves: [tiny-example, wrong-answer-failing]
+    cost: >-
+      Some cheap fits are refused, so drivers ride a little further. And the times are forecasts, so we
+      keep some minutes spare when we promise. And Tess may see her quote change once.
+    leaves_open: One parcel needs a price from every plan in the city. How much work is that?
+    numbers: [bag_max]
+    term: time-window
+    pictures: [cake-late, map:keep-promises]
+    ask: Suppose only Idris could take it, and his cheapest order adds 24 minutes. Do we use it?
+    wrong:
+      - says: 'Yes, it is the fewest minutes'
+        breaks: 'the cake he already carries gets there 6 minutes after its promise'
+      - says: 'Always make the oldest parcel the next stop'
+        works_at_a_cost: 'it never makes an old parcel later, but June would pass the shop and ride back to it'
+    exit: Which stops must be checked before a new parcel joins a plan, and why not only the new ones?
+
+  - id: zones
+    title: Try only the drivers who pass near
+    reason:
+      kind: number
+      n: lookups_all
+      against: routing_rate
+      says: 'Trying a parcel in a full plan takes dozens of travel times. For every driver, that is {{lookups_all}}. The routing service gives {{routing_rate}}.'
+    idea: >-
+      Cut the city into zones a few minutes wide. Keep a zone index: for each zone, the drivers whose plan goes
+      through it soon, and the drivers in it now. The routing service gave us the way, so we know which zones it crosses.
+      June is two zones from the shop, but her way to Canal Street crosses the
+      shop's zone, so she is listed there. For the bouquet, the dispatcher reads the shop's zone and the eight
+      around it. It ranks those drivers with a rough straight-line sum, keeps the best {{shortlist}},
+      and asks for real travel times only for them. That is {{lookups_short}}. A zone is a way to look drivers up. It doesn't own them.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Give each zone its own drivers and its own parcels'
+        verdict: breaks
+        why: 'June crosses five zones with one parcel, and a driver just over the edge is never asked'
+      - try: 'List each driver only where they are now'
+        verdict: 'works at a cost'
+        why: 'it finds Idris in the zones around the shop, and misses June, who is outside them and on her way'
+      - try: 'List each driver in every zone their plan crosses'
+        verdict: 'our pick'
+    cost: The zone index changes with every plan, and a good fit that the rough sum ranks too low is missed. If no driver on the short list passes, the dispatcher looks a ring further out.
+    leaves_open: There is still one dispatcher. If it stops, no parcel in the city gets a driver.
+    numbers: [lookups_all, routing_rate, shortlist, lookups_short]
+    term: spatial-index
+    pictures: [zone-grid, lookups, map:zones]
+    ask: Pricing every plan in the city needs {{lookups_all}}, and we get {{routing_rate}}. Which drivers are worth trying?
+    wrong:
+      - says: 'The drivers in the shop''s zone and those around it, right now'
+        works_at_a_cost: 'June is outside those zones at 14:00, so the best plan in the city would never be tried'
+      - says: 'Give each zone its own drivers'
+        breaks: 'plans cross zones, so a driver would need a new owner at every edge'
+    exit: Why is June listed in the shop's zone before she gets there?
+
+  - id: two-writers
+    title: Change a plan without losing a parcel
+    reason:
+      kind: example
+      says: >-
+        We run a second dispatcher, so that one can stop. At 14:00 the bakery sends a loaf in the same second as the
+        bouquet. Each dispatcher reads June's plan, fits in its own parcel, and saves. The second save wipes out the first.
+    idea: >-
+      Put a version number on every plan. A dispatcher reads version 7, works out the fit, and saves only if the plan is still
+      at 7. The save makes it 8. The same transaction, a set of changes that all happen or none do, writes on the parcel that June is coming, only if it is
+      still waiting. So the parcel and the plan can't disagree. The dispatcher that loses reads
+      version 8 and works out its fit again. Nothing is locked while anyone is thinking. This works because
+      parcels, plans and the zone index sit in one database, and one is enough: the biggest load is the drivers'
+      {{report_rate}}, and a database takes about {{db_rate}}.
+    worked: >-
+      The bouquet's save lands first: June is at version 8. The loaf's save asks for 7 and is refused. On version 7 the loaf added
+      12 minutes. On version 8 it adds only 7, since she now goes on to Hill Road anyway. Version
+      9 is shop 14:07, bakery 14:14, Canal Street 14:20, Hill Road 14:25, Mill Lane 14:28.
+    moves: [wrong-answer-failing, numbered-flow]
+    options:
+      - try: 'Lock June''s plan while a dispatcher works on it'
+        verdict: 'works at a cost'
+        why: 'each parcel tries {{shortlist}}, so it would hold up all their plans while it waits for travel times'
+      - try: 'Check the version when saving, and try again if it moved'
+        verdict: 'our pick'
+    cost: A lost race means working out the fit again. That is rare across a whole city, and more common in one crowded street.
+    leaves_open: The plan in the database is right. June is riding by the plan on her phone.
+    numbers: [shortlist, report_rate, db_rate]
+    term: optimistic-locking
+    pictures: [lost-parcel, checked-save, map:two-writers]
+    ask: Two dispatchers read June's plan in the same second, and each adds a parcel. What happens, and what stops it?
+    wrong:
+      - says: 'Mark June as taken while one dispatcher works'
+        works_at_a_cost: 'it is a lock: every parcel tries {{shortlist}} and would hold them all up, and a crashed dispatcher would leave them held'
+      - says: 'Check that the parcel has no driver yet'
+        breaks: 'both parcels had none; what got lost was a change to June''s plan'
+    exit: Why must the parcel's driver and the plan change in one transaction?
+
+  - id: phone-behind
+    title: Get the new plan onto June's phone
+    reason:
+      kind: example
+      says: 'June''s phone had no signal as the bouquet was added. It still says Canal Street, so she is about to ride past the flower shop.'
+    idea: >-
+      June's app keeps a connection open to a gateway, a server that can send to phones. When her plan
+      changes, the gateway sends it. A sent message can be lost, so the app also says which version it shows, in
+      every position report. The server compares it with the plan's version. If the phone is behind,
+      the answer to the report carries the newest plan. We don't try to make each message arrive. We keep comparing the two
+      sides and mend the difference, which is called reconciliation. Her taps, collected and
+      delivered, go the other way: the app saves each one and sends it until we answer. A tap says what already happened, so an old
+      plan version doesn't make it wrong. It counts once per tap id, and only if the parcel is still that driver's.
+    moves: [numbered-flow, wrong-answer-failing]
+    cost: A phone with no signal keeps riding by an old plan. With signal, it catches up at its next report, within {{report_s}}.
+    leaves_open: June knows where to go. Tess, in her shop, still knows nothing.
+    numbers: [report_s]
+    term: reconciliation
+    pictures: [old-plan, map:phone-behind]
+    ask: June's plan changed while her phone had no signal. How does she find out, and how do we know that she has?
+    wrong:
+      - says: 'Send the change once, when it happens'
+        breaks: 'her phone was out of reach at that moment, so she never gets it, and nobody knows'
+      - says: 'Have the app ask for the plan every few seconds'
+        works_at_a_cost: 'it works, and it is nearly what we do: her position reports already ask, so nothing extra is sent'
+    exit: How does the server know that June's phone is showing an old plan?
+
+  - id: follow-parcel
+    title: Let Tess follow her parcel
+    reason:
+      kind: requirement
+      says: 'Tess wants to know who has the bouquet, where it is, and when it will arrive.'
+    idea: >-
+      The bouquet's row says who is coming for it. Give it a second name, who has it. When June collects, her name moves from
+      the first to the second. The time comes from a plan: the plan of the driver who is coming, or, when nobody is, of the driver who has it.
+      That plan has a time for Hill Road, and June's row has her last place. A tracking service follows those three each time and keeps no copy. So
+      when the loaf joins June's plan, Tess's page moves from 14:21 to 14:25 by itself. The page shows June's first
+      name, the time, and how many stops come first, never whose they are. June's dot appears once she's on her way to the shop. Next to that, an event is added
+      for each thing that happens: asked for, given to June, collected, delivered. Events are never changed, so
+      Tess can see the story of a parcel afterwards.
+    why_enough: >-
+      Tess's page asks again every few seconds, which is polling. Even with every parcel of the last hour watched at once, that is {{page_loads}}. Each reads three rows, so
+      {{row_reads}}. With the drivers' reports, a version read for each, and the dispatchers' reads, it is {{db_load}}. One database that takes about {{db_rate}} still has room. So there's
+      no need yet to keep a connection open to every shop, or to put positions in a store of their own.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: 'Save the arrival time on the parcel when the driver is chosen'
+        verdict: breaks
+        why: 'the next parcel that joins the plan makes it wrong'
+      - try: 'Send every change to Tess''s page over an open connection'
+        verdict: 'works at a cost'
+        why: 'fresher by a few seconds, for a connection held open per watcher'
+      - try: 'Read the parcel, its driver and that driver''s plan each time the page asks'
+        verdict: 'our pick'
+    cost: The page can be a few seconds old. And its time is only as good as the plan's.
+    leaves_open: The plan's times are what we expected. What if June falls behind them?
+    numbers: [page_loads, row_reads, db_load, db_rate]
+    term: polling
+    pictures: [parcel-page, map:follow-parcel]
+    ask: Tess opens the bouquet's page. Where does its arrival time come from?
+    wrong:
+      - says: 'From the time we saved when June was chosen'
+        breaks: 'the loaf joined her plan since, so it says 14:21 and she comes at 14:25'
+      - says: 'From how far June is from Hill Road'
+        breaks: 'she stops at the bakery and Canal Street first'
+    exit: What does Tess's page read, in order, and why is no arrival time saved on the parcel?
+
+  - id: running-late
+    title: Act when a delay breaks a promise
+    reason:
+      kind: example
+      says: >-
+        At the flower shop June finds a puncture. She taps "12 minutes late". Her plan has the shoes at Canal Street at 14:20, promised
+        by 14:30. Now they'd be there at 14:32.
+    idea: >-
+      A plan watcher works out every plan's times again each minute, and at each tap, from where the driver really is. For each
+      drop-off it looks at the slack: the minutes between the new time and the promise. While every
+      slack is above zero, only the times change, and Tess's page follows. When one goes below zero, it acts, cheapest first. It
+      puts the driver's own stops in a better order. If that isn't enough, it moves parcels not yet collected to other
+      plans, both plans in one transaction. If nothing helps, it tells the shop the new time now, not after the promise has passed.
+      It saves with the same version check as a dispatcher. New times alone don't move the version. A new order of stops does.
+    worked: >-
+      June leaves the flower shop at 14:19. By the bakery, the shoes arrive at 14:32, 2 minutes late. Canal Street first gives Canal
+      Street 14:28, bakery 14:34, Hill Road 14:45, Mill Lane 14:48. She rides 8 minutes more, and all three
+      promises hold. Tess's page now says 14:45, still inside her hour. Giving the loaf to someone else would save June
+      those minutes, but it would change another driver's plan. Her own stops come first, and here they are enough.
+    moves: [tiny-example, options-with-verdicts]
+    cost: >-
+      The watcher asks the routing service for fresh times each minute, for the legs still ahead. That is {{retime_rate}} on top of
+      {{lookups_short}} for new parcels, and it gives {{routing_rate}}. June's order changed
+      while she was working, which is why it only happens when a promise would break.
+    leaves_open: June told us she was late. What if she can't tell us anything?
+    numbers: [retime_rate, lookups_short, routing_rate]
+    term: slack
+    pictures: ['june-late:on-time', 'june-late:puncture', 'june-late:reordered', map:running-late]
+    ask: June will leave 12 minutes late. What should the system do, and how does it know whether to do anything?
+    wrong:
+      - says: 'Find another driver for the shoes'
+        breaks: 'the shoes are already in June''s bag, so nobody else can bring them without meeting her'
+      - says: 'Plan every driver again whenever one is late'
+        works_at_a_cost: 'most delays break nothing, and every driver''s next stop would keep changing'
+    exit: Why does a 12-minute delay sometimes need no change at all?
+
+  - id: gone-silent
+    title: Take back what a silent driver hasn't collected
+    reason:
+      kind: example
+      says: 'At 14:29, just after dropping off the shoes, June''s phone dies. The bouquet is in her bag, and the loaf is still at the bakery, waiting for her.'
+    idea: >-
+      Treat an uncollected parcel as held on a lease. June is coming for it only while her reports keep arriving, by our clock.
+      After {{silent_min}} without one, the watcher moves her uncollected parcels to other plans. The write
+      checks again that June is still the one coming. June may be fine and riding to the bakery, so
+      taking the loaf back is only safe if the bakery won't hand it to her. That is what makes the lease work: each chosen driver gets a
+      code for the parcel, on their phone, and a new driver gets a new code. The bakery's app shows who is coming, and
+      asks for the code. The loaf changes hands only if the code is the one of the driver coming at that
+      moment. The bouquet is no lease: June has it, so it stays hers. But the watcher tells the
+      operations desk, the people who look after drivers, and they ring June. Tess's page says when June was last seen.
+      After {{desk_min}} without a word, or sooner if the promise is at risk, the desk tells Tess and sends a driver to
+      June's last place, as in step 11.
+    worked: >-
+      At 14:31 the loaf goes to Nia, 7 minutes from the bakery. June gets there first, at 14:34. The bakery's app says Nia, so June
+      doesn't get the loaf, and rides on to Hill Road. At 14:35 her phone is back, on a spare battery, and takes the new plan. Nia
+      collects at 14:38, and is due at Mill Lane at 14:52, before 15:00.
+    moves: [tiny-example, wrong-answer-failing, numbered-flow]
+    cost: >-
+      A driver who was only out of reach may ride to a shop for nothing, as June did. That is cheaper than a parcel nobody comes for.
+    leaves_open: A silent driver is one thing. What about a driver who can't go on, with a parcel in the bag?
+    numbers: [silent_min, desk_min]
+    term: lease
+    pictures: [silent, bakery-door, map:gone-silent]
+    ask: June's phone has been silent for {{silent_min}}. Which of her two parcels do we give to someone else, and what if she turns up anyway?
+    wrong:
+      - says: 'Give both to Nia'
+        breaks: 'the bouquet is in June''s bag, so Nia would go to a shop that no longer has it'
+      - says: 'Wait until June is back'
+        breaks: 'nobody knows when that is, and the loaf''s hour runs out at the bakery'
+      - says: 'Tell June''s phone to skip the bakery'
+        breaks: 'her phone is dead, so it can''t hear us'
+    exit: June and Nia both reach the bakery. What makes sure only one of them leaves with the loaf?
+
+  - id: rescue
+    title: Rescue the parcel in the bag
+    reason:
+      kind: example
+      says: 'At 14:38, on her way to Hill Road, June falls and taps "I can''t go on". The bouquet is with her, at the side of the road.'
+    idea: >-
+      A parcel waits wherever it is. So the bouquet becomes a parcel to collect again, with June's place as its pickup and the
+      same promise, 15:00. Its status is stranded, and dispatchers take those as well as waiting ones. They price it into the plans near by, as in step 3. The bouquet's row now says June has it and Nia is
+      coming. June does what a shop does: her app shows who is coming and asks for the
+      code. The match moves Nia's name from coming to has it, in one write, so exactly one driver has it before and
+      after. All the while, the operations desk rings June. If she's
+      silent, the desk marks the parcel stranded at her last place, and records the handover when Nia rings.
+    worked: >-
+      Nia has just collected the loaf, and rides from the bakery to Mill Lane. June is on that way. Meeting her at 14:42 and dropping the bouquet at
+      Hill Road at 14:49 adds 0 minutes of riding. The two doors add a few, and the loaf, due at 14:52, has 8 to spare. Tess's page never changed its link. It said June,
+      14:45. Now it says that June has it, Nia is coming, and it arrives at 14:49.
+    moves: [tiny-example]
+    cost: Two drivers must meet, and June must be able to hand it over. When she can't, a person has to step in.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: chain-of-custody
+    pictures: ['handover', map:rescue]
+    ask: June can't ride on, and the bouquet is in her bag. How does it still reach Hill Road by 15:00?
+    wrong:
+      - says: 'Put it back to waiting at Tess''s shop'
+        breaks: 'the bouquet isn''t there any more, so the next driver would find nothing to collect'
+      - says: 'Make Nia the one who has it at once'
+        breaks: 'June still has it, so our record would be wrong if the two never meet. Nia is only coming for it'
+    exit: Why can the step that chose June also rescue the bouquet from her?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-send
+      title: A parcel gets its driver
+      lines:
+        - Another day, Tess's app asks to send a bouquet, and the server saves it as quoted.
+        - A dispatcher reads the drivers listed in the shop's zone and those around it, and keeps the best few.
+        - It asks the routing service for travel times, and takes the cheapest fit that keeps every promise.
+        - Tess's app shows that fit's time as a quote. Tess agrees, and the parcel turns to waiting.
+        - The dispatcher saves the plan if its version hasn't moved, and who is coming for the parcel, in one transaction. If it has moved, it fits the parcel in again.
+        - The gateway sends the new plan to the driver's phone.
+    - id: flow-deliver
+      title: From the shop to the door
+      lines:
+        - At the shop, Tess's app takes the code from the driver's phone, and the parcel turns to collected.
+        - The driver's phone reports its place and the plan version it shows.
+        - The plan watcher works out the times again, and every promise still holds.
+        - Tess's page asks the tracking service, which reads the parcel, the driver who has it and that driver's plan.
+        - At the door the driver taps delivered, and Tess's page shows it.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: no-fit
+    title: 'When no driver fits'
+    covers: 'a rush with every plan full: search wider, then offer Tess a later time before she agrees, never break an old promise quietly; and what to watch, the share of parcels with no fit in each zone'
+    pictures: [no-fit]
+  - id: better-plans
+    title: 'Better plans, given more time'
+    covers: 'deciding the parcels of the same few seconds together; a job in the background that swaps uncollected parcels between plans when it saves enough minutes; how many orders a full plan has against how many we try; sharing work fairly among drivers'
+  - id: spare-minutes
+    title: 'How sure is the hour?'
+    covers: 'travel times are guesses: adding a slow trip and slow doors, not the usual ones, along the whole plan; keeping spare minutes at the promise and using them later; what more spare costs in refused fits; checking promised against real times'
+    pictures: [spare-minutes]
+  - id: city-silent
+    title: 'When every driver goes silent at once'
+    covers: 'our gateway stops and every lease looks expired: moving thousands of parcels would be a second failure; the watcher stops taking parcels back when many drivers go quiet together, gives out no new ones, tells the shops, gives everyone fresh time after a restart, and calls a person; it runs as a pair and keeps nothing of its own'
+    pictures: [city-silent]
+  - id: database-stops
+    title: 'When the database stops'
+    covers: 'a standby that has every plan change before we answer, why a copy that lags could lose a parcel''s driver, who takes over and how the old one is kept from writing; drivers ride on by the plan on the phone, shops can''t send, and taps wait on the phones'
+  - id: routing-stops
+    title: 'When travel times stop'
+    covers: 'a time limit on each question; rough times from the distance with more minutes spare, or a later offer; the watcher keeps its last times, and the page says how old they are'
+  - id: at-the-door
+    title: 'At the door'
+    covers: 'no signal at the pickup, where the shop''s app keeps the last code it was given, a late handover has its own write, and an unknown code goes to the desk; nobody home, where the parcel gets a new drop-off; Tess cancels before and after collection'
+    pictures: [cancel-race]
+  - id: more-cities
+    title: 'Ten times the city, and more cities'
+    covers: 'one copy of the system per city, since no plan crosses between them; why a zone is not a shard; what gives first in a bigger city: positions move to memory, then the routing service, then crowded plans'
+
+pictures:
+  - id: question
+    shows: 'The street grid at 14:00: Tess''s shop, Hill Road, June with the shoes, Idris with the cake'
+    kind: 'question picture, a street grid'
+    look: sketch
+    where: question
+    note: 'no minutes added and no answer shown; the same grid and places come back in streets, zone-grid and handover'
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [closest-free, several-at-once, fewest-added, keep-promises, zones, two-writers, phone-behind, follow-parcel, running-late, gone-silent, rescue]
+    note: 'closest-free: shop app, driver app, server, dispatcher, database. Then in turn: plans in the database; routing service; the promise back to the shop app; the zone index, in the same database; a second dispatcher; gateway; tracking service and events; plan watcher; the code check at the door and the operations desk; a hurt driver handing a parcel on'
+  - id: two-trips
+    shows: 'June''s two parcels, one after the other and then mixed, on one time axis'
+    kind: 'bars on a time axis, two stages'
+    look: clean
+    where: several-at-once
+    stages: [one-by-one, mixed]
+  - id: streets
+    shows: 'June''s and Idris''s ways on the grid, with the bouquet added to each'
+    kind: 'street grid, two stages'
+    look: sketch
+    where: fewest-added
+    stages: [as-they-are, two-plans]
+  - id: fits
+    shows: 'The places the bouquet can take in each plan, and the minutes each adds'
+    kind: 'a table, an order of stops to a row'
+    look: clean
+    where: fewest-added
+    note: 'June: 7, 10, 21. Idris: 24, 26, 26. Lengths 14 and 12 before.'
+  - id: cake-late
+    shows: 'Idris''s two orders, with the cake''s arrival against its promise'
+    kind: 'two time axes with a limit line'
+    look: clean
+    where: keep-promises
+  - id: zone-grid
+    shows: 'June''s way crossing the shop''s zone, and the nine zones we read'
+    kind: 'grid over the streets, three stages'
+    look: sketch
+    where: zones
+    stages: [zones, nine-read, plans-listed]
+    note: 'zones 3 blocks wide: the shop is in the third across, second up; June''s way along the third street crosses it. The nine zones read run from 3 to 11 across, so June, at 0, is outside them and Idris is inside'
+  - id: lookups
+    shows: 'Travel times a second: every driver, the shortlist, and what the routing service gives'
+    kind: 'bar chart to scale'
+    look: clean
+    where: zones
+  - id: lost-parcel
+    shows: 'Two dispatchers changing June''s plan in the same second'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: two-writers
+    stages: [both-read, both-save]
+  - id: checked-save
+    shows: 'The same second, with a version on the plan'
+    kind: 'sequence, three stages'
+    look: sketch
+    where: two-writers
+    stages: [read, refused, again]
+  - id: old-plan
+    shows: 'A sent plan is lost, and the next position report mends it'
+    kind: 'sequence, animated'
+    look: sketch
+    where: phone-behind
+  - id: parcel-page
+    shows: 'Tess''s page, and the three rows it is read from'
+    kind: 'hand-made drawing, a phone screen and arrows'
+    look: sketch
+    where: follow-parcel
+  - id: june-late
+    shows: 'June''s stops against their promises: as planned, after the puncture, in the new order'
+    kind: 'time axis with limits, three stages'
+    look: clean
+    where: running-late
+    stages: [on-time, puncture, reordered]
+  - id: silent
+    shows: 'June''s last report, the wait, and which parcel moves'
+    kind: 'timeline'
+    look: clean
+    where: gone-silent
+  - id: bakery-door
+    shows: 'June and then Nia ask for the loaf at the bakery'
+    kind: 'sequence, animated'
+    look: sketch
+    where: gone-silent
+  - id: handover
+    shows: 'Nia''s way from the bakery to Mill Lane, before and after she meets June'
+    kind: 'street grid, two stages'
+    look: sketch
+    where: rescue
+    stages: [loaf-only, with-bouquet]
+  - id: flow-send
+    shows: 'A parcel gets its driver'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-deliver
+    shows: 'From the shop to the door'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: parcels, plans, drivers, zone index, events'
+    kind: 'a table, a row for each of the five'
+    look: clean
+    where: final
+  - id: no-fit
+    shows: 'What Tess sees when no plan has room: a later time, before she agrees'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: spare-minutes
+    shows: 'A usual trip and a slow one, against the promise'
+    kind: 'time axis with a limit line'
+    look: clean
+    where: 'go deeper'
+  - id: city-silent
+    shows: 'One quiet driver, and then a quiet city'
+    kind: 'side by side, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: cancel-race
+    shows: 'Tess cancels as the driver collects: one write wins'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'

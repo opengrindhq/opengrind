@@ -1,0 +1,235 @@
+# The interviewer's notes for Local Delivery Service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a courier service for one city. Shop owners send parcels, and drivers deliver them
+  within the hour. How would you give each parcel to a driver, plan each driver's stops, and show the shop
+  owner where the parcel is?
+clarifications:
+- ask: Does a driver carry one parcel at a time?
+  answer: No, several. A bag holds {{bag_max}}, and drivers pick up and drop off along the way.
+- ask: Within the hour from when?
+  answer: From the moment the shop asks. If we can't do it, the shop should hear that before it agrees.
+- ask: Can a driver turn a parcel down?
+  answer: No. They're on shift and take what they're given. But they can tell us they can't go on.
+- ask: How big is the city?
+  answer: About {{drivers}} on the road, and {{parcels_hour}} at the busiest time.
+- ask: What does the shop owner see?
+  answer: Who has the parcel, where they are, and when it will arrive. Not the driver's other customers.
+- ask: Where do travel times come from?
+  answer: A routing service. For two places it gives the minutes between them, and the way. We get about
+    {{routing_rate}}.
+- ask: How long does one parcel take a driver?
+  answer: Carried alone, about {{solo_min}} from door to door.
+- ask: How often do drivers' phones report?
+  answer: Every {{report_s}}.
+- ask: How much can one database take?
+  answer: Say about {{db_rate}}, for small rows.
+- ask: Do we need payments, prices or shift planning?
+  answer: Not today.
+path:
+- phase: Scope, and the size of the city
+  minutes: 5
+  steps: []
+- phase: 'A first design: one dispatcher, then a plan for each driver'
+  minutes: 6
+  steps:
+  - closest-free
+  - several-at-once
+- phase: 'Choosing a driver: the plan, the promises, and which drivers to try'
+  minutes: 12
+  steps:
+  - fewest-added
+  - keep-promises
+  - zones
+- phase: 'Keeping it right: two dispatchers, the phone and the page'
+  minutes: 9
+  steps:
+  - two-writers
+  - phone-behind
+  - follow-parcel
+- phase: 'A bad afternoon: a delay, a silent phone and a fall'
+  minutes: 13
+  steps:
+  - running-late
+  - gone-silent
+  - rescue
+probes:
+- step: several-at-once
+  first: At the busiest time we get {{parcels_hour}}. Do we have enough drivers?
+  push:
+  - What do you store for a driver who's carrying three parcels?
+  good: Works out that one parcel at a time needs {{solo_drivers}}, more than the {{drivers}} we have. Gives
+    each driver an ordered list of stops where pickups and drop-offs of different parcels mix.
+- step: fewest-added
+  first: One driver is 2 minutes from the shop, with a cake for the far side of town. Another is 7 minutes
+    away. Who gets the parcel?
+  push:
+  - The second driver already has a stop to make. How do you decide the order?
+  - How many orders would you try for one driver?
+  good: Compares the minutes the parcel adds to each driver's list, not the distance to the shop. Tries the
+    pickup and the drop-off in every gap, keeps the other stops in order, and says what that can miss.
+- step: keep-promises
+  first: You found the driver it costs least. Is there any reason not to use them?
+  push:
+  - When exactly does the shop learn the arrival time?
+  - Between showing that time and the shop agreeing, what do you hold?
+  good: Checks every stop in the new plan against its promise, the old parcels included, and the bag. Shows
+    the time as a quote before the shop agrees, holds nothing, and checks the fit again on agreeing. No driver
+    can be given a parcel that's only quoted.
+- step: zones
+  first: How many travel times does your way of choosing need, for every parcel in the busiest hour?
+  push:
+  - Which drivers would you leave out, and could you leave out the best one?
+  good: Sees that trying everyone needs {{lookups_all}} against {{routing_rate}}. Looks up drivers by area,
+    lists them where their plans will pass and not only where they are, and prices about {{shortlist}}.
+- step: two-writers
+  first: Two shops send a parcel in the same second, and both suit the same driver. Walk me through the
+    writes.
+  push:
+  - What does the driver's row hold after both have saved?
+  - What could make the parcel and the plan disagree?
+  good: Finds that the second save writes over the first. Saves only if the plan hasn't changed since it was
+    read, tries again if it has, and changes the parcel and the plan in one transaction.
+- step: phone-behind
+  first: The driver's phone had no signal when you changed their stops. What happens?
+  push:
+  - How do you know which plan the phone is showing?
+  good: Doesn't trust one message. The phone says which version it shows in each report, and a phone that's
+    behind gets the newest plan in the answer. The driver's taps are saved on the phone, sent until answered,
+    counted once, and refused if the parcel has gone to another driver.
+- step: follow-parcel
+  first: The shop owner opens the parcel's page. Where does the arrival time come from?
+  push:
+  - Another parcel joins that driver's plan. What does the page say now?
+  good: Reads the time from the driver's plan each time, and saves none on the parcel. Shows the time and the
+    number of stops before it, not whose they are. Sizes the page reads and finds that one database has
+    room.
+- step: running-late
+  first: A driver finds a puncture and will be 12 minutes late. What do you do?
+  push:
+  - When would you do nothing at all?
+  - Why not give one of the parcels to another driver straight away?
+  good: Works out each stop's new time and compares it with its promise. Changes nothing if all still hold.
+    Otherwise reorders the driver's own stops first, then moves uncollected parcels, then tells the shop.
+- step: gone-silent
+  first: A driver's phone goes silent. One parcel is in their bag, and one is still at a shop. What now?
+  push:
+  - The driver was fine all along, and turns up at the shop. What happens at the door?
+  - Whose clock decides that they've been silent too long?
+  - Nobody hears from the driver again. Who goes after the parcel in the bag, and when?
+  good: Takes back only the uncollected parcel after {{silent_min}} by our own clock, and leaves the one in
+    the bag. Makes the handover safe with a check at the shop, such as a code only the current driver has. Has
+    people ring the driver at once about the parcel in the bag, and after a stated time tells the shop and sends
+    someone to the driver's last place.
+- step: rescue
+  first: The driver has an accident, with a parcel in the bag. How does it still get delivered?
+  push:
+  - Until the second driver gets there, who has the parcel?
+  good: Makes it a parcel to collect again, with the driver's place as its pickup and the same promise. Keeps
+    who has it apart from who is coming, and moves the name only at a checked handover. Gives it a status of its
+    own, so a dispatcher can take it and the shop can't cancel it as if it were still there. Has people to call.
+- step: no-fit
+  first: It's raining, and every plan near the shop is full. What does the shop see?
+  good: Looks a little further out, then offers the earliest time that keeps every promise already made, before
+    the shop agrees. Watches how often this happens in each area.
+- step: spare-minutes
+  first: How sure are you about the hour you just promised?
+  good: Promises on the time most trips beat, not the usual one, doors included. Keeps spare minutes when it
+    quotes, and lets delays use them. Compares promised with real times and adjusts.
+- step: city-silent
+  first: Your own servers lose touch with every phone for five minutes. What does your design do?
+  good: Sees that it would take back every uncollected parcel at once. Stops taking parcels back when many
+    drivers go quiet together, gives out no new ones, tells the shops, and calls a person. Gives everyone fresh
+    time after it comes back.
+- step: routing-stops
+  first: The routing service stops answering. What does the next shop see?
+  good: Waits a fixed short time, then works out a rough time from the distance, with more minutes spare. Says it's
+    rough, or offers a later time. Keeps the last times for plans already made, and shows how old they are.
+- step: at-the-door
+  first: The shop owner cancels in the same second as the driver collects. Who wins?
+  good: Makes each change only if the other hasn't happened. The first one saved wins, and the other side is
+    told.
+wrong_roads:
+- says: Give each parcel to the closest driver
+  exposes: The closest one may be going the other way. Here it costs 24 minutes, where the other driver costs
+    7.
+  shows: question
+- says: Split the city into zones, each with its own drivers
+  exposes: One trip crosses several zones, and a driver just over an edge is never asked.
+- says: Find a driver after the shop has agreed
+  exposes: The time shown was never checked, so it may break a promise to this shop or to another.
+- says: Save the arrival time on the parcel
+  exposes: The next parcel that joins the plan makes it wrong.
+- says: When a driver goes silent, give all their parcels to someone else
+  exposes: The ones in the bag can't be collected at the shop any more.
+- says: Add queues, streams and many databases for scale
+  exposes: The phones send {{report_rate}}, and one database takes {{db_rate}}. More parts make it harder to
+    change a plan and a parcel together.
+levels:
+  mid: Saves each parcel, gives each driver an ordered list of stops, and picks a driver by more than distance
+    once shown a case. Shows the shop who has the parcel and when it will arrive. Sees that a silent driver's
+    parcels need a new driver.
+  senior: Chooses the plan a parcel adds least to, and checks every promise in it, without a push. Prices only
+    the drivers who pass near. Stops two dispatchers from losing a parcel, and changes the plan and the parcel
+    together. Reads the arrival time from the plan. Tells a collected parcel from an uncollected one when a
+    driver goes silent.
+  staff: Keeps who is coming apart from who has the parcel, and makes every handover checked. Rescues a parcel
+    with the same sum that first chose a driver. Sees the danger of taking back every parcel when our own system
+    is down. Shows with sums that one database is enough, and says what gives first in a bigger city.
+rubric:
+- dimension: requirements
+  strong: Asks whether drivers carry several parcels, when the hour starts, whether drivers can refuse, and
+    what the shop owner may see.
+  weak: Designs for one parcel per driver, and never asks about the promise.
+  level:
+    mid: Asks how many parcels a driver carries.
+    senior: Asks when the hour starts, and what happens when it can't be met.
+    staff: Also asks what the owner must not see, and what a driver can tell us.
+- dimension: estimation
+  strong: Uses three sums, each to decide something. Drivers needed one parcel at a time, travel times for
+    every driver, and the load on one database.
+  weak: Assumes huge scale, or never sizes anything.
+  level:
+    mid: Works out that one parcel at a time needs too many drivers.
+    senior: Sizes the travel times, and cuts them with a short list.
+    staff: Shows that one database is enough, and says at what size it stops being so.
+- dimension: architecture
+  strong: One database for parcels and plans, dispatchers that fit parcels in, a gateway for phones, a watcher,
+    and tracking that only reads.
+  weak: A matcher that forgets drivers have plans, or many services with no single place for the truth.
+  level:
+    mid: Reaches a dispatcher, drivers with lists of stops, and a tracking page.
+    senior: Adds a lookup by area, a watcher for delays, and tracking read from the plan.
+    staff: Keeps plans, parcels and the lookup together so they change as one, and says why.
+- dimension: deepDive
+  strong: Works a real case through. The minutes a parcel adds, a promise it would break, two saves in one second,
+    and a driver who turns up for a parcel they no longer have.
+  weak: Says "find the best driver" and "handle failures" with no case.
+  level:
+    mid: Works out the minutes added for one plan, with help.
+    senior: Finds the lost parcel when two save at once, and fixes it.
+    staff: Makes the silent driver safe at the door, and the rescue with one holder at every moment.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a missed better order, refused fits, a lost race, a page a few seconds
+    old, a wasted trip.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of a page that asks again every few seconds.
+    senior: Weighs fitting one parcel in against searching every order.
+    staff: Weighs spare minutes against refused parcels, and a wasted trip against a forgotten parcel.
+- dimension: communication
+  strong: Follows one parcel through the design, and says what goes wrong before each new part.
+  weak: Lists parts, and can't say which problem each one solves.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with a small example, and builds on it.
+    staff: Ties matching, delays and rescues back to one idea, and keeps time.
+notes: 'Never hand over a fix. When a candidate is stuck, make the case smaller, with two drivers and one parcel.
+  Listen for the word "closest". Most candidates pick the closest driver and move on, so give them the cake
+  going the other way and let them work out the minutes. In the example, one block is one minute. June is at
+  (0,3) going to Canal Street at (14,3), Idris is at (6,6) going to North Gate at (2,14), the shop is at (6,4)
+  and Hill Road at (16,6). The first number is blocks across, the second blocks up. The bouquet adds 7 to June
+  and 24 to Idris. Accept a lock in place of a version check if they say what it holds up and what frees it after
+  a crash. Accept an open connection in place of asking again if they say what it costs. Taking parcels back from
+  a silent driver is not safe by itself, so ask what happens at the shop''s door. If they draw many databases,
+  ask for the load. Judge by what the candidate reached alone. A step reached only after a nudge counts a level
+  lower. Move on when a phase runs out, so every phase gets asked.'
