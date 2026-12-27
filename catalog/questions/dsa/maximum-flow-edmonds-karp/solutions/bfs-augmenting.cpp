@@ -26,11 +26,15 @@ public:
                 }
             }
             if (parent[sink] == -1) return total;
+            vector<int> route = {sink};
+            while (route.back() != source) route.push_back(parent[route.back()]);
+            reverse(route.begin(), route.end());
             int push = INT_MAX;
-            for (int v = sink; v != source; v = parent[v]) push = min(push, residual[parent[v]][v]);
-            for (int v = sink; v != source; v = parent[v]) {
-                residual[parent[v]][v] -= push;
-                residual[v][parent[v]] += push;
+            for (size_t i = 1; i < route.size(); i++) push = min(push, residual[route[i - 1]][route[i]]);
+            for (size_t i = 1; i < route.size(); i++) {
+                int u = route[i - 1], v = route[i];
+                residual[u][v] -= push;
+                residual[v][u] += push;
             }
             total += push;
         }

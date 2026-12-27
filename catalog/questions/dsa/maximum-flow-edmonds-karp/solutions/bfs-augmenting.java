@@ -24,13 +24,20 @@ class Solution {
             if (parent[sink] == -1) {
                 return total;
             }
-            int push = Integer.MAX_VALUE;
+            ArrayList<Integer> route = new ArrayList<>();
             for (int v = sink; v != source; v = parent[v]) {
-                push = Math.min(push, residual[parent[v]][v]);
+                route.add(v);
             }
-            for (int v = sink; v != source; v = parent[v]) {
-                residual[parent[v]][v] -= push;
-                residual[v][parent[v]] += push;
+            route.add(source);
+            Collections.reverse(route);
+            int push = Integer.MAX_VALUE;
+            for (int i = 1; i < route.size(); i++) {
+                push = Math.min(push, residual[route.get(i - 1)][route.get(i)]);
+            }
+            for (int i = 1; i < route.size(); i++) {
+                int u = route.get(i - 1), v = route.get(i);
+                residual[u][v] -= push;
+                residual[v][u] += push;
             }
             total += push;
         }

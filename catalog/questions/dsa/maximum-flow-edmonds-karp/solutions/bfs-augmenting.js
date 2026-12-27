@@ -17,13 +17,17 @@ function maxFlow(capacity, source, sink) {
             }
         }
         if (parent[sink] === -1) return total;
+        const route = [sink];
+        while (route[route.length - 1] !== source) route.push(parent[route[route.length - 1]]);
+        route.reverse();
         let push = Infinity;
-        for (let v = sink; v !== source; v = parent[v]) {
-            push = Math.min(push, residual[parent[v]][v]);
+        for (let i = 1; i < route.length; i++) {
+            push = Math.min(push, residual[route[i - 1]][route[i]]);
         }
-        for (let v = sink; v !== source; v = parent[v]) {
-            residual[parent[v]][v] -= push;
-            residual[v][parent[v]] += push;
+        for (let i = 1; i < route.length; i++) {
+            const u = route[i - 1], v = route[i];
+            residual[u][v] -= push;
+            residual[v][u] += push;
         }
         total += push;
     }
