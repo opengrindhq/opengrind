@@ -1,8 +1,8 @@
 function expandExpression(expression, evalvars, evalints) {
-    const known = new Map();
-    evalvars.forEach((name, i) => known.set(name, evalints[i]));
     const tokens = expression.split(" ");
     let pos = 0;
+    const known = new Map();
+    evalvars.forEach((name, i) => known.set(name, evalints[i]));
 
     // A table maps a key (the sorted variable names, joined by commas) to { vars, coef }.
     function single(vars, coef) {
@@ -22,14 +22,15 @@ function expandExpression(expression, evalvars, evalints) {
     }
 
     function multiply(left, right) {
-        const product = new Map();
+        const merged = new Map();
         for (const a of left.values()) {
             for (const b of right.values()) {
                 const vars = [...a.vars, ...b.vars].sort();
-                add(product, vars, a.coef * b.coef);
+                const coef = a.coef * b.coef;
+                add(merged, vars, coef);
             }
         }
-        return product;
+        return merged;
     }
 
     function factor() {
@@ -45,25 +46,29 @@ function expandExpression(expression, evalvars, evalints) {
     }
 
     function term() {
-        let result = factor();
+        let product = factor();
         while (pos < tokens.length && tokens[pos] === "*") {
             pos++;
-            result = multiply(result, factor());
+            const multiplier = factor();
+            const combined = multiply(product, multiplier);
+            product = combined;
         }
-        return result;
+        return product;
     }
 
     function expr() {
-        const result = term();
+        const total = term();
         while (pos < tokens.length && (tokens[pos] === "+" || tokens[pos] === "-")) {
             const sign = tokens[pos] === "+" ? 1 : -1;
             pos++;
-            for (const b of term().values()) add(result, b.vars, sign * b.coef);
+            const addend = term();
+            for (const b of addend.values()) add(total, b.vars, sign * b.coef);
         }
-        return result;
+        return total;
     }
 
-    const terms = [...expr().values()].filter((t) => t.coef !== 0);
+    const expanded = expr();
+    const terms = [...expanded.values()].filter((t) => t.coef !== 0);
     terms.sort((a, b) => {
         if (a.vars.length !== b.vars.length) return b.vars.length - a.vars.length;
         for (let i = 0; i < a.vars.length; i++) {
