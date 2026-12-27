@@ -12,7 +12,7 @@ Two rules carry a result back by one move. The picture below shows both, on two 
 
 So a win passes back at once, but a loss has to wait. We keep a count of open moves for each position. A bad move takes one off the count. When the count reaches zero, every move loses, and the position is lost.
 
-The next picture runs this on the fourth example, one settled position at a time. A queue holds the settled positions, so the earliest settled is looked at first. Watch the start of the chase, row 1 and column 2 of the first grid. It is the last to be settled, because its second move had to be known first.
+The next picture runs this on the fourth example, one settled position at a time. A queue holds the settled positions, so the earliest settled is looked at first. Watch the start of the chase, row 1 and column 2 of the first grid. A box beside the nodes counts its open moves. It is the last to be settled, because its second move had to be known first.
 
 <figure data-figure="backwards"></figure>
 
