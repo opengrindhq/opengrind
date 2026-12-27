@@ -1,0 +1,117 @@
+# Design Authentication Manager: calls on a line of seconds, and real runs that record expiry times in order and take the reached ones off the front.
+format: 1
+given:
+  zero: 0
+figures:
+  - id: question
+    form: chart
+    title: Two tokens and the calls on them
+    caption: 'Each dot is one call. A token lasts {{in.inputs[0][0]}} seconds from its issue or last renewal. What does each count return?'
+    alt: The calls of the fourth example as dots on a line of seconds. The top line has ann, issued and later renewed. The next has bob, also issued and later renewed. The last has the three counts, each with a question mark.
+    data: {test: example-4}
+    look: sketch
+    reveal:
+      - {id: calls, role: example}
+    chart:
+      x: {label: second, kind: number}
+      bands:
+        - id: ann
+          label: "{{in.inputs[1][0]}}"
+          spans:
+            - {start: "{{in.inputs[1][1]}}", end: "{{in.inputs[1][1]}}", label: issue}
+            - {start: "{{in.inputs[3][1]}}", end: "{{in.inputs[3][1]}}", label: renew}
+        - id: bob
+          label: "{{in.inputs[2][0]}}"
+          spans:
+            - {start: "{{in.inputs[2][1]}}", end: "{{in.inputs[2][1]}}", label: issue}
+            - {start: "{{in.inputs[6][1]}}", end: "{{in.inputs[6][1]}}", label: renew}
+        - id: counts
+          label: how many valid
+          tone: accent
+          spans:
+            - {start: "{{in.inputs[4][0]}}", end: "{{in.inputs[4][0]}}", label: "?"}
+            - {start: "{{in.inputs[5][0]}}", end: "{{in.inputs[5][0]}}", label: "?"}
+            - {start: "{{in.inputs[7][0]}}", end: "{{in.inputs[7][0]}}", label: "?"}
+
+  - id: ends-in-order
+    title: When each life ends
+    caption: Each step is one issue or renewal that works. Every bar is one life, from the call to its expiry time.
+    alt: Bars on a line of seconds, one for each issue or renewal so far, all the same length, each starting and ending later than the bar above it. Under them, a row with one entry for each bar, in the order they were made, each with its expiry time. A sentence under the picture says why the new entry goes last.
+    look: sketch
+    data: {test: example-4, run: {solution: expiry-queue, steps: change, watch: [expires]}}
+    say:
+      start: 'Every life lasts {{run.self.time_to_live}} seconds. Watch where each new bar ends.'
+      steps:
+        - text: '{{run.token_id}} is issued at {{run.current_time}} and lasts {{run.self.time_to_live}} seconds, so it expires at {{run.expires}}. That is the first entry in the row.'
+          when: {left: "{{run.$steps.$last}}", is: eq, right: "{{given.zero}}"}
+        - text: '{{run.token_id}} is renewed at {{run.current_time}}, so it now expires at {{run.expires}}, not {{run.self.expiry[token_id]}}. A renewal is later than every call before it too, so {{run.expires}} goes last. The red entry is out of date, but it can wait where it is.'
+          when: {left: "{{run.token_id}}", is: in, right: "{{run.self.expiry}}"}
+        - text: '{{run.token_id}} is issued at {{run.current_time}}, later than every call before it, and all lives are the same length. So its expiry, {{run.expires}}, is later than every expiry in the row. Put it last, and the row stays in order.'
+    figures:
+      - id: lives
+        form: chart
+        title: lives, second by second
+        reveal: [{id: lives, role: setup, label: the lives}]
+        chart:
+          x: {label: second, kind: number}
+          bands:
+            - id: lives
+              ends: half
+              from: {each: "{{run.$steps}}", pick: [current_time, expires], label: "{{.token_id}}"}
+      - id: entries
+        form: row
+        title: expiry times, in the order they were made
+        reveal: [{id: entries, role: answer, label: the row of expiry times}]
+        row: {index: false, strips: [{id: entries, from: {each: "{{run.$steps}}", label: "{{.token_id}}", value: "expires {{.expires}}", tone: "{{.expires}}", tones: [{by: eq, is: "{{run.expires}}", tone: accent}, {by: eq, is: "{{run.self.expiry[token_id]}}", tone: bad}]}}]}
+    rows: [[lives], [entries]]
+
+  - id: front-only
+    title: One look at the front
+    caption: Each step is one call. A renew or a count first checks the front of the queue.
+    alt: The call and what it returned. Under it, the queue before the call and the queue after it, each entry a token and an expiry time, front first. An entry taken off the front is crossed out, and an entry that joins is tinted. Below, the dictionary with the real expiry time of each valid token. A sentence under the picture says what the call did and why.
+    look: sketch
+    data: {test: example-4, run: {solution: expiry-queue, steps: call}}
+    say:
+      start: The test makes a manager and calls it, one call per step. The queue holds every expiry set, and the dictionary holds the real expiry of each token.
+      steps:
+        - text: 'The manager starts with no tokens. Every life will last {{run.self.time_to_live}} seconds.'
+          when: {left: "{{run.$calls.$last}}", is: eq, right: "{{given.zero}}"}
+        - text: '{{run.token_id}} is issued at {{run.current_time}} and expires at {{run.self.order[-1][1]}}. It goes in the dictionary, and at the back of the queue, because no expiry so far is later.'
+          when: {left: "{{run.self.expiry.$len}}", is: gt, right: "{{was.self.expiry.$len}}"}
+        - text: 'The front expires at {{was.self.order[0][1]}}, after {{run.current_time}}, so nothing has run out. {{run.token_id}} is in the dictionary, so it is valid and can be renewed: {{run.self.order[-1][1]}} replaces its old expiry there and joins the back of the queue. The old entry stays in the queue for now.'
+          when: {left: "{{run.self.order.$len}}", is: gt, right: "{{was.self.order.$len}}"}
+        - text: 'The front expires at {{run.self.order[0][1]}}, after {{run.current_time}}. Everything behind it expires later still, so nothing has run out and we stop. The queue has {{run.self.order.$len}} entries, but {{run.self.order[0][0]}} is there twice. The dictionary has each token once, so the count is {{run.$out}}.'
+          when: {left: "{{run.self.order.$len}}", is: eq, right: "{{was.self.order.$len}}"}
+        - text: 'It is {{run.current_time}}, and the front entry, {{was.self.order[0][0]}} {{was.self.order[0][1]}}, has reached its time: take it off. The dictionary has a later expiry for {{was.self.order[0][0]}}: it was renewed. So only the old entry goes, and {{was.self.order[0][0]}} stays valid. The next front expires at {{run.self.order[0][1]}}, so stop. The count is {{run.$out}}.'
+          when: {left: "{{run.self.expiry.$len}}", is: eq, right: "{{was.self.expiry.$len}}"}
+        - text: 'It is {{run.current_time}}, and the front entry, {{was.self.order[0][0]}} {{was.self.order[0][1]}}, has reached its time: take it off. The dictionary had the same expiry, so {{was.self.order[0][0]}} has really run out and leaves it too. No token is left: the count is {{run.$out}}.'
+          when: {left: "{{run.$out}}", is: ge, right: "{{given.zero}}"}
+        - text: 'It is {{run.current_time}}, and the front entry, {{was.self.order[0][0]}} {{was.self.order[0][1]}}, has reached its time: take it off. The dictionary had the same expiry, so {{was.self.order[0][0]}} has really run out and leaves it too. Now {{run.token_id}} is not in the dictionary, so the renewal is too late and adds nothing.'
+    figures:
+      - id: call
+        form: row
+        title: this call, and what it returns
+        reveal: [{id: call, role: example, label: this call}]
+        row: {index: false, strips: [{id: call, cells: [{text: "{{run.$call}}", sub: "{{run.$out}}"}]}]}
+      - id: before
+        form: row
+        title: queue before the call, front first
+        reveal: [{id: before, role: setup, label: the queue before the call}]
+        row: {index: false, strips: [{id: before, from: {each: "{{was.self.order}}", label: "{{.[0]}}", value: "{{.[1]}}"}}]}
+        marks:
+          - {id: gone, kind: cross, at: ["before.0"], when: {left: "{{run.self.order.$len}}", is: lt, right: "{{was.self.order.$len}}"}}
+      - id: after
+        form: row
+        title: queue after the call
+        reveal: [{id: after, role: setup, label: the queue after the call}]
+        row: {index: false, strips: [{id: after, from: {each: "{{run.self.order}}", label: "{{.[0]}}", value: "{{.[1]}}"}}]}
+        marks:
+          - {id: joined, kind: highlight, at: ["after.{{run.self.order.$last}}"], tone: accent, when: {left: "{{run.self.order.$len}}", is: gt, right: "{{was.self.order.$len}}"}}
+      - id: valid
+        form: row
+        title: dictionary, each token's real expiry
+        reveal: [{id: valid, role: setup, label: the dictionary}]
+        row: {index: false, strips: [{id: valid, from: {each: "{{run.self.expiry}}", label: "{{.$key}} → {{.}}"}}]}
+        marks:
+          - {id: set, kind: highlight, at: ["$wrote"], tone: accent}
+    rows: [[call], [before], [after], [valid]]

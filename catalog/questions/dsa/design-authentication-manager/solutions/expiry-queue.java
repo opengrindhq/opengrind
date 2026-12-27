@@ -32,9 +32,11 @@ class AuthenticationManager {
     private void purge(int currentTime) {
         while (!order.isEmpty() && order.peekFirst().expires <= currentTime) {
             Entry front = order.pollFirst();
+            String token = front.token;
+            int ended = front.expires;
             // An entry left over from an earlier renewal no longer matches the map, so it is skipped.
-            if (expiry.containsKey(front.token) && expiry.get(front.token) == front.expires) {
-                expiry.remove(front.token);
+            if (expiry.containsKey(token) && expiry.get(token) == ended) {
+                expiry.remove(token);
             }
         }
     }
