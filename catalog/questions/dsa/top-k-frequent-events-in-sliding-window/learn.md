@@ -24,11 +24,11 @@ When one event arrives, most of the minute stays the same. Add one for the new e
 ## Traps
 
 - **Keeping an event exactly 60 seconds old.** Ask: "The last event is at 60. Is the one at 0 greater than 60 minus 60?" Let them run `minute-edge`.
-- **Leaving a name at zero.** Ask: "Every `a` has left. What does your map still say about `a`?" Let them run `far-apart`.
+- **Leaving a name at zero.** Ask: "Every event named a has left. What does your map still say about that name?" Let them run `far-apart`.
 - **Dropping one event at most.** Ask: "How many events can one arrival push out?" Let them run `far-apart`.
 - **Ties in the order the names joined.** Ask: "Two names have the same count. What decides which one your code puts first?" Let them run `example-4`.
 - **Reversing the whole sort.** Ask: "The reverse puts high counts first. What does it do to the names in a tie?" Let them run `tie-alphabetical`.
-- **Ignoring capitals.** Ask: "Which goes first in code point order, `Zed` or `apple`?" Let them run `uppercase-first`.
+- **Ignoring capitals.** Ask: "Which goes first in code point order, Zed or apple?" Let them run `uppercase-first`.
 
 ## Prerequisites
 
