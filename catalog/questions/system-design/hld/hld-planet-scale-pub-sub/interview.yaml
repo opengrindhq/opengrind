@@ -1,0 +1,256 @@
+# The interviewer's notes for Planet-Scale Pub/Sub, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a publish and subscribe service for a company with services on every continent. Services
+  publish events, and other services in any region read them, now or later. A whole region can go dark. How
+  would you build it?
+clarifications:
+- ask: Which events must stay in order?
+  answer: Events about the same key, such as one person. Two people's events may mix any way.
+- ask: What if two regions publish about the same key?
+  answer: Any order, as long as every subscriber sees the same one. But an event sent after another was
+    accepted comes after it.
+- ask: Where do a key's events come from?
+  answer: Nearly all from one region, near the people who use it. Now and then from another.
+- ask: What must an accepted event survive?
+  answer: The loss of any one whole region, for good. If two go at once you may stop accepting, but never
+    guess.
+- ask: May a subscriber see an event twice?
+  answer: Rarely, after a crash or a move. It must never miss one without being told.
+- ask: How far back can a subscriber read?
+  answer: A week.
+- ask: How fast must a publish be?
+  answer: Accepted within {{accept_goal}}, in the region the key belongs to, when another region is close
+    by.
+  shows: question
+- ask: How fast must subscribers see it?
+  answer: In every region within a second or so on a normal day.
+- ask: How busy is it?
+  answer: The busiest topic carries {{topic_bytes}} worldwide, and gets {{home_rate}} from Frankfurt alone.
+- ask: How far apart are the regions?
+  answer: Singapore to Frankfurt and back is {{far_trip}} on a slow day. Frankfurt to Dublin and back is
+    {{near_trip}}.
+- ask: What does a producer do while we can't accept?
+  answer: It gets an error or no answer, keeps the event, and sends it again.
+- ask: Do we need one order for everything?
+  answer: No. Only for each key.
+path:
+- phase: Scope, and what must never happen
+  minutes: 6
+  steps: []
+- phase: 'A first design: one log, local copies, events taken everywhere'
+  minutes: 9
+  steps:
+  - one-log
+  - local-copies
+  - every-region
+- phase: Order for a key, and a very busy topic
+  minutes: 9
+  steps:
+  - one-home
+  - split-topic
+- phase: A region goes dark, and comes back
+  minutes: 13
+  steps:
+  - second-region
+  - new-home
+  - old-home
+- phase: Resent events, moving a subscriber, reading again
+  minutes: 8
+  steps:
+  - resent-event
+  - join-leave
+  - replay
+probes:
+- step: one-log
+  first: Two services read the same events, and one is very slow. How do they share?
+  push:
+  - What does each reader have to remember?
+  good: Keeps events in a numbered log that reading doesn't change. Each reader remembers the number it
+    wants next, so a slow one holds up nobody. The log is in more than one building of the region.
+- step: local-copies
+  first: Twelve services in Singapore read a topic that lives in Frankfurt. What crosses the ocean?
+  push:
+  - A copy restarts. How does it know where to go on?
+  good: One copy a region, so each event crosses once. The copy keeps the original numbers, so it knows
+    what it has and can see a gap. Says a copy runs a moment behind.
+- step: one-home
+  first: Ines in Frankfurt lets Theo in. Five seconds later, Omar in Singapore shuts him out. What does
+    a reader in São Paulo see?
+  push:
+  - Frankfurt's link is slow that morning. Now what?
+  - Who pays for your fix, and how much?
+  good: Sees that two logs have no order between them. Gives each key one region that decides, and sends
+    other regions' events there. Omar's yes then takes {{far_accept}} in all. Knows clocks can't settle
+    it, since a reader can't tell what is still on its way.
+- step: split-topic
+  first: Frankfurt gets {{home_rate}} on one topic. One machine reading in order manages {{log_rate}}.
+    What now?
+  push:
+  - How many would you make, and can you change that later?
+  - One key alone is busier than that. What do you do?
+  good: Splits by a hash of the key, so each key stays whole. Needs {{partitions_needed}} and makes about
+    twice that, because changing the count moves keys. A key that is too busy is split only if its events
+    need no order, else its producer is slowed.
+- step: second-region
+  first: When exactly do you tell the producer yes?
+  push:
+  - The region vanishes one second after that yes. Where is the event?
+  - Can a reader see an event before you've said yes?
+  good: Says yes once two of three regions have it, waiting for the faster backup. Works out about {{accept_time}}
+    from Frankfurt, and {{accept_slow}} when Dublin is down. Hides events from readers until then. Says
+    that far-off regions miss the goal.
+- step: new-home
+  first: Frankfurt has been silent for ten seconds. Dublin has events up to 42, Virginia up to 41. Go on.
+  push:
+  - What if you could only reach one of them?
+  - Who makes the decision, and what if that is down?
+  good: Stops both from taking Frankfurt's events, compares, and picks the one further on. The choice is
+    made in one small map kept in five regions, where three must agree. If only one of the three regions
+    answers, nobody takes over. About {{takeover_s}} without publishing.
+- step: old-home
+  first: Frankfurt wasn't dead. It's back, and it took an event while it was alone. What happens to that
+    event?
+  push:
+  - Could that event have been accepted?
+  - One machine in Virginia restarted since. How does it know whom to believe?
+  good: Numbers the homes, saves the newest number on each backup's disk, and refuses older ones. So the
+    old home can't get a second region, and its event was never accepted. It is dropped, and its producer
+    sends it again. The next new home is the backup whose log
+    has caught up with the newest numbered home, and only then the longest log. Hearing of the number isn't
+    enough.
+- step: resent-event
+  first: A producer didn't hear back, and sends the event again. A later one is already in. What do you
+    do?
+  push:
+  - What if the earlier one never arrived at all?
+  - Your new region just took over. How does it know what's a repeat?
+  good: Each producer counts its events for each log. A repeat gets a yes and adds nothing. A gap is refused
+    until filled. The counts are saved with the events, so a new home has them.
+- step: join-leave
+  first: A subscriber was running in the region that went dark. Its team starts it somewhere else. Where
+    does it begin?
+  push:
+  - Its saved place is a few seconds old. What happens?
+  - Its old machine wasn't dead, only stuck. It wakes up. What then?
+  good: Starts from its saved number, which means the same event everywhere. Keeps the last applied number
+    beside its data, and checks it, makes the change and moves it in one transaction. So repeats and a
+    late machine's writes are both refused. Waits if the local copy is behind. Never jumps to
+    the newest event without an error.
+- step: replay
+  first: A team had a bug since two o'clock, and wants everything since then again. How?
+  push:
+  - Whose clock says it was two o'clock?
+  - They replay onto the data people are using. Any trouble?
+  good: Stamps events with the deciding region's clock, never going back, and looks up a number for each
+    log. Asks for earlier, by a little for the clocks and by as much as the reader was behind. Replays onto a second copy whose own numbers are set back, because replaying
+    onto live data brings back old states.
+- step: second-outage
+  first: Frankfurt stays dark for a day. Then Virginia goes too. What happens?
+  push:
+  - What could you have done that morning?
+  good: With one of three left, refuses events rather than guess. Better, adds another region soon after
+    the first loss. It catches up first, and one region is swapped at a time.
+- step: change-and-event
+  first: The People service saves a change in its database, and crashes before it publishes. Now what?
+  good: Saves the change and its event in one transaction, with the event's count. Any machine can send
+    what's waiting, and two that send the same row do no harm. The last count is kept even after a long
+    quiet spell.
+- step: full-state
+  first: A new service needs to know everyone who has access. Some were added years ago. You keep a week.
+  good: Keeps a second, short copy with the last event for each key, made up to a known number. Loads it,
+    then reads the log from the next number.
+- step: prove-it
+  first: How would you know, today, that no event went missing?
+  good: Watches for gaps in the numbers, compares checksums between copies, checks each producer's count
+    of accepted events against the log, times test events between every
+    pair of regions, and takes a region down on purpose.
+wrong_roads:
+- says: Sort events by the time they carry
+  exposes: Two regions' clocks disagree, and a reader can't tell whether an earlier event is still on its
+    way.
+  shows: theo-order@two-arrivals
+- says: Send every event through one region
+  exposes: Singapore's trip alone is {{far_trip}}, over the {{accept_goal}} allowed.
+  shows: publish-trip@trip
+- says: Say yes as soon as the local region has saved it
+  exposes: The region goes dark a moment later, and an accepted event is gone.
+- says: Say yes only when every region has saved it
+  exposes: One dark region stops all publishing, and every yes waits for the farthest one.
+- says: The nearest backup takes over
+  exposes: The nearest may be the one that is behind, and then an accepted event is lost.
+  shows: three-logs@frankfurt-dark
+- says: When a region comes back, merge what it took while it was alone
+  exposes: That gives one key two orders. Nothing it took alone was accepted, so its producers still have
+    it.
+- says: Subscribers just ignore events they've seen
+  exposes: An old event that lands again as a new one has a new number. Nothing marks it as a repeat.
+  shows: resent-revoke@no-count
+levels:
+  mid: Uses a numbered log that each subscriber reads at its own pace, and copies it to other regions. Splits
+    a busy topic by key, so each key stays in order. Copies events to a second region, and sees with some
+    help that the copy must come before the yes.
+  senior: Gives each key one region that decides its order, and says who pays for that. Says yes only once
+    two regions have the event, and works out how long it takes. Picks a new home by comparing both backups,
+    handles repeats, and moves a subscriber to another region by its saved number.
+  staff: Keeps an old home out with a number that rises at each change, and picks the next home by that number
+    first. Closes the gaps at both ends, from the producer's own database to a stuck subscriber machine.
+    Replaces a lost region before a second goes, leaves room for the extra load, and says how to prove nothing
+    went missing.
+rubric:
+- dimension: requirements
+  strong: Asks what stays in order, whose order counts when two regions publish, and what an accepted event
+    must survive. Says early what must never happen.
+  weak: Promises one order for everything, or never asks what "accepted" means.
+  level:
+    mid: Asks about order and about losing events.
+    senior: Asks what an accepted event must survive, and pins order to a key.
+    staff: Also asks what a producer does without an answer, and lists what must never happen.
+- dimension: estimation
+  strong: 'Uses each number where it decides something: the trip against the time allowed, the wait for a
+    backup, the rate against one log.'
+  weak: Works out storage for years, and never compares a trip with the time allowed.
+  level:
+    mid: Compares the topic's rate with what one log takes.
+    senior: Adds up the time to a yes, with a near backup and a far one.
+    staff: Adds up the whole path to a far reader, and names the regions that miss the goal.
+- dimension: architecture
+  strong: A gateway and logs in every region, one deciding region for each key, two backups, a small map
+    of who decides, local copies with the same numbers, and saved places.
+  weak: One central cluster, or regions that each decide order alone.
+  level:
+    mid: Reaches a split log with copies in other regions.
+    senior: Adds one deciding region for each key and a yes that waits for a second region.
+    staff: Adds the map, the number that rises with each new home, and the plan to replace a lost region.
+- dimension: deepDive
+  strong: Walks one event through an outage, from the lost yes to the new home, the old home's return and
+    the resend, and shows that nothing is lost or put in a second order.
+  weak: Says "it fails over" without saying who has which events.
+  level:
+    mid: Sees that a yes before the copy can lose an event.
+    senior: Compares both backups before choosing, and says why both must answer.
+    staff: Shows why the longest log alone is the wrong choice after a second change of home.
+- dimension: tradeoffs
+  strong: 'Says who pays for each choice: a longer yes, a short stop at each change of home, a wait for people
+    publishing from afar, and standing room.'
+  weak: Claims fast, always open and never lost, all at once.
+  level:
+    mid: Names the wait for a second region once asked.
+    senior: Says that a cut-off region must refuse events, and why that's the better side.
+    staff: Offers a weaker, faster yes for topics that can lose events, and says so plainly.
+- dimension: communication
+  strong: Follows one key's events through the design, and names what breaks before each fix.
+  weak: Lists product names, and can't say what each part is for.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with what breaks, using one example throughout.
+    staff: Keeps time, and steers to the outage and the old home's return.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what one named region has on disk at that moment.
+  The good answers above are for judging, not for saying. Listen for the moment of the yes: most candidates
+  say yes before another region has the event, and don''t notice. Let them, then take the region away. Listen
+  too for "events are replicated" with no word on who has what. A candidate who has subscribers sort by version
+  isn''t wrong, but ask who hands out the versions. One who stops the old region with a permission that runs
+  out is close: ask about a machine that freezes and wakes. Waiting for one fixed backup is safe but stops when
+  that region is down; waiting for every region is worse. Neither is the answer. If they reach for a product,
+  ask what it does at the moment the region goes dark. Moving a key, an event that can''t be processed and standing
+  room are good talk if time is left. A step reached only after a nudge counts a level lower. Keep to the phase
+  minutes, so the outage gets its full time.'

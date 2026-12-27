@@ -1,0 +1,407 @@
+# Sam's lesson for Planet-Scale Pub/Sub: one entry per outline step, in its order, written
+# ahead for speech. Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group,
+# or map@step.
+steps:
+- step: one-log
+  frame: A big company has services all over the world, and they tell each other what changed. Say the
+    People service lets Theo in, then shuts him out. Wiki and Payroll each need both of those events, in
+    order. Payroll is quick, and Wiki is often slow.
+  ask: What is the simplest way to get both of Theo's events to Wiki and Payroll, in order, when either
+    may be slow?
+  answers:
+    right:
+    - Keep one numbered list of events. Each reader remembers the number it wants next.
+    - A log that only grows, read by position, so a slow reader holds up nobody.
+    wrong:
+    - says: The People service calls each subscriber itself
+      breaks: One that is down holds up the event, or misses it.
+    - says: Delete an event once it is read
+      breaks: The other subscribers haven't read it yet.
+    - says: Keep a copy of the list in every region
+      breaks: Not yet. We start with one region, to see how one reader gets its events. Copies are the next
+        step.
+  hint: If reading removes nothing, what does each reader have to remember?
+  beats:
+  - say: Start in one region, Frankfurt. A region is a group of data centres in one part of the world.
+  - say: Events of one kind go in a topic, a named stream, such as access changes. For each topic, Frankfurt
+      keeps a log. That's a list on disk that only grows at the end.
+    board: one-list@events
+    note: 'log: only grows at the end'
+  - say: Each new event gets the next number, called its offset. Theo's "in" is 41, and his "out" is 42.
+    note: 'offset: an event''s number'
+  - say: A reader goes in order, and remembers the number it wants next. Reading removes nothing. So Wiki
+      can be an hour behind, and Payroll never notices.
+    board: one-list@readers
+  - say: What if a machine breaks? The region has three zones, which are separate buildings, and each keeps
+      the log. The producer, the service that publishes, hears yes once two zones have saved its event.
+  - say: The list keeps growing, so old events must go some day. We keep a week. We'll come back to that
+      at the end.
+    board: map@one-log
+  term: offset
+- step: local-copies
+  frame: That works near Frankfurt. But the busiest topic carries {{topic_bytes}}, and in Singapore, {{near_readers}}
+    read it. Each one pulls the same events across the ocean. That's {{ocean_bytes}}, and we pay for all
+    of it.
+  ask: '{{near_readers}} in Singapore all read the same topic from Frankfurt. What would you change?'
+  answers:
+    right:
+    - Keep one copy of the log in Singapore. It pulls each event once, and everyone there reads the copy.
+    - A replica in each region that has readers, with the same numbers as the original.
+    wrong:
+    - says: A faster link to Frankfurt
+      breaks: We still pay to send the same event many times, and all reading still stops with Frankfurt.
+    - says: Copy the events, and number them again in each region
+      breaks: Then a copy that restarts can't tell which events it already has. It repeats some, or skips
+        some.
+    - says: Let Singapore take new events too
+      breaks: That's a good idea for publishing, and it's our next step. Here the trouble is reading.
+  hint: How many times does one event need to cross the ocean?
+  beats:
+  - say: Once is enough. Keep a replica, a full copy of the log, in each region that has a subscriber.
+      A subscriber is a service that reads.
+    board: ocean-pulls
+    note: 'replica: a full copy of the log'
+  - say: The copy keeps the numbers the events already have. Event 42 is Theo's "out" in Frankfurt, and
+      it's 42 in São Paulo too.
+  - say: So a copy that has 40 and is handed 42 knows it's missing 41, and asks for it.
+    note: same numbers everywhere
+  - say: The cost is that a copy runs a moment behind, more when a link is slow. And each region stores
+      a week of every topic it reads.
+    board: map@local-copies
+  term: replica
+- step: every-region
+  frame: Reading is local now, but every publish still goes to Frankfurt. Omar's team in Singapore publishes
+    all day about its own staff. Each event takes {{far_trip}} there and back, and we have {{accept_goal}}.
+  ask: Singapore's events about Singapore's staff all go to Frankfurt first. How do we accept them faster?
+  answers:
+    right:
+    - Give every region its own log that takes new events, and copy each log to the others.
+    - Accept events in the region where they're published.
+    wrong:
+    - says: Move the log to somewhere in the middle
+      breaks: Some continent is always an ocean away.
+    - says: Say yes in Singapore, then pass the event on to Frankfurt
+      breaks: That yes is for an event with no number yet. If it never reaches Frankfurt, it never gets
+        one.
+    - says: Give each person a region that decides for them
+      breaks: You're ahead of us, and that's where we're going. First, let's see what goes wrong when any
+        region may take any event.
+  hint: Copies fixed reading. What would do the same for publishing?
+  beats:
+  - say: Here's the trip against the time we have. A save in Singapore fits easily.
+    board: publish-trip
+  - say: So every region gets a log of its own. A producer sends to the gateway in its region. That's the
+      server that takes events in, and it adds them to that region's log.
+    note: 'gateway: takes events in'
+  - say: Every region now takes new events, not only one. That's called active-active.
+    board: map@every-region
+    note: 'active-active: every region takes events'
+  - say: Each log is copied to every region that wants it. So Wiki now reads one log for each region. For
+      now, an event goes on the log where it was published.
+  - say: The cost is order. Each log has its own numbers, and between two logs there's no order at all.
+      Remember Ines and Omar.
+  term: active-active
+- step: one-home
+  frame: Ines let Theo in, from Frankfurt. Five seconds later Omar shut him out, from Singapore. Frankfurt's
+    link is slow, so Wiki in São Paulo sees "out" first and "in" second. Theo keeps his access.
+  ask: Ines publishes in Frankfurt and Omar in Singapore, both about Theo. How do we make every subscriber
+    see the same order?
+  answers:
+    right:
+    - Give Theo's events one home region. Every event about him goes on that region's log.
+    - One region decides the order for each key, and everyone follows it.
+    wrong:
+    - says: Sort by the time on each event
+      breaks: Two regions' clocks disagree. And Wiki can't tell whether an earlier event is still on its
+        way.
+      shows: theo-order@two-arrivals
+    - says: Send everything through one region
+      breaks: That puts every other continent an ocean away again. We fixed that a moment ago.
+    - says: Let subscribers sort it out by version
+      breaks: Not for free. One place must still hand out Theo's versions, and dozens of teams must each
+        get the check right.
+    - says: Say yes nearby, and let one region put them in order later
+      breaks: Omar hears yes. Then Ines lets Theo in again. Her later event can still be put first, after
+        we said yes.
+  hint: We only promised order for one person at a time. Who could decide Theo's?
+  beats:
+  - say: 'Let one region decide. Each key gets a home region: the only one that may add its events to a
+      log. The key is what an event is about, and here it''s Theo.'
+    note: 'home region: decides a key''s order'
+  - say: Theo's record was made in Frankfurt, so his key is fra-theo. Any gateway can read his home from
+      it.
+  - say: Omar's event goes in at Singapore's gateway, which sends it on to Frankfurt. It lands after Ines's,
+      as 42. Every copy follows that, so Wiki sees 41 and then 42.
+    board: theo-order@one-home
+  - say: Omar pays for it. He waits {{far_trip}} more. But most of a key's events start in its home, so
+      few pay that.
+    board: map@one-home
+  term: home-region
+- step: split-topic
+  frame: One log in each region still takes everything that region publishes. In Frankfurt, the busiest
+    topic alone gets {{home_rate}}. One log is read in order by one machine, and that manages about {{log_rate}}.
+  ask: Frankfurt gets {{home_rate}} on one topic, and one log manages {{log_rate}}. How do we split
+    it and keep Theo's events in order?
+  answers:
+    right:
+    - Split the topic into many logs, and pick the log from a hash of the key.
+    - Partition by key, so all of Theo's events stay in one log.
+    wrong:
+    - says: Spread events evenly over many logs
+      breaks: Theo's two events can land in two logs, and between two logs there's no order.
+    - says: Give Theo's events a second home region
+      breaks: Two regions would decide his order again. We just ended that.
+    - says: Have several machines read the same log
+      breaks: Then two machines could each hold one of Theo's events, and apply them in either order.
+  hint: Which events have to stay together, and which don't?
+  beats:
+  - say: Order is only promised for each key. So one log can become many. We call them partitions. Each
+      is a log with its own numbers.
+    note: 'partition: one of many logs'
+  - say: 'The gateway picks one with a hash of the key: a fixed scramble that turns the same key into the
+      same number every time. So all of Theo''s events land in one partition.'
+    board: key-to-partition
+  - say: Mia shares Theo's partition, and that's fine. Many keys share each one.
+  - say: A subscriber's machines share the partitions out. Each partition is read by one machine at a time.
+  - say: Frankfurt needs {{partitions_needed}} at its peak. We make {{partitions_made}}, because changing
+      the count later sends Theo to a new partition while his older events still wait in the old one.
+    board: map@split-topic
+  - say: One limit stays. One key can't be busier than one partition. If its events don't need one order,
+      its producer splits the key. If they do, the gateway slows that producer down.
+  term: partition
+- step: second-region
+  frame: Now let's break something. Frankfurt saves Theo's "out" as 42, tells Omar yes, and goes dark a
+    moment later. No other region had 42 yet.
+  ask: Frankfurt says yes to Theo's "out" and goes dark. When is it really safe to say yes?
+  answers:
+    right:
+    - Once a second region has saved it too.
+    - When two of three regions have it, so losing any one leaves a copy.
+    wrong:
+    - says: When it's on disk in all of Frankfurt's zones
+      breaks: The whole region is dark, and every zone with it.
+    - says: When every region has it
+      breaks: One dark region would stop all publishing.
+      shows: wait-chart
+    - says: When one chosen backup has it
+      breaks: It's safe, but while that one region is down, nothing is accepted.
+  hint: What must be true, so that losing Frankfurt loses nothing?
+  beats:
+  - say: Give each partition two backup regions. For Theo's, they're Dublin and Virginia. Frankfurt sends
+      each event to both, and waits for the faster one.
+    board: wait-for-dublin
+  - say: 'An event is accepted once two of the three regions have it. Those two are a quorum: enough of
+      the copies that any two such groups share at least one.'
+    note: 'quorum: two of three'
+  - say: Only then does Omar hear yes. A backup may save the event early, but no copy gives it to a subscriber
+      until Frankfurt says it's accepted. So nobody acts on an event that later disappears.
+  - say: From Frankfurt, Dublin is {{near_trip}} away and back. With the gateway and two saves, a yes takes
+      {{accept_time}}. If Dublin is down it waits for Virginia, and takes {{accept_slow}}.
+    board: wait-chart
+  - say: Singapore's nearest backup is Mumbai. A yes there takes {{accept_mumbai}}, just inside the goal.
+  - say: Cape Town can't meet the goal. Its nearest region is {{lonely_trip}} away and back. If an event
+      must outlive its region, it has to leave it first.
+    board: map@second-region
+  term: quorum
+- step: new-home
+  frame: Theo's "out" is safe in Dublin. But Frankfurt is dark, and nobody is taking his events. Dublin
+    has everything up to 42. Virginia's link was slower, so it only has 41.
+  ask: Frankfurt is dark. Dublin has Theo's events up to 42, Virginia only up to 41. Who takes over, and
+    how do they find out?
+  answers:
+    right:
+    - Stop both backups, compare their logs, and make the one that's further on the new home.
+    - Dublin, because it has more. Someone has to ask both before choosing.
+    wrong:
+    - says: Whichever backup is closest
+      breaks: Not always right. The closest one may be the one that's behind.
+      shows: three-logs@frankfurt-dark
+    - says: Let every gateway pick a backup for itself
+      breaks: Two gateways can pick two homes, and Theo gets two orders.
+    - says: Ask a person to decide
+      breaks: Nobody can publish until someone wakes up. It's safe only if they compare both logs.
+    - says: Ask one backup, and use it if it answers
+      breaks: It can't know that the other one has a later event.
+  hint: Every accepted event is in at least one of the two backups. Can you tell which, by asking only
+    one?
+  beats:
+  - say: 'First, someone has to decide. A small home map says which region is home for each partition. It''s
+      kept in five regions, and three must agree to change it.'
+    note: home map, in five regions
+  - say: 'When Frankfurt has been silent for {{silent_s}}, the map starts a failover: it moves the home
+      to a backup.'
+    note: 'failover: move the home'
+  - say: First, both backups stop taking events from Frankfurt.
+    board: three-logs@stopped
+  - say: Then they compare. Dublin is further on, so it becomes home. It sends 42 to Virginia before it
+      takes anything new.
+    board: three-logs@dublin-wins
+  - say: Why both? Every accepted event is in at least one backup. So between them, they have it.
+  - say: Gateways learn the new home from the map. Theo's key still says fra. That picks his partition,
+      and the map says where that partition's home is now.
+    board: map@new-home
+  - say: Nobody can publish to Frankfurt's partitions for about {{takeover_s}}. Producers hold their events,
+      and send them again.
+  term: failover
+- step: old-home
+  frame: Silent isn't the same as dead. Frankfurt was only cut off. It's back, and still thinks it's
+    home. While it was alone, it saved an event of its own as 43, Mia joins Wiki. Dublin has given
+    43 to something else.
+  ask: Frankfurt comes back and still thinks it is home, with an event 43 nobody else has. What stops
+    it?
+  answers:
+    right:
+    - Number each home. Backups refuse events that carry an older number.
+    - It can't get a second region to save anything, because they follow a newer home.
+    wrong:
+    - says: It will see the map and stop
+      breaks: It can send events before it has looked.
+    - says: Keep its event 43, so nothing is lost
+      breaks: Dublin's 43 is accepted, and people have read it. Frankfurt's never was, and its producer
+        still has it.
+    - says: The backups were already told to stop listening
+      breaks: That was only an instruction. A machine restarts, or an old message arrives late, and it's
+        forgotten. How would a backup check?
+  hint: How could Virginia tell an event from the old home from one sent by the new home?
+  beats:
+  - say: Here are the two 43s. Dublin is home now, but Frankfurt doesn't know.
+    board: two-homes@two-43s
+  - say: Number the homes. Each failover raises the partition's epoch by one. Frankfurt was home in epoch
+      1. Dublin is home in epoch 2.
+    note: 'epoch: goes up with each new home'
+  - say: A home sends its epoch with every event. A backup saves the newest one it has heard of to disk,
+      and refuses anything older. So Frankfurt can't get a second region, and can't accept anything.
+    board: two-homes@refused
+  - say: Told about epoch 2, Frankfurt drops its own 43 and copies Dublin's log. Nothing is lost. Mia's
+      producer never heard yes, so it sends the event again.
+    board: two-homes@dropped
+  - say: One more thing. A leftover like that makes a log longer, not better. So each region
+      also saves the last epoch whose home its log has caught up with. Hearing of an epoch isn't enough.
+  - say: From now on, the backup with the newest of those takes over. Only a tie goes to the longest log.
+    note: newest epoch caught up with, then longest
+  - say: The cost is that a cut-off region takes no events, even from a producer next door. We'd rather
+      refuse an event than lose one.
+    board: map@old-home
+  term: epoch
+- step: resent-event
+  frame: Mia's event never got a yes. Theo's "out" did, as 42, but Frankfurt went dark before Omar's side
+    heard it. Omar has since let Theo read, and that's in as 43. Now his side sends "out" again.
+  ask: Omar's side never heard back about Theo's "out", and sends it again. What should Dublin do with
+    it?
+  answers:
+    right:
+    - Spot that it's a repeat, say yes, and add nothing.
+    - Have each producer count its events, and compare with the last count taken.
+    wrong:
+    - says: Add it, and let subscribers ignore repeats
+      breaks: It lands after "may read" as a new event, and Theo loses what he was given. Nothing marks
+        it as a repeat.
+      shows: resent-revoke@no-count
+    - says: Don't send it again
+      breaks: The producer can't tell a lost event from a lost yes.
+    - says: Give each event an id, and remember the ids
+      breaks: That catches the repeat. But if 7 is lost and 8 arrives, ids can't tell you that 7 is missing.
+  hint: What could Omar's side put on each event, so Dublin knows whether it's old, next, or too early?
+  beats:
+  - say: Without a mark, the second "out" lands as 44. Theo loses what Omar just gave him.
+    board: resent-revoke@no-count
+  - say: So each producer counts its own events for each partition. That count is a sequence number. "Out"
+      was its 7, and "may read" was its 8.
+    note: 'sequence number: the producer''s count'
+  - say: The home keeps the last count it took from each producer. A resent 7 is already in. Dublin says
+      yes once a second region has that event, and adds nothing.
+    board: resent-revoke@with-count
+  - say: It catches gaps too. If 8 comes and 7 never did, Dublin refuses 8 until 7 arrives.
+  - say: The count is saved with each event in the log. So Dublin knew Frankfurt's counts the moment it
+      took over.
+  - say: The cost is on the producer. It keeps each event, with its count, until it hears yes, even through
+      a restart. If you ask how, it saves the event beside its own data.
+    board: map@resent-event
+  term: sequence-number
+- step: join-leave
+  frame: Publishing survives the outage. But Payroll was reading in Frankfurt, and had applied 41, Theo's
+    "in". Its team starts it again in Dublin.
+  ask: Payroll was reading in Frankfurt and starts again in Dublin. Which event should it read first?
+  answers:
+    right:
+    - 42, the one after the last it applied. The numbers are the same in every region.
+    - The number it saved, looked up in Dublin.
+    wrong:
+    - says: The newest one
+      breaks: It never sees Theo's "out", and he stays on the payroll system.
+    - says: Everything from the start
+      breaks: Nothing is missed, but it reads a week to catch up on a few seconds.
+  hint: What did Payroll have to remember in step 1? Is it still true in Dublin?
+  beats:
+  - say: 'A subscription is one saved number for each partition: the next event to read. To join, save
+      the newest number, or the oldest we keep. To leave, delete them.'
+    board: payroll-moves@before
+    note: 'subscription: a saved place'
+  - say: Every {{save_s}}, once the work is done, Payroll saves its place, even if nothing new came. Saved
+      places are copied to the other regions.
+    board: payroll-moves@place
+  - say: Event 42 is the same event everywhere. So Payroll asks Dublin for 42, and gets Theo's "out". That's
+      what one order bought us.
+    board: payroll-moves@resume
+  - say: The saved place can be a few seconds old, so some events come twice. So Payroll keeps the last
+      number it applied, beside its own data. One transaction checks that number, makes the change and moves
+      the number on. All of that is saved, or none of it.
+    note: check and change together
+  - say: That also stops an old machine. If one is silent for {{silent_s}}, its partitions go to another.
+      When it wakes up, still holding event 41, its write is refused.
+  - say: And if Dublin's copy hasn't reached 42 yet, Payroll waits. It never jumps ahead.
+  - say: A place that nobody has saved for a week is deleted. If its reader comes back, it gets an error.
+      It's never moved to the newest event without being told.
+    board: map@join-leave
+  term: subscription
+- step: replay
+  frame: One last thing. At 14:00, Wiki shipped a bug that ignored every "out". It's fixed now, and Wiki
+    needs everything since 14:00 again. But it only knows the time, not the numbers.
+  ask: Wiki needs every event since 14:00 again. How does it find where to start in each partition?
+  answers:
+    right:
+    - Each home stamps its events with its own clock, and each copy can look up the first event at or after
+      a time.
+    - Keep an index from time to number in each partition.
+    wrong:
+    - says: Use the same number in every partition
+      breaks: Each partition counts on its own, so 14:00 is a different number in each.
+      shows: time-to-number@lanes
+    - says: Search by the time the producer wrote
+      breaks: An event held back by an outage has an old time and a late place, so the search misses it.
+  hint: Who sees every event of a partition, in order, and could write a time on each?
+  beats:
+  - say: The home stamps each event with its own clock as it adds it. It never stamps earlier than the
+      event before. So inside one partition, time never goes back.
+  - say: Each copy keeps a short index, from time to number. Wiki asks for 14:00, and gets a starting number
+      for each partition.
+    board: time-to-number@found
+    note: time to number, per partition
+  - say: Ask for a minute earlier. Clocks differ a little between regions, and Wiki reads a moment behind.
+      If it was an hour behind, go back an hour more.
+  - say: Don't replay onto live data. Say Mia was let in at 15:00 and shut out at 17:00, after the fix.
+      The replay would let her in again until it reached 17:00.
+  - say: So Wiki makes a second copy of its data, and sets that copy's numbers back. It replays onto the
+      copy, and moves people across once it has caught up.
+    board: replay-beside
+  - say: How long we keep events is called retention. Ours is {{keep_days}}. For the busiest topic, that's
+      {{week_bytes}} in each region that reads it. Ask for something older, and you get an error, never
+      a quiet skip.
+    board: map@replay
+    note: 'retention: how long we keep events'
+  term: retention
+recap:
+- say: Here's the whole system. We started with one list in one city, and let distance and an outage break
+    it.
+  board: map
+- say: Distance gave us local copies, and a log in every region. That broke order, so each key got one
+    home.
+  board: theo-order@one-home
+- say: Then Frankfurt went dark. So a yes waits for a second region, the backup that's further on takes
+    over, and an epoch keeps the old home out.
+  board: flow-publish
+- say: A producer's count catches repeats and gaps. And one order means one number, so a subscriber can
+    carry on in any region.
+  board: flow-read
+- say: If you remember one thing, make it this. "Accepted" means two regions have it, and one region decided
+    its place.
