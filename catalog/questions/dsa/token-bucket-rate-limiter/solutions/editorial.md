@@ -4,7 +4,7 @@ The bucket changes all the time, even when nobody is asking. A request has to kn
 
 The direct way is to run a clock. At every millisecond, add a little to the bucket, then check whether a request has come. That gives the right answers. But times go up to a billion, so two requests far apart would still cost a billion updates.
 
-Look at what those updates do. The picture below shows an empty bucket and a long wait. Before you step on, guess what the next request will find.
+Look at what those updates do. The picture below shows one long wait. It has a bucket of its own, not one of the examples: 2 tokens, with 1 back each second. It starts the wait empty. Before you step on, guess what the next request will find.
 
 <figure data-figure="one-gap"></figure>
 
