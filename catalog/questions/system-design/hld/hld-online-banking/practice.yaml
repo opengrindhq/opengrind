@@ -1,0 +1,186 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the backend of an online bank. Customers see their accounts, move money between them, save payees
+  and pay bills. A core banking system owns the accounts. You can call it, and you can't change it. It takes
+  {{core_limit}}, and some days it's slow or silent. On payday, {{payday_customers}} open the app, three
+  times each.
+plan:
+- part: 'Scope: what the core can do, and what "right" means'
+  minutes: 6
+- part: A first design, with money that can't get lost or be spent twice
+  minutes: 9
+- part: Balances on payday
+  minutes: 7
+- part: 'A slow core: no answer, waiting, catching up'
+  minutes: 13
+- part: Payees, bills and what goes quietly wrong
+  minutes: 10
+checkpoints:
+- id: halfway-crash
+  case: Your service crashes in the middle of moving Priya's 250 from the joint account to savings. Where is
+    the 250?
+  passes: In one of the two accounts. Both sides are one posting, so either both were saved or neither was.
+  steps:
+  - both-sides
+  hints:
+  - How many calls does one transfer make to the core?
+  - One posting can hold several entries.
+  - Send minus 250 and plus 250 in the same posting. The core saves both or neither.
+- id: same-moment
+  case: The joint account has 500. Priya moves 250 and Tom moves 300 in the same second. What is left?
+  passes: Either 250 or 200. One of the two is refused, because the core checks and posts in one step.
+  steps:
+  - one-judge
+  hints:
+  - What does each request read, if both read first?
+  - The check and the change must not be two steps.
+  - Post with a condition, such as "only if at least 250 is available", and let the core decide.
+- id: cash-machine
+  case: Tom takes 400 at a cash machine at the moment Priya moves 250 from the same 500. Does your check still
+    hold?
+  passes: Yes. The check is in the core, which cards and cash machines use too.
+  steps:
+  - one-judge
+  - ask-the-core
+  hints:
+  - Does the cash machine talk to your service?
+  - A lock that the cash machine can't see won't stop it.
+  - Make the check in the one place every change passes, the core.
+- id: payday-screens
+  case: Payday's screens would send the core {{core_reads}}. What does your design send it?
+  passes: Nothing for screens. They read a copy fed by the core's messages. Only transfers and bills reach
+    the core.
+  steps:
+  - own-copy
+  hints:
+  - Which calls decide something, and which only show it?
+  - The core sends out a message for every change.
+  - Keep a copy for screens, fed by those messages, and never decide a transfer from it.
+- id: stale-screen
+  case: The core's messages stop arriving at 9:02. At 9:10, what does Priya's screen say?
+  passes: Her last known balance, marked "as of 9:02". She isn't shown an old number as if it were new.
+  steps:
+  - own-copy
+  hints:
+  - How would you tell a quiet account from a broken feed?
+  - The core sends a tick each second, even when nothing changes.
+  - When the last tick is more than {{stale_after}} old, show the time beside the balance.
+- id: lost-reply
+  case: The core moved the 250, and its reply was lost. Your system tries again. How much has moved in the
+    end?
+  passes: 250. Both tries carry the same reference, so the core moves nothing the second time.
+  steps:
+  - same-reference
+  hints:
+  - Can you tell a lost reply from a posting that never arrived?
+  - The core remembers the reference on a posting, and its first answer.
+  - Make one id on the confirm screen, and send it with every try.
+- id: phone-away
+  case: The core is down for half an hour. Priya taps Move, closes the app, and your server restarts. What
+    happens to her transfer?
+  passes: It was saved before anyone called the core. A worker posts it when the core is back, and she gets
+    a message.
+  steps:
+  - save-first
+  hints:
+  - Where does her transfer live while you wait?
+  - Write it down before you call the core.
+  - Save a pending row, let workers ask until there's an answer, then tell her.
+- id: dead-worker
+  case: A worker takes Priya's row, posts it, and dies before it hears the answer. Who finishes it, and does
+    the money move twice?
+  passes: Its claim runs out after {{claim_time}}, and another worker sends the same reference. The money moves
+    once.
+  steps:
+  - save-first
+  - same-reference
+  hints:
+  - How does anyone learn that the worker is dead?
+  - Let a worker hold a row only for a set time.
+  - When the claim runs out, another worker posts again with the same reference.
+- id: jumping-balance
+  case: The core says yes at 9:00:02. Your copy hears of it at 9:00:04. What does Priya see at 9:00:03?
+  passes: 250. Her transfer is taken off until the copy itself includes it.
+  steps:
+  - on-its-way
+  hints:
+  - What does the copy say at 9:00:03?
+  - The core's yes and the copy's change are two different moments.
+  - Stop taking it off in the same transaction that updates the copy.
+- id: core-returns
+  case: '{{backlog}} are waiting when the core comes back. How many calls does it get in the next second?'
+  passes: Very few at first, while one call tests the core. Then a few more at a time, up to about half of what it
+    takes, and never more than {{core_limit}}. Every call goes through one gateway.
+  steps:
+  - catch-up
+  hints:
+  - Your workers were sized for a slow core. What do they send a quick one?
+  - Count the calls in flight, for all workers together.
+  - Put one gateway in front of the core, with a limit on calls in flight and on calls a second.
+- id: stolen-session
+  case: Someone uses Tom's open session to change City Power's account number. Does his next bill go to them?
+  passes: No. The change waits for an approval on his registered phone, which shows the new number.
+  steps:
+  - payees
+  hints:
+  - What has a stolen session already proved?
+  - Ask again when the risk changes, on something the thief doesn't hold.
+  - Ask for a second proof when a payee is added or changed.
+- id: refused-bill
+  case: Tom's 120 has left the joint account. Three hours later, the network refuses the bill. Where was the
+    120, and where is it now?
+  passes: It was in the bank's own Bills on the way account. A new posting has put it back, and Tom sees both
+    lines.
+  steps:
+  - pay-a-bill
+  hints:
+  - Which account held the 120 while the network was thinking?
+  - Every step that can fail needs a way back.
+  - Take it into an account of the bank's own, send the bill, and put it back on a clear no.
+- id: silent-bill
+  case: The network never answers Tom's 60 to River Water. A day passes. Do you give the money back?
+  passes: Not on a guess. The network's nightly file says whether it was paid, and that settles it.
+  steps:
+  - nightly-check
+  - pay-a-bill
+  hints:
+  - Is silence a no?
+  - The network writes its own record of what it paid.
+  - Pair your bills with its file by reference. If it's in no file two nights running, a person asks.
+- id: missed-message
+  case: Priya takes 50 at a cash machine, and that message never reaches your copy. Who notices, and when?
+  passes: The next message on that account shows a gap. If there is none, the nightly check does, against the core's closing balance.
+  steps:
+  - nightly-check
+  - feed-gaps
+  hints:
+  - Did anything crash?
+  - Compare with a record you didn't make.
+  - Check the core's closing balances against your copy, and read that account again.
+self_check:
+  mid:
+  - I kept the core as the only place that decides about money.
+  - I sent both sides of a transfer in one posting.
+  - I gave each transfer an id, so asking again is safe.
+  - I read screens from a copy, not from the core.
+  senior:
+  - I put the balance check in the core, and said why a lock of ours fails.
+  - I saved each transfer before calling the core, and told the customer the truth.
+  - I kept the shown balance steady until the copy had the change.
+  - I paid a bill in steps, and put the money back only on a clear no.
+  staff:
+  - I worked out what my workers send a core that has just recovered, and limited it in one place.
+  - I marked what a fresh read of the core already includes.
+  - I compared my records with files that others made, and gave each leftover a rule.
+  - I said which risks are the bank's to take.
+variants:
+- id: pay-a-friend
+  title: Pay a friend at the same bank
+  change: Priya sends 40 to a friend's account in the same core. What stays the same, and what must you check
+    that you didn't before?
+- id: scheduled-bills
+  title: Bills set up for a later date
+  change: Tom sets City Power to be paid on the first of each month. What happens if the core is down that
+    morning, or the money isn't there?
+- id: no-feed
+  title: A core that sends no messages
+  change: The core never tells you about changes. You can only read an account. How do you draw payday's screens?

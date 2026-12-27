@@ -1,0 +1,240 @@
+# The interviewer's notes for Online Banking, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the backend of an online bank. Customers see their accounts, move money between their
+  own accounts, save payees and pay bills. The accounts live in a core banking system that you call and
+  can't change, and some days it's slow. Where would you start?
+clarifications:
+- ask: Who keeps the accounts today?
+  answer: The core banking system. Cards, cash machines and branches use it too. You can call it, and you
+    can't change it.
+- ask: What can we ask the core to do?
+  answer: Read an account, or post money. A read gives the balance, the recent lines, the owners, and the number of
+    the account's last message. One posting can hold several entries, all saved or none. It can
+    carry a condition on what's available. Told nothing, the core posts even below zero.
+- ask: How fast is the core?
+  answer: Usually {{core_ms}} a call. On a bad day many seconds, or no answer at all.
+- ask: How many calls may we send it?
+  answer: The bank allows {{core_limit}}.
+- ask: Does the core remember requests, or tell us about changes?
+  answer: It keeps the reference put on a posting, with its first answer. It sends a numbered message for every change
+    to an account about {{feed_lag}} later, with the reference, and a tick each second. Each night it writes
+    a file of the day.
+- ask: How right does a balance have to be?
+  answer: No decision about money may rest on an old balance. A screen may be a few seconds behind. If it's
+    further behind, it says so.
+- ask: If the core is down, may we refuse transfers?
+  answer: No. Take the request, and be honest that it isn't done yet.
+- ask: Do bills go to accounts at our bank?
+  answer: Usually at another bank, over a payments network. It answers in seconds or in hours, and sometimes
+    says no. It keeps references too, and sends a file each night of what it paid and refused.
+- ask: How many customers are there?
+  answer: On payday, {{payday_customers}} open the app, three times each. A visit needs {{calls_per_open}}
+    to the core if every part is read from it. A fifth of the day falls in the busiest hour.
+  shows: question@ask
+- ask: How many transfers and bills?
+  answer: About {{payday_moves}} on payday, and {{bill_share}} of them are bills.
+- ask: Do we handle sign-in, cards, loans or repeat payments?
+  answer: No. A session already tells you who's asking.
+path:
+- phase: 'Scope: what the core can do, and what "right" means'
+  minutes: 6
+  steps: []
+- phase: 'A first design: one posting, checked in the right place'
+  minutes: 9
+  steps:
+  - ask-the-core
+  - both-sides
+  - one-judge
+- phase: 'Payday: showing balances'
+  minutes: 7
+  steps:
+  - own-copy
+- phase: 'A slow core: no answer, waiting transfers, catching up'
+  minutes: 13
+  steps:
+  - same-reference
+  - save-first
+  - on-its-way
+  - catch-up
+- phase: Payees, bills and what goes quietly wrong
+  minutes: 10
+  steps:
+  - payees
+  - pay-a-bill
+  - nightly-check
+probes:
+- step: ask-the-core
+  first: Would you keep balances in a database of your own?
+  push:
+  - What happens when a card is used in a shop?
+  good: Keeps the core as the one place whose answer counts. Sees that cards and cash machines change balances
+    without passing our service, so any balance we keep and change ourselves goes wrong.
+- step: both-sides
+  first: Your server restarts in the middle of a transfer. What does the customer find?
+  push:
+  - What would the bank's books show at that moment?
+  good: Sends both sides as one posting, so either both are saved or neither. Knows entries are added and
+    never edited, and that a mistake is fixed by an opposite posting.
+- step: one-judge
+  first: A couple shares an account with 500. One moves 250 and the other moves 300 in the same second. Walk
+    me through it.
+  push:
+  - And if one of them is at a cash machine?
+  good: Puts the check in the same step as the change, inside the core. Explains why a lock in our service
+    can't work, since cards and cash machines never see it.
+- step: own-copy
+  first: It's nine on payday morning. What does the core see from your design?
+  push:
+  - How does the customer know how old a balance is?
+  - What must never be decided from the data you show?
+  good: 'Compares {{core_reads}} for screens with the core''s {{core_limit}}, and {{money_calls}} for transfers
+    and bills. Reads screens from a copy fed by the core''s messages. Never decides a transfer from it. Shows
+    the time once the copy is more than {{stale_after}} behind.'
+- step: same-reference
+  first: You send a transfer to the core, and nothing comes back. What do you know?
+  push:
+  - The customer taps the button again. What happens?
+  - She really does want to move the same amount twice. Does your design let her?
+  good: Knows it may or may not have moved. Sends the same id with every try, made once on the confirm screen,
+    so the core gives its first answer again. A new confirm screen makes a new id.
+- step: save-first
+  first: The core is down for half an hour. A customer moves money and closes the app. Then what?
+  push:
+  - One of your servers dies while it's working on that transfer. Who finishes it?
+  good: Saves the transfer before calling the core, says it's in progress, and lets workers ask until there's
+    a yes or a no. Work held by a dead worker is taken over after {{claim_time}}, and a repeat is harmless.
+    Tells the customer how it ended.
+- step: on-its-way
+  first: Her transfer is waiting. What balance does she see?
+  push:
+  - The core has now said yes. Does the screen change?
+  good: Shows the last known balance less what's on its way, with a line that says so. Stops taking it off
+    only when the copy itself includes the change, so the screen never jumps back. Doesn't add it to the other
+    account early.
+- step: catch-up
+  first: The core comes back after half an hour. What does your system do in the next minute?
+  push:
+  - What decides how many calls you send?
+  - What if the core comes back and answers with errors straight away?
+  good: Sees {{backlog}} waiting, and that workers sized for a slow core send {{rebound}} to a quick one.
+    Limits calls in flight and calls a second in one place for all callers. Stops calling a silent core, and
+    tries one now and then. Clears the rest in minutes. Knows that the queue
+    grows while the core stays slow, and says what the customer sees.
+- step: payees
+  first: Someone gets hold of a customer's open session. What's the worst they can do?
+  push:
+  - A payee's number changes while a bill to it is waiting. Where does the money go?
+  good: Asks for a fresh proof on a registered device when a payee is added or changed. Keeps each change
+    as a new version, and ties a bill to the version the customer saw.
+- step: pay-a-bill
+  first: The bill's receiver is at another bank. Walk me through the money.
+  push:
+  - The other side says no, three hours later.
+  - It says nothing at all. Do you give the money back?
+  good: Moves the money to an account of the bank's own first, then sends. Puts it back with a new posting
+    only on a clear no. Never takes silence as a no. Each step has a reference, so it can be sent again.
+- step: nightly-check
+  first: What could be wrong in your system right now without anyone knowing?
+  push:
+  - What would you compare, and with what?
+  good: Compares its rows with files the core and the network made on their own, paired by reference. Has
+    a rule for each kind of leftover, and a person for what's still unclear.
+- step: old-core
+  first: Say this core stores a reference and never checks it. What changes?
+  good: One sender for each transfer, with a time after which it may not call. After silence, waits past that time and the
+    longest a call can live in the core, looks through every line since the send, and only then sends again. Leaves the unclear ones to the nightly file.
+- step: waiting-order
+  first: A transfer has been waiting for ten minutes and she wants to cancel it. Can she?
+  good: Only while no try was ever sent, settled by one conditional update that races with the worker's claim.
+    After that she can only move the money back. Also keeps rows on the same account in
+    order, until the core has given each its first answer.
+- step: stand-in
+  first: Could you let small payments through while the core is down?
+  good: Yes, if the bank accepts the risk. Names a limit per customer, says who bears the loss, and posts
+    the payment afterwards without the check. Doesn't switch it on alone.
+- step: own-database
+  first: Your own database dies just after you told a customer her transfer was taken. Now what?
+  good: A standby has each change before we say it's saved, and there are two, so that losing one doesn't stop saves. The
+    old main one is shut out first. Knows that the
+    copy can be refilled from the core, and that transfers and payees can't.
+wrong_roads:
+- says: Lock the account in our service while we check and post
+  exposes: A cash machine goes straight to the core, and never sees the lock.
+  shows: taking-turns
+- says: Decide transfers from our own copy of the balance
+  exposes: It's seconds behind, so the same money can be approved twice.
+- says: Treat no answer as a failure and let the customer try again
+  exposes: The first try may have worked, so the money moves twice.
+  shows: no-answer
+- says: Cache balances for a minute to protect the core
+  exposes: People open the app a few times a day, so nearly every open still asks the core.
+- says: Give a bill's money back when the network is slow
+  exposes: The bill may still be paid, and then the money is in two places.
+- says: Give each transfer a longer and longer wait between tries, and nothing else
+  exposes: The total still grows with the number waiting. It helps, and it needs a limit on all calls beside
+    it.
+levels:
+  mid: Keeps the core in charge of the money, and sends both sides of a transfer together. Once pushed, puts
+    the balance check in the core and gives each transfer an id that makes a retry safe. Reads screens from
+    a copy.
+  senior: Sees alone that two devices, or a cash machine, can beat a check in the service. Saves a transfer
+    before calling the core, says honestly that it's in progress, and keeps the shown balance steady. Pays
+    a bill in steps, and never takes silence as a no.
+  staff: 'Works out what a recovering core is hit with, and puts one limit on every call. Says when the copy
+    may stop being corrected, and what a fresh read must mark. Designs the nightly check, and names what only
+    a person or the bank can decide: leftovers, small payments during an outage, a higher limit.'
+rubric:
+- dimension: requirements
+  strong: Asks what the core can do, who else uses it, what "right" means for a screen and for a decision,
+    and whether a transfer may be refused during an outage.
+  weak: Starts drawing without asking what the core offers or who else changes the accounts.
+  level:
+    mid: Asks how fast the core is, and what happens when it's down.
+    senior: Separates how fresh a screen must be from how right a decision must be.
+    staff: Also asks what the core and the network remember about a request, before relying on it.
+- dimension: estimation
+  strong: Compares payday's screens and payday's transfers with what the core takes, and lets that decide
+    what needs a copy.
+  weak: Sizes storage or servers that no choice depends on, or never compares anything with the core's limit.
+  level:
+    mid: Works out the calls for screens in the busiest hour when asked.
+    senior: Sees that screens break the core and transfers don't, and says what follows.
+    staff: Works out what the workers send a core that has just recovered, and how long the backlog takes.
+- dimension: architecture
+  strong: A thin service, a copy fed by the core, transfers saved before they're sent, workers, and one gateway
+    in front of the core.
+  weak: Its own balances as the truth, or a customer's request that waits on the core with nothing saved.
+  level:
+    mid: Reaches a service, a copy for screens and a background worker, with help.
+    senior: Saves first unprompted, and keeps every decision about money in the core.
+    staff: Puts all callers of the core behind one gateway, and gives each kind of data one owner.
+- dimension: deepDive
+  strong: Reasons through each failure to the end, and says what the customer sees and where the money is.
+  weak: Says "retry" or "use a transaction" without saying why it's safe.
+  level:
+    mid: Explains why a retry with the same id is safe.
+    senior: Walks a refused bill back step by step, and keeps the money in a named account throughout.
+    staff: Finds the double count when the copy is read again, and the leftovers no retry can fix.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a copy a few seconds old, a transfer that''s taken but not done, a
+    queue after an outage, a fault that lasts a day.'
+  weak: Promises that everything is instant and always right.
+  level:
+    mid: Names the cost of the copy once asked.
+    senior: Weighs refusing, waiting and saving a transfer, and says which the bank asked for.
+    staff: Names what is the bank's risk to take, and what is ours to design.
+- dimension: communication
+  strong: Follows one transfer with real amounts, and says what breaks before adding each part.
+  weak: Lists technologies, and can't say where the money is at a given moment.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, and uses one small example throughout.
+    staff: Keeps time, and steers to the failures that matter most.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what the customer sees, or where the money is
+  at that moment. Listen for a second source of truth. Many candidates keep their own balances and check
+  them, and forget cards and cash machines. Give what the core can do only when they ask. If they assume
+  it checks references, that''s fine; ask later what they''d do if it didn''t. Keeping their own ledger of
+  requests is fine, as long as it doesn''t decide. A hold on the money in place of a separate account works
+  for a network that answers quickly; ask what happens when the hold runs out first. Judge by what the candidate
+  reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so that
+  bills and the nightly comparison both get asked.'
