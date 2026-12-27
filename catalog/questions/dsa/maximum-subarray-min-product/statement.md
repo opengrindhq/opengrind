@@ -8,7 +8,7 @@ In the picture, which subarray would you choose?
 
 <figure data-figure="question"></figure>
 
-The largest min-product, before the remainder, always fits in a signed 64-bit integer.
+In every test, the largest min-product, before the remainder, fits in a signed 64-bit integer.
 
 ## Constraints
 

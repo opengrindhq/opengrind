@@ -56,4 +56,4 @@ Three slips break this:
 
 In each walk, a position is pushed once and popped at most once. The prefix sums and the final pass take one step for each value. So this is O(n) time. The prefix sums, the limits and the stack take O(n) space.
 
-A product can reach about 8 × 10^18. Multiply in 64-bit integers in C++ and Java, and with `BigInt` in JavaScript.
+In the tests, a product can reach about 8 × 10^18, which fits in 64 bits. Multiply in 64-bit integers in C++ and Java, and with `BigInt` in JavaScript.
