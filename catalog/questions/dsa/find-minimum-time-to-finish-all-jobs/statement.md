@@ -1,6 +1,13 @@
-The list `jobs` holds how long each job takes. You have `k` workers. Every job must go to exactly one worker, and a worker's total time is the sum of the jobs given to that worker. Some workers may get no jobs at all.
+You are given a list of integers `jobs`, where `jobs[i]` is the time job `i` takes, and an integer `k`, the number of workers.
 
-Split the jobs among the workers so that the largest total time of any worker is as small as possible. Return that smallest possible largest total.
+- Give every job to exactly one worker. A job can't be shared or split.
+- A worker's total is the sum of the times of that worker's jobs. A worker may get no jobs.
+
+The workers work at the same time, so everything is finished when the busiest worker is done. Share out the jobs so that the largest total is as small as possible, and return that total.
+
+Job times may repeat, and `jobs` is in no particular order.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

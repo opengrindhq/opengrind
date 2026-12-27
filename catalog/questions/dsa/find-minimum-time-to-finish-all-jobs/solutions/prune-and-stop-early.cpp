@@ -8,14 +8,14 @@ using namespace std;
 class Solution {
 public:
     int minimumTimeRequired(vector<int>& jobs, int k) {
-        sort(jobs.begin(), jobs.end(), greater<int>());
-        int n = jobs.size();
-        long long total = accumulate(jobs.begin(), jobs.end(), 0LL);
-        lower = max<long long>(jobs[0], (total + k - 1) / k);
-        best = total;
-        loads.assign(k, 0);
         this->jobs = jobs;
+        sort(this->jobs.begin(), this->jobs.end(), greater<int>());
         this->k = k;
+        long long total = accumulate(jobs.begin(), jobs.end(), 0LL);
+        long long share = (total + k - 1) / k;  // an equal share of all the work, rounded up
+        lower = max<long long>(this->jobs[0], share);  // no split can finish sooner than this
+        loads.assign(k, 0);
+        best = total;  // one worker doing every job
         place(0, 0);
         return (int)best;
     }
@@ -34,14 +34,14 @@ private:
         }
         set<long long> tried;
         for (int w = 0; w < k; w++) {
+            long long load = loads[w];
             // Workers with the same total are interchangeable, so one try is enough.
-            if (tried.count(loads[w])) continue;
-            tried.insert(loads[w]);
-            long long newLoad = loads[w] + jobs[i];
+            if (!tried.insert(load).second) continue;
+            long long newLoad = load + jobs[i];
             if (newLoad >= best) continue;
             loads[w] = newLoad;
             place(i + 1, max(busiest, newLoad));
-            loads[w] -= jobs[i];
+            loads[w] = load;
             if (best == lower) return;
         }
     }
