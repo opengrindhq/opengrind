@@ -14,7 +14,7 @@ function power(base, exp) {
 
 class Fancy {
     constructor() {
-        // Each stored value is undone by the current pair, so one multiplier and one addend update them all.
+        // A value reads as stored * mul + add, so changing the pair changes every value at once.
         this.stored = [];
         this.mul = 1n;
         this.add = 0n;
@@ -22,7 +22,7 @@ class Fancy {
     }
 
     append(val) {
-        const offset = ((BigInt(val) - this.add) % MOD + MOD) % MOD;
+        const offset = ((BigInt(val) - this.add) % MOD + MOD) % MOD;  // undo the add first, then the multiply
         this.stored.push(offset * this.invMul % MOD);
     }
 
@@ -39,6 +39,7 @@ class Fancy {
 
     getIndex(idx) {
         if (idx >= this.stored.length) return -1;
-        return Number((this.stored[idx] * this.mul + this.add) % MOD);
+        const raw = this.stored[idx] * this.mul + this.add;
+        return Number(raw % MOD);
     }
 }

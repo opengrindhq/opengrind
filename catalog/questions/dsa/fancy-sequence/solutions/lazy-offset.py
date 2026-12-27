@@ -3,14 +3,14 @@ MOD = 10**9 + 7
 
 class Fancy:
     def __init__(self):
-        # Each stored value is undone by the current pair, so one multiplier and one addend update them all.
-        self.stored = []
+        self.stored = []  # a value reads as stored * mul + add
         self.mul = 1
         self.add = 0
-        self.inv_mul = 1  # modular inverse of mul
+        self.inv_mul = 1  # modular inverse of mul: multiplying by it undoes mul
 
     def append(self, val):
-        self.stored.append((val - self.add) * self.inv_mul % MOD)
+        offset = (val - self.add) % MOD  # undo the add first, then the multiply
+        self.stored.append(offset * self.inv_mul % MOD)
 
     def add_all(self, inc):
         self.add = (self.add + inc) % MOD
@@ -23,4 +23,5 @@ class Fancy:
     def get_index(self, idx):
         if idx >= len(self.stored):
             return -1
-        return (self.stored[idx] * self.mul + self.add) % MOD
+        raw = self.stored[idx] * self.mul + self.add
+        return raw % MOD
