@@ -1,11 +1,13 @@
-A word is valid for a puzzle when both of these hold:
+You are given a list of `words` and a list of `puzzles`. Each puzzle is seven different lowercase letters.
 
-- the word contains the puzzle's first letter, and
-- every letter in the word is also one of the puzzle's letters.
+A word fits a puzzle when both of these hold:
 
-Each puzzle has seven different lowercase letters. The first letter of the puzzle is the one at position 0.
+- The word contains the puzzle's first letter.
+- Every letter of the word is one of the puzzle's seven letters. The word may use a letter more than once.
 
-Given a list of `words` and a list of `puzzles`, build a list with one entry per puzzle. The entry at position `i` is how many entries of `words` are valid for `puzzles[i]`. A word that appears more than once in `words` counts once for each copy.
+For each puzzle, count the words that fit it. Return the counts in a list, in the same order as `puzzles`. If a word appears several times in `words`, count every copy.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

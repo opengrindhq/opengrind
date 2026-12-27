@@ -8,7 +8,9 @@ public:
     vector<int> findNumOfValidWords(vector<string>& words, vector<string>& puzzles) {
         unordered_map<int, int> counts;
         for (const string& word : words) {
-            counts[letterMask(word)]++;
+            int mask = letterMask(word);
+            int copies = counts[mask] + 1;
+            counts[mask] = copies;
         }
         vector<int> answer;
         for (const string& puzzle : puzzles) {
@@ -17,8 +19,11 @@ public:
             int total = 0;
             int sub = rest;
             while (true) {
-                auto found = counts.find(sub | first);
-                if (found != counts.end()) total += found->second;
+                int candidate = sub | first;
+                if (counts.count(candidate)) {
+                    int found = counts[candidate];
+                    total += found;
+                }
                 if (sub == 0) break;
                 sub = (sub - 1) & rest;
             }

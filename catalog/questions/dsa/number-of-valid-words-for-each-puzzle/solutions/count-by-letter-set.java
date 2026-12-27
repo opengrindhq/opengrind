@@ -2,7 +2,9 @@ class Solution {
     public int[] findNumOfValidWords(String[] words, String[] puzzles) {
         Map<Integer, Integer> counts = new HashMap<>();
         for (String word : words) {
-            counts.merge(letterMask(word), 1, Integer::sum);
+            int mask = letterMask(word);
+            int copies = counts.getOrDefault(mask, 0) + 1;
+            counts.put(mask, copies);
         }
         int[] answer = new int[puzzles.length];
         for (int p = 0; p < puzzles.length; p++) {
@@ -12,7 +14,11 @@ class Solution {
             int total = 0;
             int sub = rest;
             while (true) {
-                total += counts.getOrDefault(sub | first, 0);
+                int candidate = sub | first;
+                if (counts.containsKey(candidate)) {
+                    int found = counts.get(candidate);
+                    total += found;
+                }
                 if (sub == 0) break;
                 sub = (sub - 1) & rest;
             }
