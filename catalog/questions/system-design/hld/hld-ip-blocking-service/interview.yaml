@@ -1,0 +1,234 @@
+# The interviewer's notes for the IP blocking service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a service that decides which internet addresses may reach our shop's websites and APIs. It works
+  from abuse reports, and from rules that staff add. How would you build it?
+clarifications:
+- ask: Who decides that an address is blocked?
+  answer: Staff, by hand. And the service itself, from abuse reports.
+- ask: Where do abuse reports come from?
+  answer: Mostly our own services, such as failed sign-ins. People can also fill in a form.
+- ask: How soon must a block work everywhere?
+  answer: Within {{spread_promise_s}} of being saved, in all {{data_centres}}.
+  shows: question
+- ask: How much traffic is there?
+  answer: '{{peak_requests}} at peak, over all the websites and APIs. Every one is checked.'
+- ask: How many rules are there?
+  answer: About {{rules_live}} in force at once. Allow about {{rule_bytes}} of memory for each.
+- ask: How many servers are there?
+  answer: About {{centre_servers}} in each data centre at the front.
+- ask: If we can't be sure, which mistake is worse?
+  answer: Locking out real customers. A bot that gets a few more tries still faces the sign-in checks.
+- ask: Can many people share one address?
+  answer: Yes. One phone network we know has {{shared_customers}} of ours behind a single address.
+- ask: Does a blocked customer get a way back in?
+  answer: Yes. And we'd like to find them before they have to ask.
+- ask: Do we handle floods that fill the network links?
+  answer: No. Those are stopped before a request is read.
+path:
+- phase: Scope, and which mistake is worse
+  minutes: 5
+  steps: []
+- phase: 'A first design: rules, ranges and a fast check'
+  minutes: 8
+  steps:
+  - turn-away
+  - ranges
+  - local-copy
+- phase: Reaching every data centre, and one that's cut off
+  minutes: 10
+  steps:
+  - changes
+  - cut-off
+- phase: Reports, ends and shared addresses
+  minutes: 12
+  steps:
+  - reports
+  - expire
+  - customer-count
+  - narrow
+- phase: Finding a wrong block, and undoing it
+  minutes: 10
+  steps:
+  - find
+  - release
+probes:
+- step: ranges
+  first: A hosting company gives a bot any of 256 addresses. A partner of ours rents one of them. What do your rules say?
+  push:
+  - Two of your rules cover the same address. Which one wins?
+  - Someone who doesn't know the partner adds a rule for its exact address. What happens?
+  good: One rule covers the range, and an allow for the partner's address beats any deny. Says why that order is safer
+    than the narrowest rule winning, and keeps allows as small as possible.
+- step: local-copy
+  first: You have {{peak_requests}}. What does each request cost you?
+  push:
+  - How big is the whole list?
+  - How do you find every rule that covers an address, among {{rules_live}}?
+  good: Compares the traffic with about {{db_reads}} for one database, and sizes the list at {{list_bytes}}. Keeps the whole
+    list in every front server's memory, in a tree that finds every covering rule in one short walk.
+- step: changes
+  first: Someone saves a rule in Frankfurt. How does a server in Singapore learn of it?
+  push:
+  - That server was restarting when you sent it. What now?
+  - Could two servers apply the same two changes in a different order?
+  good: Sends only what changed, with a number for each change. Each server asks for what follows its last number, so a
+    server that missed some gets them, and all apply them in one order. Knows that reloading the whole list to
+    {{edge_servers}} would move {{reload_rate}}.
+- step: cut-off
+  first: The link to one data centre drops for three minutes. What do its servers do?
+  push:
+  - How do they tell a dead link from a quiet day?
+  - A server there restarts during those three minutes. Where does its list come from?
+  - The link is fine, but whatever sends your changes has died. What now?
+  good: They carry on with the last list. A regular "still here" shows a dead link within {{silence_s}}. Copies of the list
+    inside the data centre, on disk, serve a server that restarts. Whatever sends the changes runs as several copies. Says the promise can't hold for a place we can't reach,
+    and shows staff who is behind.
+- step: reports
+  first: A bot now comes from {{home_addresses}}. How does the service block them without a person?
+  push:
+  - One address's failures land on many servers. Who adds them up?
+  - The service that counts dies. What happens to its counts, and to the blocks?
+  - What does a bot gain by staying just under your limit?
+  good: Counts reports for each address over the last hour in one place, with about {{block_reports}} as the limit. Drops
+    repeats by id, keeps public reports out of the count, and rebuilds from stored reports after a crash. Admits a bot under
+    the limit makes {{under_limit}}, and leaves that to the sign-in checks.
+- step: expire
+  first: Next week, a stranger gets one of those home addresses. What happens to them?
+  push:
+  - What if the data centre they reach is cut off when the block should be over?
+  - The address was blocked once before, months ago. Does that count against them?
+  good: Every rule carries its own end time, and each server drops it by itself. The first block lasts about
+    {{first_block_h}}, and longer if the address starts again soon. Past blocks are forgotten too, after about a
+    week. Clocks are kept in step.
+- step: customer-count
+  first: Reports pile up for one address, and {{shared_customers}} of ours use it. What does your service do?
+  push:
+  - How would it know that customers are there?
+  - The bot waits out its first block, then comes back with accounts it guessed. Are they customers now?
+  - Someone on staff mistypes a range and covers a quarter of the internet. What stops it?
+  good: Before a deny goes live, it counts the customers seen there lately, leaving out sign-ins since just before the attack. Keeps
+    that same moment when the address is blocked again.
+    Works out that one mistake in a hundred customers gives {{shared_typos}}, over the limit with no bot. Asks for a second
+    person when a staff rule would hit many.
+- step: narrow
+  first: A bot and a customer send from the same address at the same moment. How do you stop one and not the other?
+  push:
+  - The bot guessed one password already. Does your answer still work?
+  - Where do you count how much a solved test is worth?
+  good: Uses what the request carries. A session from before the attack goes through, and anyone else gets a test on the
+    sign-in page only. A solved test gives about ten tries for an hour, counted in one place, not on each front server.
+- step: find
+  first: A customer's home internet reconnects onto an address you've blocked. How do you find out?
+  push:
+  - Most of them never write to you. What then?
+  - What does the page they see say, and what does it leave out?
+  good: Looks at who a deny turned away, and counts the customers with sessions from before the attack. A person reviews the
+    rules with the most. The page has a code and a way to ask, and doesn't say why, since bots read it.
+- step: release
+  first: Staff remove the block. Two minutes later the customer mistypes a password, and is blocked again. Why?
+  push:
+  - A new block was already on its way when staff pressed the button. What happens?
+  - The rule that caught them covers a whole range. How do you let one person back in?
+  good: Sees that the old reports are still counted. A release ends the rule and restarts the count in one save. A new block is
+    checked against that in the same transaction. For a range, a narrow allow with an end date. Records who did it and why.
+- step: real-address
+  first: Can a sender lie about its address?
+  push:
+  - Now we put a CDN in front of us. What changes?
+  good: The connection's address is hard to fake, since answers go back to it. A header is easy to fake. Believes the header only
+    on connections from the CDN, and only the part the CDN wrote. Never blocks our own proxies.
+- step: ipv6
+  first: What changes for a home on IPv6?
+  good: One home has a whole /64 and can use a new address for every request. Counts and blocks the /64 as one, and widens only
+    after checking who else is there.
+- step: numbering
+  first: Two people save rules at the same moment. Can a server miss one of them?
+  good: Yes, if a later number is saved first. Hands out numbers one save at a time, holding a lock until the save is done, and
+    saves in batches to keep up.
+- step: centre-down
+  first: The central database fails. What still works?
+  good: Every check, and every block's end. Nothing new can be saved until a standby takes over. The standby has every save, so
+    its numbers carry on. Starting from an older copy, which may have lost some, makes servers reload rather than trust old
+    numbers.
+- step: threshold
+  first: A bug on the sign-in page fails every customer at once. What does your service do?
+  good: It should stop itself. Most addresses over the limit now have customers, which is unusual, so a brake stops new rules and
+    calls a person. Also tries any new limit on last week's reports first.
+wrong_roads:
+- says: Look up every request in the database
+  exposes: One database answers about {{db_reads}}, against {{peak_requests}}.
+  shows: check-load
+- says: Reload the whole list on every server every few seconds
+  exposes: It moves {{reload_rate}}, nearly all of it rules the servers already have.
+- says: Let everyone in, or nobody, when a data centre is cut off
+  exposes: Either every bot walks in, or our own shop is shut. The last list is still nearly right.
+- says: Block any address that passes the limit
+  exposes: 'A shared address passes it on ordinary typing mistakes alone: {{shared_typos}} an hour.'
+  shows: ordinary-typos
+- says: Keep a block until someone removes it
+  exposes: Home addresses are handed on, so a stranger ends up locked out.
+  shows: handed-on@no-end
+- says: Delete the block to release a customer
+  exposes: The old reports are still in the hour, so one mistake brings the block back.
+levels:
+  mid: Keeps rules for addresses and ranges, checks them from memory on every server, and sends out changes. Counts reports
+    for each address and gives every block an end. Sees the shared address once shown it.
+  senior: Numbers the changes so a server can catch up, and keeps checking when a data centre is cut off. Asks who else uses an
+    address before blocking it, and tells the bot from its neighbours by their sessions. Finds wrong blocks without waiting for
+    complaints.
+  staff: 'Treats a wrong block as seriously as a missed bot. Finds the reports that bring a released block back, and the race
+    behind them. Adds up the promise along its slowest path, limits the harm of a mistyped range or a bug of our own, and says
+    plainly what counting addresses can''t catch.'
+rubric:
+- dimension: requirements
+  strong: Asks who sets blocks, how fast they must spread, which mistake is worse, and how a customer gets back in.
+  weak: Builds a list of bad addresses, and never asks who might share one.
+  level:
+    mid: Asks how fast a block must spread, and who adds it.
+    senior: Asks which mistake is worse, and lets the answer shape the design.
+    staff: Also asks how a wrong block is found, before being told about it.
+- dimension: estimation
+  strong: Compares the requests with one database, and sizes the list to show it fits in memory. Uses each sum to decide something.
+  weak: Guesses that the list is too big for memory, or works out sums that decide nothing.
+  level:
+    mid: Sees that one database can't answer every request.
+    senior: Sizes the list, and what reloading it everywhere would move.
+    staff: Adds up the time a change takes along its slowest path, with a dead link in it.
+- dimension: architecture
+  strong: The whole list on every front server, numbered changes with copies in each data centre, one place that counts reports, and
+    a review path back to the customer.
+  weak: One shared store asked on every request, with no plan for when it stops.
+  level:
+    mid: Reaches a list in memory, a way to send changes, and a service that counts reports.
+    senior: Adds catching up by number, copies in each data centre, and the customer count.
+    staff: Adds the path from a refused request to a release, and what starting from an older copy does to the numbers.
+- dimension: deepDive
+  strong: Explains why a server that missed a change finds out, why the count must be in one place, and why a deleted block comes
+    back.
+  weak: Says "push it to all servers" and "unblock the user" without saying what can go wrong.
+  level:
+    mid: Finds that a restarting server misses a change, once asked.
+    senior: Explains the order of rules and changes, and sees that a new session may be the bot's.
+    staff: Finds the race between a release and a new block, and closes it with one transaction.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: old lists during a cut, tries under the limit, puzzles for some customers, a person''s time.'
+  weak: Claims the design stops all bots and never blocks a customer.
+  level:
+    mid: Names the cost of a longer block once asked.
+    senior: Weighs a deny against something softer, by who else is at the address.
+    staff: Says what counting addresses can never catch, and which service should.
+- dimension: communication
+  strong: Starts from one bot at one address, and names what breaks before each change.
+  weak: Draws every part at once, and can't say which problem each one solves.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design from one problem to the next.
+    staff: Keeps time for the wrongly blocked customer, and raises it without being asked.
+notes: 'Never hand over a fix. When a candidate is stuck, tell them what the bot does next, or what a customer sees. Listen for two
+  things. First, does a server that missed a change ever find out? Many candidates broadcast rules and stop there. Second, who else is
+  at the address? Many block it and move on. Pushing changes to servers and having servers ask are both fine, as long as a server can catch
+  up from its own place. Asking every second is fine too. A shared store in each data centre is a fair design: ask what happens to checks
+  when it stops. Letting everyone in or nobody in during a cut are both poor answers here, since the last list is at hand. A candidate may
+  limit the rate of a shared address: ask what the neighbours see. Leave time for the last phase, since it separates levels. Judge by what
+  the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase
+  runs out.'

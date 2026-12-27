@@ -1,0 +1,410 @@
+# Sam's lesson for the IP blocking service: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: turn-away
+  frame: We run a shop. At nine in the morning, a bot at 203.0.113.7 starts trying stolen passwords on our sign-in
+    page. Staff want it stopped.
+  ask: What's the least we can build to stop one address from reaching our site?
+  answers:
+    right:
+    - A table of denied addresses. Before the app server handles a request, it looks up the sender's address.
+    - Keep a list of blocked addresses in a database, and check each request against it.
+    wrong:
+    - says: Lock the accounts it tries
+      breaks: It would lock out customer after customer. The bot has a long list of stolen passwords, and carries on
+        with the next one.
+    - says: Keep the list in every server's memory
+      breaks: It adds copies to keep up to date, and we have no reason for that yet. Start with one table. The traffic
+        will force it soon.
+  hint: What does every request carry that tells you where it came from?
+  beats:
+  - say: 'Every request comes from an IP address: the number a computer sends from, so answers can find their way back.'
+    note: 'IP address: where a request comes from'
+  - say: Keep a table with one row for each denied address. Staff add a row with a small tool, and say why.
+    board: map@turn-away
+  - say: Before the app server handles a request, it looks up the sender. If there's a deny, it answers 403, the web's
+      code for not allowed.
+    board: first-check
+  - say: The cost is one database lookup for every request, though almost none come from the bot. Hold on to that.
+  - say: The bot is stopped for five minutes. Then it moves next door, to 203.0.113.8.
+  term: ip-address
+- step: ranges
+  frame: At 9:05 the bot is back, from the next address. Its hosting company can give it any address in a block of 256.
+    But our courier partner rents a server in that block too, at 203.0.113.200.
+  ask: The bot moves to the next address in its block, and our partner is in that block too. What should a rule look
+    like?
+  answers:
+    right:
+    - One deny for the whole range, and an allow for the partner's address that beats it.
+    - Let a rule cover a range, and let an allow always win over a deny.
+    wrong:
+    - says: Deny each new address as it shows up
+      breaks: The bot can have any of 256, and changing takes it a second.
+      shows: range-strip@block
+    - says: Let the narrowest rule win
+      breaks: Someone who later denies the partner's own address, not knowing whose it is, shuts the partner out. It
+        works, but it's easier to get wrong.
+    - says: Deny the range and tell the partner to move
+      breaks: Their orders stop until they do, and the next partner has the same problem.
+  hint: What do all the bot's addresses have in common? And what does the partner need on top of that?
+  beats:
+  - say: Here's the block. The bot is at 7, moving to 8. The partner is at 200.
+    board: range-strip@block
+  - say: So let one rule cover a range. We write it by the part the addresses share. That's called CIDR. 203.0.113.0/24
+      is every address that starts with 203.0.113.
+    note: 'CIDR: a range, by the part it shares'
+  - say: Now two rules can cover one address, so we need an order. An allow beats any deny. If someone slips up, that lets one address in, and never shuts a partner out.
+    board: range-strip@rules
+    note: allow beats deny
+  - say: Only the deny covers the bot. Both cover the partner, and the allow wins. No rule covers Mina, a customer on her
+      phone, so she gets in too.
+  - say: An allow is a hole in the wall. So make it as small as you can. And it skips only this check. The partner still
+      signs in.
+  term: cidr
+- step: local-copy
+  frame: The rules now say the right thing. But we ask the database about every single request.
+  ask: We get {{peak_requests}}, and one database answers about {{db_reads}}. Where should the check happen?
+  answers:
+    right:
+    - On the first server a request reaches, from its own copy of the whole list in memory.
+    - Give every edge server the whole list, so it answers without asking anyone.
+    wrong:
+    - says: A shared cache in each data centre, such as Redis
+      breaks: It's still a network trip for every request. And when the cache stops, so does the check. It works, but we
+        can do better, since the list is small.
+    - says: A Bloom filter on each server, to save memory
+      breaks: It sometimes says yes to an address that isn't listed, so customers would be turned away. And the full list
+        fits anyway.
+    - says: Go through the list for each request
+      breaks: That's {{rules_live}} for each request. It would take longer than everything else the server does.
+  hint: 'The whole list is {{rules_live}}. How much memory would that take?'
+  beats:
+  - say: Here are the two, to scale. One database comes nowhere near.
+    board: check-load
+  - say: 'So check at the edge server: the first of our machines a request reaches. There are {{edge_servers}}, spread
+      over our data centres.'
+  - say: The list has {{rules_live}}. At {{rule_bytes}} each, that's {{list_bytes}}. So every edge server can hold all of
+      it.
+    board: map@local-copy
+    note: the whole list in every server
+  - say: Keep it as a prefix tree, also called a trie. It branches on the address, part by part.
+    board: address-tree@tree
+    note: 'prefix tree: one path per address'
+  - say: Follow the partner. 203, then 0, then 113, and we pass the range's deny. On to 200, and there's the allow. It
+      gets in.
+    board: address-tree@partner
+  - say: For the bot, the path ends at 113, with only the deny. Every rule that covers an address is on its one path, so
+      it's one short walk.
+    board: address-tree@bot
+  - say: For now, each server loads a fresh copy once a minute.
+  term: prefix-tree
+- step: changes
+  frame: Staff deny the block at 9:06. Frankfurt loads its copy ten seconds later. Singapore doesn't know for almost a
+    minute, and the bot carries on there.
+  ask: One new rule must reach {{edge_servers}} in seconds. What do we send them?
+  answers:
+    right:
+    - Only what changed. Number the changes, and let each server ask for everything after the last number it has.
+    - A numbered list of changes that every server follows from its own place.
+    wrong:
+    - says: The whole list, more often
+      breaks: Every {{spread_promise_s}}, that would move {{reload_rate}}, nearly all of it rules the servers already
+        have.
+      shows: reload-gap
+    - says: Send each change to every server as it happens
+      breaks: A server that was restarting misses it, and nothing tells it so. Pushing is fine, but only if a server can
+        find out what it missed.
+    - says: Ask every second for new rules
+      breaks: It adds up to a second of waiting to each change. It's a fine first version. You still need to say what "new"
+        means, and that's where numbers come in.
+  hint: How would a server that was switched off for a minute know what it missed?
+  beats:
+  - say: Here's the gap. The bot is out of Frankfurt, and still in Singapore for most of a minute.
+    board: reload-gap
+  - say: So send only what changed. The database numbers changes in the order they're saved. The partner's allow was 8,411.
+      The block's deny is 8,412.
+    note: every change has a number
+  - say: Each server remembers its last number, and asks a small service, the feed, for everything after it.
+    board: ask-after@asks
+  - say: If there's nothing new, the feed holds the question open. The moment a change is saved, it answers.
+    board: ask-after@gets
+  - say: A list of numbered changes that readers follow from their own place is called a change feed.
+    board: map@changes
+    note: 'change feed: ask from your number'
+  - say: A server that missed two changes just asks from its number, and gets both. Changes go on in order, so the
+      partner's allow is always there before the deny.
+  - say: A brand new server loads the whole list once, with the number it stands at, and asks from there.
+  - say: The cost is that servers disagree for a moment. That's seconds, not a minute.
+  term: change-feed
+- step: cut-off
+  frame: At 9:30 the link to Singapore drops for three minutes. A change is saved, and Singapore hears nothing. One server
+    there restarts, with an empty memory.
+  ask: Singapore can't hear from us. Should its servers let everyone in, turn everyone away, or something else?
+  answers:
+    right:
+    - Carry on with the last list they have. Nearly every rule in it is still right.
+    - Keep checking with the old list, and catch up when the link is back.
+    wrong:
+    - says: Let everyone in, to be safe for customers
+      breaks: Every bot we've ever blocked walks in at once.
+    - says: Turn everyone away, to be safe from bots
+      breaks: Every customer there loses the shop because one link is down.
+    - says: Ask the central database directly
+      breaks: It's behind the same broken link.
+      shows: link-down@cut
+  hint: How different is the list from three minutes ago to the one we have now?
+  beats:
+  - say: Letting everyone in is called failing open. Turning everyone away is failing closed. We don't need either.
+    note: 'fail open: everyone in'
+  - say: The last list is a little old, but nearly every rule in it is still right. So carry on with it.
+    board: link-down@carry-on
+  - say: But a dead link looks like a quiet day. So the feed says "still here" every second, with its latest number. After
+      {{silence_s}} of silence, a server opens a new link.
+    note: still here, latest is 8,412
+  - say: It may be the feed that died. So we run several copies of it. They keep nothing of their own, so the new link can go
+      to any of them.
+  - say: Now the server that restarted with nothing. Each data centre gets two relays, small servers with the full list,
+      in memory and on disk. Edge servers ask the relays, and the relays ask the feed.
+    board: map@cut-off
+  - say: So it gets its list from next door. Until it has one, it takes no requests. When the link is back, one question
+      brings Singapore up to date.
+    board: link-down@catch-up
+  - say: The cost is that our {{spread_promise_s}} holds only for data centres we can reach. So the staff tool says which
+      ones are behind.
+  term: fail-open
+- step: reports
+  frame: The list now reaches everywhere. But a person typed every rule in it. At 9:45 the bot is back, from
+    {{home_addresses}}, all hacked, with no range in common.
+  ask: The bot now comes from thousands of homes. How do we decide which to deny without a person?
+  answers:
+    right:
+    - Count failed sign-ins for each address over the last hour, and deny an address that passes a limit.
+    - The sign-in service reports failures, and one service counts them for each address.
+    wrong:
+    - says: Block an address at its first failed sign-in
+      breaks: Everyone who mistypes a password is locked out.
+      shows: report-count@dots
+    - says: Let each edge server count what it sees
+      breaks: One address's tries spread over many servers, so none of them sees {{block_reports}}.
+    - says: Count reports from the public form too
+      breaks: Anyone could send in {{block_reports}} and get a customer blocked.
+    - says: Give every sign-in a puzzle
+      breaks: Every customer pays for one bot. Keep the idea, though. We'll need it for a harder case.
+  hint: Which of our own services already knows that someone is guessing?
+  beats:
+  - say: The sign-in service knows. For each failure, it puts a report on a message queue, such as Kafka. One service
+      leaves messages there, and another reads them at its own pace.
+    note: 'message queue: leave it, read it later'
+  - say: A new service, the decider, counts each address's reports over the last hour. At {{block_reports}}, it saves a
+      deny. The rule travels like any other.
+    board: map@reports
+  - say: This home address fails its first sign-in at 9:45. By 10:00 it has {{block_reports}}, so it's denied. A customer who forgot
+      her password fails three times, then resets it.
+    board: report-count@limit
+  - say: There are several deciders. All reports about one address go to the same one, so its count is whole. A report sent
+      twice counts once, by its id.
+    note: one address, one decider
+  - say: If a decider goes silent for ten seconds, the queue gives its addresses to another, which reads the last hour again.
+      Until then there are no new blocks for those addresses, and the old ones still work.
+  - say: Be honest about the limit. A bot that stays one try under it, from every address, makes {{under_limit}}, and is
+      never blocked.
+  - say: Counting by account doesn't help either, since a stolen list tries each one about once. That takes checks at
+      sign-in, such as a code on your phone. It's outside this design, so say so.
+  term: message-queue
+- step: expire
+  frame: We now add thousands of rules an hour, and not one of them ever ends. Meanwhile, home internet companies hand
+    addresses on to new people.
+  ask: Who might be using one of those home addresses next week, and what should our block on it do about it?
+  answers:
+    right:
+    - A stranger. So the block should end on its own, with an end time that travels with the rule.
+    - Someone else, so give every rule an end time that each server applies itself.
+    wrong:
+    - says: 'Keep it blocked: it attacked us'
+      breaks: The computer attacked us, not the address. Next week the address is someone else's.
+      shows: handed-on@no-end
+    - says: Have a job send out a removal when a block is over
+      breaks: A data centre that's cut off doesn't get it, and keeps customers out until the link is back.
+    - says: Clean up old blocks by hand
+      breaks: We add thousands an hour. People would do little else.
+  hint: A data centre may be cut off when a block should end. How would it still let go on time?
+  beats:
+  - say: Here's one home address. The hacked computer has it for two days. Next week a stranger has it, and our block with
+      it.
+    board: handed-on@no-end
+  - say: 'So every rule carries the time it ends. That''s its time to live.'
+    note: 'time to live: when it ends on its own'
+  - say: Each edge server drops the rule itself when the time comes. No message has to arrive, so even a cut-off data
+      centre lets go on time.
+    board: handed-on@ends
+  - say: The first block lasts {{first_block_h}}. That's as far back as the decider counts, so the old reports are gone too. An address that starts again within a week gets a day.
+  - say: A third block lasts a day too, and puts the address on a list for staff. After a week with no new block, we forget
+      the past ones. The next owner starts clean.
+  - say: Staff rules end too, allows included. Staff pick a date, and get asked before it whether they still need the rule.
+  - say: The cost is that a patient bot can wait out the hour and try again. And each server trusts its own clock, so one
+      that drifts raises an alarm.
+  term: time-to-live
+- step: customer-count
+  frame: At 10:10, reports pile up for 198.51.100.20. A phone network shares that one address among many phones, and
+    {{shared_customers}} of ours are behind it.
+  ask: An address has just passed the limit. What should we find out before we deny it?
+  answers:
+    right:
+    - How many of our customers use it. If any do, don't deny it.
+    - Whether real customers were seen signed in there lately.
+    wrong:
+    - says: 'Nothing: it passed the limit'
+      breaks: Thousands share the address. Their ordinary typing mistakes alone pass the limit.
+      shows: ordinary-typos
+    - says: Raise the limit for every address
+      breaks: Every bot then gets more tries on every address, to help the few that are shared.
+    - says: Allow every phone network's addresses
+      breaks: That gives the bot a place we never look.
+    - says: Give new sign-ins from it a puzzle in place of a deny
+      breaks: It doesn't tell us which addresses need it. First we have to know that customers are there. Then that's just
+        what we'll do.
+  hint: Could an address pass our limit with no bot behind it at all?
+  beats:
+  - say: 'Phone companies put many phones behind one address. That''s called carrier-grade NAT.'
+    note: 'carrier-grade NAT: many behind one address'
+  - say: Say one customer in a hundred mistypes in an hour. Of {{shared_customers}}, that's {{shared_typos}}. We're over the
+      limit with no bot at all.
+    board: ordinary-typos
+  - say: So before a deny goes live, ask how many customers it would turn away. App servers write down who was signed in,
+      where from, and when. We keep it for seven days.
+    board: map@customer-count
+  - say: 'A trap: the bot may have guessed a password already, and look like a customer. So the count stops at the safe
+      time, one hour before the first report we counted.'
+    note: 'safe time: an hour before the first report'
+  - say: The bot may wait out its block and come back. So the address keeps its first safe time, until a week has passed with
+      no new block. The accounts the bot guessed never count.
+  - say: The hacked home had no customers, so its deny went live. The phone network has {{shared_customers}}, so its rule
+      waits. If we can't read the counts, we act as if customers are there.
+    board: one-address@counted
+  - say: Staff rules get the same question. Someone types /2 for /24, and it covers a quarter of all addresses of this
+      kind. The tool shows the count, and waits for a second person.
+  - say: The cost is that one customer is enough to stop a deny. A hacked home whose owner shops with us is never denied. We
+      need something softer for it.
+  term: cgnat
+- step: narrow
+  frame: Back to the puzzle from the start. The bot and Mina both come from one address. A deny stops both, and no rule
+    stops neither.
+  ask: The bot and Mina share one address. What else in a request could tell them apart?
+  answers:
+    right:
+    - Mina has a session from last week, and the bot doesn't. So test only new sign-ins from that address.
+    - Mina's old session. Let old sessions through, and give anyone else on the sign-in page a puzzle.
+    wrong:
+    - says: Limit requests from the address
+      breaks: The bot uses up the limit, and Mina is refused with it.
+    - says: Let every signed-in session through
+      breaks: The bot may have guessed one password already. A session from after the safe time proves nothing.
+    - says: Give everyone on the address a puzzle on every page
+      breaks: Thousands of customers are stopped over and over, to slow one bot on one page.
+    - says: Deny the address for a few minutes only
+      breaks: Thousands of customers still lose the shop, only for less time.
+  hint: Mina signed in last week. What does her browser still send with every request?
+  beats:
+  - say: 'Mina''s browser sends a session: the signed note it got when she signed in last week. The bot has none, and it
+      only wants the sign-in page.'
+    board: one-address@two-phones
+  - say: 'So a rule gets a third action: challenge. It''s a small test that''s easy for a person and slow for a bot. It covers
+      one page, here sign-in.'
+    note: 'challenge: easy for people, slow for bots'
+  - say: Mina goes straight through. Leo, her neighbour on the network, is signed out. He solves one puzzle. The bot gets
+      ten tries, then another puzzle.
+    board: one-address@sorted
+  - say: Solving it earns a pass, a note we sign, good for this address and one hour. The edge server checks it with no
+      lookup.
+  - say: The ten tries are counted by the sign-in service, in one place. If each edge server counted, the bot would get ten
+      from every one. An old session gets ten tries too.
+    board: map@narrow
+  - say: The order stays plain. An allow beats a deny, and a deny beats a challenge.
+    board: rule-table
+    note: allow, then deny, then challenge
+  - say: The cost is that a few customers meet a puzzle. And a bot that pays people to solve them still gets a trickle of
+      tries.
+  term: challenge
+- step: find
+  frame: The customer count looks back. It can't see who comes next. At 10:20, Omar's home internet is handed the address we
+    denied at 10:00.
+  ask: Omar has just been handed a blocked address. How would we ever find out?
+  answers:
+    right:
+    - Look at who we turn away. His browser still sends a session from last week, so note it and have someone look.
+    - Count the old sessions each deny turns away, and give him a way to ask on the page he sees.
+    wrong:
+    - says: He'll contact support
+      breaks: Some do, but most people just leave. We never learn the block was wrong.
+    - says: The customer count will catch it
+      breaks: It holds who was there last week. Omar arrived after the block.
+      shows: same-morning
+    - says: Let any old session straight through a deny
+      breaks: Bots carry stolen sessions too. Behind an address with no known customers, a bot is the likelier sender.
+    - says: Tell him on the page exactly why he was blocked
+      breaks: The bot reads the same page, and learns how to stay under the limit.
+  hint: Omar signed in to the shop last week. What does his browser send along with the request we refuse?
+  beats:
+  - say: Here's the morning. The hacked computer lost the address at 10:12. Omar got it at 10:20, and it's denied until
+      11:00.
+    board: same-morning
+  - say: 'Omar is a false positive: a good customer, blocked as if he were a bot. Most people in his place just leave.'
+    note: 'false positive: a customer, blocked'
+  - say: But he signed in last week, and his browser still sends that session. When a deny stops a session from before the
+      rule's safe time, a customer has probably walked into it.
+  - say: Each edge server notes who, as a hashed customer id, and sends the notes on once a minute. A review service counts
+      the customers each rule turned away.
+    board: map@find
+  - say: Rules with the most customers come first. It counts people, not requests, so one person pressing reload doesn't look
+      like a crowd.
+    board: review-list
+  - say: And Omar can speak up. The page has a code that names the rule, and a button to ask for a review. It doesn't say
+      why, since the bot reads it too.
+    board: block-page
+  - say: The cost is a person, and a few minutes. And someone who's signed out leaves no trace, unless they use the code.
+  term: false-positive
+- step: release
+  frame: Now we know about Omar. At 10:25, staff delete his block. At 10:27 he mistypes his password, and he's blocked again,
+    this time for a day.
+  ask: Why is he blocked again, and what should a release really do?
+  answers:
+    right:
+    - The bot's old reports are still in the hour. A release must end the block and start the address's count again.
+    - His mistake is one report over the limit. So a release also says to count only from now on.
+    wrong:
+    - says: Delete the rule and wait for it to spread
+      breaks: The reports that caused it are still counted, so the next mistyped password brings it back.
+      shows: after-release@deleted
+    - says: Put Omar's address on the allow list for good
+      breaks: Addresses are handed on. One day it lets in whoever comes next.
+    - says: Allow it for a day
+      breaks: For that day, nothing from the address is stopped, bot or not. Restarting the count is safer.
+  hint: The decider counts the last hour. What's still in it at 10:27?
+  beats:
+  - say: The bot's {{block_reports}} are still in the last hour. Omar's one mistake goes over the limit.
+    board: after-release@deleted
+  - say: So a release does two things in one save. It ends the rule, and it writes "count this address from 10:25".
+    note: end the rule, restart the count
+  - say: Now his mistake is the first report, and nowhere near the limit.
+    board: after-release@count-again
+  - say: One race is left. A new deny may already be on its way. So when the decider saves a deny, it locks the address's
+      row, reads that line, and saves only if newer reports alone reach the limit.
+  - say: The same save takes the next change number, so the release goes out like any other change. Who did it, and why, goes in the audit
+      log, which is only ever added to.
+    board: map@release
+    note: 'audit log: who did what, and why'
+  - say: If a whole range caught the customer, ending it would let everyone in. Then the release is a narrow allow for the one
+      address, with an end date.
+  term: audit-log
+recap:
+- say: Here's the whole system. We followed one bot, and each time we stopped it, it moved.
+  board: map
+- say: Its first moves gave us ranges, the whole list in every edge server's memory, and numbered changes that reach every data
+    centre in seconds.
+  board: flow-check
+- say: A broken link gave us relays. Thousands of homes gave us the decider, and an end time on every rule.
+  board: flow-block
+- say: One shared address gave us the customer count, and a challenge for new sign-ins.
+- say: And Omar gave us the other half. Look at who you turn away, and when you let someone back in, restart the count.
+  board: flow-release
+- say: If you remember one thing, make it this. An address isn't a person, so build the way back as carefully as the block.
