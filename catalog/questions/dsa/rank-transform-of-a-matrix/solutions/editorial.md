@@ -2,7 +2,7 @@
 
 Most cells never meet, yet a rank can depend on a cell far away. A cell must beat the smaller cells in its row and column. Those had to beat the ones in their own lines, and so on.
 
-A simple way is to give every cell rank 1, then sweep the grid. Raise any cell that breaks a rule, and repeat until nothing changes. It works, but one long chain of growing values can need a sweep for each link. With 500 rows and 500 columns, that is far too slow.
+A simple way is to give every cell rank 1, then sweep the grid. Raise any cell that breaks a rule, and repeat until nothing changes. It works, but one long chain of growing values can need a sweep for each link. That is too slow for a large grid.
 
 ### Smallest value first
 
@@ -48,7 +48,7 @@ A group has to beat every smaller value in its rows and columns. The largest kep
 ### Near misses
 
 - **Giving all equal values one rank** fails on `example-1`, the grid with rows 3, 1, 2 and 1, 3, 9. The lower 3 gets rank 3, but it has only 1s to beat, so it should be 2.
-- **Keeping the joins for the next value** gives the 9 in `example-1` rank 4, not 3. Its row is still joined to the lines of the 1s, and those have a higher rank in them.
+- **Keeping the joins for the next value** gives the lower 3 in `example-1` the same wrong rank. The joins left by the 1s still tie its row and column to those of the top 3.
 - **Matching a cell only with its direct neighbours in the tie** gives the top-left 5 in `linked-ties` rank 2. The 3 it must match is two links away.
 
 ### Cost

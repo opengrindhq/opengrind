@@ -23,7 +23,7 @@ From the smallest value up, a cell only has to beat the largest rank already giv
 
 - **Ranking equal cells one after the other.** Ask what the second one sees in its row. Let them run `late-tie`: the two 30s get 2 and 3.
 - **Giving every copy of a value the same rank.** Ask whether two equal cells with no shared line have a rule between them. Let them run `example-1`.
-- **Keeping the joins from the last value.** Ask what the groups of the 1s have to do with the 3s. Let them run `example-1`: the 9 gets 4, not 3.
+- **Keeping the joins from the last value.** Ask what the groups of the 1s have to do with the 3s. Let them run `example-1`: the lower 3 gets 3, not 2.
 - **Matching only cells that share a line directly.** A tie can pass through a third cell. Let them run `linked-ties`: the top-left 5 gets 2, not 3.
 - **Reading only the row's largest rank.** Ask what the column says. Let them run `negative-values`.
 - **Using the same number for row 0 and column 0.** Joins then mix rows with columns. Let them run `linked-ties`.
