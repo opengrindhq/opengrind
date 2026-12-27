@@ -1,7 +1,7 @@
 class Router {
     constructor(memoryLimit) {
-        this.limit = memoryLimit;
-        this.fifo = [];          // stored packets, oldest first; front marks the next one to leave
+        this.memoryLimit = memoryLimit;
+        this.queue = [];         // stored packets, oldest first; front marks the next one to leave
         this.front = 0;
         this.stored = new Set(); // the same packets, for duplicate checks
         this.times = new Map();  // per destination: timestamps in arrival order, so sorted
@@ -11,8 +11,8 @@ class Router {
     addPacket(source, destination, timestamp) {
         const key = `${source},${destination},${timestamp}`;
         if (this.stored.has(key)) return false;
-        if (this.fifo.length - this.front >= this.limit) this.removeOldest();
-        this.fifo.push([source, destination, timestamp]);
+        if (this.queue.length - this.front >= this.memoryLimit) this.removeOldest();
+        this.queue.push([source, destination, timestamp]);
         this.stored.add(key);
         if (!this.times.has(destination)) {
             this.times.set(destination, []);
@@ -23,19 +23,21 @@ class Router {
     }
 
     forwardPacket() {
-        if (this.front === this.fifo.length) return [];
+        if (this.front === this.queue.length) return [];
         return this.removeOldest();
     }
 
     getCount(destination, startTime, endTime) {
-        const t = this.times.get(destination);
-        if (t === undefined) return 0;
-        const h = this.head.get(destination);
-        return upperBound(t, h, endTime) - lowerBound(t, h, startTime);
+        const own = this.times.get(destination);
+        if (own === undefined) return 0;
+        const gone = this.head.get(destination);
+        const first = lowerBound(own, gone, startTime);  // first time still stored that is in the range
+        const after = upperBound(own, gone, endTime);    // first time past the range
+        return after - first;
     }
 
     removeOldest() {
-        const p = this.fifo[this.front++];
+        const p = this.queue[this.front++];
         this.stored.delete(`${p[0]},${p[1]},${p[2]}`);
         this.head.set(p[1], this.head.get(p[1]) + 1);
         return p;
