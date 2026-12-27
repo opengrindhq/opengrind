@@ -1,6 +1,6 @@
 class Fancy {
     private static final long MOD = 1000000007L;
-    // Each stored value is undone by the current pair, so one multiplier and one addend update them all.
+    // A value reads as stored * mul + add, so changing the pair changes every value at once.
     private final List<Long> stored = new ArrayList<>();
     private long mul = 1, add = 0, invMul = 1;
 
@@ -18,7 +18,7 @@ class Fancy {
     public Fancy() {}
 
     public void append(int val) {
-        long offset = ((val - add) % MOD + MOD) % MOD;
+        long offset = ((val - add) % MOD + MOD) % MOD;  // undo the add first, then the multiply
         stored.add(offset * invMul % MOD);
     }
 
@@ -34,6 +34,7 @@ class Fancy {
 
     public int getIndex(int idx) {
         if (idx >= stored.size()) return -1;
-        return (int) ((stored.get(idx) * mul + add) % MOD);
+        long raw = stored.get(idx) * mul + add;
+        return (int) (raw % MOD);
     }
 }

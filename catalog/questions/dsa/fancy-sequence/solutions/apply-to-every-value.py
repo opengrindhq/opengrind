@@ -9,10 +9,12 @@ class Fancy:
         self.values.append(val)
 
     def add_all(self, inc):
-        self.values = [(v + inc) % MOD for v in self.values]
+        for i in range(len(self.values)):
+            self.values[i] = (self.values[i] + inc) % MOD
 
     def mult_all(self, m):
-        self.values = [v * m % MOD for v in self.values]
+        for i in range(len(self.values)):
+            self.values[i] = self.values[i] * m % MOD
 
     def get_index(self, idx):
         return self.values[idx] if idx < len(self.values) else -1

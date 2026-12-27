@@ -1,10 +1,14 @@
-Build a class `Fancy` that keeps a sequence of whole numbers. It must support appending a value, adding a number to every value, multiplying every value, and reading one value by its position.
+Build a class `Fancy` that keeps a sequence of integers. Some calls change every value in it at once.
 
 - `Fancy()` starts with an empty sequence.
-- `append(val)` adds `val` to the end of the sequence.
-- `add_all(inc)` adds `inc` to every value already in the sequence. Values appended later are not changed by it.
-- `mult_all(m)` multiplies every value already in the sequence by `m`. Values appended later are not changed by it.
-- `get_index(idx)` returns the value at position `idx`, counting from 0, reduced modulo `10^9 + 7`. If `idx` is at least the length of the sequence, it returns -1.
+- `append(val)` puts `val` at the end.
+- `add_all(inc)` adds `inc` to every value now in the sequence.
+- `mult_all(m)` multiplies every value now in the sequence by `m`.
+- `get_index(idx)` returns the value at position `idx`, counting from 0, modulo `10^9 + 7`. If there is no such position, it returns `-1`.
+
+A change never affects values appended after it.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

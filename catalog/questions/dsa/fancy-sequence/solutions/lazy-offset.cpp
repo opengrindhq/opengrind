@@ -3,7 +3,7 @@ using namespace std;
 
 class Fancy {
     static const long long MOD = 1000000007LL;
-    // Each stored value is undone by the current pair, so one multiplier and one addend update them all.
+    // A value reads as stored * mul + add, so changing the pair changes every value at once.
     vector<long long> stored;
     long long mul = 1, add = 0, invMul = 1;
 
@@ -22,7 +22,7 @@ public:
     Fancy() {}
 
     void append(int val) {
-        long long offset = ((val - add) % MOD + MOD) % MOD;
+        long long offset = ((val - add) % MOD + MOD) % MOD;  // undo the add first, then the multiply
         stored.push_back(offset * invMul % MOD);
     }
 
@@ -38,6 +38,7 @@ public:
 
     int getIndex(int idx) {
         if (idx >= (int)stored.size()) return -1;
-        return (int)((stored[idx] * mul + add) % MOD);
+        long long raw = stored[idx] * mul + add;
+        return (int)(raw % MOD);
     }
 };
