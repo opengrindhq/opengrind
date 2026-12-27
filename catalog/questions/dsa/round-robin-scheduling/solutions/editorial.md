@@ -23,7 +23,7 @@ The picture below runs this on the first example. Watch the first step: process 
 
 The line can be empty while some processes are still to come. Then the clock jumps straight to the next arrival. Stepping there one unit at a time could take a million steps, and stopping would leave processes that never ran.
 
-The picture below has such a gap. Watch the clock in the second step.
+The picture below has such a gap. Watch the grey columns in the second step: the clock jumps over them.
 
 <figure data-figure="idle-jump"></figure>
 
