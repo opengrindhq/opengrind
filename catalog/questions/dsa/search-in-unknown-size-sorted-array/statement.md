@@ -1,10 +1,19 @@
-You are given a list of integers sorted in ascending order. You cannot see how long the list is. You can only read the value at an index. Reading past the end fails: it raises an index error in Python, throws in Java and C++, and gives undefined in JavaScript. The tests hand you the whole list and check only the returned value, so treating the length as unknown is a rule you set yourself: do not use the length. In C++ use `vector::at` to get a failing read, and in Java catch the array index exception.
+You are given `values`, a list of integers sorted in ascending order, and an integer `k`. Return 1 if `k` is in the list, otherwise 0.
 
-Given the list `values` and an integer `k`, return 1 if `k` is in the list, otherwise 0.
+You can't see how long the list is. All you can do is read the value at an index, counting from 0. A read past the end fails.
+
+<figure data-figure="question"></figure>
+
+The tests pass the whole list and check only what you return. So keep to the rule yourself: don't use the length. This is what a failed read looks like:
+
+- **Python:** `values[i]` raises an `IndexError`. A negative index reads from the back, so don't use one.
+- **Java:** `values[i]` throws an `ArrayIndexOutOfBoundsException`.
+- **C++:** `values.at(i)` throws an `out_of_range` exception. Plain `values[i]` is not checked, so use `at`.
+- **JavaScript:** `values[i]` gives `undefined`.
 
 ## Constraints
 
 - The list has between 1 and 100,000 values.
 - `-10^9 <= values[i] <= 10^9`
 - `-10^9 <= k <= 10^9`
-- `values` is sorted in ascending order and may contain duplicates.
+- `values` is sorted in ascending order, and a value may appear more than once.

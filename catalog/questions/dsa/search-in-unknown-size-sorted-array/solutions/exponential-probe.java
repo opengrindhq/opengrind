@@ -13,15 +13,15 @@ class Solution {
         if (first > k) return 0;
         int lo = 0, hi = 1;
         while (true) {
-            Integer v = at(values, hi);
-            if (v == null || v >= k) break;
+            Integer value = at(values, hi);
+            if (value == null || value >= k) break;
             lo = hi;
             hi *= 2;
         }
         while (hi - lo > 1) {
             int mid = (lo + hi) / 2;
-            Integer v = at(values, mid);
-            if (v != null && v < k) lo = mid;
+            Integer value = at(values, mid);
+            if (value != null && value < k) lo = mid;
             else hi = mid;
         }
         Integer last = at(values, hi);
