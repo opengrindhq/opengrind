@@ -1,0 +1,823 @@
+# Multi-Cloud API Gateway: the story's spine, written before any other file, from the
+# question alone. Every other file names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# Words: a "customer" is a company; a "client" is one app of theirs. A "place" is the US
+# or Europe. A "site" is our gateway in one place on one cloud, so there are six. A
+# "node" is one gateway machine.
+#
+# The givens (all assumptions) and the sums are in numbers.yaml. The ones to keep in mind:
+#   a call enters on any of three clouds and its service is on one, so two calls in three
+#   pass a second site: us_passes = us_peak x 5/3 = 60,000, which
+#   needs 12 nodes. Half cross when a cloud is lost, so 54,000 are left for two sites, and
+#   each site needs 6 nodes.
+#   Invoices is an API every client may use, so all 3,000 clients of the shared invoices
+#   service are on the list when that row moves.
+#   The slowest usual path is two nodes, one counter and one link between clouds: 8 ms of 10.
+outline: 1
+question: hld-multi-cloud-api-gateway
+
+hard: >-
+  Two customers call the same address and must reach different services, on different
+  clouds. One wrong row in a table can hand one customer's data to the other while
+  every machine looks healthy. The gateway runs in six sites that must agree on what a
+  customer has used, yet none can wait for another. And three clouds fail one at a
+  time, but a bad change of our own can reach all three at once.
+
+way_in:
+  main: break-every-step
+  also: [follow-one-thing, grow-by-pressure]
+  why: >-
+    This question is about what must not go wrong, more than about load. So we take one
+    call that works, Birch asking for its invoices, and break the things it relies on, one
+    by one: the name it gives, the row that routes it, the network between clouds, the
+    distance, the count of what it has used, a whole cloud, its own service, and last our
+    own changes. Each break is something a newcomer can see happen to Birch. The question
+    shows one problem to keep in mind: a row is changed, nothing crashes, and Birch is
+    sent Heron's invoices. Step 3 pays it off by making the wrong row fail, step 10
+    by catching a bad change before it leaves, and step 11 by limiting how far one can spread. One thought
+    ties the end together: a new table goes out one cloud at a time, so the
+    worst it can do is what losing a cloud does, and step 8 has already paid for that.
+
+example:
+  story: >-
+    Birch is a chain of shops in the US. Heron is a chain of clinics in Europe. Both buy
+    their back office software from us, and both call GET /v1/invoices at one address. Each has an
+    invoices service of its own, on the cloud it chose: Birch's runs on Cloud A, with a
+    copy on Cloud C, and Heron's runs on Cloud B. We follow Birch's call. Birch
+    also uses a reports service, which runs on Cloud A only. Later, all of Cloud A stops.
+    Then our invoices team builds a new shared service, and Heron agrees to move to it first.
+  small: >-
+    Four rows of the route table. Birch, invoices: birch-invoices. Heron, invoices:
+    heron-invoices. Birch, reports: birch-reports. Everyone else, invoices:
+    shared-invoices. The question's problem changes the first row to heron-invoices. The row is well formed, the service
+    exists and is healthy, Birch's token is good, and the call is answered in full, with
+    Heron's invoices.
+  values:
+    customer: Birch
+    other_customer: Heron
+    request: 'GET /v1/invoices'
+    bad_row: 'Birch, invoices: heron-invoices'
+    clouds: ['Cloud A', 'Cloud B', 'Cloud C']
+    places: ['the US', 'Europe']
+    dead_cloud: 'Cloud A'
+    no_copy: 'birch-reports, on Cloud A only'
+    blank_row: 'the customer left blank, which means everyone else'
+
+scope:
+  asks:
+    - you: Who calls the gateway?
+      them: 'Servers and apps written by our customers. There are {{clients}} of them, and a customer may have several. Birch''s all run on servers in its head office.'
+    - you: Do all customers share the same services?
+      them: 'Most do. Every client may ask for invoices, and {{shared_clients}} of them share one invoices service. Large customers have services of their own, on the cloud they chose, behind the same address.'
+    - you: What do the limits count, and how strict are they?
+      them: Calls a second, to protect the services, and calls a month, which the customer pays for. Both belong to the customer. Going a little over for a moment is fine for the first. For the second it is not, short of a sliver when a cloud or a site is lost.
+    - you: Where are the callers and the services?
+      them: In the US and in Europe. Three cloud companies have data centers in both.
+    - you: What has to survive?
+      them: Losing any one cloud company, in both places at once, at the busiest hour. A minute of errors for some callers is fine.
+    - you: How much time may the gateway add?
+      them: '{{budget_ms}} for 99 calls in 100, when the service is in the same place as the caller.'
+  must:
+    - Send each call to the right service, on whichever cloud it runs.
+    - Know which client is calling, and never give one customer another's data.
+    - Hold each customer to its calls a second and its calls a month, across every site.
+    - Keep serving when one cloud company is down.
+    - Roll out route changes so that a bad one hurts few and is undone in seconds.
+  well:
+    - '{{clients}} client apps, {{apis}} APIs, and {{us_peak}} at the US peak. Europe is a little smaller.'
+    - 'At most {{budget_ms}} added to 99 calls in 100 within one place.'
+    - After a cloud is lost, most callers are served again within about a minute.
+  not_now:
+    - "Copying a service's data between clouds. Each service's team does that, and we say what we need from it."
+    - Losing every cloud in one place at the same time.
+    - Turning usage into invoices, and a website where customers sign up.
+
+numbers_that_matter:
+  - n: us_peak
+    decides: How many gateway machines the US needs, and how many must stand ready for a lost cloud.
+  - n: budget_ms
+    decides: What a call may wait for inside the gateway.
+  - n: ocean_ms
+    decides: That no call may wait for an answer from the other place, so each site must decide from what it holds.
+  - n: clients
+    decides: That one broken client is far too small to show in the total, so a change is judged client by client.
+
+steps:
+  - id: one-gateway
+    title: Send one call to the right service
+    reason:
+      kind: requirement
+      says: 'Birch and Heron both call GET /v1/invoices at one address, and each has its own invoices service.'
+    idea: >-
+      Put one program, the gateway, between the callers and the services. It holds a route
+      table: each row says that this customer, asking for this API, goes to that
+      service. The path alone isn't enough here, since both customers use the same one.
+      Birch's call says who it's from in a header, a named line sent with the call:
+      Customer: birch. The gateway finds the row for Birch and invoices, and passes the
+      call on to birch-invoices. The answer comes back the same way. For now it is one
+      machine on Cloud A, and the table is a file on it.
+    moves: [simplest-design, tiny-example]
+    worked: >-
+      Three rows. Birch, invoices: birch-invoices. Heron, invoices: heron-invoices.
+      Birch, reports: birch-reports. The same GET /v1/invoices from the two customers
+      finds two different rows.
+    cost: One more stop on every call. And while this machine is down, so is everything behind it.
+    leaves_open: The whole choice rests on a line the caller typed.
+    numbers: []
+    term: route-table
+    pictures: [map:one-gateway, same-path]
+    ask: 'Birch and Heron both call /v1/invoices, and each must reach its own service. What does the gateway have to look at?'
+    wrong:
+      - says: 'The path'
+        breaks: 'both customers send the same path, so it can''t tell them apart'
+      - says: 'Give each customer an address of its own'
+        works_at_a_cost: 'every client is set up differently, and we still need to know the caller really is that customer'
+    exit: Why isn't the path enough to choose the service?
+
+  - id: identity
+    title: Prove which client is calling
+    reason:
+      kind: example
+      says: 'Someone at Birch writes Customer: heron in the header. The gateway finds Heron''s row, and sends back Heron''s invoices.'
+    idea: >-
+      Never believe a name the caller writes. When a client is set up, we give it a secret. It
+      shows the secret to our token service and gets back a signed token, good for ten
+      minutes. The token says which client this is, which customer it belongs to, and
+      when it ends. The token service signs with a private key, and anyone holding the
+      matching public key can check that nothing was changed. The gateway keeps the public
+      key in memory, so it checks each call without asking anyone. The customer now comes
+      from the token, and a Customer header sent from outside is thrown away. The route
+      table says which clients may use which API, so a token never needs changing when a
+      permission does. No good token: 401, "say who you are". A good token without
+      permission: 403, "not allowed".
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Send the secret on every call, and look it up in a database'
+        verdict: 'works at a cost'
+        why: 'every call waits for the database, nobody gets in while it is down, and the secret itself travels on each call'
+      - try: 'Use the cloud''s own accounts and permissions'
+        verdict: breaks
+        why: 'they name people and programs on that one cloud, and our customers call from their own servers, anywhere'
+      - try: 'A signed token, checked with a key held in memory'
+        verdict: 'our pick'
+    cost: A stolen token works until it ends, ten minutes at most. A client must fetch a new one before then. If the token service is down, new tokens stop, and every client is locked out as its old one runs out.
+    leaves_open: The caller is now certain. The row in the table was still typed by a person.
+    numbers: []
+    term: signed-token
+    pictures: [token-check, map:identity]
+    ask: 'Birch could simply write Customer: heron. How does the gateway know who is really calling, without asking another system each time?'
+    wrong:
+      - says: 'Look the secret up in a database on each call'
+        works_at_a_cost: 'every call waits for that database, and nobody gets in while it is down'
+      - says: 'Only accept calls from addresses we know'
+        breaks: 'a customer''s apps share addresses and change them, so an address doesn''t say which client this is'
+    exit: Where does the gateway get the customer's name from, and why not from the call's own header?
+
+  - id: wrong-row
+    title: Make a wrong route fail, not leak
+    reason:
+      kind: example
+      says: >-
+        The problem from the start. Someone edits Birch's invoices row and picks heron-invoices.
+        Birch's token is good, the row exists, the service is healthy. Birch gets Heron's invoices, and
+        nothing raises an alarm.
+    idea: >-
+      Check the answer to "whose service is this?" against something that didn't come from the route
+      table. When a service is deployed, the deploy system gives it a certificate, a
+      signed file that proves its name, and the name says whose it is: "invoices, for
+      heron". The gateway connects with mutual TLS, where each side shows a certificate
+      before anything is sent. It compares the customer in the token with the customer in
+      the service's certificate, on every call. Birch isn't Heron, so the call is
+      never sent, and Birch gets a 502, "the gateway couldn't get an answer". The service checks too: it takes calls only from our
+      gateway, and only if the customer the gateway stamped on the call is its own. A shared service's certificate says "shared". It gets the customer's name with each call,
+      and must pick out only that customer's data.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Have a second person read every change'
+        verdict: 'works at a cost'
+        why: 'it catches many, but a tired reader misses the same slip'
+      - try: 'Put the owner''s name in the route table too, and compare'
+        verdict: breaks
+        why: 'one edit can get both columns wrong, and then they agree'
+      - try: 'Compare the token with the service''s own certificate'
+        verdict: 'our pick'
+    why_enough: >-
+      One wrong row in the route table can no longer leak between two customers' own services.
+      The name it is checked against comes from another system, the one that deploys services.
+      Two mistakes elsewhere still can: a client signed up under the wrong customer, and a
+      service joined to the wrong database. No check on routes sees those, so each needs a guard
+      where it is made.
+    cost: >-
+      Every service needs a certificate that is renewed before it ends. And the mistake
+      still hurts: Birch's invoices are down until the row is put back. We chose an error over a leak.
+    leaves_open: Birch is on Cloud A, next to the gateway. Heron's service isn't.
+    numbers: []
+    term: mutual-tls
+    pictures: ['wrong-row:leak', 'wrong-row:refused', map:wrong-row]
+    ask: 'Birch''s row now points at Heron''s service. Every check so far passes. What could still notice?'
+    wrong:
+      - says: 'Check that the service in the row exists and is healthy'
+        breaks: 'Heron''s service exists and is healthy, so the leak goes ahead'
+      - says: 'Add an owner column to the route table'
+        breaks: 'the same edit can fill in both columns wrongly, and then they agree'
+      - says: 'Be more careful, with a second person on each change'
+        works_at_a_cost: 'fewer slips, but the ones that get past still leak'
+    exit: Why must the owner's name come from somewhere other than the route table?
+
+  - id: clouds
+    title: Reach a service on another cloud
+    reason:
+      kind: example
+      says: 'Heron''s invoices run on Cloud B, on a private network. The gateway on Cloud A has no way in.'
+    idea: >-
+      A private network is a set of machines on one cloud that nothing outside can reach. So
+      put a gateway on each cloud. We call each one a site. Each site can reach the services on its own cloud,
+      and the sites talk to each other over encrypted connections they keep open. The site
+      a call arrives at is its entry site: it checks the token and finds the row. If the service
+      is on another cloud, it passes the call, with its token and the chosen service, to
+      the site there, the exit site. Any site can pass a call to any other. The exit site
+      checks the token again, compares it with the service's certificate, and makes the
+      call. It doesn't choose the route again.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Give every service a public address'
+        verdict: 'works at a cost'
+        why: 'it is quick to do, but it puts hundreds of doors on the internet, and each must be guarded'
+      - try: 'Join the clouds'' private networks into one'
+        verdict: 'works at a cost'
+        why: 'teams chose overlapping addresses that must be redone, and a break-in on one cloud can then try every service on the others'
+      - try: 'A gateway site on each cloud, passing calls between them'
+        verdict: 'our pick'
+    cost: >-
+      A call to another cloud passes two gateways, which adds {{cross_ms}}. Clouds also
+      charge for data that leaves them.
+    leaves_open: All three sites are in the US. Heron's clinics are in Europe.
+    numbers: [cross_ms]
+    term: private-network
+    pictures: [two-sites, map:clouds]
+    ask: 'Heron''s service sits on a private network on Cloud B, and our gateway is on Cloud A. How does the call get there?'
+    wrong:
+      - says: 'Give Heron''s service a public address'
+        works_at_a_cost: 'it works for one, and for hundreds of services it is hundreds of doors to guard'
+      - says: 'Join all the networks into one'
+        works_at_a_cost: 'overlapping addresses must be redone, and a break-in anywhere can then try everything'
+      - says: 'Put a separate gateway with its own address on each cloud'
+        breaks: 'customers must then know which cloud each API runs on, and it is no longer one entry point'
+    exit: What does the exit site check again, and what does it leave to the entry site?
+
+  - id: near
+    title: Give each caller a door nearby
+    reason:
+      kind: number
+      n: detour_ms
+      against: budget_ms
+      says: >-
+        Heron's clinics and its service are both in Europe, but the gateway is in the US. Each
+        call crosses the ocean and comes back twice, {{detour_ms}} in all, and we may add {{budget_ms}}.
+    idea: >-
+      Run the three sites in Europe too, so there are six: two places, three clouds in each. All
+      keep the one address. DNS is the service that turns a name into a machine's address,
+      and ours answers with a site in the caller's own place. It shares callers evenly over the three sites
+      there, and keeps giving one caller's network the same site. Heron's call now enters in Europe and
+      never leaves it. Each site holds the whole route table and the public keys in memory,
+      and has its own copy of the token service and the secrets it checks, so it can finish a call to a nearby service without asking another place. Later
+      steps keep to that rule: a site decides from what it holds.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'One bigger gateway in the US'
+        verdict: breaks
+        why: 'more machines don''t shorten the ocean'
+      - try: 'Sites in both places, and DNS that answers with a near one'
+        verdict: 'our pick'
+    cost: Six sites to run, and six copies of the same table. A caller in the US who needs a service in Europe still pays {{ocean_ms}}, and no gateway can remove that.
+    leaves_open: Anything each site can know in advance is easy. How many calls Birch has made is not one of those things.
+    numbers: [detour_ms, ocean_ms, budget_ms]
+    term: dns
+    pictures: ['ocean:there-and-back', 'ocean:near', map:near]
+    ask: 'Heron''s clinics and its service are both in Europe, and our gateway is in the US. What does each call pay?'
+    wrong:
+      - says: 'Add more gateway machines in the US'
+        breaks: 'the time goes on distance, so faster or more machines save almost none of it'
+      - says: 'Give European customers a second address'
+        works_at_a_cost: 'it is just as fast, but customers now choose sites for us, and that hurts when one goes down'
+    exit: What must a site hold in memory so that Heron's call never leaves Europe?
+
+  - id: quota
+    title: Hold a monthly quota across six sites
+    reason:
+      kind: number
+      n: quota_alone
+      against: birch_quota
+      says: >-
+        Birch pays for {{birch_quota}}. If each site counts on its own, each allows all of
+        it, and nothing stops Birch's apps calling through all six: {{quota_alone}} at worst.
+    idea: >-
+      Keep one balance for Birch, in a limit service, and hand it out in advance. A site asks for a
+      block of {{block}}. The limit service takes the block off the balance first. Then a small counter in the
+      site's memory spends it for all the site's nodes, and no call leaves the site to be counted. When half the block is gone, the site
+      asks for the next one in the background. Such a block is a lease: a loan of part of the
+      quota, with an end time {{lease_min}} away. At the end, a site stops using it and gives back what's left. Since every
+      block left the balance before it was spent, the sites together can't spend more than
+      the balance held. At zero, Birch gets a 429, "too many requests", which says when
+      the month ends. The balance is kept in the customer's own place, on all three clouds, and a change counts once two of them have saved it.
+    moves: [breaking-number, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Ask one shared count on every call'
+        verdict: breaks
+        why: 'a call in Europe waits {{ocean_ms}} for a count kept in the US, and we may add {{budget_ms}}. And every call stops when the count does'
+      - try: 'Give each site a sixth of the quota'
+        verdict: breaks
+        why: 'Birch calls from one office, so nearly all its calls enter at one site, and it is refused after a sixth of what it paid for'
+      - try: 'Count at each site, and swap totals every second'
+        verdict: 'works at a cost'
+        why: 'it goes only a second or two over, until a site is cut off, and then nothing tells that site when to stop'
+      - try: 'Blocks taken off one balance in advance'
+        verdict: 'our pick'
+    worked: >-
+      A small balance of 100, in blocks of 20. The US site on Cloud A takes 20, and 80
+      are left. A site in Europe takes 20, and 60 are left. The first has spent 10, so it takes
+      another 20, and 40 are left. Three blocks are out, 60 calls in all, ten of them spent, and
+      all 60 are already off the balance.
+    why_enough: >-
+      A block is {{block_share}} of Birch's month, so what an idle site holds hardly shows. And the half
+      still in hand when a site asks lasts {{half_block_s}} even at Birch's fastest, far longer than an answer takes.
+    cost: >-
+      If a site dies holding a block, those calls count as spent until the lease ends and its call records are read. Birch could be refused
+      a little early, by a few hundredths of a percent. The counter is one small machine that every call at the site needs, so
+      it has a standby, which starts with a fresh block. For the second or two between, each node spends a small slice of the block
+      that it took beforehand.
+    leaves_open: A block says how many calls Birch may make. It doesn't say how fast.
+    numbers: [quota_alone, birch_quota, block, block_share, half_block_s, ocean_ms, budget_ms]
+    term: quota-lease
+    pictures: [quota-alone, blocks, map:quota]
+    ask: 'Birch has {{birch_quota}} a month, and its calls can enter at six sites. How do they share one balance, if no call may wait for the ocean?'
+    wrong:
+      - says: 'Each site counts on its own'
+        breaks: 'each allows the whole quota, {{quota_alone}} between them'
+      - says: 'Give each site a sixth'
+        breaks: 'Birch''s calls nearly all enter at one site, so it is refused after a sixth'
+      - says: 'Ask one database on every call'
+        breaks: 'from Europe that is {{ocean_ms}} on each call, and we may add {{budget_ms}}'
+      - says: 'Count locally, and swap totals every second'
+        works_at_a_cost: 'a tiny overshoot on a good day, but a site that is cut off has no number to stop at'
+    exit: Why can't the six sites together spend more than the balance held?
+
+  - id: rate
+    title: Hold a limit of calls a second
+    reason:
+      kind: number
+      n: even_share
+      against: birch_busy
+      says: >-
+        A bug makes Birch's app spend a block in seconds, and its service takes {{birch_limit}}. So each
+        site needs a speed to hold to. Split evenly that is {{even_share}} each, and Birch, sending {{birch_busy}}
+        through one site, is refused while well inside its limit.
+    idea: >-
+      Hand out the rate limit, the most calls allowed in a second, the way we hand out the
+      quota, but move the shares to where the calls are. Each second, every site tells the limit
+      service how many Birch calls arrived. The limit service answers with that site's share
+      for the next second: enough for what arrived, plus an equal part of what nobody is
+      using. If twice the limit arrives, each site may pass half of the calls that reached it. The shares
+      it hands out always add up to the limit. A site that has used up its share answers 429, "try again in a second".
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'An equal share for each site, never changed'
+        verdict: breaks
+        why: 'Birch enters at one site and gets a sixth of its limit'
+      - try: 'Count locally and swap totals every second'
+        verdict: breaks
+        why: 'the second is over before the totals arrive, so a sudden flood gets the whole limit at each site'
+      - try: 'Shares that follow the calls'
+        verdict: 'our pick'
+    worked: >-
+      Birch's limit is {{birch_limit}}. One site sees {{birch_busy}} and five see none. That leaves 60
+      unused, 10 for each site. So the busy site may take 70, and the others 10 each. Together that is 120.
+    cost: >-
+      Shares are a second behind. When Birch's calls jump to another site, some are refused for
+      a second or two. If the limit service can't be reached, a site keeps its last share, so for a while
+      the total can pass the limit, by at most the shares of the sites cut off. For a speed limit, that's acceptable.
+    leaves_open: Every part now works, on a day when all three clouds do.
+    numbers: [birch_limit, even_share, birch_busy]
+    term: rate-limit
+    pictures: ['shares:even', 'shares:moved', map:rate]
+    ask: 'Birch may send {{birch_limit}}, and today it all comes through one site. What should each of the six sites allow?'
+    wrong:
+      - says: '{{even_share}} each'
+        breaks: 'Birch sends {{birch_busy}} through one site, and most of it is refused inside its limit'
+      - says: 'The full limit at every site'
+        breaks: 'a flood through all six reaches the service at {{limit_alone}}'
+      - says: 'The blocks from the last step already do this'
+        breaks: 'a block caps how many calls, and a bug can spend a whole block in seconds'
+    exit: Why may the rate limit run over for a moment, when the quota may not?
+
+  - id: lost-cloud
+    title: Keep serving when a cloud goes down
+    reason:
+      kind: number
+      n: lost_load
+      against: node_rps
+      says: >-
+        Cloud A stops, in both places. The US peak needs {{nodes_need}}. Split as four on each cloud, the eight left
+        are each asked for {{lost_load}}, and one takes {{node_rps}}. With two clouds left, half the calls still need a second site.
+    idea: >-
+      The room must be running before the day: any two clouds must
+      carry the whole peak, so each US site gets {{site_nodes}}, {{us_nodes}} in all. We can't wait and
+      rent them on the day, because everyone else leaving Cloud A will be asking for the same
+      machines. Callers also need a way over. A health check, a small test call, goes to each site every few
+      seconds from three outside networks. When two of them agree a site is gone, DNS stops giving
+      its address. A DNS answer is good only for a short time, and lists a second site on
+      another cloud, which many clients try by themselves. Half the callers of a site get one of the other clouds
+      as their second, and half get the other, so the load splits evenly. Most callers have moved within {{move_s}}. The other
+      sites need nothing from Cloud A: they hold the table and the keys, and two clouds are enough to change a balance.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Just enough machines for the peak, on three clouds'
+        verdict: breaks
+        why: 'when one cloud goes, each node left is asked for {{lost_load}}'
+      - try: 'Add machines when a cloud goes down'
+        verdict: breaks
+        why: 'they take minutes to come, and everyone leaving that cloud wants them at once'
+      - try: 'Any two clouds carry the peak, all the time'
+        verdict: 'our pick'
+    worked: >-
+      A call may enter on any of three clouds, and its service is on one, so two calls in three pass two sites. {{us_peak}} from callers is {{us_passes}} for the nodes to
+      handle. At {{node_rps}} a node, that is {{nodes_need}}. With one cloud gone, half the calls pass two sites, which is {{lost_passes}} for the two
+      sites left. Each needs {{site_nodes}} for its half, and then runs at {{full_load}} a node.
+    cost: >-
+      Half as many machines again as the peak needs. Up to {{move_s}} of errors for callers at the dead sites, and longer for a client that
+      holds on to an old address. The limit service pauses for some seconds while the two clouds left choose a new leader. A site with no
+      block for a customer who has just arrived then starts one block on trust, taken off the balance once the
+      service is back. That can pass a quota, by {{trust_over}} at most. The only other way is lost call records, {{lines_over}} at most, in Go deeper.
+    leaves_open: Birch's call gets in through Cloud C. But its invoices service was on Cloud A.
+    numbers: [us_peak, us_passes, node_rps, nodes_need, lost_load, site_nodes, us_nodes, move_s]
+    term: health-check
+    pictures: ['cloud-loss:normal', 'cloud-loss:lost', move-time, map:lost-cloud]
+    ask: 'The US peak needs {{nodes_need}}, and any cloud may stop. How many do we run on each cloud?'
+    wrong:
+      - says: 'Four on each, {{nodes_need}} in all'
+        breaks: 'lose one cloud, and each node left is asked for {{lost_load}}'
+      - says: 'Four on each, and more when we need them'
+        breaks: 'they take minutes, and on that day everyone wants the same machines'
+      - says: 'Run it all on the most reliable cloud'
+        breaks: 'one cloud''s bad day then stops every API, on every cloud'
+    exit: Why is the spare room already running before a cloud fails?
+
+  - id: standby
+    title: Reach a service whose cloud is down
+    reason:
+      kind: example
+      says: 'Birch''s call enters on Cloud C and finds its row: birch-invoices, on Cloud A. Nothing there answers.'
+    idea: >-
+      The gateway can only send a call to a copy that exists. Birch's invoices have one on
+      Cloud C, and the row lists both, in order. Each site tells the others every
+      second which services on its cloud are healthy, so {{quiet_s}} of silence is enough to look elsewhere. Moving to
+      the other copy is called failover. Reading is easy: send the call to Cloud C. Writing isn't, because Cloud A
+      may only be cut off, and still taking new invoices. If both copies took writes, Birch would
+      have two different sets of books. So the gateway never decides, and we ask two things of any service that must survive. Its
+      database has a vote on all three clouds: the two copies, and a small voter on Cloud B that keeps each write until both copies have it. A copy
+      takes writes only while two of the three votes back it, and a Cloud A cut off from the other two has one. If only our gateways lose Cloud A, it keeps two, and writes wait for our link. And a write counts as saved only
+      once two clouds hold it. Until Cloud C has its two votes, a write gets a 503, "try again later", and reads go on. Birch's reports
+      have no copy, so those calls get a 503 at once instead of waiting.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Send everything to the other copy as soon as Cloud A is silent'
+        verdict: breaks
+        why: 'Cloud A may still be running and taking writes, and then the two copies disagree'
+      - try: 'Wait for a person to decide'
+        verdict: 'works at a cost'
+        why: 'it is safe, but nothing works for the time it takes to wake someone and check'
+      - try: 'Move reads at once, and writes when two of three votes back the copy'
+        verdict: 'our pick'
+    cost: >-
+      A second copy, sized to carry everything, for each service that must survive, and each write waits for a second cloud, about {{link_ms}} more. The
+      copy may still trail for a moment, so Birch's list may lack its newest invoice until Cloud C catches up. A team that copies later, to save the wait, loses the last few seconds of writes
+      in a failover: Birch was told an invoice was saved, and it is gone. A service with
+      one copy is down for as long as its cloud is, and its customers should know that before the day comes.
+    leaves_open: A cloud can go down, and most of our customers hardly notice. One thing still reaches all three clouds at once, a change of our own.
+    numbers: [quiet_s, link_ms]
+    term: failover
+    pictures: [read-write-move, map:standby]
+    ask: 'Cloud A is silent, and Birch''s invoices have a copy on Cloud C. Birch wants to save a new invoice. Do we send it to Cloud C?'
+    wrong:
+      - says: 'Yes, straight away'
+        breaks: 'Cloud A may only be cut off and still saving invoices, so the two copies end up different'
+      - says: 'Keep trying Cloud A until it answers'
+        breaks: 'each call waits for its time limit and then fails, and reads that Cloud C could answer fail with it'
+      - says: 'Save it at the gateway, and pass it on later'
+        breaks: 'Birch is told it is saved, though the service has never checked it and may refuse it'
+    exit: Why can reads move to Cloud C before writes do?
+
+  - id: compare
+    title: See what a change moves before it goes
+    reason:
+      kind: number
+      n: shared_clients
+      says: >-
+        The invoices team has built a new shared service. Heron wants to give up its own for it, and agrees to go first. The engineer leaves the
+        customer blank, which means "everyone else". The service exists and is shared, so every check passes. Every
+        client may use invoices, so {{shared_clients}} would move to a service sized for one.
+    idea: >-
+      For Heron, the new service uses the old one's database, so there is one set of books. A change no longer goes straight to the sites. It goes to a publisher, which builds it into
+      a complete new table with the next number, and never edits an old one. The author also says who the change is for: Heron. Where a call goes
+      depends only on the table, the client and the API. So the publisher works out the answer for
+      every client and every API it may use, {{pairs}} of them, in the old table and in the new, and
+      lists the ones that differ. It should say Heron. It says the {{shared_clients}} of the shared service, and not Heron, which
+      has a row of its own. The change is refused, with the list. The publisher also refuses a row that points one customer at another's service, by the deploy system's record of who owns it. This side of the system,
+      which changes the rules, is the control plane. No call ever waits for it.
+    moves: [wrong-answer-failing, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Check that each row is well formed and its service exists'
+        verdict: 'works at a cost'
+        why: 'worth doing, and it passes this change, since nothing in the row is wrong by itself'
+      - try: 'Try the change in a test system first'
+        verdict: 'works at a cost'
+        why: 'a test system has a few made-up customers, so it doesn''t show who would move'
+      - try: 'Work out every answer before and after, and compare with what was meant'
+        verdict: 'our pick'
+    worked: >-
+      Three clients and one API. Before: Birch to birch-invoices, Heron to heron-invoices, Wren to
+      shared-invoices. After: the same, the same, and Wren to new-invoices. One answer changed, and it is Wren's. The
+      change said Heron, so it stops here.
+    cost: >-
+      Rows can depend only on the customer, the client and the API. A rule such as "a tenth of calls, at
+      random" can't be compared this way. A change meant for many needs a second person to approve the list.
+    leaves_open: The list says where calls will go. It can't say whether they will work when they get there.
+    numbers: [shared_clients, pairs]
+    term: control-plane
+    pictures: ['answers:before', 'answers:after', map:compare]
+    ask: 'A row was changed for Heron alone, but it is about to move {{shared_clients}}. Every row is valid. How could we find out before it goes live?'
+    wrong:
+      - says: 'Validate the row more strictly'
+        breaks: 'the row is valid, and on another day it is exactly what someone wants'
+      - says: 'Watch the errors after it goes live'
+        works_at_a_cost: 'it is found, after {{shared_clients}} have been sent to the wrong place'
+    exit: What does the publisher compare, and with what?
+
+  - id: stages
+    title: Roll out one cloud at a time
+    reason:
+      kind: example
+      says: >-
+        The corrected change moves only Heron, as meant. But the new service refuses the way Heron writes its dates, so
+        every one of its calls fails. Sent to all six sites, it leaves Heron no way in that works. And a table that crashes the
+        gateway itself would stop all three clouds at once.
+    idea: >-
+      Send a new table out in stages. First one node, at the site where the clients on the list
+      call most. Then every site on one cloud, then the second cloud, then the third, waiting {{wait_min}} each time.
+      This is a staged rollout. At every wait, the publisher looks at
+      the clients on the list, one by one: their errors and times on the new table against the old. If they got worse, it stops. Each node
+      keeps the last good table in memory and on its disk. Told to, it goes back in seconds. If it crashes on a new table, it
+      starts again on the last good one without being told. So
+      a table that breaks within the wait has reached one cloud at most, and we can already lose one cloud.
+      While a cloud is down, no table goes out: the spare room is in use.
+    moves: [wrong-answer-failing, options-with-verdicts, deciding-number]
+    options:
+      - try: 'Send it everywhere, and go back fast if it breaks'
+        verdict: breaks
+        why: 'a table that stops the gateway from starting stops all six sites, and then nothing is left to serve with'
+      - try: 'Start with one node, and watch the total error rate'
+        verdict: breaks
+        why: 'an average client is {{client_share}} of all calls, so it can fail completely and the total hardly moves'
+      - try: 'One node, then a cloud at a time, judged on the clients that changed'
+        verdict: 'our pick'
+    worked: >-
+      Table 41 is live, and 42 moves Heron. It goes to one node in Europe on Cloud C, where Heron's calls
+      enter. Within a minute every Heron call there has failed, and none on the other nodes. The
+      publisher puts the node back on 41, and tells the team. Heron saw some errors for about a minute. Birch
+      saw none.
+    why_enough: >-
+      {{min_calls}} from a changed client will show a break that hits one call in twenty. They won't show one in a thousand. A
+      quiet client makes fewer than that, so its team replays that client's own recent reads to make up the number, with its own way of
+      writing dates. Writes can't be replayed on real data, so a break there can still get past.
+    cost: >-
+      A change takes {{rollout_min}} to reach the last cloud, and changes wait their turn. For that long, sites run
+      different tables. A fault that shows only at the evening peak gets past every wait, so going back is one command,
+      with no stages. New versions of the gateway's own code and settings go the same way, a cloud at a time, since they can stop everything too.
+      Cutting off a stolen client can't wait, and has a short list of its own.
+    leaves_open: Nothing. This is the final design.
+    numbers: [wait_min, rollout_min, client_share, min_calls]
+    term: staged-rollout
+    pictures: ['tables:first-node', 'tables:one-cloud', heron-errors, map:stages]
+    ask: 'The change moves only Heron, as meant, and may still break. In what order do six sites on three clouds get it, and what do we watch?'
+    wrong:
+      - says: 'All at once, since we can go back in seconds'
+        breaks: 'a table that crashes the gateway takes down all three clouds together'
+      - says: 'A few nodes first, and watch the total error rate'
+        breaks: 'an average client is {{client_share}} of the calls, so Heron can be fully down and the total looks fine'
+      - says: 'The US first, then Europe'
+        breaks: 'Heron doesn''t call in the US, so that stage proves nothing about it, and a crash there takes out three sites at once'
+    exit: Why go cloud by cloud, and why watch Heron rather than the total?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-call
+      title: Heron's call, within Europe
+      lines:
+        - Heron's client looks up our address, and DNS answers with a site in Europe, on Cloud C, and a second one on Cloud A.
+        - It sends GET /v1/invoices with its signed token.
+        - A node checks the token with the key it holds, and reads the customer, heron.
+        - It counts the call against Heron's share for this second, and against its block, both held at this site.
+        - It finds the row for Heron and invoices, which is heron-invoices, on Cloud B.
+        - It passes the call to our site on Cloud B, with the token and the chosen service.
+        - That site checks the token again, sees that the service's certificate says heron, and makes the call.
+        - The service sees that the call comes from our gateway and is stamped heron. Its answer goes back through both sites to Heron's client.
+    - id: flow-outage
+      title: Cloud A goes down at the US peak
+      lines:
+        - Our sites on Cloud A stop answering, in the US and in Europe.
+        - Clients with an open connection there get errors. Many try the second address in their DNS answer, on another cloud.
+        - Outside health checks agree, and DNS stops giving out Cloud A's sites.
+        - The limit service chooses a new leader on the two clouds left. Sites spend the blocks they hold, and one with none for a customer starts a block on trust.
+        - Birch's calls now enter on Cloud C. Some get a 429 for a few seconds, until its share for each second follows them there.
+        - Its reads go to the copy of its invoices on Cloud C. Its writes start again once that copy has two of the three votes.
+        - Its reports have no other copy, so those calls get a 503 at once.
+    - id: flow-change
+      title: A route change, from one engineer to six sites
+      lines:
+        - An engineer sends a change to Heron's row, and says it is for Heron.
+        - The publisher checks who owns the service, and builds table 43.
+        - It works out every client's answers in tables 41 and 43. Only Heron's differ, as meant.
+        - One node in Europe on Cloud C, where Heron's calls enter, loads table 43.
+        - Heron's calls there go as well as before, so both sites on Cloud C get it. Both services use one database, so its invoices are the same from either.
+        - Cloud B follows, then Cloud A, with a wait before each.
+  stored: site-memory
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: other-leaks
+    title: 'Other ways one customer sees another''s data'
+    covers: 'a saved answer reused for the wrong customer, so every saved answer is filed under the customer too; an open connection shared by many customers, so the check is made on each call and not once; a shared service that forgets to filter, and how its database can refuse; a client signed up under the wrong customer, and a service joined to the wrong database, each guarded where it is made'
+    pictures: [saved-answer]
+  - id: two-tables
+    title: 'When two sites run different tables'
+    covers: 'the entry site is on table 42 and the exit site on 41; why only the entry site chooses the route; the exit site is told of a service it doesn''t know, and refuses; so add a new service everywhere first, move calls to it next, and remove the old one last; both services share one database for all of that time; a site cut off for hours on an old table'
+    pictures: [two-tables]
+  - id: stolen-client
+    title: 'Cutting off a stolen client'
+    covers: 'a short block list that goes to every site within seconds, outside the staged rollout; it can only refuse, and has a cap on how many clients it may refuse without a second person; it names the stolen secret, since thief and customer are the same client; a new secret beside the old one, so the customer swaps before the old one is blocked; changing the signing key the same way'
+  - id: slow-service
+    title: 'When a service is slow, not down'
+    covers: 'calls waiting on one slow API fill a node and stop the others; a cap on open calls for each service; stop calling one that keeps failing, and let a few through to test it; many customers who together ask one shared service for too much, and a fair part for each; time limits a little longer at the entry site than at the exit site'
+    pictures: [open-calls]
+  - id: old-addresses
+    title: 'Clients that hold on to an old address'
+    covers: 'programs that look a name up once and keep it for days; connections that stay open for hours; practising the second address with customers; DNS itself failing, so two DNS companies answer for our name; test calls that are wrong, so DNS never drops more than one cloud by itself; bringing a cloud back a little at a time'
+  - id: last-calls
+    title: 'The last calls of the month'
+    covers: 'blocks that shrink as the balance runs low; the block on trust, one a site, and none for a customer already at zero; how each node''s call records are written and kept on two clouds, and what is lost with a cloud; putting the balance right from them, and the second small way past a quota; what a cut-off site does when its lease ends; blocks that end with the month'
+    pictures: [last-blocks]
+  - id: retries
+    title: 'When a call may be tried again'
+    covers: 'a new invoice is saved and the answer is lost when the cloud goes down; trying again saves it twice; the client sends an id of its own with each write and the service remembers it, on both copies; reads are tried once more on the other copy; random waits, so callers don''t all come back together'
+    pictures: [lost-answer]
+  - id: other-ways
+    title: 'Other ways, and what they cost'
+    covers: 'each cloud''s ready-made gateway, which means three sets of rules, limits and logs to keep the same; staying on two clouds, where neither can show it holds most of the votes, so writes stop when the two lose touch'
+
+pictures:
+  - id: question
+    shows: 'Birch and Heron at one door, two invoices services on two clouds behind it, and one changed row that sends Birch to Heron''s'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-gateway, identity, wrong-row, clouds, near, quota, rate, lost-cloud, standby, compare, stages, final]
+    note: 'one gateway box for each cloud; clouds splits the gateway into the three; near adds DNS, and each box then stands for its two sites, US and Europe; quota adds the limit service; lost-cloud adds the outside checks; the route table file goes when compare adds the publisher'
+  - id: same-path
+    shows: 'The same GET /v1/invoices from Birch and from Heron, matched to two rows of the route table'
+    kind: 'list with arrows'
+    look: sketch
+    where: one-gateway
+  - id: token-check
+    shows: 'A secret swapped for a signed token, and the token checked at the gateway with the public key'
+    kind: 'numbered flow'
+    look: sketch
+    where: identity
+  - id: wrong-row
+    shows: 'Birch''s call with the wrong row: first Heron''s invoices come back, then the names are compared and the call stops'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: [question, wrong-row]
+    stages: [leak, refused]
+    note: 'the second stage puts the token''s name and the certificate''s name side by side'
+  - id: two-sites
+    shows: 'Heron''s call into the site on Cloud A, across to the site on Cloud B, and into a private network'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: clouds
+  - id: ocean
+    shows: 'Heron''s call from Europe through a US gateway and back to Europe, then through a site in Europe'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: near
+    stages: [there-and-back, near]
+  - id: quota-alone
+    shows: 'What Birch paid for in a month, against six sites that each count alone, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: quota
+  - id: blocks
+    shows: 'A balance of 100 handed out in blocks of 20 to two sites, and spent there'
+    kind: 'hand-made drawing, staged, animated'
+    look: sketch
+    where: quota
+  - id: shares
+    shows: 'Birch''s limit over six sites: an equal share each, then most of it where its calls arrive'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: rate
+    stages: [even, moved]
+  - id: cloud-loss
+    shows: 'Nodes on three clouds at the US peak, then with Cloud A gone, with the load on each node'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: lost-cloud
+    stages: [normal, lost]
+    note: 'show four on each cloud beside six on each'
+  - id: move-time
+    shows: 'From the moment Cloud A stops to most callers being served: missed checks, then the old DNS answer running out'
+    kind: 'bands on a time axis'
+    look: clean
+    where: lost-cloud
+  - id: read-write-move
+    shows: 'Cloud A goes silent: reads move to the copy on Cloud C, and writes follow once its database has agreed'
+    kind: 'sequence, animated'
+    look: sketch
+    where: standby
+  - id: answers
+    shows: 'Where Birch, Heron and Wren go for invoices, in the old table and in the new one, with the one answer that changed'
+    kind: 'grid, two stages'
+    look: sketch
+    where: compare
+    stages: [header, before, after]
+  - id: tables
+    shows: 'Which table each site on each cloud runs: one node first, then one cloud'
+    kind: 'grid of sites, two stages'
+    look: sketch
+    where: stages
+    stages: [header, all-old, first-node, one-cloud]
+  - id: heron-errors
+    shows: 'Calls in the first minute of the first stage: Heron''s on the new table, everyone else''s, and Heron''s on the old table'
+    kind: 'dots on a time axis'
+    look: clean
+    where: stages
+  - id: flow-call
+    shows: 'Heron''s call, within Europe'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-outage
+    shows: 'Cloud A goes down at the US peak'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-change
+    shows: 'A route change, from one engineer to six sites'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: call-time
+    shows: 'What the gateway adds to a call that passes two sites, a part at a time, against what it may add'
+    kind: 'bands on a time axis'
+    look: clean
+    where: final
+  - id: site-memory
+    shows: 'What a site holds: where each part comes from, how old it may be, and what happens when its source is down'
+    kind: table
+    look: clean
+    where: final
+  - id: saved-answer
+    shows: 'Birch''s saved answer handed to Heron, because it was filed under the path alone'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: other-leaks
+  - id: two-tables
+    shows: 'An entry site on table 42 names a service that an exit site on table 41 has never heard of'
+    kind: sequence
+    look: sketch
+    where: two-tables
+  - id: open-calls
+    shows: 'The places on one node, filled by one slow service, then with a cap for each'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: slow-service
+  - id: last-blocks
+    shows: 'Blocks getting smaller as the balance runs out'
+    kind: 'bar chart'
+    look: clean
+    where: last-calls
+  - id: lost-answer
+    shows: 'An invoice saved, its answer lost with the cloud, and a second try that carries the same id'
+    kind: sequence
+    look: sketch
+    where: retries
