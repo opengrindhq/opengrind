@@ -1,0 +1,658 @@
+# Price tracking: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml;
+# a picture is an id in figures.yaml (map:<step> is the growing map's stage for that step;
+# <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-price-tracking-service
+
+hard: >-
+  The prices sit on shops' pages, and the shops won't tell us when one changes. We only know
+  what we saw at our last look, and each shop allows few looks. So we must choose which
+  products to look at. One look can also catch a wrong price. And when a drop is real, a crash
+  between two steps can tell a person twice, or not at all.
+
+way_in:
+  main: grow-by-pressure
+  also: [follow-one-thing, break-every-step]
+  why: >-
+    The whole service does three things: look, believe and tell. Each has its own trouble, so
+    the story takes them in that order. It starts with one small program that already does all
+    three for one lamp, which a newcomer can follow at once. Looking is a matter of numbers. A
+    shop with a million watched products allows ten requests a second, so one round takes over a day.
+    Steps 3 to 6 bring that down to minutes without sending the shop one request more.
+    Believing is step 7: the lamp shows $8 for two minutes, because someone dropped a zero.
+    Telling is steps 8 to 10, where we break each step with a repeat or a crash. One lamp and one
+    person, Asha, run all the way through, on a clock: the price falls at 14:03, and we
+    follow it to her phone. The usual answer names a crawler, a queue and a notification
+    service. This order shows why "within minutes" is really a question of how to spend
+    a small number of looks.
+
+example:
+  story: >-
+    Asha wants a lamp that costs $80 at a shop called Harbor. She asks to be told when it's $70
+    or less. At 9:00 one morning the lamp's page says $8 for two minutes, by mistake. At 14:03 the price
+    really falls, to $64. We follow both, and only the second may reach her phone. The next day it
+    falls again, to $60, and she shouldn't hear about that one.
+  small: >-
+    Four people watch the lamp. Chen's target is $75, Asha's $70, Ben's $60 and Dina's $50. At $64
+    we tell Chen and Asha. At $60, a day later, we tell Ben only. Over the next months the price goes
+    back to $80, then falls to $66. That's a new drop, so Chen and Asha hear again.
+  values:
+    person: Asha
+    product: the lamp
+    shop: Harbor
+    price: '$80'
+    target: '$70'
+    wrong_price: '$8, from 8:59 to 9:01'
+    wrong_price_looks: ['8:50 $80', '9:00 $8', '9:02 $80']
+    real_drop: '$64, at 14:03'
+    real_drop_looks: ['14:00 $80', '14:10 $64', '14:12 $64']
+    targets: {Chen: '$75', Asha: '$70', Ben: '$60', Dina: '$50'}
+    later_prices: ['$60', '$80', '$66']
+
+scope:
+  asks:
+    - you: How many products, and at how many shops?
+      them: "{{listings}} at {{shops}}. The biggest shop, Harbor, has {{harbor_listings}} of them. A price changes about three times a day."
+    - you: Will a shop tell us when a price changes?
+      them: No. Assume we have to look.
+    - you: How often may we ask a shop?
+      them: "Harbor allows {{harbor_limit}}, and its API can answer about up to {{batch_size}} in one request. A small shop has only its pages, and we send it one request a second at most."
+    - you: How soon after a drop must people hear?
+      them: Within {{promise_min}} for most alerts. If a shop's limit makes that impossible for some products, tell me which, and show people when we last looked.
+    - you: How far does a price usually fall at once?
+      them: "Usually by {{near_drop}} or less. A big sale can halve it. Assume {{near_share}} of products are that close to someone's target."
+    - you: If the price keeps falling below the target, do we tell them again?
+      them: No, once for each drop below the target. If it goes back up and falls again later, tell them again.
+  must:
+    - Let a person watch a product at a shop, with a target price.
+    - Tell them once when the price falls to the target or below.
+    - Show the product's price history, without the shop's short mistakes.
+  well:
+    - "{{listings}}, each changing price about three times a day."
+    - Most alerts within {{promise_min}} of the drop.
+    - Never more requests to a shop than it allows.
+  not_now:
+    - Finding the same product at other shops. A watch is for one product at one shop.
+    - Prices that differ from one shopper to the next, and coupons. We track the price anyone sees.
+    - Guessing when a price will fall.
+
+numbers_that_matter:
+  - n: loop_days
+    decides: One program looking at one product at a time is far too slow, so looks must run side by side.
+  - n: harbor_limit
+    decides: The biggest shop's limit, not our machines, sets how soon we can see a drop there.
+  - n: change_rows
+    decides: Prices change far less often than we look, so the history keeps changes, not looks.
+
+steps:
+  - id: one-loop
+    title: Watch a price for one person
+    reason:
+      kind: requirement
+      says: 'Asha wants to know when the lamp falls to $70 or less. Harbor won''t tell us when it changes a price.'
+    idea: >-
+      So we have to keep looking. One program and one database do everything. A row for each
+      product holds its shop, the shop's own product number and the last price we saw. A row for
+      each watch holds a person, a product and a target. Every ten minutes the
+      program goes down the products, reads each price from the shop, saves it, and messages anyone whose
+      target it has reached. One look serves everyone who watches that product.
+    moves: [simplest-design, tiny-example]
+    worked: >-
+      Harbor lowers the lamp to $64 at 14:03. Our looks are at 14:00 and 14:10. The first still
+      says $80, so we find out at 14:10. We can never see the moment of a change,
+      only the first look after it. So the longest we can be late is the time between two looks.
+    cost: We hear of a drop up to ten minutes late, and most looks find nothing new.
+    leaves_open: The program remembers only the last price. The page has to show the price over time.
+    numbers: [look_every]
+    term: polling
+    pictures: [map:one-loop, drop-seen]
+    ask: Harbor won't tell us when a price changes. What's the simplest way to notice that the lamp fell to $64?
+    wrong:
+      - says: 'Ask the shop to call us when a price changes'
+        breaks: 'these shops won''t tell us, so nothing would ever call'
+      - says: 'Read the lamp''s price when Asha opens our app'
+        breaks: 'the point is to tell her while she isn''t looking'
+    exit: We look at the lamp every ten minutes. How late can we be in seeing a drop, and why?
+
+  - id: history
+    title: Keep the price over time
+    reason:
+      kind: requirement
+      says: 'Asha''s page shows what the lamp has cost over the past year, so she can tell a good price from a normal one.'
+    idea: >-
+      Compare each look with the last price. If it's the same, only move the product's "last checked" time
+      forward. If it differs, add a row to a history table: the product, the
+      new price and when we first saw it. A row's price and time never change. The
+      lamp's price at any time is the newest row before that time.
+    moves: [options-with-verdicts, real-sql]
+    options:
+      - try: 'Save a row for every look'
+        verdict: 'works at a cost'
+        why: '{{look_rows}}, when only {{change_rows}} say anything new'
+      - try: 'Save a row only when the price changes'
+        verdict: 'our pick'
+    cost: >-
+      A row says when we first saw a price, not when the shop set it. The true moment is
+      somewhere between that look and the one before. The product's "last checked" time tells us, and Asha,
+      how old the newest price is.
+    leaves_open: One program does all of this, one page at a time. We have {{listings}}.
+    numbers: [look_rows, change_rows, listings]
+    term: append-only
+    pictures: [map:history, history-rows]
+    ask: We look at the lamp 144 times a day, and its price changes about three times. What should we save?
+    wrong:
+      - says: 'A row for every look'
+        works_at_a_cost: 'it''s right, but about 47 rows in 48 repeat the one before'
+      - says: 'Only today''s price, replaced each time'
+        breaks: 'there''s nothing to draw for last month'
+    exit: The history has no row for the lamp today. How do we know its price is still $80, and not that we stopped looking?
+
+  - id: fetchers
+    title: Look at millions of products
+    reason:
+      kind: number
+      n: loop_days
+      against: look_every
+      says: 'A look takes about a second, nearly all of it spent waiting for the shop. One after another, {{listings}} take {{loop_days}}, and we want a round every ten minutes.'
+    idea: >-
+      Split the program in two. A scheduler keeps a "next look" time for each product, and puts the products that
+      are due on a queue. Fetchers take them from the queue, read the price
+      and hand it back. A fetcher is mostly waiting, so one machine keeps
+      {{open_requests}} going at once, and a round every ten minutes would take {{wish_fetchers}}.
+      What comes back goes to a price checker, which compares it with the last price, saves it and messages people. If a fetcher dies, its
+      products go back on the queue after a minute. A look made twice does no harm, since it only reads.
+    moves: [breaking-number, simplest-design]
+    cost: Four parts to run instead of one. We also need a few spare fetchers for the day some are down.
+    leaves_open: Fetchers take whatever is next on the queue. Nothing stops them all from asking Harbor at once.
+    numbers: [listings, loop_days, open_requests, wish_fetchers]
+    term: message-queue
+    pictures: [map:fetchers, waiting]
+    ask: 'One look takes a second, and we have {{listings}} to look at every ten minutes. How do we get through them?'
+    wrong:
+      - says: 'A faster machine'
+        breaks: 'the second is spent waiting for the shop, so a faster machine waits just as long'
+      - says: 'Start one copy of the program for each shop'
+        works_at_a_cost: 'most of 5,000 copies sit idle, and Harbor''s copy still has a million looks to make one after another'
+    exit: Why does one machine keep hundreds of requests open at once?
+
+  - id: polite
+    title: Stay within each shop's limit
+    reason:
+      kind: number
+      n: harbor_need
+      against: harbor_limit
+      says: 'Harbor has {{harbor_listings}}. A look at each every ten minutes is {{harbor_need}}, and it allows {{harbor_limit}}. Past that, it blocks us. An ordinary small shop is over too: {{small_listings}} need three requests a second, and it allows one.'
+    idea: >-
+      Give each shop its own queue, and let one fetcher at a time hold it. That fetcher spaces its requests out:
+      for Harbor, one every tenth of a second. One fetcher can hold hundreds of small shops, because
+      each allows only one a second. If a shop slows down or says "too many requests", its fetcher
+      waits longer before the next one. A shop that's down holds up only its own queue. The
+      scheduler doesn't add a product that's already waiting, so that queue can't grow without end.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Run fewer fetchers'
+        verdict: breaks
+        why: 'they can still all be asking Harbor at the same moment, while small shops wait'
+      - try: 'One shared count for each shop, which every fetcher checks first'
+        verdict: 'works at a cost'
+        why: 'it keeps the limit, but fetchers keep picking up Harbor''s products only to put them back'
+      - try: 'A queue for each shop, held by one fetcher'
+        verdict: 'our pick'
+    cost: 'The limit now decides how fast we see prices. At {{harbor_limit}}, one round of Harbor takes {{harbor_round}}. An ordinary small shop takes {{small_round}}.'
+    leaves_open: More machines of ours change nothing. We need more prices from the same requests.
+    numbers: [harbor_listings, harbor_need, harbor_limit, harbor_round, small_round]
+    term: rate-limit
+    pictures: [map:polite, shop-load, shop-queues]
+    ask: Harbor allows {{harbor_limit}}. We have many fetchers. How do we make sure that all of them together stay under it?
+    wrong:
+      - says: 'Run fewer fetchers'
+        breaks: 'the ones left can still all be asking Harbor at the same moment'
+      - says: 'Send requests from many addresses, so Harbor can''t tell'
+        breaks: 'the load on Harbor is the same, and so is the promise we broke. It blocks us once it notices'
+      - says: 'Have every fetcher check one shared count first'
+        works_at_a_cost: 'the limit holds, but fetchers keep picking up products they can''t ask about yet'
+    exit: Harbor's site goes down for an hour. What happens to looks at the other shops, and why?
+
+  - id: batch
+    title: Get more prices from each request
+    reason:
+      kind: number
+      n: harbor_round
+      against: promise_min
+      says: 'A round of Harbor takes {{harbor_round}}. A drop could be a day old before we saw it, and we promised most within {{promise_min}}.'
+    idea: >-
+      Harbor limits requests, not prices, and its API gives the prices of up to {{batch_size}}
+      products in one request. So its fetcher takes {{batch_size}} products from the
+      queue and asks for them together. A round falls to {{batch_round}}, with no more
+      load on Harbor than it agreed to. This can't help a small shop. It has only its pages, one price in each,
+      so its round still takes {{small_round}}.
+    moves: [breaking-number, tiny-example]
+    cost: >-
+      If one request fails, {{batch_size}} looks fail with it, and all are tried again. And each big shop's
+      API needs its own small piece of code to read it.
+    leaves_open: 'Both rounds are still too long, and each uses every request the shop allows, with none left for a retry.'
+    numbers: [batch_size, batch_round, harbor_round, promise_min, small_round]
+    term: batching
+    pictures: [map:batch, batch-request, harbor-round]
+    ask: 'Harbor counts requests. We can''t send more of them. How can we still see its {{harbor_listings}} sooner?'
+    wrong:
+      - says: 'Add fetchers'
+        breaks: 'more machines don''t raise Harbor''s limit'
+      - says: 'Ask Harbor for a higher limit'
+        works_at_a_cost: 'worth asking, but we''d need over 160 times as much'
+    exit: Why does asking for 50 products at once help at Harbor, when 50 more fetchers wouldn't?
+
+  - id: near
+    title: Look more often where an alert is close
+    reason:
+      kind: number
+      n: batch_round
+      against: look_every
+      says: 'Ten minutes of Harbor''s requests buy {{looks_in_ten}}. It has {{harbor_listings}}. So we can''t look at all of them every ten minutes.'
+    idea: >-
+      A look matters most when it could lead to an alert. The lamp is at $80 and the highest target on it is
+      $75, so an ordinary drop reaches someone. A sofa at $900 with one target of $400 needs a crash.
+      So each product stores its highest target. If a fall of {{near_drop}} or
+      less would reach it, the product is close, and we look every ten minutes. The
+      others wait {{far_every}}. We're told to assume {{near_share}} are close. We work this out again whenever
+      the price or a target changes.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: 'Look at everything equally often'
+        verdict: breaks
+        why: 'a drop can wait up to {{batch_round}} just for its first look, and we promised the alert within {{promise_min}}'
+      - try: 'Look most at the products with most watchers'
+        verdict: 'works at a cost'
+        why: 'a popular product far above every target can''t lead to an alert with an ordinary drop'
+      - try: 'Look most at the products close to a target'
+        verdict: 'our pick'
+    worked: >-
+      Harbor's close products are {{harbor_near}}. At {{batch_size}} a request, every ten minutes, that's
+      {{near_rps}}. The rest, every two hours, take {{far_rps}}. So we use about three quarters
+      of what Harbor allows, and keep the rest for retries and for what step 7 adds. An
+      ordinary small shop has one price a page. Its two groups come to
+      {{small_rps}}, under the one it allows. All the shops together come to {{all_rps}}, and
+      {{real_fetchers}} carry that, spares included.
+    cost: >-
+      A price that plunges from far away is seen up to two hours late, and a sale shorter than that can be
+      missed. Some shops have only pages, but many times the products of an ordinary one, so their times stretch too. For these, the
+      page shows Asha when we last looked.
+    leaves_open: We now see the lamp every ten minutes. But we believe whatever we see.
+    numbers: [looks_in_ten, small_rps, near_drop, near_share, harbor_near, near_rps, far_rps, real_fetchers]
+    term: adaptive-polling
+    pictures: [map:near, near-target, 'budget:near']
+    ask: 'In ten minutes Harbor lets us see {{looks_in_ten}}, and it has {{harbor_listings}}. Which ones do we look at?'
+    wrong:
+      - says: 'The ones with the most watchers'
+        works_at_a_cost: 'a console with 200,000 watchers, far above every target, can''t alert anyone with an ordinary drop'
+      - says: 'The ones that changed most recently'
+        works_at_a_cost: 'a price can change ten times a day and never come near a target'
+      - says: 'All of them, each a bit less often'
+        breaks: 'then any drop can wait up to {{batch_round}} just for a look, and we promised the alert within {{promise_min}}'
+    exit: Which drops do we now see late, and what does Asha's page say about them?
+
+  - id: confirm
+    title: Look twice before believing a price
+    reason:
+      kind: example
+      says: 'Just before 9:00 someone at Harbor types $8 instead of $80, and fixes it two minutes later. Our 9:00 look sees $8. Everyone watching the lamp gets an alert, and its history says it once cost $8.'
+    idea: >-
+      A new price has to be seen twice. The first look that differs only marks the price as
+      pending. {{second_look}} later we look again, ahead of everything else in that shop's queue. If both say the same, the
+      price is confirmed: it becomes the lamp's price and gets its history row, dated from the first
+      look. If the old price is back, the pending one is dropped, and the history never had it. If it's a third
+      price, we look once more, and if that differs too, the highest of the three is confirmed. Only a look at
+      least {{second_look}} after the last one counts, so a job handed out twice can't confirm a mistake. History and alerts use only confirmed prices.
+      The price checker makes this decision.
+    moves: [wrong-answer-failing, options-with-verdicts, deciding-number]
+    options:
+      - try: 'Ignore any fall of more than half'
+        verdict: breaks
+        why: 'real half-price sales are the alerts people want most'
+      - try: 'Use the average of the last few looks'
+        verdict: breaks
+        why: 'the average of $80, $80 and $8 is a price the lamp never had'
+      - try: 'Look again {{second_look}} later'
+        verdict: 'our pick'
+    worked: >-
+      At 9:00 we see $8, and at 9:02 $80, so $8 is dropped. At 14:10 we see $64, and at 14:12 $64
+      again, so it's confirmed. The slowest case for a close product: {{look_every}} until the next
+      look, {{second_look}} until the second, and up to {{tell_time}} to tell people. That's
+      {{alert_worst}}, inside the {{promise_min}} we promised. A second look rides at the front of
+      its shop's next request, and ordinary looks fill the rest. Harbor's add {{second_rps}}.
+    cost: >-
+      Every true alert comes {{second_look}} later. A mistake that lasts longer than that still gets
+      through, and a true price that lasts less is lost. Go deeper covers mistakes that last an hour.
+    leaves_open: The lamp is $64, and we're sure. Who do we tell?
+    numbers: [look_every, second_look, tell_time, alert_worst, promise_min, second_rps]
+    term: debounce
+    pictures: [map:confirm, wrong-look, real-look, alert-clock, 'budget:confirm']
+    ask: Our 9:00 look says the lamp costs $8. How can we tell a mistake from a sale before we wake Asha up?
+    wrong:
+      - says: 'Ignore any price that falls by more than half'
+        breaks: 'a real half-price sale is the alert Asha would want most'
+      - says: 'Use the average of the last few looks'
+        breaks: 'it gives a price that was never on the page, and a real drop shows up only a part at a time'
+      - says: 'Tell people at once, and send a correction later'
+        breaks: 'a second message can''t undo the first. Asha has already opened the page and found $80'
+    exit: What does the two-minute wait protect us from, and what can still get past it?
+
+  - id: match
+    title: Find everyone whose target was reached
+    reason:
+      kind: number
+      n: console_watches
+      says: 'A games console has {{console_watches}}. Its price moves by a dollar, and we read them all to find that almost nobody''s target was reached.'
+    idea: >-
+      Keep each product's watches sorted by target, with an index on product and target. For a new price
+      of $64, a matcher starts at the highest target and reads down: Chen $75, Asha $70. Ben's $60 is
+      below $64, so it stops there. It writes an alert row for each of the two, with the person and the price.
+      The new history row is the matcher's work: it carries a mark, "not matched", until the matcher
+      has finished with it. Only that mark ever changes. If the matcher dies, the row is still there for another to take.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Read every watch on the product'
+        verdict: 'works at a cost'
+        why: 'fine for the lamp, but the console reads {{console_watches}} at every small change'
+      - try: 'Let each watch check its own price on a timer'
+        verdict: 'works at a cost'
+        why: '{{watches}} keep asking, and nearly always nothing has changed'
+      - try: 'Sort the watches by target, and stop at the price'
+        verdict: 'our pick'
+    cost: The database keeps the index up to date each time someone adds or changes a watch. That's rare next to our looks.
+    leaves_open: The matcher can die halfway and start the row again. Tomorrow the lamp will be $60, and the matcher will read Chen and Asha again before it gets to Ben.
+    numbers: [console_watches, watches]
+    term: index
+    pictures: [map:match, target-order]
+    ask: 'The lamp is now $64. The console has {{console_watches}}. How do we find the people to tell without reading every watch?'
+    wrong:
+      - says: 'Read all the product''s watches and compare each'
+        works_at_a_cost: 'fine for the lamp, but the console reads {{console_watches}} at every small change'
+      - says: 'Look for watches whose target equals the new price'
+        breaks: 'the lamp fell from $80 to $64 and was never $70, so Asha is missed'
+    exit: The lamp falls to $64. Which watch does the matcher read last, and why does it stop there?
+
+  - id: once
+    title: Tell each person once for a drop
+    reason:
+      kind: example
+      says: 'The matcher writes Asha''s alert at 14:12 and dies before it finishes the row. The next matcher starts the row again, and finds Asha again. The day after, $60 finds her a third time.'
+    idea: >-
+      Give each watch a state: waiting or told. The index becomes product, state, target, so the matcher reads
+      only the waiting watches, and never rereads the people already told. When it finds
+      Asha's, one transaction does two things: it turns her watch to told, and it adds her alert row.
+      Both are saved or neither is. So a matcher that starts again doesn't find her.
+      The same matcher turns watches back. After a rise, it reads the told watches from the lowest target up, and those
+      now below the price wait again. A matcher may not take a history row while an older unmatched
+      row exists for that product, so changes are matched in order. And a product is now close or far by its highest waiting target.
+    moves: [break-the-step, options-with-verdicts, real-sql]
+    options:
+      - try: 'Allow one alert for each watch and price'
+        verdict: breaks
+        why: '$60 the next day is a new price, so Asha is told twice about one drop'
+      - try: 'Allow one alert for each watch, ever'
+        verdict: breaks
+        why: 'the price goes back to $80, falls again in spring, and she never hears'
+      - try: 'A state on the watch, changed together with the alert'
+        verdict: 'our pick'
+    worked: >-
+      Follow Asha's $70 through the prices. At $64 her watch turns to told, and she gets one alert. At $60
+      she's already told, so nothing happens. At $80 it's waiting again. At $66 it turns to
+      told, and she gets her second alert.
+    cost: >-
+      A price that moves between $69 and $71 all day would alert her every time it fell. So a watch goes
+      back to waiting only once the price is {{rearm_gap}} above its target. For Asha, that's $73.50.
+      And a rise that comes and goes between two looks is missed, so the next fall isn't a new drop to us.
+    leaves_open: Asha's alert is a row in our database. It isn't on her phone yet.
+    numbers: [rearm_gap]
+    term: transaction
+    pictures: [map:once, told-line, crash-match]
+    ask: The matcher dies halfway through the lamp's watches and starts again. How do we avoid a second alert for Asha?
+    wrong:
+      - says: 'Allow one alert for each watch and price'
+        breaks: 'the lamp falls to $60 the next day, a new price, and she''s told twice about one drop'
+      - says: 'Mark the watch as told, then write the alert'
+        breaks: 'a crash between the two leaves her told in our records, with no alert ever written'
+      - says: 'Keep the list of people already told in the matcher''s memory'
+        breaks: 'the matcher that starts again has an empty memory'
+    exit: Why are turning the watch to told and writing the alert one transaction?
+
+  - id: send
+    title: Get the alert to her phone
+    reason:
+      kind: example
+      says: 'A sender passes Asha''s alert to the push service, and her phone buzzes. Then the sender dies before it writes "sent". The row still says "to send".'
+    idea: >-
+      We can't tell a lost message from a lost reply, so the next sender must send again. What we can
+      do is make the second copy do little harm. Every alert has an id, made once when its row is written, and every try
+      carries that same id. A copy takes the place of one still showing on her phone, instead of adding another.
+      If she has already cleared it, she may see it again. So the promise is one alert recorded for each drop, sent at
+      least once. The sender writes "sent" only after the push service has taken the message. The message says the price
+      and when we saw it.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Write "sent" first, then send'
+        verdict: breaks
+        why: 'a crash in between means nobody ever sends it, and Asha never hears'
+      - try: 'Send first, then write "sent"'
+        verdict: breaks
+        why: 'a crash in between means a second buzz for the same drop'
+      - try: 'Send first, with the same id on every try'
+        verdict: 'our pick'
+    cost: >-
+      After such a crash the phone may buzz twice, and she may see an alert again that she had cleared. We accept
+      that over none. If the push service is down, we keep trying for {{retry_for}}, and the alert shows
+      only inside our app. Before a late try, the sender reads the confirmed price again. If it's above
+      her target, one transaction cancels the alert and turns her watch back to waiting, so the next fall reaches her.
+    leaves_open: Nothing. This is the final design.
+    numbers: [retry_for]
+    term: idempotency-key
+    pictures: [map:send, crash-send]
+    ask: The sender dies just after the push service took Asha's alert. The next sender finds a row that says "to send". What should it do?
+    wrong:
+      - says: 'Skip it, since it was probably sent'
+        breaks: 'the crash may have come just before the send, and then she never hears'
+      - says: 'Write "sent" before sending'
+        breaks: 'a crash between the two loses the alert for good'
+      - says: 'Put the send inside the database transaction'
+        breaks: 'the database can undo its own rows, but it can''t take back a buzz on her phone'
+    exit: We may send Asha's alert twice. What does she see, and why do we accept it?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-look
+      title: From a look to a confirmed price
+      lines:
+        - The scheduler finds the lamp due at 14:10, and puts it on Harbor's queue.
+        - The fetcher that holds Harbor's queue asks for the lamp and 49 other products in one request.
+        - It hands the prices to the price checker, each with the time of the look.
+        - The checker sees $64 where it knew $80. It marks $64 as pending and asks for a second look at 14:12.
+        - The second look says $64 too. In one transaction the checker changes the lamp's price and adds the history row.
+    - id: flow-alert
+      title: From a confirmed price to the phone
+      lines:
+        - A matcher takes the new history row, $64 for the lamp.
+        - It reads the waiting watches from the highest target down to $64, and finds Chen and Asha.
+        - In one transaction, it turns their watches to told and adds two alert rows, each with its own id.
+        - It marks the history row as matched.
+        - A sender takes Asha's alert and sends it to the push service with its id, then writes "sent".
+        - Her phone shows the alert. A copy with the same id takes its place if it's still showing.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: long-mistake
+    title: A wrong price that lasts an hour
+    covers: 'a mistake the second look can''t catch: a longer wait and an "unusual price" note for very large falls, a correction row added when the old price returns, how the chart and "lowest ever" leave the marked price out, and what we tell people who already got the alert'
+    pictures: [corrected]
+  - id: page-changed
+    title: Our own reading of the page breaks
+    covers: 'a shop changes its page and we read the shipping cost as the price, twice in a row, so a second look agrees; stopping a whole shop when far more of its last {{share_looks}} at close products find a new price than usual, the first few that slip through, what people see meanwhile, and telling this from a real sale; a product whose page is gone, and what our app says'
+    pictures: [shop-stopped]
+  - id: sale-night
+    title: A shop cuts every price at midnight
+    covers: 'Harbor''s limit on that night worked out: first and second looks at the close products use all of it, so the far ones wait and people see older prices; what goes first in the queue, and a small share kept for the far ones so they never stop; why the hold on a misread shop doesn''t delay a sale'
+    pictures: [sale-budget]
+  - id: crowd
+    title: One drop, 200,000 people
+    covers: 'the console reaches most of its targets at once: groups of 1,000 watches, each its own transaction, starting again after a crash, how long the push service takes at its limit, against the promise, and keeping one crowd from holding up Asha''s alert'
+    pictures: [crowd-lanes]
+  - id: new-watch
+    title: A watch added as the price falls
+    covers: 'a watch added when the price is already at or below its target, which is told at once; and Asha adding her watch in the same second the price is confirmed: save the watch first, then read the price; the checker saves the price first, then the matcher reads the watches; so at least one sees the other, and the watch''s state stops a second alert. Why both must read the main database'
+    pictures: [new-watch]
+  - id: takeover
+    title: When a machine dies or wakes up late
+    covers: 'a held queue that comes free after 30 seconds, a fetcher that stops sending when it can''t renew its hold, a stuck matcher that wakes up late and is refused by its claim number, an old look that arrives after a newer one, a second scheduler standing by, coming back without a burst, and a database copy that has every write before we act on it'
+    pictures: [late-worker]
+  - id: years
+    title: What the database carries
+    covers: 'how the scheduler finds the products that are due, and how many writes the "last checked" times make; how much the history grows in a year, splitting it by product when one database is too small, reading one chart quickly, and drawing a year with the low points kept'
+  - id: other-ways
+    title: Other ways to learn a price
+    covers: 'shops that send us a file of changes or call us, the app reporting a price a shopper is looking at and why we still check it, and a log such as Kafka between the parts'
+
+pictures:
+  - id: question
+    shows: 'The lamp''s page at Harbor, Asha''s target, and the alert on her phone'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-loop, history, fetchers, polite, batch, near, confirm, match, once, send]
+    note: 'the one program leaves at fetchers, when scheduler, queue, fetchers, price checker and app server replace it; the checker messages people until match and send take that over; polite, batch and near change words through given'
+  - id: drop-seen
+    shows: 'The lamp''s price from 13:50 to 14:20, and our looks at it'
+    kind: 'step line on a time axis, with looks as dots'
+    look: clean
+    where: one-loop
+  - id: history-rows
+    shows: 'The lamp''s looks on the left, its few history rows on the right'
+    kind: 'two tables'
+    look: sketch
+    where: history
+  - id: waiting
+    shows: 'One second of a look: a little work, then waiting; one at a time, then many at once'
+    kind: 'lanes on a time axis, animated'
+    look: sketch
+    where: fetchers
+  - id: shop-load
+    shows: 'Requests a second Harbor would get, against what it allows'
+    kind: 'bar chart to scale'
+    look: clean
+    where: polite
+  - id: shop-queues
+    shows: 'A queue for each shop, each held by one fetcher'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: polite
+  - id: batch-request
+    shows: 'One request to Harbor, carrying many product numbers, and the prices that come back'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: batch
+  - id: harbor-round
+    shows: 'One round of Harbor, one price a request and fifty'
+    kind: 'two bars to scale'
+    look: sketch
+    where: batch
+  - id: near-target
+    shows: 'The lamp and the sofa: today''s price, the highest target, and how far one ordinary drop reaches'
+    kind: 'two price scales side by side'
+    look: sketch
+    where: near
+  - id: budget
+    shows: 'Harbor''s ten requests a second, and what each part is spent on'
+    kind: 'one bar split into parts, to scale'
+    look: sketch
+    where: [near, confirm]
+    stages: [near, confirm]
+  - id: wrong-look
+    shows: 'What Harbor''s page said around 9:00, and our looks at it'
+    kind: 'timeline, two rows'
+    look: clean
+    where: confirm
+  - id: real-look
+    shows: 'What Harbor''s page said around 14:00, and our looks at it'
+    kind: 'timeline, two rows'
+    look: clean
+    where: confirm
+  - id: alert-clock
+    shows: 'From a drop to an alert, slowest case: the wait for a look, the second look, telling people'
+    kind: 'bands on a time axis'
+    look: clean
+    where: confirm
+  - id: target-order
+    shows: 'The lamp''s four watches sorted by target, read down to $64'
+    kind: 'sorted list, step-through'
+    look: sketch
+    where: match
+  - id: told-line
+    shows: 'Asha''s watch as the lamp goes $80, $64, $60, $80, $66'
+    kind: 'step-through of prices and the watch''s state'
+    look: sketch
+    where: once
+  - id: crash-match
+    shows: 'A matcher dies halfway, and the next one takes the same row'
+    kind: sequence
+    look: sketch
+    where: once
+  - id: crash-send
+    shows: 'A sender dies after sending; the next one sends the same id'
+    kind: sequence
+    look: sketch
+    where: send
+  - id: flow-look
+    shows: 'From a look to a confirmed price'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-alert
+    shows: 'From a confirmed price to the phone'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: products, watches, history, alerts, and each shop''s queue'
+    kind: tables
+    look: clean
+    where: final
+  - id: corrected
+    shows: 'An hour-long mistake in the history, and the row that marks it'
+    kind: 'price line with a marked part'
+    look: clean
+    where: 'go deeper'
+  - id: shop-stopped
+    shows: 'The share of a shop''s prices that moved, on a normal day and after its page changed'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: sale-budget
+    shows: 'Harbor''s ten requests a second on a sale night, against a normal day'
+    kind: 'two bars split into parts, to scale'
+    look: sketch
+    where: 'go deeper'
+  - id: crowd-lanes
+    shows: 'The console''s crowd and Asha''s alert, side by side'
+    kind: 'lanes on a time axis'
+    look: clean
+    where: 'go deeper'
+  - id: new-watch
+    shows: 'Asha saves a watch while the price is being confirmed'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: late-worker
+    shows: 'A stuck matcher wakes up after another took its row'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
