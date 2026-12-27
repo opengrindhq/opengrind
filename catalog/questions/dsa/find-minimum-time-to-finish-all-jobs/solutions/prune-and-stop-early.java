@@ -7,17 +7,19 @@ class Solution {
     private long best, lower;
 
     public int minimumTimeRequired(int[] jobs, int k) {
-        Arrays.sort(jobs);
-        this.jobs = new int[jobs.length];
-        for (int i = 0; i < jobs.length; i++) {
-            this.jobs[i] = jobs[jobs.length - 1 - i];  // largest first
-        }
+        int n = jobs.length;
+        int[] ascending = jobs.clone();
+        Arrays.sort(ascending);
+        this.jobs = new int[n];
         long total = 0;
-        for (int job : jobs) total += job;
+        for (int i = 0; i < n; i++) {
+            this.jobs[i] = ascending[n - 1 - i];  // largest first
+            total += jobs[i];
+        }
         this.k = k;
-        this.loads = new long[k];
-        this.best = total;
-        this.lower = Math.max(this.jobs[0], (total + k - 1) / k);
+        lower = Math.max(this.jobs[0], (total + k - 1) / k);  // no split can finish sooner than this
+        loads = new long[k];
+        best = total;  // one worker doing every job
         place(0, 0);
         return (int) best;
     }
@@ -30,13 +32,14 @@ class Solution {
         }
         Set<Long> tried = new HashSet<>();
         for (int w = 0; w < k; w++) {
+            long load = loads[w];
             // Workers with the same total are interchangeable, so one try is enough.
-            if (!tried.add(loads[w])) continue;
-            long newLoad = loads[w] + jobs[i];
+            if (!tried.add(load)) continue;
+            long newLoad = load + jobs[i];
             if (newLoad >= best) continue;
             loads[w] = newLoad;
             place(i + 1, Math.max(busiest, newLoad));
-            loads[w] -= jobs[i];
+            loads[w] = load;
             if (best == lower) return;
         }
     }

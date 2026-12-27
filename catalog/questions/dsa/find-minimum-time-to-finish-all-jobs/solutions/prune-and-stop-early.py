@@ -1,30 +1,33 @@
 def minimum_time_required(jobs: list[int], k: int) -> int:
     jobs = sorted(jobs, reverse=True)
     n = len(jobs)
+    total = sum(jobs)
+    lower = max(jobs[0], -(-total // k))  # no split can finish sooner than this
     loads = [0] * k
-    best = [sum(jobs)]
-    lower = max(jobs[0], -(-sum(jobs) // k))
+    best = total  # one worker doing every job
 
     def place(i: int, busiest: int) -> None:
-        if busiest >= best[0]:
+        nonlocal best
+        if busiest >= best:
             return
         if i == n:
-            best[0] = busiest
+            best = busiest
             return
         tried = set()
         for w in range(k):
+            load = loads[w]
             # Workers with the same total are interchangeable, so one try is enough.
-            if loads[w] in tried:
+            if load in tried:
                 continue
-            tried.add(loads[w])
-            new_load = loads[w] + jobs[i]
-            if new_load >= best[0]:
+            tried.add(load)
+            new_load = load + jobs[i]
+            if new_load >= best:
                 continue
             loads[w] = new_load
             place(i + 1, max(busiest, new_load))
-            loads[w] -= jobs[i]
-            if best[0] == lower:
+            loads[w] = load
+            if best == lower:
                 return
 
     place(0, 0)
-    return best[0]
+    return best
