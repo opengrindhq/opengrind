@@ -1,0 +1,162 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design shared playlists for a music app. An owner invites friends to add, move and remove songs together, everyone with the list open sees each change, and no song is lost or out of order. At peak there are {{opens_peak}} and {{edits_peak}}. Say how the order is stored, how edits at the same time are handled, how opening stays fast, and who may do what.
+plan:
+- part: 'Scope: who sees, who edits, how fresh, and clashes'
+  minutes: 5
+- part: A saved list, then two people editing it
+  minutes: 8
+- part: The order, two edits at once, and a resend
+  minutes: 12
+- part: Who may edit, live screens and missed edits
+  minutes: 10
+- part: Fast opens, and one playlist everybody opens
+  minutes: 10
+checkpoints:
+- id: two-changes
+  case: Maya adds Ember at the end while Leo moves Dune to the top. Neither phone has heard of the other's change. Are both changes there afterwards?
+  passes: Yes. Each phone sends only its edit, and the server applies it to the list as it is now.
+  steps: [send-edits]
+  hints:
+  - What did Leo's phone send, and did it know about Ember?
+  - A whole list says more than Leo did.
+  - Send the edit, such as "move Dune to the top", and apply it to the current list.
+- id: third-song
+  case: Leo removes the third song, Comet. A moment earlier, Maya added Ember at the top. Which song goes?
+  passes: Comet. The edit names that entry by its own id, wherever it now stands.
+  steps: [entry-ids]
+  hints:
+  - What's third by the time his edit arrives?
+  - The song's id won't do if a song can be in the list twice.
+  - Give every entry an id when it's added, and name entries by it.
+- id: long-drag
+  case: In a list of {{max_songs}}, Leo drags the last song to just after the first. How many entries change?
+  passes: One. Its order key becomes a value between its two new neighbours.
+  steps: [order-keys]
+  hints:
+  - Why do the other songs' numbers have to change?
+  - You only need the numbers for sorting.
+  - Sort by a key that leaves gaps, and take the middle of the two neighbours.
+- id: same-spot
+  case: Maya and Leo each add a song just after Breeze, and two servers read the gap at the same moment. Do the two songs get different keys?
+  passes: Yes. The second save is refused, because the playlist's version has moved. That server reads again, and picks a new key.
+  steps: [same-gap]
+  hints:
+  - What did each server know when it picked the key?
+  - The second one has to find out at the moment it saves.
+  - Give each playlist a version, and save only if it's still the one you read.
+- id: last-place
+  case: A playlist is one song short of its limit, and Maya and Leo each add a song at the same moment. How long is it afterwards?
+  passes: Exactly at the limit. The count is checked in the same save as the version, so the second add is refused, and its maker is told the list is full.
+  steps: [same-gap]
+  hints:
+  - What did each server count, and when?
+  - Counting first and saving later leaves a gap between them.
+  - Keep the count on the playlist's row, and check it in the same transaction as the save.
+- id: same-song
+  case: Two people move the same song at once, to different places. Can it end up in the list twice?
+  passes: No. It has one row and one key, and the later move wins, on every screen.
+  steps: [same-gap]
+  hints:
+  - How many rows does one entry have?
+  - Edits to one playlist happen one after another.
+  - A move changes the entry's key, and doesn't remove and add it.
+- id: lost-reply
+  case: The server saves "add Fable", and the reply is lost. The phone sends it again. How many times is Fable in the list?
+  passes: Once. The edit's id is already in the edits table, so the server answers "saved" and changes nothing.
+  steps: [resend]
+  hints:
+  - Can the server tell this from Leo adding Fable twice on purpose?
+  - Only the phone knows that it's the same edit.
+  - The phone gives each edit an id, and the server stores it in the same transaction.
+- id: removed-friend
+  case: Nora's edit is on a server that has just checked her role. Maya removes her, and that is saved first. Does Nora's edit go in?
+  passes: No. Removing her moved the playlist's version, so the save is refused, and the next check finds no role.
+  steps: [access]
+  hints:
+  - What happened between the check and the save?
+  - The check and the save must be one step.
+  - Make a change of members move the same version that every save checks.
+- id: other-server
+  case: Maya's edit is saved by one server, and Priya's phone is connected to another. How does it reach her screen, and in the right order?
+  passes: The edit is published on the playlist's channel, and every live server with it open passes it on. It carries the key the server chose.
+  steps: [live]
+  hints:
+  - Does the first server know where Priya is connected?
+  - The servers that hold connections can listen for playlists they have open.
+  - Publish each saved edit once, with its version and its order key.
+- id: missed-edit
+  case: One pushed edit is lost, and it was the last one of the day. Does Priya's screen ever show it?
+  passes: Yes, within {{check_every}}. Live servers compare versions with the database, and fetch the edits that are missing.
+  steps: [catch-up]
+  hints:
+  - A later number would show the hole. What if there's no later number?
+  - Something has to ask now and then.
+  - Compare the version on screen with the database's, and read the missing edits.
+- id: old-list
+  case: A slow server read the list at version 44. Leo's edit makes 45. Then the slow server saves its list in the cache. What does the next person see?
+  passes: Version 45. The old list was saved under a name that says 44, and nobody asks for that.
+  steps: [ready-copy]
+  hints:
+  - Does the cache know which list is newer?
+  - One name for two different lists is the trouble.
+  - Put the version in the copy's name, and read the current version first.
+- id: private-list
+  case: Priya is taken off a private playlist. Its list is still in the cache. Can she open it?
+  passes: No. Her role is read from the database on every open, before the cached list is used.
+  steps: [ready-copy, access]
+  hints:
+  - What does the cached copy say about who may see it?
+  - Rights change without the songs changing.
+  - Never cache rights with the songs. Check the role first.
+- id: front-page
+  case: '{{fan_opens}} arrive for one public playlist. How many reach your database?'
+  passes: Only the questions from servers near the fans, about {{cdn_asks}}. It doesn't grow with the number of fans.
+  steps: [front-page]
+  hints:
+  - Does the answer depend on which fan is asking?
+  - A copy that lasts a few seconds is fresh enough for fans.
+  - Let servers near the fans keep the version for {{pointer_s}}, and send one request when it runs out.
+- id: private-again
+  case: Maya makes a public playlist private. For how long can a stranger still fetch its songs?
+  passes: Seconds as a rule, since the copies are dropped. At worst {{songs_s}}, because every copy has a time limit, even while your own servers don't answer.
+  steps: [front-page]
+  hints:
+  - Where are there copies that you don't control?
+  - You can ask for them to be dropped, but that message can be lost.
+  - Give every copy a time limit, and hold to it even when your servers are down.
+- id: dead-database
+  case: The database machine dies just after Leo's phone heard "saved". Is his edit still there?
+  passes: Yes. The database answered only once a second machine had it. Before the switch, every standby stops taking copies from the old machine, and the one that's ahead takes over.
+  steps: [resend, failover]
+  hints:
+  - Where was the edit when the answer went out?
+  - A copy made a moment later might miss it.
+  - Wait for a second machine before saying "saved".
+self_check:
+  mid:
+  - I asked who may see and edit, and what should happen on a clash.
+  - My phones send single edits, and the list has a row for each song.
+  - Two edits at the same spot both survive, in one clear order.
+  - I check roles on the server for every edit.
+  - I push edits to open screens, and don't read every row on every open.
+  senior:
+  - My edits name an entry by its own id, not by its place.
+  - Moving a song changes one row, even in the longest list.
+  - A resent edit is saved once.
+  - A removed friend can't slip an edit in between the check and the save.
+  - A lost message is noticed, and a cached copy is never the wrong list.
+  staff:
+  - I can say what the version number does in each part of the design.
+  - I said how long a private list can still be fetched after it was public.
+  - I covered a database that dies after "saved", and a live server whose phones all come back.
+  - I said when one stored list per playlist would be the better answer.
+variants:
+- id: queue
+  title: A shared party queue
+  change: Everyone at a party adds songs to one queue, and the song that's playing leaves it. What changes when the top of the list keeps moving?
+- id: votes
+  title: Songs ordered by votes
+  change: Guests vote songs up and down, and the list sorts itself by votes. Do you still need a stored order? What happens when two votes arrive together?
+- id: no-server
+  title: Phones with no server between them
+  change: Two phones share a playlist over a direct link, with no server to decide an order. How do both end up with the same list?
