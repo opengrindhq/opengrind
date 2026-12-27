@@ -1,6 +1,10 @@
-You are given a grid `mat` with `m` rows and `n` columns, and a number `threshold`. A square piece of the grid is a block of cells with the same number of rows and columns. Its side length is the number of cells along one edge, so a block of 3 rows and 3 columns has side length 3.
+You are given a grid `mat` of integers with `m` rows and `n` columns, and an integer `threshold`. No number in the grid is negative.
 
-Find the largest side length of a square piece whose cells add up to at most `threshold`. Return that side length. If no square piece fits, return 0.
+A square is a block of neighbouring cells with as many rows as columns. Its side length is that number of rows.
+
+Return the largest side length of a square whose cells add up to at most `threshold`. A sum equal to `threshold` is allowed. If no square fits, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
