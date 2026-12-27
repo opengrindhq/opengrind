@@ -1,6 +1,13 @@
-You are given an array `arr` of `N` positive integers. Build a new array of the same length. For each position `i` before the last one, the new value is `arr[i]` XOR `arr[i + 1]`, where both values are taken from the original array. The last position keeps its own value. Return the new array.
+You are given an array `arr` of `N` positive integers. Build a new array of the same length:
 
-XOR means the bitwise exclusive or of two integers.
+- For each position `i` before the last, the new value is `arr[i] ^ arr[i + 1]`. Both values are the original ones in `arr`.
+- The last position keeps its own value.
+
+Here `^` is bitwise XOR: each bit (binary digit) of the result is `1` where the two bits differ, and `0` where they are the same.
+
+<figure data-figure="question"></figure>
+
+Return the new array. If `arr` has one element, the new array holds just that element.
 
 ## Constraints
 
