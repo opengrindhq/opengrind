@@ -162,15 +162,14 @@ def drawn_figures(q_dir, board, statement, editorial):
         fig = written.get(fid)
         if fig is None:
             sys.exit(f"{q_dir.name}: its text places figure {fid}, which figures.yaml doesn't have")
-        label = fig.get("caption") or fig.get("title") or fid
         if (fig.get("data") or {}).get("run"):
-            got = wf.sketch_run(board, fig, label=label)
+            got = wf.sketch_run(board, fig, words=True)
         else:
-            got = wf.sketch({"look": "sketch", **fig}, label=label, facts=facts_for(q_dir, board["facts"], (fig.get("data") or {}).get("test")))
+            got = wf.sketch({"look": "sketch", **fig}, facts=facts_for(q_dir, board["facts"], (fig.get("data") or {}).get("test")), words=True)
         if not got.get("svg"):
             sys.exit(f"{q_dir.name}: figure {fid} can't be drawn: {'; '.join(got.get('problems') or [])}")
         stages = got.get("stages") or []
-        out.append({"id": fid, "kind": "drawn", "svg": got["svg"], "caption": fig.get("caption") or "", "alt": fig.get("alt") or "", "drawn": True,
+        out.append({"id": fid, "kind": "drawn", "svg": got["svg"], "caption": got["caption"], "alt": got["alt"], "drawn": True,
                     "at": at, **({"steps": len(stages)} if len(stages) > 1 else {}),
                     **({"opens": "start"} if (fig.get("data") or {}).get("run") else {})})
     return out
