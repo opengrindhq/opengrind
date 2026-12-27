@@ -1,10 +1,12 @@
-Build a class `StreamSet` that handles a stream of integers, one call at a time.
+Integers arrive in a stream, one at a time. Between arrivals, you are asked whether a given integer has arrived yet.
 
-`StreamSet()` starts with an empty stream.
-`add(value)` records that `value` has arrived.
-`contains(value)` returns true if `value` has arrived at some earlier call, and false otherwise.
+Build a class `StreamSet`:
 
-Calls happen in the order given. A query only sees arrivals made before it. Adding a value that has already arrived changes nothing.
+- `StreamSet()` starts with an empty stream.
+- `add(value)` records that `value` has arrived. If it has arrived before, nothing changes.
+- `contains(value)` returns true if `value` was added by an earlier call, and false otherwise. Asking about a value does not record it.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
