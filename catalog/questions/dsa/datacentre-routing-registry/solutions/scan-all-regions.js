@@ -1,3 +1,5 @@
+const EARTH_RADIUS_KM = 6371;
+
 class RoutingRegistry {
     constructor() {
         this.regions = new Map();
@@ -18,13 +20,13 @@ class RoutingRegistry {
 
     nearest(lat, lon) {
         let bestName = null;
-        let bestDist = 0;
+        let bestDistance = 0;
         for (const [name, r] of this.regions) {
             if (!r.healthy || r.capacity <= 0) continue;
-            const d = haversineKm(lat, lon, r.lat, r.lon);
-            if (bestName === null || d < bestDist || (d === bestDist && name < bestName)) {
+            const distance = haversineKm(lat, lon, r.lat, r.lon);
+            if (bestName === null || distance < bestDistance || (distance === bestDistance && name < bestName)) {
                 bestName = name;
-                bestDist = d;
+                bestDistance = distance;
             }
         }
         return bestName === null ? "none" : bestName;
@@ -36,6 +38,12 @@ function haversineKm(lat1, lon1, lat2, lon2) {
     const p1 = toRad(lat1), p2 = toRad(lat2);
     const dp = p2 - p1;
     const dl = toRad(lon2 - lon1);
-    const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
-    return 2 * 6371.0 * Math.asin(Math.sqrt(a));
+    const northSouth = Math.sin(dp / 2) ** 2;
+    const across = Math.sin(dl / 2) ** 2;
+    // East-west gaps shrink toward the poles.
+    const shrink = Math.cos(p1) * Math.cos(p2);
+    const eastWest = shrink * across;
+    // Rounding can push the sum just past 1 for opposite points.
+    const a = Math.min(1, northSouth + eastWest);
+    return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(a));
 }

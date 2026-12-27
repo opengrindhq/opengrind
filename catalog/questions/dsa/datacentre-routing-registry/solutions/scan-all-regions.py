@@ -1,12 +1,20 @@
 import math
 
+EARTH_RADIUS_KM = 6371.0
+
 
 def haversine_km(lat1, lon1, lat2, lon2):
     p1, p2 = math.radians(lat1), math.radians(lat2)
     dp = p2 - p1
     dl = math.radians(lon2 - lon1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * 6371.0 * math.asin(math.sqrt(min(1.0, a)))
+    north_south = math.sin(dp / 2) ** 2
+    across = math.sin(dl / 2) ** 2
+    # East-west gaps shrink toward the poles.
+    shrink = math.cos(p1) * math.cos(p2)
+    east_west = shrink * across
+    # Rounding can push the sum just past 1 for opposite points.
+    a = min(1.0, north_south + east_west)
+    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(a))
 
 
 class RoutingRegistry:
@@ -26,12 +34,14 @@ class RoutingRegistry:
         return True
 
     def nearest(self, lat, lon):
-        best = None
+        best_name = None
+        best_distance = None
         for name, (rlat, rlon, capacity, healthy) in self.regions.items():
             if not healthy or capacity <= 0:
                 continue
-            # Comparing (distance, name) pairs breaks exact ties by name.
-            key = (haversine_km(lat, lon, rlat, rlon), name)
-            if best is None or key < best:
-                best = key
-        return "none" if best is None else best[1]
+            distance = haversine_km(lat, lon, rlat, rlon)
+            if (best_name is None or distance < best_distance
+                    or (distance == best_distance and name < best_name)):
+                best_name = name
+                best_distance = distance
+        return "none" if best_name is None else best_name

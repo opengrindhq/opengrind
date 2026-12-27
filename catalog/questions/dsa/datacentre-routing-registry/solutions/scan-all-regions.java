@@ -12,14 +12,21 @@ class RoutingRegistry {
         }
     }
 
+    private static final double EARTH_RADIUS_KM = 6371.0;
     private final Map<String, Region> regions = new HashMap<>();
 
     private static double haversineKm(double lat1, double lon1, double lat2, double lon2) {
         double p1 = Math.toRadians(lat1), p2 = Math.toRadians(lat2);
         double dp = p2 - p1;
         double dl = Math.toRadians(lon2 - lon1);
-        double a = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
-        return 2 * 6371.0 * Math.asin(Math.sqrt(a));
+        double northSouth = Math.sin(dp / 2) * Math.sin(dp / 2);
+        double across = Math.sin(dl / 2) * Math.sin(dl / 2);
+        // East-west gaps shrink toward the poles.
+        double shrink = Math.cos(p1) * Math.cos(p2);
+        double eastWest = shrink * across;
+        // Rounding can push the sum just past 1 for opposite points.
+        double a = Math.min(1.0, northSouth + eastWest);
+        return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(a));
     }
 
     public boolean addRegion(String name, double lat, double lon, int capacity) {
@@ -37,15 +44,15 @@ class RoutingRegistry {
 
     public String nearest(double lat, double lon) {
         String bestName = null;
-        double bestDist = 0;
+        double bestDistance = 0;
         for (Map.Entry<String, Region> e : regions.entrySet()) {
             Region r = e.getValue();
             if (!r.healthy || r.capacity <= 0) continue;
             String name = e.getKey();
-            double d = haversineKm(lat, lon, r.lat, r.lon);
-            if (bestName == null || d < bestDist || (d == bestDist && name.compareTo(bestName) < 0)) {
+            double distance = haversineKm(lat, lon, r.lat, r.lon);
+            if (bestName == null || distance < bestDistance || (distance == bestDistance && name.compareTo(bestName) < 0)) {
                 bestName = name;
-                bestDist = d;
+                bestDistance = distance;
             }
         }
         return bestName == null ? "none" : bestName;
