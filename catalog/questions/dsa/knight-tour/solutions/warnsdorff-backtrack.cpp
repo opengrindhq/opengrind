@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <tuple>
+#include <utility>
 #include <vector>
 using namespace std;
 
@@ -16,28 +17,24 @@ public:
     }
 
 private:
-    static bool isFree(const vector<vector<int>>& board, int n, int m, int r, int c) {
-        return r >= 0 && r < n && c >= 0 && c < m && board[r][c] == 0;
-    }
-
-    static int openMoves(const vector<vector<int>>& board, int n, int m, int r, int c) {
-        int count = 0;
-        for (int k = 0; k < 8; k++)
-            if (isFree(board, n, m, r + DR[k], c + DC[k])) count++;
-        return count;
+    // The squares one jump from (r, c) that hold no label yet.
+    static vector<pair<int, int>> unused(const vector<vector<int>>& board, int n, int m, int r, int c) {
+        vector<pair<int, int>> squares;
+        for (int k = 0; k < 8; k++) {
+            int nr = r + DR[k], nc = c + DC[k];
+            if (nr >= 0 && nr < n && nc >= 0 && nc < m && board[nr][nc] == 0) squares.push_back({nr, nc});
+        }
+        return squares;
     }
 
     static bool extend(vector<vector<int>>& board, int n, int m, int r, int c, int step) {
-        if (step > n * m) return true;
+        int total = n * m;
+        if (step > total) return true;
         vector<tuple<int, int, int>> options;
-        for (int k = 0; k < 8; k++) {
-            int nr = r + DR[k], nc = c + DC[k];
-            if (isFree(board, n, m, nr, nc))
-                options.push_back(make_tuple(openMoves(board, n, m, nr, nc), nr, nc));
-        }
+        for (auto [nr, nc] : unused(board, n, m, r, c))
+            options.push_back({(int)unused(board, n, m, nr, nc).size(), nr, nc});
         sort(options.begin(), options.end());
-        for (const auto& opt : options) {
-            int nr = get<1>(opt), nc = get<2>(opt);
+        for (auto [ways, nr, nc] : options) {
             board[nr][nc] = step;
             if (extend(board, n, m, nr, nc, step + 1)) return true;
             board[nr][nc] = 0;

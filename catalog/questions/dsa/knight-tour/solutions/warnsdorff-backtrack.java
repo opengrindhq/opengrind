@@ -11,31 +11,28 @@ class Solution {
         return none;
     }
 
-    private static boolean isFree(int[][] board, int n, int m, int r, int c) {
-        return r >= 0 && r < n && c >= 0 && c < m && board[r][c] == 0;
-    }
-
-    private static int openMoves(int[][] board, int n, int m, int r, int c) {
-        int count = 0;
+    // The squares one jump from (r, c) that hold no label yet.
+    private static List<int[]> unused(int[][] board, int n, int m, int r, int c) {
+        List<int[]> squares = new ArrayList<>();
         for (int k = 0; k < 8; k++) {
-            if (isFree(board, n, m, r + DR[k], c + DC[k])) count++;
+            int nr = r + DR[k], nc = c + DC[k];
+            if (nr >= 0 && nr < n && nc >= 0 && nc < m && board[nr][nc] == 0) squares.add(new int[]{nr, nc});
         }
-        return count;
+        return squares;
     }
 
     private static boolean extend(int[][] board, int n, int m, int r, int c, int step) {
-        if (step > n * m) return true;
+        int total = n * m;
+        if (step > total) return true;
         List<int[]> options = new ArrayList<>();
-        for (int k = 0; k < 8; k++) {
-            int nr = r + DR[k], nc = c + DC[k];
-            if (isFree(board, n, m, nr, nc)) {
-                options.add(new int[]{openMoves(board, n, m, nr, nc), nr, nc});
-            }
+        for (int[] square : unused(board, n, m, r, c)) {
+            int ways = unused(board, n, m, square[0], square[1]).size();
+            options.add(new int[]{ways, square[0], square[1]});
         }
         options.sort((a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0])
                 : a[1] != b[1] ? Integer.compare(a[1], b[1]) : Integer.compare(a[2], b[2]));
-        for (int[] opt : options) {
-            int nr = opt[1], nc = opt[2];
+        for (int[] option : options) {
+            int nr = option[1], nc = option[2];
             board[nr][nc] = step;
             if (extend(board, n, m, nr, nc, step + 1)) return true;
             board[nr][nc] = 0;

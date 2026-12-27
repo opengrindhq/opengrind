@@ -1,0 +1,36 @@
+class Solution {
+    private static final int[] DR = {1, 2, 2, 1, -1, -2, -2, -1};
+    private static final int[] DC = {2, 1, -1, -2, -2, -1, 1, 2};
+
+    public int[][] knightTour(int n, int m) {
+        int[][] board = new int[n][m];
+        board[0][0] = 1;
+        if (extend(board, n, m, 0, 0, 2)) return board;
+        int[][] none = new int[n][m];
+        for (int[] row : none) Arrays.fill(row, -1);
+        return none;
+    }
+
+    // The squares one jump from (r, c) that hold no label yet.
+    private static List<int[]> unused(int[][] board, int n, int m, int r, int c) {
+        List<int[]> squares = new ArrayList<>();
+        for (int k = 0; k < 8; k++) {
+            int nr = r + DR[k], nc = c + DC[k];
+            if (nr >= 0 && nr < n && nc >= 0 && nc < m && board[nr][nc] == 0) squares.add(new int[]{nr, nc});
+        }
+        return squares;
+    }
+
+    private static boolean extend(int[][] board, int n, int m, int r, int c, int step) {
+        int total = n * m;
+        if (step > total) return true;
+        List<int[]> options = unused(board, n, m, r, c);
+        for (int[] option : options) {
+            int nr = option[0], nc = option[1];
+            board[nr][nc] = step;
+            if (extend(board, n, m, nr, nc, step + 1)) return true;
+            board[nr][nc] = 0;
+        }
+        return false;
+    }
+}

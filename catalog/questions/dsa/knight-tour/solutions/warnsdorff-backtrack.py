@@ -3,21 +3,15 @@ def knight_tour(n: int, m: int) -> list[list[int]]:
     board = [[0] * m for _ in range(n)]
     total = n * m
 
-    def free(r, c):
-        return 0 <= r < n and 0 <= c < m and board[r][c] == 0
-
-    def open_moves(r, c):
-        return sum(1 for dr, dc in moves if free(r + dr, c + dc))
+    def unused(r, c):
+        # The squares one jump from (r, c) that hold no label yet.
+        return [(r + dr, c + dc) for dr, dc in moves
+                if 0 <= r + dr < n and 0 <= c + dc < m and board[r + dr][c + dc] == 0]
 
     def extend(r, c, step):
         if step > total:
             return True
-        options = []
-        for dr, dc in moves:
-            nr, nc = r + dr, c + dc
-            if free(nr, nc):
-                options.append((open_moves(nr, nc), nr, nc))
-        options.sort()
+        options = sorted((len(unused(nr, nc)), nr, nc) for nr, nc in unused(r, c))
         for _, nr, nc in options:
             board[nr][nc] = step
             if extend(nr, nc, step + 1):
