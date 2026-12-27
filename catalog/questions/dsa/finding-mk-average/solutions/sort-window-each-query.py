@@ -17,4 +17,5 @@ class MKAverage:
             return -1
         ordered = sorted(self.window)
         kept = ordered[self.k:self.m - self.k]
-        return sum(kept) // len(kept)
+        middle = sum(kept)
+        return middle // len(kept)

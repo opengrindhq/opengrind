@@ -7,28 +7,33 @@ class MKAverage {
         this.window = [];
         this.head = 0;  // the window is a queue: window[head] is the oldest number
         this.total = 0;
-        this.counts = new Array(LIMIT + 1).fill(0);  // Fenwick tree: how many numbers per range
-        this.sums = new Array(LIMIT + 1).fill(0);    // Fenwick tree: the sum of those numbers
+        this.counts = new Array(LIMIT + 1).fill(0);  // Fenwick tree: how many of the window's numbers each block holds
+        this.sums = new Array(LIMIT + 1).fill(0);    // Fenwick tree: what those numbers add up to
     }
 
     update(value, change) {
+        const worth = change * value;
         for (let i = value; i <= LIMIT; i += i & -i) {
             this.counts[i] += change;
-            this.sums[i] += change * value;
+            this.sums[i] += worth;
         }
     }
 
     sumSmallest(c) {
-        let pos = 0, count = 0, sum = 0;
+        // Take every block that keeps the count below c. The next value fills the places left.
+        let pos = 0, count = 0, taken = 0;
         for (let step = 1 << 16; step > 0; step >>= 1) {
             const nxt = pos + step;
             if (nxt <= LIMIT && count + this.counts[nxt] < c) {
-                pos = nxt;
                 count += this.counts[nxt];
-                sum += this.sums[nxt];
+                taken += this.sums[nxt];
+                pos = nxt;
             }
         }
-        return sum + (c - count) * (pos + 1);
+        const value = pos + 1;
+        const rest = (c - count) * value;
+        const smallest = taken + rest;
+        return smallest;
     }
 
     addElement(num) {
@@ -46,6 +51,8 @@ class MKAverage {
         if (this.window.length - this.head < this.m) return -1;
         const small = this.sumSmallest(this.k);
         const large = this.total - this.sumSmallest(this.m - this.k);
-        return Math.floor((this.total - small - large) / (this.m - 2 * this.k));
+        const middle = this.total - small - large;
+        const kept = this.m - 2 * this.k;
+        return Math.floor(middle / kept);
     }
 }
