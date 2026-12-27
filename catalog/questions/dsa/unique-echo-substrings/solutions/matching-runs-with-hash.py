@@ -14,13 +14,18 @@ def distinct_echo_substrings(text: str) -> int:
         # run counts how many letters in a row match the letter `half` places later.
         run = 0
         for j in range(n - half):
-            if text[j] == text[j + half]:
+            ahead = j + half
+            if text[j] == text[ahead]:
                 run += 1
                 if run >= half:
                     start = j - half + 1
-                    end = start + 2 * half
-                    a = (h1[end] - h1[start] * p1[2 * half]) % M1
-                    b = (h2[end] - h2[start] * p2[2 * half]) % M2
+                    length = 2 * half
+                    end = start + length
+                    # The echo's hash: everything up to its end, less the front before it pushed along `length` places.
+                    front1 = h1[start] * p1[length] % M1
+                    front2 = h2[start] * p2[length] % M2
+                    a = (h1[end] - front1) % M1
+                    b = (h2[end] - front2) % M2
                     seen.add(a * M2 + b)
             else:
                 run = 0

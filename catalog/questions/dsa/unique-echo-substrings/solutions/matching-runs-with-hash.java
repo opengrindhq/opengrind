@@ -16,12 +16,16 @@ class Solution {
         for (int half = 1; half <= n / 2; half++) {
             int run = 0;
             for (int j = 0; j + half < n; j++) {
-                if (text.charAt(j) == text.charAt(j + half)) {
+                int ahead = j + half;
+                if (text.charAt(j) == text.charAt(ahead)) {
                     run++;
                     if (run >= half) {
-                        int start = j - half + 1, end = start + 2 * half;
-                        long a = ((h1[end] - h1[start] * p1[2 * half]) % M1 + M1) % M1;
-                        long b = ((h2[end] - h2[start] * p2[2 * half]) % M2 + M2) % M2;
+                        int start = j - half + 1, length = 2 * half, end = start + length;
+                        // The echo's hash: everything up to its end, less the front before it pushed along `length` places.
+                        long front1 = h1[start] * p1[length] % M1;
+                        long front2 = h2[start] * p2[length] % M2;
+                        long a = (h1[end] - front1 + M1) % M1;
+                        long b = (h2[end] - front2 + M2) % M2;
                         seen.add(a * M2 + b);
                     }
                 } else {
