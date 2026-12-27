@@ -4,6 +4,7 @@ def merge_in_place(first: list[int], second: list[int]) -> None:
     while gap > 0:
         for i in range(n + m - gap):
             j = i + gap
+            # Positions n and up live in second, at position - n.
             a = first[i] if i < n else second[i - n]
             b = first[j] if j < n else second[j - n]
             if a > b:
