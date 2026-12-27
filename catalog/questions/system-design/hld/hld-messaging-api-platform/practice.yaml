@@ -1,0 +1,161 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a platform that businesses use to send chat messages to their customers. A business sends a template message to one person or a list, sees the status of each one, and gets the replies.
+  About {{businesses}} share it. A chat network you don't own carries the messages, and takes {{network_rate}} from all of you together. One sale can be {{sale}}.
+plan:
+- part: 'Scope: who owns the network, and what a plan limits'
+  minutes: 5
+- part: One message out, answered early and safe to repeat
+  minutes: 10
+- part: Receipts and replies back
+  minutes: 8
+- part: A big sale beside one small message
+  minutes: 14
+- part: Limits, and a slow network
+  minutes: 8
+checkpoints:
+- id: slow-answer
+  case: The network takes ten seconds to answer. How long does Lark's call to you take?
+  passes: Only as long as saving a row and queueing its id. A worker waits for the network, and Lark doesn't.
+  steps: [accept-first]
+  hints:
+  - What must be done before you can honestly say yes to Lark?
+  - Taking a message and sending it are two jobs.
+  - Save the row, queue its id, answer "accepted", and let workers call the network.
+- id: crash-after-yes
+  case: Your server says "accepted" and crashes a moment later. Does Ravi still get the offer?
+  passes: Yes. The row was saved before the answer, and a sweep finds an accepted row that no queue holds, even if the queue came back empty.
+  steps: [accept-first, queues-lost]
+  hints:
+  - What was already safe when you answered?
+  - If the queue lost the id, where else could you find the message?
+  - Save before you answer, and let a small job look for accepted rows that have sat too long.
+- id: two-workers
+  case: One id is on the queue twice, and two workers take it at the same moment. How many offers does Ravi get?
+  passes: One. A worker claims the row in one atomic update, and only one can win.
+  steps: [accept-first]
+  hints:
+  - What could a worker change before it calls the network?
+  - The check and the change must be the same step.
+  - Turn the row from accepted to sending only if it's still accepted. The one that changes a row sends.
+- id: called-twice
+  case: Lark never got your answer, and calls again with the same offer. Both calls may even arrive together. How many rows are there?
+  passes: One. Lark's reference comes with both calls, and a unique index refuses the second insert.
+  steps: [once]
+  hints:
+  - Which side knows that the second call is a repeat?
+  - Looking first and inserting after leaves a gap for the other call.
+  - Keep one row for each business, customer and reference, with a unique index.
+- id: read-first
+  case: '"Read" arrives, and then "delivered". What does the row say?'
+  passes: Read. A status only moves forward, so the late receipt changes nothing.
+  steps: [receipts]
+  hints:
+  - Which of the two says more?
+  - Give the statuses an order.
+  - Update only if the row's status is an earlier one, in one statement.
+- id: untold-news
+  case: You save "delivered" and crash before you tell Lark. Does Lark ever hear of it?
+  passes: Yes. The same write marked the row as not yet posted, and a worker posts every marked row.
+  steps: [receipts]
+  hints:
+  - After the restart, how would you know that Lark wasn't told?
+  - Something must be saved in the same write as the status.
+  - Mark the row "not yet posted" in that write, and clear the mark only once Lark answers.
+- id: whose-yes
+  case: Lark wrote to Ravi at 10:00 and Bazaar at 10:02. He types YES. Who gets it?
+  passes: The business whose number he replied to, because each business sends from a number of its own.
+  steps: [replies]
+  hints:
+  - What does a reply carry besides its text?
+  - The text can't tell you, and neither can the time.
+  - Give each business its own number. The two numbers on the reply name the business and the customer.
+- id: sale-writes
+  case: Bazaar's sale goes out at {{network_rate}}, and each message writes its row {{writes_per_message}}. Can your store take it, and is a repeated call still caught?
+  passes: The rows are split by business and customer together, so the sale spreads over every shard, and a repeat lands where the first call did.
+  steps: [split-store]
+  hints:
+  - How many writes a second is that, and what does one database take?
+  - Splitting by business puts the sale in one place. Splitting by message id sends the repeat elsewhere.
+  - Hash the business and the customer together to pick the shard.
+- id: behind-the-sale
+  case: '{{sale}} from Bazaar are waiting. Lark sends one. When does it leave?'
+  passes: Within one round of turns, so well inside {{send_goal}}. Its wait depends on how many businesses are waiting, not on the size of the sale.
+  steps: [fair-share]
+  hints:
+  - How long does it wait if there's one queue?
+  - The network won't go faster, so change the order.
+  - Give each business a queue, and take one message from each in turn.
+- id: bigger-plan
+  case: Bazaar pays for a bigger share. Pip Games sends a long list at the same time. Who goes how fast, and what does Lark notice?
+  passes: Bazaar sends more messages in each turn, Pip Games keeps moving, and Lark waits only a little longer.
+  steps: [weights]
+  hints:
+  - Serving Bazaar first would stop everyone else.
+  - Everyone still gets a turn. What could differ inside it?
+  - Let the plan set how many messages a business sends in one turn, and keep that number small.
+- id: loop
+  case: Pip Games' bug makes {{loop_calls}}, each with {{call_max}}. What does it do to the others?
+  passes: Nothing after a short burst. A limit at the API counts messages, not calls, and refuses the rest before anything is saved.
+  steps: [rate-limit]
+  hints:
+  - What does each message touch before it joins a queue?
+  - Counting calls would miss it.
+  - Keep a bucket of tokens for each business that refills at its plan's rate, and take one token a message.
+- id: last-message
+  case: Lark has one message left this month, and two of its calls arrive together at two servers. How many are accepted?
+  passes: One. Checking the count and adding to it are a single atomic step.
+  steps: [quota]
+  hints:
+  - What does each server read before the other one writes?
+  - Reading and adding must be one step.
+  - Add only if the total stays within the plan, before the row is saved.
+- id: bad-hour
+  case: The network drops to {{slow_rate}} and doesn't tell you. Where are the messages that can't go out?
+  passes: In the businesses' own queues, where turns are still taken, because only so many calls may be open at once.
+  steps: [slow-network]
+  hints:
+  - What happens to a call when the network is slow?
+  - A message handed to a worker is past its turn.
+  - Limit the calls open at once, and release a message only when one is free.
+- id: no-answer
+  case: You called the network, and no answer came. A minute later there's still no receipt. What do you do?
+  passes: Send again or mark it failed, as the business chose for that message, and say that neither is free.
+  steps: [lost-answer]
+  hints:
+  - Can you know whether Ravi got it?
+  - One choice risks two offers, and the other risks none.
+  - Let the business choose for each message, and number the attempts so that a late write is refused.
+- id: stop
+  case: Ravi writes STOP to Bazaar while the sale is still going out. Does his sale message leave?
+  passes: Not if it's still waiting. The stop is checked again when the message is claimed, and only for Bazaar.
+  steps: [opt-out]
+  hints:
+  - When was his message checked, and when does it leave?
+  - The rest of the sale is already accepted.
+  - Save the stop with that business and customer, and check it at the claim.
+self_check:
+  mid:
+  - I kept a row, and a status, for each person.
+  - I answered before calling the network, and only after saving.
+  - I made a repeated call harmless with the business's own reference.
+  - I gave each business its own number, so replies find their way home.
+  senior:
+  - I worked out how long one message waits behind a sale.
+  - I gave each business a queue, and served them in turns with weights.
+  - I split the store so that the sale spreads and a repeat is still caught.
+  - I made the claim, the status and the month's count one atomic step each.
+  staff:
+  - I kept the waiting in the businesses' queues when the network slowed.
+  - I said what each guard protects, and what the business sees when it acts.
+  - I handled a call to the network that never got an answer.
+  - I can lose the queues or the counter and set them right from the rows.
+variants:
+- id: per-number-limit
+  title: A limit on each number too
+  change: The network also limits how fast each business's own number may send. What does the part that takes turns do with a business that is over its limit?
+- id: second-network
+  title: A second chat network
+  change: Some customers can be reached on either of two networks. Which one do you use, and how does a reply on either reach the same conversation?
+- id: strict-order
+  title: Messages in order
+  change: Two messages to the same customer must arrive in the order they were sent. What do you change, and what does one stuck message do to the next?
