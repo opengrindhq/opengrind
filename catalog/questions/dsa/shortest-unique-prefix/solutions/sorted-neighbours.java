@@ -6,26 +6,27 @@ class Solution {
             order[i] = i;
         }
         Arrays.sort(order, (a, b) -> words.get(a).compareTo(words.get(b)));
+        String[] ordered = new String[n];
+        for (int pos = 0; pos < n; pos++) {
+            ordered[pos] = words.get(order[pos]);
+        }
         String[] result = new String[n];
         for (int pos = 0; pos < n; pos++) {
+            String word = ordered[pos];
+            int before = pos > 0 ? sharedLength(ordered[pos - 1], word) : 0;
+            int after = pos + 1 < n ? sharedLength(word, ordered[pos + 1]) : 0;
+            int longest = Math.max(before, after);
             int i = order[pos];
-            int shared = 0;
-            if (pos > 0) {
-                shared = Math.max(shared, sharedLength(words.get(order[pos - 1]), words.get(i)));
-            }
-            if (pos + 1 < n) {
-                shared = Math.max(shared, sharedLength(words.get(i), words.get(order[pos + 1])));
-            }
-            result[i] = words.get(i).substring(0, shared + 1);
+            result[i] = word.substring(0, longest + 1);
         }
         return new ArrayList<>(Arrays.asList(result));
     }
 
     private static int sharedLength(String a, String b) {
-        int k = 0;
-        while (k < a.length() && k < b.length() && a.charAt(k) == b.charAt(k)) {
-            k++;
+        int length = 0;
+        while (length < a.length() && length < b.length() && a.charAt(length) == b.charAt(length)) {
+            length++;
         }
-        return k;
+        return length;
     }
 }

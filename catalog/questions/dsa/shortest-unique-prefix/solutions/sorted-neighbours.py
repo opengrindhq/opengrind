@@ -1,18 +1,20 @@
-def _shared(a: str, b: str) -> int:
-    n = 0
-    while n < len(a) and n < len(b) and a[n] == b[n]:
-        n += 1
-    return n
-
-
 def shortest_unique_prefix(words: list[str]) -> list[str]:
-    order = sorted(range(len(words)), key=lambda i: words[i])
-    result = [''] * len(words)
-    for pos, i in enumerate(order):
-        shared = 0
-        if pos > 0:
-            shared = max(shared, _shared(words[order[pos - 1]], words[i]))
-        if pos + 1 < len(order):
-            shared = max(shared, _shared(words[i], words[order[pos + 1]]))
-        result[i] = words[i][: shared + 1]
+    n = len(words)
+    order = sorted(range(n), key=lambda i: words[i])
+    ordered = [words[i] for i in order]
+    result = [""] * n
+    for pos in range(n):
+        word = ordered[pos]
+        before = shared_length(ordered[pos - 1], word) if pos > 0 else 0
+        after = shared_length(word, ordered[pos + 1]) if pos + 1 < n else 0
+        longest = max(before, after)
+        i = order[pos]
+        result[i] = word[:longest + 1]
     return result
+
+
+def shared_length(a: str, b: str) -> int:
+    length = 0
+    while length < len(a) and length < len(b) and a[length] == b[length]:
+        length += 1
+    return length
