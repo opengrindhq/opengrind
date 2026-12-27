@@ -23,7 +23,7 @@ Only two links change: the one into the last node, and the one out of it. The li
 ## Traps
 
 - **Leaving the old link in place.** The new end still leads to the moved node, so the list is a circle. Ask what comes after the 4. Let them run `example-1`.
-- **Cutting before saving the last node.** Once the link is cleared, nothing leads to that node. Ask how they would reach the 5 now. Let them run `two-nodes`.
+- **Cutting before saving the last node.** Once the link is cleared, nothing leads to that node. Ask how they would reach the last node now. Let them run `two-nodes`.
 - **Walking onto the last node itself.** There is no way back to the node whose link must change. Ask which node they are standing on when the loop ends. Let them run `increasing`.
 - **Forgetting the list of one node.** No node comes before the last, so looking two links ahead reads a link from nothing. Let them run `single-node`.
 - **Forgetting the empty list.** There is no head to read a link from. Let them run `empty-list`.
