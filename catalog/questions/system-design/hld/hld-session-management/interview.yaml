@@ -1,0 +1,181 @@
+# The interviewer's notes for Session Management, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: A company has web and mobile apps, and people stay signed in to them for weeks. Nadia left herself signed in on a library computer in Paris. From her phone in New York, she wants to end that. Design the service that keeps track of every signed-in session. Where would you start?
+clarifications:
+- ask: Do we check passwords?
+  answer: No. A sign-in service does that. It tells you "this is Nadia", and which of her passwords it checked, by number.
+- ask: How long should someone stay signed in?
+  answer: For weeks, on the web and on the phone, as long as they keep coming back. But not for ever.
+- ask: When a session is ended, how soon must it stop working?
+  answer: Within {{end_promise_s}}, on every server we have.
+- ask: How many requests are there?
+  answer: About {{peak_checks}} at peak. Each one needs to know whose session it is.
+  shows: question@ask
+- ask: How much time may a check add?
+  answer: At most {{check_budget_ms}}, for 99 clicks in 100.
+- ask: Where do the apps run?
+  answer: In two regions, America and Europe. A person is served by the nearer one. There and back between them takes {{ocean_ms}}.
+- ask: What if the regions can't reach each other?
+  answer: Let people go on reading, for up to {{short_min}}. Refuse anything that pays, or that changes an account.
+- ask: Does a password change end the device it was made on?
+  answer: No. It ends all the others.
+- ask: What can one database do?
+  answer: Assume about {{db_reads}}, or {{db_writes}}. A small transaction counts as one write.
+- ask: What if someone steals our database?
+  answer: That copy must not let anyone in.
+path:
+- phase: 'Scope: how long, how soon, which regions'
+  minutes: 5
+  steps: []
+- phase: 'A first design: a row for each session, end dates, her list'
+  minutes: 8
+  steps:
+  - one-row
+  - end-dates
+  - her-devices
+- phase: 'When something is stolen: passwords and tokens'
+  minutes: 10
+  steps:
+  - password-change
+  - two-tokens
+  - swap-once
+- phase: 'Checks at scale, and ends that must arrive'
+  minutes: 12
+  steps:
+  - fast-check
+  - stay-ended
+  - ended-list
+- phase: 'Two regions, and a cut line'
+  minutes: 10
+  steps:
+  - second-region
+  - how-old
+probes:
+- step: one-row
+  first: Nadia has just signed in. What happens on her next click?
+  push:
+  - What does a stolen copy of your table give the thief?
+  good: Gives the browser a long random token, and keeps a row that says whose it is. Stores only a hash of the secret, so a stolen table lets nobody in.
+- step: end-dates
+  first: Nobody ever ends the session in the library. What happens to it?
+  push:
+  - What if someone sits down there every day?
+  good: 'Two dates. One moves with use, so a laptop used every week stays signed in. One is fixed at sign-in, so use alone can''t keep a session alive for ever.'
+- step: password-change
+  first: She changes her password while a stranger is signing in with the old one. Which of them wins?
+  push:
+  - His password was checked before the change, and his session is saved after it. What does your design do?
+  good: Finds the race. Makes both go through one row, locked, with a number for the password in force. His session is either there in time to be ended, or refused. Her own laptop stays signed in with a new token.
+- step: two-tokens
+  first: One of the apps writes every request to a log, cookies included. What has leaked?
+  push:
+  - She left a tab open in the library. Does your refresh keep that session alive?
+  good: Splits the token in two. The apps see one that lasts about {{short_min}}, and only the session service sees the long-lived one. Refreshes only when the person does something, so a forgotten tab still runs out.
+- step: swap-once
+  first: Someone copies the long-lived secret off her laptop. Can you ever find out?
+  push:
+  - Her phone goes into a tunnel in the middle of a refresh. What does she see?
+  - Someone sends a real session id with a made-up secret. What do you do?
+  good: Each long-lived token works once, and a used-up one coming back ends the session for both. Allows for a reply that was lost, by waiting until the new token is first used. A made-up secret is refused and ends nothing.
+- step: fast-check
+  first: One database answers about {{db_reads}}, and you have {{peak_checks}}. What changes?
+  push:
+  - Why not let each app check the token by itself?
+  - She taps Remove at 10:02. In your design, when does the last click work?
+  good: Moves the checks to one shared store in memory, split by session. Weighs a self-contained signed token, and rejects it because it can't be ended within {{end_promise_s}}. Counts the writes left for the database.
+- step: stay-ended
+  first: A server reads the row just before she ends it, and saves its copy just after. What does the next click see?
+  push:
+  - Does it help to delete the copy?
+  good: Sees that a delete leaves nothing to compare with. Puts a version on each copy, writes the end as a newer version, and has the store refuse older ones in one step. Says how long that has to stay.
+- step: ended-list
+  first: Your server ends the row and dies on the next line of code. What does Paris see?
+  push:
+  - Two ends are saved at nearly the same time, and the first one commits last. Does your worker see both?
+  good: Saves a record of the end in the same transaction as the row, and has a worker carry it out and repeat it safely. Reads back a little each time, so a line that was saved late isn't skipped.
+- step: second-region
+  first: The library's clicks land in Europe. What does each one cost?
+  push:
+  - She swapped a moment ago through America, and her next click lands in Europe. What happens?
+  good: Keeps checks inside Europe with a store filled when asked, and sends changes to one region that decides the order. Doesn't refuse on a copy's word alone, and asks home first.
+- step: how-old
+  first: Europe hasn't heard of a single end for a minute. Is that good news?
+  push:
+  - The line is down, and someone in Paris tries to pay. What do you answer?
+  - What does Nadia's phone tell her while the line is down?
+  good: Tells an empty answer from no answer, by saving the time of the last good read beside the copies. Trusts them for about {{trust_s}}, then asks home. With home out of reach, lets a session with a copy in Europe read until its short token ends, refuses payments, and tells Nadia the truth.
+- step: cache-lost
+  first: One of the machines holding the copies dies, and its replacement starts empty. What reaches the database?
+  good: About {{cold_reads}}, more than the {{db_reads}} it answers. Limits the reads, reads each session once, and tells the rest to try again. Knows that a standby may lack the last ends, so it isn't trusted until it has caught up.
+- step: home-down
+  first: The home database stops for half a minute. Who notices?
+  good: A standby has every write, so no end is lost. People with a working short token go on reading, payments wait, and nobody can sign in or remove a session until it's over. The old database must not answer afterwards.
+- step: open-connections
+  first: A chat has been open since before she tapped Remove. Does she still get messages there?
+  good: Sees that an open connection was checked only once. Checks it again every few seconds, or has ends sent to the app, and says what each costs.
+- step: split-table
+  first: Swaps double. Does your table still keep up?
+  good: Writes run out first, at under twice today's {{home_writes}}. Splits by person, so that a password change still fits in one transaction, and puts the slice in the session id.
+wrong_roads:
+- says: A signed token that every app checks alone
+  exposes: A token given out at 10:00 works until it ends, whatever she removes at 10:02. The promise is {{end_promise_s}}.
+  shows: last-click
+- says: A signed token, plus a list of ended ones in every app
+  exposes: Then every app server must hold the list and never fall behind. It can work, but ask how each one knows that its list is complete.
+- says: Delete the copy when the session ends
+  exposes: A server that read the row a moment earlier puts it back.
+  shows: late-save
+- says: Refresh on a timer, so she's never interrupted
+  exposes: A forgotten tab refreshes for ever, and an unused session never runs out.
+- says: End the session on any wrong secret
+  exposes: Anyone who saw a session's id in a log can sign its owner out.
+- says: Write to the cache first, then to the table
+  exposes: A crash in between leaves the row alive, and the session comes back later.
+levels:
+  mid: Keeps a row for each session and a random token, stores only a hash, and gives sessions an end. Builds her list and Remove. Moves the checks into memory when shown the numbers, and ends the copy as well as the row.
+  senior: Splits the token in two without a push, and notices a copied one. Finds the race between a password change and a sign-in. Rejects a self-contained token by holding it against the promise. Finds the late save and the crash between two stores, and fixes both.
+  staff: Treats every copy as something that can be out of date, and says by how much. Tells a quiet list from a dead line. Decides what people may do while a region is cut off, and what Nadia's phone says. Covers failovers, a cold start and what outgrows one database first.
+rubric:
+- dimension: requirements
+  strong: Asks how long people stay signed in, how soon an end must work, where the apps run, and what may go on when a region is cut off.
+  weak: Starts drawing tokens without asking how soon an ended session must stop.
+  level:
+    mid: Asks how long a session lasts and what Remove must do.
+    senior: Asks for the time limit on an end, and uses it to choose.
+    staff: Also asks what people may still do when the regions can't reach each other.
+- dimension: estimation
+  strong: 'Uses a few numbers where they decide: the checks against one database, the promise against each kind of copy, the ocean against the time allowed.'
+  weak: Works out storage at length, and never compares the checks with what one database answers.
+  level:
+    mid: Sees that one database can't answer every click.
+    senior: Sizes the memory store with room to spare, and counts the writes that refreshes make.
+    staff: Works out what a cold store sends to the database, and which limit is reached first.
+- dimension: architecture
+  strong: One table that decides, one shared store of copies in each region, and a record of every end that a worker carries out.
+  weak: Self-contained tokens with no way to end one, or a table asked on every click.
+  level:
+    mid: Reaches a session table with a shared store in front of it.
+    senior: Adds the record of ends in the same transaction, with a worker that repeats safely.
+    staff: Adds a second region with one place that orders changes, and a measure of how old each copy is.
+- dimension: deepDive
+  strong: Walks two actions that cross, step by step, and shows what each order leads to.
+  weak: Says "we'd use a lock" or "eventually consistent", and stops there.
+  level:
+    mid: Follows the late save once it's described.
+    senior: Finds the late save or the password race alone, and closes it.
+    staff: Finds the line that is saved late and the failover that loses an end.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a call on every click, two writes a refresh, a second''s delay in Europe, payments refused when home is out of reach.'
+  weak: Calls one kind of token simply better.
+  level:
+    mid: Names what a short token costs.
+    senior: Compares a signed token with a looked-up one on the same minute.
+    staff: Says when a signed token would be the better choice, and for which app.
+- dimension: communication
+  strong: Follows one session through the design, and says at each change when the last click still works.
+  weak: Lists parts and product names with no case to test them on.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with the case that breaks the last design.
+    staff: Keeps the time, and says which risks are left open and why.
+notes: 'Hold every design against one question: she taps Remove at 10:02, so when does the last click work? Many candidates open with a self-contained signed token. Let them, then ask that question. Both that token and copies on every app server fail the promise, unless the candidate builds a way to reach them, so don''t say either could work. A candidate who puts a list of ended sessions in every app isn''t wrong; ask how each server knows its list is complete. Never name the fix for a late save or a crash. Ask what the next click sees. A made-up secret must not end a session; a used-up one should. If they ask for a value, it''s in the clarifications. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so the cut line gets asked.'

@@ -1,0 +1,187 @@
+# Session Management's numbers. Three decide the design: the checks at peak, the promise for an end, and the
+# width of the ocean. The rest are limits we chose and speeds we assume. All are stated as assumptions on the page.
+given:
+  - id: active_peak
+    label: Devices in use at the busiest moment
+    value: 2000000
+    unit: devices
+  - id: click_gap_s
+    label: Time between two requests from one device in use
+    value: 5
+    unit: seconds
+  - id: visit_min
+    label: How long a visit lasts, on average
+    value: 20
+    unit: minutes
+  - id: end_promise_s
+    label: How soon an ended session must stop working
+    value: 5
+    unit: seconds
+  - id: check_budget_ms
+    label: Most time a check may add, for 99 clicks in 100
+    value: 10
+    unit: milliseconds
+  - id: ocean_ms
+    label: From Europe to America and back
+    value: 100
+    unit: milliseconds
+  - id: db_reads
+    label: Small reads a second one database answers
+    value: 30000
+    unit: reads a second
+  - id: db_writes
+    label: Small writes a second one database takes, a transaction counting as one
+    value: 10000
+    unit: writes a second
+  - id: db_holds
+    label: What one database holds
+    value: 2000000000000
+    unit: bytes
+  - id: cache_reads
+    label: Checks a second one cache machine answers
+    value: 100000
+    unit: checks a second
+  - id: cache_load
+    label: How full we run a cache machine at peak
+    value: 50
+    unit: '%'
+  - id: idle_days
+    label: How long a session may go unused
+    value: 30
+    unit: days
+  - id: hard_days
+    label: How long a session may live, however much it is used
+    value: 90
+    unit: days
+  - id: short_min
+    label: How long a short token lasts
+    value: 30
+    unit: minutes
+  - id: early_min
+    label: How long before its end a short token may be swapped
+    value: 5
+    unit: minutes
+  - id: copy_min
+    label: How long a copy in the cache is good for
+    value: 40
+    unit: minutes
+  - id: tombstone_min
+    label: How long the cache remembers that a session ended
+    value: 60
+    unit: minutes
+  - id: overlap_s
+    label: How far each read of the list goes back
+    value: 10
+    unit: seconds
+  - id: trust_s
+    label: How old the copies may be and still be trusted alone
+    value: 4
+    unit: seconds
+  - id: sign_ins_peak
+    label: Sign-ins at peak
+    value: 300
+    unit: sign-ins a second
+  - id: ends_peak
+    label: Sessions ended by someone, at peak
+    value: 100
+    unit: ends a second
+  - id: careful_share
+    label: Share of clicks that pay or change an account
+    value: 1
+    unit: '%'
+  - id: sessions
+    label: Sessions we keep
+    value: 500000000
+    unit: sessions
+  - id: row_bytes
+    label: One session's row, with its index entries
+    value: 500
+    unit: bytes
+  - id: used_bytes
+    label: One used-up token's hash, with its session's id
+    value: 60
+    unit: bytes
+  - id: day_share
+    label: A day's average rate against its peak
+    value: 50
+    unit: '%'
+  - id: refill_reads
+    label: Row reads a second we allow while a cache machine fills
+    value: 15000
+    unit: reads a second
+  - id: failover_s
+    label: How long the home database takes to fail over
+    value: 30
+    unit: seconds
+
+sums:
+  - id: peak_checks
+    label: Checks a second at peak
+    formula: active_peak / click_gap_s
+    unit: checks a second
+    how: 'the {{active_peak}} in use, each sending a request every {{click_gap_s}}'
+  - id: cache_machines
+    label: Cache machines for the peak
+    formula: ceil(peak_checks / (cache_reads * cache_load / 100))
+    unit: cache machines
+    how: '{{peak_checks}}, with each machine run at {{cache_load}} of the {{cache_reads}} it can answer'
+  - id: swaps
+    label: Swaps a second at peak
+    formula: active_peak / (visit_min * 60) + active_peak / (short_min * 60)
+    unit: swaps a second
+    how: 'for the {{active_peak}} in use, one swap in each visit of {{visit_min}}, and one more every {{short_min}}'
+  - id: home_writes
+    label: Writes a second at peak
+    formula: 2 * swaps + sign_ins_peak + ends_peak
+    unit: writes a second
+    how: 'two transactions for each of the {{swaps}}, then one for each of the {{sign_ins_peak}} and the {{ends_peak}}'
+  - id: swap_share
+    label: Share of clicks that start a swap
+    formula: ceil(swaps / peak_checks * 1000) / 10
+    unit: '%'
+    how: '{{swaps}} out of {{peak_checks}}'
+  - id: careful_checks
+    label: Checks a second that must be sure
+    formula: peak_checks * careful_share / 100
+    unit: checks a second
+    how: '{{careful_share}} of the {{peak_checks}}'
+  - id: rows_bytes
+    label: Every session's row
+    formula: sessions * row_bytes
+    unit: bytes
+    how: '{{sessions}}, at {{row_bytes}} each'
+  - id: used_total
+    label: Used-up tokens we keep
+    formula: swaps * day_share / 100 * DAY * hard_days * used_bytes
+    unit: bytes
+    how: 'the {{swaps}} at {{day_share}} of the peak, for {{hard_days}}, at {{used_bytes}} each'
+  - id: growth
+    label: How much we can grow before one database is full of writes
+    formula: db_writes / home_writes
+    unit: times
+    how: '{{db_writes}} against the {{home_writes}} we have'
+  - id: cold_sessions
+    label: Devices in use whose copies sit on one cache machine
+    formula: active_peak / cache_machines
+    unit: devices
+    how: 'the {{active_peak}} in use, over {{cache_machines}}'
+  - id: cold_reads
+    label: Misses a second when that machine starts empty
+    formula: cold_sessions / click_gap_s
+    unit: misses a second
+    how: 'each of the {{cold_sessions}} clicks within {{click_gap_s}}'
+  - id: refill_s
+    label: Time to fill it again, under the limit
+    formula: cold_sessions / refill_reads
+    unit: seconds
+    how: '{{cold_sessions}}, at {{refill_reads}}'
+  - id: hour_lines
+    label: Lines the reader goes back over for a machine that failed over
+    formula: ends_peak * tombstone_min * 60 / cache_machines
+    unit: lines
+    how: "{{tombstone_min}} at {{ends_peak}}, and one machine's share of them"
+  - id: end_all_hours
+    label: Time to end every session, a row at a time
+    formula: sessions / db_writes / HOUR
+    unit: hours
+    how: '{{sessions}}, at {{db_writes}}'
