@@ -1,8 +1,13 @@
-There is a hidden array of `n` integers. Its subset sums are the sums of every subset of its entries, including the empty subset, whose sum is `0`. An array of `n` entries has `2^n` subsets, so it has `2^n` subset sums, counted with repeats.
+A hidden array holds `n` integers. Each subset of its entries has a sum, and the empty subset has the sum `0`. That makes `2^n` subset sums, counting repeats.
 
-You are given `n` and the `2^n` subset sums of the hidden array, in no particular order. Return any array of length `n` whose subset sums are exactly the given values, with the same counts. The entries may be negative, zero or repeated.
+You are given `n` and those `2^n` sums, in no particular order.
 
-The given values always come from at least one such array.
+<figure data-figure="question"></figure>
+
+Return an array of length `n` whose subset sums are exactly the given values, each as many times as it appears in `sums`.
+
+- Entries may be negative, zero or repeated.
+- At least one such array always exists. If there are several, return any of them, with its entries in any order.
 
 ## Constraints
 

@@ -2,25 +2,27 @@ function recoverArray(n, sums) {
   let current = [...sums].sort((a, b) => a - b);
   const answer = [];
   for (let step = 0; step < n; step++) {
-    // The smallest gap between neighbouring sums is the size of one entry.
-    const d = current[1] - current[0];
-    const counts = new Map();
+    // The two smallest sums differ by the size of one entry.
+    const gap = current[1] - current[0];
+    const counts = new Map(); // copies of each sum that have no partner yet
     for (const s of current) counts.set(s, (counts.get(s) || 0) + 1);
-    const kept = [];
-    const shifted = [];
+    const smaller = [];
+    const larger = [];
     for (const s of current) {
-      if ((counts.get(s) || 0) === 0) continue;
+      if ((counts.get(s) || 0) === 0) continue; // already the partner of a smaller sum
+      const partner = s + gap;
       counts.set(s, counts.get(s) - 1);
-      counts.set(s + d, (counts.get(s + d) || 0) - 1);
-      kept.push(s);
-      shifted.push(s + d);
+      counts.set(partner, (counts.get(partner) || 0) - 1);
+      smaller.push(s);
+      larger.push(partner);
     }
-    if (kept.includes(0)) {
-      answer.push(d);
-      current = kept;
+    // The half that holds 0, the empty subset's sum, leaves the entry out.
+    if (smaller.includes(0)) {
+      answer.push(gap);
+      current = smaller;
     } else {
-      answer.push(-d);
-      current = shifted;
+      answer.push(-gap);
+      current = larger;
     }
   }
   return answer;
