@@ -1,22 +1,21 @@
 function knightTour(n, m) {
-    const DR = [1, 2, 2, 1, -1, -2, -2, -1];
-    const DC = [2, 1, -1, -2, -2, -1, 1, 2];
+    const moves = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
     const board = Array.from({ length: n }, () => new Array(m).fill(0));
+    const total = n * m;
 
-    const isFree = (r, c) => r >= 0 && r < n && c >= 0 && c < m && board[r][c] === 0;
-    const openMoves = (r, c) => {
-        let count = 0;
-        for (let k = 0; k < 8; k++) if (isFree(r + DR[k], c + DC[k])) count++;
-        return count;
-    };
+    // The squares one jump from (r, c) that hold no label yet.
+    function unused(r, c) {
+        const squares = [];
+        for (const [dr, dc] of moves) {
+            const nr = r + dr, nc = c + dc;
+            if (nr >= 0 && nr < n && nc >= 0 && nc < m && board[nr][nc] === 0) squares.push([nr, nc]);
+        }
+        return squares;
+    }
 
     function extend(r, c, step) {
-        if (step > n * m) return true;
-        const options = [];
-        for (let k = 0; k < 8; k++) {
-            const nr = r + DR[k], nc = c + DC[k];
-            if (isFree(nr, nc)) options.push([openMoves(nr, nc), nr, nc]);
-        }
+        if (step > total) return true;
+        const options = unused(r, c).map(([nr, nc]) => [unused(nr, nc).length, nr, nc]);
         options.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
         for (const [, nr, nc] of options) {
             board[nr][nc] = step;
