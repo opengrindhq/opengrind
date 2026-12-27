@@ -18,8 +18,8 @@ function friendsOfFriends(users, left, right, source) {
         }
     }
     const result = [];
-    for (let v = 0; v < users; v++) {
-        if (dist[v] === 2) result.push(v);
+    for (let user = 0; user < users; user++) {
+        if (dist[user] === 2) result.push(user);
     }
     return result;
 }

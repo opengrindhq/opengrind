@@ -15,4 +15,8 @@ def friends_of_friends(users: int, left: list[int], right: list[int], source: in
             if dist[v] == -1:
                 dist[v] = dist[u] + 1
                 queue.append(v)
-    return [v for v in range(users) if dist[v] == 2]
+    result = []
+    for user in range(users):
+        if dist[user] == 2:
+            result.append(user)
+    return result

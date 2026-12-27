@@ -1,8 +1,16 @@
-Users are numbered from 0 to `users - 1`. Friendships are given as two parallel lists: friendship number `i` joins users `left[i]` and `right[i]`, in both directions. No user is friends with themselves, and no friendship is listed twice.
+Users are numbered from 0 to `users - 1`. Friendships come as two lists of the same length: friendship `i` joins users `left[i]` and `right[i]`, and it works both ways. No user is their own friend, and no friendship is listed twice, in either order.
 
-Given a user `source`, find the users who are exactly two friendships away from it. A user is two friendships away if it is not the source, is not a direct friend of the source, and is a direct friend of one of the source's direct friends.
+You are also given a user, `source`. A user is exactly two friendships away from the source when all three of these hold:
 
-Return their numbers in increasing order. Return an empty list if there are none.
+- they are not the source
+- they are not a direct friend of the source
+- they are a friend of one of the source's direct friends
+
+The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
+
+Return the numbers of all users exactly two friendships away, in increasing order. If there are none, return an empty list.
 
 ## Constraints
 
