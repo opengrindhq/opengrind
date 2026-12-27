@@ -13,8 +13,10 @@ public:
         vector<int> pool(12);
         iota(pool.begin(), pool.end(), 0);
         for (int i = 0; i < k; i++) {
-            uniform_int_distribution<int> pick(i, 11);
-            swap(pool[i], pool[pick(gen)]);
+            int unused = 12 - i;  // spots i to 11 hold the indices not used yet
+            uniform_int_distribution<int> pick(0, unused - 1);
+            int j = i + pick(gen);
+            swap(pool[i], pool[j]);
         }
         pool.resize(k);
         return pool;
