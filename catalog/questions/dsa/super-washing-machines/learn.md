@@ -17,7 +17,7 @@ A gap is the only way in or out of the machines on its left, so what must cross 
 7. Could the busiest machine ever be empty? Where would all its dresses have to come from?
 8. So what is the answer, without playing any moves? How would you get each gap's number in one pass? Show `walk`, then step through it.
 9. What if one machine passes dresses both ways? Show `both-ways`, then step through it.
-10. A machine that is 2 short can sit between two that have extra. How many moves does it need?
+10. A machine that is 2 short can sit between two that have 1 extra each. How many moves does it need?
 
 ## Traps
 

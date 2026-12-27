@@ -24,9 +24,9 @@ Look at the machine with the most to pass. It started with 8, passed one in ever
 
 ### Why the busiest machine never waits
 
-It would have to wait only if it were empty. Say it is empty and still has `m` to pass. It must also end with its share, so more than `m` dresses have to come to it.
+A machine has to wait only when it is empty. Say the busiest machine is empty and still has `m` to pass. It must also end with its share, so more than `m` dresses have to come to it.
 
-It passes to one side at least, so they all come from the other side. Then that neighbour has more than `m` to pass, and it would be the busiest one.
+It passes to one side at least, so they all come from the other side. Then that neighbour has more than `m` to pass, so this one was not the busiest.
 
 So every busiest machine passes a dress in every move, and the largest count falls by 1 each time.
 
@@ -44,7 +44,7 @@ A machine that passes to both sides needs one more check. It receives nothing, s
 
 <figure data-figure="both-ways"></figure>
 
-So `best` is the largest of every gap's count and every surplus. Leave out the surplus, and this row gives 2 instead of 4.
+So the answer is the largest of every gap's count and every surplus. Leave out the surplus, and this row gives 2 instead of 4.
 
 Don't ignore the sign of a surplus, though. A machine that is short can receive from both sides at once. On `machines = [3, 0, 3]`, the middle machine is 2 short, but one move is enough.
 
