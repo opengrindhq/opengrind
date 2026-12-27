@@ -29,12 +29,14 @@ public:
         });
         long long answer = n;
         for (const vector<int>& e : order) {
-            int w = max(vals[e[0]], vals[e[1]]);
-            int ra = find(e[0]), rb = find(e[1]);
-            auto ia = counts[ra].find(w), ib = counts[rb].find(w);
-            if (ia != counts[ra].end() && ib != counts[rb].end()) {
-                answer += (long long)ia->second * ib->second;
-            }
+            int a = e[0], b = e[1];
+            int limit = max(vals[a], vals[b]);
+            int ra = find(a), rb = find(b);
+            // Every node holding the limit in one group pairs with every one in the other.
+            long long in_a = counts[ra].count(limit) ? counts[ra][limit] : 0;
+            long long in_b = counts[rb].count(limit) ? counts[rb][limit] : 0;
+            long long new_paths = in_a * in_b;
+            answer += new_paths;
             if (counts[ra].size() < counts[rb].size()) swap(ra, rb);
             parent[rb] = ra;
             for (const auto& kv : counts[rb]) counts[ra][kv.first] += kv.second;

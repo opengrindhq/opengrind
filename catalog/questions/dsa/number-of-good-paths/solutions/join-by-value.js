@@ -7,7 +7,7 @@ function numberOfGoodPaths(vals, edges) {
     const n = vals.length;
     const parent = Array.from({ length: n }, (_, i) => i);
     // For each group, how many of its nodes hold each value.
-    let counts = vals.map((v) => new Map([[v, 1]]));
+    const counts = vals.map((v) => new Map([[v, 1]]));
 
     const find = (x) => {
         while (parent[x] !== x) {
@@ -23,9 +23,13 @@ function numberOfGoodPaths(vals, edges) {
     );
     let answer = n;
     for (const [a, b] of order) {
-        const w = Math.max(vals[a], vals[b]);
+        const limit = Math.max(vals[a], vals[b]);
         let ra = find(a), rb = find(b);
-        answer += (counts[ra].get(w) || 0) * (counts[rb].get(w) || 0);
+        // Every node holding the limit in one group pairs with every one in the other.
+        const in_a = counts[ra].get(limit) || 0;
+        const in_b = counts[rb].get(limit) || 0;
+        const new_paths = in_a * in_b;
+        answer += new_paths;
         if (counts[ra].size < counts[rb].size) [ra, rb] = [rb, ra];
         parent[rb] = ra;
         for (const [v, c] of counts[rb]) {

@@ -8,15 +8,17 @@ def number_of_good_paths(vals: list[int], edges: list[list[int]]) -> int:
     total = n
     for start in range(n):
         limit = vals[start]
+        partners = []
         seen = {start}
         stack = [start]
         while stack:
             u = stack.pop()
             if u > start and vals[u] == limit:
-                total += 1
+                partners.append(u)
             for v in adj[u]:
                 # Never enter a node bigger than the start: a path through it can't be good.
                 if v not in seen and vals[v] <= limit:
                     seen.add(v)
                     stack.append(v)
+        total += len(partners)
     return total

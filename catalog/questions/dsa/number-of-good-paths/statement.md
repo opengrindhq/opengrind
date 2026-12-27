@@ -1,11 +1,13 @@
-You are given a tree, meaning every two nodes are joined by exactly one route and no route loops back on itself. The nodes are labelled `0` through `n - 1`. Node `i` holds the value `vals[i]`, and each edge `[a, b]` joins nodes `a` and `b`.
+You are given a tree of `n` nodes, numbered `0` to `n - 1`. Node `i` holds the value `vals[i]`. Each edge `[a, b]` joins nodes `a` and `b`.
 
-A good path is a path through the tree from one node to another, visiting no node twice, that meets both of these rules:
+A good path is a path between two nodes that follows both rules:
 
-- The two end nodes hold the same value.
-- Every node on the path, including the ends, holds a value no bigger than that shared value.
+- Its two end nodes hold the same value.
+- No node on the path holds a bigger value than the ends.
 
-Every single node counts as a good path by itself. A path and the same path walked in reverse count only once.
+<figure data-figure="question"></figure>
+
+A single node is a good path by itself. A path and its reverse count as one.
 
 Return the number of good paths.
 
@@ -15,5 +17,5 @@ Return the number of good paths.
 - `1 <= n <= 3 * 10^4`
 - `0 <= vals[i] <= 10^5`
 - `edges.length == n - 1`
-- Each edge has exactly two nodes, `0 <= a < n` and `0 <= b < n`, with `a != b`.
-- The edges form a tree.
+- `edges[i] == [a, b]`, with `0 <= a, b < n` and `a != b`
+- The edges form a tree: there is exactly one path between any two nodes.

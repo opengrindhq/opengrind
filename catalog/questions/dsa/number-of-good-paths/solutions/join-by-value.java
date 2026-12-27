@@ -16,12 +16,17 @@ class Solution {
         Arrays.sort(order, (x, y) -> Math.max(vals[x[0]], vals[x[1]]) - Math.max(vals[y[0]], vals[y[1]]));
         long answer = n;
         for (int[] e : order) {
-            int w = Math.max(vals[e[0]], vals[e[1]]);
-            int ra = find(parent, e[0]);
-            int rb = find(parent, e[1]);
+            int a = e[0], b = e[1];
+            int limit = Math.max(vals[a], vals[b]);
+            int ra = find(parent, a);
+            int rb = find(parent, b);
             Map<Integer, Integer> ma = counts.get(ra);
             Map<Integer, Integer> mb = counts.get(rb);
-            answer += (long) ma.getOrDefault(w, 0) * mb.getOrDefault(w, 0);
+            // Every node holding the limit in one group pairs with every one in the other.
+            long in_a = ma.getOrDefault(limit, 0);
+            long in_b = mb.getOrDefault(limit, 0);
+            long new_paths = in_a * in_b;
+            answer += new_paths;
             if (ma.size() < mb.size()) {
                 int t = ra;
                 ra = rb;
