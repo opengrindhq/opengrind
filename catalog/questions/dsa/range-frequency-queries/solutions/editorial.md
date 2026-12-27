@@ -1,6 +1,6 @@
 ## Count inside each query's range
 
-A range can be long, and up to 100,000 queries may ask about one. The hard part is to count a value without reading the whole range each time.
+A range can be 100,000 cells long, and there can be 100,000 queries. The hard part is to count a value without reading the whole range each time.
 
 The simplest way does read it. Walk from `left` to `right` and add one for every cell that holds `value`. The picture below runs the third example, one call per step. Watch the grid fill with every index the scan had to read.
 
