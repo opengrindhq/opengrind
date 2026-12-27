@@ -5,7 +5,9 @@ def audit_ids(ids: list[int]) -> list[int]:
     for value in ids:
         total += value
         digits = set(str(value))
-        if previous is not None and not (previous & digits):
-            verified = 0
+        if previous is not None:
+            shared = previous & digits
+            if not shared:
+                verified = 0
         previous = digits
     return [verified, total]
