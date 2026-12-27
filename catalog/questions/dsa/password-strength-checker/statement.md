@@ -1,14 +1,20 @@
-You are given a batch of login strings and a short blacklist of words that people often pick. Mark each string as weak or strong by the rules below.
+You are given a list of passwords and a list of common words. Label each password `weak` or `strong`.
 
-A string is weak when any of these holds:
+A password is weak when at least one of these is true:
 
 - it has fewer than 6 characters
 - all of its characters are digits
 - all of its characters are lowercase letters
 - all of its characters are uppercase letters
-- a blacklisted word occurs somewhere inside it, matched exactly so case matters
+- a common word appears anywhere inside it, or is the whole password
 
-A string that meets none of these is strong. Give the labels in input order, using the words `weak` and `strong`.
+Case matters when a common word is matched: `admin` does not appear in `ADMIN42xY`.
+
+A password with none of these is strong. Return the labels in the order of the passwords.
+
+<figure data-figure="question"></figure>
+
+A password can be empty, and the list of common words can be empty. Passwords may repeat.
 
 ## Constraints
 
