@@ -1,0 +1,711 @@
+# Impression Counting at Scale: the story's spine, written before any other file, from
+# the question alone. Every other file of the question names these step ids. A number is
+# an id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing
+# map's stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# Givens the numbers file starts from, all assumptions: 50 billion impressions a day, a
+# peak of 3 times the average, 10,000 writes a second on one database, 50,000 a second on
+# one counting worker, workers run at half, 256 partitions, 200,000 running campaigns,
+# the biggest campaign a tenth of the peak, 16 bytes an id (32 in memory),
+# 64 GB of memory a worker, 1 dollar per thousand impressions, 3 regions. A worker loads
+# saved files at 200 MB a second, and a raw view is 200 bytes.
+outline: 1
+question: hld-impression-counting-at-scale
+
+hard: >-
+  An impression is reported by a browser, over a network that loses replies, from a
+  page that may close at any second. So reports get repeated, and a repeat looks
+  just like a second real view. They arrive faster than one machine can count, and
+  machines and whole regions stop along the way. Yet each view must be on the bill
+  once: not twice, and not missing.
+
+way_in:
+  main: one-hard-idea
+  also: [break-every-step, grow-by-pressure]
+  why: >-
+    One idea answers most of this question. "Add one" goes wrong when it's repeated.
+    "Put this view's id in a set" doesn't, and the count is the set's size. So we
+    build that first, in three small steps, on four requests a reader can count on
+    their fingers: a counter, an id for each view, a set. After that, each number or
+    failure asks the same thing: how do we keep that set when it's too big, too busy,
+    or a machine or a region is gone? The fix is nearly always "send it again, it
+    does no harm". That is why a retry, a restarted worker and a cut-off region
+    are one problem here, not three. The puzzle in the question, four requests for
+    three views, is paid off in step 3, and it comes back at each failure.
+
+example:
+  story: >-
+    Lena reads a news page on a train. Juniper Bikes' ad, from its Autumn Ride
+    campaign, is on the page twice: at the top, and further down. She sees the
+    first, scrolls, and sees the second just as the train enters a tunnel. Omar
+    sees the same ad at home. Later one of our regions, West, loses its link to the
+    others for hours. We follow these views to Juniper's bill for 10:00 to 11:00.
+  small: >-
+    Three views of Autumn Ride, each an ad chosen between 10:00 and 11:00. P is Lena's
+    first, at 10:58:05. Its reply is lost, so her browser sends P again at 10:58:07.
+    Q is her second, at 10:58:35. R is Omar's, at 10:59. That's four requests for three
+    views. Adding one per request gives 4. Counting one per person per ad per minute
+    gives 2, since Q is taken for a copy of P. Giving each view an id gives 3. In step 6,
+    Q comes again at 11:40, when Lena unlocks her phone. In step 9, R reaches two
+    regions, and T, Noor's view, reaches only West, so the hour's true count is 4.
+  values:
+    reader: Lena
+    second_reader: Omar
+    third_reader: Noor
+    advertiser: Juniper Bikes
+    campaign: Autumn Ride
+    hour: '10:00 to 11:00'
+    views: ['P, Lena, 10:58:05', 'Q, Lena, 10:58:35', 'R, Omar, 10:59', 'T, Noor, 10:59 (from step 9)']
+    late_copy: 'Q again, 11:40'
+    west_cut_off: '10:59 to 17:30'
+    regions: [East, West, South]
+
+scope:
+  asks:
+    - you: When has an ad been shown?
+      them: When at least half of it has been on screen for a full second. Sending it to the page isn't enough.
+    - you: If one person sees the same ad twice, is that two impressions?
+      them: Yes, if we chose the ad twice. Each time we choose an ad for a place on a page, it can count once at most.
+    - you: Which hour does a view belong to?
+      them: The hour we chose the ad, on our clock, in UTC. Browsers' clocks can be wrong.
+    - you: How late can a view come in?
+      them: Up to four hours after its hour ends. We don't bill for anything later.
+    - you: How fresh do reports need to be, and when is a bill final?
+      them: Reports within five minutes. Bills can wait hours, or a day when something is down. A bill that's been sent never changes.
+    - you: What should happen when part of the system is down?
+      them: Keep taking views. Reports may fall behind and must say so. Bills may be late, never wrong.
+  must:
+    - Record each impression once, though browsers send some of them again.
+    - Show each campaign's impressions per hour, and bill from them.
+    - Keep taking impressions while a machine or a whole region is down.
+  well:
+    - '{{impressions_day}}, and {{peak_impressions}} at peak.'
+    - 'Reports within five minutes, for {{campaigns}}.'
+    - Once we've said yes to a view, losing a machine never loses it.
+  not_now:
+    - Choosing which ad to show, and what it costs.
+    - Spotting views faked by bots. Go deeper says how they come off a bill.
+    - Clicks, and how many different people saw an ad.
+    - Stopping an ad when its budget is spent. Go deeper says what our counts can offer it.
+
+numbers_that_matter:
+  - n: peak_impressions
+    decides: 'Far more than one database writes, so a log takes the views in and counting runs behind it.'
+  - n: one_percent_day
+    decides: 'What counting 1% wrong costs in a day, so the ids are kept exactly, not estimated.'
+  - n: ids_day
+    decides: 'The memory for one day of ids. All our workers'' memory is full in a few days, so ids must be forgotten, safely.'
+  - n: partial_writes
+    decides: 'What the database would take if every worker wrote its own part of every count, so the parts are added up first.'
+
+steps:
+  - id: count-row
+    title: Count an ad when it's seen
+    reason:
+      kind: requirement
+      says: 'Juniper pays for ads people saw, so we need a count per campaign per hour.'
+    idea: >-
+      The ad comes with a few lines of script, a tag. When half the ad has been on
+      screen for a second, the tag sends one small request to our collector, a server
+      that takes in views. The collector adds one to a row: Autumn Ride, 10:00. The
+      database adds in place, in one statement, so two views at once both count. A
+      report reads the rows, and a bill adds them up.
+    moves: [simplest-design, real-sql]
+    cost: Every view is a request to us and a database write.
+    leaves_open: It counts requests. Is one request always one view?
+    numbers: []
+    term: null
+    pictures: [map:count-row, on-screen]
+    ask: Juniper pays only for ads that people saw. Who can tell us an ad was seen, and what do we do when they tell us?
+    wrong:
+      - says: 'The ad server counts each ad it sends out'
+        breaks: 'the ad lower on the page was sent, but many readers never scroll to it, and Juniper would pay for it'
+    exit: Why does the browser report the view, and not the server that sent the ad?
+
+  - id: view-id
+    title: Tell a retry from a second view
+    reason:
+      kind: example
+      says: >-
+        P reached us, but the reply was lost, so Lena's browser sent P again. Thirty
+        seconds later she saw the lower ad, Q. Three requests from one person for one
+        ad: the second is a repeat, and the third is a real view.
+    idea: >-
+      Nothing in the requests tells them apart, so we put something there. When the ad
+      server chooses an ad for a place on a page, it makes a new id for that one showing.
+      The id goes out with the ad, along with the campaign and the time, all signed so
+      nobody can make one up or change it. The tag sends it back with every try. P and
+      its retry carry the same id. Q was chosen separately, so it has its own. The
+      collector checks the signature with a key it holds, so there's nothing to look up.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Never send again'
+        verdict: breaks
+        why: 'if P never reached us, a real view is lost'
+      - try: 'One per person per ad per minute'
+        verdict: breaks
+        why: 'Q is dropped as a copy of P, though Lena saw both ads'
+      - try: 'The collector gives each request an id'
+        verdict: breaks
+        why: 'P and its retry are two requests, so they get two ids'
+      - try: 'The browser makes the id'
+        verdict: 'works at a cost'
+        why: 'it catches retries, but anyone can invent ids and run up Juniper''s bill'
+      - try: 'The ad server makes the id when it chooses the ad'
+        verdict: 'our pick'
+    cost: >-
+      A few dozen more bytes on every ad and every request. And a rule to agree on: one
+      chosen ad counts once at most, even if the reader scrolls past it five times.
+    leaves_open: We can now see that a request is a repeat. The counter still adds one for it.
+    numbers: []
+    term: idempotency-key
+    pictures: [four-requests, map:view-id]
+    ask: Lena's browser sends P twice, then Q. How can we tell that the second P is a repeat and Q isn't?
+    wrong:
+      - says: 'Drop a second view of the same ad by the same person within a minute'
+        breaks: 'Q is a real view 30 seconds after P, and it would be dropped'
+      - says: 'Have the collector stamp each request with an id'
+        breaks: 'the retry is a new request, so it gets a new id'
+      - says: 'Let the browser make a random id'
+        works_at_a_cost: 'it catches retries, but anyone can invent ids and bill Juniper for them'
+    exit: Why must the id be made when the ad is chosen, and not when the view reaches us?
+
+  - id: id-set
+    title: Count a set of ids, not requests
+    reason:
+      kind: example
+      says: >-
+        Say we look P up, find it's new, and then add one. Both tries of P can look
+        at the same moment, both find nothing, and both add one. Or we stop after noting P
+        and before adding, and the retry is skipped, so P is never counted.
+    idea: >-
+      Stop adding. Keep the ids themselves, in a set: a collection that holds each thing
+      once. There's one set for each campaign and hour, and the count is how many ids are
+      in it. Putting P in twice leaves one P. The order doesn't matter either, and two
+      sets can be joined without counting anything twice. In a database, that's a
+      table with the id as its unique key, an insert that does nothing if the id is
+      there, and a count of rows. The hour comes from the signed time in the request, so
+      every copy of P goes to the same set, whenever it arrives. From now on, sending a
+      view again is always safe. The rest of the design leans on that.
+    moves: [one-hard-idea, tiny-example, real-sql]
+    worked: >-
+      The requests are P, P, Q, R. The set grows P; still P; P and Q; P, Q and R. Its
+      size is 3, the right answer. Shuffle the requests, or send all four again, and it
+      is still 3. The counter reads 4 the first time and 8 the second.
+    cost: We store an id for every view, where a counter stored one number for the hour.
+    leaves_open: One table takes every view on the internet, and the browser waits for it.
+    numbers: []
+    term: idempotent
+    pictures: [counter-and-set, map:id-set]
+    ask: Every request for P now carries the same id. How do we make sure P counts once, even if both copies arrive at the same moment?
+    wrong:
+      - says: 'Look the id up, and add one if it''s new'
+        breaks: 'both copies can look before either is noted, and both add one'
+      - says: 'Note the id first, then add one to the count'
+        breaks: 'if we stop between the two, P is noted but never counted, and its retry is skipped'
+    exit: Why can we put P in the set ten times and still bill for it once?
+
+  - id: log
+    title: Take in views faster than a database can
+    reason:
+      kind: number
+      n: peak_impressions
+      against: db_writes
+      says: 'At peak that''s the work of {{db_split}}, all with a browser waiting on them.'
+    idea: >-
+      Split taking a view in from counting it. The collector checks the signature and
+      adds the view to the end of a log, such as Kafka: a list on disk that only grows. The
+      log is spread over many machines, each holding pieces of it, and every piece has
+      copies on three. Adding to the end is cheap, and many views go in one
+      write. Once two of the three have it, the collector says yes, and the tag stops
+      sending. A counting worker reads the log in order. It keeps the sets in memory, not in
+      a table, since one database write for each view is what we can't afford. Once a minute
+      it writes each campaign's count to the count table. If counting is
+      slow or stopped, views still go in, and wait their turn.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Split the table of ids over many databases'
+        verdict: 'works at a cost'
+        why: 'it takes {{db_split}} at full load, and a slow one makes browsers wait and retry'
+      - try: 'Save requests to files, and count the ids once an hour'
+        verdict: 'works at a cost'
+        why: 'it''s exact and cheap, but reports would be an hour old, not five minutes'
+      - try: 'Put views on a log, and count behind it'
+        verdict: 'our pick'
+    cost: >-
+      Reports run a little behind the views. And "yes" now means "saved", not "counted",
+      so the log must not lose what it holds: a machine that takes over must have
+      every view we said yes to.
+    leaves_open: One worker can't read the log fast enough. If we add more, which one gets P?
+    numbers: [peak_impressions, db_writes, db_split]
+    term: log
+    pictures: [intake-rate, map:log]
+    ask: At peak we get {{peak_impressions}}, and one database writes about {{db_writes}}. What now?
+    wrong:
+      - says: 'A bigger database'
+        breaks: 'none comes near {{peak_impressions}}'
+      - says: 'Split the table over many databases'
+        works_at_a_cost: 'it takes {{db_split}} at full load, and every browser waits on one of them'
+      - says: 'Say yes at once, and write a second of views together from the collector''s memory'
+        breaks: 'a collector that stops loses views it said yes to, and the browsers won''t send them again'
+    exit: What has happened to a view when the collector says yes, and what hasn't happened yet?
+
+  - id: split-by-id
+    title: Share the counting between workers
+    reason:
+      kind: number
+      n: peak_impressions
+      against: worker_rate
+      says: 'One worker can''t keep up, so many must share the views. But a repeat is caught only if both copies of P reach the same set.'
+    idea: >-
+      The log is already in pieces, called partitions. Take {{partitions}}, and let a hash of the
+      view's id pick the one each view goes to: a hash turns an id into a number, the same one each time. Each partition
+      is read by one worker. Both copies of P go to the same partition, so they meet in
+      the same set. A busy campaign's views have many different ids, so they spread
+      evenly over all the workers. Each view lives in one partition only, so the parts of
+      Autumn Ride's set never overlap, and their sizes simply add up. We run each worker
+      at half of what it takes, which needs {{workers}}, so there's room for a lost
+      machine and for catching up.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Send each view to any free worker'
+        verdict: breaks
+        why: 'P''s two copies reach two workers, and each counts it'
+      - try: 'Split by campaign'
+        verdict: breaks
+        why: 'the copies meet, but the biggest campaign alone brings {{big_campaign}}, more than one worker takes'
+      - try: 'Split by the view''s id'
+        verdict: 'our pick'
+    cost: >-
+      Every campaign is now in pieces. For now each partition writes its own row to the count
+      table, so no worker overwrites another's, and a report adds the rows up. Step 8 does better.
+    leaves_open: Every worker keeps every id it has ever seen.
+    numbers: [peak_impressions, worker_rate, partitions, workers, big_campaign]
+    term: partition-key
+    pictures: ['where-copies-go:split-by-id', map:split-by-id]
+    ask: Many workers must share the views. How do we decide which worker gets P?
+    wrong:
+      - says: 'Whichever worker is free'
+        breaks: 'the two copies of P reach two workers, and both count it'
+      - says: 'By campaign, so each count is in one place'
+        breaks: 'the biggest campaign brings {{big_campaign}}, and all of it lands on one worker'
+      - says: 'Any worker, and they all check one shared store of ids'
+        works_at_a_cost: 'a network call for every view, to a store that has to be split by id anyway'
+    exit: Why is it safe to add up the counts of different workers?
+
+  - id: id-expiry
+    title: Forget ids without counting a view twice
+    reason:
+      kind: number
+      n: ids_day
+      against: fleet_memory
+      says: >-
+        Each day brings {{ids_day}} of ids, and all the workers together hold
+        {{fleet_memory}}. They're full in {{fill_days}}. But Q's reply was lost in the tunnel. Lena unlocks her phone at 11:40, and her browser sends Q again. If
+        we've forgotten Q by then, we count it twice.
+    idea: >-
+      Don't guess how late a copy can come. Decide it. Every request carries the signed
+      time we chose the ad. A collector takes a view for the 10:00 hour until 15:00,
+      {{accept_hours}} after the hour ends, by its own clock, and turns it away after that. It stamps
+      each view with the time it came in. If the log doesn't answer within {{give_up_s}}, it
+      gives up on that view and says no. The worker judges by those stamps, not by its own clock.
+      Once it reads stamps a few minutes past 15:00, it drops the whole 10:00 set. From then on
+      it never counts a view for 10:00 again: one that still turns up is set aside in a file, for
+      us to look at. That last rule is what makes it certain. The minutes of waiting only
+      keep the file nearly empty. Q's copy at 11:40 finds Q still there.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Remember each id for ten minutes'
+        verdict: breaks
+        why: 'Q''s copy comes an hour later and counts again'
+      - try: 'Estimate the size of the set, with a HyperLogLog'
+        verdict: breaks
+        why: 'it''s tiny, but it''s about 1% off at its usual size, which is {{one_percent_day}} of bills'
+      - try: 'Turn late views away, and drop a set after its last possible copy'
+        verdict: 'our pick'
+    why_enough: >-
+      At peak, the sets still open take {{ids_per_worker}} on each worker, out of
+      {{worker_memory}}. The rest is room for a day when an hour has to stay open longer.
+    cost: >-
+      A view first reported more than {{accept_hours}} after its hour ends isn't billed.
+      Lena could leave a page open overnight and scroll in the morning. We count what we turn away, so
+      we'd notice if it grew.
+    leaves_open: The sets are in memory. What happens when a worker stops?
+    numbers: [ids_day, fleet_memory, fill_days, accept_hours, give_up_s, one_percent_day, ids_per_worker, worker_memory]
+    term: deduplication-window
+    pictures: [memory-and-ids, late-copy, map:id-expiry]
+    ask: We can't keep every id for ever. When is it safe to forget Q?
+    wrong:
+      - says: 'After ten minutes, since retries come within seconds'
+        breaks: 'Lena''s phone was locked, and Q came again an hour after the first try'
+      - says: 'Use a Bloom filter, a small table that remembers roughly what it has seen'
+        breaks: 'it sometimes says "seen" for a new id, and that drops a view Juniper should pay for'
+      - says: 'Move the ids to disk and keep them all'
+        works_at_a_cost: 'it holds, but the disk grows every day, and the ids of a closed hour help nobody'
+    exit: What makes it certain, and not just likely, that no copy of Q comes after its set is dropped?
+
+  - id: checkpoint
+    title: Restart a worker without losing the count
+    reason:
+      kind: example
+      says: 'The worker that holds P and Q stops. Its sets were in memory, and they''re gone. The log still has the views, but reading back the open hours takes one worker about {{reread_min}}, even on an average day.'
+    idea: >-
+      Once a minute, for each partition, the worker saves one file to object storage, such
+      as S3: the ids that are new since its last file, its totals, and its place in the log.
+      The totals cover the open hours, and an hour whose set it has just dropped. A file appears
+      whole or not at all, so the three always agree. A coordinator, itself a few copies, notices a silent worker
+      after {{notice_s}} and gives its partitions to others. A new owner loads the open hours'
+      files, and reads the log on from the furthest place any of them saved. The old worker had
+      read some of those views too. That's fine: what it knew of them is gone, and an id that's already
+      in a set changes nothing.
+    moves: [wrong-answer-failing, numbered-flow]
+    why_enough: >-
+      What if the old worker was only slow, and wakes up? Both workers read the same
+      partition in the same order, so at the same place in the log they hold the same
+      sets and the same totals. The old one's file is correct, only behind, even if it was
+      written last. So whoever reads the files goes by the furthest place, never by the newest file.
+      A partition's row in the count table keeps its place too, and changes only for a further one.
+    cost: >-
+      A file per partition every minute. While a partition changes hands, about
+      {{recover_min}}, its part of each count stands still, so reports read a little low
+      and then catch up.
+    leaves_open: Each file has a piece of every campaign's count. Juniper wants one number.
+    numbers: [reread_min, notice_s, recover_min]
+    term: checkpoint
+    pictures: ['minute-file:checkpoint', worker-stops, map:checkpoint]
+    ask: A worker stops, and its sets are gone. How does another one carry on with the right count?
+    wrong:
+      - says: 'Save the totals, and carry on from there'
+        breaks: 'without the ids, the next copy of Q counts as new'
+      - says: 'Save the place in the log after each view, and the ids once a minute'
+        breaks: 'the new worker starts after views whose ids were never saved, so they''re lost'
+      - says: 'Read the log again from the oldest open hour'
+        works_at_a_cost: 'the count comes out right, but it takes one worker about {{reread_min}}, and reports are due within five minutes'
+    exit: Why does reading some of the log twice do no harm?
+
+  - id: rollup
+    title: Add up one number for each campaign
+    reason:
+      kind: number
+      n: partial_writes
+      against: db_writes
+      says: 'Every campaign is spread over every partition. If each part went to the database each minute, that could be {{partial_writes}}, and every report would add up {{partitions}}.'
+    idea: >-
+      Add up in batches before writing. Once a minute, a rollup job takes, for each partition,
+      the file with the furthest place, and adds the parts by campaign and hour. It writes one row
+      each: Autumn Ride, 10:00, 3 views. It writes only rows that changed, mostly the current
+      hour's, so the count table takes about {{rollup_writes}}. The job writes the whole total, never "add 2", so if it stops
+      halfway, we run it again and get the same rows. A row changes only if the new run
+      is later than the one that wrote it. A partition that's behind gives its last file,
+      so a count can be low for a while but never double. One more row holds the "as of" time: how far
+      the partition furthest behind has read. Every report shows it.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Workers write their own parts to the count table'
+        verdict: breaks
+        why: 'up to {{partial_writes}}, for counts nobody reads one by one'
+      - try: 'Workers send "add 2" to one row for each campaign'
+        verdict: breaks
+        why: 'fewer rows, but a restarted worker sends it again, and we''re back to adding'
+      - try: 'A job adds up the files once a minute'
+        verdict: 'our pick'
+    cost: >-
+      Up to a minute for the file and a minute for the job, so a report is about
+      {{report_age_min}} old. The job reads every partition's totals each minute, work
+      that a few machines share by campaign.
+    leaves_open: All of this runs in one region. What if the region goes down, or a reader can't reach it?
+    numbers: [partial_writes, db_writes, partitions, rollup_writes, report_age_min]
+    term: rollup
+    pictures: [parts-to-total, map:rollup]
+    ask: Autumn Ride's count is spread over {{partitions}}. How does Juniper's report get one number?
+    wrong:
+      - says: 'Each worker writes its part to the database, and the report adds them up'
+        breaks: 'that could be {{partial_writes}}, where one database takes {{db_writes}}'
+      - says: 'Each worker adds its new views to the campaign''s row'
+        breaks: 'a restarted worker adds the same views again'
+    exit: The rollup job stops halfway and runs again. Why is the count still right?
+
+  - id: regions
+    title: Keep taking views while a region is down
+    reason:
+      kind: example
+      says: >-
+        Omar's R goes to our West region, a group of data centers, and gets no answer.
+        A browser can't hold on to R for long. When he closes the page, R is gone, and no
+        later repair brings it back.
+    idea: >-
+      Let any region take any view. Each has its own collectors and its own intake log.
+      The ad comes with two regions' addresses. If the tag hears nothing for
+      {{try_next_s}}, it sends the same view to the other. If the page is closing, there's no time
+      to wait for an answer, so it sends to both at once. A forwarder in each region
+      copies its intake log into the counting log in East, partition by partition, in
+      order. When the link to East is down, it waits, and later carries on where it
+      stopped. So R can be in West's log and East's, and arrive hours apart. Both have the
+      same id, so they meet in one set, and count once. Every {{mark_every_s}}, each forwarder also adds a mark to every partition: "West, copied up to 11:02". A cut-off region's marks stop. So
+      "as of" is now the oldest mark, over all regions and partitions, and the report
+      names the region that isn't in yet.
+    moves: [break-every-step, numbered-flow, options-with-verdicts]
+    options:
+      - try: 'Each region counts its own views, and we add the counts'
+        verdict: breaks
+        why: 'R is in two regions'' sets, so it counts twice'
+      - try: 'Workers read every region''s log themselves'
+        verdict: 'works at a cost'
+        why: 'two workers can read the regions in a different mix, so we can''t tell whose total is newer'
+      - try: 'Every region forwards into one counting log'
+        verdict: 'our pick'
+    why_enough: >-
+      With three regions, two must carry the whole peak when one is down, so each is
+      built for half of it, {{region_peak}}. If East itself is down, nothing is counted.
+      Reports come from a copy of the count table in South and stay at their last "as of"
+      time. The other regions' logs hold their views until East is back: they keep {{log_days}},
+      and never delete a view that hasn't been copied.
+    cost: >-
+      Half as much intake again as the peak needs. A view is still lost if no region
+      hears of it before the page closes. And a region destroyed for good takes with it the views it hadn't
+      copied out: a few seconds of them on a normal day, hours of them if it was cut off first.
+    leaves_open: >-
+      West was cut off at 10:59 and still holds Noor's view, T, from the 10:00 hour. Its views will
+      arrive hours late, with old stamps, long after East's stamps pass 15:00. So step 6's rule would drop the
+      10:00 set too soon, and T would be set aside. When can we drop it, and bill?
+    numbers: [try_next_s, mark_every_s, region_peak, log_days]
+    term: failover
+    pictures: [two-regions, as-of, map:regions]
+    ask: Omar's browser gets no answer from West. The page may close in seconds. What should it do?
+    wrong:
+      - says: 'Keep trying West until it answers'
+        breaks: 'Omar closes the page first, and R is lost'
+      - says: 'Send R to another region, and let each region count its own'
+        breaks: 'if West did get R, both regions count it'
+      - says: 'Keep one standby region, and switch everyone when West fails'
+        works_at_a_cost: 'it takes minutes to notice and switch, and pages close in seconds'
+    exit: R is in two regions' logs. Where is the repeat caught?
+
+  - id: close-hour
+    title: Close an hour before billing it
+    reason:
+      kind: example
+      says: >-
+        Views for 10:00 stop at 15:00, so the clock says we're done. But West's link is down
+        until 17:30, and West said yes to T. Bill now, and Juniper pays for 3 views,
+        not 4. Worse, the workers may drop the 10:00 set while West's copy of R is still to come.
+    idea: >-
+      Wait for word from each region, not for the clock. {{line_min}} after 15:00, each
+      region writes a line at the end of every partition of its intake log: "10:00 is
+      over". The forwarder copies in order, so when West's line reaches East, all of
+      West's views for 10:00 are ahead of it. A partition closes 10:00 when it has the line from
+      all three regions. This replaces step 6's
+      stamps. Only then does its worker mark its totals as final and drop the set. Collectors give up after {{give_up_s}}, so a view behind its region's line
+      is a copy or never got a yes, unless a clock is wrong or a collector froze. It's set aside, and
+      checked against the saved ids and the others set aside. The minute's file now also holds the marks and the lines seen for each hour, and the final totals until the closed row is written, so a new
+      owner knows what the old one knew. When all {{partitions}} are final, the rollup job writes Autumn Ride's 10:00 count once,
+      as closed. Billing reads closed rows only.
+    moves: [wrong-answer-failing, tiny-example, numbered-flow]
+    worked: >-
+      East's and South's lines arrive at 15:05. West's link returns at 17:30, bringing R, T
+      and then its line. R is already in the set. T is new, so the count goes from 3 to 4.
+      Then 10:00 closes at 4.
+    why_enough: >-
+      While we wait, the sets stay in memory. A day of ids adds {{wait_ids}} to each
+      worker, so one day of waiting fits beside the open hours.
+    cost: >-
+      One cut-off region holds up every bill. Reports carry on. After a day, a person may
+      close the hour without West, by a line in every partition of the counting log, so all workers
+      close at the same place. West's views then go on a later bill as an adjustment, once checked
+      against the saved ids. We keep those for {{saved_days}}, and for such an hour until West's own line is in.
+    leaves_open: Nothing. This is the final design.
+    numbers: [line_min, give_up_s, partitions, wait_ids, saved_days]
+    term: watermark
+    pictures: [three-lines, 'minute-file:close-hour', map:close-hour]
+    ask: No view for 10:00 is accepted after 15:00. Can we send the bill at 15:01?
+    wrong:
+      - says: 'Yes, nothing more can come in'
+        breaks: 'nothing more can enter a region, but West still holds T, which it said yes to'
+      - says: 'Wait one more hour, to be safe'
+        breaks: 'West is cut off until 17:30, so any fixed wait can be too short'
+      - says: 'Bill now, and correct the bill later'
+        breaks: 'a bill that''s been sent never changes, so every outage would mean adjustments'
+    exit: How does East know that it has every one of West's views for 10:00?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-view
+      title: 'One view, from the ad to a yes'
+      lines:
+        - Lena's page asks for an ad. The ad server picks Autumn Ride, and sends the ad with a signed id, campaign and time.
+        - Half the ad is on screen for a second, so the tag sends the id to the nearest region.
+        - The collector checks the signature and the time, and adds the view to its region's intake log.
+        - Two of the log's three machines have it, so the collector says yes, and the tag stops.
+    - id: flow-count
+      title: The same view, from a log to the report
+      lines:
+        - The forwarder has copied the view to the counting log. The worker of its partition reads it.
+        - The worker puts the id in the set for Autumn Ride, 10:00.
+        - Within a minute, the worker saves its new ids, totals and place in one file.
+        - The rollup job adds up the files, and writes Autumn Ride's new total. Juniper's report reads it.
+    - id: flow-bill
+      title: An hour closing, then a bill
+      lines:
+        - A few minutes after 15:00, each region's end line for 10:00 reaches every partition.
+        - A worker with all three lines marks its totals for 10:00 as final, and drops the set.
+        - The final totals go in the minute's file.
+        - When every partition is final, the rollup job writes each campaign's count once, as closed.
+        - Billing reads the closed row, and Juniper pays for it.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: second-count
+    title: 'Check a bill with a second count'
+    covers: 'a bug would count wrong everywhere the same way; a separate job, written apart, reads the raw views each region saves to files, counts the different ids per campaign for a closed hour, and holds the bill if the two differ; an hour closed without a region is checked when it is back; how long the raw views are kept, and what that costs'
+    pictures: [two-counts]
+  - id: where-once-starts
+    title: 'Where "exactly once" starts'
+    covers: 'the promise starts at the collector''s yes; views lost when a page closes with no region reached; a send as the page closes gets no answer; why an advertiser''s own count differs a little from ours, and the gap to watch'
+  - id: move-counting
+    title: 'If the counting region is gone for good'
+    covers: 'East''s intake log and files are always copied to South; a new counting log there; forwarders going back to their region''s oldest mark in the copied files, since copies do no harm; an owner number compared before the place, since places start again from zero, and to refuse East if it wakes up; South writes that East has finished, so later hours can close; readers move to South''s table'
+    pictures: [move-east]
+  - id: catch-up
+    title: 'After an outage: the rush back'
+    covers: 'browsers retry with growing, random waits and a limit; workers at half load need as long as the outage to catch up at peak; forwarders are slowed so new views are not starved; new workers take whole partitions; the number of partitions changes only from a new hour, picked by the signed time, or copies stop meeting'
+    pictures: [backlog]
+  - id: fake-views
+    title: 'Made-up views and bots'
+    covers: 'what the signature stops and what it does not: a bot that loads real pages gets real ids; views judged fake after a bill go on the next bill as a credit, by id; never dropped silently'
+  - id: more-reports
+    title: 'More kinds of report'
+    covers: 'counts per site or country from the same sets, and what each extra breakdown multiplies; stopping an ad near its budget with counts a few minutes old; different people reached, where a HyperLogLog is fine because nobody is billed for it'
+  - id: smaller-ids
+    title: 'Keeping the ids for less'
+    covers: 'why 16 random bytes never clash in practice, 8 nearly never, and 4 often; ids on the worker''s own disk when an hour must stay open for days; a Bloom filter in front of the disk that only saves lookups, since a "seen" is checked'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'hourly files alone, the right answer when reports can wait an hour; a stream processor that saves state and place for us, and why the outside writes must still be whole totals; one shared store of ids with an expiry, and what losing a node of it does to the bill'
+
+pictures:
+  - id: question
+    shows: 'Browsers reporting ads seen; one count per campaign out, to a report and a bill'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [count-row, view-id, id-set, log, split-by-id, id-expiry, checkpoint, rollup, regions, close-hour]
+    note: 'a table of ids replaces the count at id-set; log, worker and count table come at log; many workers at split-by-id; id-expiry only changes words (collectors: until 15:00; workers: open hours); files at checkpoint; the rollup job, not the workers, writes the count table from rollup; intake logs and forwarders at regions; billing at close-hour'
+  - id: on-screen
+    shows: 'Lena''s page: an ad that was sent, and an ad that was seen'
+    kind: 'hand-made drawing of a phone, two stages'
+    look: sketch
+    where: count-row
+  - id: four-requests
+    shows: 'P, P again, Q and R, and what each way of telling them apart counts: 4, 2 and 3'
+    kind: 'four requests in a row, then a lane for each rule'
+    look: sketch
+    where: [question, view-id]
+    stages: [requests, view-id]
+    note: 'the question shows only the requests; the three rules are added at view-id'
+  - id: counter-and-set
+    shows: 'The same requests put into a counter and into a set, then all sent again'
+    kind: 'side by side, step-through'
+    look: sketch
+    where: id-set
+    stages: [once, sent-again]
+  - id: intake-rate
+    shows: 'Peak views a second against one database''s writes, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: log
+  - id: where-copies-go
+    shows: 'Both copies of P: sent to any worker, then sent by id'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: split-by-id
+    stages: [any-worker, split-by-id]
+  - id: memory-and-ids
+    shows: 'Ids in memory: a week of them, the open hours, and what the workers have'
+    kind: 'bar chart to scale'
+    look: clean
+    where: id-expiry
+  - id: late-copy
+    shows: 'The 10:00 hour on a time axis: Q, its copy at 11:40, the last moment at 15:00, the set dropped'
+    kind: 'timeline'
+    look: clean
+    where: id-expiry
+  - id: minute-file
+    shows: 'What one file holds: new ids, totals, place in the log; later, end lines and final totals'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: [checkpoint, close-hour]
+    stages: [checkpoint, close-hour]
+  - id: worker-stops
+    shows: 'A worker stops; another loads the files and reads part of the log again'
+    kind: step-through
+    look: sketch
+    where: checkpoint
+    stages: [counting, stopped, taken-over]
+  - id: parts-to-total
+    shows: 'Autumn Ride''s parts from a few partitions, added into one row'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: rollup
+  - id: two-regions
+    shows: 'Omar''s R sent to West, then to East; both copies forwarded into one set'
+    kind: 'sequence, step-through'
+    look: sketch
+    where: regions
+    stages: [no-answer, other-region, link-back]
+  - id: as-of
+    shows: 'How far each region has copied, and the time and the warning on Juniper''s report'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: regions
+    stages: [copied, report]
+  - id: three-lines
+    shows: 'One partition of the counting log: views, and the end line from each region, West''s last'
+    kind: 'one log as a strip, step-through'
+    look: sketch
+    where: close-hour
+    stages: [two-lines, west-back]
+  - id: flow-view
+    shows: 'One view, from the ad to a yes'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-count
+    shows: 'The same view, from a log to the report'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-bill
+    shows: 'An hour closing, then a bill'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where, and for how long'
+    kind: table
+    look: clean
+    where: final
+  - id: two-counts
+    shows: 'The closed count beside a second count made from the raw views'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: move-east
+    shows: 'Counting moved from East to another region'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
+  - id: backlog
+    shows: 'Views waiting during an outage, and how long they take to clear'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'

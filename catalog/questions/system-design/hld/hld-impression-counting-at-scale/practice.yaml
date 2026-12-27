@@ -1,0 +1,171 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the counting behind ad impressions. Browsers report each ad that was seen, and sometimes send a report again. Advertisers see a count for each hour within five minutes, and pay from it later. {{peak_impressions}}
+  arrive at peak. Each view counts once, even when a machine or a region is down.
+plan:
+- part: 'Scope: what counts as shown, how late, how fresh'
+  minutes: 5
+- part: One view, once
+  minutes: 10
+- part: Counting at scale
+  minutes: 12
+- part: A machine stops, and one number for each campaign
+  minutes: 8
+- part: A region down, and the bill
+  minutes: 10
+checkpoints:
+- id: never-scrolled
+  case: Autumn Ride's ad is at the bottom of a page, and the reader never scrolls down. Does Juniper pay?
+  passes: No. The browser reports an ad only once half of it has been on screen for a second.
+  steps:
+  - count-row
+  hints:
+  - What does the ad server know about that ad?
+  - Only the browser knows what was on the screen.
+  - A script beside the ad sends a request when half of it has been on screen for a second.
+- id: four-requests
+  case: Lena's browser sends P, then P again, then Q thirty seconds later. Omar's sends R. What does your count say?
+  passes: 3. P's retry carries P's id, and Q has an id of its own.
+  steps:
+  - view-id
+  - id-set
+  hints:
+  - Who sent it and when aren't enough. What else could a request carry?
+  - It has to be the same on every try, and different for a second view.
+  - Make an id for each ad when it's chosen, and send it with every try.
+- id: made-up-views
+  case: Someone writes a script that sends a million requests with new random ids for Autumn Ride. Does Juniper pay?
+  passes: No. The ad server signs the id, campaign and time, so a collector turns the made-up ones away.
+  steps:
+  - view-id
+  hints:
+  - Who should be able to make an id?
+  - The collector needs a way to check an id without looking it up.
+  - Let the ad server make the id and sign it with a key that the collector has.
+- id: same-moment
+  case: Both tries of P arrive at the same moment, on two servers. Walk through each step. Is P counted once?
+  passes: Yes. Each try puts P in the same set, in one atomic step, and the count is the set's size.
+  steps:
+  - id-set
+  hints:
+  - What happens if both look before either writes?
+  - What if there were nothing to add?
+  - Keep a set of ids, and count what's in it. Putting P in twice leaves one P.
+- id: yes-then-crash
+  case: A collector says yes to a view, and stops a moment later. Is the view counted?
+  passes: Yes. It was on two of the log's three machines before the collector said yes.
+  steps:
+  - log
+  hints:
+  - What does the browser do after it hears yes?
+  - It never sends that view again, so what must be true first?
+  - Say yes only after the log has the view on two machines.
+- id: copies-meet
+  case: P's two copies arrive at two collectors, and {{workers}} do the counting. Do the copies meet?
+  passes: Yes. A hash of the id picks the partition, so both reach the same worker and the same set.
+  steps:
+  - split-by-id
+  hints:
+  - What decides which worker gets a view?
+  - The copies have the same id.
+  - Pick the partition by a hash of the id. One worker reads each partition.
+- id: big-campaign
+  case: One campaign brings {{big_campaign}}. Does one worker get them all?
+  passes: No. Its views have different ids, so they spread over every partition.
+  steps:
+  - split-by-id
+  hints:
+  - One worker takes {{worker_rate}}.
+  - If you split by campaign, where do this one's views go?
+  - Split by the view's id, and add up the parts.
+- id: late-copy
+  case: Q was counted at 10:58, but its answer was lost. The browser sends Q again at 11:40. And what if it came at 15:30?
+  passes: At 11:40 Q is still in the set. At 15:30 the collector turns it away.
+  steps:
+  - id-expiry
+  hints:
+  - How long do you keep the ids of the 10:00 hour?
+  - You decide how late a view may come.
+  - Refuse views {{accept_hours}} after their hour. Drop the set after that, and never count for that hour again.
+- id: worker-stops
+  case: The worker that holds P and Q stops. A minute later, P comes once more. Is it counted again?
+  passes: No. The next worker loads the saved ids and the place that goes with them, and P is already there.
+  steps:
+  - checkpoint
+  hints:
+  - What did the first worker hold only in memory?
+  - Saving totals isn't enough. What would the next copy of P find?
+  - Save the ids, the totals and the place in the log together, every minute.
+- id: slow-worker
+  case: A worker freezes for two minutes and is replaced. Then it wakes up and writes an old file. Does the count drop?
+  passes: No. Its file has a place that's behind, and only the furthest place counts.
+  steps:
+  - checkpoint
+  - rollup
+  hints:
+  - The old file may be the newest one written.
+  - What tells you how much of the log a file covers?
+  - Compare files by their place in the log, never by when they were written.
+- id: job-twice
+  case: The job that writes totals stops halfway, then runs again from the start. What do the reports show?
+  passes: The right totals. It writes whole totals, so a second run writes the same rows.
+  steps:
+  - rollup
+  hints:
+  - What does the job write, a change or a total?
+  - '"Add 2", done twice, adds 4.'
+  - Write each campaign's whole total, and let a row change only for a later run.
+- id: two-regions
+  case: West saved R, but its answer was lost. The browser sends R to East. How often does R count?
+  passes: Once. Both regions copy their views into one counting log, and both copies of R reach one set.
+  steps:
+  - regions
+  hints:
+  - Can either region know that the other has R?
+  - The copies must end up in the same place.
+  - Copy every region's log into one counting log, split by id.
+- id: fresh-looking
+  case: West has been cut off for an hour, and the other regions are fine. What does Juniper's report say?
+  passes: It says as of when, by the region furthest behind, and names West as not in yet.
+  steps:
+  - regions
+  hints:
+  - Every partition is still getting views. Does that mean the count is complete?
+  - Each region can say how far it has copied.
+  - Show the oldest region's mark as the report's time.
+- id: bill-at-three
+  case: Collectors stop taking views for 10:00 at 15:00. West is cut off until 17:30 with a view it accepted. When do you bill?
+  passes: After West's own line, "10:00 is over", has come through behind its last view.
+  steps:
+  - close-hour
+  hints:
+  - What does the clock tell you about West?
+  - Only West knows what it still holds.
+  - Each region writes a line behind its last view of the hour. Wait for all three.
+self_check:
+  mid:
+  - I asked what counts as shown, and whether a second view counts.
+  - I let the browser report each view.
+  - I put an id on each view, the same on every try.
+  - I put a log between taking views in and counting them.
+  senior:
+  - I counted a set of ids, not requests.
+  - I made the id with the ad, and signed it.
+  - I split the views by id, and said why not by campaign.
+  - I sized the ids in memory, and refused late views so I could forget them.
+  - I saved ids, totals and place together, and wrote whole totals.
+  staff:
+  - I handled a slow worker that wakes up after it's been replaced.
+  - I let any region take any view, with one place where copies meet.
+  - I closed an hour on each region's word, not on a clock.
+  - I said which views can still be lost, and what a report shows meanwhile.
+  - I checked the bill with a second count.
+variants:
+- id: clicks
+  title: Clicks, not views
+  change: Count clicks on ads as well. There are far fewer, each costs much more, and each must be tied to a view. What changes?
+- id: budget-stop
+  title: Stop at the budget
+  change: Stop showing an ad within seconds of its budget being spent. What can you give up, and what can't you?
+- id: hourly-only
+  title: Reports once an hour
+  change: Reports may now be an hour old. Which parts would you take out?

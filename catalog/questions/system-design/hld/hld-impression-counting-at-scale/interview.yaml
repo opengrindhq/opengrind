@@ -1,0 +1,205 @@
+# The interviewer's notes for Impression Counting, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design how we count ad impressions. Browsers tell us when an ad is shown, on pages all over the internet. Advertisers
+  see the counts in a report, and pay by them. How would you receive and count each one?
+clarifications:
+- ask: When does an ad count as shown?
+  answer: When at least half of it has been on screen for a full second. Sending it to the page isn't enough.
+- ask: If one person sees the same ad twice, is that two impressions?
+  answer: Yes, if we chose the ad twice. Each time we choose an ad for a place on a page, it can count once at most.
+- ask: Which hour does an impression belong to?
+  answer: The hour we chose the ad, on our clock, in UTC. Browsers' clocks can be wrong.
+- ask: How late can an impression come in?
+  answer: Up to {{accept_hours}} after its hour ends. We don't bill for anything later.
+- ask: How fresh must the reports be?
+  answer: Within five minutes. If they fall behind, they must say so.
+- ask: When is a bill final?
+  answer: It can wait hours, or a day when something is down. A bill that's been sent never changes.
+- ask: What should happen when part of the system is down?
+  answer: Keep taking impressions. Reports may fall behind. Bills may be late, never wrong.
+- ask: How many impressions do we get?
+  answer: About {{impressions_day}}, and {{peak_impressions}} at peak.
+  shows: question@ask
+- ask: How many campaigns run at once, and how big is the biggest?
+  answer: About {{campaigns}}. The biggest one brings about {{big_share}} of all views.
+- ask: What does an impression cost the advertiser?
+  answer: About {{price}} for a thousand.
+- ask: Do we need to spot views faked by bots?
+  answer: Not now. Another system does that, and may tell us after the bill has gone out.
+path:
+- phase: Scope, and what counts as shown
+  minutes: 5
+  steps: []
+- phase: 'One view, once: the request, the repeat and the count'
+  minutes: 10
+  steps:
+  - count-row
+  - view-id
+  - id-set
+- phase: 'Counting at scale: taking views in, sharing the work, memory'
+  minutes: 12
+  steps:
+  - log
+  - split-by-id
+  - id-expiry
+- phase: A worker stops, and one number for each campaign
+  minutes: 8
+  steps:
+  - checkpoint
+  - rollup
+- phase: A region down, and the bill
+  minutes: 10
+  steps:
+  - regions
+  - close-hour
+probes:
+- step: count-row
+  first: Who decides that an ad was seen, and how does it reach you?
+  push:
+  - The ad server already knows every ad it sent. Why not count there?
+  good: The browser reports it, once half the ad has been on screen for a second. The ad server only knows what it sent, and many readers
+    never scroll to a lower ad.
+- step: view-id
+  first: One person's browser sends three requests for the same ad within a minute. How many impressions is that?
+  push:
+  - Where is that made, and when?
+  - What stops someone from making up requests to run up an advertiser's bill?
+  good: Can't be told from the person and the time. Makes an id for each showing when the ad is chosen, and sends it with every try. The id, campaign and time
+    are signed, so nobody can invent or change them, and the server that receives them needs no look-up.
+- step: id-set
+  first: Two requests for the same view arrive at the same moment. Walk me through what each one does.
+  push:
+  - What if the machine stops halfway through?
+  good: Sees that look-up-then-add can count twice, or miss a view if it stops between the two. Keeps the ids themselves, inserts under a unique key in one
+    statement, and counts what's there.
+- step: log
+  first: What does one database do with {{peak_impressions}}?
+  push:
+  - What has happened to the view when the browser hears yes?
+  - Your receiving server stops just after it answers. What's lost?
+  good: One database writes about {{db_writes}}, so it's off by more than a hundred times. Saves each view on a log, on two of three machines, before saying yes, and counts behind it.
+    Yes means saved, not counted.
+- step: split-by-id
+  first: Now many machines count. How do you share the views between them?
+  push:
+  - One campaign brings a tenth of all views. What happens?
+  - Can you simply add up what the machines have?
+  good: Splits by a hash of the view's id, so copies meet on one machine and a big campaign spreads out. One machine takes about {{worker_rate}}, and the biggest campaign brings {{big_campaign}}.
+    The parts never overlap, so they add up.
+- step: id-expiry
+  first: How long do you remember a view, and how much memory is that?
+  push:
+  - A copy arrives an hour after the first try. What happens?
+  - You've just forgotten an hour, and one more request for it turns up. What do you do with it?
+  good: Refuses views more than {{accept_hours}} after their hour, so the open hours fit in memory, about {{ids_per_worker}} a machine. Drops an hour's ids only after that, and never counts for that hour again,
+    which is what makes it certain. Doesn't bill from an estimate.
+- step: checkpoint
+  first: A counting machine stops. What's lost, and how long until its counts move again?
+  push:
+  - The old machine wasn't dead, only slow, and it comes back. What does it do to the count?
+  good: Saves the new ids, the totals and the place in the log together, every minute, whole or not at all. A new machine loads them and reads on, within about {{recover_min}}. Files are compared
+    by how far they got in the log, so a slow machine's late file changes nothing.
+- step: rollup
+  first: A campaign's count is in hundreds of pieces. How does the report get one number?
+  push:
+  - The job that adds them up stops halfway. Then what?
+  - How old can the number on the report be?
+  good: Adds the pieces up in a batch each minute, and writes one whole total for each campaign. Running it again gives the same rows. About {{report_age_min}} old on a normal day, plus up to {{recover_min}}
+    when a machine is replaced, and the report says as of when.
+- step: regions
+  first: A whole region stops answering. What does the browser do, and what does your count do?
+  push:
+  - The region did save the view. Only its answer was lost. Now what?
+  - What does the report say while one region can't reach the others?
+  good: The browser sends the same view, with the same id, to another region. All regions feed one counting log, so copies meet in one set. Each region is built for half the peak, {{region_peak}}.
+    The report shows how far the region furthest behind has come, and names it.
+- step: close-hour
+  first: When can you send the bill for the hour from 10 to 11?
+  push:
+  - One region has been cut off since before 11, and it still holds views it accepted. How would you know?
+  - It's been a day, and that region is still cut off. What do you do?
+  good: Waits for each region to say, in its own log and behind its last view, that the hour is over. A clock can't tell. After a day a person may close the hour without the region, with a line in the counting log, so every machine
+    closes it at the same place. Its views go on a later bill, checked against the saved ids and each other.
+- step: second-count
+  first: Your counting code has a bug that puts views in the wrong hour. Who finds out?
+  good: Counts each closed hour again from raw files, with separate code, and holds a campaign's bill when the two differ. An hour closed without a region is checked when that region is back. Knows it can't catch views refused at the door.
+- step: move-counting
+  first: The region that does the counting is destroyed. What now?
+  good: Another region has copies of the saved files and the log. It starts a new counting log, and every region sends again from its last mark in the copied files, since repeats change nothing. Places start again from
+    zero, so an owner number is compared before the place, and refuses the old region if it wakes up. The new region writes that the old one has finished, or no later hour could close. Reports and billing move to the new table. The last few seconds that weren't copied are lost.
+- step: where-once-starts
+  first: The advertiser counts too, and their number is a little lower than yours. What do you tell them?
+  good: The promise starts at our yes. Their script loads at another moment and loses other requests. Agrees on a normal gap, and watches for a change in it.
+- step: more-reports
+  first: The team that picks ads wants to stop an ad when its budget is spent. Can they use your count?
+  good: Yes, but it's about {{report_age_min}} old, so they should stop early by about what the campaign spends in that time, and leave more room when the report is behind.
+wrong_roads:
+- says: One impression per person per ad in a minute
+  exposes: Two places on one page can show the same ad thirty seconds apart, and both are real.
+  shows: four-requests@requests
+- says: Look the id up, then add one to a counter
+  exposes: Two copies at the same moment both find nothing. And a stop between the two steps loses a view.
+- says: Split the views by campaign
+  exposes: The biggest campaign alone brings more than one machine takes.
+- says: Count with a HyperLogLog
+  exposes: It's about 1% off at its usual size, which is {{one_percent_day}} of bills a day.
+- says: Keep ids for a few minutes, since retries are quick
+  exposes: A phone that was locked sends its copy an hour later.
+  shows: late-copy@copy
+- says: Let each region count its own views
+  exposes: A view whose answer was lost is saved in two regions, and both count it.
+- says: Send the bill a fixed time after the hour ends
+  exposes: A region can be cut off for longer than any time you pick, holding views it said yes to.
+levels:
+  mid: Has the browser report each view, puts an id on it, and doesn't count a repeat twice in the simple design. Puts a log between taking views in and counting them. Splits the views by id once pushed.
+  senior: 'Says where the id is made and why it''s signed. Counts a set of ids, not requests, and splits by id without a push. Works out what the ids take in memory, and ties forgetting them to refusing late views.
+    Saves ids, totals and place together, and writes whole totals.'
+  staff: Carries the same idea through a slow worker that wakes up and a region that's cut off. Closes an hour on each region's word, not on a clock, and says what a report shows meanwhile. Names what is still lost, and checks
+    each bill with a second count.
+rubric:
+- dimension: requirements
+  strong: Asks what counts as shown, whether a second view counts, how late a view may come, and whether a sent bill can change.
+  weak: Starts drawing with no question about repeats, lateness or bills.
+  level:
+    mid: Asks how fresh the reports must be, and whether repeats happen.
+    senior: Separates the report, which may lag, from the bill, which may not be wrong.
+    staff: Also asks what to do during an outage, and how late a view may still count.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: views against one database, ids against memory, the cost of being 1% wrong.'
+  weak: Opens with long arithmetic, or never sizes the memory for ids.
+  level:
+    mid: Compares the views a second with what one database writes.
+    senior: Sizes the ids for the open hours without being asked.
+    staff: Sizes the regions for one being down, and adds up how old a report can get.
+- dimension: architecture
+  strong: An id made with the ad, collectors, a log in each region, one counting log split by id, workers with sets and saved files, and one job that writes totals.
+  weak: A counter in a database, or a shared counter store, raised by one for each request.
+  level:
+    mid: Reaches collectors, a log, counting workers and a count table, with help on the split.
+    senior: Splits by id unprompted, and adds the parts up before the database.
+    staff: Adds regions that all take views, and one place where copies meet.
+- dimension: deepDive
+  strong: Shows why no copy is ever counted twice, even after its set is dropped, a worker is replaced, or a region returns.
+  weak: Says "exactly once" and names a product, without saying how a repeat is caught.
+  level:
+    mid: Explains how a repeat is caught in one set.
+    senior: Explains why ids, totals and place are saved together.
+    staff: Explains how an hour is known to be complete while a region is cut off.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a refused late view, a report that lags, half as much intake again, a bill that waits.'
+  weak: Presents every choice as free, or promises that nothing is ever lost.
+  level:
+    mid: Names what a log costs in freshness once asked.
+    senior: Weighs an estimate against exact ids, with the money it would cost.
+    staff: Names the views that can still be lost, and who decides to bill without a region.
+- dimension: communication
+  strong: Uses a few named views to show each failure, then fixes it.
+  weak: Lists parts of a final system, and can't say what breaks without each.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, and shows the failing case before each change.
+    staff: Ties the retry, the restart and the outage to one idea, and keeps time.
+notes: 'Never hand over a fix. When a candidate is stuck, give a small case, such as two copies at the same moment, and ask what each part does. Listen for where the repeat is caught. Many candidates put an id on the request and then still add one to a counter,
+  or split by campaign. Let the biggest campaign or the two copies show them. If they say "exactly once" or name a stream processor, ask what happens when it writes to the outside. Both an id made in the browser and one made by the ad server catch retries. Only the second
+  stops made-up views, so push on that and don''t call them equal. Neither a fixed wait nor a longer one closes an hour safely. A candidate who counts files once an hour has an exact answer that misses the five-minute report. Say the limit, and let them decide. Move on when a phase runs
+  out, so the region and the bill are always asked about. A step reached only after a nudge counts a level lower.'
