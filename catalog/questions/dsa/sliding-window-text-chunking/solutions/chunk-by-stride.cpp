@@ -7,12 +7,14 @@ public:
     vector<string> chunkText(string text, int size, int overlap) {
         vector<string> chunks;
         if (text.empty()) return chunks;
-        int step = size - overlap;
         int n = (int)text.size();
+        int step = size - overlap;
         int start = 0;
         while (true) {
-            chunks.push_back(text.substr(start, size));
-            if (start + size >= n) break;
+            int end = start + size;
+            string chunk = text.substr(start, size); // stops at the end of the text by itself
+            chunks.push_back(chunk);
+            if (end >= n) break; // every character is in a chunk now
             start += step;
         }
         return chunks;

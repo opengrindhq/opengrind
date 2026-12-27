@@ -1,8 +1,15 @@
 Cut a text into chunks of a fixed length, where neighbouring chunks share some characters.
 
-Given `text`, `size` and `overlap`, return the chunks in order. The first chunk starts at the first character. Each chunk takes `size` characters, except that the last chunk stops at the end of the text, so it may be shorter. The next chunk starts `size - overlap` characters after the current one, so each pair of neighbouring chunks shares `overlap` characters. Stop after the chunk that reaches the end of the text.
+Given a string `text` and two integers `size` and `overlap`, return the chunks in order:
 
-If the text is empty, return an empty list. If the text is not empty and no longer than `size`, return it as a single chunk.
+- The first chunk starts at the first character.
+- Each chunk takes `size` characters. The last one stops at the end of the text, so it may be shorter.
+- Each chunk after the first begins with the last `overlap` characters of the chunk before it.
+- Stop after the first chunk that reaches the end of the text.
+
+<figure data-figure="question"></figure>
+
+A space counts as a character. If the text is empty, return an empty list.
 
 ## Constraints
 
