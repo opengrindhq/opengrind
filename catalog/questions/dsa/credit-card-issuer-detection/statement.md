@@ -1,14 +1,20 @@
-A card number is given as a string of digits. Find the issuer it belongs to and return the issuer's name.
+You are given a card number as a string of digits. Return the name of the issuer it belongs to.
 
-Each issuer has one or more ranges. A range is a set of first digits. A number belongs to a range when its first digits, as many digits as the range uses, fall inside that range. A number that is too short to have that many digits does not match the range. No number matches more than one range.
+Each issuer has its own range of first digits:
 
 - Lynx: the first digit is 4.
-- Heron: the first two digits are 51 to 55, inclusive.
+- Heron: the first two digits are 51 to 55.
 - Orca: the first two digits are 34 or 37.
-- Quill: the first three digits are 300 to 305, inclusive.
-- Fenwick: the first four digits are 6000 to 6099, inclusive.
+- Quill: the first three digits are 300 to 305.
+- Fenwick: the first four digits are 6000 to 6099.
 
-Return the name of the issuer whose range the number belongs to, or `Unknown` if no range matches.
+Both ends of a range belong to it. A number with fewer digits than a range needs does not match that range. No number matches two issuers.
+
+If no issuer matches, return `Unknown`.
+
+The picture shows the second example beside the five ranges.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
