@@ -1,8 +1,12 @@
-You get a list of whole numbers `nums` and a whole number `k`.
+You are given a list of positive integers `nums` and a positive integer `k`.
 
-Pick a subsequence of `nums`: take some of its values, keeping their original order, and skip the rest. A subsequence is valid when each value is larger than the one before it, and the gap between neighbours in it is no more than `k`.
+A subsequence is some of the values, one or more, kept in their original order. Any of the others can be skipped. It is valid when each value is larger than the one before it in the subsequence, by at most `k`.
 
-How many values does the longest valid subsequence hold? Report that count.
+<figure data-figure="question"></figure>
+
+Return the number of values in the longest valid subsequence.
+
+`nums` can hold the same value more than once, but a value can't follow an equal one.
 
 ## Constraints
 
