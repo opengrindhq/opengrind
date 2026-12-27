@@ -1,11 +1,16 @@
-A hotel has rooms. Each room has an id and a size, and no two rooms share an id. The list `rooms` holds one `[id, size]` pair per room.
+A hotel has rooms. Each room has an id and a size, and no two rooms share an id. The list `rooms` holds one `[id, size]` pair per room, in no particular order.
 
-You are also given `queries`. Each query is `[preferred, minSize]`, and it asks for one room that meets both of these rules:
+You are also given `queries`. Each query is a pair `[preferred, minSize]`, and it asks for one room:
 
 - The room's size is at least `minSize`.
-- The room's id is as close as possible to `preferred`, where closeness is the absolute difference between the two ids.
+- Of the rooms that are big enough, its id is the closest to `preferred`. The distance is the absolute difference between the two ids.
+- If two of them are equally close, it is the one with the smaller id.
 
-If two rooms that meet the size rule are equally close, answer with the one that has the smaller id. When no room is big enough, the answer is -1.
+If no room is big enough, the answer is -1.
+
+The picture below shows the rooms and queries of the fourth example.
+
+<figure data-figure="question"></figure>
 
 Return one answer per query, in the same order as the queries.
 

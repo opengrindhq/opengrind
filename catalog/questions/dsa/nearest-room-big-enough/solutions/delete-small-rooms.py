@@ -6,8 +6,9 @@ def closest_room(rooms: list[list[int]], queries: list[list[int]]) -> list[int]:
     ids = [room[0] for room in by_id]
     n = len(ids)
     by_size = sorted(range(n), key=lambda i: by_id[i][1])
-    # right[p] leads to the first room at or after position p that is still present;
-    # left[p + 1] leads to the last room at or before position p that is still present.
+    # Gap g is the place just before room g; gap n is past the last room.
+    # right[g] leads to the first gap at or after g with a room still present on its right, or to n.
+    # left[g] leads to the last gap at or before g with a room still present on its left, or to 0.
     right = list(range(n + 1))
     left = list(range(n + 1))
 
@@ -30,12 +31,13 @@ def closest_room(rooms: list[list[int]], queries: list[list[int]]) -> list[int]:
         best = None
         r = find(right, pos)
         if r < n:
-            best = (ids[r] - preferred, ids[r])
+            dr = ids[r] - preferred
+            best = (dr, ids[r])
         k = find(left, pos)
         if k > 0:
             dl = preferred - ids[k - 1]
             if best is None or dl <= best[0]:
                 best = (dl, ids[k - 1])
-        if best is not None:
-            answers[q] = best[1]
+        answer = -1 if best is None else best[1]
+        answers[q] = answer
     return answers

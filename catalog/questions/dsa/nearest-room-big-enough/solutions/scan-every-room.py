@@ -7,5 +7,6 @@ def closest_room(rooms: list[list[int]], queries: list[list[int]]) -> list[int]:
                 key = (abs(room_id - preferred), room_id)
                 if best is None or key < best:
                     best = key
-        answers.append(-1 if best is None else best[1])
+        answer = -1 if best is None else best[1]
+        answers.append(answer)
     return answers
