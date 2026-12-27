@@ -1,6 +1,12 @@
-A doubly linked list holds values in order. Each node stores its value, a link to the node before it (`prev`) and a link to the node after it (`next`). The first node has no `prev` and the last node has no `next`.
+A doubly linked list holds values in order. Each node stores its value, a link to the node before it (`prev`) and a link to the node after it (`next`). The first node's `prev` and the last node's `next` are empty.
 
-Given the head of such a list and a position, remove the node at that position and return the head of the updated list. Positions start at 0 at the head. Keep the `prev` and `next` links of the remaining nodes correct: the tests read the returned list from the head and fail an answer whose `prev` links don't point back. If the list had only one node, the returned list is empty.
+You are given `head`, the first node of such a list, and an integer `position`. Remove the node at that position and return the head of the resulting list. The head is at position 0. If the list had only one node, return an empty list.
+
+Values can repeat, so go by position. The other nodes keep their order. Both kinds of link are checked: every `prev` must match the `next` that leads the other way, and the new first node's `prev` must be empty.
+
+The picture shows the first example. The third node, at position 2, is removed, so its two neighbours become neighbours of each other.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
