@@ -7,35 +7,37 @@ function winner(cells) {
     return '_';
 }
 
+// The score X ends with from this board, when both players play perfectly.
 function value(cells, turn) {
-    const w = winner(cells);
-    if (w === 'X') return 1;
-    if (w === 'O') return -1;
-    let anyEmpty = false;
-    let best = turn === 'X' ? -2 : 2;
+    const won = winner(cells);
+    if (won === 'X') return 1;
+    if (won === 'O') return -1;
+    const replies = [];
     for (let i = 0; i < 9; i++) {
         if (cells[i] !== '_') continue;
-        anyEmpty = true;
         cells[i] = turn;
-        const v = value(cells, turn === 'X' ? 'O' : 'X');
+        replies.push(value(cells, turn === 'X' ? 'O' : 'X'));
         cells[i] = '_';
-        best = turn === 'X' ? Math.max(best, v) : Math.min(best, v);
     }
-    return anyEmpty ? best : 0;
+    if (replies.length === 0) return 0;  // the board is full: a draw
+    return turn === 'X' ? Math.max(...replies) : Math.min(...replies);
 }
 
 function bestMove(board) {
-    const cells = (board[0] + board[1] + board[2]).split('');
-    let bestScore = -2, bestPos = -1;
-    for (let i = 0; i < 9; i++) {
-        if (cells[i] !== '_') continue;
-        cells[i] = 'X';
+    const cells = board.join('').split('');
+    let bestScore = -2, bestRow = -1, bestCol = -1;  // below any real score
+    for (let spot = 0; spot < 9; spot++) {
+        if (cells[spot] !== '_') continue;
+        const row = Math.floor(spot / 3), col = spot % 3;
+        cells[spot] = 'X';
         const score = value(cells, 'O');
-        cells[i] = '_';
+        cells[spot] = '_';
+        // Only a higher score replaces the best, so a tie keeps the earlier square.
         if (score > bestScore) {
             bestScore = score;
-            bestPos = i;
+            bestRow = row;
+            bestCol = col;
         }
     }
-    return [bestScore, Math.floor(bestPos / 3), bestPos % 3];
+    return [bestScore, bestRow, bestCol];
 }
