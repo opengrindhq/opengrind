@@ -3,11 +3,13 @@ def evaluate(s: str, knowledge: list[list[str]]) -> str:
     parts = []
     i = 0
     while i < len(s):
-        if s[i] == "(":
+        ch = s[i]
+        if ch == "(":
             close = s.index(")", i)
-            parts.append(values.get(s[i + 1:close], "?"))
+            key = s[i + 1:close]
+            parts.append(values.get(key, "?"))
             i = close + 1
         else:
-            parts.append(s[i])
+            parts.append(ch)
             i += 1
     return "".join(parts)

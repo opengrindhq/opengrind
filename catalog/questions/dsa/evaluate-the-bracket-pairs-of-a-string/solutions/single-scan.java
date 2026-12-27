@@ -1,19 +1,21 @@
 class Solution {
     public String evaluate(String s, List<List<String>> knowledge) {
         Map<String, String> values = new HashMap<>();
-        for (List<String> pair : knowledge) values.put(pair.get(0), pair.get(1));
-        StringBuilder out = new StringBuilder();
+        for (List<String> entry : knowledge) values.put(entry.get(0), entry.get(1));
+        StringBuilder parts = new StringBuilder();
         int i = 0;
         while (i < s.length()) {
-            if (s.charAt(i) == '(') {
+            char ch = s.charAt(i);
+            if (ch == '(') {
                 int close = s.indexOf(')', i);
-                out.append(values.getOrDefault(s.substring(i + 1, close), "?"));
+                String key = s.substring(i + 1, close);
+                parts.append(values.getOrDefault(key, "?"));
                 i = close + 1;
             } else {
-                out.append(s.charAt(i));
-                i++;
+                parts.append(ch);
+                i += 1;
             }
         }
-        return out.toString();
+        return parts.toString();
     }
 }
