@@ -10,11 +10,13 @@ def shift_timeline(names: list[str], starts: list[int], ends: list[int]) -> list
     out = []
     times = sorted(changes)
     for idx, t in enumerate(times):
-        for name, d in changes[t]:
-            active[name] += d
-            if active[name] == 0:
-                del active[name]
-        if idx + 1 < len(times) and active:
+        moves = changes[t]
+        for who, d in moves:
+            active[who] += d
+            if active[who] == 0:
+                del active[who]
+        if idx + 1 < len(times):
             nxt = times[idx + 1]
-            out.append(f'{t} {nxt} ' + ','.join(sorted(active.elements())))
+            if active:
+                out.append(f'{t} {nxt} ' + ','.join(sorted(active.elements())))
     return out

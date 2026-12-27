@@ -10,14 +10,16 @@ class Solution {
         List<String> out = new ArrayList<>();
         for (int idx = 0; idx < times.size(); idx++) {
             int t = times.get(idx);
-            for (Map.Entry<String, Integer> e : changes.get(t).entrySet()) {
+            Map<String, Integer> moves = changes.get(t);
+            for (Map.Entry<String, Integer> e : moves.entrySet()) {
                 int c = active.getOrDefault(e.getKey(), 0) + e.getValue();
                 if (c == 0) active.remove(e.getKey());
                 else active.put(e.getKey(), c);
             }
             if (idx + 1 < times.size() && !active.isEmpty()) {
+                int nxt = times.get(idx + 1);
                 StringBuilder line = new StringBuilder();
-                line.append(t).append(' ').append(times.get(idx + 1)).append(' ');
+                line.append(t).append(' ').append(nxt).append(' ');
                 boolean first = true;
                 for (Map.Entry<String, Integer> e : active.entrySet()) {
                     for (int c = 0; c < e.getValue(); c++) {

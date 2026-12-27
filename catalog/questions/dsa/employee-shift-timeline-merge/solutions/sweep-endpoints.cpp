@@ -17,12 +17,14 @@ public:
         vector<string> out;
         for (size_t idx = 0; idx < times.size(); idx++) {
             int t = times[idx];
-            for (auto& p : changes[t]) {
+            vector<pair<string, int>>& moves = changes[t];
+            for (auto& p : moves) {
                 active[p.first] += p.second;
                 if (active[p.first] == 0) active.erase(p.first);
             }
             if (idx + 1 < times.size() && !active.empty()) {
-                string line = to_string(t) + ' ' + to_string(times[idx + 1]) + ' ';
+                int nxt = times[idx + 1];
+                string line = to_string(t) + ' ' + to_string(nxt) + ' ';
                 bool first = true;
                 for (auto& kv : active) {
                     for (int c = 0; c < kv.second; c++) {
