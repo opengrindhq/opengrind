@@ -23,7 +23,7 @@ One draw is enough if every slot in the range holds a cell still 0. When a cell 
 ## Traps
 
 - **Leaving the drawn slot as it was.** Show the picture of the slot that keeps its old cell, and step to the second flip. Ask what slot 3 should stand for by then. Let them run `big-thin-strip`.
-- **Drawing from all the cells every time.** The range must shrink with each flip. Let them run `big-thin-strip`.
+- **Drawing from all the cells every time.** The range must shrink with each flip. Let them run `big-thin-strip`. Once in a while it passes by luck, so run it again if it does.
 - **Moving the last slot's number and not its cell.** Go back to the third step of the flips picture. This one can pass by luck, so ask for the reason before any test.
 - **Dividing by the number of rows.** A number goes up by one along a row, so divide by the number of columns. Let them run `edge-tall-column-reset`.
 - **Forgetting the count in reset.** With one cell, there is nothing left to draw from after a reset. Let them run `edge-single-cell-reset`.
