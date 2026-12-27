@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <unordered_map>
 #include <vector>
 using namespace std;
@@ -13,9 +12,23 @@ public:
         auto it = positions.find(value);
         if (it == positions.end()) return 0;
         const vector<int>& spots = it->second;
-        return (int)(upper_bound(spots.begin(), spots.end(), right) - lower_bound(spots.begin(), spots.end(), left));
+        int before = countBelow(spots, left);     // positions before the range
+        int upTo = countBelow(spots, right + 1);  // positions at most right
+        return upTo - before;
     }
 
 private:
-    unordered_map<int, vector<int>> positions;
+    unordered_map<int, vector<int>> positions;  // value -> its positions, in increasing order
+
+    // How many positions in spots are below limit.
+    int countBelow(const vector<int>& spots, int limit) {
+        int lo = 0, hi = (int)spots.size();
+        while (lo < hi) {
+            int mid = (lo + hi) / 2;
+            int spot = spots[mid];
+            if (spot < limit) lo = mid + 1;  // spot and every position before it are below limit
+            else hi = mid;                   // spot and every position after it are at least limit
+        }
+        return lo;
+    }
 };
