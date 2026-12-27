@@ -8,7 +8,7 @@ The picture below runs the query of the fourth example. Each row is a chunk and 
 
 <figure data-figure="scan"></figure>
 
-It is correct, but seven posts and four chunks already take 28 reads, and only four of them count. A period can hold 167 minute chunks. With `c` chunks and `p` posts, a query takes O(c × p) time. After 5,000 posts, one long query makes about 835,000 reads. The posts take O(p) space.
+It is correct, but seven posts and four chunks already take 28 reads, and only four of them count. A period can hold 1,667 minute chunks. With `c` chunks and `p` posts, a query takes O(c × p) time. After 5,000 posts, one long query makes about 8.3 million reads. The posts take O(p) space.
 
 ## Sorted times per name, counted with binary search
 

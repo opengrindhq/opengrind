@@ -14,6 +14,6 @@ Names are case-sensitive. A name that was never recorded has 0 posts in every ch
 
 ## Constraints
 
-- `0 <= time`, `start_time` and `end_time` are at most `10^9`
-- `0 <= end_time - start_time <= 10^4`
+- `0 <= time, start_time, end_time <= 10^9`
+- `0 <= end_time - start_time <= 10^5`
 - At most `10^4` calls in total to `record_tweet` and `get_tweet_counts_per_frequency`

@@ -11,7 +11,7 @@ When a name's times are in order, the posts of one chunk sit side by side. So a 
 1. Show `question`. Where does each chunk begin and end, and which posts does no chunk count?
 2. How would you answer the query with no cleverness at all? Show `scan`, then step through it.
 3. The third chunk has no posts. How many posts did we read to find that out?
-4. How many reads is that for 5,000 posts and 167 chunks?
+4. How many reads is that for 5,000 posts and 1,667 chunks?
 5. What would have to be true of the list for one chunk's posts to sit side by side?
 6. Posts don't arrive in time order. Where should a new time go? Show `keep-order`, then step through it.
 7. The time 110 is recorded twice. What should the list hold after the second one?
