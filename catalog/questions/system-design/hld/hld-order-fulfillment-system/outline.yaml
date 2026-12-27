@@ -1,0 +1,781 @@
+# Order Fulfillment: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# The numbers, all assumptions or worked out from them:
+#   day_orders 500,000 orders on a normal day; sale_rate 2,000 orders a second for sale_minutes 10;
+#   sale_orders = 1.2 million; pay_rate 500 card requests a second, the provider's limit for us;
+#   sale_wait = (sale_rate - pay_rate) x 10 minutes / pay_rate = 30 minutes, the longest wait to be confirmed;
+#   day_boxes 900,000 boxes a day at full stretch, one box an order; spare_boxes = day_boxes - day_orders = 400,000;
+#   sale_pack_days = sale_orders / spare_boxes = 3 days; hold_days 7, how long a card hold lasts;
+#   claim_s 60 seconds a worker has an order; call_s 10 seconds before a call is given up;
+#   store_writes = an insert, a claim, a saved plan and a saved reservation at sale_rate, a claim and a save
+#   for the money at pay_rate = 9,000 short transactions a second;
+#   db_writes 5,000 short transactions a second for one database; shards 4 (2 would just do; 4 leaves headroom);
+#   release_hours 2 hours of work sent ahead; give_up_hours 12, how long an undo is tried before a person has it;
+#   key_hours 24, how long the card provider remembers a key (deep dive only);
+#   row_ms 4 milliseconds a stock row stays locked, so row_rate = 250 a second (deep dive only).
+# After the outline review: a row per box from step 7, "in this step since" for the board, room kept each day for
+# normal orders, the carrier as the one service without a key, the version guard moved to step 2.
+outline: 1
+question: hld-order-fulfillment-system
+
+hard: >-
+  One order needs four parties: the stock records, the card provider, a warehouse
+  and a carrier. No transaction covers them all, so an order can stop halfway with
+  the money taken and nothing in the box. Some steps take milliseconds and one
+  takes hours of a person's work. Even a perfect record can be wrong about the
+  shelf. And in a sale, orders come hundreds of times faster, and packers can't pack any faster.
+
+way_in:
+  main: follow-one-thing
+  also: [break-every-step, grow-by-pressure]
+  why: >-
+    Everyone has placed an order and waited for the box, so a newcomer already
+    knows the happy path. We follow one order, a tent and a stove, from the tap to
+    the van, and add a part each time it gets stuck. It starts as four calls in a
+    row. A restart, a lost reply, a rival shopper, a declined card and an empty
+    shelf each stop it once, and each has one fix. All the fixes rest on one small
+    thing, the order's row with its next step and a due time, so the design grows
+    without piling up parts. The same row then absorbs the sale: orders wait as
+    rows while the card provider and the packers work at their own pace. Seeing
+    every order comes last, when there is a crowd of them to see.
+
+example:
+  story: >-
+    Ines orders an Alder tent and a Pebble stove from Larkfield, a big outdoor shop. We
+    follow her order from the tap to the van. A server restarts while it's being
+    packed, a reply is lost, and Omar orders the same last stove. We ask what
+    happens if her card is declined, or if the stove turns out cracked. Then the
+    packer at West finds no tent on the shelf, though the records say there is one.
+    Later Larkfield runs a sale, and Dev, on the operations team, has to find the
+    orders that are stuck.
+  small: >-
+    The tent is 120.00 and the stove 60.00, 180.00 in all. West has a tent and the
+    last stove. East has tents and no stove. One box from West costs 9.00 to send.
+    The tent from East and the stove from West are two boxes, 5.00 and 7.00, so
+    12.00. The first plan is one box from West. When West's tent isn't on the shelf,
+    the stove stays in box 1 at West, and the tent becomes box 2 from East.
+  values:
+    shopper: Ines
+    rival: Omar
+    operations: Dev
+    items: ['Alder tent', 'Pebble stove']
+    warehouses: ['West', 'East']
+    carriers: ['Swift', 'Harrow']
+    total: '180.00'
+
+scope:
+  asks:
+    - you: Does placing an order mean the stock is the shopper's?
+      them: 'No. It means we have the order. We confirm it once the stock is reserved and the card is good.'
+    - you: How soon must we confirm?
+      them: Within seconds on a normal day. In a sale, within the hour is fine.
+    - you: Who runs the warehouses and the carriers?
+      them: 'The warehouses are ours, a dozen of them, each with its own system. Card payments and carriers are outside companies.'
+    - you: May one order ship in two boxes?
+      them: Yes, when no warehouse has everything. One box is cheaper, so prefer it.
+    - you: How big is a sale?
+      them: 'A normal day is {{day_orders}}. A sale brings {{sale_rate}} for ten minutes.'
+    - you: Until when can a shopper cancel?
+      them: Until the box has its shipping label.
+  must:
+    - Take a placed order through stock, payment, packing and shipping, once each.
+    - Never promise one unit to two orders.
+    - Finish every order or undo it fully, whatever fails on the way.
+    - Choose the warehouse and the carrier for each order.
+    - Show shoppers and staff where any order is.
+  well:
+    - Take {{sale_rate}} in a sale, and lose no order we said we received.
+    - Confirm within seconds on a normal day, and within the hour in a sale.
+  not_now:
+    - The product pages, the cart and the checkout page.
+    - Buying new stock from suppliers.
+    - Returns after delivery. They are a new piece of work, not an undo.
+
+numbers_that_matter:
+  - n: sale_rate
+    decides: Orders must be saved first and worked on later (step 9).
+  - n: pay_rate
+    decides: How long a sale's orders wait to be confirmed (step 9).
+  - n: sale_orders
+    decides: How many days of packing one sale leaves behind (step 10).
+  - n: spare_boxes
+    decides: The same. It is what the packers can do beyond a normal day's orders (step 10).
+
+steps:
+  - id: calls-in-a-row
+    title: Take one order from the tap to the van
+    reason:
+      kind: requirement
+      says: 'Ines has ordered a tent and a stove. Something has to get them packed and onto a van.'
+    idea: >-
+      One order service does it all. It saves the order and tells Ines it has it.
+      Then the same running program makes four calls, one after another: reserve
+      both items with the stock service, charge the card through the payment
+      provider, ask the warehouse to pack, and buy a label from a carrier. The
+      label is the box's ticket onto the van, so nothing leaves without one. For
+      now there is one warehouse, West, and one carrier.
+    moves: [simplest-design, numbered-flow]
+    cost: The program has to stay up for as long as the order takes, and packing takes hours.
+    leaves_open: Only the program's memory knows how far Ines's order has got.
+    numbers: []
+    term: null
+    pictures: [map:calls-in-a-row, calls-in-a-row]
+    ask: What calls does it take to get Ines's tent and stove onto a van, and in what order?
+    wrong:
+      - says: 'Ask the warehouse to pack first, it takes longest'
+        breaks: 'West may pack a stove already promised to someone else, for a card that gets declined'
+    exit: Name the four calls an order needs. Which one takes hours, and why?
+
+  - id: save-progress
+    title: Remember where every order is
+    reason:
+      kind: example
+      says: 'The server restarts while West is packing. The stove is reserved and the card is charged, but nothing remembers to buy the label.'
+    idea: >-
+      Save the progress on the order's own row: its next step, and a due time, when
+      someone should next look at it. A group of workers, the orchestrator, runs one
+      small loop: take an order that is due, make its next call, save the result
+      and the next step. To claim an order, a worker moves its due time {{claim_s}}
+      on. If that worker dies, the order comes due again and another carries on. If
+      it was only slow, it may wake after its claim has ended. So the row also has a
+      version, a number that goes up with each change, and a save counts only if the
+      version is still the one that worker read. No worker waits for packing either: West takes the job at once, and the order's
+      due time becomes the time by which we expect news. When West reports
+      the box packed, we save that and make the order due now. If no report comes,
+      the order comes due by itself, and a worker asks West.
+    moves: [options-with-verdicts, real-sql]
+    options:
+      - try: 'Start the order again from the first call'
+        verdict: breaks
+        why: 'it would reserve everything and charge the card a second time'
+      - try: 'Let each service tell the next one, with no one in charge'
+        verdict: 'works at a cost'
+        why: 'no single place knows where an order is, and each service has to know what comes next, and how to go back'
+      - try: 'One orchestrator that works from the order''s row'
+        verdict: 'our pick'
+    worked: >-
+      Ines's row over time. "Next: reserve, due 10:00:00." A worker claims it, so due 10:01:00,
+      reserves in a second, and saves "next: charge, due now". After the charge and the pack
+      request it reads "next: hear from West, due 14:00". A server restarts at
+      11:00 and nothing is lost. West reports at 13:20, so it reads "next: label,
+      due now".
+    cost: >-
+      Several small writes for every step, and one component that every order
+      depends on. So the workers keep nothing of their own, and any of them can
+      take any order.
+    leaves_open: >-
+      A worker can die after its call and before it saves. The next worker
+      makes the same call again.
+    numbers: [claim_s]
+    term: orchestrator
+    pictures: [map:save-progress, order-row]
+    ask: The server restarts while West is packing. What must be written down for another server to carry on?
+    wrong:
+      - says: 'Start the order again from the first call'
+        breaks: 'it reserves everything and charges Ines a second time'
+      - says: 'Let each service send a message to the next'
+        works_at_a_cost: 'no single place knows where an order is, or how to take it back'
+    exit: What on the order's row lets any worker carry on, and what does the due time do when a worker dies?
+
+  - id: ask-twice
+    title: Ask twice without doing it twice
+    reason:
+      kind: example
+      says: 'A worker charges Ines 180.00 and dies before saving that. The order comes due, a second worker charges her again, and she has paid 360.00.'
+    idea: >-
+      Give every call a key, made of the order, the step and the try number. The key
+      is on the row before the call is made. A service that sees a key again does
+      nothing new and gives the first answer back. The same rule covers a call that
+      gets no reply in {{call_s}}: we don't know if it worked, so we ask
+      again with the same key. The try number goes up only after a clear no, when we
+      really do want something new. The same rule guards our own front door: the
+      checkout makes the order's id, and only one row can have it, so a double tap or
+      a resend gets the first answer. The carrier is the exception: it takes no key.
+      Every label request carries our order id. Before the call, the worker moves the due time past
+      the carrier's own limit, so once the first call can no longer
+      land, the next worker searches the carrier's labels for it. If a spare turns up anyway, we cancel it, and no
+      box or money has moved. A charge is no place for that risk.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      Every service that takes a key has to remember it, for longer than we might keep asking.
+      The carrier costs us a wait, a search and now and then a label to cancel.
+    leaves_open: One order can now ask again safely. Two different orders can still want the same stove.
+    numbers: [call_s]
+    term: idempotency-key
+    pictures: [charged-twice, same-key]
+    ask: A worker charged Ines's card and died before saving it. The next worker can't tell. How can it safely ask again?
+    wrong:
+      - says: 'Save "charged" before making the call'
+        breaks: 'if the worker dies between the two, we ship an order nobody paid for'
+      - says: 'Look first to see if Ines was already charged'
+        breaks: 'the first call may still be on its way, so we find nothing, ask, and both land'
+    exit: Why does a retry after no reply keep its key, and what do we do for the one partner that takes no key?
+
+  - id: last-stove
+    title: Sell the last stove once
+    reason:
+      kind: example
+      says: 'West has one stove. Ines''s and Omar''s orders both read "1 left", and both reserve it.'
+    idea: >-
+      Check and change in one statement. The stock service keeps a row per item and
+      warehouse: how many are there, and how many are reserved. A reservation adds
+      one to reserved only where there is still one more than is reserved.
+      The database locks the row while it runs, so Omar's statement waits, sees none
+      free and changes nothing. Omar is told the stove is sold out, and no money was
+      touched. The key from step 3 is saved in the same transaction, so a repeat
+      finds it. An order's items are taken together, all or none, and always in the
+      same order, so two orders never wait for each other.
+    moves: [wrong-answer-failing, real-sql, options-with-verdicts]
+    options:
+      - try: 'Read the count, then write it back one lower'
+        verdict: breaks
+        why: 'two orders can read the same 1'
+      - try: 'Lower the count when the box ships'
+        verdict: breaks
+        why: 'orders placed during the hours of packing all see the stove as free'
+      - try: 'One statement that checks and reserves'
+        verdict: 'our pick'
+    cost: >-
+      Orders for the same item at one warehouse take turns on its row. A turn is a few
+      milliseconds, so only a very popular item notices. Go deeper has that case.
+    leaves_open: The stove is now set aside for Ines. If her order fails later, somebody has to give it back.
+    numbers: []
+    term: conditional-update
+    pictures: [map:last-stove, reads-first, one-statement]
+    ask: West has one stove left. Ines's and Omar's orders reach it together. How does exactly one get it?
+    wrong:
+      - says: 'Read the count first, and reserve if it is above zero'
+        breaks: 'both read 1 before either writes'
+      - says: 'Lower the count when the box ships'
+        breaks: 'for hours, every new order still sees the stove as free'
+    exit: What must happen in one statement, and what does Omar's order see?
+
+  - id: undo
+    title: Undo an order that can't finish
+    reason:
+      kind: example
+      says: 'Suppose Ines''s card is declined. Her order stops, and the last stove stays set aside for nobody, after Omar was told it had gone.'
+    idea: >-
+      Give every step an undo: release for reserve, refund for charge, unpack for
+      pack. There is no way to roll back across four parties, so we run
+      the undos of the steps already done, newest first. The order's row says
+      "undoing" and which undo is next, so the same loop, keys and claims drive it,
+      and a restart doesn't stop it. First decide whether it has failed at all. No
+      reply, or "busy", is tried again after a growing wait. A clear no, such as a declined card, starts
+      the undo. Once an order is undoing it never goes forward again.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'One transaction across all four parties'
+        verdict: breaks
+        why: 'the card provider and the carrier don''t offer one, and nobody can hold a lock through hours of packing'
+      - try: 'A nightly job that clears up failed orders'
+        verdict: 'works at a cost'
+        why: 'the last stove is off sale until morning'
+      - try: 'An undo for every step, run by the same workers'
+        verdict: 'our pick'
+    cost: >-
+      Every step is written twice, forwards and back. For a while other people can
+      see a half-done order. An undo can fail too, so
+      after {{give_up_hours}} of tries it goes to a person.
+    leaves_open: Undoing works, but some undos hurt. A refund takes days to reach the shopper.
+    numbers: [give_up_hours]
+    term: saga
+    pictures: ['steps-and-undos:undo', map:undo]
+    ask: Ines's card is declined after the stove was reserved. No transaction covers both. What do we do?
+    wrong:
+      - says: 'Put it all in one transaction'
+        breaks: 'the card provider and the carrier are other companies, and packing takes hours'
+      - says: 'Keep trying the card'
+        breaks: 'declined is a clear no, and the last stove stays off sale while we ask'
+    exit: Which failures do we retry, which do we undo, and in what order do the undos run?
+
+  - id: money-last
+    title: Put the steps that are hard to undo last
+    reason:
+      kind: example
+      says: 'Suppose her card is fine and we charge 180.00. Then the packer finds the stove is cracked. The undo is a refund, and Ines waits days for her own money.'
+    idea: >-
+      Split the charge in two. A card payment can be authorized first: the bank sets
+      180.00 aside, and no money moves. If the order fails we let go of it, and
+      there is nothing to refund. We take the money only once the box is packed, and
+      buy the label only once the money is in. So the order of steps becomes
+      reserve, hold the money, pack, take the money, label. The steps that are easy
+      to undo come first. The label is the point of no return: after it we only go
+      forward, and a shopper who changes her mind sends the goods back.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Charge first, refund if packing fails'
+        verdict: 'works at a cost'
+        why: 'every cracked stove leaves a shopper out of pocket for days'
+      - try: 'Charge after the van has left'
+        verdict: breaks
+        why: 'if the charge is refused then, the goods are already gone'
+      - try: 'Hold the money first, take it when the box is packed'
+        verdict: 'our pick'
+    cost: >-
+      Two calls to the provider for each order, and Ines can't spend the 180.00 while it's held. A hold also runs out, after about
+      {{hold_days}}. If it has, we ask for a new one before taking the money, and a
+      refusal then means unpacking the box.
+    leaves_open: One order is now safe at one warehouse. Larkfield has several, and several carriers.
+    numbers: [hold_days]
+    term: authorization
+    pictures: ['card-days:both', 'steps-and-undos:money-last', map:money-last]
+    ask: A refund takes days. How do we change the order of the steps so we rarely need one?
+    wrong:
+      - says: 'Charge once the van has left'
+        breaks: 'a refused charge then costs us the tent and the stove'
+      - says: 'Pack first, before touching the card'
+        works_at_a_cost: 'packers'' hours go on boxes whose cards are then declined'
+    exit: Why is the money held before packing, but taken only after it?
+
+  - id: choose-warehouse
+    title: Choose who packs each order
+    reason:
+      kind: requirement
+      says: 'West has a tent and the last stove. East, nearer to Ines, has tents but no stove. Someone has to choose.'
+    idea: >-
+      Add a planner. For each order it lists the ways to send it, each a warehouse,
+      a carrier and a cost for every box. It drops the plans that would arrive too
+      late, then takes the cheapest. It works from a copy of the stock counts that
+      is a few seconds old, because the plan is only a suggestion. The reservation
+      from step 4 decides. If West says no, the planner chooses again without West.
+      So planning comes before reserving. The plan is saved as one row for each box,
+      since two boxes from two warehouses move at their own speed. The order's row
+      still drives plan, reserve and hold. Then each box's row drives its own pack,
+      take and label, with its own next step and due time, and its number goes in the
+      key of its calls. Each box takes its own share of the money held once it is packed.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Always the nearest warehouse'
+        verdict: breaks
+        why: 'East is nearest and has no stove'
+      - try: 'The nearest warehouse for each item'
+        verdict: 'works at a cost'
+        why: 'two boxes at 12.00 where one would do'
+      - try: 'Cost every plan that arrives in time, take the cheapest'
+        verdict: 'our pick'
+    worked: >-
+      Plan A is one box from West by Swift: 9.00. Plan B is the tent from East for
+      5.00 and the stove from West for 7.00: 12.00. Both arrive in time, so A wins,
+      though East is nearer.
+    cost: >-
+      A plan can be out of date by the time we reserve, so now and then an order
+      plans twice. And each order is planned alone: it may use a tent that a later order
+      needed more.
+    leaves_open: The plan trusts the records. The records can be wrong about the shelf.
+    numbers: []
+    term: order-routing
+    pictures: ['plans:first-plan', map:choose-warehouse]
+    ask: West has both items. East is nearer but has no stove. Which warehouse should pack Ines's order, and how do we decide for every order?
+    wrong:
+      - says: 'Always the nearest warehouse'
+        breaks: 'East is the nearest, and it has no stove'
+      - says: 'Lock the stock in every warehouse while we choose'
+        works_at_a_cost: 'it is exact, but every other order for a tent waits while one is planned'
+    exit: Why can the planner use counts that are a few seconds old, when a reservation can't?
+
+  - id: empty-shelf
+    title: Carry on when the shelf is empty
+    reason:
+      kind: example
+      says: 'The record says West has a tent, and it is reserved for Ines. The packer goes to the shelf, and there is no tent.'
+    idea: >-
+      This is a short pick: fewer on the shelf than on record. Undoing the whole
+      order would let Ines down while East has tents. So go back only as far as the plan, and only
+      for the tent. West reports the tent missing. The stock service ends that reservation
+      and stops selling West's tents until someone counts the shelf. Box 1 keeps the
+      stove and carries on. The planner runs again for the tent alone, without West,
+      and adds box 2, from East. The money stays held: box 1 takes 60.00 of it when
+      it's packed, and box 2 takes 120.00. If no warehouse has a tent, we drop it from
+      the order, tell Ines, and let go of its 120.00.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Undo the whole order and say sorry'
+        verdict: 'works at a cost'
+        why: 'East has tents, and Ines loses the last stove as well'
+      - try: 'Trust the record and ask West to look again'
+        verdict: breaks
+        why: 'the shelf is right and the record is wrong'
+      - try: 'Plan again for the missing item only'
+        verdict: 'our pick'
+    cost: >-
+      Two boxes at 12.00, not one at 9.00, and the tent may come a day later. And
+      West's other tents stay off sale until someone has counted them.
+    leaves_open: The order survives an empty shelf. Next come thousands a second.
+    numbers: []
+    term: short-pick
+    pictures: [record-and-shelf, 'plans:second-plan', map:empty-shelf]
+    ask: The packer finds no tent on West's shelf, though our records say there is one. What should happen to Ines's order?
+    wrong:
+      - says: 'Cancel the order and give the money back'
+        works_at_a_cost: 'East has tents, so we lose an order we could still ship'
+      - says: 'The stock count can''t be wrong if every change is one statement'
+        breaks: 'that stops two orders taking one unit. It can''t see a tent that was stolen, damaged or misplaced'
+    exit: What does the order keep after a short pick, and what does it plan again?
+
+  - id: sale-orders
+    title: Take orders faster than we can check cards
+    reason:
+      kind: number
+      n: sale_rate
+      against: pay_rate
+      says: 'A sale brings {{sale_rate}}. The payment provider takes {{pay_rate}} from us.'
+    idea: >-
+      Let the orders wait as rows. Taking an order is one insert, so we can say
+      "we have your order" at the sale's full speed. Each database has a standby, and
+      the standby has the row before we say it. Then give each step its own
+      group of workers, with its own top speed: the money workers never pass the
+      provider's limit, however many rows are due. For all but the most popular items
+      (Go deeper), stock is reserved within seconds, so a shopper hears "sold out" early. The last order to be confirmed waits about {{sale_wait}}. Orders are
+      taken in the order they were placed. A slow provider now holds up its own step
+      and no other.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add workers until the orders keep up'
+        verdict: breaks
+        why: 'the provider refuses whatever goes past its limit'
+      - try: 'Turn shoppers away past the limit'
+        verdict: 'works at a cost'
+        why: 'most of the sale''s orders are refused, though we could confirm them within the hour'
+      - try: 'Put a separate queue in front of each step'
+        verdict: 'works at a cost'
+        why: 'it works, but an order is then in two places, a row and a message, that can disagree'
+      - try: 'Let orders wait as rows, and work each step at its own speed'
+        verdict: 'our pick'
+    cost: >-
+      A confirmation can take {{sale_wait}}, so the page must say "received", not
+      "confirmed". The order store takes every write of the sale, {{store_writes}},
+      against the {{db_writes}} one database takes. So we split it by order id over
+      {{shards}}: two would just do, and four leave headroom. A box's row stays with
+      its order.
+    leaves_open: The orders are confirmed within the hour. Now every one of them is waiting for a packer.
+    numbers: [sale_rate, pay_rate, sale_wait, store_writes, db_writes, shards]
+    term: load-leveling
+    pictures: [waiting-orders, step-speeds, store-load, map:sale-orders]
+    ask: 'Orders arrive at {{sale_rate}} and the card provider takes {{pay_rate}}. What do we do with the rest?'
+    wrong:
+      - says: 'Add more workers'
+        breaks: 'the provider''s limit doesn''t move, so the extra calls are refused'
+      - says: 'Refuse orders until we catch up'
+        works_at_a_cost: 'most of the sale''s shoppers are sent away, though we could confirm them within the hour'
+    exit: Where do a sale's orders wait, and what sets how long?
+
+  - id: packers-pace
+    title: Give the packers work at their own pace
+    reason:
+      kind: number
+      n: sale_orders
+      against: spare_boxes
+      says: 'The sale left {{sale_orders}}. At full stretch, the packers have room for {{spare_boxes}} beyond the normal orders.'
+    idea: >-
+      That's about {{sale_pack_days}} of work, and no server makes a packer
+      faster. So decide what is packed first. Every day of packing keeps room for a
+      normal day's {{day_orders}}, and sale boxes get only the {{spare_boxes}} left over.
+      So each confirmed box gets a ship-by date: a normal order's is tomorrow, even
+      just after the sale, and a sale box's is the first day with a sale place left. The shopper is
+      told it. Places are counted like stock, one row for each warehouse and day, and a place is given back when a
+      box is cancelled or moves before it is packed. We keep the pack jobs in our own store, and send each warehouse only the next
+      {{release_hours}} of work, earliest date first. When it reports boxes packed,
+      it gets more. Each send is keyed by order and box, and another copy of the job takes over if one dies. The
+      planner now counts waiting work too, so a buried warehouse gets fewer new
+      orders.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: 'Send every job at once, first come, first packed'
+        verdict: breaks
+        why: 'a box promised for tomorrow waits behind days of sale boxes'
+      - try: 'Send every job at once, and let the warehouse sort them'
+        verdict: 'works at a cost'
+        why: 'every cancel and every new plan has to be called back from a warehouse'
+      - try: 'Keep the jobs, and send a little at a time by ship-by date'
+        verdict: 'our pick'
+    why_enough: >-
+      Is {{sale_pack_days}} safe? A card hold lasts {{hold_days}}, so the money is
+      still set aside when the last sale box is packed. A sale nearly two and a half times as big
+      would outlast its holds, and we'd have to ask for new ones first.
+    cost: >-
+      A warehouse we can't reach has only {{release_hours}} of work in hand, then its
+      packers stand idle. Sale shoppers wait days, but they knew the date before
+      we took the money.
+    leaves_open: More than a million orders are now waiting, on purpose. Which of them are waiting because something is wrong?
+    numbers: [sale_orders, spare_boxes, day_orders, sale_pack_days, release_hours, hold_days]
+    term: backpressure
+    pictures: [packing-days, next-jobs, map:packers-pace]
+    ask: The sale is over and {{sale_orders}} need packing. We can't add packers by tonight. What can the software decide?
+    wrong:
+      - says: 'Send all the jobs to the warehouses straight away'
+        breaks: 'a box promised for tomorrow sits behind days of sale boxes'
+      - says: 'Pack in the order the orders came in'
+        breaks: 'an order placed just after the sale and promised for tomorrow waits three days'
+    exit: How does an order placed just after the sale still ship tomorrow, and why do we keep pack jobs back from a warehouse?
+
+  - id: every-order
+    title: See every order at a glance
+    reason:
+      kind: requirement
+      says: 'Ines asks where her box is. Dev asks which boxes at West are late, out of a million rows spread over several databases.'
+    idea: >-
+      These are two different reads. Ines asks about one order, so her page reads
+      that order's rows, by id, and is always current. Dev asks across all of them. So every change
+      to an order also writes a line of history in the same transaction. Each database
+      has a feed job that copies its lines, from the database's log of committed changes, to a search store shaped for Dev's
+      questions: by step, by warehouse, by age. The due time can't show what is stuck, since every
+      claim and retry moves it forward. So the row also keeps "in this step since",
+      which only a new step changes. The board shows how many wait at each step, how
+      long the oldest has been in it, and how many are past their ship-by date. Each step has its own limit: the
+      money step's allows for a sale's wait. A big count is normal in a sale. An
+      old one is not. When Dev presses "try again" or "send to a
+      person", the change goes to the order store, never to the copy.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Search the order store itself'
+        verdict: 'works at a cost'
+        why: 'Dev''s searches read every database, and compete with the orders in a sale'
+      - try: 'Ask each service what it knows'
+        verdict: breaks
+        why: 'a stuck order is one that no service is working on'
+      - try: 'Copy every change to a store shaped for the board'
+        verdict: 'our pick'
+    cost: >-
+      The board is a few seconds behind, and says how far. If the feed job stops, it
+      picks up from its last place in that log, and orders carry on without it.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: read-model
+    pictures: [board, map:every-order]
+    ask: Dev wants every late box at West, out of a million waiting orders. Where should that question go?
+    wrong:
+      - says: 'Search the order store'
+        works_at_a_cost: 'each search reads every database, just when the sale needs them'
+      - says: 'Alert when many orders are waiting'
+        breaks: 'in a sale a million orders wait and all is well. One order too long in its step is the problem'
+      - says: 'Look for orders past their due time'
+        breaks: 'each retry moves the due time forward, so an order that fails all day always looks fresh'
+    exit: Why does the board watch how long the oldest order has been in its step, and not its due time or the count?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-confirm
+      title: One order, from the tap to confirmed
+      lines:
+        - 'Ines''s order is saved as a row, "next: plan, due now", and her page says "received".'
+        - A worker claims the order. The planner picks one box from West by Swift, and the plan is saved as a box row.
+        - A worker reserves the tent and the stove at West, in one transaction, with the order's key.
+        - A money worker holds 180.00 on her card.
+        - The same worker takes a packing place at West for tomorrow. That is the ship-by date.
+        - The order is confirmed, and Ines's page shows the date.
+    - id: flow-ship
+      title: One box, from confirmed to the van
+      lines:
+        - When the box is among West's next jobs, it is sent to West, and its row rests until news is due.
+        - West reports the box packed, and its row is due at once.
+        - A worker takes the 180.00 that was held.
+        - A worker buys Swift's label and sends it to West.
+        - West reports that the box has left, and the stock counts drop by one each.
+    - id: flow-undo
+      title: An order that has to be undone
+      lines:
+        - Ines cancels before the box has a label. Her order's row changes to "undoing", in one guarded save.
+        - A worker asks West to stop. If the job was never sent, there is nothing to ask.
+        - West answers that the box is stopped, or unpacked and back on the shelf.
+        - A worker gives the packing place back, if the box wasn't packed yet.
+        - A worker lets go of the money held, or refunds it if it was taken.
+        - A worker releases the tent and the stove, and they are on sale again.
+        - The row says "cancelled", and Ines is told.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: one-transaction
+    title: 'Could one transaction do it?'
+    covers: >-
+      stock and orders in one database, which helps only planning and reserving; two-phase commit, and why the outside
+      companies rule it out; services that react to each other's events; and using a ready-made workflow engine
+      for the loop
+  - id: settle-first
+    title: 'Undoing a step that never answered'
+    covers: >-
+      why an unknown answer is settled with the same key before it is undone; a reserve that lands after its release; a
+      provider that forgets keys after a day; how the save before a call to a carrier that takes no key holds off the search
+    pictures: [late-reserve]
+  - id: cancel-race
+    title: 'A cancel while the box is being packed'
+    covers: >-
+      the cancel and the label save race on the same row and version, so one wins; a refused cancel looks again; a buy that failed
+      can be cancelled again; West may answer too late;
+      what Ines sees in each case, and a report for a job the order has already left
+    pictures: [cancel-race]
+  - id: two-boxes
+    title: 'Charging for two boxes'
+    covers: >-
+      taking 60.00 and 120.00 from one hold, a provider that allows only one take per hold, a second box that never ships,
+      and when the whole order counts as shipped
+  - id: carrier-down
+    title: 'A carrier stops answering'
+    covers: >-
+      a circuit breaker for each carrier; packed boxes moving to Harrow; the label Swift may have sold us
+      after all, settled and cancelled; and coming back without a rush of retries
+    pictures: [carrier-switch]
+  - id: one-item
+    title: 'One item, hundreds of orders a second'
+    covers: >-
+      how fast one stock row can be changed, how long the sale's most popular item takes to sell out, refusing cheaply once
+      it has, reserving for many orders in one transaction, and the orders that want something else too
+    pictures: [batch-reserve]
+  - id: store-fails
+    title: 'When a database fails'
+    covers: >-
+      a standby that has every saved order before we say "received"; whose clock sets the due times; a rush of orders all
+      due at once afterwards; why there are two standbys; and the stock database, its standbys and its load
+  - id: nightly-check
+    title: 'Proving that stock, money and orders agree'
+    covers: >-
+      a nightly job that matches reservations, packing places, the provider's list of holds and payments, and labels against the orders;
+      what each kind of mismatch means, and which ones a person decides
+
+pictures:
+  - id: question
+    shows: 'Ines''s order and the four parties it needs: stock records, card provider, warehouse, carrier'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [calls-in-a-row, save-progress, ask-twice, last-stove, undo, money-last, choose-warehouse, empty-shelf, sale-orders, packers-pace, every-order]
+    note: >-
+      The workers take over the calls at save-progress; the stock database shows at last-stove; ask-twice, undo and
+      money-last change words only; the planner and East come at choose-warehouse; the store splits at sale-orders; the release job comes at packers-pace; the feed, the search store and Dev at every-order.
+  - id: calls-in-a-row
+    shows: 'The four calls, one after another, and the hours of packing in the middle'
+    kind: 'sequence, numbered'
+    look: sketch
+    where: calls-in-a-row
+  - id: order-row
+    shows: 'Ines''s row as it moves: next step and due time, with a restart in the middle'
+    kind: 'table built a row at a time'
+    look: sketch
+    where: save-progress
+  - id: charged-twice
+    shows: 'A worker dies before saving, and the next one charges Ines again'
+    kind: 'sequence, numbered'
+    look: sketch
+    where: ask-twice
+  - id: same-key
+    shows: 'The same two calls with one key: one charge, the same answer twice'
+    kind: 'sequence, numbered'
+    look: sketch
+    where: ask-twice
+  - id: reads-first
+    shows: 'Ines''s and Omar''s orders both reading West''s stove count before either writes'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: last-stove
+  - id: one-statement
+    shows: 'The same two orders, each with one statement that checks and reserves'
+    kind: 'sequence, numbered'
+    look: sketch
+    where: last-stove
+  - id: steps-and-undos
+    shows: 'Each step with its undo under it; then the same steps in their new order'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: [undo, money-last]
+    stages: [undo, money-last]
+    note: 'the new order is reserve, hold, pack, take, label; the label has no undo, and is marked as the point of no return'
+  - id: card-days
+    shows: 'Ines''s 180.00 over the days: charged then refunded, against held then let go'
+    kind: 'bands on a time axis'
+    look: clean
+    where: money-last
+    stages: [charged, both, limit]
+  - id: plans
+    shows: 'One box from West, or two boxes from East and West, with their costs; then the plan after the empty shelf'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: [choose-warehouse, empty-shelf]
+    stages: [first-plan, second-plan]
+  - id: record-and-shelf
+    shows: 'West''s stock record beside West''s real shelf'
+    kind: 'side-by-side drawing'
+    look: sketch
+    where: empty-shelf
+  - id: waiting-orders
+    shows: 'Orders waiting to be confirmed, during the sale and after it'
+    kind: 'line drawn by hand'
+    look: sketch
+    where: sale-orders
+  - id: step-speeds
+    shows: 'Rows waiting at each step, and each step''s own workers with their own speed'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: sale-orders
+  - id: store-load
+    shows: 'A sale''s writes against one database, and one of four'
+    kind: 'bar chart to scale'
+    look: clean
+    where: sale-orders
+  - id: packing-days
+    shows: 'Each day''s packing places: a normal day''s orders, then sale boxes in what is left'
+    kind: 'bands, one a day'
+    look: clean
+    where: packers-pace
+  - id: next-jobs
+    shows: 'West''s waiting jobs by ship-by date, and the few sent to the floor'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: packers-pace
+  - id: board
+    shows: 'Dev''s board: for each step, how many wait, how long the oldest has been in it, and the limit'
+    kind: table
+    look: clean
+    where: every-order
+  - id: flow-confirm
+    shows: 'One order, from the tap to confirmed'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-ship
+    shows: 'One box, from confirmed to the van'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-undo
+    shows: 'An order that has to be undone'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: late-reserve
+    shows: 'A slow reserve that lands after its release, refused by its key'
+    kind: 'sequence, numbered'
+    look: sketch
+    where: 'go deeper'
+  - id: cancel-race
+    shows: 'A cancel and a label reaching the same row, and the one that wins'
+    kind: 'sequence, numbered'
+    look: sketch
+    where: 'go deeper'
+  - id: carrier-switch
+    shows: 'Labels moving from Swift to Harrow and back'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: batch-reserve
+    shows: 'Orders a second for one popular item: one at a time, and many in one transaction'
+    kind: 'bar chart to scale'
+    look: clean
+    where: 'go deeper'

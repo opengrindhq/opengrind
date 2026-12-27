@@ -1,0 +1,224 @@
+# The interviewer's notes for Order Fulfillment, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design what happens after a shopper places an order in an online shop. The order has to get its stock, its
+  payment, a packed box and a place on a carrier's van, and any of those can fail. How would you build the back-end that
+  gets every order there?
+clarifications:
+- ask: Does placing an order mean the stock is the shopper's?
+  answer: No. It means we have the order. We confirm it once the stock is reserved and the card is good.
+- ask: How soon must we confirm an order?
+  answer: Within seconds on a normal day. In a sale, within the hour is fine.
+- ask: Who runs the warehouses, the payments and the carriers?
+  answer: The warehouses are ours, a dozen of them, each with its own system. Card payments and carriers are outside
+    companies.
+  shows: question
+- ask: May one order ship in more than one box?
+  answer: Yes, when no warehouse has everything. One box is cheaper, so prefer it.
+- ask: How many orders are there?
+  answer: '{{day_orders}} on a normal day. A sale brings {{sale_rate}} for ten minutes.'
+- ask: How many card requests does the payment provider take?
+  answer: '{{pay_rate}} from us.'
+- ask: How much can the warehouses pack?
+  answer: '{{day_boxes}} in a day at full stretch, all of them together. Assume one box an order.'
+- ask: Until when can a shopper cancel?
+  answer: Until the box has its shipping label.
+- ask: Do we handle returns after delivery?
+  answer: Not now. Treat a return as a new piece of work.
+path:
+- phase: Scope, and what "placed" promises
+  minutes: 5
+  steps: []
+- phase: One order, and a restart in the middle
+  minutes: 8
+  steps:
+  - calls-in-a-row
+  - save-progress
+- phase: 'Repeats, the last unit, and undoing an order'
+  minutes: 12
+  steps:
+  - ask-twice
+  - last-stove
+  - undo
+  - money-last
+- phase: Several warehouses, and records that are wrong
+  minutes: 7
+  steps:
+  - choose-warehouse
+  - empty-shelf
+- phase: A sale, and the packing it leaves
+  minutes: 10
+  steps:
+  - sale-orders
+  - packers-pace
+- phase: What staff can see
+  minutes: 3
+  steps:
+  - every-order
+probes:
+- step: save-progress
+  first: Your server restarts three hours into packing. What happens to the orders it was handling?
+  push:
+  - Who notices that nothing is moving an order any more, and how long does that take?
+  - The server wasn't dead, only slow, and now it saves its result. What happens?
+  good: Keeps each order's next step in a database, with a time by which someone must look at it again. A claim runs out,
+    after a minute or so, and another worker carries on. A save from the slow worker is refused, by a version or a similar
+    guard. Doesn't hold a thread open for hours of packing.
+- step: ask-twice
+  first: You ask the card provider to charge, and nothing comes back. What do you do?
+  push:
+  - A shopper's phone sends the same order twice. How many orders do you have?
+  - One of the carriers can't recognise a repeated request. What then?
+  good: Asks again in a way the provider recognises as the same request, made from the order and the step and known before
+    the call. One id made at checkout stops a double order. For a carrier that can't, saves that it is
+    about to ask, waits until the first request can no longer land, then searches by order id, and cancels a spare label.
+- step: last-stove
+  first: Two orders want the last unit at the same moment. Walk me through what each one sees.
+  push:
+  - What if an order has two items, and only one of them is free?
+  good: Checks and reserves in one atomic statement on the stock row, so the second order finds none free and is told it's sold
+    out before its card is touched. Takes all the items in one transaction, in a fixed sequence of rows.
+- step: undo
+  first: The card is declined after you've reserved the stock. What happens next?
+  push:
+  - How do you tell a failure from a slow answer?
+  - What if taking a step back fails as well?
+  good: Runs a reverse step for each step already done, newest first, recorded on the order so a restart doesn't stop it. Retries
+    what is unclear, reverses on a clear no. Hands an undo that keeps failing to a person, after hours and not after days.
+- step: money-last
+  first: The packer finds the last stove is broken. What does the shopper's bank statement show?
+  push:
+  - When exactly does the money move?
+  - What if packing takes longer than a week?
+  good: Has the bank set the money aside before packing and takes it once the box is packed, so most failures need no refund. Knows
+    that money set aside is released after about {{hold_days}}, and asks again before taking it.
+- step: choose-warehouse
+  first: Now there are a dozen warehouses and two carriers. How is one order sent?
+  push:
+  - Your stock numbers were a few seconds old when you chose. Is that a problem?
+  - An order goes out in two boxes. What do you track now?
+  good: Costs each plan that arrives in time and takes the cheapest, usually one box. Old counts are fine because the reservation decides.
+    Tracks each box on its own, with its own progress, and tells the two boxes' calls apart.
+- step: empty-shelf
+  first: The records say there's one tent, and the packer can't find it. What now?
+  push:
+  - What else might go wrong with that shelf in the next hour?
+  good: Keeps what is fine, finds the missing item elsewhere, and doesn't restart the order. Stops selling that item at that warehouse
+    until it's counted, since other orders would hit the same empty shelf.
+- step: sale-orders
+  first: A sale brings {{sale_rate}}, and payments go at {{pay_rate}}. What does a shopper see?
+  push:
+  - How long does the last shopper wait? Show me the sum.
+  - Which part of your own system is under the most strain?
+  good: Saves every order and says "received", then confirms in turn. The last waits {{sale_wait}}. Each step works at its own speed, so
+    slow payments hold up nothing else. Counts the writes to the order store, {{store_writes}} against {{db_writes}} for one database,
+    and splits it by order id with some headroom.
+- step: packers-pace
+  first: The rush is over, and everything is confirmed. Are we done?
+  push:
+  - Someone orders one lamp an hour later. When does it ship?
+  - What does West's own system know about tomorrow's work?
+  good: Sees {{sale_pack_days}} of packing, from {{spare_boxes}} a day to spare. Keeps room each day for normal orders, gives every box a
+    date, and sends each warehouse a few hours of work at a time, so cancels and new plans stay cheap. Gives a cancelled box's room back.
+- step: every-order
+  first: It's the middle of a sale and a million orders are waiting. How does the operations team find the broken ones?
+  push:
+  - One order has been retried every minute since this morning. Does your screen show it?
+  good: Copies each change to a store shaped for staff searches, and doesn't query the order databases. Watches how long the oldest order has
+    been in its step, against a limit for that step. A count, or a retry time, would miss it.
+- step: one-transaction
+  first: Why not one transaction for the whole order?
+  good: The outside companies don't offer one, and no lock can be held while a person packs. A single database could cover planning
+    and stock, and that ties the sale's orders to busy stock rows.
+- step: cancel-race
+  first: The shopper presses cancel at the moment the label is being bought. What happens?
+  good: Both change the same row, and a save made on an old read is refused. The worker saves its intention before it buys. A refused cancel
+    looks again, since only a label being bought should stop it. The shopper sees either "cancelling" or "too late, you can return it".
+- step: carrier-down
+  first: A carrier stops answering for an hour. What happens to the boxes at the door?
+  good: Stops calling it after a run of failures, tries it now and then, and sends the boxes by another carrier. Searches the first carrier
+    later for labels it sold us anyway, and cancels them.
+- step: one-item
+  first: Suppose {{popular_share}} of the sale's orders want the same item. What happens at its stock row?
+  good: One row takes about {{row_rate}}, one reservation at a time. Reserves for many waiting orders in one transaction, gives the
+    item its own workers so others aren't held up, and answers "sold out" without touching the row.
+- step: store-fails
+  first: One of your order databases dies in the sale. What did you promise, and is it still true?
+  good: Every order we said we received is on the standby, because the save waited for it. Those orders pause for half a minute, and the
+    checkout resends with the same id. Protects the stock records the same way, since a copy that lags would sell units twice. The rows that come due together are worked oldest first at the usual speed.
+wrong_roads:
+- says: Start the order again from the beginning after a crash
+  exposes: It reserves the stock twice and charges the shopper twice.
+  shows: charged-twice
+- says: Read the stock count, then reserve if there is one left
+  exposes: Two orders both read one left, and both reserve it.
+  shows: reads-first@write
+- says: Check with the provider first, to see if the charge went through
+  exposes: The first request may still be on its way, so we find nothing, ask again, and both land. Waiting first is fine for a label,
+    which can be cancelled.
+- says: Charge the card as soon as the order is placed
+  exposes: It works, at a cost. Every order that fails later needs a refund, and the shopper waits days for it.
+  shows: card-days@charged
+- says: Add servers so a sale's orders are confirmed at once
+  exposes: The card provider takes {{pay_rate}} however many servers call it.
+- says: Send every packing job to the warehouses as soon as it is confirmed
+  exposes: Orders promised for tomorrow wait behind the sale, and every cancel has to be called back.
+- says: Alert staff when many orders are waiting
+  exposes: In a sale, hundreds of thousands wait and all is well.
+  shows: board@rows
+levels:
+  mid: Names the four calls and saves an order's progress, so a restart loses nothing. Reserves stock in one atomic statement, and
+    makes a retry safe once asked. Undoes earlier steps when a later one fails.
+  senior: Finds the repeated charge and the race for the last unit without a push. Holds the money before packing and takes it after. Costs plans across
+    warehouses, tracks each box, and carries on after an empty shelf. Works out how long a sale's orders wait.
+  staff: 'Separates the limits of cards, databases and packers, with a sum for each. Keeps room for normal orders while the sale is packed, and sends warehouses
+    a little at a time. Says what happens when an answer never comes, when a cancel meets a label, and when a carrier or a database fails. Knows why a long line
+    isn''t a problem and an old order is.'
+rubric:
+- dimension: requirements
+  strong: Asks what "placed" promises, when an order counts as confirmed, who runs each party, and whether one order may be split.
+  weak: Treats placing, paying and shipping as one instant event.
+  level:
+    mid: Asks how many orders there are and who takes the payment.
+    senior: Asks what a shopper may be told, and when, on a normal day and in a sale.
+    staff: Also settles how late a cancel can come, and what a split order means for payment.
+- dimension: estimation
+  strong: Uses a few sums that decide something, such as the longest wait for a card check, the days of packing, and the writes to the order store.
+  weak: Sizes the servers and never notices the card provider or the packers.
+  level:
+    mid: Compares the sale's orders with what payments can take.
+    senior: Works out the longest wait to be confirmed.
+    staff: Works out the days of packing too, and checks them against how long money can be set aside.
+- dimension: architecture
+  strong: One saved record for each order and box says what comes next, and interchangeable workers act on it. Planning, stock and staff searches are kept apart.
+  weak: A long chain of calls, with an order's progress only in memory.
+  level:
+    mid: Reaches saved progress and workers that carry on after a crash.
+    senior: Adds a planner, a record for each box, and a separate copy for staff.
+    staff: Gives each step its own speed, and holds warehouse work back until it can be done.
+- dimension: deepDive
+  strong: Shows step by step why a repeat, a race for the last unit, a slow worker and a missing answer each end safely.
+  weak: Says "we retry" or "we roll back", and can't say what each party then holds.
+  level:
+    mid: Fixes the race for the last unit once shown it.
+    senior: Explains when to retry, when to reverse, and what makes each repeat harmless.
+    staff: Handles a cancel that meets a label, and a carrier that can't recognise a repeat.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: money set aside for days, two boxes against a lost sale, sale shoppers who wait so others don''t.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of saving progress once asked.
+    senior: Weighs taking money early against late, for the shopper and for the shop.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one order through, and says what is stuck before fixing it.
+  weak: Draws every service first, and can't say which failure each one is for.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with what goes wrong, then the fix.
+    staff: Keeps time across phases, and steers to the hardest open failure.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what each party believes at that moment: the shopper, the bank, the shelf and our records. Listen for
+  "we retry" said without what makes a retry harmless, and ask what the bank then shows. Let them draw a queue in front of each step if they like; ask what happens when the
+  message and the order''s record disagree. A ready-made workflow engine is a fine answer for running the steps; then ask what it does not do for them. Holding the money and charging
+  at once both work; the second costs refunds, so ask what the shopper sees. Move to the sale by the middle of the round, because many candidates scale their own servers and forget
+  that cards and packers don''t scale. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a
+  phase runs out.'
