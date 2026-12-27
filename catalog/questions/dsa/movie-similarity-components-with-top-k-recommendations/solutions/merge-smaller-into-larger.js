@@ -1,3 +1,4 @@
+// An entry packs a movie's rating and number into one key. The smallest key is the best movie.
 const KEY_SPAN = 131072;
 
 function heapPush(h, x) {
@@ -50,16 +51,16 @@ class RecommendationIndex {
     }
 
     addSimilarity(a, b) {
-        let ra = this.find(a), rb = this.find(b);
-        if (ra === rb) return false;
-        if (this.heaps[ra].length < this.heaps[rb].length) {
-            const t = ra;
-            ra = rb;
-            rb = t;
+        let large = this.find(a), small = this.find(b);
+        if (large === small) return false;
+        if (this.heaps[large].length < this.heaps[small].length) {
+            const t = large;
+            large = small;
+            small = t;
         }
-        for (const key of this.heaps[rb]) heapPush(this.heaps[ra], key);
-        this.heaps[rb] = [];
-        this.parent[rb] = ra;
+        for (const key of this.heaps[small]) heapPush(this.heaps[large], key);
+        this.heaps[small] = [];
+        this.parent[small] = large;
         return true;
     }
 
@@ -68,11 +69,12 @@ class RecommendationIndex {
         const taken = [];
         const result = [];
         while (heap.length > 0 && result.length < k) {
-            const key = heapPop(heap);
-            taken.push(key);
-            const id = key % KEY_SPAN;
-            if (id !== movie) result.push(id);
+            const front = heapPop(heap);
+            taken.push(front);
+            const other = front % KEY_SPAN;
+            if (other !== movie) result.push(other);
         }
+        // Put every entry back, so later queries see the whole group.
         for (const key of taken) heapPush(heap, key);
         return result;
     }

@@ -4,7 +4,7 @@ import heapq
 class RecommendationIndex:
     def __init__(self, ratings: list[int]):
         self.parent = list(range(len(ratings)))
-        # Each group keeps a heap of (-rating, movie); its best candidate sits at the top.
+        # Each group keeps a heap of (-rating, movie). The smallest entry is in front: the best movie.
         self.heaps = [[(-rating, movie)] for movie, rating in enumerate(ratings)]
 
     def _find(self, x: int) -> int:
@@ -14,15 +14,15 @@ class RecommendationIndex:
         return x
 
     def add_similarity(self, a: int, b: int) -> bool:
-        ra, rb = self._find(a), self._find(b)
-        if ra == rb:
+        large, small = self._find(a), self._find(b)
+        if large == small:
             return False
-        if len(self.heaps[ra]) < len(self.heaps[rb]):
-            ra, rb = rb, ra
-        for item in self.heaps[rb]:
-            heapq.heappush(self.heaps[ra], item)
-        self.heaps[rb] = []
-        self.parent[rb] = ra
+        if len(self.heaps[large]) < len(self.heaps[small]):
+            large, small = small, large
+        for key, moved in self.heaps[small]:
+            heapq.heappush(self.heaps[large], (key, moved))
+        self.heaps[small] = []
+        self.parent[small] = large
         return True
 
     def recommend(self, movie: int, k: int) -> list[int]:
@@ -30,11 +30,12 @@ class RecommendationIndex:
         taken = []
         result = []
         while heap and len(result) < k:
-            item = heapq.heappop(heap)
-            taken.append(item)
-            if item[1] != movie:
-                result.append(item[1])
-        # Put the popped candidates back so later queries see the whole group.
+            front = heapq.heappop(heap)
+            taken.append(front)
+            other = front[1]
+            if other != movie:
+                result.append(other)
+        # Put every entry back, so later queries see the whole group.
         for item in taken:
             heapq.heappush(heap, item)
         return result

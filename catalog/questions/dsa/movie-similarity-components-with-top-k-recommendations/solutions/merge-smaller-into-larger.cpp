@@ -11,19 +11,20 @@ public:
         heaps.resize(n);
         for (int i = 0; i < n; i++) {
             parent[i] = i;
+            // Each group keeps a heap of (rating, -movie). The largest entry is in front: the best movie.
             heaps[i].push({ratings[i], -i});
         }
     }
 
     bool addSimilarity(int a, int b) {
-        int ra = find(a), rb = find(b);
-        if (ra == rb) return false;
-        if (heaps[ra].size() < heaps[rb].size()) swap(ra, rb);
-        while (!heaps[rb].empty()) {
-            heaps[ra].push(heaps[rb].top());
-            heaps[rb].pop();
+        int large = find(a), small = find(b);
+        if (large == small) return false;
+        if (heaps[large].size() < heaps[small].size()) swap(large, small);
+        while (!heaps[small].empty()) {
+            heaps[large].push(heaps[small].top());
+            heaps[small].pop();
         }
-        parent[rb] = ra;
+        parent[small] = large;
         return true;
     }
 
@@ -32,11 +33,13 @@ public:
         vector<pair<int, int>> taken;
         vector<int> result;
         while (!heap.empty() && (int)result.size() < k) {
-            pair<int, int> item = heap.top();
+            pair<int, int> front = heap.top();
             heap.pop();
-            taken.push_back(item);
-            if (-item.second != movie) result.push_back(-item.second);
+            taken.push_back(front);
+            int other = -front.second;
+            if (other != movie) result.push_back(other);
         }
+        // Put every entry back, so later queries see the whole group.
         for (auto& item : taken) heap.push(item);
         return result;
     }
