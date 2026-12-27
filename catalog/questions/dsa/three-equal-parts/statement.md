@@ -1,14 +1,16 @@
-You are given a list `arr` of zeros and ones. Cut it into three parts, each holding at least one element, so that all three parts read as the same binary number.
+You are given a list `arr` of zeros and ones. Cut it into three parts, each holding at least one element, so that all three read as the same binary number.
 
 A part is read from its first element to its last, as one binary number. So `110` reads as six. Zeros in front of a part do not change its value, so `0011` and `11` read the same.
 
-Cut the list with two positions `i` and `j`, where `i + 1 < j`:
+<figure data-figure="question"></figure>
 
-- the first part is `arr[0]` through `arr[i]`,
-- the second part is `arr[i + 1]` through `arr[j - 1]`,
-- the third part is `arr[j]` through the last element.
+Describe the cuts with two positions `i` and `j`, where `i + 1 < j`:
 
-Return `[i, j]` for any cut whose three parts read the same number. If no cut works, return `[-1, -1]`.
+- The first part is `arr[0]` through `arr[i]`.
+- The second part is `arr[i + 1]` through `arr[j - 1]`.
+- The third part is `arr[j]` through the last element.
+
+Return `[i, j]` for any pair of cuts that works. If none does, return `[-1, -1]`.
 
 ## Constraints
 
