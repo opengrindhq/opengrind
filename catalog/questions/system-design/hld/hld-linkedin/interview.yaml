@@ -1,0 +1,226 @@
+# The interviewer's notes for LinkedIn, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the home feed of a professional network. Members publish posts, follow people and
+  companies, and open a feed of posts from those they follow. Tell me how a new post reaches the people
+  who follow its author.
+clarifications:
+- ask: Whose posts are in the feed?
+  answer: People and companies the member follows. Nothing suggested, for now.
+- ask: How often do members open it?
+  answer: It varies a lot. Some open it all day. Most look in less than once a week.
+- ask: How many opens do we get?
+  answer: About {{daily_members}} open it on a day, a few times each. That's {{peak_opens}} at the peak.
+  shows: question
+- ask: How many members are there, and how many accounts does one follow?
+  answer: '{{members}}. An average member follows {{follows}}.'
+- ask: How many posts are made?
+  answer: About {{posts_day}} a day. An average member has {{arrivals_day}} arriving.
+- ask: How soon should a new post show up?
+  answer: Within about {{fresh_s}} of posting, on the follower's next open.
+- ask: Newest first, or most relevant first?
+  answer: Most relevant first, among recent posts. Someone who was away shouldn't miss a colleague's big
+    news.
+- ask: How many followers can one account have?
+  answer: Up to {{top_followers}}. Accounts over a million number about {{big_accounts}}.
+- ask: What happens when a post is deleted?
+  answer: It must be gone from the next page anyone loads, within seconds.
+- ask: How many members are away for a long time?
+  answer: About {{away_share}} haven't opened the app in the last {{active_days}}.
+- ask: Do we need likes, comments, adverts or suggested posts?
+  answer: Not now. Say where they'd plug in if you have time.
+path:
+- phase: Scope, and who opens how often
+  minutes: 6
+  steps: []
+- phase: 'A first design: build a feed, fill it ahead, answer the author'
+  minutes: 11
+  steps:
+  - at-open
+  - at-post
+  - answer-first
+- phase: 'Who pays: rare visitors and the biggest accounts'
+  minutes: 14
+  steps:
+  - away
+  - big-accounts
+  - shared-lists
+- phase: What's on the page, scrolling, and taking a post back
+  minutes: 14
+  steps:
+  - order
+  - pages
+  - take-back
+probes:
+- step: at-open
+  first: A member opens the app. What does the server do?
+  push:
+  - How much of that work finds something new?
+  good: Stores posts and follows, looks up each followed account's newest posts and merges them. Sizes it
+    at {{pull_lookups}} at the peak, and sees that most lookups find nothing new.
+- step: at-post
+  first: Is there a better moment to do that work?
+  push:
+  - Who gains from that change, and who loses?
+  - What exactly do you keep for each member, and how much of it?
+  good: Adds each new post's id to its followers' lists in memory, keeping the newest {{list_len}}. Compares
+    {{push_writes}} with {{pull_lookups}}, and says that a rare visitor's list is mostly wasted.
+- step: answer-first
+  first: The author presses Post. When does she get her answer?
+  push:
+  - One of the machines doing that work dies halfway. What do her followers see?
+  good: Saves the post and a message together, on two machines, then answers, and lets workers fill the lists.
+    A message that isn't done within {{retry_s}} goes to another worker, and adding an id twice changes nothing.
+- step: away
+  first: Someone hasn't opened the app for a month. What is your design doing for them?
+  push:
+  - How did you choose that number of days?
+  - What do they see when they come back?
+  good: Stops when the wasted writes equal one build, {{follows}} looked up against {{arrivals_day}}, so after
+    {{active_days}}. Worst case is about twice the better choice. The list is built again on return, so that
+    open is slower.
+- step: big-accounts
+  first: An account with {{top_followers}} posts. Walk me through the next minute.
+  push:
+  - What happens to everyone else's posts meanwhile?
+  - Where do you draw that line, and why there?
+  good: Copying it is {{big_writes}} and takes {{big_push_s}} with the spare capacity, past the {{fresh_s}}
+    promised. With every worker on it, it's {{big_all_s}}, and everyone else's posts wait. Looks such accounts up at open instead. Draws the line near {{big_line}},
+    about a second of spare time.
+- step: shared-lists
+  first: Every open now makes a few extra lookups. Does that bother you?
+  push:
+  - How does a server find out that what it holds is old?
+  good: Sees that the load of {{big_lookups}} is fine for the store, but all asks for the same few lists. Keeps
+    them on every feed server, {{big_lists_bytes}}. Sends every big post through one numbered log that
+    each server reads in order, with a regular sign of life in it, so a server can tell when it's cut off.
+- step: order
+  first: Someone returns after four weeks and reads one page. What's on it?
+  push:
+  - What stops one big piece of news from staying on top for a month?
+  - When do you work the order out, and what does that cost?
+  good: Scores recent posts by who wrote them, what they are and how old they are, at each open. Knows it's
+    {{scores_peak}}, cheap for a formula and too much for a heavy model.
+- step: pages
+  first: They scroll. How do you work out the second page?
+  push:
+  - A new post arrives between the two pages. What do they see?
+  good: Saves the ordered ids for the visit and reads on from the next place, so nothing repeats. Offers new
+    posts by a button. Sizes the saved orders at about {{orders_bytes}}.
+- step: take-back
+  first: A company deletes a post five minutes after publishing it. What happens?
+  push:
+  - Someone is halfway down a feed that contains it. What do they see next?
+  - A server read the old text a moment before the delete. Can it come back?
+  good: Marks the post in the store and in the cache, and checks on every page. Leaves the ids in the lists.
+    Saves the mark with a message that is repeated until the cache has it, in case the server dies between the
+    two writes. Uses a version so old text can't replace the mark.
+- step: line
+  first: Ten accounts just under your line post in the same moment. What happens?
+  good: That's about {{ten_line_s}} of spare time, all of the promise. Watches how long messages wait, and lowers
+    the line when it grows. Accounts change sides with an overlap, both copied and looked up for a while, and the merge drops repeats by id.
+- step: lost-message
+  first: The post is saved, and the server dies a moment later. Do followers ever see it?
+  good: Yes. The message is saved in the same transaction as the post, and a sender job sends any that are left.
+- step: return-race
+  first: A colleague posts while a returning member's list is being built. Is it in the list?
+  good: Marks the member active first, then builds, then looks once more a minute later for posts from workers
+    that heard late.
+- step: january
+  first: Everyone comes back on the first Monday of January. What breaks?
+  good: Builds jump to {{january_lookups}}, against {{return_lookups}} at a usual peak. Marks likely members active and builds
+    their lists over the weekend, limits builds, and beyond the limit shows a page from the closest accounts.
+- step: follow-changes
+  first: A member follows twenty thousand accounts. What happens to their feed?
+  good: Sees that a build is twenty thousand lookups, and that the list fills in hours. Builds from the thousand
+    closest accounts, and lets the least close lose their posts first. Big accounts' lists are already in memory,
+    so it takes only the few newest of each.
+- step: lost-cache
+  first: You lose one machine full of lists. What do members see?
+  good: A second copy takes over in seconds. Until then those opens fall back to a build, within a limit. Knows
+    that rebuilding all of it is {{node_rebuild}}, and replays the last minute of messages to fill any gap.
+wrong_roads:
+- says: Copy every post to every follower, however many there are
+  exposes: One post by the biggest account takes {{big_push_s}} with the spare capacity. With every worker on it,
+    it still takes {{big_all_s}}, and everyone else's posts wait.
+  shows: big-post@copied
+- says: Build every feed when it's opened
+  exposes: It's {{pull_lookups}} at the peak, and most of them find nothing new.
+  shows: two-loads@open
+- says: Newest first is fine for everybody
+  exposes: A rare visitor's first page is filled by whoever posts most, and the big news is on page four.
+  shows: monday-feed@newest
+- says: Get page two by skipping the posts already shown
+  exposes: One new post on top moves everything down, and a post shows twice.
+  shows: page-two@skipping
+- says: Delete a post by removing it from every list
+  exposes: That's as many writes as copying it, and it still shows until the last list is done.
+- says: Give the biggest accounts their own queue
+  exposes: Others no longer wait, but the last followers still get the post late. This one doesn't meet the
+    promise either.
+levels:
+  mid: Builds the feed at open, then moves the work to post time with a list for each member and a queue behind
+    the answer. Treats the biggest accounts differently once pushed. Notices that rare visitors' lists are wasted
+    when asked about them.
+  senior: Raises the rare visitor and the biggest account without a push, and counts the work for each. Draws
+    both lines from numbers. Scores posts by who, what and age, saves an order for each visit, and deletes with
+    one mark checked on every page.
+  staff: 'Says why the promise, not the count, decides for the biggest accounts, and bounds the worst case of
+    the line for rare visitors. Covers the edges: a lost message, a post made during a build, an account crossing
+    the line, everyone returning at once, and what members see when a cache machine dies.'
+rubric:
+- dimension: requirements
+  strong: Asks how often members open the feed, how fresh it must be, what order it's in, and how many followers
+    one account can have.
+  weak: Starts drawing a feed without asking who reads it, or how often.
+  level:
+    mid: Asks about freshness and follower counts.
+    senior: Asks how often members open, and sees that it splits them into two kinds.
+    staff: Also asks what order serves a rare visitor, and what a delete must promise.
+- dimension: estimation
+  strong: Compares lookups at open with writes at post, then works out the days to wait and the time one big post
+    takes, each where it decides something.
+  weak: Quotes storage totals that decide nothing, or draws the lines by feel.
+  level:
+    mid: Sizes the lookups at open against the writes at post.
+    senior: Works out the time to copy one huge account's post, and compares it with the promise.
+    staff: Derives both lines, and sizes the lists with and without the members who are away.
+- dimension: architecture
+  strong: Lists filled by workers from a queue, big accounts looked up at open, lists built again for returning
+    members, a saved order for each visit, and a post cache.
+  weak: One database query per open, or copies for everybody with no exception.
+  level:
+    mid: Reaches lists in memory, a queue and workers.
+    senior: Adds both exceptions and the saved order, unprompted.
+    staff: Also keeps the biggest accounts' lists on every feed server, and says how a server knows it's behind.
+- dimension: deepDive
+  strong: Explains why repeats are harmless, how a returning member's list is built without a gap, and why old text
+    can't come back after a delete.
+  weak: Says "eventually consistent" and can't say what a member sees.
+  level:
+    mid: Explains what happens when a worker dies halfway.
+    senior: Handles a new post between two pages, and a delete during a visit.
+    staff: Finds the race between a build and a new post, and closes it.
+- dimension: tradeoffs
+  strong: Says who pays for each choice, the author's side or the reader's, and what that costs Omar and Hana's kinds
+    of reader.
+  weak: Calls one way best for everyone.
+  level:
+    mid: Names a cost of each way once asked.
+    senior: Picks per reader and per author, with a reason for each.
+    staff: Says when they'd choose differently, such as if most members came every day.
+- dimension: communication
+  strong: Follows one post and two readers through the design, and says what breaks before each change.
+  weak: Recites a known answer, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads, and keeps one example going through the whole design.
+    staff: Also steers the time toward the hardest open question.
+notes: 'Many candidates know the standard answer: copy for small accounts, look up for big ones. Ask for the reasons
+  and the numbers behind it. Listen for the reader''s side: most members of this site come rarely, and few candidates
+  bring it up. If they don''t, ask about someone who hasn''t opened the app for a month, and nothing more. Never give
+  the days or the follower line; ask how they''d choose one. Any line with a reason is fine. For the biggest accounts,
+  neither a separate queue nor more workers is as good: the first misses the promise, the second meets it with a fleet
+  that stands idle. Keeping big accounts'' lists on every server is a saving, not a must, so accept a shared cache with
+  its cost said. For paging, a saved order and an order held by the app are both fair; skipping by count is not. Judge
+  by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes,
+  so that the order and the delete get asked.'
