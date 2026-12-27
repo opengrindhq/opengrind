@@ -1,66 +1,71 @@
 class MajorityChecker {
     private final int size;
-    // Each node holds a candidate value and a count from pairing off different values inside its range.
+    // Each node keeps what is left of its stretch after pairing off different values:
+    // one value, and how many extra copies of it. The children of a node are 2 * node and 2 * node + 1.
     private final int[] value;
-    private final int[] count;
+    private final int[] extra;
+    // Where each value appears, in increasing order.
     private final Map<Integer, List<Integer>> positions = new HashMap<>();
 
     public MajorityChecker(int[] arr) {
-        int s = 1;
-        while (s < arr.length) s *= 2;
-        size = s;
-        value = new int[2 * s];
-        count = new int[2 * s];
+        int leaves = 1;
+        while (leaves < arr.length) leaves *= 2;
+        size = leaves;
+        value = new int[2 * size];
+        extra = new int[2 * size];
         for (int i = 0; i < arr.length; i++) {
-            value[s + i] = arr[i];
-            count[s + i] = 1;
+            value[size + i] = arr[i];
+            extra[size + i] = 1;
             positions.computeIfAbsent(arr[i], key -> new ArrayList<>()).add(i);
         }
-        for (int node = s - 1; node >= 1; node--) pull(node);
+        for (int node = size - 1; node >= 1; node--) pull(node);
+    }
+
+    // Fills a node from its two children.
+    private void pull(int node) {
+        int a = 2 * node, b = 2 * node + 1;
+        int[] joined = merge(value[a], extra[a], value[b], extra[b]);
+        value[node] = joined[0];
+        extra[node] = joined[1];
+    }
+
+    // Equal values add up. Different values cancel one for one, and the larger side keeps the rest.
+    private static int[] merge(int v1, int e1, int v2, int e2) {
+        if (e1 == 0) return new int[] {v2, e2};
+        if (e2 == 0) return new int[] {v1, e1};
+        if (v1 == v2) return new int[] {v1, e1 + e2};
+        if (e1 >= e2) return new int[] {v1, e1 - e2};
+        return new int[] {v2, e2 - e1};
     }
 
     public int query(int left, int right, int threshold) {
-        int[] acc = {0, 0};
+        int candidate = 0, candidateExtra = 0;
         int lo = left + size, hi = right + size + 1;
+        // Climb from the leaves. Take a node whole when its parent would reach outside the window.
         while (lo < hi) {
-            if ((lo & 1) == 1) {
-                absorb(acc, value[lo], count[lo]);
+            if (lo % 2 == 1) {
+                int taken = lo;
+                int[] merged = merge(candidate, candidateExtra, value[taken], extra[taken]);
+                candidate = merged[0];
+                candidateExtra = merged[1];
                 lo++;
             }
-            if ((hi & 1) == 1) {
+            if (hi % 2 == 1) {
                 hi--;
-                absorb(acc, value[hi], count[hi]);
+                int taken = hi;
+                int[] merged = merge(candidate, candidateExtra, value[taken], extra[taken]);
+                candidate = merged[0];
+                candidateExtra = merged[1];
             }
-            lo >>= 1;
-            hi >>= 1;
+            lo /= 2;
+            hi /= 2;
         }
-        List<Integer> pos = positions.get(acc[0]);
-        if (pos == null) return -1;
-        int occurrences = lowerBound(pos, right + 1) - lowerBound(pos, left);
-        return occurrences >= threshold ? acc[0] : -1;
-    }
-
-    private void pull(int node) {
-        int[] acc = {value[2 * node], count[2 * node]};
-        absorb(acc, value[2 * node + 1], count[2 * node + 1]);
-        value[node] = acc[0];
-        count[node] = acc[1];
-    }
-
-    // Pairs the candidate in acc with (v, c): equal values add up, and different values cancel one each.
-    private static void absorb(int[] acc, int v, int c) {
-        if (c == 0) return;
-        if (acc[1] == 0) {
-            acc[0] = v;
-            acc[1] = c;
-        } else if (acc[0] == v) {
-            acc[1] += c;
-        } else if (acc[1] >= c) {
-            acc[1] -= c;
-        } else {
-            acc[0] = v;
-            acc[1] = c - acc[1];
-        }
+        // No other value can reach the threshold, so counting this one settles it.
+        List<Integer> pos = positions.getOrDefault(candidate, List.of());
+        int first = lowerBound(pos, left);
+        int past = lowerBound(pos, right + 1);
+        int occurrences = past - first;
+        return occurrences >= threshold ? candidate : -1;
     }
 
     // The first index whose value is at least target.

@@ -5,40 +5,35 @@ class MajorityChecker {
     constructor(arr) {
         this.size = 1;
         while (this.size < arr.length) this.size *= 2;
-        // Each node holds a candidate value and a count from pairing off different values inside its range.
+        // Each node keeps what is left of its stretch after pairing off different values:
+        // one value, and how many extra copies of it. The children of a node are 2 * node and 2 * node + 1.
         this.value = new Array(2 * this.size).fill(0);
-        this.count = new Array(2 * this.size).fill(0);
+        this.extra = new Array(2 * this.size).fill(0);
+        // Where each value appears, in increasing order.
         this.positions = new Map();
         arr.forEach((x, i) => {
             this.value[this.size + i] = x;
-            this.count[this.size + i] = 1;
+            this.extra[this.size + i] = 1;
             if (!this.positions.has(x)) this.positions.set(x, []);
             this.positions.get(x).push(i);
         });
         for (let node = this.size - 1; node >= 1; node--) this.pull(node);
     }
 
+    // Fills a node from its two children.
     pull(node) {
-        const acc = [this.value[2 * node], this.count[2 * node]];
-        MajorityChecker.absorb(acc, this.value[2 * node + 1], this.count[2 * node + 1]);
-        this.value[node] = acc[0];
-        this.count[node] = acc[1];
+        const a = 2 * node, b = 2 * node + 1;
+        [this.value[node], this.extra[node]] = MajorityChecker.merge(
+            this.value[a], this.extra[a], this.value[b], this.extra[b]);
     }
 
-    // Pairs the candidate in acc with (v, c): equal values add up, and different values cancel one each.
-    static absorb(acc, v, c) {
-        if (c === 0) return;
-        if (acc[1] === 0) {
-            acc[0] = v;
-            acc[1] = c;
-        } else if (acc[0] === v) {
-            acc[1] += c;
-        } else if (acc[1] >= c) {
-            acc[1] -= c;
-        } else {
-            acc[0] = v;
-            acc[1] = c - acc[1];
-        }
+    // Equal values add up. Different values cancel one for one, and the larger side keeps the rest.
+    static merge(v1, e1, v2, e2) {
+        if (e1 === 0) return [v2, e2];
+        if (e2 === 0) return [v1, e1];
+        if (v1 === v2) return [v1, e1 + e2];
+        if (e1 >= e2) return [v1, e1 - e2];
+        return [v2, e2 - e1];
     }
 
     /**
@@ -48,24 +43,31 @@ class MajorityChecker {
      * @return {number}
      */
     query(left, right, threshold) {
-        const acc = [0, 0];
+        let candidate = 0, candidateExtra = 0;
         let lo = left + this.size, hi = right + this.size + 1;
+        // Climb from the leaves. Take a node whole when its parent would reach outside the window.
         while (lo < hi) {
-            if (lo & 1) {
-                MajorityChecker.absorb(acc, this.value[lo], this.count[lo]);
+            if (lo % 2 === 1) {
+                const taken = lo;
+                [candidate, candidateExtra] = MajorityChecker.merge(
+                    candidate, candidateExtra, this.value[taken], this.extra[taken]);
                 lo++;
             }
-            if (hi & 1) {
+            if (hi % 2 === 1) {
                 hi--;
-                MajorityChecker.absorb(acc, this.value[hi], this.count[hi]);
+                const taken = hi;
+                [candidate, candidateExtra] = MajorityChecker.merge(
+                    candidate, candidateExtra, this.value[taken], this.extra[taken]);
             }
-            lo >>= 1;
-            hi >>= 1;
+            lo = Math.floor(lo / 2);
+            hi = Math.floor(hi / 2);
         }
-        const pos = this.positions.get(acc[0]);
-        if (!pos) return -1;
-        const occurrences = lowerBound(pos, right + 1) - lowerBound(pos, left);
-        return occurrences >= threshold ? acc[0] : -1;
+        // No other value can reach the threshold, so counting this one settles it.
+        const pos = this.positions.get(candidate) || [];
+        const first = lowerBound(pos, left);
+        const past = lowerBound(pos, right + 1);
+        const occurrences = past - first;
+        return occurrences >= threshold ? candidate : -1;
     }
 }
 
