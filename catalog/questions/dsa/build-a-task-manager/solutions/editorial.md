@@ -20,7 +20,7 @@ This is always right. But with `n` tasks left, one `exec_top` takes O(n) time. W
 
 An edit is the hard part. The task's old entry may be anywhere in the heap, and finding it would be another scan. A removal has the same problem.
 
-So don't look for it. Change the task list, which still holds each task's priority now. After an edit, also add a new entry. The old entry is stale: it no longer matches its task.
+So don't look for it. Keep the dictionary of priorities from before, and call it the task list. An edit or a removal changes it at once. An edit also adds a new entry to the heap. The old entry is stale: it no longer matches its task.
 
 The picture below runs the whole fourth example. Watch what the edit and the removal leave behind.
 
