@@ -6,5 +6,8 @@ def count_non_square_rectangles(n: int) -> int:
     for h in range(1, n + 1):
         for w in range(1, n + 1):
             if h != w:
-                total += (n - h + 1) * (n - w + 1)
+                down = n - h + 1
+                across = n - w + 1
+                places = down * across
+                total += places
     return total % MOD
