@@ -1,8 +1,16 @@
-Ada and Ben play a game on a row of `n` stones. Ada moves first, and then they take turns. `stones[i]` is the value of the stone at index `i`, counting from the left.
+Ada and Ben play a game on a row of stones. `stones[i]` is the value of the stone at index `i`, counting from the left. Values can be negative.
 
-On a turn, while more than one stone is in the row, the player chooses a number `x` greater than 1 and removes the `x` leftmost stones. The player adds the sum of their values to their own score. Then one new stone is placed at the left end of the row, with that sum as its value. The game stops when a single stone is left.
+Ada moves first, and then they take turns. While more than one stone is in the row, the player whose turn it is must:
 
-Each player plays to win. Ada wants her score minus Ben's score to be as large as possible, and Ben wants it as small as possible.
+1. Choose a number `x` greater than 1, and remove the `x` leftmost stones.
+2. Add the sum of their values to their own score.
+3. Place one new stone, worth that sum, at the left end of the row.
+
+The game stops when a single stone is left.
+
+<figure data-figure="question"></figure>
+
+Ada wants her score minus Ben's score to be as large as possible. Ben wants it as small as possible.
 
 Return the score difference, Ada's minus Ben's, when both play perfectly.
 

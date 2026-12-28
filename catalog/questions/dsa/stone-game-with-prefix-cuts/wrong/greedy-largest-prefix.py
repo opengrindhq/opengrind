@@ -4,9 +4,11 @@ def score_difference(stones: list[int]) -> int:
     diff = 0
     sign = 1
     while len(row) > 1:
-        take = max(range(2, len(row) + 1), key=lambda x: sum(row[:x]))
-        gain = sum(row[:take])
+        offers = [sum(row[:x]) for x in range(2, len(row) + 1)]
+        gain = max(offers)
+        take = offers.index(gain) + 2
         diff += sign * gain
         row = [gain] + row[take:]
+        merged = len(stones) - len(row)  # the last original stone inside the merged one
         sign = -sign
     return diff

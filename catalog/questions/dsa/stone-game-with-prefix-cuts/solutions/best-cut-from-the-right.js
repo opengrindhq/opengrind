@@ -6,9 +6,11 @@ function scoreDifference(stones) {
         total += stones[i];
         prefix[i] = total;
     }
-    let best = prefix[n - 1];
-    for (let i = n - 2; i >= 1; i--) {
-        best = Math.max(best, prefix[i] - best);
+    let best = prefix[n - 1]; // take everything: the other player has no move left
+    for (let k = n - 2; k >= 1; k--) {
+        const theirs = best; // cut at k, and the best of the later cuts is the other player's
+        const worth = prefix[k] - theirs;
+        best = Math.max(best, worth);
     }
     return best;
 }

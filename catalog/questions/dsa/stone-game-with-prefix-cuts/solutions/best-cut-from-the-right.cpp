@@ -8,9 +8,11 @@ public:
             total += stones[i];
             prefix[i] = total;
         }
-        long long best = prefix[n - 1];
-        for (int i = n - 2; i >= 1; i--) {
-            best = max(best, prefix[i] - best);
+        long long best = prefix[n - 1]; // take everything: the other player has no move left
+        for (int k = n - 2; k >= 1; k--) {
+            long long theirs = best; // cut at k, and the best of the later cuts is the other player's
+            long long worth = prefix[k] - theirs;
+            best = max(best, worth);
         }
         return best;
     }
