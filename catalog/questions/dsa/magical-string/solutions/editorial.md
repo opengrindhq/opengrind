@@ -34,4 +34,4 @@ The trap is easy to miss, because `n = 10` and `n = 20` both end exactly where a
 
 ### Cost
 
-Each digit is written once, read at most once, and counted at most once. That is O(n) time. The string is kept while it grows, with at most one digit past `n`, so it is O(n) space.
+Each digit is written once, read at most once, and counted at most once. That is O(n) time. The string is kept while it grows, with at most two digits past `n`, so it is O(n) space.
