@@ -17,11 +17,12 @@ For numbers of the same length, the leftmost difference decides. So keep the lef
 7. Now six digits that add up to 30. How small can the first digit be?
 8. There are 29 left to place. Which position should get as much as possible, and why? Show `fill`, then step through it.
 9. What if a digit on the right took less than it could? Where would the rest have to go?
-10. For which k is there no answer at all?
+10. What goes wrong if you fill the first digit like the others? Show `zero-front`, then step through it.
+11. For which k is there no answer at all?
 
 ## Traps
 
-- **A zero in front.** Ask: "Is that still a number with n digits?" Show `zero-front`, or let them run `leading-zero-trap`.
+- **A zero in front.** Ask: "Is that still a number with n digits?" Let them run `leading-zero-trap`.
 - **Filling from the left.** That gives the largest number, not the smallest. Let them run `example-2`.
 - **A first digit that is always 1.** Ask what the other digits would have to add up to. Let them run `example-1`.
 - **No check for a sum that is too large.** Let them run `five-digits-too-big`.
