@@ -12,7 +12,10 @@ public:
         for (size_t j = 1; j < nums.size(); j++) {
             int p = nums[j] % 2;
             // Come from the same parity for free, or from the other parity and pay x.
-            long long here = nums[j] + max(best[p], best[1 - p] - x);
+            long long stay = best[p];
+            long long other = best[1 - p];
+            long long cross = other - x;
+            long long here = max(stay, cross) + nums[j];
             best[p] = max(best[p], here);
             answer = max(answer, here);
         }
