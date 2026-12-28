@@ -28,11 +28,11 @@ class Solution {
                 if (heap.isEmpty()) {
                     return -1;
                 }
-                int right = heap.poll();
+                int furthest = heap.poll();
                 chosen++;
                 active++;
+                ends[furthest + 1]++;
                 need--;
-                ends[right + 1]++;
             }
         }
         return queries.length - chosen;

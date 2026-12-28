@@ -21,9 +21,9 @@ def max_removal(nums, queries):
                 heapq.heappop(heap)
             if not heap:
                 return -1
-            right = heapq.heappop(heap)
+            soonest = heapq.heappop(heap)
             chosen += 1
             active += 1
+            ends[soonest + 1] += 1
             need -= 1
-            ends[right + 1] += 1
     return len(queries) - chosen

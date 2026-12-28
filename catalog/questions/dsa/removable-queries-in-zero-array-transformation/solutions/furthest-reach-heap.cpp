@@ -28,12 +28,12 @@ public:
                 if (heap.empty()) {
                     return -1;
                 }
-                int right = heap.top();
+                int furthest = heap.top();
                 heap.pop();
                 chosen++;
                 active++;
+                ends[furthest + 1]++;
                 need--;
-                ends[right + 1]++;
             }
         }
         return (int)queries.size() - chosen;
