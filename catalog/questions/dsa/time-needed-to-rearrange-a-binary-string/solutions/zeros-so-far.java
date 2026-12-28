@@ -5,7 +5,8 @@ class Solution {
             if (s.charAt(i) == '0') {
                 zeros++;
             } else if (zeros > 0) {
-                seconds = Math.max(seconds + 1, zeros);
+                int behind = seconds + 1;  // one second after the 1 ahead, at the earliest
+                seconds = Math.max(behind, zeros);
             }
         }
         return seconds;
