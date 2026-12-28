@@ -3,7 +3,16 @@
  * @return {string}
  */
 function optimalDivision(nums) {
-    if (nums.length === 1) return String(nums[0]);
-    if (nums.length === 2) return `${nums[0]}/${nums[1]}`;
-    return `${nums[0]}/(${nums.slice(1).join('/')})`;
+    let result = String(nums[0]);
+    if (nums.length === 1) return result;
+    if (nums.length === 2) return result + '/' + nums[1];
+    // Every number after the first goes inside one bracket.
+    result += '/(';
+    for (let i = 1; i < nums.length; i++) {
+        const num = nums[i];
+        if (i > 1) result += '/';
+        result += num;
+    }
+    result += ')';
+    return result;
 }
