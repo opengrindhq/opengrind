@@ -6,5 +6,6 @@ def sum_palindromes(n: int) -> str:
     for i in range(half):
         j = n - 1 - i
         weight = 10 ** j if i == j else 10 ** j + 10 ** i
-        total += 45 * per_digit * weight
+        added = 45 * per_digit * weight
+        total += added
     return str(total)
