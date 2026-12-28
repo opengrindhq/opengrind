@@ -12,13 +12,13 @@ def max_placements(mat: list[list[int]]) -> int:
                     return True
         return False
 
-    def take_turn(newcomer: int) -> bool:
-        visited = [False] * n
+    def take_turn(newcomer: int, visited: list[bool]) -> bool:
         got_job = try_student(newcomer, visited)
         return got_job
 
     placed = 0
     for newcomer in range(len(mat)):
-        if take_turn(newcomer):
+        visited = [False] * n
+        if take_turn(newcomer, visited):
             placed += 1
     return placed

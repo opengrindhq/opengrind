@@ -14,7 +14,7 @@ It places 2 students, but 3 is possible. Student 0 took the only job student 2 l
 
 So a held job is not a dead end. If its holder can take another job, it becomes free.
 
-The holder's other job may be held too. Then ask that holder, and so on, until someone likes a free job. The picture below draws the chain that starts at student 2.
+The holder's other job may be held too. Then ask that holder, and so on, until someone likes a free job. The picture below shows one such chain, as the code changes who holds each job. Stop when two students have a job, and follow the arrows from student 2. Then watch the jobs change hands, starting at the free end.
 
 <figure data-figure="chain"></figure>
 
@@ -36,7 +36,7 @@ The list must start empty on every turn. In the last example, student 0's own tu
 
 ### Why the answer is the largest
 
-A turn that works never takes a job away without giving another. A turn that fails proves that someone must be left out. The picture below shows why, on student 3's turn.
+A turn that works never takes a job away without giving another. A turn that fails proves that someone must be left out. The picture below replays the run, one whole turn at each step. Its last step, student 3's turn, shows why.
 
 <figure data-figure="left-out"></figure>
 
