@@ -6,11 +6,12 @@ def simulate_ant(mat: list[list[int]], start_row: int, start_col: int, moves: in
     dc = [1, 0, -1, 0]
     row, col, facing = start_row, start_col, 0
     for _ in range(moves):
-        if grid[row][col] == 1:
+        value = grid[row][col]
+        if value == 1:
             facing = (facing + 1) % 4
         else:
             facing = (facing + 3) % 4
-        grid[row][col] ^= 1
+        grid[row][col] ^= 1  # flip the cell the ant is about to leave
         row += dr[facing]
         col += dc[facing]
         if row < 0 or row >= n or col < 0 or col >= n:
