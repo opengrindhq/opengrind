@@ -7,6 +7,7 @@ class Solution {
             adj.get(roads[k]).add(new int[]{roads[k + 1], roads[k + 2]});
             adj.get(roads[k + 1]).add(new int[]{roads[k], roads[k + 2]});
         }
+        // phase 0: pass unused; 1: just used, on the step into this city, so leaving it costs double; 2: pass spent
         long INF = Long.MAX_VALUE / 4;
         long[][] best = new long[n][3];
         for (long[] row : best) Arrays.fill(row, INF);
@@ -20,26 +21,29 @@ class Solution {
             int phase = (int) top[2];
             if (d > best[u][phase]) continue;
             if (u == dst) return (int) d;
-            for (int[] e : adj.get(u)) {
-                int v = e[0];
-                long toll = e[1];
-                if (phase == 0) {
-                    relax(best, pq, v, 0, d + cost[u] + toll);
-                    relax(best, pq, v, 1, d + toll);
-                } else if (phase == 1) {
-                    relax(best, pq, v, 2, d + 2L * cost[u] + toll);
-                } else {
-                    relax(best, pq, v, 2, d + cost[u] + toll);
+            // each move: the phase in the next city, and what leaving this one costs
+            long[][] moves;
+            if (phase == 0) {
+                moves = new long[][]{{0, cost[u]}, {1, 0}};
+            } else if (phase == 1) {
+                moves = new long[][]{{2, 2L * cost[u]}};
+            } else {
+                moves = new long[][]{{2, cost[u]}};
+            }
+            for (int[] road : adj.get(u)) {
+                int v = road[0];
+                long toll = road[1];
+                for (long[] move : moves) {
+                    int nxt = (int) move[0];
+                    long leave = move[1];
+                    long nd = d + leave + toll;
+                    if (nd < best[v][nxt]) {
+                        best[v][nxt] = nd;
+                        pq.add(new long[]{nd, v, nxt});
+                    }
                 }
             }
         }
         return -1;
-    }
-
-    private void relax(long[][] best, PriorityQueue<long[]> pq, int v, int p, long nd) {
-        if (nd < best[v][p]) {
-            best[v][p] = nd;
-            pq.add(new long[]{nd, v, p});
-        }
     }
 }

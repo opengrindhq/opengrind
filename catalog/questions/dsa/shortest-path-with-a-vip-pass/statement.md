@@ -1,12 +1,20 @@
-There are `n` cities numbered from `0` to `n - 1`, where `n` is the length of `cost`. Each road joins two cities, and you can drive it either way.
+There are `n` cities, numbered `0` to `n - 1`, joined by roads you can drive either way. A trip goes from `src` to `dst` along roads, and may visit a city more than once.
 
-`cost[i]` is the charge for leaving city `i`. Each road has a toll. A trip from `src` to `dst` is a walk along roads. Every step pays the toll of its road, and every city you leave pays its charge. The city `dst` is never left, so it costs nothing.
+- Each road has a toll. Every step pays the toll of its road.
+- `cost[i]` is the charge for leaving city `i`. You pay it each time you leave that city. A trip ends in `dst`, so you never pay to leave there.
 
-You may use one VIP pass on one step, from city `u` to city `v`, or use none. Using it on that step makes leaving `u` free, and makes leaving `v` cost double its charge. The toll of that step is still paid.
+You may use one VIP pass on one step of the trip. For a step from city `u` to city `v`:
+
+- leaving `u` is free;
+- leaving `v` on the next step costs double its charge. If the trip ends at `v`, nothing is doubled.
+
+The toll of the step is still paid.
 
 Return the least total cost of a trip from `src` to `dst`, or `-1` if no trip exists. If `src` equals `dst`, the answer is `0`.
 
-The roads come as one flat list `roads`, read in groups of three: `[a, b, toll]` joins cities `a` and `b` with that toll. So the first road is at positions 0, 1 and 2, the second at 3, 4 and 5, and so on.
+<figure data-figure="question"></figure>
+
+The roads come as one flat list `roads`, read in groups of three: `a, b, toll` joins cities `a` and `b` with that toll. Two cities may have more than one road between them.
 
 ## Constraints
 
