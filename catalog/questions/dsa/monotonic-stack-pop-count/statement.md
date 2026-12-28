@@ -5,7 +5,7 @@ Handle the pulses from left to right, with a stack that starts empty. For each p
 - While the stack is not empty and its top pulse is less than or equal to `x`, remove that top pulse and add one to a count.
 - Then push `x` onto the stack.
 
-Return the count after every pulse is handled. Pulses still on the stack at the end are not counted.
+After the last pulse, return the count. Pulses still on the stack at the end are not counted.
 
 <figure data-figure="question"></figure>
 
