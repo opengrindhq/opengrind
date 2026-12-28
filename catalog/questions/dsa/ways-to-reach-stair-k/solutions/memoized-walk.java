@@ -1,22 +1,31 @@
 class Solution {
     private long target;
+    private long highest;  // above this stair, Alice can never come back down to k
     private Map<String, Long> memo = new HashMap<>();
 
     public int waysToReachStair(int k) {
         target = k;
+        highest = target + 1;
         memo.clear();
         return (int) ways(1, 0, false);
     }
 
     private long ways(long stair, int jump, boolean afterDown) {
-        if (stair > target + 1) return 0;  // from above target + 1, no step down chain can come back
-        String key = stair + ":" + jump + ":" + afterDown;
-        Long found = memo.get(key);
+        if (stair > highest) return 0;
+        String state = stair + ":" + jump + ":" + afterDown;
+        Long found = memo.get(state);
         if (found != null) return found;
-        long total = stair == target ? 1 : 0;
-        total += ways(stair + (1L << jump), jump + 1, false);
-        if (stair > 0 && !afterDown) total += ways(stair - 1, jump, true);
-        memo.put(key, total);
+        long here = stair == target ? 1 : 0;
+        long move = 1L << jump;
+        long landing = stair + move;
+        long byJump = ways(landing, jump + 1, false);
+        long byDown = 0;
+        if (stair > 0 && !afterDown) {
+            move = -1;
+            byDown = ways(stair + move, jump, true);
+        }
+        long total = here + byJump + byDown;
+        memo.put(state, total);
         return total;
     }
 }
