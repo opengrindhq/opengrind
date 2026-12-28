@@ -16,7 +16,7 @@ Now each step is easy to judge: the number must go down. The simplest way to cou
 
 The walk can't go in circles, because the distance falls at every step. The path from 1 to 3 to 5 counts too. It weighs 5, and the lightest way weighs 4, but every step still gets nearer.
 
-It is correct, but it finds paths one at a time. In the test `layered-overflow`, 62 nodes make more than a billion paths. With `m` edges, the time is O(m log n + 2^n) in the worst case. The space is O(n + m).
+It is correct, but it finds paths one at a time. In the test `layered-overflow`, 62 nodes make more than a billion paths. There can be about 2^n walks to make, and each stop looks at all of its node's edges, up to `n` of them. With `m` edges, the time is O(m log n + n · 2^n) in the worst case. The space is O(n + m).
 
 The tree shows the waste. Node 4 is reached twice, and the walk from it is done twice. The number of paths from node 4 is the same both times.
 

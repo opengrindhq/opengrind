@@ -16,4 +16,3 @@ Return the number of restricted paths from node 1 to node `n`. The count can be 
 - `1 <= u, v <= n` and `u != v`
 - `1 <= w <= 10^5`
 - Each pair of nodes is joined by at most one edge.
-- The graph is connected.
