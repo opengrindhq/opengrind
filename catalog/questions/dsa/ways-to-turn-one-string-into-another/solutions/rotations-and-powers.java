@@ -13,9 +13,12 @@ class Solution {
         long sign = (k % 2 == 1) ? -1 : 1;
         long power = modPow(n - 1, k, MOD);
         long inverse = modPow(n, MOD - 2, MOD);
-        long back = Math.floorMod(power + (n - 1) * sign, MOD) * inverse % MOD;
-        long other = Math.floorMod(power - sign, MOD) * inverse % MOD;
-        return (int) ((same * back + (copies - same) * other) % MOD);
+        long allOther = Math.floorMod(power - sign, MOD);
+        long other = allOther * inverse % MOD;
+        long allBack = Math.floorMod(power + (n - 1) * sign, MOD);
+        long back = allBack * inverse % MOD;
+        long answer = (same * back + (copies - same) * other) % MOD;
+        return (int) answer;
     }
 
     private static long modPow(long base, long exp, long mod) {

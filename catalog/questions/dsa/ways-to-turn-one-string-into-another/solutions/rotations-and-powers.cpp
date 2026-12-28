@@ -16,9 +16,12 @@ public:
         long long sign = (k % 2 == 1) ? -1 : 1;
         long long power = modPow(n - 1, k, MOD);
         long long inverse = modPow(n, MOD - 2, MOD);
-        long long back = (((power + (n - 1) * sign) % MOD + MOD) % MOD) * inverse % MOD;
-        long long other = (((power - sign) % MOD + MOD) % MOD) * inverse % MOD;
-        return (int)((same * back + (copies - same) * other) % MOD);
+        long long allOther = ((power - sign) % MOD + MOD) % MOD;
+        long long other = allOther * inverse % MOD;
+        long long allBack = ((power + (n - 1) * sign) % MOD + MOD) % MOD;
+        long long back = allBack * inverse % MOD;
+        long long answer = (same * back + (copies - same) * other) % MOD;
+        return (int)answer;
     }
 
 private:
