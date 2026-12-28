@@ -1,7 +1,7 @@
 function stringIndices(wordsContainer, wordsQuery) {
   let total = 1;
   for (const word of wordsContainer) total += word.length;
-  const child = new Int32Array(total * 26).fill(-1);
+  const children = new Int32Array(total * 26).fill(-1);
   const best = new Int32Array(total).fill(-1);
   let nodes = 1;
   for (let index = 0; index < wordsContainer.length; index++) {
@@ -10,8 +10,8 @@ function stringIndices(wordsContainer, wordsQuery) {
     for (let p = -1; p < word.length; p++) {
       if (p >= 0) {
         const c = word.charCodeAt(word.length - 1 - p) - 97;
-        if (child[node * 26 + c] === -1) child[node * 26 + c] = nodes++;
-        node = child[node * 26 + c];
+        if (children[node * 26 + c] === -1) children[node * 26 + c] = nodes++;
+        node = children[node * 26 + c];
       }
       // Words arrive in index order, so a tie on length keeps the earlier word.
       if (best[node] === -1 || word.length < wordsContainer[best[node]].length) best[node] = index;
@@ -19,13 +19,13 @@ function stringIndices(wordsContainer, wordsQuery) {
   }
   const answers = [];
   for (const query of wordsQuery) {
-    let node = 0;
+    let deepest = 0;
     for (let p = query.length - 1; p >= 0; p--) {
-      const next = child[node * 26 + query.charCodeAt(p) - 97];
-      if (next === -1) break;
-      node = next;
+      const child = children[deepest * 26 + query.charCodeAt(p) - 97];
+      if (child === -1) break;
+      deepest = child;
     }
-    answers.push(best[node]);
+    answers.push(best[deepest]);
   }
   return answers;
 }
