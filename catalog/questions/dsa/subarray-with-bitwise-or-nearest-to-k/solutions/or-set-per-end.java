@@ -1,20 +1,20 @@
 class Solution {
     public int minimumDifference(int[] nums, int k) {
         int best = Integer.MAX_VALUE;
-        int[] ors = new int[0];  // distinct ORs of the parts ending here, shortest part first
+        // Distinct ORs of the parts ending at the current number, shortest part first.
+        List<Integer> ors = new ArrayList<>();
         for (int x : nums) {
-            int[] next = new int[ors.length + 1];
-            int size = 0;
-            next[size++] = x;
-            for (int v : ors) {
-                int w = v | x;
-                if (w != next[size - 1]) {
-                    next[size++] = w;
-                }
+            List<Integer> longer = new ArrayList<>();
+            longer.add(x);  // x alone, then every earlier part with x added
+            for (int v : ors) longer.add(v | x);
+            ors = new ArrayList<>();
+            for (int w : longer) {
+                // A longer part only gains bits, so equal values sit side by side.
+                if (ors.isEmpty() || w != ors.get(ors.size() - 1)) ors.add(w);
             }
-            ors = java.util.Arrays.copyOf(next, size);
             for (int w : ors) {
-                best = Math.min(best, Math.abs(k - w));
+                int gap = Math.abs(k - w);
+                best = Math.min(best, gap);
             }
         }
         return best;

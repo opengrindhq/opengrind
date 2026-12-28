@@ -1,14 +1,15 @@
 def minimum_difference(nums, k):
     best = float("inf")
-    ors = []  # distinct ORs of the parts ending at the current position, shortest part first
+    ors = []  # distinct ORs of the parts ending at the current number, shortest part first
     for x in nums:
-        new = [x]
+        longer = [x]  # x alone, then every earlier part with x added
         for v in ors:
-            # Each longer part's OR is a superset of the shorter one, so equal values sit side by side.
-            w = v | x
-            if w != new[-1]:
-                new.append(w)
-        ors = new
-        for w in ors:
-            best = min(best, abs(k - w))
+            longer.append(v | x)
+        ors = []
+        for w in longer:
+            # A longer part only gains bits, so equal values sit side by side.
+            if not ors or w != ors[-1]:
+                ors.append(w)
+        gaps = [abs(k - w) for w in ors]
+        best = min(best, min(gaps))
     return best
