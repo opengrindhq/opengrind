@@ -1,6 +1,10 @@
-Given a whole number n, find the smallest positive whole number m such that m! (the product of all whole numbers from 1 up to m) ends in at least n zeros.
+`m!` (m factorial) is the product of all whole numbers from 1 to `m`.
 
-Return that m.
+Given an integer `n`, return the smallest positive integer `m` such that `m!`, written in base ten, ends in at least `n` zeros.
+
+<figure data-figure="question"></figure>
+
+Only the zeros after the last non-zero digit count. So for `n = 0` the answer is 1.
 
 ## Constraints
 
