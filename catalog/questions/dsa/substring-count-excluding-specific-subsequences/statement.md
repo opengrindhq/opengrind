@@ -1,8 +1,10 @@
-Given two strings `s` and `t`, find how many blocks of consecutive characters in `s` cannot fit `t` inside them with its letters kept in order.
+You are given two strings, `s` and `t`. Count the substrings of `s` that do not contain `t` as a subsequence, and return that count.
 
-A block is identified by its start and end positions, so two blocks with the same letters at different places count as two. Letters of `t` may be separated by any other letters inside the block.
+A substring is a run of letters that sit next to each other in `s`. All of `s` is one too. It contains `t` as a subsequence when you can find every letter of `t` in it, in the same order. Other letters may sit between them.
 
-Return that count of blocks.
+<figure data-figure="question"></figure>
+
+Count by position: two substrings that start or end at different places count as two, even when their letters are the same.
 
 ## Constraints
 

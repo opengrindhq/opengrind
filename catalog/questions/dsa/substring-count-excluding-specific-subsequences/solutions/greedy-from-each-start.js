@@ -13,7 +13,8 @@ function countSubstrings(s, t) {
                 }
             }
         }
-        total += end - start;
+        const good = end - start;
+        total += good;
     }
     return total;
 }

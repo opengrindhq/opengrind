@@ -10,5 +10,6 @@ def count_substrings(s: str, t: str) -> int:
                 if matched == m:
                     end = r
                     break
-        total += end - start
+        good = end - start
+        total += good
     return total
