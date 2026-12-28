@@ -5,12 +5,15 @@ class Solution {
         int longest = 0;
         for (String s : symbols) longest = Math.max(longest, s.length());
         int n = word.length();
+        // ways[k]: in how many ways the first k letters can be built
         long[] ways = new long[n + 1];
-        ways[0] = 1;
+        ways[0] = 1; // one way to build nothing
         for (int end = 1; end <= n; end++) {
-            for (int len = 1; len <= Math.min(longest, end); len++) {
-                if (allowed.contains(word.substring(end - len, end))) {
-                    ways[end] = (ways[end] + ways[end - len]) % MOD;
+            for (int length = 1; length <= Math.min(longest, end); length++) {
+                int start = end - length;
+                String piece = word.substring(start, end);
+                if (allowed.contains(piece)) {
+                    ways[end] = (ways[end] + ways[start]) % MOD;
                 }
             }
         }
