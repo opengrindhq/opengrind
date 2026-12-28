@@ -22,7 +22,7 @@ Give each magician a box, `totals[i]`, for the total of the walk that starts the
 
 Box `i` needs a box further right, so fill the boxes from the far end back to the start. The last `k` magicians have nobody `k` places ahead. Their boxes hold just their own energy.
 
-Step through the picture below. Before each step, find the box the arrow will come from. The lower grid shows the same walks as before. Each one now adds a single new number, in purple, and gets the blue ones already summed.
+Step through the picture below. Before each step, find the box the arrow will come from. The lower grid shows the same walks as before. Each one now adds a single new number, in purple, and gets the orange ones already summed.
 
 <figure data-figure="fill"></figure>
 
