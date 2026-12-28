@@ -8,7 +8,7 @@ A death hides one name. It doesn't change who is whose child, so the tree stays 
 
 ## Questions that lead there
 
-1. Show `question`. Who comes right after the king if bea were alive? Who comes after that?
+1. Show `question`. If bea were alive, who would come right after the king? Who would come after that?
 2. Show `whole-line`. Where does the line of bea end, and who starts next?
 3. Now bea dies. Which names in the row move? Which links in the family change?
 4. What do we have to store for a birth, and what for a death? Show `records`, then step through it.
