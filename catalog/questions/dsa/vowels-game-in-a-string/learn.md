@@ -24,7 +24,7 @@ If Alice leaves an odd number of vowels, Bob can never clear the board, because 
 - **Answering false at the first consonant.** One consonant says nothing about the rest. Let them run `one-vowel-inside`.
 - **Counting y as a vowel.** Only five letters count here. Let them run `no-vowels-word`.
 - **Giving Bob no move on a piece without vowels.** Zero is even, so he may delete it. Ask what happens if Alice leaves a lone consonant.
-- **Playing the game out.** It is right but far too slow. Let them run `big-random`.
+- **Playing the game out.** It is right but far too slow. Let them run `big-consonants`.
 
 ## Prerequisites
 
