@@ -22,10 +22,10 @@ class Solution {
                 }
             }
         }
-        found.sort((a, b) -> ratings[a] != ratings[b] ? ratings[b] - ratings[a] : a - b);
-        int m = Math.min(k, found.size());
-        int[] out = new int[m];
-        for (int i = 0; i < m; i++) out[i] = found.get(i);
-        return out;
+        List<Integer> ranked = new ArrayList<>(found);
+        ranked.sort((a, b) -> ratings[a] != ratings[b] ? ratings[b] - ratings[a] : a - b);
+        int[] best = new int[Math.min(k, ranked.size())];
+        for (int i = 0; i < best.length; i++) best[i] = ranked.get(i);
+        return best;
     }
 }
