@@ -4,24 +4,25 @@ class Solution {
         List<Set<String>> subs = new ArrayList<>();
         Map<String, Integer> owners = new HashMap<>();
         for (String w : arr) {
-            Set<String> set = new HashSet<>();
+            Set<String> held = new HashSet<>();
             for (int a = 0; a < w.length(); a++) {
                 for (int b = a + 1; b <= w.length(); b++) {
-                    set.add(w.substring(a, b));
+                    held.add(w.substring(a, b));
                 }
             }
-            subs.add(set);
-            for (String s : set) owners.merge(s, 1, Integer::sum);
+            subs.add(held);
+            for (String sub : held) owners.merge(sub, 1, Integer::sum);
         }
         List<String> answer = new ArrayList<>();
-        for (Set<String> set : subs) {
-            List<String> cand = new ArrayList<>(set);
+        for (Set<String> mine : subs) {
+            List<String> cand = new ArrayList<>(mine);
             // Shortest first, then alphabetical: the first one held by a single string is the answer.
             cand.sort((x, y) -> x.length() != y.length() ? x.length() - y.length() : x.compareTo(y));
             String best = "";
-            for (String s : cand) {
-                if (owners.get(s) == 1) {
-                    best = s;
+            for (String sub : cand) {
+                int count = owners.get(sub);
+                if (count == 1) {
+                    best = sub;
                     break;
                 }
             }

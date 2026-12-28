@@ -1,8 +1,14 @@
-You are given a list `arr` of `n` non-empty strings, each made of lowercase letters.
+You are given a list `arr` of `n` strings, each made of one or more lowercase letters. A substring is a run of letters taken from one string with nothing skipped.
 
-For each string `arr[i]`, find the shortest substring of `arr[i]` that no other string in `arr` contains. A substring is a run of letters taken from one string with nothing skipped. If several such substrings have the same shortest length, choose the one that comes first in alphabetical order. A string equal to `arr[i]` elsewhere in the list counts as another string. If `arr[i]` has no such substring, its answer is an empty string.
+For each string `arr[i]`, find its shortest substring that no other string in `arr` contains.
+
+- If several substrings of that shortest length qualify, choose the one that comes first in alphabetical order.
+- If none qualifies, the answer for `arr[i]` is an empty string.
+- The same string may appear more than once in `arr`. Each copy counts as another string.
 
 Return a list of `n` answers, one for each string in `arr`, in the same order.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

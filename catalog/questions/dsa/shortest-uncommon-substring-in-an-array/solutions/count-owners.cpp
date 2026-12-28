@@ -19,7 +19,7 @@ public:
                     subs[i].insert(w.substr(a, b - a));
                 }
             }
-            for (const string& s : subs[i]) owners[s]++;
+            for (const string& sub : subs[i]) owners[sub]++;
         }
         vector<string> answer(n);
         for (int i = 0; i < n; i++) {
@@ -29,9 +29,10 @@ public:
                 return x.size() != y.size() ? x.size() < y.size() : x < y;
             });
             string best;
-            for (const string& s : cand) {
-                if (owners[s] == 1) {
-                    best = s;
+            for (const string& sub : cand) {
+                int count = owners[sub];
+                if (count == 1) {
+                    best = sub;
                     break;
                 }
             }
