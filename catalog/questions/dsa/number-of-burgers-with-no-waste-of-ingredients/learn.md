@@ -9,7 +9,7 @@ The cheese fixes the number of burgers. A jumbo burger is a small one with 2 mor
 ## Questions that lead there
 
 1. Show `question`. What do the two recipes have in common, and where do they differ?
-2. With 5 cheese slices, how many burgers will there be? Could there be fewer?
+2. Now say there are 16 tomato slices and 5 cheese slices. How many burgers will there be? Could there be fewer?
 3. So what is still unknown? How would you find it with no cleverness at all?
 4. Show `every-split`, then step through it. By how much does the total change each time, and why?
 5. How many tries could that take with 10 million cheese slices?
