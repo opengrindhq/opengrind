@@ -42,7 +42,7 @@ We need to change one position, and to add up everything as far as one position.
 
 <figure data-figure="stored-sums"></figure>
 
-Taking the change out matters. Without that, every node after the stretch moves too, and `star-mix` returns 5 instead of 17.
+Taking the change out matters. Skip that in an update, and every node after the stretch moves too: `star-mix` returns 5 instead of 17.
 
 ### Find the meeting node in jumps
 
