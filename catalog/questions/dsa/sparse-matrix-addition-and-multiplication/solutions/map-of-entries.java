@@ -1,4 +1,5 @@
 class SparseMatrix {
+    // The key of position (r, c) is r * 1000 + c, so keys in order are positions by row, then column.
     private final TreeMap<Integer, Integer> values = new TreeMap<>();
 
     public SparseMatrix(int rows, int cols, int[][] entries) {
@@ -6,27 +7,38 @@ class SparseMatrix {
     }
 
     public int[][] add(int[][] other) {
-        TreeMap<Integer, Integer> total = new TreeMap<>(values);
-        for (int[] e : other) total.merge(e[0] * 1000 + e[1], e[2], Integer::sum);
-        return triples(total);
+        TreeMap<Integer, Integer> sums = new TreeMap<>(values); // a copy, so the stored matrix never changes
+        for (int[] e : other) sums.merge(e[0] * 1000 + e[1], e[2], Integer::sum);
+        return triples(sums);
     }
 
     public int[][] multiply(int[][] other, int otherCols) {
-        Map<Integer, List<int[]>> byRow = new HashMap<>();
-        for (int[] e : other) byRow.computeIfAbsent(e[0], k -> new ArrayList<>()).add(new int[]{e[1], e[2]});
-        TreeMap<Integer, Integer> product = new TreeMap<>();
-        for (Map.Entry<Integer, Integer> en : values.entrySet()) {
-            int i = en.getKey() / 1000, k = en.getKey() % 1000, v = en.getValue();
-            for (int[] b : byRow.getOrDefault(k, new ArrayList<>()))
-                product.merge(i * 1000 + b[0], v * b[1], Integer::sum);
+        Map<Integer, List<int[]>> byRow = groupByRow(other);
+        TreeMap<Integer, Integer> total = new TreeMap<>();
+        for (Map.Entry<Integer, Integer> entry : values.entrySet()) {
+            int i = entry.getKey() / 1000, k = entry.getKey() % 1000, a = entry.getValue();
+            List<int[]> row = byRow.getOrDefault(k, List.of()); // the only entries that a value in column k meets
+            for (int[] e : row) {
+                int j = e[0], b = e[1];
+                int product = a * b;
+                total.merge(i * 1000 + j, product, Integer::sum);
+            }
         }
-        return triples(product);
+        return triples(total);
     }
 
-    private static int[][] triples(Map<Integer, Integer> m) {
-        List<int[]> out = new ArrayList<>();
-        for (Map.Entry<Integer, Integer> en : m.entrySet())
-            if (en.getValue() != 0) out.add(new int[]{en.getKey() / 1000, en.getKey() % 1000, en.getValue()});
-        return out.toArray(new int[0][]);
+    private static Map<Integer, List<int[]>> groupByRow(int[][] other) {
+        Map<Integer, List<int[]>> grouped = new HashMap<>();
+        for (int[] e : other) grouped.computeIfAbsent(e[0], r -> new ArrayList<>()).add(new int[]{e[1], e[2]});
+        return grouped;
+    }
+
+    private static int[][] triples(TreeMap<Integer, Integer> total) {
+        List<int[]> kept = new ArrayList<>();
+        for (Map.Entry<Integer, Integer> entry : total.entrySet()) {
+            int key = entry.getKey(), v = entry.getValue();
+            if (v != 0) kept.add(new int[]{key / 1000, key % 1000, v});
+        }
+        return kept.toArray(new int[0][]);
     }
 }

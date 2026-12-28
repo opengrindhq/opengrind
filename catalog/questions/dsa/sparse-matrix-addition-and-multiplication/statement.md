@@ -1,18 +1,25 @@
-Build a class named SparseMatrix for a matrix that holds only a few nonzero values. Rows and columns are numbered from 0.
+Build a class `SparseMatrix` for a matrix that is mostly zeros. Rows and columns are numbered from 0.
 
-The constructor takes `rows`, `cols` and `entries`. Each entry is a triple `[row, col, value]` for one nonzero position. Every position not listed is zero.
+A matrix is given as a list of triples `[row, col, value]`, one for each nonzero position. Every position not listed is zero.
 
-`add(other)` takes a matrix of the same size as this one, given as triples, and returns the sum as triples.
+- `SparseMatrix(rows, cols, entries)` stores a matrix of that size, with `entries` as its triples.
+- `add(other)` takes a matrix of the same size, as triples. It returns the sum of the stored matrix and `other`.
+- `multiply(other, other_cols)` takes a matrix with `cols` rows and `other_cols` columns, as triples. It returns the stored matrix times `other`.
 
-`multiply(other, other_cols)` takes a matrix with as many rows as this matrix has columns, given as triples, and with `other_cols` columns. It returns the product as triples.
+The cell in row `i` and column `j` of the product comes from row `i` of the stored matrix and column `j` of `other`. Multiply their first numbers, their second numbers, and so on, then add up those products.
 
-Both methods return only the positions whose result is nonzero, as `[row, col, value]` triples sorted by row, then by column. Neither method changes the stored matrix, so each call works from the entries given to the constructor.
+Both methods return triples too, sorted by row, then by column. Leave out every position whose result is zero. If the whole result is zero, return an empty list.
+
+Neither method changes the stored matrix.
+
+The picture below shows the multiplication in the third example, with every zero written out.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= rows <= 1000`, `1 <= cols <= 1000` and `1 <= other_cols <= 1000`.
-- Each matrix has at most `20000` entries.
-- Each value is an integer from `-1000` to `1000`, and is never zero.
-- Each position appears at most once in a matrix. Entries can come in any order.
-- In `add`, `other` has the same `rows` and `cols` as this matrix. In `multiply`, `other` has `cols` rows and `other_cols` columns.
+- `1 <= rows, cols, other_cols <= 1000`
+- Each matrix has at most 20,000 entries, and may have none.
+- Each value given is an integer from -1000 to 1000, and is never zero.
+- A position appears at most once in a matrix. Entries can come in any order.
 - Every sum and every product fits in a 32-bit signed integer.
