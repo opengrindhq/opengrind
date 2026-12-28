@@ -3,17 +3,25 @@
 using namespace std;
 
 class Solution {
+    // Moves to the next way to cut, like adding 1 to a binary number whose first digit is cuts[0].
+    void nextCuts(vector<bool>& cuts) {
+        int gap = 0;
+        while (cuts[gap]) cuts[gap++] = false;
+        cuts[gap] = true;
+    }
+
 public:
     vector<int> splitIntoFibonacci(string num) {
         const long long LIMIT = 2147483648LL;  // 2^31
         int n = num.size();
         // Every way to place cuts in the n - 1 gaps between the digits, checked one at a time.
-        // One bit per gap, so this handles up to 63 digits. The time runs out long before that.
-        for (long long cuts = 0; cuts < (1LL << (n - 1)); cuts++) {
+        // The extra place at the end becomes true once every way has been tried.
+        vector<bool> cuts(n, false);
+        for (; !cuts[n - 1]; nextCuts(cuts)) {
             vector<string> pieces;
             int start = 0;
             for (int gap = 0; gap < n - 1; gap++) {
-                if (cuts >> gap & 1) {
+                if (cuts[gap]) {
                     pieces.push_back(num.substr(start, gap + 1 - start));
                     start = gap + 1;
                 }

@@ -28,7 +28,7 @@ This is backtracking, a search that drops a choice as soon as it fails and tries
 
 ### Leading zeros
 
-A piece longer than one digit can't start with 0. The picture below runs one whole search on `1051520`, where the second number meets that rule. Watch the grid: one leading zero rules out a whole row of pairs.
+A piece longer than one digit can't start with 0. The picture below runs one whole search on `1051520`, where the second number meets that rule. Watch the grid: one leading zero rules out the rest of a row.
 
 <figure data-figure="whole-search"></figure>
 

@@ -1,14 +1,22 @@
 class Solution {
+    // Moves to the next way to cut, like adding 1 to a binary number whose first digit is cuts[0].
+    private void nextCuts(boolean[] cuts) {
+        int gap = 0;
+        while (cuts[gap]) cuts[gap++] = false;
+        cuts[gap] = true;
+    }
+
     public int[] splitIntoFibonacci(String num) {
         final long LIMIT = 2147483648L;  // 2^31
         int n = num.length();
         // Every way to place cuts in the n - 1 gaps between the digits, checked one at a time.
-        // One bit per gap, so this handles up to 63 digits. The time runs out long before that.
-        for (long cuts = 0; cuts < (1L << (n - 1)); cuts++) {
+        // The extra place at the end becomes true once every way has been tried.
+        boolean[] cuts = new boolean[n];
+        for (; !cuts[n - 1]; nextCuts(cuts)) {
             List<String> pieces = new ArrayList<>();
             int start = 0;
             for (int gap = 0; gap < n - 1; gap++) {
-                if ((cuts >> gap & 1) == 1) {
+                if (cuts[gap]) {
                     pieces.add(num.substring(start, gap + 1));
                     start = gap + 1;
                 }

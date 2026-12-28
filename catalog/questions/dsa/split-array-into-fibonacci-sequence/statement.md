@@ -3,7 +3,7 @@ You are given a string `num` made only of digits. Cut it into pieces, in order, 
 - There are at least three numbers.
 - Every number from the third onward is the sum of the two numbers just before it.
 - Every number is below `2^31`.
-- No piece has a leading zero, so `05` is not allowed. The piece `0` on its own is.
+- No piece has a leading zero, so `05` is not allowed. The piece `0` on its own is allowed.
 
 Every digit must belong to one of the pieces.
 
