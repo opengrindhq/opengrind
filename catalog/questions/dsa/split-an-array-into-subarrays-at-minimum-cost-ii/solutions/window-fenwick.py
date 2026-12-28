@@ -1,44 +1,50 @@
 def minimum_cost(nums: list[int], k: int, dist: int) -> int:
-    # Piece 1 always starts at 0. The other k - 1 starts must lie in one run of dist + 1 indices,
-    # so for each run we need the sum of its k - 1 cheapest values.
-    values = nums[1:]
-    m = len(values)
-    rank = [0] * m
-    for r, j in enumerate(sorted(range(m), key=lambda j: (values[j], j)), 1):
-        rank[j] = r
-    count = [0] * (m + 1)
-    total = [0] * (m + 1)
+    # Piece 1 always starts at 0. The other k - 1 starts lie in one window of dist + 1 positions,
+    # so each window needs the sum of its k - 1 cheapest costs.
+    n = len(nums)
+    size = n - 1
+    need = k - 1
+    # Positions 1 to n - 1 in cost order. Each gets a fixed place, 1 for the cheapest.
+    order = sorted((nums[i], i) for i in range(1, n))
+    place = [0] * n
+    for p, (value, i) in enumerate(order, 1):
+        place[i] = p
 
-    def change(j, sign):
-        i = rank[j]
-        while i <= m:
-            count[i] += sign
-            total[i] += sign * values[j]
-            i += i & -i
+    # A Fenwick tree over the places: for each block, how many of its positions are in the window, and their cost.
+    inside = [0] * (size + 1)
+    worth = [0] * (size + 1)
 
-    def cheapest(need):
-        # Walk down the Fenwick tree to the longest prefix that holds `need` values.
-        pos = got = acc = 0
-        step = 1 << m.bit_length()
+    def change(i: int, sign: int) -> None:
+        j = place[i]
+        while j <= size:
+            inside[j] += sign
+            worth[j] += sign * nums[i]
+            j += j & -j
+
+    top = 1  # the biggest power of two that is at most size
+    while top * 2 <= size:
+        top *= 2
+
+    for i in range(1, dist + 1):
+        change(i, 1)
+    best = None
+    for left in range(1, n - dist):
+        right = left + dist
+        if left > 1:
+            gone = left - 1
+            change(gone, -1)
+        change(right, 1)
+        # Walk down the tree to add up the cheapest `need` costs in the window.
+        pos, missing, cost = 0, need, 0
+        step = top
         while step:
             nxt = pos + step
-            if nxt <= m and got + count[nxt] <= need:
+            if nxt <= size and inside[nxt] <= missing:
                 pos = nxt
-                got += count[nxt]
-                acc += total[nxt]
-            step >>= 1
-        return acc
-
-    need = k - 1
-    best = None
-    for a in range(m - dist):
-        if a == 0:
-            for j in range(dist + 1):
-                change(j, 1)
-        else:
-            change(a - 1, -1)
-            change(a + dist, 1)
-        cost = cheapest(need)
+                missing -= inside[nxt]
+                cost += worth[nxt]
+            step //= 2
         if best is None or cost < best:
             best = cost
-    return nums[0] + best
+    total = nums[0] + best
+    return total

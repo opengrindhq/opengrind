@@ -1,43 +1,53 @@
 class Solution {
-    private static void update(int[] count, long[] total, int i, int sign, long value) {
-        for (int x = i; x < count.length; x += x & -x) {
-            count[x] += sign;
-            total[x] += sign * value;
-        }
-    }
-
     public long minimumCost(int[] nums, int k, int dist) {
-        int m = nums.length - 1;
-        final long[] values = new long[m];
-        for (int j = 0; j < m; j++) values[j] = nums[j + 1];
-        Integer[] order = new Integer[m];
-        for (int j = 0; j < m; j++) order[j] = j;
-        Arrays.sort(order, (x, y) -> values[x] != values[y] ? Long.compare(values[x], values[y]) : Integer.compare(x, y));
-        int[] rank = new int[m];
-        for (int r = 0; r < m; r++) rank[order[r]] = r + 1;
-        int[] count = new int[m + 1];
-        long[] total = new long[m + 1];
+        // Piece 1 always starts at 0. The other k - 1 starts lie in one window of dist + 1 positions,
+        // so each window needs the sum of its k - 1 cheapest costs.
+        int n = nums.length;
+        int size = n - 1;
         int need = k - 1;
+        // Positions 1 to n - 1 in cost order. Each gets a fixed place, 1 for the cheapest.
+        Integer[] order = new Integer[size];
+        for (int r = 0; r < size; r++) order[r] = r + 1;
+        Arrays.sort(order, (x, y) -> nums[x] != nums[y] ? Integer.compare(nums[x], nums[y]) : Integer.compare(x, y));
+        int[] place = new int[n];
+        for (int r = 0; r < size; r++) place[order[r]] = r + 1;
+
+        // A Fenwick tree over the places: for each block, how many of its positions are in the window, and their cost.
+        int[] inside = new int[size + 1];
+        long[] worth = new long[size + 1];
+
+        int top = Integer.highestOneBit(size);  // the biggest power of two that is at most size
+
+        for (int i = 1; i <= dist; i++) change(inside, worth, place[i], 1, nums[i]);
         long best = Long.MAX_VALUE;
-        for (int a = 0; a < m - dist; a++) {
-            if (a == 0) {
-                for (int j = 0; j <= dist; j++) update(count, total, rank[j], 1, values[j]);
-            } else {
-                update(count, total, rank[a - 1], -1, values[a - 1]);
-                update(count, total, rank[a + dist], 1, values[a + dist]);
+        for (int left = 1; left < n - dist; left++) {
+            int right = left + dist;
+            if (left > 1) {
+                int gone = left - 1;
+                change(inside, worth, place[gone], -1, nums[gone]);
             }
-            int pos = 0, got = 0;
-            long acc = 0;
-            for (int step = Integer.highestOneBit(m); step > 0; step >>= 1) {
+            change(inside, worth, place[right], 1, nums[right]);
+            // Walk down the tree to add up the cheapest `need` costs in the window.
+            int pos = 0, missing = need;
+            long cost = 0;
+            for (int step = top; step > 0; step /= 2) {
                 int nxt = pos + step;
-                if (nxt <= m && got + count[nxt] <= need) {
+                if (nxt <= size && inside[nxt] <= missing) {
                     pos = nxt;
-                    got += count[nxt];
-                    acc += total[nxt];
+                    missing -= inside[nxt];
+                    cost += worth[nxt];
                 }
             }
-            best = Math.min(best, acc);
+            best = Math.min(best, cost);
         }
-        return nums[0] + best;
+        long total = nums[0] + best;
+        return total;
+    }
+
+    private static void change(int[] inside, long[] worth, int j, int sign, long value) {
+        for (; j < inside.length; j += j & -j) {
+            inside[j] += sign;
+            worth[j] += sign * value;
+        }
     }
 }

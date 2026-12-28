@@ -1,39 +1,49 @@
 function minimumCost(nums, k, dist) {
-    const m = nums.length - 1;
-    const values = nums.slice(1);
-    const order = Array.from({ length: m }, (_, j) => j);
-    order.sort((x, y) => (values[x] - values[y]) || (x - y));
-    const rank = new Array(m);
-    order.forEach((j, r) => { rank[j] = r + 1; });
-    const count = new Array(m + 1).fill(0);
-    const total = new Array(m + 1).fill(0);
-    const update = (j, sign) => {
-        for (let i = rank[j]; i <= m; i += i & -i) {
-            count[i] += sign;
-            total[i] += sign * values[j];
+    // Piece 1 always starts at 0. The other k - 1 starts lie in one window of dist + 1 positions,
+    // so each window needs the sum of its k - 1 cheapest costs.
+    const n = nums.length;
+    const size = n - 1;
+    const need = k - 1;
+    // Positions 1 to n - 1 in cost order. Each gets a fixed place, 1 for the cheapest.
+    const order = Array.from({ length: size }, (_, r) => r + 1);
+    order.sort((x, y) => (nums[x] - nums[y]) || (x - y));
+    const place = new Array(n).fill(0);
+    order.forEach((i, r) => { place[i] = r + 1; });
+
+    // A Fenwick tree over the places: for each block, how many of its positions are in the window, and their cost.
+    const inside = new Array(size + 1).fill(0);
+    const worth = new Array(size + 1).fill(0);
+    const change = (i, sign) => {
+        for (let j = place[i]; j <= size; j += j & -j) {
+            inside[j] += sign;
+            worth[j] += sign * nums[i];
         }
     };
-    const need = k - 1;
-    let highest = 1;
-    while (highest * 2 <= m) highest *= 2;
+
+    let top = 1; // the biggest power of two that is at most size
+    while (top * 2 <= size) top *= 2;
+
+    for (let i = 1; i <= dist; i++) change(i, 1);
     let best = Infinity;
-    for (let a = 0; a < m - dist; a++) {
-        if (a === 0) {
-            for (let j = 0; j <= dist; j++) update(j, 1);
-        } else {
-            update(a - 1, -1);
-            update(a + dist, 1);
+    for (let left = 1; left < n - dist; left++) {
+        const right = left + dist;
+        if (left > 1) {
+            const gone = left - 1;
+            change(gone, -1);
         }
-        let pos = 0, got = 0, acc = 0;
-        for (let step = highest; step > 0; step >>= 1) {
+        change(right, 1);
+        // Walk down the tree to add up the cheapest `need` costs in the window.
+        let pos = 0, missing = need, cost = 0;
+        for (let step = top; step > 0; step >>= 1) {
             const nxt = pos + step;
-            if (nxt <= m && got + count[nxt] <= need) {
+            if (nxt <= size && inside[nxt] <= missing) {
                 pos = nxt;
-                got += count[nxt];
-                acc += total[nxt];
+                missing -= inside[nxt];
+                cost += worth[nxt];
             }
         }
-        if (acc < best) best = acc;
+        if (cost < best) best = cost;
     }
-    return nums[0] + best;
+    const total = nums[0] + best;
+    return total;
 }
