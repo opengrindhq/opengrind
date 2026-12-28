@@ -29,9 +29,11 @@ public:
                 int l = q[0], r = q[1];
                 long long v = q[3];
                 mult[l] = mult[l] * v % MOD;
-                int after = l + (r - l) / k * k + k;
+                int last = l + (r - l) / k * k;  // the last index this query multiplies
+                int after = last + k;
                 if (after < n) {
-                    mult[after] = mult[after] * modPow(v, MOD - 2, MOD) % MOD;
+                    long long undo = modPow(v, MOD - 2, MOD);  // v * undo is 1 modulo MOD
+                    mult[after] = mult[after] * undo % MOD;
                 }
             }
             for (int i = k; i < n; i++) {
