@@ -45,7 +45,7 @@ These blocks are a Fenwick tree, also called a binary indexed tree. The picture 
 
 ### Why it's correct
 
-A smaller digit at the current place beats any gain further right, so spending swaps on it is never a mistake. The first waiting copy is the cheapest way to get that digit. The others keep their order, and any arrangement a later copy allows is still within budget.
+A smaller digit at the current place beats any gain further right, so spending swaps on it is never a mistake. The first waiting copy is the cheapest way to get that digit. Anything you could still build after taking a later copy, you can also build after taking the first.
 
 A place is never left empty. The first waiting digit has nothing in front of it, so it always costs 0.
 
