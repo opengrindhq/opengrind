@@ -1,21 +1,22 @@
 def number_of_paths(grid: list[list[int]], k: int) -> int:
     MOD = 10**9 + 7
     m, n = len(grid), len(grid[0])
-    above = [None] * n  # for each column, the remainder counts of the cell in the row above
+    none = [0] * k  # what a missing neighbour sends: no routes for any remainder
+    above = [none] * n  # for each column, the counts of the cell in the row above
     for i in range(m):
         row = []
-        left = None
+        left = none
         for j in range(n):
             shift = grid[i][j] % k
-            cut = k - shift
             if i == 0 and j == 0:
-                counts = [0] * k
-                counts[shift] = 1
+                # One route so far: the first cell alone.
+                counts = [1 if r == shift else 0 for r in range(k)]
             else:
-                # Routes arriving from above and from the left, each moved on by this cell's value.
-                # Rotating the list by `shift` maps remainder r to (r + shift) % k.
-                arriving = [source[cut:] + source[:cut] for source in (above[j], left) if source is not None]
-                counts = [sum(values) % MOD for values in zip(*arriving)]
+                # A route that leaves r here left (r - shift) % k before this cell's value was added.
+                before = [(r - shift) % k for r in range(k)]
+                from_above = [above[j][b] for b in before]
+                from_left = [left[b] for b in before]
+                counts = [(a + b) % MOD for a, b in zip(from_above, from_left)]
             row.append(counts)
             left = counts
         above = row
