@@ -1,4 +1,10 @@
-Given a whole number `n`, tally the prime numbers no greater than `n` that have a representation as a square of a positive whole number plus a positive whole number raised to the fourth power. Return how many such primes there are.
+Given a whole number `n`, count the prime numbers up to and including `n` that can be written as A² + B⁴, where A and B are positive whole numbers.
+
+In words, the prime must be a square plus a fourth power. For example, 97 fits, because 97 = 4² + 3⁴ = 16 + 81.
+
+<figure data-figure="question"></figure>
+
+A and B may be equal. A prime counts once, even if more than one pair makes it. If no prime fits, return 0.
 
 ## Constraints
 
