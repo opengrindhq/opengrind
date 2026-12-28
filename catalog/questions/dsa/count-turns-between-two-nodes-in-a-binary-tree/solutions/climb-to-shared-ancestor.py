@@ -12,24 +12,35 @@ def count_turns(root: TreeNode, source: int, destination: int) -> int:
             parent[node.right.val] = node.val
             side[node.right.val] = 'R'
             stack.append(node.right)
-    # Every node from source up to the root.
-    above_source = {source}
-    node = source
-    while node in parent:
-        node = parent[node]
-        above_source.add(node)
+
+    # Every node from source up to the root, source included.
+    value = source
+    above_source = {value}
+    while value in parent:
+        value = parent[value]
+        above_source.add(value)
+
     # Climb from destination to the first node that is also above source.
+    meet = destination
     dest_labels = []
-    node = destination
-    while node not in above_source:
-        dest_labels.append(side[node])
-        node = parent[node]
-    meet = node
+    while meet not in above_source:
+        label = side[meet]
+        meet = parent[meet]
+        dest_labels.append(label)
+
+    value = source
     source_labels = []
-    node = source
-    while node != meet:
-        source_labels.append(side[node])
-        node = parent[node]
-    # The path climbs with source_labels, then descends with dest_labels reversed.
+    while value != meet:
+        label = side[value]
+        value = parent[value]
+        source_labels.append(label)
+
+    # The path climbs with source_labels, then goes down with dest_labels reversed.
     path = source_labels + dest_labels[::-1]
-    return sum(1 for i in range(1, len(path)) if path[i] != path[i - 1])
+    turns = 0
+    for i in range(1, len(path)):
+        before = path[i - 1]
+        after = path[i]
+        if before != after:
+            turns += 1
+    return turns

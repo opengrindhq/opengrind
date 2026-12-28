@@ -30,7 +30,11 @@ def count_turns(root: TreeNode, source: int, destination: int) -> int:
         source_labels.append(side[node])
         node = parent[node]
 
-    def turns(labels):
-        return sum(1 for i in range(1, len(labels)) if labels[i] != labels[i - 1])
-
-    return turns(source_labels) + turns(dest_labels)
+    turns = 0
+    for labels in (source_labels, dest_labels):
+        side_turns = 0
+        for i in range(1, len(labels)):
+            if labels[i] != labels[i - 1]:
+                side_turns += 1
+        turns += side_turns
+    return turns

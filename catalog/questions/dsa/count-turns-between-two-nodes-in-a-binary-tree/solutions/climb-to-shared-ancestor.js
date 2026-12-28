@@ -1,43 +1,53 @@
 function countTurns(root, source, destination) {
     const parent = new Map();
     const side = new Map();
-    const todo = [root];
-    while (todo.length > 0) {
-        const node = todo.pop();
+    const stack = [root];
+    while (stack.length > 0) {
+        const node = stack.pop();
         if (node.left) {
             parent.set(node.left.val, node.val);
             side.set(node.left.val, 'L');
-            todo.push(node.left);
+            stack.push(node.left);
         }
         if (node.right) {
             parent.set(node.right.val, node.val);
             side.set(node.right.val, 'R');
-            todo.push(node.right);
+            stack.push(node.right);
         }
     }
-    const aboveSource = new Set([source]);
-    let node = source;
-    while (parent.has(node)) {
-        node = parent.get(node);
-        aboveSource.add(node);
+
+    // Every node from source up to the root, source included.
+    let value = source;
+    const aboveSource = new Set([value]);
+    while (parent.has(value)) {
+        value = parent.get(value);
+        aboveSource.add(value);
     }
+
+    // Climb from destination to the first node that is also above source.
+    let meet = destination;
     const destLabels = [];
-    node = destination;
-    while (!aboveSource.has(node)) {
-        destLabels.push(side.get(node));
-        node = parent.get(node);
+    while (!aboveSource.has(meet)) {
+        const label = side.get(meet);
+        meet = parent.get(meet);
+        destLabels.push(label);
     }
-    const meet = node;
-    const path = [];
-    node = source;
-    while (node !== meet) {
-        path.push(side.get(node));
-        node = parent.get(node);
+
+    value = source;
+    const sourceLabels = [];
+    while (value !== meet) {
+        const label = side.get(value);
+        value = parent.get(value);
+        sourceLabels.push(label);
     }
-    for (let i = destLabels.length - 1; i >= 0; i--) path.push(destLabels[i]);
+
+    // The path climbs with sourceLabels, then goes down with destLabels reversed.
+    const path = sourceLabels.concat(destLabels.reverse());
     let turns = 0;
     for (let i = 1; i < path.length; i++) {
-        if (path[i] !== path[i - 1]) turns++;
+        const before = path[i - 1];
+        const after = path[i];
+        if (before !== after) turns++;
     }
     return turns;
 }
