@@ -10,5 +10,6 @@ def total_strength(strength: list[int]) -> int:
         for end in range(start, n):
             run_sum += strength[end]
             weakest = min(weakest, strength[end])
-            total += weakest * run_sum
+            score = weakest * run_sum
+            total += score
     return total % MOD

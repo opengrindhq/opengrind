@@ -1,8 +1,12 @@
-A kingdom keeps an army of wizards in a row. The wizard at position `i` has strength `strength[i]`.
+Wizards stand in a row. The wizard at index `i` has strength `strength[i]`. Strengths may repeat.
 
-Any run of neighbouring wizards forms a group. The score of a group is the strength of its weakest member multiplied by the sum of the strengths of all its members. A group of one wizard scores its strength squared.
+A run is one or more neighbouring wizards. Its score is the strength of its weakest wizard times the sum of the strengths of everyone in it. So a wizard alone scores their strength squared.
 
-Return the total of the scores of every possible group, taken modulo `10^9 + 7`.
+<figure data-figure="question"></figure>
+
+Return the sum of the scores of every run. It can be very large, so return it modulo `10^9 + 7`.
+
+Runs are told apart by position. Two runs that hold the same strengths in different places both count.
 
 ## Constraints
 
