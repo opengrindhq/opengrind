@@ -1,6 +1,10 @@
-You get a list `nums` of integers. For each position `i`, add up `|i - j|` over every other position `j` that holds the same value as `nums[i]`. That total goes at position `i` of the answer. If no other position holds the same value, the total is 0.
+You get a list `nums` of integers. The distance between positions `i` and `j` is `|i - j|`, how many steps apart they are.
 
-Return the answer list, one total per position. Totals can grow far beyond the range of a 32-bit integer.
+For each position `i`, add up its distances to every other position that holds the same value. Return the list of these totals, one per position, in order. If no other position holds the same value, the total is 0.
+
+<figure data-figure="question"></figure>
+
+A total can be too large for a 32-bit integer.
 
 ## Constraints
 

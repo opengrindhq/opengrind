@@ -1,4 +1,4 @@
-#include <map>
+#include <unordered_map>
 #include <vector>
 using namespace std;
 
@@ -6,8 +6,8 @@ class Solution {
 public:
     vector<long long> distance(vector<int>& nums) {
         int n = nums.size();
-        map<int, vector<int>> positions;
-        for (int i = 0; i < n; i++) positions[nums[i]].push_back(i);
+        unordered_map<int, vector<int>> positions;  // value -> its positions, in increasing order
+        for (int j = 0; j < n; j++) positions[nums[j]].push_back(j);
         vector<long long> arr(n, 0);
         for (auto& entry : positions) {
             vector<int>& group = entry.second;
@@ -17,8 +17,12 @@ public:
             long long before = 0;  // the sum of the positions already passed in this group
             for (long long p = 0; p < m; p++) {
                 long long i = group[p];
-                long long left = i * p - before;
-                long long right = (total - before - i) - i * (m - 1 - p);
+                long long ahead = m - 1 - p;         // p positions are passed, this many are still ahead
+                long long after = total - before - i;  // the sum of the positions still ahead
+                long long leftBlock = p * i;
+                long long rightBlock = ahead * i;
+                long long left = leftBlock - before;
+                long long right = after - rightBlock;
                 arr[i] = left + right;
                 before += i;
             }
