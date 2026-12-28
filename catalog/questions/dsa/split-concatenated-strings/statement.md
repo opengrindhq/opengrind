@@ -1,10 +1,13 @@
-Take the given list of strings and join them into a ring, keeping their listed sequence.
+You are given a list of strings, `strings`. Think of each string as a piece.
 
-Each piece may be flipped end for end or left as written, and you decide that separately for every piece.
+1. Flip any pieces you like. Flipping a piece reverses its letters. Decide for each piece on its own.
+2. Join the pieces end to end, in the order listed, and join the last piece to the first. This makes a ring of letters.
+3. Cut the ring at one place, inside a piece or between two pieces.
+4. Start at the cut and read every letter once, going round the ring in either direction.
 
-Break the ring at any one spot to get a single line of text. You may read that line going around the ring, or read the ring the other way round after flipping the whole thing.
+Return the lexicographically largest line you can read. That is the one that comes last in dictionary order: where two lines first differ, the one with the later letter in the alphabet is larger.
 
-Return the greatest line you can produce this way, comparing letter by letter.
+<figure data-figure="question"></figure>
 
 ## Constraints
 

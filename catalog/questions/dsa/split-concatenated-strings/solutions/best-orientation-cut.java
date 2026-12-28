@@ -12,12 +12,14 @@ class Solution {
                 for (int k = 1; k < n; k++) mid.append(pieces[(i + k) % n]);
                 String middle = mid.toString();
                 String[] options = {seq[i], reversed(seq[i])};
+                String top = "";  // the largest line with the cut in piece i
                 for (String t : options) {
                     for (int j = 0; j <= t.length(); j++) {
                         String cand = t.substring(j) + middle + t.substring(0, j);
-                        if (cand.compareTo(best) > 0) best = cand;
+                        if (cand.compareTo(top) > 0) top = cand;
                     }
                 }
+                if (top.compareTo(best) > 0) best = top;
             }
         }
         return best;
