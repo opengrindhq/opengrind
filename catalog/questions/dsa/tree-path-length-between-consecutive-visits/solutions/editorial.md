@@ -1,6 +1,6 @@
 ## Climb to the meeting node
 
-Each leg of the walk goes up the tree, then down again. The hard part is knowing where it turns, for up to 100,000 legs.
+A leg of the walk goes up the tree, then down. Either part may be empty. The hard part is knowing where it turns, for up to 100,000 legs.
 
 First walk out from the root once, noting each node's parent and its depth. The depth is the number of edges between the node and the root.
 
@@ -20,7 +20,7 @@ Take the paths from the root to both ends. They run together as far as the meeti
 
 `leg = depth[cur] + depth[b] - 2 * depth[meet]`
 
-The picture below measures the same three legs. Watch the second one, where the shared part is not empty.
+The picture below measures the same three legs. Watch the second one, where the two paths split below the root. The purple node above the split is the shared part.
 
 <figure data-figure="legs"></figure>
 
@@ -34,7 +34,7 @@ The tree never changes, so we can prepare longer climbs before the walk starts. 
 
 ### Lift the deeper end
 
-If one end is deeper by some gap, it must climb exactly that far. Any gap is a sum of different powers of two, and its binary digits say which ones. So the lift takes at most one jump of each size.
+If one end is deeper by some gap, it must climb exactly that far. Any gap is a sum of different powers of two, and its binary digits say which ones. So the lift takes at most one jump of each size, in any order.
 
 <figure data-figure="lift"></figure>
 
