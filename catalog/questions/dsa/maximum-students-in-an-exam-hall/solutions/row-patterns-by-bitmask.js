@@ -11,10 +11,13 @@ function maxStudents(seats) {
             if (seats[r][c] === ".") good[r] |= 1 << c;
         }
     }
-    // A row pattern is usable on its own only when no two students sit side by side.
+    // A row pattern has one bit for each student. It is usable only when no two students sit side by side:
+    // move everyone one seat to the left, and nobody lands on a student.
     const patterns = [];
     for (let mask = 0; mask < full; mask++) {
-        if ((mask & (mask >> 1)) === 0) patterns.push(mask);
+        const moved = mask >> 1;
+        const clash = mask & moved;
+        if (clash === 0) patterns.push(mask);
     }
     // best[p] is the most students seated so far when the last row uses pattern p; -1 means unreachable.
     let best = new Array(full).fill(-1);
@@ -22,14 +25,15 @@ function maxStudents(seats) {
     for (let r = 0; r < m; r++) {
         const nxt = new Array(full).fill(-1);
         for (const cur of patterns) {
-            if (cur & ~good[r]) continue;
+            const needsBroken = cur & ~good[r];
+            if (needsBroken) continue;
             const count = countBits(cur);
-            // The row in front blocks the diagonal seats, which are the shifted copies of cur.
+            // The seats that must stay empty in the row in front: one to each side of every student.
             const blocked = (cur << 1) | (cur >> 1);
-            for (const prev of patterns) {
-                if (best[prev] < 0 || (prev & blocked)) continue;
-                nxt[cur] = Math.max(nxt[cur], best[prev] + count);
-            }
+            const allowed = patterns.filter((prev) => best[prev] >= 0 && (prev & blocked) === 0);
+            let ahead = 0;
+            for (const prev of allowed) ahead = Math.max(ahead, best[prev]);
+            nxt[cur] = ahead + count;
         }
         best = nxt;
     }
