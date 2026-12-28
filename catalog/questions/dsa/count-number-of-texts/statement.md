@@ -1,10 +1,16 @@
-A person types a message on an old phone keypad. Each key from `2` to `9` carries a few letters. Keys `7` and `9` carry four letters each, and the other keys carry three.
+A person types a message on an old phone keypad. Each key from `2` to `9` carries a few letters, in this order:
 
-To type the letter at position `i` on its key, the person presses that key `i` times in a row. So three presses of `3` give the third letter on key `3`.
+| Key | `2` | `3` | `4` | `5` | `6` | `7` | `8` | `9` |
+|---|---|---|---|---|---|---|---|---|
+| Letters | ABC | DEF | GHI | JKL | MNO | PQRS | TUV | WXYZ |
 
-The phone sends only the digits that were pressed, in order. The receiver sees no breaks between letters, so two letters on the same key look like one long run of that digit.
+To type a letter, the person presses its key as many times as the letter's place on that key. One press of `3` gives D, two give E and three give F.
 
-Given the string of pressed keys the receiver got, return how many different messages could have been typed to produce it. Because the total can grow huge, report it modulo `10^9 + 7`.
+The phone sends only the keys that were pressed, in order, with no breaks between letters. So `22` could be B, or A typed twice.
+
+<figure data-figure="question"></figure>
+
+You are given `pressed_keys`, the string of keys the phone sent. Return how many different messages could have produced it. The count can be very large, so return it modulo `10^9 + 7`: the remainder after dividing by that number.
 
 ## Constraints
 
