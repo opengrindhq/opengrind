@@ -1,8 +1,10 @@
-You are given a string `digits` of decimal digits and an integer `k`. The string has `n` characters, and its first digit is not `0`.
+You are given a string `digits` of `n` decimal digits and an integer `k`. The first digit is not `0`.
 
-A string of length `n` is stable when its digits repeat with period `k`: for every position `i` from 0 to `n - 1`, the digit at `i` equals the digit at `i mod k`.
+A string of length `n` is stable when its first `k` digits repeat all the way to the end. In other words, for every position `i` from 0 to `n - 1`, the digit at `i` equals the digit at `i mod k`. The last repeat may be cut short, so `38383` is stable for `k = 2`.
 
-Return the smallest stable string of length `n` whose value is at least the value of `digits`. Both strings have length `n`, so you can compare them digit by digit from the left. A stable answer always exists.
+<figure data-figure="question"></figure>
+
+Return the smallest stable string of length `n` whose value is at least the value of `digits`. If `digits` is already stable, that is `digits` itself. An answer always exists.
 
 ## Constraints
 
