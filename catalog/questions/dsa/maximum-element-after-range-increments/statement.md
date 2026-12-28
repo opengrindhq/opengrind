@@ -1,6 +1,10 @@
-You have an array of `n` zeros, numbered from 1 to `n`. You are given a list of operations. Each operation is a pair `[l, r]`, and it adds 1 to every element from position `l` to position `r`, both included.
+You have an array of `n` zeros. Its positions are numbered from `1` to `n`.
 
-Apply every operation, and return the largest value in the array after all of them. If there are no operations, every element stays 0.
+You are given a list `operations`. Each operation is a pair `[l, r]`: add 1 to every element from position `l` to position `r`, both included. Ranges can overlap, and the same pair can appear more than once.
+
+Return the largest value in the array after all the operations. If there are no operations, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
