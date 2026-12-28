@@ -1,22 +1,25 @@
 class Solution {
     public long numberOfSubarrays(int[] nums) {
         long total = 0;
+        // The stack is two arrays: entry k is values[k] and copies[k]. Values fall from bottom to top.
         int[] values = new int[nums.length];
         long[] copies = new long[nums.length];
-        int top = 0;
+        int size = 0;
         for (int x : nums) {
-            while (top > 0 && values[top - 1] < x) {
-                top--;
+            while (size > 0 && values[size - 1] < x) {
+                size--;  // x blocks every copy of this value for good
             }
-            if (top > 0 && values[top - 1] == x) {
-                total += copies[top - 1];
-                copies[top - 1]++;
+            long pairs = 0;
+            if (size > 0 && values[size - 1] == x) {
+                pairs = copies[size - 1];
+                copies[size - 1]++;
             } else {
-                values[top] = x;
-                copies[top] = 1;
-                top++;
+                values[size] = x;
+                copies[size] = 1;
+                size++;
             }
-            total++;
+            long added = pairs + 1;  // one subarray for each earlier copy, and the element alone
+            total += added;
         }
         return total;
     }

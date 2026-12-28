@@ -1,8 +1,12 @@
-You get an array `nums` of positive integers. Count the subarrays where the first element and the last element are both equal to the largest element of that subarray.
+You get an array `nums` of positive integers. Count its subarrays whose first and last elements both equal the largest element of that subarray.
 
-A subarray is a contiguous part of the array. A subarray with one element counts, because its first and last element are the same.
+A subarray is one or more neighbouring elements, in order. A single element counts, because it is the first, the last and the largest.
 
-Return the count.
+<figure data-figure="question"></figure>
+
+Values may repeat. Subarrays at different positions count separately, even when they hold the same numbers.
+
+Return the count. It may not fit in a 32-bit integer.
 
 ## Constraints
 

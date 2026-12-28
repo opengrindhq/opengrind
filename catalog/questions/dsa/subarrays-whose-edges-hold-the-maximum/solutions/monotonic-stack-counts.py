@@ -1,16 +1,17 @@
 def number_of_subarrays(nums: list[int]) -> int:
     total = 0
-    # Each entry is [value, copies]: the stack values fall from bottom to top, and copies counts the earlier
-    # positions with that value that still see the current position with nothing bigger in between.
+    # Each entry is [value, copies]. Values fall from bottom to top. copies counts the positions so far
+    # that hold the value and have nothing bigger after them.
     stack = []
     for x in nums:
         while stack and stack[-1][0] < x:
-            stack.pop()
+            popped = stack.pop()[0]  # x blocks every copy of this value for good
+        pairs = 0
         if stack and stack[-1][0] == x:
-            total += stack[-1][1]
+            pairs = stack[-1][1]
             stack[-1][1] += 1
         else:
             stack.append([x, 1])
-        # The element alone is always a subarray that counts.
-        total += 1
+        added = pairs + 1  # one subarray for each earlier copy, and the element alone
+        total += added
     return total

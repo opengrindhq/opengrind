@@ -2,9 +2,12 @@ def number_of_subarrays(nums: list[int]) -> int:
     total = 0
     n = len(nums)
     for i in range(n):
-        largest = nums[i]
+        first = nums[i]
+        largest = first
         for j in range(i, n):
-            largest = max(largest, nums[j])
-            if nums[i] == largest and nums[j] == largest:
+            last = nums[j]
+            largest = max(largest, last)
+            counts = first == largest and last == largest
+            if counts:
                 total += 1
     return total
