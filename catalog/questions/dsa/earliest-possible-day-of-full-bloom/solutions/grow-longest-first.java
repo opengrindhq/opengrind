@@ -6,7 +6,8 @@ class Solution {
         int day = 0, best = 0;
         for (int i : order) {
             day += plantTime[i];
-            best = Math.max(best, day + growTime[i]);
+            int bloom = day + growTime[i];
+            best = Math.max(best, bloom);
         }
         return best;
     }

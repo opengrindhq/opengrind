@@ -4,7 +4,8 @@ function earliestFullBloom(plantTime, growTime) {
     let day = 0, best = 0;
     for (const i of order) {
         day += plantTime[i];
-        best = Math.max(best, day + growTime[i]);
+        const bloom = day + growTime[i];
+        best = Math.max(best, bloom);
     }
     return best;
 }

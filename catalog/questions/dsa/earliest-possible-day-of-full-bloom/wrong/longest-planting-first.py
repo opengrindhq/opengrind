@@ -5,5 +5,6 @@ def earliest_full_bloom(plant_time: list[int], grow_time: list[int]) -> int:
     best = 0
     for i in order:
         day += plant_time[i]
-        best = max(best, day + grow_time[i])
+        bloom = day + grow_time[i]
+        best = max(best, bloom)
     return best
