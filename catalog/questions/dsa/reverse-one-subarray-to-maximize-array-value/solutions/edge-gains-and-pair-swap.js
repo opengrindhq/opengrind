@@ -1,19 +1,35 @@
 function maxValueAfterReverse(nums) {
   const n = nums.length;
-  let base = 0;
-  for (let i = 0; i + 1 < n; i++) base += Math.abs(nums[i] - nums[i + 1]);
-  let gain = 0;
-  for (let i = 0; i + 1 < n; i++) {
-    // Reversing the prefix up to i joins nums[0] to nums[i + 1]; reversing the suffix from i + 1 joins nums[n - 1] to nums[i].
-    gain = Math.max(gain, Math.abs(nums[0] - nums[i + 1]) - Math.abs(nums[i] - nums[i + 1]));
-    gain = Math.max(gain, Math.abs(nums[n - 1] - nums[i]) - Math.abs(nums[i] - nums[i + 1]));
+  let total = 0;
+  for (let i = 0; i + 1 < n; i++) total += Math.abs(nums[i] - nums[i + 1]);
+
+  // A piece that touches an end of the list changes one gap, the one at the cut.
+  let endGain = 0;
+  for (let cut = 0; cut + 1 < n; cut++) {
+    const before = nums[cut];
+    const after = nums[cut + 1];
+    const oldGap = Math.abs(before - after);
+    // Reverse the front: nums[0] lands beside after.
+    const frontGap = Math.abs(nums[0] - after);
+    const frontGain = frontGap - oldGap;
+    // Reverse the back: nums[n - 1] lands beside before.
+    const backGap = Math.abs(before - nums[n - 1]);
+    const backGain = backGap - oldGap;
+    endGain = Math.max(endGain, frontGain, backGain);
   }
-  let low = Infinity;
-  let high = -Infinity;
-  for (let i = 0; i + 1 < n; i++) {
-    low = Math.min(low, Math.max(nums[i], nums[i + 1]));
-    high = Math.max(high, Math.min(nums[i], nums[i + 1]));
+
+  // A piece in the middle changes two gaps. Each gap is a bar on the number line.
+  let earliestEnd = Infinity;
+  let latestStart = -Infinity;
+  for (let pair = 0; pair + 1 < n; pair++) {
+    const start = Math.min(nums[pair], nums[pair + 1]);
+    const end = Math.max(nums[pair], nums[pair + 1]);
+    earliestEnd = Math.min(earliestEnd, end);
+    latestStart = Math.max(latestStart, start);
   }
-  gain = Math.max(gain, 2 * (high - low));
-  return base + gain;
+
+  // Both new gaps cross the space between the two bars. Below zero, the bars overlap.
+  const space = latestStart - earliestEnd;
+  const middleGain = 2 * space;
+  return total + Math.max(endGain, middleGain);
 }

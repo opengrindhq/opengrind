@@ -1,14 +1,33 @@
 def max_value_after_reverse(nums: list[int]) -> int:
     n = len(nums)
-    base = 0
+    total = 0
     for i in range(n - 1):
-        base += abs(nums[i] - nums[i + 1])
-    gain = 0
-    for i in range(n - 1):
-        # Reversing the prefix up to i joins nums[0] to nums[i + 1]; reversing the suffix from i + 1 joins nums[n - 1] to nums[i].
-        gain = max(gain, abs(nums[0] - nums[i + 1]) - abs(nums[i] - nums[i + 1]))
-        gain = max(gain, abs(nums[n - 1] - nums[i]) - abs(nums[i] - nums[i + 1]))
-    low = min(max(nums[i], nums[i + 1]) for i in range(n - 1))
-    high = max(min(nums[i], nums[i + 1]) for i in range(n - 1))
-    gain = max(gain, 2 * (high - low))
-    return base + gain
+        total += abs(nums[i] - nums[i + 1])
+
+    # A piece that touches an end of the list changes one gap, the one at the cut.
+    end_gain = 0
+    for cut in range(n - 1):
+        before = nums[cut]
+        after = nums[cut + 1]
+        old_gap = abs(before - after)
+        # Reverse the front: nums[0] lands beside after.
+        front_gap = abs(nums[0] - after)
+        front_gain = front_gap - old_gap
+        # Reverse the back: nums[n - 1] lands beside before.
+        back_gap = abs(before - nums[n - 1])
+        back_gain = back_gap - old_gap
+        end_gain = max(end_gain, front_gain, back_gain)
+
+    # A piece in the middle changes two gaps. Each gap is a bar on the number line.
+    earliest_end = float("inf")
+    latest_start = float("-inf")
+    for pair in range(n - 1):
+        start = min(nums[pair], nums[pair + 1])
+        end = max(nums[pair], nums[pair + 1])
+        earliest_end = min(earliest_end, end)
+        latest_start = max(latest_start, start)
+
+    # Both new gaps cross the space between the two bars. Below zero, the bars overlap.
+    space = latest_start - earliest_end
+    middle_gain = 2 * space
+    return total + max(end_gain, middle_gain)
