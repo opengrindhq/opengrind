@@ -13,7 +13,7 @@ One missing number stands between us and the whole list. It is a number from 1 t
 
 <figure data-figure="every-start"></figure>
 
-A wrong guess is off from the right one by some XOR, and every later value is off by that same XOR. So the values in a row never repeat, and a wrong list always gives itself away with a red value.
+A wrong guess is off from the right one by some XOR, and every later value is off by that same XOR. So the values in a row never repeat. Could they still be exactly the numbers from 1 to `n`? Then XOR with that same amount would match those numbers up in pairs, with none left over. But `n` is odd, so one would be left over. A wrong list therefore always gives itself away with a red value.
 
 There are up to `n` guesses. Each one rebuilds `n` values and sorts them to check. That is O(n² log n) time and O(n) space. For 99,999 values, rebuilding alone takes about 10 billion steps, which is too slow.
 
@@ -25,7 +25,7 @@ XOR gives the same result in any order. So `1 ^ 2 ^ ... ^ n` is the XOR of all o
 
 If we also had the XOR of every value except the first, the two would differ by just that first value. And `encoded` can give us that. `encoded[1]` is `perm[1] ^ perm[2]`, and `encoded[3]` is `perm[3] ^ perm[4]`. The odd positions of `encoded` cover the rest of `perm` in pairs, with no overlap. Call their XOR `odd`.
 
-In the picture below, watch the lower row of the grid fill, two boxes at a time. The first column is the only one it never reaches.
+In the picture below, watch the row `odd` fill, two boxes at a time. The first column is the only one it never reaches.
 
 <figure data-figure="leftover"></figure>
 
