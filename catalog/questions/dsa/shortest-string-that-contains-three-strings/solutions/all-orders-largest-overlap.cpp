@@ -21,7 +21,8 @@ public:
         string best;
         bool found = false;
         for (auto& order : orders) {
-            string candidate = joinStrings(joinStrings(order[0], order[1]), order[2]);
+            string pair = joinStrings(order[0], order[1]);
+            string candidate = joinStrings(pair, order[2]);
             if (!found || candidate.size() < best.size() ||
                 (candidate.size() == best.size() && candidate < best)) {
                 best = candidate;

@@ -12,7 +12,8 @@ class Solution {
         String[][] orders = {{a, b, c}, {a, c, b}, {b, a, c}, {b, c, a}, {c, a, b}, {c, b, a}};
         String best = null;
         for (String[] order : orders) {
-            String candidate = joinStrings(joinStrings(order[0], order[1]), order[2]);
+            String pair = joinStrings(order[0], order[1]);
+            String candidate = joinStrings(pair, order[2]);
             if (best == null || candidate.length() < best.length()
                     || (candidate.length() == best.length() && candidate.compareTo(best) < 0)) {
                 best = candidate;

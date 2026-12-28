@@ -17,7 +17,8 @@ function minimumString(a, b, c) {
     const orders = [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]];
     let best = null;
     for (const [x, y, z] of orders) {
-        const candidate = joinStrings(joinStrings(x, y), z);
+        const pair = joinStrings(x, y);
+        const candidate = joinStrings(pair, z);
         if (best === null || candidate.length < best.length ||
             (candidate.length === best.length && candidate < best)) {
             best = candidate;
