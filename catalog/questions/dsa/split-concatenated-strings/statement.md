@@ -13,4 +13,4 @@ Return the lexicographically largest line you can read. That is the one that com
 
 - `1 <= strings.length <= 50`
 - `1 <= strings[i].length <= 50`
-- Each string uses lowercase English letters only.
+- Each string uses lowercase English letters only. Strings may repeat.
