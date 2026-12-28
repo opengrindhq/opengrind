@@ -1,5 +1,5 @@
 def shortest_distance_after_queries(n, queries):
-    # into[city] lists the cities that have a road ending at that city.
+    # into[city] lists the cities that have a new road ending at that city.
     into = [[] for _ in range(n)]
     answer = []
     for u, v in queries:

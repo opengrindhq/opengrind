@@ -1,15 +1,19 @@
-Picture `n` cities in a row, labelled `0` through `n - 1`. At the start, every city before the last one has a one-way road to the city right after it.
+There are `n` cities in a row, numbered `0` to `n - 1`. At the start, each city before the last has a one-way road to the city right after it.
 
-Each query `[u, v]` adds one more one-way road, from city `u` to city `v`. The queries arrive one after another. Once a query is in place, find the fewest roads you must take to travel from the first city to the last one.
+You are given `queries`, where `queries[i] = [u, v]` adds a one-way road from city `u` to city `v`. The roads are added in order, and each one stays.
 
-Return a list whose `i`-th value is that count once the first `i + 1` queries are in.
+After each new road, find the fewest roads you must take to travel from city `0` to city `n - 1`. Return these numbers as a list, one per query, in the same order.
 
-Two queries `[a, b]` and `[c, d]` cross when `a < c < b < d`. No two queries cross.
+No two new roads cross. Roads `[a, b]` and `[c, d]` would cross if `a < c < b < d`. One road may lie inside another, and two roads may share an end.
+
+The picture shows the first example, with all three of its new roads.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `3 <= n <= 10^5`
 - `1 <= queries.length <= 10^5`
-- Each query has exactly two values, `u` and `v`, with `0 <= u < v < n` and `v - u >= 2`
-- No road is added twice
-- No two queries cross
+- `queries[i].length == 2`
+- `0 <= u < v < n` and `v - u >= 2` for every query `[u, v]`
+- No road is added twice.
