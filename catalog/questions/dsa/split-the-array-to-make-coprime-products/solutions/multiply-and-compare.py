@@ -5,9 +5,11 @@ def find_valid_split(nums: list[int]) -> int:
     total = 1
     for x in nums:
         total *= x
-    prefix = 1
+    left = 1
     for i in range(len(nums) - 1):
-        prefix *= nums[i]
-        if gcd(prefix, total // prefix) == 1:
+        left *= nums[i]
+        right = total // left
+        shared = gcd(left, right)
+        if shared == 1:
             return i
     return -1
