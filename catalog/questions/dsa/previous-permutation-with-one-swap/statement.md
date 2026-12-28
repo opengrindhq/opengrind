@@ -1,8 +1,12 @@
-You have a list `arr` of whole numbers, each at least 1. Numbers may repeat.
+You are given a list of positive integers, `arr`. Swap the values at two positions, once, to make the list smaller, but by as little as possible. Return the largest list you can reach that is still smaller than `arr`.
 
-A move swaps the numbers at two positions. Using exactly one move, you want the arrangement that comes just before `arr` in dictionary order: the largest list you can reach that is still smaller than `arr`, compared element by element from the front.
+<figure data-figure="question"></figure>
 
-Return that list. If no single swap makes the list smaller, return `arr` unchanged.
+Compare two lists from left to right, as words are ordered in a dictionary: the first place where they differ decides.
+
+Values may repeat. Swapping two equal values leaves the list the same, not smaller.
+
+If no swap makes the list smaller, return `arr` unchanged.
 
 ## Constraints
 

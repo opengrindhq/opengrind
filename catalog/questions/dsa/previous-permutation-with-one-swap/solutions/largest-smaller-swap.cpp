@@ -1,19 +1,24 @@
-#include <algorithm>
+#include <utility>
 #include <vector>
 using namespace std;
 
 class Solution {
 public:
     vector<int> prevPermOpt1(vector<int>& arr) {
-        int n = arr.size();
-        // The last drop: everything after this place is in order.
-        int i = n - 2;
-        while (i >= 0 && arr[i] <= arr[i + 1]) i--;
-        if (i < 0) return arr;
-        // The rightmost value below arr[i], then the leftmost copy of it.
-        int j = n - 1;
+        int last = (int)arr.size() - 1;
+        int tail = last;  // from tail to the end, the values never fall
+        int i = tail - 1;
+        while (i >= 0 && arr[i] <= arr[tail]) {
+            tail = i;
+            i--;
+        }
+        if (i < 0) return arr;  // no value has a smaller one after it
+        // The tail is in order, so the first value below arr[i] from the right is the largest one below it.
+        int j = last;
         while (arr[j] >= arr[i]) j--;
-        while (j - 1 > i && arr[j - 1] == arr[j]) j--;
+        int lower = arr[j];
+        // Take the leftmost copy: it puts the bigger value further forward.
+        while (j > tail && arr[j - 1] == lower) j--;
         vector<int> result = arr;
         swap(result[i], result[j]);
         return result;
