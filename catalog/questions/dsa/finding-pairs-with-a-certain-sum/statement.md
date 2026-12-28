@@ -1,20 +1,21 @@
-Start with two integer arrays, `nums1` and `nums2`. Build a structure that handles two kinds of request:
-
-- `add(index, val)` adds `val` to the value at position `index` of `nums2`.
-- `count(tot)` returns how many pairs `(i, j)` satisfy `nums1[i] + nums2[j] == tot`. Here `i` is a position in `nums1` and `j` is a position in `nums2`. Two pairs are different when their positions differ, even if their values are the same.
-
-Implement the class `FindSumPairs`:
+You are given two integer arrays, `nums1` and `nums2`. Write a class `FindSumPairs` that can change values of `nums2` and count pairs that make a total.
 
 - `FindSumPairs(nums1, nums2)` stores the two arrays.
-- `add(index, val)` applies the change to `nums2` described above.
-- `count(tot)` returns the number of matching pairs described above.
+- `add(index, val)` adds `val` to the value at position `index` of `nums2`. It returns nothing.
+- `count(tot)` returns how many pairs `(i, j)` have `nums1[i] + nums2[j] == tot`, with `nums2` as it is now. Here `i` is a position in `nums1` and `j` a position in `nums2`.
+
+Two pairs are different when their positions differ, even if their values are the same. If no pair makes the total, `count` returns 0.
+
+The picture below shows the arrays and the calls of the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= nums1.length <= 1000`
 - `1 <= nums2.length <= 10^5`
 - `1 <= nums1[i] <= 10^9`
-- `1 <= nums2[i] <= 10^5`
+- `1 <= nums2[i] <= 10^5` at the start
 - `0 <= index < nums2.length`
 - `1 <= val <= 10^5`
 - `1 <= tot <= 10^9`

@@ -15,16 +15,21 @@ public:
 
     void add(int index, int val) {
         int old = nums2[index];
+        int changed = old + val;
+        nums2[index] = changed;
         count2[old]--;
-        nums2[index] = old + val;
-        count2[old + val]++;
+        count2[changed]++;
     }
 
     int count(int tot) {
         long long total = 0;
         for (const auto &entry : count1) {
-            auto it = count2.find(tot - entry.first);
-            if (it != count2.end()) total += (long long)entry.second * it->second;
+            int x = entry.first, times = entry.second;
+            int need = tot - x;  // the only value that pairs with x
+            auto it = count2.find(need);
+            int partners = it == count2.end() ? 0 : it->second;
+            long long pairs = (long long)times * partners;
+            total += pairs;
         }
         return (int)total;
     }

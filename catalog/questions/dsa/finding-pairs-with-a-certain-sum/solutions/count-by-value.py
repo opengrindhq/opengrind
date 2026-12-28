@@ -9,12 +9,16 @@ class FindSumPairs:
 
     def add(self, index, val):
         old = self.nums2[index]
+        changed = old + val
+        self.nums2[index] = changed
         self.count2[old] -= 1
-        self.nums2[index] = old + val
-        self.count2[old + val] += 1
+        self.count2[changed] += 1
 
     def count(self, tot):
         total = 0
         for x, times in self.count1.items():
-            total += times * self.count2[tot - x]
+            need = tot - x  # the only value that pairs with x
+            partners = self.count2[need]  # a missing value reads as 0
+            pairs = times * partners
+            total += pairs
         return total

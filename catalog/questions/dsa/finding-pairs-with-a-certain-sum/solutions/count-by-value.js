@@ -9,16 +9,19 @@ class FindSumPairs {
 
     add(index, val) {
         const old = this.nums2[index];
+        const changed = old + val;
+        this.nums2[index] = changed;
         this.count2.set(old, this.count2.get(old) - 1);
-        const next = old + val;
-        this.nums2[index] = next;
-        this.count2.set(next, (this.count2.get(next) || 0) + 1);
+        this.count2.set(changed, (this.count2.get(changed) || 0) + 1);
     }
 
     count(tot) {
         let total = 0;
         for (const [x, times] of this.count1) {
-            total += times * (this.count2.get(tot - x) || 0);
+            const need = tot - x;  // the only value that pairs with x
+            const partners = this.count2.get(need) || 0;
+            const pairs = times * partners;
+            total += pairs;
         }
         return total;
     }

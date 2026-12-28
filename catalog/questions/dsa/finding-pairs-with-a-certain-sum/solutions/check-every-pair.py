@@ -7,4 +7,9 @@ class FindSumPairs:
         self.nums2[index] += val
 
     def count(self, tot):
-        return sum(1 for a in self.nums1 for b in self.nums2 if a + b == tot)
+        total = 0
+        for a in self.nums1:
+            sums = [a + b for b in self.nums2]  # this value with every position of nums2
+            found = sums.count(tot)
+            total += found
+        return total
