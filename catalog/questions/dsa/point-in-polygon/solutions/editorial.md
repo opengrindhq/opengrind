@@ -49,7 +49,7 @@ The count can't be trusted there. The next picture runs it alone, on `trap-right
 
 So ask first whether the animal is on the edge. That takes two checks:
 
-- **In line with it.** The step from corner 1 to the animal must have the same slope as the edge. Compared by multiplying, that is `(x2 - x1) * (py - y1) - (y2 - y1) * (px - x1) == 0`. This number is called the cross product.
+- **In line with it.** The step from the edge's first end to the animal must have the same slope as the edge. Compared by multiplying, that is `(x2 - x1) * (py - y1) - (y2 - y1) * (px - x1) == 0`. This number is called the cross product.
 - **Between its ends.** `px` lies between the two x values, and `py` between the two y values.
 
 <figure data-figure="fence-first"></figure>
