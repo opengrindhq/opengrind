@@ -1,8 +1,10 @@
-Given a non-negative integer `num`, decide whether it can be written as the sum of some non-negative integer `x` and the reverse of `x`.
+You are given a non-negative integer `num`. Decide whether some non-negative integer `x`, added to the reverse of `x`, gives exactly `num`.
 
-The reverse of `x` is its digits written in the opposite order. Leading zeros of the reversed number disappear, so the reverse is worth its digits read as a number.
+To reverse `x`, write its digits in the opposite order. Zeros that end up at the front count for nothing: the reverse of 130 is 031, which is worth 31.
 
 Return `true` if such an `x` exists, and `false` otherwise.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
