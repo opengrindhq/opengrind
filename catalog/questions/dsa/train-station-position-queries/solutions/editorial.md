@@ -14,7 +14,7 @@ It is correct, because it follows the route exactly. But a query late in the loo
 
 The walk adds up the same waits for every query. The minute a stop begins doesn't depend on the query, so work it out once.
 
-Each stop begins the minute the one before it ends. So one addition per stop gives every first minute. Running totals like these are called prefix sums. The picture below builds the list. Watch the train go up the line and come back down.
+Each stop begins right after the last minute of the one before it. So one addition per stop gives every first minute. Running totals like these are called prefix sums. The picture below builds the list. Watch the train go up the line and come back down.
 
 <figure data-figure="first-minutes"></figure>
 
@@ -37,11 +37,11 @@ The list has one extra box at the end, the minute the next loop begins. It is ne
 
 ### The trap: a stop's first minute
 
-A nearby version finds the first box at or after `t`, then steps back one. That works inside a stop. On the first minute of a stop, the box it finds is already the right one, so stepping back is wrong. The picture below runs it on `boundary-minutes`, with waits 3, 1, 2 and 2.
+A nearby version finds the first box at or after `t`, then steps back one. That works inside a stop. On the first minute of a stop, the box it finds is already the right one, so stepping back is wrong. The picture below runs it on another line, with waits 3, 1, 2 and 2.
 
 <figure data-figure="off-by-one-stop"></figure>
 
-To step back safely, look for the first box that is greater than `t`, not equal to it.
+To step back safely, look for the first box greater than `t`. A box equal to `t` must not count.
 
 ### Cost
 
