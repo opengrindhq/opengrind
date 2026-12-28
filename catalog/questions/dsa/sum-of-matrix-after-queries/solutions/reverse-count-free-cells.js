@@ -14,12 +14,14 @@ function matrixSumQueries(n, queries) {
             if (!rowFixed[index]) {
                 rowFixed[index] = true;
                 rowsFixed++;
-                total += value * (n - colsFixed);
+                const free = n - colsFixed;  // the rest of this row belongs to later column queries
+                total += value * free;
             }
         } else if (!colFixed[index]) {
             colFixed[index] = true;
             colsFixed++;
-            total += value * (n - rowsFixed);
+            const free = n - rowsFixed;  // the rest of this column belongs to later row queries
+            total += value * free;
         }
     }
     return total;
