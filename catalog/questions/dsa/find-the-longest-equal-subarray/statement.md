@@ -9,5 +9,5 @@ Return the length of the longest run of equal elements, side by side, that you c
 ## Constraints
 
 - `1 <= nums.length <= 10^5`
-- `1 <= nums[i] <= nums.length`
+- `1 <= nums[i] <= 10^5`
 - `0 <= k <= nums.length`
