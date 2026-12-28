@@ -1,6 +1,10 @@
-Given an array `nums`, add up `floor(nums[i] / nums[j])` over every pair of indices `(i, j)` with `0 <= i, j < nums.length`. Pairs are ordered, and a pair where `i` equals `j` counts too. `floor` drops any fraction, so `floor(7 / 2)` is 3.
+You are given an array `nums` of positive integers. For every ordered pair of indices `(i, j)`, work out `floor(nums[i] / nums[j])`. `floor` drops any fraction, so `floor(7 / 2)` is 3.
 
-The total can be very large. Return it modulo `10^9 + 7`.
+Ordered means `(i, j)` and `(j, i)` are two different pairs. A pair where `i` equals `j` counts too. If a number appears twice, each copy makes its own pairs.
+
+<figure data-figure="question"></figure>
+
+Return the sum of all these results modulo `10^9 + 7`, because it can be very large.
 
 ## Constraints
 

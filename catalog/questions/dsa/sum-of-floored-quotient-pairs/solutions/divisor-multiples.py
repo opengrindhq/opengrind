@@ -9,14 +9,19 @@ def sum_of_floored_pairs(nums):
     # at_least[m]: how many numbers are at least m
     at_least = [0] * (top + 2)
     for m in range(top, 0, -1):
-        at_least[m] = at_least[m + 1] + count[m]
+        above = at_least[m + 1]
+        at_least[m] = above + count[m]
     total = 0
     for d in range(1, top + 1):
-        if count[d] == 0:
+        copies = count[d]
+        if copies == 0:
             continue
-        # Summing the quotient of every number by d counts, for each multiple m of d, the numbers at least m.
+        # x // d is how many multiples of d are at most x, so all the quotients by d
+        # add up to the numbers that reach each multiple.
         s = 0
-        for m in range(d, top + 1, d):
-            s += at_least[m]
-        total += count[d] * s
+        for multiple in range(d, top + 1, d):
+            reached = at_least[multiple]
+            s += reached
+        share = copies * s
+        total += share
     return total % MOD
