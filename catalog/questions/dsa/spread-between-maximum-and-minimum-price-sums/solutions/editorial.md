@@ -22,10 +22,10 @@ An edge can be stepped over in two directions. The picture below does both for o
 
 Hang the tree from node 0, and take the edge between a node `v` and its parent:
 
-- `down[v]` is the best path that starts at `v` and stays below it. It is a spread for the root at the parent.
-- `up[v]` is the best path that starts at the parent and never enters `v`'s side. It is a spread for the root at `v`.
+- `down[v]` is the best path that starts at `v` and stays below it. It is one candidate for the spread of a root at the parent.
+- `up[v]` is the best path that starts at the parent and never enters `v`'s side. It is one candidate for the spread of a root at `v`.
 
-Every root's best path starts by crossing some edge. So the largest `down` or `up`, over all edges, is the answer. Now we only need to fill in both quickly.
+Every root's best path starts by crossing some edge. A root's spread is the largest candidate over its own edges, so the answer is the largest `down` or `up` over all edges. Now we only need to fill in both quickly.
 
 ### First pass: from the bottom up
 
