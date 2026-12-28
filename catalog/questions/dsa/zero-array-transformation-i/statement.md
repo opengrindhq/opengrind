@@ -1,13 +1,15 @@
-You are given an array `nums` of length `n`, and a list `queries` where `queries[i] = [l, r]`.
+You are given an integer array `nums` and a list `queries`. Each query is `[l, r]`.
 
-The queries are applied one after another, in the order given. For each query, you choose any set of positions from `l` to `r`, both included, and lower the value at each chosen position by one. You may choose no positions for a query, and a query can never lower the same position twice.
+A query covers every position from `l` to `r`, both included. You choose any of those positions, or none, and lower the number at each chosen position by 1. One query can't lower the same position twice. The same query can appear more than once, and each one counts.
 
-Return `true` if the queries can be applied so that every value in `nums` ends at zero, and `false` otherwise.
+Return `true` if using all the queries can bring every number in `nums` to exactly 0, and `false` otherwise.
+
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= nums.length <= 10^5`
-- `0 <= nums[i] <= 10^5`
-- `1 <= queries.length <= 10^5`
-- `queries[i].length == 2`
+- `nums` has 1 to 100,000 numbers, each from 0 to 100,000.
+- There are 1 to 100,000 queries.
 - `0 <= l <= r < nums.length`
