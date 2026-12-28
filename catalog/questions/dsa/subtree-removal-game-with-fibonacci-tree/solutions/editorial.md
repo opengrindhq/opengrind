@@ -56,4 +56,4 @@ So the player who faces equal sides faces them on every later turn. In the end b
 
 Each order takes one XOR and one addition, so the time is O(n). The list of values takes O(n) space. Only the last two values are ever read, so two variables would do.
 
-The values also hide a pattern: Alice loses exactly when `n` leaves 1 after dividing by 6. You can see it by printing the answers for small `n`, but in an interview, work out the values first.
+The values also hide a pattern: Alice loses exactly when `n` leaves 1 after dividing by 6. Work out the values first, because they are what explains it.
