@@ -1,21 +1,31 @@
 function balancedString(s) {
     const n = s.length, target = n / 4;
-    const letters = "QWER";
+    // How many extra copies of each over-used letter the overwritten stretch has to hold.
     const surplus = {}, inside = {};
     let any = false;
-    for (const c of letters) {
-        const have = s.split(c).length - 1;
-        surplus[c] = Math.max(0, have - target);
-        inside[c] = 0;
-        if (surplus[c] > 0) any = true;
+    for (const letter of "QWER") {
+        const have = s.split(letter).length - 1;
+        const extra = have - target;
+        if (extra > 0) {
+            surplus[letter] = extra;
+            inside[letter] = 0;
+            any = true;
+        }
     }
     if (!any) return 0;
     let best = n, left = 0;
     for (let right = 0; right < n; right++) {
-        if (s[right] in inside) inside[s[right]]++;
-        while (letters.split("").every((c) => inside[c] >= surplus[c])) {
-            best = Math.min(best, right - left + 1);
-            if (s[left] in inside) inside[s[left]]--;
+        const ch = s[right];
+        if (ch in inside) inside[ch]++;
+        while (true) {
+            const length = right - left + 1;
+            // Extra copies the window still lacks, over all the over-used letters.
+            let missing = 0;
+            for (const c in surplus) missing += Math.max(0, surplus[c] - inside[c]);
+            if (missing > 0) break;
+            best = Math.min(best, length);
+            const dropped = s[left];
+            if (dropped in inside) inside[dropped]--;
             left++;
         }
     }
