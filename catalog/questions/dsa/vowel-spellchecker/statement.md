@@ -1,17 +1,19 @@
-Build a spellchecker. You are given a list of words, `wordlist`, and a list of query words, `queries`. For each query, return the one word from `wordlist` that the spellchecker picks for it.
+A spellchecker gets a list of words, `wordlist`, and a list of queries, `queries`. For each query, find the word that the spellchecker picks from `wordlist`.
 
-A query is checked against the word list in three stages. The first stage that finds a word decides the answer.
+Try these three rules in order. The first rule that finds a word decides the answer.
 
-1. Exact match. A word matches when it is the same text as the query, letter case included.
-2. Capitalization match. A word matches when it is the same text as the query once letter case is ignored. Return the first such word in the list, written exactly as it appears there.
-3. Vowel match. Two words match on vowels when they have the same length and the same consonants in the same places, ignoring letter case. The vowels are `a`, `e`, `i`, `o` and `u`, and any vowel may stand in for any other vowel. The letter `y` is a consonant. Return the first such word in the list, written exactly as it appears there.
+1. **Same text.** The word is exactly the query, letter case included.
+2. **Same text, ignoring case.** The word and the query differ at most in which letters are capitals.
+3. **Same text, ignoring case and vowels.** The two have the same length, and every place holds either the same letter or a vowel in both, ignoring case. The vowels are `a`, `e`, `i`, `o` and `u`. The letter `y` is a consonant.
 
-If no stage finds a word, the answer for that query is the empty string.
+When several words fit the same rule, pick the one that comes first in `wordlist`. Return it as it is written there. If no rule finds a word, the answer is the empty string.
 
-Return one answer for each query, in the same order as the queries.
+<figure data-figure="question"></figure>
+
+Return one answer for each query, in the order of `queries`.
 
 ## Constraints
 - 1 <= `wordlist.length` <= 5000
 - 1 <= `queries.length` <= 5000
 - 1 <= the length of every word and every query <= 7
-- Words and queries contain only English letters, upper or lower case.
+- Words and queries contain only English letters, upper or lower case. A word may appear more than once.

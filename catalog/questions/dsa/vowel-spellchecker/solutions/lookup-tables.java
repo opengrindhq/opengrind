@@ -5,28 +5,32 @@ class Solution {
         Map<String, String> byVowels = new HashMap<>();
         for (String word : wordlist) {
             String lower = word.toLowerCase();
-            byCase.putIfAbsent(lower, word);
-            byVowels.putIfAbsent(shape(lower), word);
+            String shape = shapeOf(lower);
+            if (!byCase.containsKey(lower)) byCase.put(lower, word);
+            if (!byVowels.containsKey(shape)) byVowels.put(shape, word);
         }
         List<String> answer = new ArrayList<>();
         for (String query : queries) {
-            String lower = query.toLowerCase();
+            String queryLower = query.toLowerCase();
+            String queryShape = shapeOf(queryLower);
+            String pick;
             if (exact.contains(query)) {
-                answer.add(query);
-            } else if (byCase.containsKey(lower)) {
-                answer.add(byCase.get(lower));
+                pick = query;
+            } else if (byCase.containsKey(queryLower)) {
+                pick = byCase.get(queryLower);
             } else {
-                answer.add(byVowels.getOrDefault(shape(lower), ""));
+                pick = byVowels.getOrDefault(queryShape, "");
             }
+            answer.add(pick);
         }
         return answer;
     }
 
-    private String shape(String lower) {
-        StringBuilder sb = new StringBuilder();
+    private String shapeOf(String lower) {
+        StringBuilder shape = new StringBuilder();
         for (char c : lower.toCharArray()) {
-            sb.append("aeiou".indexOf(c) >= 0 ? '*' : c);
+            shape.append("aeiou".indexOf(c) >= 0 ? '*' : c);
         }
-        return sb.toString();
+        return shape.toString();
     }
 }
