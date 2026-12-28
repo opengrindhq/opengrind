@@ -17,39 +17,43 @@ public:
         vector<int> todo = {0};
         seen[0] = true;
         while (!todo.empty()) {
-            int v = todo.back();
+            int x = todo.back();
             todo.pop_back();
-            order.push_back(v);
-            for (int w : adj[v]) {
-                if (!seen[w]) {
-                    seen[w] = true;
-                    parent[w] = v;
-                    todo.push_back(w);
+            order.push_back(x);
+            for (int y : adj[x]) {
+                if (!seen[y]) {
+                    seen[y] = true;
+                    parent[y] = x;
+                    todo.push_back(y);
                 }
             }
         }
         vector<int> down(n, 0), up(n, 0);
         for (int idx = n - 1; idx >= 0; idx--) {
             int v = order[idx], p = parent[v];
-            if (p >= 0) down[p] = max(down[p], cost[v] + down[v]);
+            if (p >= 0) {
+                int through = cost[v] + down[v];
+                down[p] = max(down[p], through);
+            }
         }
-        for (int v : order) {
+        for (int u : order) {
             int best = 0, second = 0, bestChild = -1;
-            for (int c : adj[v]) {
-                if (c == parent[v]) continue;
-                int val = cost[c] + down[c];
-                if (val > best) {
+            for (int c : adj[u]) {
+                if (c == parent[u]) continue;
+                int through = cost[c] + down[c];
+                if (through > best) {
                     second = best;
-                    best = val;
+                    best = through;
                     bestChild = c;
-                } else if (val > second) {
-                    second = val;
+                } else if (through > second) {
+                    second = through;
                 }
             }
-            for (int c : adj[v]) {
-                if (c == parent[v]) continue;
+            for (int c : adj[u]) {
+                if (c == parent[u]) continue;
                 int other = (c == bestChild) ? second : best;
-                up[c] = cost[v] + max(up[v], other);
+                int longer = max(up[u], other);
+                up[c] = cost[u] + longer;
             }
         }
         vector<int> times(n);

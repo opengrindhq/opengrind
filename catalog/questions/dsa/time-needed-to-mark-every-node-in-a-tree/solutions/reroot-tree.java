@@ -18,13 +18,13 @@ class Solution {
         todo.push(0);
         seen[0] = true;
         while (!todo.isEmpty()) {
-            int v = todo.pop();
-            order[count++] = v;
-            for (int w : adj.get(v)) {
-                if (!seen[w]) {
-                    seen[w] = true;
-                    parent[w] = v;
-                    todo.push(w);
+            int x = todo.pop();
+            order[count++] = x;
+            for (int y : adj.get(x)) {
+                if (!seen[y]) {
+                    seen[y] = true;
+                    parent[y] = x;
+                    todo.push(y);
                 }
             }
         }
@@ -32,27 +32,31 @@ class Solution {
         for (int idx = n - 1; idx >= 0; idx--) {
             int v = order[idx];
             int p = parent[v];
-            if (p >= 0) down[p] = Math.max(down[p], cost[v] + down[v]);
+            if (p >= 0) {
+                int through = cost[v] + down[v];
+                down[p] = Math.max(down[p], through);
+            }
         }
         int[] up = new int[n];
         for (int idx = 0; idx < n; idx++) {
-            int v = order[idx];
+            int u = order[idx];
             int best = 0, second = 0, bestChild = -1;
-            for (int c : adj.get(v)) {
-                if (c == parent[v]) continue;
-                int val = cost[c] + down[c];
-                if (val > best) {
+            for (int c : adj.get(u)) {
+                if (c == parent[u]) continue;
+                int through = cost[c] + down[c];
+                if (through > best) {
                     second = best;
-                    best = val;
+                    best = through;
                     bestChild = c;
-                } else if (val > second) {
-                    second = val;
+                } else if (through > second) {
+                    second = through;
                 }
             }
-            for (int c : adj.get(v)) {
-                if (c == parent[v]) continue;
+            for (int c : adj.get(u)) {
+                if (c == parent[u]) continue;
                 int other = (c == bestChild) ? second : best;
-                up[c] = cost[v] + Math.max(up[v], other);
+                int longer = Math.max(up[u], other);
+                up[c] = cost[u] + longer;
             }
         }
         int[] times = new int[n];

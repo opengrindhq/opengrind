@@ -1,9 +1,9 @@
 function timeTaken(edges) {
     const n = edges.length + 1;
     const adj = Array.from({ length: n }, () => []);
-    for (const [u, v] of edges) {
-        adj[u].push(v);
-        adj[v].push(u);
+    for (const [a, b] of edges) {
+        adj[a].push(b);
+        adj[b].push(a);
     }
     const cost = Array.from({ length: n }, (_, v) => (v % 2 === 1 ? 1 : 2));
     const parent = new Array(n).fill(-1);
@@ -12,39 +12,45 @@ function timeTaken(edges) {
     const todo = [0];
     seen[0] = true;
     while (todo.length) {
-        const v = todo.pop();
-        order.push(v);
-        for (const w of adj[v]) {
-            if (!seen[w]) {
-                seen[w] = true;
-                parent[w] = v;
-                todo.push(w);
+        const x = todo.pop();
+        order.push(x);
+        for (const y of adj[x]) {
+            if (!seen[y]) {
+                seen[y] = true;
+                parent[y] = x;
+                todo.push(y);
             }
         }
     }
     const down = new Array(n).fill(0), up = new Array(n).fill(0);
     for (let idx = n - 1; idx >= 0; idx--) {
         const v = order[idx], p = parent[v];
-        if (p >= 0) down[p] = Math.max(down[p], cost[v] + down[v]);
+        if (p >= 0) {
+            const through = cost[v] + down[v];
+            down[p] = Math.max(down[p], through);
+        }
     }
-    for (const v of order) {
+    for (const u of order) {
         let best = 0, second = 0, bestChild = -1;
-        for (const c of adj[v]) {
-            if (c === parent[v]) continue;
-            const val = cost[c] + down[c];
-            if (val > best) {
+        for (const c of adj[u]) {
+            if (c === parent[u]) continue;
+            const through = cost[c] + down[c];
+            if (through > best) {
                 second = best;
-                best = val;
+                best = through;
                 bestChild = c;
-            } else if (val > second) {
-                second = val;
+            } else if (through > second) {
+                second = through;
             }
         }
-        for (const c of adj[v]) {
-            if (c === parent[v]) continue;
+        for (const c of adj[u]) {
+            if (c === parent[u]) continue;
             const other = c === bestChild ? second : best;
-            up[c] = cost[v] + Math.max(up[v], other);
+            const longer = Math.max(up[u], other);
+            up[c] = cost[u] + longer;
         }
     }
-    return Array.from({ length: n }, (_, v) => Math.max(down[v], up[v]));
+    const times = new Array(n).fill(0);
+    for (let v = 0; v < n; v++) times[v] = Math.max(down[v], up[v]);
+    return times;
 }
