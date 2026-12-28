@@ -1,8 +1,12 @@
-You have a chat log of `n` messages. Message `i` was sent by the person named `senders[i]`. Each message is a list of words separated by single spaces, with no space at the start or the end.
+You have a chat log of `n` messages. Message `i` was sent by `senders[i]`, and one person may send many messages. Each message is a list of words with a single space between them.
 
-The word count of a person is the total number of words in all of their messages. One person may send many messages.
+A person's word count is the number of words in all of their messages together.
 
-Return the name with the largest word count. If several names tie for the largest count, return the one that sorts last in ASCII order, where uppercase letters come before lowercase letters. So `Tom` sorts before `tom`.
+<figure data-figure="question"></figure>
+
+Return the name with the largest word count. If several names tie, return the one that sorts last in ASCII order. In that order, every uppercase letter comes before every lowercase letter, so `Tom` sorts before `tom`.
+
+Names are compared exactly as written: `Tom` and `tom` are two different people.
 
 ## Constraints
 
@@ -10,5 +14,5 @@ Return the name with the largest word count. If several names tie for the larges
 - `1 <= messages[i].length <= 100`
 - `1 <= senders[i].length <= 10`
 - `messages[i]` contains only uppercase letters, lowercase letters and spaces.
-- The words in `messages[i]` are separated by a single space, with no leading or trailing spaces.
+- `messages[i]` has no space at the start or the end, and never two in a row.
 - `senders[i]` contains only uppercase and lowercase letters.

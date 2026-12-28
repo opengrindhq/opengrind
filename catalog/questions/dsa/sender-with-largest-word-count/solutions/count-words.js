@@ -1,15 +1,17 @@
 function largestWordCount(messages, senders) {
   const counts = new Map();
   for (let i = 0; i < messages.length; i++) {
-    const words = messages[i].split(" ").length;
+    const spaces = messages[i].split(" ").length - 1;
+    const words = spaces + 1; // one space between each word and the next
     counts.set(senders[i], (counts.get(senders[i]) || 0) + words);
   }
-  let best = null;
-  let bestCount = -1;
-  for (const [name, words] of counts) {
-    if (words > bestCount || (words === bestCount && name > best)) {
+
+  let best = "";
+  let bestCount = 0;
+  for (const [name, total] of counts) {
+    if (total > bestCount || (total === bestCount && name > best)) {
       best = name;
-      bestCount = words;
+      bestCount = total;
     }
   }
   return best;
