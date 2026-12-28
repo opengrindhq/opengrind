@@ -10,7 +10,7 @@ The picture shows the grid of the last example with its three shadows.
 
 <figure data-figure="question"></figure>
 
-A shadow's area is the number of unit squares in it. Return the three areas added together. An empty grid of all zeros casts no shadow, so its answer is 0.
+A shadow's area is the number of unit squares in it. Return the three areas added together. A grid of all zeros casts no shadow, so its answer is 0.
 
 ## Constraints
 

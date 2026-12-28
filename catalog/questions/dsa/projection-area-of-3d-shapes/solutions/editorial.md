@@ -1,6 +1,6 @@
 ## Count the tops, then take row and column maxima
 
-We never see the towers, only their three shadows. The question is how much each tower adds to a shadow that other towers fall on too.
+We are given the towers and need the size of their three shadows. The hard part is how much each tower adds to a shadow that other towers fall on too.
 
 ### The top shadow
 
@@ -18,7 +18,7 @@ The sum says each strip is 8 high, but nothing in the grid is taller than 4. Tow
 
 All towers of a row cast their shadow on the same strip, and every shadow starts at the ground. So the tallest one covers all the others.
 
-The picture below takes the towers one at a time. Orange is the shadow of this tower alone, and blue is what was already dark. A lower tower lands inside the blue. A taller one adds only the squares above it.
+The picture below takes the towers one at a time. Orange squares are the ones this tower adds. Purple squares are its shadow on squares that were already dark. A lower tower's shadow is all purple. A taller one adds only the squares above the old strip.
 
 <figure data-figure="one-strip"></figure>
 
