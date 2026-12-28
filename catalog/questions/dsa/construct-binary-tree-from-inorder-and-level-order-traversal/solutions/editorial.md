@@ -6,7 +6,7 @@ The inorder list never mixes the sides. It lists a node's whole left side, then 
 
 Each side is now a piece of the inorder list, and we need its root. That root can be anywhere in the level order. But level order goes from the top down, so a node always comes before everything below it. So the root of a piece is the value in that piece with the smallest place in the level order.
 
-A place here is a position in the level order. We store the place of every value in a map, a lookup table from value to place. Then one scan of a piece finds its root. Split the piece there and do the same on each side. A function that calls itself on both sides does this, and an empty piece means no child.
+A place here is a position in the level order. We store the place of every value in a map, a lookup table from value to place. Without it, comparing two values would mean searching the level order each time. Then one scan of a piece finds its root. Split the piece there and do the same on each side. A function that calls itself on both sides does this, and an empty piece means no child.
 
 The picture below runs this on the fourth example. The inorder list goes across and the level order goes down, so each value sits at one crossing. A piece is a band of columns, shaded orange. Watch the topmost value inside each band. How large the number is plays no part.
 
