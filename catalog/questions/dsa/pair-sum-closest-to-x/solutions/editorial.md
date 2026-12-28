@@ -34,7 +34,7 @@ Moving two positions toward each other like this is called two pointers. The bru
 
 ### Why nothing is missed
 
-A value is dropped only after its closest pair among the values in play is measured. That pair was compared with the best before the move. So the best can lose a value from the list, as it loses 2 here, and still hold the right pair.
+A value is dropped only after its closest pair among the values in play is measured. That pair was compared with the best before the move. So a value of the best pair can be dropped, as 2 is here, and the pair is still saved.
 
 The best pair is not always the last one added. In the picture it is the third of four. Gaps can grow and then shrink again, so don't stop when a gap gets worse.
 
