@@ -1,12 +1,24 @@
+// How many 1 bits a mask has: each pass clears its lowest one.
+function countBits(mask) {
+    let count = 0;
+    while (mask) {
+        mask &= mask - 1;
+        count++;
+    }
+    return count;
+}
+
 function canSplit(s) {
-    const bits = (x) => { let c = 0; while (x) { x &= x - 1; c++; } return c; };
     let total = 0;
-    for (let i = 0; i < s.length; i++) total ^= 1 << (s.charCodeAt(i) - 97);
+    for (const ch of s) total ^= 1 << (ch.charCodeAt(0) - 97);
     let prefix = 0;
     for (let cut = 1; cut < s.length; cut++) {
-        prefix ^= 1 << (s.charCodeAt(cut - 1) - 97);
+        const moved = s[cut - 1];
+        prefix ^= 1 << (moved.charCodeAt(0) - 97);
         const suffix = total ^ prefix;
-        if (bits(prefix) <= 2 && bits(suffix) <= 2) return true;
+        const leftOdd = countBits(prefix);
+        const rightOdd = countBits(suffix);
+        if (leftOdd <= 2 && rightOdd <= 2) return true;
     }
     return false;
 }
