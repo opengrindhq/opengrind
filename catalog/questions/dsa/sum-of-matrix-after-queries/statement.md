@@ -1,13 +1,15 @@
-You get an integer `n` and a list of `queries`. Each query has the form `[kind, index, value]`.
+You have a grid with `n` rows and `n` columns. Every cell starts at 0. Rows and columns are numbered from 0.
 
-The grid is `n` by `n` and starts with every cell at 0. Apply the queries in order:
+You also get a list of `queries`. Each query is `[kind, index, value]`:
 
 - If `kind` is `0`, set every cell in row `index` to `value`.
 - If `kind` is `1`, set every cell in column `index` to `value`.
 
-A later query overwrites whatever an earlier query wrote in the cells it covers.
+<figure data-figure="question"></figure>
 
-Return the sum of all the cells after every query has been applied.
+Apply the queries in order. A later query overwrites whatever its cells held before. The same row or column can be set more than once.
+
+Return the sum of all the cells after the last query.
 
 ## Constraints
 

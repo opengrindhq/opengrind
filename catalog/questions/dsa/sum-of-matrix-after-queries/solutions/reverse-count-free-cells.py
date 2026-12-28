@@ -1,4 +1,4 @@
-def matrix_sum_queries(n, queries):
+def matrix_sum_queries(n: int, queries: list[list[int]]) -> int:
     rows_fixed = set()
     cols_fixed = set()
     total = 0
@@ -6,9 +6,11 @@ def matrix_sum_queries(n, queries):
         if kind == 0:
             if index not in rows_fixed:
                 rows_fixed.add(index)
-                total += value * (n - len(cols_fixed))
+                free = n - len(cols_fixed)  # the rest of this row belongs to later column queries
+                total += value * free
         else:
             if index not in cols_fixed:
                 cols_fixed.add(index)
-                total += value * (n - len(rows_fixed))
+                free = n - len(rows_fixed)  # the rest of this column belongs to later row queries
+                total += value * free
     return total

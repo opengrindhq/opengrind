@@ -10,12 +10,14 @@ class Solution {
                 if (!rowFixed[index]) {
                     rowFixed[index] = true;
                     rowsFixed++;
-                    total += (long) value * (n - colsFixed);
+                    int free = n - colsFixed;  // the rest of this row belongs to later column queries
+                    total += (long) value * free;
                 }
             } else if (!colFixed[index]) {
                 colFixed[index] = true;
                 colsFixed++;
-                total += (long) value * (n - rowsFixed);
+                int free = n - rowsFixed;  // the rest of this column belongs to later row queries
+                total += (long) value * free;
             }
         }
         return total;

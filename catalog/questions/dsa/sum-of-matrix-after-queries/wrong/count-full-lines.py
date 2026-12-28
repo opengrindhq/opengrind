@@ -1,4 +1,4 @@
-def matrix_sum_queries(n, queries):
+def matrix_sum_queries(n: int, queries: list[list[int]]) -> int:
     # Wrong on purpose: each new row or column counts at full length, ignoring cells the other kind already fixed.
     rows_fixed = set()
     cols_fixed = set()
