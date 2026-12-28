@@ -3,10 +3,12 @@ function maxOccurrences(arr, target) {
     let bestCount = -1;
     for (const s of arr) {
         let count = 0;
-        let pos = s.indexOf(target);
+        let start = 0;
+        let pos = s.indexOf(target, start);
         while (pos !== -1) {
             count++;
-            pos = s.indexOf(target, pos + 1);
+            start = pos + 1;
+            pos = s.indexOf(target, start);
         }
         if (count > bestCount) {
             best = s;

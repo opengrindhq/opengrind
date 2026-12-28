@@ -4,10 +4,12 @@ class Solution {
         int bestCount = -1;
         for (String s : arr) {
             int count = 0;
-            int pos = s.indexOf(target);
+            int start = 0;
+            int pos = s.indexOf(target, start);
             while (pos != -1) {
                 count++;
-                pos = s.indexOf(target, pos + 1);
+                start = pos + 1;
+                pos = s.indexOf(target, start);
             }
             if (count > bestCount) {
                 best = s;

@@ -9,10 +9,12 @@ public:
         int bestCount = -1;
         for (const string& s : arr) {
             int count = 0;
-            size_t pos = s.find(target);
+            size_t start = 0;
+            size_t pos = s.find(target, start);
             while (pos != string::npos) {
                 count++;
-                pos = s.find(target, pos + 1);
+                start = pos + 1;
+                pos = s.find(target, start);
             }
             if (count > bestCount) {
                 best = s;
