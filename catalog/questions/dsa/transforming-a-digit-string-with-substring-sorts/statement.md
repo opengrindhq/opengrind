@@ -6,7 +6,7 @@ Return `true` if some number of these operations, possibly none, turns `s` into 
 
 <figure data-figure="question"></figure>
 
-`t` may hold digits that `s` doesn't have. The answer is then `false`.
+`t` can hold other digits than `s`, or the same ones a different number of times. The answer is then `false`.
 
 ## Constraints
 

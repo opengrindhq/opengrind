@@ -9,7 +9,7 @@ Sorting never puts a bigger digit in front of a smaller one. So a digit can only
 ## Questions that lead there
 
 1. Show `question`. You sort a piece that holds a 5 and then a 3. Which one is in front afterwards?
-2. Now the piece holds a 3 and then a 5. Can any sort put the 5 in front?
+2. Now the piece holds a 3 and then a 5. Can any sort put the 5 in front? Show `one-sort`, one board at a time.
 3. So which digits can a digit get past on its way left?
 4. Which sort moves a digit past one bigger neighbour, and changes nothing else?
 5. How would you build t from left to right with that move? Show `slide`, then step through it.

@@ -4,7 +4,9 @@ A sort can cover any piece of `s`, and you may use as many sorts as you like. Th
 
 Take a small digit that stands somewhere in front of a bigger one. A sort that holds both leaves the smaller one in front. A sort that holds only one of them can't carry it past the other. So a smaller digit in front of a bigger one stays in front for ever.
 
-The other way round is possible. If a bigger digit stands right before a smaller one, sorting just those two swaps them. So **a digit can move left past bigger digits, and only past bigger digits**.
+The other way round is possible. If a bigger digit stands right before a smaller one, sorting just those two swaps them. So **a digit can move left past bigger digits, and only past bigger digits**. The picture below shows both ways round, and two equal digits.
+
+<figure data-figure="one-sort"></figure>
 
 That is enough to build `t` from left to right. Find the digit that `t` needs next, and slide it left into place. The picture below does this for `s = 415323` and `t = 142533`. Watch the purple digits: they are always bigger than the blue one.
 
@@ -29,7 +31,7 @@ A digit of `t` can be placed when no smaller digit that still waits stands to th
 
 So keep a list of positions for each digit from 0 to 9, and count how many of each list are used. In code these are `pos` and `used`. This is a greedy method with one queue of positions per digit: a queue is a list you take from the front only.
 
-The picture below checks the same two strings. Watch the orange digits, the smaller ones that still wait. None is ever to the left of the blue one.
+The picture below checks `s = 415323` and `t = 142533` again. Watch the orange digits, the smaller ones that still wait. None is ever to the left of the blue one.
 
 <figure data-figure="lists"></figure>
 
