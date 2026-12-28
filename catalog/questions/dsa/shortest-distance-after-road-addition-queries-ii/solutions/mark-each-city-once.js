@@ -4,22 +4,26 @@
  * @return {number[]}
  */
 function shortestDistanceAfterQueries(n, queries) {
-    const nextFree = Array.from({ length: n + 1 }, (_, i) => i);
-    const find = (x) => {
-        while (nextFree[x] !== x) {
-            nextFree[x] = nextFree[nextFree[x]];
-            x = nextFree[x];
+    // nextFree[c] is c while no road skips city c; once one does, it points further along.
+    const nextFree = Array.from({ length: n + 1 }, (_, c) => c);
+    const find = (at) => {
+        while (nextFree[at] !== at) {
+            // Shorten the way for later visits, then take the jump.
+            nextFree[at] = nextFree[nextFree[at]];
+            at = nextFree[at];
         }
-        return x;
+        return at;
     };
     let skipped = 0;
     const answer = [];
     for (const [u, v] of queries) {
-        let x = find(u + 1);
-        while (x < v) {
+        const first = u + 1;
+        let found = find(first);
+        while (found < v) {
+            const city = found;
+            nextFree[city] = city + 1;
             skipped++;
-            nextFree[x] = x + 1;
-            x = find(x + 1);
+            found = find(city + 1);
         }
         answer.push(n - 1 - skipped);
     }

@@ -3,6 +3,7 @@ def shortest_distance_after_queries(n, queries):
     answer = []
     skipped = 0
     for u, v in queries:
-        skipped += v - u - 1
+        under = v - u - 1
+        skipped += under
         answer.append(n - 1 - skipped)
     return answer
