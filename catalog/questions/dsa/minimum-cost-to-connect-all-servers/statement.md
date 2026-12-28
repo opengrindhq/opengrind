@@ -1,8 +1,10 @@
-You are given a list of integers `servers`. Each value is the connection value of one server.
+You are given a list of integers `servers`. Each integer is the value of one server, and two servers may have the same value.
 
-Linking two servers costs the absolute difference of their values. Find the least total cost of links that puts every server into one group, so that any server can reach any other through the links you pay for.
+You can link any two servers. A link costs the absolute difference of their two values, and it works in both directions.
 
-Return that total cost.
+Choose links so that every server can reach every other one, directly or through other servers. Return the least total cost. A single server needs no links, so its cost is 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
