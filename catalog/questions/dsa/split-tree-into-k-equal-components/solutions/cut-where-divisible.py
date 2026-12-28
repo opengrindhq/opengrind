@@ -8,6 +8,7 @@ def can_split_equal(adj: list[list[int]], k: int) -> bool:
     seen[0] = True
     order = []
     todo = [0]
+    # Walk outward from node 0, so every node is listed after its parent.
     while todo:
         u = todo.pop()
         order.append(u)
@@ -18,9 +19,13 @@ def can_split_equal(adj: list[list[int]], k: int) -> bool:
                 todo.append(v)
     size = [1] * n
     cuts = 0
+    # Read backwards, every node comes after all the nodes below it.
     for u in reversed(order):
-        if u != 0 and size[u] % need == 0:
+        p = parent[u]
+        below = size[u]  # complete: u and everything under it
+        rest = below % need
+        if u != 0 and rest == 0:
             cuts += 1
-        if parent[u] >= 0:
-            size[parent[u]] += size[u]
+        if p >= 0:
+            size[p] += below
     return cuts == k - 1

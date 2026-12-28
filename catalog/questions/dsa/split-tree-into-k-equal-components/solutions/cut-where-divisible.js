@@ -7,6 +7,7 @@ function canSplitEqual(adj, k) {
     const order = [];
     const todo = [0];
     seen[0] = true;
+    // Walk outward from node 0, so every node is listed after its parent.
     while (todo.length > 0) {
         const u = todo.pop();
         order.push(u);
@@ -20,10 +21,14 @@ function canSplitEqual(adj, k) {
     }
     const size = new Array(n).fill(1);
     let cuts = 0;
+    // Read backwards, every node comes after all the nodes below it.
     for (let i = n - 1; i >= 0; i--) {
         const u = order[i];
-        if (u !== 0 && size[u] % need === 0) cuts++;
-        if (parent[u] >= 0) size[parent[u]] += size[u];
+        const p = parent[u];
+        const below = size[u]; // complete: u and everything under it
+        const rest = below % need;
+        if (u !== 0 && rest === 0) cuts++;
+        if (p >= 0) size[p] += below;
     }
     return cuts === k - 1;
 }

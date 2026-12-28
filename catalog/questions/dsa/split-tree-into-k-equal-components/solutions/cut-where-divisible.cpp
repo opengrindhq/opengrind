@@ -11,6 +11,7 @@ public:
         vector<bool> seen(n, false);
         vector<int> todo = {0};
         seen[0] = true;
+        // Walk outward from node 0, so every node is listed after its parent.
         while (!todo.empty()) {
             int u = todo.back();
             todo.pop_back();
@@ -24,10 +25,14 @@ public:
             }
         }
         int cuts = 0;
+        // Read backwards, every node comes after all the nodes below it.
         for (int i = n - 1; i >= 0; i--) {
             int u = order[i];
-            if (u != 0 && size[u] % need == 0) cuts++;
-            if (parent[u] >= 0) size[parent[u]] += size[u];
+            int p = parent[u];
+            int below = size[u]; // complete: u and everything under it
+            int rest = below % need;
+            if (u != 0 && rest == 0) cuts++;
+            if (p >= 0) size[p] += below;
         }
         return cuts == k - 1;
     }
