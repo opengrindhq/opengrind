@@ -4,5 +4,6 @@ def appeal_sum(s: str) -> int:
         seen = set()
         for end in range(start, len(s)):
             seen.add(s[end])
-            total += len(seen)
+            appeal = len(seen)
+            total += appeal
     return total
