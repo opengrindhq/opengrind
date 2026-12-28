@@ -1,12 +1,12 @@
-Build a class that keeps a set of integer intervals and reports how many distinct integers the set covers.
+Build a class that stores intervals of integers and reports how many different integers they cover.
 
-The class has three parts:
+- `CountIntervals()` starts with no intervals.
+- `add(left, right)` adds every integer from `left` to `right`, both included.
+- `count()` returns how many integers lie in at least one interval added so far. It returns 0 before the first `add`.
 
-- A constructor that starts with no intervals.
-- `add(left, right)`, which adds every integer from `left` to `right`, both included, to the set.
-- `count()`, which returns how many integers appear in at least one interval added so far.
+An integer that lies in several intervals counts once. The same interval can be added more than once.
 
-An integer that sits in several intervals is counted once.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
