@@ -1,51 +1,60 @@
 function subarrayMedians(arr, starts, ends) {
     const values = [...new Set(arr)].sort((x, y) => x - y);
+    const rank = new Map();
+    values.forEach((v, i) => rank.set(v, i));
     const top = values.length - 1;
+    // Node 0 is the empty tree: it is its own left and right child.
     const left = [0];
     const right = [0];
     const count = [0];
-    function insert(prev, lo, hi, pos) {
-        const node = count.length;
-        const l = left[prev];
-        const r = right[prev];
-        left.push(l);
-        right.push(r);
-        count.push(count[prev] + 1);
-        if (lo < hi) {
-            const mid = Math.floor((lo + hi) / 2);
-            if (pos <= mid) {
-                left[node] = insert(l, lo, mid, pos);
-            } else {
-                right[node] = insert(r, mid + 1, hi, pos);
-            }
-        }
-        return node;
-    }
-    const rank = new Map();
-    values.forEach((v, i) => rank.set(v, i));
+
+    // Each value makes new nodes for the ranges that hold it, and links to old nodes for the rest.
     const roots = [0];
     for (const v of arr) {
-        roots.push(insert(roots[roots.length - 1], 0, top, rank.get(v)));
+        const pos = rank.get(v);
+        let old = roots[roots.length - 1], low = 0, high = top;
+        roots.push(count.length);
+        while (true) {
+            const node = count.length;
+            left.push(left[old]);
+            right.push(right[old]);
+            count.push(count[old] + 1);
+            if (low === high) {
+                break;
+            }
+            const middle = Math.floor((low + high) / 2);
+            if (pos <= middle) {
+                left[node] = count.length; // the node the next pass makes
+                old = left[old];
+                high = middle;
+            } else {
+                right[node] = count.length;
+                old = right[old];
+                low = middle + 1;
+            }
+        }
     }
+
     const answers = [];
     for (let q = 0; q < starts.length; q++) {
-        let a = roots[starts[q] - 1];
-        let b = roots[ends[q]];
-        const len = ends[q] - starts[q] + 1;
-        const k0 = Math.floor((len + 1) / 2);
-        let k = k0;
+        let before = roots[starts[q] - 1];
+        let upto = roots[ends[q]];
+        const length = ends[q] - starts[q] + 1;
+        let k = Math.floor((length + 1) / 2);
         let lo = 0, hi = top;
         while (lo < hi) {
             const mid = Math.floor((lo + hi) / 2);
-            const inLeft = count[left[b]] - count[left[a]];
+            const uptoEnd = count[left[upto]];
+            const beforeStart = count[left[before]];
+            const inLeft = uptoEnd - beforeStart;
             if (k <= inLeft) {
-                a = left[a];
-                b = left[b];
+                before = left[before];
+                upto = left[upto];
                 hi = mid;
             } else {
                 k -= inLeft;
-                a = right[a];
-                b = right[b];
+                before = right[before];
+                upto = right[upto];
                 lo = mid + 1;
             }
         }
