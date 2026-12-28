@@ -16,18 +16,18 @@ function waysToReachGoal(path, start, goal, limit) {
         }
         return out;
     };
-    let count = new Array(width).fill(0);
-    count[start] = 1;
-    const before = { l: null, r: null };
+    let count = new Array(width).fill(0); // count[p]: distinct move lists so far that end on spot p
+    count[start] = 1; // the empty move list
+    // per letter: the counts just before it was last read
+    const before = { l: new Array(width).fill(0), r: new Array(width).fill(0) };
     for (const letter of path) {
         const step = letter === 'r' ? 1 : -1;
-        const gain = shifted(count, step);
-        if (before[letter] !== null) {
-            const old = shifted(before[letter], step);
-            for (let p = 0; p < width; p++) gain[p] = (gain[p] - old[p] + MOD) % MOD;
-        }
+        const moved = shifted(count, step); // every list so far, with this letter on the end
+        const earlier = before[letter];
+        const repeats = shifted(earlier, step); // the ones this letter already made last time
+        const fresh = moved.map((m, p) => (m - repeats[p] + MOD) % MOD);
         before[letter] = count;
-        count = count.map((c, p) => (c + gain[p]) % MOD);
+        count = count.map((c, p) => (c + fresh[p]) % MOD);
     }
     return count[goal];
 }

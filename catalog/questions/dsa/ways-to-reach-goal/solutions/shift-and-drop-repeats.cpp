@@ -7,21 +7,21 @@ public:
     int waysToReachGoal(string path, int start, int goal, int limit) {
         const long long MOD = 1000000007LL;
         int width = limit + 1;
-        vector<long long> count(width, 0);
-        count[start] = 1;
-        vector<long long> before[2];
-        bool seen[2] = {false, false};
+        vector<long long> count(width, 0);  // count[p]: distinct move lists so far that end on spot p
+        count[start] = 1;  // the empty move list
+        // per letter: the counts just before it was last read
+        vector<vector<long long>> before(2, vector<long long>(width, 0));
         for (char letter : path) {
             int k = letter == 'r' ? 1 : 0;
             int step = letter == 'r' ? 1 : -1;
-            vector<long long> gain = shifted(count, step, width);
-            if (seen[k]) {
-                vector<long long> old = shifted(before[k], step, width);
-                for (int p = 0; p < width; p++) gain[p] = (gain[p] - old[p] + MOD) % MOD;
-            }
+            vector<long long> moved = shifted(count, step, width);  // every list so far, with this letter on the end
+            vector<long long>& earlier = before[k];
+            vector<long long> repeats = shifted(earlier, step, width);  // the ones this letter already made last time
             before[k] = count;
-            seen[k] = true;
-            for (int p = 0; p < width; p++) count[p] = (count[p] + gain[p]) % MOD;
+            for (int p = 0; p < width; p++) {
+                long long fresh = (moved[p] - repeats[p] + MOD) % MOD;
+                count[p] = (count[p] + fresh) % MOD;
+            }
         }
         return (int)count[goal];
     }
