@@ -20,7 +20,7 @@ Between two neighbouring edges the line cuts through the same total width. So th
 
 ## Traps
 
-- **Counting a square only when it is wholly below.** Ask how much of a cut square is under the line. Show `whole-only`, then let them run `single-square`: they get 7, and the answer is 5.
+- **Counting a square only when it is wholly below.** Ask how much of a cut square is under the line. Show the last picture, whole squares only, then let them run `single-square`: they get 7, and the answer is 5.
 - **Counting shared area once.** Ask what the statement says about two squares that overlap. Let them run `overlapping-mix`.
 - **Climbing on when exactly half is reached.** A test for "more than half" walks through the gap. Let them run `far-apart`: it returns 100, not 1.
 - **Dividing by the wrong width.** Ask which stretch the line stops in, and what width it cuts there. Using the width of the next stretch fails on `example-2`.
