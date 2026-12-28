@@ -3,7 +3,8 @@ def winner_of_candies(x: int, y: int) -> bool:
     player = 0
     move = 1
     while holds[player] >= move:
-        holds[player] -= move
+        left = holds[player] - move
+        holds[player] = left
         holds[1 - player] += move
         player = 1 - player
         move += 1
