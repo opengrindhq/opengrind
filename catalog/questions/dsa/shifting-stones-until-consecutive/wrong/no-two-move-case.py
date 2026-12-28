@@ -7,7 +7,10 @@ def stone_moves(stones: list[int]) -> list[int]:
     least = n
     j = 0
     for i in range(n):
-        while j + 1 < n and s[j + 1] - s[i] + 1 <= n:
+        end = s[i] + n - 1
+        while j + 1 < n and s[j + 1] <= end:
             j += 1
-        least = min(least, n - (j - i + 1))
+        count = j - i + 1
+        moves = n - count
+        least = min(least, moves)
     return [least, most]
