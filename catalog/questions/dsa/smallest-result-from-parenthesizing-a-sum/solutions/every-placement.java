@@ -8,11 +8,13 @@ class Solution {
         for (int i = 0; i < left.length(); i++) {
             for (int j = 1; j <= right.length(); j++) {
                 long outerLeft = i > 0 ? Long.parseLong(left.substring(0, i)) : 1;
+                long inner = Long.parseLong(left.substring(i)) + Long.parseLong(right.substring(0, j));
                 long outerRight = j < right.length() ? Long.parseLong(right.substring(j)) : 1;
-                long value = outerLeft * (Long.parseLong(left.substring(i)) + Long.parseLong(right.substring(0, j))) * outerRight;
+                long value = outerLeft * inner * outerRight;
+                String placed = left.substring(0, i) + "(" + left.substring(i) + "+" + right.substring(0, j) + ")" + right.substring(j);
                 if (bestValue < 0 || value < bestValue) {
                     bestValue = value;
-                    bestText = left.substring(0, i) + "(" + left.substring(i) + "+" + right.substring(0, j) + ")" + right.substring(j);
+                    bestText = placed;
                 }
             }
         }
