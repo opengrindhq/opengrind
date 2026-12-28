@@ -8,7 +8,9 @@ def ways_to_make_fair(nums: list[int]) -> int:
     for i, value in enumerate(nums):
         right_even = total_even - left_even - (value if i % 2 == 0 else 0)
         right_odd = total_odd - left_odd - (value if i % 2 == 1 else 0)
-        if left_even + right_even == left_odd + right_odd:
+        even_sum = left_even + right_even
+        odd_sum = left_odd + right_odd
+        if even_sum == odd_sum:
             count += 1
         if i % 2 == 0:
             left_even += value
