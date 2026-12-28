@@ -6,7 +6,8 @@
  */
 function maximumRobots(chargeTimes, runningCosts, budget) {
     const n = chargeTimes.length;
-    // Charge times still in the window, largest first, kept in an array with a head and a tail.
+    // Charges that can still be the window's largest, largest first. Equal charges all stay.
+    // The waiting ones are charges[head] to charges[tail - 1].
     const charges = new Array(n);
     let head = 0;
     let tail = 0;
@@ -14,19 +15,26 @@ function maximumRobots(chargeTimes, runningCosts, budget) {
     let runningSum = 0;
     let best = 0;
     for (let right = 0; right < n; right++) {
-        while (tail > head && charges[tail - 1] < chargeTimes[right]) {
-            tail--;
+        const charge = chargeTimes[right];
+        while (tail > head && charges[tail - 1] < charge) {
+            tail--; // smaller than charge, and its robot leaves sooner
         }
-        charges[tail++] = chargeTimes[right];
+        charges[tail++] = charge;
         runningSum += runningCosts[right];
-        while (tail > head && charges[head] + (right - left + 1) * runningSum > budget) {
-            if (chargeTimes[left] === charges[head]) {
-                head++;
+        let length = right - left + 1;
+        let top = charges[head];
+        let cost = top + length * runningSum;
+        while (cost > budget) {
+            if (chargeTimes[left] === top) {
+                head++; // the largest charge leaves with its robot
             }
             runningSum -= runningCosts[left];
             left++;
+            length--;
+            top = tail > head ? charges[head] : 0; // an empty window costs nothing
+            cost = top + length * runningSum;
         }
-        best = Math.max(best, right - left + 1);
+        best = Math.max(best, length);
     }
     return best;
 }
