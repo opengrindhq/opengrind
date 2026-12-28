@@ -25,7 +25,7 @@ Keep a range for the answer. `lo` starts at 0 and `hi` at the fullest bucket. Te
 - If enough arrives, the answer is `mid` or higher. Move `lo` up to `mid`.
 - If not, the answer is lower. Move `hi` down to `mid`.
 
-The picture below runs the first six rounds. Watch the white gap between green and grey: the answer never leaves it.
+The picture below runs the first six rounds. Watch the green and grey close in on each other. `lo` and `hi` in the table are their edges, and the answer stays between them.
 
 <figure data-figure="close-in"></figure>
 
@@ -37,7 +37,7 @@ Visiting every bucket in every round repeats the same additions. Sort the bucket
 
 Then store, for each place, the total water in the buckets before it. These totals are called prefix sums. With them, each side of the test takes one subtraction and one multiplication.
 
-The picture below runs the same six rounds. The blue totals are the ones each round reads.
+The picture below runs the same six rounds. The blue totals are the ones each round reads. The loss comes off last, before the two sides are compared.
 
 <figure data-figure="two-sums"></figure>
 
