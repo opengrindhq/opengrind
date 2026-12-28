@@ -17,9 +17,9 @@ class Solution {
             }
         }
         Map<String, Integer> counts = new HashMap<>();
-        for (int person = 0; person < n; person++) {
-            if (steps[person] != level) continue;
-            for (String video : new HashSet<>(watchedVideos.get(person))) {
+        for (int who = 0; who < n; who++) {
+            if (steps[who] != level) continue;
+            for (String video : new HashSet<>(watchedVideos.get(who))) {
                 counts.merge(video, 1, Integer::sum);
             }
         }
