@@ -20,6 +20,7 @@ The roads come as one flat list `roads`, read in groups of three: `a, b, toll` j
 
 - `2 <= n <= 20000`, where `n` is the length of `cost`
 - `0 <= cost[i] <= 10^4`
-- `len(roads)` is a multiple of 3 and at most `120000`
+- `len(roads)` is a multiple of 3 and at most `120000`; it may be 0
+- No road joins a city to itself
 - Every city number in `roads` is at least 0 and below `n`, and every toll is between 0 and `10^4`
 - `0 <= src < n` and `0 <= dst < n`

@@ -2,7 +2,7 @@
 
 The pass is best used where leaving is dear, but it doubles the charge of the next city. You can't tell from one city alone whether to use it now or keep it.
 
-The simplest method tries every trip, with the pass on each step in turn, and keeps the cheapest. It is correct. But the number of trips multiplies at every city, so with 20,000 cities it never finishes.
+The simplest method tries every trip that never repeats a city with the pass in the same state, and keeps the cheapest. It is correct, because such a repeat only adds cost. But the number of trips multiplies at every city, so with 20,000 cities it never finishes.
 
 ### Why one total per city is not enough
 
@@ -26,7 +26,7 @@ The picture below shows where each state leads.
 
 **Two trips compete only when they are in the same city with the pass in the same state.** Then every step from there costs both of them the same, so the smaller total wins. Treat each pair of city and state as a place of its own, and this is a plain shortest-path question again.
 
-Every step costs 0 or more. So the search can always take the smallest total not taken yet, try every road out of that city, and never come back to it. This is Dijkstra's algorithm, run on pairs. The picture below runs it on the same example. This time city 1 keeps both 9 and 11.
+Every step costs 0 or more. So the search can always take the smallest total not taken yet, try every road out of that city, and never take that city in that state again. This is Dijkstra's algorithm, run on pairs. The picture below runs it on the same example. This time city 1 keeps both 9 and 11.
 
 <figure data-figure="settle"></figure>
 
