@@ -20,14 +20,13 @@ def smallest_number(num: str, t: int) -> str:
         for y in range(threes + 1):
             if x == 0 and y == 0:
                 continue
-            choice = None
-            for d in (2, 3, 4, 6, 8, 9):
-                px, py = max(0, x - exp2[d]), max(0, y - exp3[d])
-                if (px, py) == (x, y):
-                    continue  # adds nothing to a need that is already met
-                cand = "".join(sorted(best[px][py] + str(d)))
-                if choice is None or (len(cand), cand) < (len(choice), choice):
-                    choice = cand
+            # Try each digit in turn on the best string for what that digit leaves.
+            options = [
+                "".join(sorted(best[max(0, x - exp2[d])][max(0, y - exp3[d])] + str(d)))
+                for d in (2, 3, 4, 6, 8, 9)
+                if (x and exp2[d]) or (y and exp3[d])  # d supplies something still missing
+            ]
+            choice = min(options, key=lambda s: (len(s), s))
             best[x][y] = choice
 
     length = len(num)
@@ -53,13 +52,14 @@ def smallest_number(num: str, t: int) -> str:
             continue
         room = length - i - 1
         for d in range(int(num[i]) + 1, 10):
-            x = max(0, twos - got2[i] - exp2[d])
-            y = max(0, threes - got3[i] - exp3[d])
-            f5 = max(0, fives - got5[i] - (d == 5))
-            f7 = max(0, sevens - got7[i] - (d == 7))
-            base = best[x][y]
-            if len(base) + f5 + f7 <= room:
-                return num[:i] + str(d) + fill(room, base, f5, f7)
+            left2 = max(0, twos - got2[i] - exp2[d])
+            left3 = max(0, threes - got3[i] - exp3[d])
+            left5 = max(0, fives - got5[i] - (d == 5))
+            left7 = max(0, sevens - got7[i] - (d == 7))
+            base = best[left2][left3]
+            needed = len(base) + left5 + left7
+            if needed <= room:
+                return num[:i] + str(d) + fill(room, base, left5, left7)
     # Otherwise the answer is longer than num.
     base = best[twos][threes]
     size = max(length + 1, len(base) + fives + sevens)
