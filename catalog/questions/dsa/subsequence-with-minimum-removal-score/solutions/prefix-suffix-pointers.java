@@ -7,8 +7,8 @@ class Solution {
         int count = 1;
         pre[0] = -1;
         int p = 0;
-        for (int a = 0; a < m; a++) {
-            while (p < n && s.charAt(p) != t.charAt(a)) p++;
+        for (int i = 0; i < m; i++) {
+            while (p < n && s.charAt(p) != t.charAt(i)) p++;
             if (p == n) break;
             pre[count++] = p;
             p++;
@@ -18,20 +18,26 @@ class Solution {
         int[] suf = new int[m + 1];
         Arrays.fill(suf, -2);
         suf[m] = n;
-        p = n - 1;
-        for (int b = m - 1; b >= 0; b--) {
-            while (p >= 0 && s.charAt(p) != t.charAt(b)) p--;
-            if (p < 0) break;
-            suf[b] = p;
-            p--;
+        int q = n - 1;
+        for (int j = m - 1; j >= 0; j--) {
+            while (q >= 0 && s.charAt(q) != t.charAt(j)) q--;
+            if (q < 0) break;
+            suf[j] = q;
+            q--;
         }
 
         // Keep t[:a] and t[b:], delete t[a:b]. Both a and the smallest valid b only move right.
         int best = m, b = 0;
         for (int a = 0; a < count; a++) {
+            int end = pre[a];
             b = Math.max(b, a);
-            while (suf[b] <= pre[a]) b++;
-            best = Math.min(best, b - a);
+            int start = suf[b];
+            while (start <= end) {
+                b++;
+                start = suf[b];
+            }
+            int gap = b - a;
+            best = Math.min(best, gap);
         }
         return best;
     }
