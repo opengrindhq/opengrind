@@ -3,12 +3,18 @@ class Solution {
         Map<Integer, Integer> freq = new HashMap<>();
         for (int x : nums) freq.merge(x, 1, Integer::sum);
         int n = nums.length;
+        int[] counts = new int[n]; // how often the value at each position appears
+        for (int i = 0; i < n; i++) counts[i] = freq.get(nums[i]);
         int[] result = new int[n];
-        Deque<Integer> stack = new ArrayDeque<>();
+        Arrays.fill(result, -1);
+        Deque<Integer> stack = new ArrayDeque<>(); // positions that can still be an answer, the nearest on top
         for (int i = n - 1; i >= 0; i--) {
-            int count = freq.get(nums[i]);
-            while (!stack.isEmpty() && freq.get(nums[stack.peek()]) <= count) stack.pop();
-            result[i] = stack.isEmpty() ? -1 : nums[stack.peek()];
+            // Position i is nearer to everyone on the left, and at least as high.
+            while (!stack.isEmpty() && counts[stack.peek()] <= counts[i]) stack.pop();
+            if (!stack.isEmpty()) {
+                int j = stack.peek();
+                result[i] = nums[j];
+            }
             stack.push(i);
         }
         return result;
