@@ -3,8 +3,9 @@ class Solution {
         int m = ranges.length;
         int[] marks = new int[n + 1];
         for (int[] r : ranges) {
-            marks[r[0]]++;
-            marks[r[1] + 1]--;
+            int left = r[0], past = r[1] + 1;
+            marks[left]++;
+            marks[past]--;
         }
         int[] freq = new int[m + 2];
         int coins = 0;
@@ -13,12 +14,15 @@ class Solution {
             freq[coins]++;
         }
         int[] atLeast = new int[m + 2];
-        for (int x = m; x >= 0; x--) {
-            atLeast[x] = atLeast[x + 1] + freq[x];
+        for (int top = m; top >= 0; top--) {
+            int more = atLeast[top + 1];
+            atLeast[top] = freq[top] + more;
         }
         int[] out = new int[queries.length];
-        for (int i = 0; i < queries.length; i++) {
-            out[i] = queries[i] <= m ? atLeast[queries[i]] : 0;
+        for (int q = 0; q < queries.length; q++) {
+            int x = queries[q];
+            int count = x <= m ? atLeast[x] : 0;
+            out[q] = count;
         }
         return out;
     }

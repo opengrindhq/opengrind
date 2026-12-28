@@ -8,8 +8,9 @@ function countAtLeast(n, ranges, queries) {
     const m = ranges.length;
     const marks = new Array(n + 1).fill(0);
     for (const [left, right] of ranges) {
+        const past = right + 1;
         marks[left]++;
-        marks[right + 1]--;
+        marks[past]--;
     }
     const freq = new Array(m + 2).fill(0);
     let coins = 0;
@@ -18,8 +19,14 @@ function countAtLeast(n, ranges, queries) {
         freq[coins]++;
     }
     const atLeast = new Array(m + 2).fill(0);
-    for (let x = m; x >= 0; x--) {
-        atLeast[x] = atLeast[x + 1] + freq[x];
+    for (let top = m; top >= 0; top--) {
+        const more = atLeast[top + 1];
+        atLeast[top] = freq[top] + more;
     }
-    return queries.map(x => (x <= m ? atLeast[x] : 0));
+    const out = [];
+    for (const x of queries) {
+        const count = x <= m ? atLeast[x] : 0;
+        out.push(count);
+    }
+    return out;
 }
