@@ -2,10 +2,12 @@ def sort_two_runs(arr):
     n = len(arr)
     # The order drops at most once, and that drop is where the second run starts.
     split = n
-    for i in range(1, n):
-        if arr[i] < arr[i - 1]:
-            split = i
+    for at in range(1, n):
+        previous = arr[at - 1]
+        if arr[at] < previous:
+            split = at
             break
+    # Copy both runs before writing: from here on, arr is overwritten from the front.
     first = arr[:split]
     second = arr[split:]
     i = j = k = 0
