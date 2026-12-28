@@ -12,7 +12,7 @@ The picture below does this for the queries `atop`, `op` and `cat`. Green marks 
 
 It is correct, because no pair is skipped. But 10,000 queries and 10,000 words make 100 million pairs, and each pair may take many letters to compare. That is O(Q × N × L) time for `Q` queries, `N` container words and `L` letters in a word. The space is O(1) besides the answer.
 
-Much of that work repeats. `hop`, `stop` and `top` all end in `op`, yet every query checks that ending three times.
+Much of that work repeats. `hop`, `stop` and `top` all end in `op`, yet a query ending in `op` compares those two letters three times, once for each word.
 
 ## Trie of words read from the end
 
@@ -44,6 +44,6 @@ Three mistakes break this:
 
 ### Cost
 
-Each container letter is one step down on the way in, and each query letter is at most one step on the way back. With `S` letters in both lists together, that is O(S) time: at most a million steps.
+Each container letter is one step down on the way in, and each query letter is at most one step down when it is looked up. With `S` letters in both lists together, that is O(S) time: at most a million steps.
 
 Each container letter adds at most one node, so the space is O(S) too. The C++, Java and JavaScript versions keep 26 child slots for each node, one for each letter of the alphabet. That is a fixed amount for each node.
