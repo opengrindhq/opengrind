@@ -8,42 +8,51 @@ class Solution {
 public:
     vector<bool> canMakePalindromeQueries(string s, vector<vector<int>>& queries) {
         int n = s.size(), half = n / 2;
-        // left[k][c]: count of letter c in s[0..k-1]; right[k][c]: count of c among their mirror partners.
+        // Position i of the first half is paired with position n - 1 - i of the second half.
+        // left[k]: how often each letter is in the first k pairs, first half; right[k]: the same for their partners.
         vector<array<int, 26>> left(half + 1), right(half + 1);
-        vector<int> bad(half + 1, 0);
+        vector<int> bad(half + 1, 0);  // bad[k]: mismatched pairs among the first k
         left[0].fill(0);
         right[0].fill(0);
         for (int i = 0; i < half; i++) {
-            char partner = s[n - 1 - i];
+            char top = s[i], bottom = s[n - 1 - i];
             left[i + 1] = left[i];
+            left[i + 1][top - 'a']++;
             right[i + 1] = right[i];
-            left[i + 1][s[i] - 'a']++;
-            right[i + 1][partner - 'a']++;
-            bad[i + 1] = bad[i] + (s[i] != partner);
+            right[i + 1][bottom - 'a']++;
+            bad[i + 1] = bad[i] + (top != bottom);
         }
-        auto inRange = [&](const vector<array<int, 26>>& pre, int lo, int hi, int ch) {
-            return lo < hi ? pre[hi][ch] - pre[lo][ch] : 0;
-        };
-        auto badIn = [&](int lo, int hi) { return lo < hi ? bad[hi] - bad[lo] : 0; };
 
-        vector<bool> answer;
+        vector<bool> answers;
         for (auto& q : queries) {
-            int aLo = q[0], aHi = q[1] + 1;
-            int bLo = n - 1 - q[3], bHi = n - q[2];
-            int xLo = max(aLo, bLo), xHi = min(aHi, bHi);
-            int touched = badIn(aLo, aHi) + badIn(bLo, bHi) - badIn(xLo, xHi);
-            if (touched != bad[half]) {
-                answer.push_back(false);
+            int firstLo = q[0], firstHi = q[1] + 1;
+            int secondLo = n - 1 - q[3], secondHi = n - q[2];  // the second range, as pairs
+            int bothLo = max(firstLo, secondLo);
+            int bothHi = max(bothLo, min(firstHi, secondHi));  // equal to bothLo when no pair is shared
+
+            // Pairs that no range touches must already match.
+            int firstBad = bad[firstHi] - bad[firstLo];
+            int secondBad = bad[secondHi] - bad[secondLo];
+            int inReach = firstBad + secondBad - (bad[bothHi] - bad[bothLo]);
+            if (inReach != bad[half]) {
+                answers.push_back(false);
                 continue;
             }
+
+            // What each range holds, minus what it owes to the pairs only it touches.
             bool ok = true;
-            for (int ch = 0; ch < 26 && ok; ch++) {
-                int needA = inRange(left, aLo, aHi, ch) - inRange(right, aLo, aHi, ch) + inRange(right, xLo, xHi, ch);
-                int needB = inRange(right, bLo, bHi, ch) - inRange(left, bLo, bHi, ch) + inRange(left, xLo, xHi, ch);
-                if (needA != needB || needA < 0) ok = false;
+            for (int k = 0; k < 26 && ok; k++) {
+                int firstHas = left[firstHi][k] - left[firstLo][k];
+                int firstOwes = right[firstHi][k] - right[firstLo][k] - (right[bothHi][k] - right[bothLo][k]);
+                int firstSpare = firstHas - firstOwes;
+                int secondHas = right[secondHi][k] - right[secondLo][k];
+                int secondOwes = left[secondHi][k] - left[secondLo][k] - (left[bothHi][k] - left[bothLo][k]);
+                int secondSpare = secondHas - secondOwes;
+                // A count below zero means a range owes a letter it does not hold.
+                ok = firstSpare == secondSpare && firstSpare >= 0;
             }
-            answer.push_back(ok);
+            answers.push_back(ok);
         }
-        return answer;
+        return answers;
     }
 };

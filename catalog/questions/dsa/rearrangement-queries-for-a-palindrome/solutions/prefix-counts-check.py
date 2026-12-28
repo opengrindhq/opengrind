@@ -1,41 +1,49 @@
 def can_make_palindrome_queries(s: str, queries: list[list[int]]) -> list[bool]:
     n = len(s)
     half = n // 2
-    # Each letter's count is a 20-bit field of one integer, so all 26 counts add and subtract in one step.
-    FIELD = 20
-    BIAS = 1 << 19
-    BIAS_ALL = sum(BIAS << (FIELD * k) for k in range(26))
-
-    def unit(ch):
-        return 1 << (FIELD * (ord(ch) - ord("a")))
+    letters = sorted(set(s))
+    place = {letter: k for k, letter in enumerate(letters)}
 
     # Position i of the first half is paired with position n - 1 - i of the second half.
-    left = [0] * (half + 1)   # letters of s[0:k]
-    right = [0] * (half + 1)  # the partner letters of the first k positions
-    bad = [0] * (half + 1)    # mismatched pairs among the first k positions
+    left = [[0] * len(letters)]   # left[k]: how often each letter is in the first k pairs, first half
+    right = [[0] * len(letters)]  # right[k]: the same for their partners in the second half
+    bad = [0]                     # bad[k]: mismatched pairs among the first k
     for i in range(half):
-        partner = s[n - 1 - i]
-        left[i + 1] = left[i] + unit(s[i])
-        right[i + 1] = right[i] + unit(partner)
-        bad[i + 1] = bad[i] + (s[i] != partner)
-
-    def span(prefix, lo, hi):
-        return prefix[hi] - prefix[lo] if lo < hi else 0
+        top, bottom = s[i], s[n - 1 - i]
+        left.append(left[i][:])
+        left[i + 1][place[top]] += 1
+        right.append(right[i][:])
+        right[i + 1][place[bottom]] += 1
+        bad.append(bad[i] + (top != bottom))
 
     answers = []
     for a, b, c, d in queries:
-        a_lo, a_hi = a, b + 1
-        b_lo, b_hi = n - 1 - d, n - c  # the second-half range, seen through the mirror
-        x_lo, x_hi = max(a_lo, b_lo), min(a_hi, b_hi)
+        first_lo, first_hi = a, b + 1
+        second_lo, second_hi = n - 1 - d, n - c  # the second range, as pairs
+        both_lo = max(first_lo, second_lo)
+        both_hi = max(both_lo, min(first_hi, second_hi))  # equal to both_lo when no pair is shared
+
         # Pairs that no range touches must already match.
-        touched = span(bad, a_lo, a_hi) + span(bad, b_lo, b_hi) - span(bad, x_lo, x_hi)
-        if touched != bad[half]:
+        first_bad = bad[first_hi] - bad[first_lo]
+        second_bad = bad[second_hi] - bad[second_lo]
+        in_reach = first_bad + second_bad - (bad[both_hi] - bad[both_lo])
+        if in_reach != bad[half]:
             answers.append(False)
             continue
-        # The letters the first range must hold, against the letters the second range must hold.
-        need_a = span(left, a_lo, a_hi) - span(right, a_lo, a_hi) + span(right, x_lo, x_hi)
-        need_b = span(right, b_lo, b_hi) - span(left, b_lo, b_hi) + span(left, x_lo, x_hi)
-        # A negative count means a range would have to give away a letter it does not have.
-        enough = ((need_a + BIAS_ALL) & BIAS_ALL) == BIAS_ALL
-        answers.append(need_a == need_b and enough)
+
+        # What each range holds, minus what it owes to the pairs only it touches.
+        first_has = [hi - lo for hi, lo in zip(left[first_hi], left[first_lo])]
+        first_owes = [
+            (hi - lo) - (both_end - both_start)
+            for hi, lo, both_end, both_start in zip(right[first_hi], right[first_lo], right[both_hi], right[both_lo])
+        ]
+        first_spare = [has - owes for has, owes in zip(first_has, first_owes)]
+        second_has = [hi - lo for hi, lo in zip(right[second_hi], right[second_lo])]
+        second_owes = [
+            (hi - lo) - (both_end - both_start)
+            for hi, lo, both_end, both_start in zip(left[second_hi], left[second_lo], left[both_hi], left[both_lo])
+        ]
+        second_spare = [has - owes for has, owes in zip(second_has, second_owes)]
+        # A count below zero means a range owes a letter it does not hold.
+        answers.append(first_spare == second_spare and min(first_spare) >= 0)
     return answers
