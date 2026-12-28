@@ -1,8 +1,12 @@
 You are given a grid of booleans with `n` rows and `m` columns. `grid[r][c]` is true when that cell is usable, and false when it is not.
 
-Find two axis-aligned squares that have the same side length `s`, where every cell of each square is usable, and where the two squares share no cell. Return the largest `s` for which this is possible.
+A square of side `s` covers `s` rows by `s` columns of neighbouring cells, and all of them must be usable. Find two squares that have the same side and share no cell. They may touch.
 
-If there are no two such squares, even of side 1, return 0.
+Return the largest side for which two such squares exist. If there are none, even of side 1, return 0.
+
+In the grid below, only one square of side 3 fits. Two squares of side 2 fit, so the answer is 2.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

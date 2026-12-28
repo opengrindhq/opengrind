@@ -1,41 +1,60 @@
-function splitBest(br, tl) {
-    const n = br.length;
-    const top = new Array(n + 1).fill(0);
-    const bottom = new Array(n + 1).fill(0);
-    for (let r = 1; r <= n; r++) top[r] = Math.max(top[r - 1], Math.max(...br[r - 1]));
-    for (let r = n - 1; r >= 0; r--) bottom[r] = Math.max(bottom[r + 1], Math.max(...tl[r]));
+function splitBest(ending, starting) {
+    const lines = ending.length;
+    // before[cut]: the largest square inside the first `cut` lines.
+    const before = new Array(lines + 1).fill(0);
+    for (let line = 1; line <= lines; line++) {
+        before[line] = Math.max(before[line - 1], ...ending[line - 1]);
+    }
+    // after[cut]: the largest square inside the other lines.
+    const after = new Array(lines + 1).fill(0);
+    for (let line = lines - 1; line >= 0; line--) {
+        after[line] = Math.max(after[line + 1], ...starting[line]);
+    }
     let best = 0;
-    for (let r = 1; r < n; r++) best = Math.max(best, Math.min(top[r], bottom[r]));
+    for (let cut = 1; cut < lines; cut++) {
+        const sideBefore = before[cut];
+        const sideAfter = after[cut];
+        const pair = Math.min(sideBefore, sideAfter);
+        best = Math.max(best, pair);
+    }
     return best;
 }
 
-function transposeInts(g) {
-    return g[0].map((_, j) => g.map(row => row[j]));
+function transpose(table) {
+    return table[0].map((_, c) => table.map(row => row[c]));
 }
 
 function largestSquarePair(grid) {
-    const n = grid.length, m = grid[0].length;
-    const br = Array.from({length: n}, () => new Array(m).fill(0));
-    const tl = Array.from({length: n}, () => new Array(m).fill(0));
-    for (let i = 0; i < n; i++) {
-        for (let j = 0; j < m; j++) {
-            if (grid[i][j]) {
-                const up = i > 0 ? br[i - 1][j] : 0;
-                const left = j > 0 ? br[i][j - 1] : 0;
-                const diag = i > 0 && j > 0 ? br[i - 1][j - 1] : 0;
-                br[i][j] = Math.min(up, left, diag) + 1;
+    const rows = grid.length, cols = grid[0].length;
+    // ends[r][c]: side of the largest usable square whose bottom-right cell is (r, c).
+    const ends = Array.from({length: rows}, () => new Array(cols).fill(0));
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+            if (grid[r][c]) {
+                let smallest = 0;
+                if (r > 0 && c > 0) {
+                    const up = ends[r - 1][c];
+                    const left = ends[r][c - 1];
+                    const upLeft = ends[r - 1][c - 1];
+                    smallest = Math.min(up, left, upLeft);
+                }
+                ends[r][c] = smallest + 1;
             }
         }
     }
-    for (let i = n - 1; i >= 0; i--) {
-        for (let j = m - 1; j >= 0; j--) {
+    // starts[i][j]: the same, for the square whose top-left cell is (i, j).
+    const starts = Array.from({length: rows}, () => new Array(cols).fill(0));
+    for (let i = rows - 1; i >= 0; i--) {
+        for (let j = cols - 1; j >= 0; j--) {
             if (grid[i][j]) {
-                const down = i + 1 < n ? tl[i + 1][j] : 0;
-                const right = j + 1 < m ? tl[i][j + 1] : 0;
-                const diag = i + 1 < n && j + 1 < m ? tl[i + 1][j + 1] : 0;
-                tl[i][j] = Math.min(down, right, diag) + 1;
+                starts[i][j] = 1;
+                if (i + 1 < rows && j + 1 < cols) {
+                    starts[i][j] += Math.min(starts[i + 1][j], starts[i][j + 1], starts[i + 1][j + 1]);
+                }
             }
         }
     }
-    return Math.max(splitBest(br, tl), splitBest(transposeInts(br), transposeInts(tl)));
+    const byRows = splitBest(ends, starts);
+    const byCols = splitBest(transpose(ends), transpose(starts));
+    return Math.max(byRows, byCols);
 }
