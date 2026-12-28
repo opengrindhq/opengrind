@@ -13,7 +13,8 @@ function unservedCustomers(customer_ids, quantities, bids, times, inventory) {
     let hi = quantities.reduce((m, q) => Math.max(m, q), 0);
     while (lo < hi) {
         const mid = Math.floor((lo + hi + 1) / 2);
-        if (unitsNeeded(mid) <= inventory) lo = mid;
+        const needed = unitsNeeded(mid);
+        if (needed <= inventory) lo = mid;
         else hi = mid - 1;
     }
     const got = quantities.map((q) => Math.min(q, lo));
