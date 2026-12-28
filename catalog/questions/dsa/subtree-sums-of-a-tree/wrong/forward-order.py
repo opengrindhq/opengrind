@@ -14,5 +14,6 @@ def subtree_sums(root: TreeNode) -> list[int]:
         i += 1
     sums = [node.val for node in nodes]
     for i in range(1, len(nodes)):
-        sums[parents[i]] += sums[i]
+        parent = parents[i]
+        sums[parent] += sums[i]
     return sums
