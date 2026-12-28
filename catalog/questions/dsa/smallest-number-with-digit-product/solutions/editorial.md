@@ -20,13 +20,13 @@ Both rounds favour big digits. A bigger digit does more of the product, so fewer
 
 So try the digits from 9 down to 2. Take each one as often as it divides what is left. Taking the best-looking choice at each step, and never undoing it, is called a greedy algorithm.
 
-Watch the two boxes under the row of digits. The digits taken, times what is left, always make 24.
+Watch the digits taken and what is left, under the row. Multiplied together, they always make 24.
 
 <figure data-figure="from-nine"></figure>
 
 The digits come out biggest first, so sort them before joining them into a number.
 
-### When the answer is 0
+### Answers of 0, and n = 1
 
 Digits can only bring in the primes 2, 3, 5 and 7. If `n` holds any other prime, something above 1 is left at the end. The next picture shows it on 275, which is 5 × 5 × 11.
 
