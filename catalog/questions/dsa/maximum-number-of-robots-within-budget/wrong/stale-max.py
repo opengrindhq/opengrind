@@ -1,5 +1,5 @@
 def maximum_robots(charge_times: list[int], running_costs: list[int], budget: int) -> int:
-    # Wrong on purpose: the largest charge only ever grows, so a robot that has left the run still counts.
+    # Wrong on purpose: the largest charge only ever grows, so a robot that has left the block still counts.
     best = 0
     left = 0
     running_sum = 0
