@@ -5,19 +5,21 @@ using namespace std;
 class Solution {
 public:
     string getSmallestString(string s, int k) {
-        for (char& ch : s) {
-            int c = ch - 'a';
-            // The cheaper way to reach 'a' from this letter, going round the loop the shorter way.
-            int cost = min(c, 26 - c);
+        string out;
+        for (char ch : s) {
+            int down = ch - 'a';  // steps to 'a' back through the alphabet
+            int up = 26 - down;   // steps to 'a' forward, past 'z'
+            int cost = min(down, up);
             if (cost <= k) {
-                ch = 'a';
+                out += 'a';
                 k -= cost;
             } else {
-                // Too dear to reach 'a', so move down the alphabet by all the budget left.
-                ch = (char)('a' + c - k);
+                // 'a' is out of reach both ways, so go back by all the budget left.
+                int lowest = down - k;
+                out += (char)('a' + lowest);
                 k = 0;
             }
         }
-        return s;
+        return out;
     }
 };
