@@ -1,8 +1,10 @@
-You are given a list `words` of lowercase strings, indexed from 0.
+You are given a list `words` of lowercase words, indexed from 0. The same word may appear more than once.
 
-A word `a` is a prefix-and-suffix of a word `b` when `a` is both the start and the end of `b`. For example, `nan` is a prefix-and-suffix of `nanan`, but `nab` is not. A word counts as a prefix-and-suffix of itself.
+Count the pairs of indices `(i, j)` with `i < j` where `words[j]` both starts and ends with `words[i]`. The two places may overlap: `nanan` starts and ends with `nan`. Two equal words count too, because a word starts and ends with itself.
 
-Count the index pairs `(i, j)` with `i < j` for which `words[i]` is a prefix-and-suffix of `words[j]`. Return that count.
+<figure data-figure="question"></figure>
+
+Return the number of pairs. It can be larger than a 32-bit integer holds.
 
 ## Constraints
 

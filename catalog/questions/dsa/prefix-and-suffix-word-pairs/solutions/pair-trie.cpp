@@ -14,22 +14,26 @@ public:
         vector<Node> pool(1);  // pool[0] is the root
         long long total = 0;
         for (const string& word : words) {
-            int n = word.size(), cur = 0;
+            int n = word.size(), node = 0;
             for (int k = 0; k < n; k++) {
-                int key = (unsigned char)word[k] * 256 + (unsigned char)word[n - 1 - k];
-                auto it = pool[cur].next.find(key);
+                char front = word[k], back = word[n - 1 - k];
+                int key = front * 256 + back;
+                auto it = pool[node].next.find(key);
+                bool isNew = it == pool[node].next.end();
                 int child;
-                if (it == pool[cur].next.end()) {
+                if (isNew) {
                     child = (int)pool.size();
                     pool.push_back(Node());
-                    pool[cur].next[key] = child;
+                    pool[node].next[key] = child;
                 } else {
                     child = it->second;
                 }
-                cur = child;
-                total += pool[cur].ends;
+                node = child;
+                // Each earlier word that stops here is both the start and the end of this word.
+                long long ends = pool[node].ends;
+                total += ends;
             }
-            pool[cur].ends++;
+            pool[node].ends++;
         }
         return total;
     }
