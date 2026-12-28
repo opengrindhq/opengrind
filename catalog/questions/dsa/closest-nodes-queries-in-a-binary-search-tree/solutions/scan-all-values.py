@@ -12,5 +12,7 @@ def closest_nodes(root, queries):
     for q in queries:
         below = [v for v in values if v <= q]
         above = [v for v in values if v >= q]
-        answer.append([max(below) if below else -1, min(above) if above else -1])
+        lower = max(below) if below else -1
+        upper = min(above) if above else -1
+        answer.append([lower, upper])
     return answer

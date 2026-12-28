@@ -1,4 +1,5 @@
 function closestNodes(root, queries) {
+    // Read the tree smallest value first: left side, node, right side.
     const values = [];
     const stack = [];
     let node = root;
@@ -7,33 +8,42 @@ function closestNodes(root, queries) {
             stack.push(node);
             node = node.left;
         }
-        node = stack.pop();
-        values.push(node.val);
-        node = node.right;
+        const current = stack.pop();
+        values.push(current.val);
+        node = current.right;
     }
+
     // How many values are at most q.
     const countAtMost = (q) => {
         let lo = 0, hi = values.length;
         while (lo < hi) {
             const mid = (lo + hi) >> 1;
-            if (values[mid] <= q) lo = mid + 1; else hi = mid;
+            const value = values[mid];
+            if (value <= q) lo = mid + 1;
+            else hi = mid;
         }
         return lo;
     };
-    // Index of the first value that is at least q.
+
+    // Position of the first value that is at least q.
     const firstAtLeast = (q) => {
         let lo = 0, hi = values.length;
         while (lo < hi) {
             const mid = (lo + hi) >> 1;
-            if (values[mid] < q) lo = mid + 1; else hi = mid;
+            const value = values[mid];
+            if (value < q) lo = mid + 1;
+            else hi = mid;
         }
         return lo;
     };
-    return queries.map((q) => {
-        const above = countAtMost(q);
-        const atLeast = firstAtLeast(q);
-        const lower = above === 0 ? -1 : values[above - 1];
-        const upper = atLeast === values.length ? -1 : values[atLeast];
-        return [lower, upper];
-    });
+
+    const answer = [];
+    for (const q of queries) {
+        const count = countAtMost(q);
+        const lower = count > 0 ? values[count - 1] : -1;
+        const first = firstAtLeast(q);
+        const upper = first < values.length ? values[first] : -1;
+        answer.push([lower, upper]);
+    }
+    return answer;
 }
