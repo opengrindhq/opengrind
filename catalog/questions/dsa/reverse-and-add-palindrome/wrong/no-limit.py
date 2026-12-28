@@ -3,8 +3,10 @@ def reverse_and_add(n: int) -> int:
     cur = n
     for _ in range(1000):
         s = str(cur)
-        if s == s[::-1]:
+        back = s[::-1]
+        if s == back:
             return cur
-        cur += int(s[::-1])
+        reverse = int(back)
+        cur += reverse
     s = str(cur)
     return cur if s == s[::-1] else -1

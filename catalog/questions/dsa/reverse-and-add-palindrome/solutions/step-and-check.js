@@ -4,13 +4,17 @@
  */
 function reverseAndAdd(n) {
     const limit = 4294967295;
+    const most = 1000;  // additions allowed
     let cur = n;
-    for (let step = 0; ; step++) {
+    let step = 0;  // additions made so far
+    while (true) {
         const s = String(cur);
-        const r = s.split('').reverse().join('');
-        if (s === r) return cur;
-        if (step === 1000) return -1;
-        cur += Number(r);
+        const back = s.split('').reverse().join('');
+        if (s === back) return cur;
+        if (step === most) return -1;
+        const reverse = Number(back);  // leading zeros disappear here
+        cur += reverse;
+        step++;
         if (cur > limit) return -1;
     }
 }
