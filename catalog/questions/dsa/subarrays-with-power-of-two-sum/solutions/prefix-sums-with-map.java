@@ -10,9 +10,12 @@ class Solution {
         List<int[]> found = new ArrayList<>();
         for (int j = 1; j < prefix.length; j++) {
             long s = prefix[j];
+            int end = j - 1;
             for (long p : powers) {
                 if (p > s) break;
-                for (int i : seen.getOrDefault(s - p, List.of())) found.add(new int[]{i, j - 1});
+                long need = s - p;
+                List<Integer> starts = seen.getOrDefault(need, List.of());
+                for (int start : starts) found.add(new int[]{start, end});
             }
             seen.computeIfAbsent(s, k -> new ArrayList<>()).add(j);
         }

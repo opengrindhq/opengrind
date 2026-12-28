@@ -16,11 +16,13 @@ public:
         vector<vector<int>> result;
         for (int j = 1; j < (int)prefix.size(); j++) {
             long long s = prefix[j];
+            int end = j - 1;
             for (long long p : powers) {
                 if (p > s) break;
-                auto it = seen.find(s - p);
-                if (it != seen.end())
-                    for (int i : it->second) result.push_back({i, j - 1});
+                long long need = s - p;
+                auto starts = seen.find(need);
+                if (starts != seen.end())
+                    for (int start : starts->second) result.push_back({start, end});
             }
             seen[s].push_back(j);
         }
