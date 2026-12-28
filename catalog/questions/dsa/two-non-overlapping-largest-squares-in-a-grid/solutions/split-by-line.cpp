@@ -4,49 +4,60 @@ using namespace std;
 
 class Solution {
 public:
-    int splitBest(const vector<vector<int>>& br, const vector<vector<int>>& tl) {
-        int n = br.size();
-        vector<int> top(n + 1, 0), bottom(n + 1, 0);
-        for (int r = 1; r <= n; r++) {
-            int mx = 0;
-            for (int v : br[r - 1]) mx = max(mx, v);
-            top[r] = max(top[r - 1], mx);
-        }
-        for (int r = n - 1; r >= 0; r--) {
-            int mx = 0;
-            for (int v : tl[r]) mx = max(mx, v);
-            bottom[r] = max(bottom[r + 1], mx);
-        }
+    int splitBest(const vector<vector<int>>& ending, const vector<vector<int>>& starting) {
+        int lines = ending.size();
+        // before[cut]: the largest square inside the first `cut` lines.
+        vector<int> before(lines + 1, 0);
+        for (int line = 1; line <= lines; line++)
+            before[line] = max(before[line - 1], *max_element(ending[line - 1].begin(), ending[line - 1].end()));
+        // after[cut]: the largest square inside the other lines.
+        vector<int> after(lines + 1, 0);
+        for (int line = lines - 1; line >= 0; line--)
+            after[line] = max(after[line + 1], *max_element(starting[line].begin(), starting[line].end()));
         int best = 0;
-        for (int r = 1; r < n; r++) best = max(best, min(top[r], bottom[r]));
+        for (int cut = 1; cut < lines; cut++) {
+            int sideBefore = before[cut];
+            int sideAfter = after[cut];
+            int pair = min(sideBefore, sideAfter);
+            best = max(best, pair);
+        }
         return best;
     }
 
+    vector<vector<int>> transpose(const vector<vector<int>>& table) {
+        vector<vector<int>> turned(table[0].size(), vector<int>(table.size()));
+        for (size_t r = 0; r < table.size(); r++)
+            for (size_t c = 0; c < table[0].size(); c++) turned[c][r] = table[r][c];
+        return turned;
+    }
+
     int largestSquarePair(vector<vector<bool>>& grid) {
-        int n = grid.size(), m = grid[0].size();
-        vector<vector<int>> br(n, vector<int>(m, 0)), tl(n, vector<int>(m, 0));
-        for (int i = 0; i < n; i++)
-            for (int j = 0; j < m; j++)
-                if (grid[i][j]) {
-                    int up = i > 0 ? br[i - 1][j] : 0;
-                    int left = j > 0 ? br[i][j - 1] : 0;
-                    int diag = i > 0 && j > 0 ? br[i - 1][j - 1] : 0;
-                    br[i][j] = min(up, min(left, diag)) + 1;
+        int rows = grid.size(), cols = grid[0].size();
+        // ends[r][c]: side of the largest usable square whose bottom-right cell is (r, c).
+        vector<vector<int>> ends(rows, vector<int>(cols, 0));
+        for (int r = 0; r < rows; r++)
+            for (int c = 0; c < cols; c++)
+                if (grid[r][c]) {
+                    int smallest = 0;
+                    if (r > 0 && c > 0) {
+                        int up = ends[r - 1][c];
+                        int left = ends[r][c - 1];
+                        int upLeft = ends[r - 1][c - 1];
+                        smallest = min(up, min(left, upLeft));
+                    }
+                    ends[r][c] = smallest + 1;
                 }
-        for (int i = n - 1; i >= 0; i--)
-            for (int j = m - 1; j >= 0; j--)
+        // starts[i][j]: the same, for the square whose top-left cell is (i, j).
+        vector<vector<int>> starts(rows, vector<int>(cols, 0));
+        for (int i = rows - 1; i >= 0; i--)
+            for (int j = cols - 1; j >= 0; j--)
                 if (grid[i][j]) {
-                    int down = i + 1 < n ? tl[i + 1][j] : 0;
-                    int right = j + 1 < m ? tl[i][j + 1] : 0;
-                    int diag = i + 1 < n && j + 1 < m ? tl[i + 1][j + 1] : 0;
-                    tl[i][j] = min(down, min(right, diag)) + 1;
+                    starts[i][j] = 1;
+                    if (i + 1 < rows && j + 1 < cols)
+                        starts[i][j] += min(starts[i + 1][j], min(starts[i][j + 1], starts[i + 1][j + 1]));
                 }
-        vector<vector<int>> brT(m, vector<int>(n, 0)), tlT(m, vector<int>(n, 0));
-        for (int i = 0; i < n; i++)
-            for (int j = 0; j < m; j++) {
-                brT[j][i] = br[i][j];
-                tlT[j][i] = tl[i][j];
-            }
-        return max(splitBest(br, tl), splitBest(brT, tlT));
+        int byRows = splitBest(ends, starts);
+        int byCols = splitBest(transpose(ends), transpose(starts));
+        return max(byRows, byCols);
     }
 };
