@@ -1,22 +1,29 @@
 class Solution {
+    // memo[i][j] says whether s[i..j-1] can be filled into a balanced sequence; null means not worked out yet.
+    private Boolean[][] memo;
+
     public boolean canBalance(String s) {
         int n = s.length();
-        Boolean[][] memo = new Boolean[n + 1][n + 1];
-        return solve(s, 0, n, memo);
+        memo = new Boolean[n + 1][n + 1];
+        return solve(s, 0, n);
     }
 
-    private boolean solve(String s, int i, int j, Boolean[][] memo) {
+    private boolean solve(String s, int i, int j) {
         if (i == j) return true;
         if ((j - i) % 2 == 1) return false;
         if (memo[i][j] != null) return memo[i][j];
-        boolean result = false;
-        for (int k = i + 1; k < j && !result; k += 2) {
-            if (compatible(s.charAt(i), s.charAt(k)) && solve(s, i + 1, k, memo) && solve(s, k + 1, j, memo)) {
-                result = true;
-            }
+        for (int k = i + 1; k < j; k += 2) {
+            // Pair s[i] with s[k]. That leaves two parts: inner..k-1 inside the pair and rest..j-1 after it.
+            char first = s.charAt(i), partner = s.charAt(k);
+            int inner = i + 1, rest = k + 1;
+            boolean fits = compatible(first, partner);
+            boolean inside = fits && solve(s, inner, k);
+            boolean after = inside && solve(s, rest, j);
+            boolean works = fits && inside && after;
+            memo[i][j] = works;
+            if (works) break;
         }
-        memo[i][j] = result;
-        return result;
+        return memo[i][j];
     }
 
     private boolean compatible(char a, char b) {

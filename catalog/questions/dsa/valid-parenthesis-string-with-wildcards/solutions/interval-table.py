@@ -1,6 +1,7 @@
 def can_balance(s: str) -> bool:
     n = len(s)
-    memo = {}
+    # memo[i][j] says whether s[i:j] can be filled into a balanced sequence.
+    memo = [[None] * (n + 1) for _ in range(n + 1)]
     pairs = {'(': ')', '[': ']', '{': '}'}
 
     def compatible(a, b):
@@ -9,19 +10,22 @@ def can_balance(s: str) -> bool:
         return pairs.get(a) == b
 
     def solve(i, j):
-        # Can s[i:j] be filled into a balanced sequence?
         if i == j:
             return True
         if (j - i) % 2:
             return False
-        if (i, j) in memo:
-            return memo[(i, j)]
-        result = False
+        if memo[i][j] is not None:
+            return memo[i][j]
         for k in range(i + 1, j, 2):
-            if compatible(s[i], s[k]) and solve(i + 1, k) and solve(k + 1, j):
-                result = True
+            # Pair s[i] with s[k]. That leaves two parts: s[inner:k] inside the pair and s[rest:j] after it.
+            first, partner = s[i], s[k]
+            inner, rest = i + 1, k + 1
+            fits = compatible(first, partner)
+            inside = fits and solve(inner, k)
+            after = inside and solve(rest, j)
+            works = memo[i][j] = fits and inside and after
+            if works:
                 break
-        memo[(i, j)] = result
-        return result
+        return memo[i][j]
 
     return solve(0, n)
