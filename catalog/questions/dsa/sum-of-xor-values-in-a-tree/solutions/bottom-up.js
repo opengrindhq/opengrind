@@ -8,12 +8,16 @@ function sumSubtreeXor(parent, value) {
     }
     const order = [root];
     for (let k = 0; k < order.length; k++) {
-        for (const c of children[order[k]]) order.push(c);
+        const u = order[k];
+        for (const c of children[u]) order.push(c);
     }
     const sub = value.slice();
     for (let k = n - 1; k >= 0; k--) {
         const v = order[k];
-        if (parent[v] !== -1) sub[parent[v]] ^= sub[v];
+        if (v !== root) {
+            const up = parent[v];
+            sub[up] ^= sub[v];
+        }
     }
     let total = 0;
     for (const x of sub) total += x;
