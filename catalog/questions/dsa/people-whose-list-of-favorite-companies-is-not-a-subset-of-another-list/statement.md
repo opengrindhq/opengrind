@@ -1,8 +1,10 @@
 You are given `favorite_companies`, where `favorite_companies[i]` is the list of companies that person `i` likes. People are numbered from `0`.
 
-A list is inside another list when every company in the first list also appears in the second list.
+One list is inside another when every company in the first also appears in the second. The order of the companies doesn't matter.
 
-Return the indices of the people whose list is not inside any other person's list. Return them in increasing order.
+<figure data-figure="question"></figure>
+
+Return the indices of the people whose list is not inside any other person's list, in increasing order.
 
 ## Constraints
 
