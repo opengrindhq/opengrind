@@ -15,4 +15,9 @@ def sum_of_maximums(nums: list[int]) -> int:
             stack.pop()
         right[i] = (stack[-1] if stack else n) - i
         stack.append(i)
-    return sum(nums[i] * left[i] * right[i] for i in range(n))
+    total = 0
+    for k in range(n):
+        pieces = left[k] * right[k]
+        added = nums[k] * pieces
+        total += added
+    return total
