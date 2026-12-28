@@ -3,18 +3,19 @@ function closestPairSum(arr, x) {
     let best = null;
     let bestGap = Infinity;
     while (left < right) {
-        const total = arr[left] + arr[right];
+        const low = arr[left], high = arr[right];  // the smallest and largest values still in play
+        const total = low + high;
         const gap = Math.abs(total - x);
         if (gap < bestGap) {
             bestGap = gap;
-            best = [arr[left], arr[right]];
+            best = [low, high];
         }
         if (total < x) {
-            left++;
+            left++;  // low with any other partner sums no higher
         } else if (total > x) {
-            right--;
+            right--;  // high with any other partner sums no lower
         } else {
-            break;
+            break;  // a gap of 0 can't be beaten
         }
     }
     return best;
