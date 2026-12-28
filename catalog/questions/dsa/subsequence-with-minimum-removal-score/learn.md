@@ -21,9 +21,9 @@ As the kept prefix grows, it ends later in `s`. A suffix that started too early 
 
 ## Traps
 
-- **Keeping the longest prefix and deleting the rest.** Ask what happens when the first letter of `t` is missing from `s`. Let them run `trap-keep-the-tail`.
+- **Keeping the longest prefix and deleting the rest.** Ask what happens when the first letter of t is missing from s. Let them run `trap-keep-the-tail`.
 - **Letting the prefix and the suffix use the same letter of s.** Ask whether the suffix may start exactly where the prefix ends. Let them run `all-same-letters`.
-- **Letting b fall behind a.** Ask what the gap means when a letter of `t` is in both kept parts. Let them run `spare-letter`.
+- **Letting b fall behind a.** Ask what the gap means when a letter of t is in both kept parts. Let them run `spare-letter`.
 - **Counting the deleted letters.** Ask what a kept letter between two deleted ones does to the score. Let them run `tail-sweep`.
 - **Treating a suffix that can't fit as one that can.** Ask what the list should hold for it. Let them run `single-miss`.
 
