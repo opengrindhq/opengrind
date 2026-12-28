@@ -12,16 +12,19 @@ class Solution {
         long[] dist = new long[n + 1];
         Arrays.fill(dist, Long.MAX_VALUE / 4);
         dist[n] = 0;
-        PriorityQueue<long[]> pq = new PriorityQueue<>((a, b) -> Long.compare(a[0], b[0]));
-        pq.add(new long[]{0, n});
-        while (!pq.isEmpty()) {
-            long[] top = pq.poll();
+        PriorityQueue<long[]> heap = new PriorityQueue<>((a, b) -> Long.compare(a[0], b[0]));
+        heap.add(new long[]{0, n});
+        while (!heap.isEmpty()) {
+            long[] top = heap.poll();
+            long d = top[0];
             int u = (int) top[1];
-            if (top[0] > dist[u]) continue;
+            if (d > dist[u]) continue; // Out of date: a shorter distance for u was already handled.
             for (int[] edge : graph.get(u)) {
-                if (dist[u] + edge[1] < dist[edge[0]]) {
-                    dist[edge[0]] = dist[u] + edge[1];
-                    pq.add(new long[]{dist[edge[0]], edge[0]});
+                int v = edge[0];
+                long through = d + edge[1];
+                if (through < dist[v]) {
+                    dist[v] = through;
+                    heap.add(new long[]{through, v});
                 }
             }
         }
@@ -32,11 +35,11 @@ class Solution {
         Arrays.sort(order, (a, b) -> Long.compare(dist[a], dist[b]));
         long[] ways = new long[n + 1];
         ways[n] = 1;
-        for (int u : order) {
-            if (u == n) continue;
-            for (int[] edge : graph.get(u)) {
-                if (dist[edge[0]] < dist[u]) {
-                    ways[u] = (ways[u] + ways[edge[0]]) % MOD;
+        for (int node : order) {
+            for (int[] edge : graph.get(node)) {
+                int nxt = edge[0];
+                if (dist[nxt] < dist[node]) {
+                    ways[node] = (ways[node] + ways[nxt]) % MOD;
                 }
             }
         }
