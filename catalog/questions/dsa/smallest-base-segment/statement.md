@@ -1,6 +1,10 @@
-A base segment is a string of exactly `segmentSize` lowercase letters. Writing it out `k` times in a row gives a string of length `k * segmentSize`. A base segment covers `missingData` with `k` copies when, for every letter, that long string has at least as many copies of the letter as `missingData` has.
+A base segment is a string of exactly `segmentSize` lowercase letters. We write it out `k` times in a row, which gives a string of `k * segmentSize` letters. These `k` copies cover `missingData` if, for every letter, the long string has at least as many of that letter as `missingData` has. The order of the letters in `missingData` doesn't matter, and extra letters are allowed.
 
-Find the fewest copies `k` that any base segment needs to cover `missingData`. Among all base segments that cover it with that many copies, return the lexicographically smallest one. If no base segment can cover `missingData`, return the string `-1`.
+Find the smallest `k` for which some base segment covers `missingData`. Return the base segment that covers it with `k` copies. If several do, return the lexicographically smallest one, the one that comes first in dictionary order.
+
+If no base segment can cover `missingData`, however many copies are used, return the string `-1`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
