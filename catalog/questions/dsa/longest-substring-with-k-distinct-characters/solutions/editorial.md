@@ -30,7 +30,7 @@ In the picture below, each step settles a whole column: every substring with the
 
 ### Why nothing is missed
 
-Look at one column after step 2. Every start before `left` has too many different letters. So the window is the longest substring ending there that doesn't have too many.
+Look at one column once `left` has moved. Every start before `left` has too many different letters. So the window is the longest substring ending there that doesn't have too many.
 
 - **It holds exactly `k`.** Then nothing longer that ends there counts, and this is the one to measure.
 - **It holds fewer than `k`.** A later start only drops letters, so it can't hold more. Nothing that ends there counts.
