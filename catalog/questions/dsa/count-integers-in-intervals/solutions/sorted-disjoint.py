@@ -1,32 +1,33 @@
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 
 
 class CountIntervals:
     def __init__(self):
-        # Stored intervals, sorted and disjoint. starts holds their left ends in order and end_of maps
-        # each left end to its right end; bisect finds the spot and one insert or slice makes room.
+        # Piece i runs from starts[i] to ends[i]. Pieces are sorted, and no two share an integer.
         self.starts = []
-        self.end_of = {}
-        self.total = 0
+        self.ends = []
+        self.total = 0  # how many integers the pieces hold
 
     def add(self, left, right):
-        starts, end_of = self.starts, self.end_of
-        p = bisect_right(starts, left) - 1  # last stored interval starting at or before left
-        first = p if p >= 0 and end_of[starts[p]] >= left else p + 1  # first one that reaches left
-        last = bisect_right(starts, right)  # stored intervals before last start at or before right
-        if first == last:
+        starts, ends = self.starts, self.ends
+        first = bisect_left(ends, left)  # first piece that ends at left or later
+        stop = bisect_right(starts, right)  # first piece that starts after right
+        if first == stop:
+            gained = right - left + 1
             starts.insert(first, left)
-            end_of[left] = right
-            self.total += right - left + 1
-            return
-        lo = min(left, starts[first])
-        hi = max(right, end_of[starts[last - 1]])
-        removed = 0
-        for s in starts[first:last]:
-            removed += end_of.pop(s) - s + 1
-        starts[first:last] = [lo]
-        end_of[lo] = hi
-        self.total += hi - lo + 1 - removed
+            ends.insert(first, right)
+        else:
+            last = stop - 1
+            lo = min(left, starts[first])
+            hi = max(right, ends[last])
+            removed = 0
+            for i in range(first, stop):
+                removed += ends[i] - starts[i] + 1
+            joined = hi - lo + 1
+            gained = joined - removed
+            starts[first:stop] = [lo]
+            ends[first:stop] = [hi]
+        self.total += gained
 
     def count(self):
         return self.total

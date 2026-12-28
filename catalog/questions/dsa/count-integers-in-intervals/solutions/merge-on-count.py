@@ -6,9 +6,10 @@ class CountIntervals:
         self.intervals.append((left, right))
 
     def count(self):
-        covered = 0
-        run_left = run_right = None
-        for left, right in sorted(self.intervals):
+        ordered = sorted(self.intervals)
+        covered = 0  # how many integers the finished runs hold
+        run_left = run_right = None  # the run being grown
+        for left, right in ordered:
             if run_right is None or left > run_right:
                 if run_right is not None:
                     covered += run_right - run_left + 1
