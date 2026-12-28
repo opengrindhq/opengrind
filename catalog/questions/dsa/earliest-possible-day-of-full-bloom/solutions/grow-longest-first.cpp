@@ -13,7 +13,8 @@ public:
         int day = 0, best = 0;
         for (int i : order) {
             day += plantTime[i];
-            best = max(best, day + growTime[i]);
+            int bloom = day + growTime[i];
+            best = max(best, bloom);
         }
         return best;
     }

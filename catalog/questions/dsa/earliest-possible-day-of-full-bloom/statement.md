@@ -1,11 +1,13 @@
-A garden bed needs `n` flower seeds planted, and each seed then grows before it blooms. You are given two lists of the same length:
+You have `n` flower seeds and want all of them in bloom as early as possible. Each seed must be planted first, and then it grows before it blooms.
 
-- `plant_time[i]` is the work, in days, that seed `i` takes to plant. You can put one day of work into one seed per day. The work can be spread over days with gaps, but the seed only counts as planted once its work total reaches `plant_time[i]`.
-- `grow_time[i]` is how long seed `i` spends growing once it is planted, in days.
+- `plant_time[i]` is how many full days of work it takes to plant seed `i`. You can work on only one seed a day. The days spent on a seed don't have to be in a row, but it is planted only once all of them are done.
+- `grow_time[i]` is how many full days seed `i` grows after it is planted. If its last day of planting is day `D`, it grows on the next `grow_time[i]` days. It blooms on the day after those, and stays in bloom.
 
-If the last planting day of a seed is day `D`, it grows on the next `grow_time[i]` days, and it is blooming from the day after that. Work starts on day 0, and the order in which you plant is up to you.
+<figure data-figure="question"></figure>
 
-Report the first day on which all flowers are in bloom.
+Work starts on day 0, and you may plant the seeds in any order.
+
+Return the earliest day on which every seed is in bloom.
 
 ## Constraints
 
