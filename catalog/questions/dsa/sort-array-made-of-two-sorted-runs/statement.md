@@ -1,6 +1,6 @@
 You are given an integer array `arr`. It is made of two runs, one placed right after the other. Each run is in non-decreasing order by itself.
 
-The runs can have different lengths, and you are not told where the second one starts. Values may repeat. The whole array may already be in order.
+The runs can have different lengths, and you are not told where the second one starts. Values may repeat. Either run may be empty, so the whole array may already be in order.
 
 <figure data-figure="question"></figure>
 

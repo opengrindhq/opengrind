@@ -1,6 +1,6 @@
 ## Sort the whole array
 
-Both runs are in order, but their values are mixed together once you put them side by side. The simplest answer is to call the language's own sort on `arr`.
+Each run is in order, but the two together need not be. The simplest answer is to call the language's own sort on `arr`.
 
 It is correct, because a sort works on any input. It takes O(n log n) time, and up to O(n) extra space, depending on the language. In an interview, though, the next question is what we know that the sort was never told. The array is two pieces that are already in order.
 
