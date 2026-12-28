@@ -1,8 +1,8 @@
 class Solution {
-    private boolean isPrime(long n) {
-        if (n < 2) return false;
-        for (long i = 2; i * i <= n; i++) {
-            if (n % i == 0) return false;
+    private boolean isPrime(long value) {
+        if (value < 2) return false;
+        for (long d = 2; d * d <= value; d++) {
+            if (value % d == 0) return false;
         }
         return true;
     }
@@ -10,10 +10,11 @@ class Solution {
     public long sumLargestPrimes(String s) {
         Set<Long> found = new HashSet<>();
         int n = s.length();
-        for (int i = 0; i < n; i++) {
+        for (int start = 0; start < n; start++) {
             long value = 0;
-            for (int j = i; j < n; j++) {
-                value = value * 10 + (s.charAt(j) - '0');
+            for (int end = start; end < n; end++) {
+                int digit = s.charAt(end) - '0';
+                value = value * 10 + digit;
                 if (!found.contains(value) && isPrime(value)) found.add(value);
             }
         }

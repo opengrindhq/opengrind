@@ -1,10 +1,14 @@
 You are given a string `s` made only of the digits 0 to 9.
 
-Look at every substring of `s`. A substring is a run of neighbouring characters, and a single digit counts too. Read each substring as a whole number, so leading zeros don't change its value. Keep the substrings whose value is prime, counting each distinct value only once.
+A substring is a run of one or more neighbouring digits of `s`. Read each substring as a whole number. Zeros in front don't change its value, so `02` reads as 2.
 
-Add up the three biggest different prime values you kept. If there are fewer than three, add up all of them. If there are none, the answer is 0.
+Find the values that are prime. A prime is a whole number greater than 1 that only 1 and itself divide. Count each value once, even if several substrings read as it.
+
+<figure data-figure="question"></figure>
+
+Return the sum of the three largest prime values. If there are fewer than three, return the sum of all of them. If there are none, return 0.
 
 ## Constraints
 
 - `1 <= len(s) <= 10`
-- `s` contains only the characters `0` to `9`
+- `s` contains only the digits `0` to `9`

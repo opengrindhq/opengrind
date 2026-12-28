@@ -5,10 +5,10 @@ using namespace std;
 
 class Solution {
 public:
-    bool isPrime(long long n) {
-        if (n < 2) return false;
-        for (long long i = 2; i * i <= n; i++) {
-            if (n % i == 0) return false;
+    bool isPrime(long long value) {
+        if (value < 2) return false;
+        for (long long d = 2; d * d <= value; d++) {
+            if (value % d == 0) return false;
         }
         return true;
     }
@@ -16,10 +16,11 @@ public:
     long long sumLargestPrimes(string s) {
         set<long long> found;
         int n = s.size();
-        for (int i = 0; i < n; i++) {
+        for (int start = 0; start < n; start++) {
             long long value = 0;
-            for (int j = i; j < n; j++) {
-                value = value * 10 + (s[j] - '0');
+            for (int end = start; end < n; end++) {
+                int digit = s[end] - '0';
+                value = value * 10 + digit;
                 if (!found.count(value) && isPrime(value)) found.insert(value);
             }
         }
