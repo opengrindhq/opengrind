@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <unordered_map>
 #include <vector>
 using namespace std;
@@ -9,10 +8,13 @@ public:
         int kept = 0;
         for (int r = 0; r < k; r++) {
             unordered_map<int, int> counts;
-            int best = 0;
+            int common = arr[r];
             for (int i = r; i < (int)arr.size(); i += k) {
-                best = max(best, ++counts[arr[i]]);
+                int x = arr[i];
+                counts[x]++;
+                if (counts[x] > counts[common]) common = x;
             }
+            int best = counts[common];
             kept += best;
         }
         return (int)arr.size() - kept;
