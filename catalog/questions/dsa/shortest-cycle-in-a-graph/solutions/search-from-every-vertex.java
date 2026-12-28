@@ -15,6 +15,7 @@ class Solution {
             Arrays.fill(distance, -1);
             Arrays.fill(cameFrom, -1);
             distance[source] = 0;
+            int shortest = Integer.MAX_VALUE; // the smallest length this start measures
             Deque<Integer> queue = new ArrayDeque<>();
             queue.add(source);
             while (!queue.isEmpty()) {
@@ -25,10 +26,13 @@ class Solution {
                         cameFrom[v] = u;
                         queue.add(v);
                     } else if (v != cameFrom[u]) {
-                        best = Math.min(best, distance[u] + distance[v] + 1);
+                        // Two routes from the source meet at this edge, so together they close a cycle.
+                        int length = distance[u] + distance[v] + 1;
+                        shortest = Math.min(shortest, length);
                     }
                 }
             }
+            best = Math.min(best, shortest);
         }
         return best == Integer.MAX_VALUE ? -1 : best;
     }

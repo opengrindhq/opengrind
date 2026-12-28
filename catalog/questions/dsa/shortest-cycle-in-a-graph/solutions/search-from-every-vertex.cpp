@@ -17,6 +17,7 @@ public:
             vector<int> distance(n, -1);
             vector<int> cameFrom(n, -1);
             distance[source] = 0;
+            int shortest = INT_MAX;  // the smallest length this start measures
             queue<int> pending;
             pending.push(source);
             while (!pending.empty()) {
@@ -28,10 +29,13 @@ public:
                         cameFrom[v] = u;
                         pending.push(v);
                     } else if (v != cameFrom[u]) {
-                        best = min(best, distance[u] + distance[v] + 1);
+                        // Two routes from the source meet at this edge, so together they close a cycle.
+                        int length = distance[u] + distance[v] + 1;
+                        shortest = min(shortest, length);
                     }
                 }
             }
+            best = min(best, shortest);
         }
         return best == INT_MAX ? -1 : best;
     }

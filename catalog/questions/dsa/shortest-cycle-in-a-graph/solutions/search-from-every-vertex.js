@@ -14,6 +14,7 @@ function findShortestCycle(n, edges) {
         const distance = new Array(n).fill(-1);
         const cameFrom = new Array(n).fill(-1);
         distance[source] = 0;
+        let shortest = Infinity; // the smallest length this start measures
         const queue = [source];
         for (let head = 0; head < queue.length; head++) {
             const u = queue[head];
@@ -23,10 +24,13 @@ function findShortestCycle(n, edges) {
                     cameFrom[v] = u;
                     queue.push(v);
                 } else if (v !== cameFrom[u]) {
-                    best = Math.min(best, distance[u] + distance[v] + 1);
+                    // Two routes from the source meet at this edge, so together they close a cycle.
+                    const length = distance[u] + distance[v] + 1;
+                    shortest = Math.min(shortest, length);
                 }
             }
         }
+        best = Math.min(best, shortest);
     }
     return best === Infinity ? -1 : best;
 }
