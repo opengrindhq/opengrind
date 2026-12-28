@@ -7,15 +7,19 @@
  */
 function maxFreeTime(eventTime, k, startTime, endTime) {
     const n = startTime.length;
-    // gaps[i] is the free time just before meeting i; the last gap runs from the final meeting to the end.
-    const gaps = [startTime[0]];
-    for (let i = 1; i < n; i++) gaps.push(startTime[i] - endTime[i - 1]);
-    gaps.push(eventTime - endTime[n - 1]);
+    const freeFrom = [0, ...endTime]; // gap i opens when meeting i - 1 ends; gap 0 opens with the event
+    const freeTo = [...startTime, eventTime]; // gap i closes when meeting i starts; gap n closes with the event
+    const gaps = [];
+    for (let i = 0; i <= n; i++) gaps.push(freeTo[i] - freeFrom[i]);
+
     let window = 0;
     for (let i = 0; i <= k; i++) window += gaps[i];
     let best = window;
-    for (let i = k + 1; i <= n; i++) {
-        window += gaps[i] - gaps[i - k - 1];
+    for (let right = k + 1; right <= n; right++) {
+        const out = right - k - 1;
+        const entering = gaps[right];
+        const leaving = gaps[out];
+        window += entering - leaving;
         best = Math.max(best, window);
     }
     return best;

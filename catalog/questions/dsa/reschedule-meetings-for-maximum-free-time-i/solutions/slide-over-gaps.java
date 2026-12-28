@@ -1,16 +1,24 @@
 class Solution {
     public int maxFreeTime(int eventTime, int k, int[] startTime, int[] endTime) {
         int n = startTime.length;
-        // gaps[i] is the free time just before meeting i; the last gap runs from the final meeting to the end.
+        int[] freeFrom = new int[n + 1]; // gap i opens when meeting i - 1 ends; gap 0 opens with the event
+        int[] freeTo = new int[n + 1]; // gap i closes when meeting i starts; gap n closes with the event
+        for (int i = 0; i < n; i++) {
+            freeFrom[i + 1] = endTime[i];
+            freeTo[i] = startTime[i];
+        }
+        freeTo[n] = eventTime;
         int[] gaps = new int[n + 1];
-        gaps[0] = startTime[0];
-        for (int i = 1; i < n; i++) gaps[i] = startTime[i] - endTime[i - 1];
-        gaps[n] = eventTime - endTime[n - 1];
+        for (int i = 0; i <= n; i++) gaps[i] = freeTo[i] - freeFrom[i];
+
         int window = 0;
         for (int i = 0; i <= k; i++) window += gaps[i];
         int best = window;
-        for (int i = k + 1; i <= n; i++) {
-            window += gaps[i] - gaps[i - k - 1];
+        for (int right = k + 1; right <= n; right++) {
+            int out = right - k - 1;
+            int entering = gaps[right];
+            int leaving = gaps[out];
+            window += entering - leaving;
             best = Math.max(best, window);
         }
         return best;
