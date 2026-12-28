@@ -1,14 +1,27 @@
 function checkOrders(n, edges, orders) {
-    return orders.map(order => {
-        if (order.length !== n) return false;
-        const pos = new Array(n).fill(-1);
-        for (let i = 0; i < order.length; i++) {
-            if (pos[order[i]] !== -1) return false;
-            pos[order[i]] = i;
+    const results = [];
+    for (const order of orders) {
+        let ok = order.length === n;
+        const pos = new Array(n).fill(-1); // pos[item] is where the item sits in this sequence; -1 means not seen yet
+        if (ok) {
+            for (let i = 0; i < order.length; i++) {
+                const item = order[i];
+                if (pos[item] !== -1) { // a repeat, so some other item must be missing
+                    ok = false;
+                    break;
+                }
+                pos[item] = i;
+            }
         }
-        for (const [a, b] of edges) {
-            if (pos[a] >= pos[b]) return false;
+        if (ok) {
+            for (const [a, b] of edges) {
+                if (pos[a] >= pos[b]) { // equal only when a is b, and that can't be satisfied either
+                    ok = false;
+                    break;
+                }
+            }
         }
-        return true;
-    });
+        results.push(ok);
+    }
+    return results;
 }
