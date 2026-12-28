@@ -26,12 +26,14 @@ function isSolvable(words, result) {
   const used = new Array(10).fill(false);
 
   function assign(i, total) {
+    const reach = bound[i];
     if (i === coef.length) return total === 0;
-    if (Math.abs(total) > bound[i]) return false;
+    if (Math.abs(total) > reach) return false;
     for (let digit = 0; digit < 10; digit++) {
       if (used[digit] || (digit === 0 && leading[i])) continue;
       used[digit] = true;
-      if (assign(i + 1, total + coef[i] * digit)) return true;
+      const add = coef[i] * digit;
+      if (assign(i + 1, total + add)) return true;
       used[digit] = false;
     }
     return false;

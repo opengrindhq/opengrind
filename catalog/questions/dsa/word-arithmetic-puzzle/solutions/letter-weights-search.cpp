@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdlib>
 #include <map>
 #include <set>
@@ -7,12 +8,14 @@ using namespace std;
 
 static bool assignFrom(size_t i, long long total, const vector<long long>& coef,
                        const vector<long long>& bound, const vector<bool>& leading, vector<bool>& used) {
+    long long reach = bound[i];
     if (i == coef.size()) return total == 0;
-    if (llabs(total) > bound[i]) return false;
+    if (llabs(total) > reach) return false;
     for (int digit = 0; digit < 10; digit++) {
         if (used[digit] || (digit == 0 && leading[i])) continue;
         used[digit] = true;
-        if (assignFrom(i + 1, total + coef[i] * digit, coef, bound, leading, used)) return true;
+        long long add = coef[i] * digit;
+        if (assignFrom(i + 1, total + add, coef, bound, leading, used)) return true;
         used[digit] = false;
     }
     return false;

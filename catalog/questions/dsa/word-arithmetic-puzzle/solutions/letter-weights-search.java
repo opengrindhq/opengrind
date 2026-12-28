@@ -32,12 +32,14 @@ class Solution {
     }
 
     private static boolean assignFrom(int i, long total, long[] coef, long[] bound, boolean[] leading, boolean[] used) {
+        long reach = bound[i];
         if (i == coef.length) return total == 0;
-        if (Math.abs(total) > bound[i]) return false;
+        if (Math.abs(total) > reach) return false;
         for (int digit = 0; digit < 10; digit++) {
             if (used[digit] || (digit == 0 && leading[i])) continue;
             used[digit] = true;
-            if (assignFrom(i + 1, total + coef[i] * digit, coef, bound, leading, used)) return true;
+            long add = coef[i] * digit;
+            if (assignFrom(i + 1, total + add, coef, bound, leading, used)) return true;
             used[digit] = false;
         }
         return false;
