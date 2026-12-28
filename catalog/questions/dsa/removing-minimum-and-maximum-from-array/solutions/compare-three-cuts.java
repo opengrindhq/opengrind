@@ -1,6 +1,7 @@
 class Solution {
     public int minimumDeletions(int[] nums) {
         int n = nums.length;
+        // Positions of the smallest and the largest value so far.
         int low = 0;
         int high = 0;
         for (int i = 1; i < n; i++) {
@@ -9,7 +10,10 @@ class Solution {
         }
         int first = Math.min(low, high);
         int second = Math.max(low, high);
+        int fromFront = second + 1;
+        int fromBack = n - first;
         int oneEachEnd = (first + 1) + (n - second);
-        return Math.min(Math.min(second + 1, n - first), oneEachEnd);
+        int fewest = Math.min(Math.min(fromFront, fromBack), oneEachEnd);
+        return fewest;
     }
 }

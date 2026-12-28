@@ -1,8 +1,10 @@
-You are given an array `nums` of distinct integers, indexed from `0`. The array holds one smallest value and one largest value. Your goal is to delete both of them.
+You are given a list `nums` of integers, all different. One of them is the smallest and one is the largest.
 
-Each deletion removes one value from the front of the array or one value from the back. Values in the middle can't be removed directly.
+You can only delete from the ends. Each deletion removes the first value or the last value of what is left.
 
-Return the fewest deletions needed to remove both the smallest and the largest value from the array.
+Return the fewest deletions after which both the smallest and the largest value are gone. Other values may be deleted on the way. If the list has one value, it is both the smallest and the largest, so the answer is 1.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
