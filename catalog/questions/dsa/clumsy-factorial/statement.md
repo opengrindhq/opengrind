@@ -1,8 +1,20 @@
-Take the whole numbers from `n` down to `1`, in that order. Put one operator between each pair of neighbouring numbers. The operators come in a fixed cycle of four: multiply, floor divide, add, subtract. The first gap is a multiply, the second a floor divide, the third an add, the fourth a subtract, and then the cycle starts again.
+Write the integers from `n` down to `1` in one line, and put an operator between every two neighbours. The operators always come in the same order, and start again after the fourth:
 
-The expression follows the usual precedence. Multiplication and division are done before addition and subtraction. Within the same level, work from left to right. Floor division rounds the result down to a whole number.
+1. `*`, multiply
+2. `/`, divide and round down to an integer
+3. `+`, add
+4. `-`, subtract
 
-Return the value of this expression.
+Work out the expression by the usual rules, and return its value:
+
+- `*` and `/` come before `+` and `-`.
+- Operators of the same rank go from left to right.
+
+For `n = 1` there is no operator, so the value is `1`.
+
+The picture below shows the third example, `n = 9`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
