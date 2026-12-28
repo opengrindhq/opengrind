@@ -46,7 +46,7 @@ Going to the upper half skips `in_left` smaller values, so take that many off `k
 
 Every value in the part lies in one of the two halves, and everything in the lower half comes first in sorted order. So the count decides which half holds place `k`. The half we drop can't hold it. With `k` lowered after an upper turn, the same is true at the next step.
 
-Two slips are common. Forgetting to lower `k` gives 9 instead of 4 for the second query of `mixed-signs`. Starting from the row at the part's first position, not the one before it, leaves that first value out. On `increasing`, it gives 5 for the whole array, not 4.
+Two slips are common. One is forgetting to lower `k`. For positions 2 to 4 of `[-7, 4, -2, 9, -5]`, that gives 9 instead of 4. The other is taking off the row at the part's first position, not the one before it, which leaves that first value out. For all of `[1, 2, 3, 4, 5, 6, 7]`, that gives 5 instead of 4.
 
 ### Cost
 
