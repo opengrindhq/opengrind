@@ -1,8 +1,10 @@
-Given an array of integers, add up the largest value in every contiguous piece of it.
+You are given an array of integers, `nums`. A piece is a run of one or more neighbouring values. Find the largest value in every piece, and return the sum of all those largest values.
 
-A contiguous piece is any run of one or more neighbouring elements. Each piece counts once, even when two pieces hold the same values.
+<figure data-figure="question"></figure>
 
-Return that total.
+Pieces are told apart by position, so two pieces that hold the same values in different places both count.
+
+Values can be negative, so the sum can be too.
 
 ## Constraints
 
