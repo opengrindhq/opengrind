@@ -4,12 +4,12 @@ from collections import deque
 def is_heap(root):
     if root is None:
         return True
-    queue = deque([root])
+    # Missing children wait here too, so the walk reads every gap in its place.
+    pending = deque([root])
     gap = False
-    is_max = True
-    is_min = True
-    while queue:
-        node = queue.popleft()
+    is_max = is_min = True
+    while pending:
+        node = pending.popleft()
         if node is None:
             gap = True
             continue
@@ -21,5 +21,5 @@ def is_heap(root):
                     is_max = False
                 if node.val >= child.val:
                     is_min = False
-            queue.append(child)
+            pending.append(child)
     return is_max or is_min
