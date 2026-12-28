@@ -8,7 +8,7 @@ Taking in a number raises one count and leaves the other alone, so the score nev
 
 ## Questions that lead there
 
-1. Show `question`. What is the score of the first three numbers? Which run reaches k?
+1. Show `question`. What is the score of the first three numbers? Can you find a short run that reaches k?
 2. How would you find the shortest with no cleverness at all? Show `every-start`, then step through it.
 3. Why can each walk stop at the first run that reaches k?
 4. Look at two walks next to each other. Which numbers does the second one count again?

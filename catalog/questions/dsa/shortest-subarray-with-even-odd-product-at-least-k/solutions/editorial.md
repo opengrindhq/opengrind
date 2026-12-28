@@ -16,7 +16,7 @@ The insight: taking in a number never lowers the score. One count goes up by one
 
 So keep one window and its two counts. Take in numbers on the right until the score reaches `k`. Measure the window, then drop its left number and update one count. If the score still reaches `k`, measure again. If not, take in more.
 
-In the picture below, watch what each drop costs. Dropping an odd number takes 8 down to 6, which is still enough. Dropping an even one halves the score.
+In the picture below, watch what each drop costs. Dropping an odd number takes 8 down to 6, which is still enough. Dropping the even 12 then halves it, to 3.
 
 <figure data-figure="window"></figure>
 
