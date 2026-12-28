@@ -3,7 +3,9 @@ def mod_pow(x: int, n: int, m: int) -> int:
     base = x % m
     while n > 0:
         if n & 1:
-            result = result * base % m
-        base = base * base % m
+            product = result * base
+            result = product % m
+        square = base * base
+        base = square % m
         n >>= 1
     return result
