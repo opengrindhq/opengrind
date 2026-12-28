@@ -1,4 +1,4 @@
-You are given a square grid with `n` rows and `n` columns. An open cell holds a positive integer, its value. A blocked cell holds `-1`.
+You are given a square grid with `n` rows and `n` columns. An open cell holds a positive integer, its value. A blocked cell holds `-1`. Different open cells can hold the same value, and each one counts.
 
 You can move from an open cell to the open cell directly above, below, left or right of it. You can never enter a blocked cell or move diagonally. One open cell can reach another if some series of moves leads there.
 

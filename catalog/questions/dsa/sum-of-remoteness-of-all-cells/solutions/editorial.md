@@ -28,7 +28,7 @@ Take the top cell, add one to `size` and its value to `part`. Then mark each ope
 
 This is depth-first search, and each group is a connected component of the open cells. A queue would find the same groups in a different order.
 
-Mark a cell when it goes on the stack, not when it comes off. In the first example, the 2 and the 3 both touch the 4. Marked late, the 4 would go on twice and be counted twice.
+Mark a cell when it goes on the stack, not when it comes off. In the first example, the 3 is still waiting on the stack when the walk reaches the 4 through the 2. Marked late, the 4 would put the 3 on again, and it would be counted twice.
 
 ### Why it's correct
 
