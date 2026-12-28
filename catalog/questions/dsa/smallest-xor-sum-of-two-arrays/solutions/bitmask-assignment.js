@@ -6,7 +6,7 @@
 function smallestXorSum(nums1, nums2) {
     const n = nums1.length;
     const full = 1 << n;
-    // best[mask]: the least XOR sum so far, pairing the nums2 values in mask with the first few nums1 values.
+    // best[mask]: the least XOR sum of pairing the first few nums1 values with exactly the nums2 values in mask.
     const INF = Number.MAX_SAFE_INTEGER;
     const best = new Array(full).fill(INF);
     best[0] = 0;
@@ -18,8 +18,11 @@ function smallestXorSum(nums1, nums2) {
         for (let j = 0; j < n; j++) {
             if (((mask >> j) & 1) === 0) {
                 const nxt = mask | (1 << j);
-                const cost = best[mask] + (nums1[i] ^ nums2[j]);
-                if (cost < best[nxt]) best[nxt] = cost;
+                const added = nums1[i] ^ nums2[j];
+                const cost = best[mask] + added;
+                const held = best[nxt];
+                const kept = Math.min(held, cost);
+                best[nxt] = kept;
             }
         }
     }
