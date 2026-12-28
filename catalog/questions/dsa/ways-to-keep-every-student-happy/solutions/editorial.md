@@ -43,7 +43,7 @@ The same three sizes pass as before: 0, 4 and 7. This time each check looks at t
 
 Both checks are needed. With one student and `nums = [0]`, nobody is below size 0, so the empty group seems to work. But that student has threshold 0, and a group of 0 is not smaller than 0. The answer is 1, not 2.
 
-The walk must include size `n`. No threshold reaches `n`, so the whole class always works. That is also why the answer is never 0. This is the reason `freq` has `n + 1` places.
+The walk must include size `n`. No threshold reaches `n`, so the whole class always works, and the answer is never 0. The extra place in `freq` is there for this last size.
 
 ### Cost
 
