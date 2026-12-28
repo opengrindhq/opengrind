@@ -25,13 +25,15 @@ class Solution {
         long top = distEnd(0, source, destination);
         if (top < target) return new ArrayList<>();
         if (top == target) return toOutput(weightsWith(0));
-        if (distEnd(m, source, destination) > target) return new ArrayList<>();
+        long bottom = distEnd(m, source, destination);
+        if (bottom > target) return new ArrayList<>();
 
         // distEnd never rises as k grows, so find the first k that reaches the target.
         int lo = 1, hi = m;
         while (lo < hi) {
             int mid = (lo + hi) / 2;
-            if (distEnd(mid, source, destination) <= target) hi = mid;
+            long shortest = distEnd(mid, source, destination);
+            if (shortest <= target) hi = mid;
             else lo = mid + 1;
         }
 
@@ -40,7 +42,12 @@ class Solution {
         int u = edges[e][0], v = edges[e][1];
         long[] ds = distFrom(w, source, e);
         long[] dt = distFrom(w, destination, e);
-        w[e] = target - Math.min(ds[u] + dt[v], ds[v] + dt[u]);
+        // The shortest route through e is w[e] plus two distances that avoid e. Pick w[e] so it totals the target.
+        long oneWay = ds[u] + dt[v];
+        long otherWay = ds[v] + dt[u];
+        long rest = Math.min(oneWay, otherWay);
+        long fixed = target - rest;
+        w[e] = fixed;
         return toOutput(w);
     }
 
