@@ -28,7 +28,7 @@ So the ones from 0 to `n` come from two parts. Each whole group holds `place` on
 
 <figure data-figure="count-ones"></figure>
 
-Taking one count from zero away from another like this is called a prefix count.
+A count that starts at 0 is called a prefix count. Taking one away from another gives the count for a range.
 
 ### Why it is correct
 
