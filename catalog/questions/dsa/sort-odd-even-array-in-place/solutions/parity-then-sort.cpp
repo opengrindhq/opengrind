@@ -8,7 +8,8 @@ public:
     void sortOddEven(vector<int>& nums) {
         int oddEnd = 0;
         for (int i = 0; i < (int)nums.size(); i++) {
-            if (nums[i] % 2 == 1) {
+            int num = nums[i];
+            if (num % 2 == 1) {
                 swap(nums[oddEnd], nums[i]);
                 oddEnd++;
             }

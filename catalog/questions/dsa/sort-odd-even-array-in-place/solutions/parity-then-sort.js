@@ -1,7 +1,8 @@
 function sortOddEven(nums) {
     let oddEnd = 0;
     for (let i = 0; i < nums.length; i++) {
-        if (nums[i] % 2 === 1) {
+        const num = nums[i];
+        if (num % 2 === 1) {
             [nums[oddEnd], nums[i]] = [nums[i], nums[oddEnd]];
             oddEnd++;
         }

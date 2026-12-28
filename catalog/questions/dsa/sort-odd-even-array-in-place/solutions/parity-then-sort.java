@@ -2,7 +2,8 @@ class Solution {
     public void sortOddEven(int[] nums) {
         int oddEnd = 0;
         for (int i = 0; i < nums.length; i++) {
-            if (nums[i] % 2 == 1) {
+            int num = nums[i];
+            if (num % 2 == 1) {
                 int t = nums[oddEnd];
                 nums[oddEnd] = nums[i];
                 nums[i] = t;
