@@ -5,6 +5,7 @@ def shortest_cover(words: list[str], required: list[str]) -> int:
     for right, word in enumerate(words):
         if word in need:
             seen.add(word)
+        length = right + 1
         if len(seen) == len(need):
-            return right + 1
+            return length
     return -1
