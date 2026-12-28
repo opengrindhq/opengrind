@@ -19,12 +19,16 @@ function minimizeConcatenatedLength(words) {
                 if (cost === INF) continue;
 
                 // The word goes on the right: the string keeps its first letter and ends with the word's last.
-                const right = cost + m - (last === f ? 1 : 0);
-                best[first][l] = Math.min(best[first][l], right);
+                const rightShared = last === f ? 1 : 0;
+                const right = cost + m - rightShared;
+                const rightHeld = best[first][l];
+                best[first][l] = Math.min(rightHeld, right);
 
                 // The word goes on the left: the string starts with the word's first letter and keeps its last.
-                const left = cost + m - (l === first ? 1 : 0);
-                best[f][last] = Math.min(best[f][last], left);
+                const leftShared = l === first ? 1 : 0;
+                const left = cost + m - leftShared;
+                const leftHeld = best[f][last];
+                best[f][last] = Math.min(leftHeld, left);
             }
         }
     }

@@ -25,7 +25,7 @@ A new word only touches an end of the string. So two strings with the same first
 - **Keeping one string and taking the shorter join.** Ask what each string would do with the next word. Let them run `tie-in-the-middle`.
 - **Only ever putting the word on the right.** Ask what else the rule allows. Let them run `rotated-triple`.
 - **Comparing the wrong letters on the left.** The word's last letter touches the string's first. Let them run `example-3`.
-- **Overwriting a box without comparing.** A longer string can land there after a shorter one. Let them run `reversed-pairs`.
+- **Overwriting a box without comparing.** A longer string can land there after a shorter one. Let them run `mixed-rotations`.
 - **Filling the same boxes they read from.** A string can then skip a word. Let them run `example-1`.
 - **Starting empty boxes at zero.** A pair that no string has then looks free. Let them run `no-shared-ends`.
 - **Removing a longer overlap.** A join drops one letter at most. Let them run `triple-repeat`.

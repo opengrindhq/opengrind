@@ -26,12 +26,16 @@ public:
                     if (cost == INF) continue;
 
                     // The word goes on the right: the string keeps its first letter and ends with the word's last.
-                    int right = cost + m - (last == f ? 1 : 0);
-                    best[first][l] = min(best[first][l], right);
+                    int rightShared = last == f ? 1 : 0;
+                    int right = cost + m - rightShared;
+                    int rightHeld = best[first][l];
+                    best[first][l] = min(rightHeld, right);
 
                     // The word goes on the left: the string starts with the word's first letter and keeps its last.
-                    int left = cost + m - (l == first ? 1 : 0);
-                    best[f][last] = min(best[f][last], left);
+                    int leftShared = l == first ? 1 : 0;
+                    int left = cost + m - leftShared;
+                    int leftHeld = best[f][last];
+                    best[f][last] = min(leftHeld, left);
                 }
             }
         }
