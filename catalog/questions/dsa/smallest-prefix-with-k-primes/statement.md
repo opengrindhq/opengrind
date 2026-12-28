@@ -1,8 +1,14 @@
-You receive `queries`, a list of `Q` queries. Each query is a list `[A, B, K]` of three integers where `A <= B`.
+You are given a list of `queries`. Each query is a list `[A, B, K]` of three integers, with `A <= B`.
 
-For each query, look for the least integer `P` between `A` and `B` (both included) at which the stretch from `A` through `P` holds `K` or more primes. Here a prime is a whole number above 1 whose only divisors are 1 and the number itself. If no `P` in that span works, the answer for the query is -1.
+For each query, find the smallest integer `P` from `A` to `B` such that at least `K` of the integers from `A` to `P` are prime. Both ends of each range count. If there is no such `P`, the answer to the query is -1.
 
-Return one answer per query, in the same order as the queries.
+A prime is an integer greater than 1 that only 1 and itself divide evenly.
+
+The picture below shows the only query of the first example.
+
+<figure data-figure="question"></figure>
+
+Return a list with one answer per query, in the order of the queries.
 
 ## Constraints
 
