@@ -8,4 +8,7 @@ def number_of_rounds(login_time: str, logout_time: str) -> int:
     end = minutes(logout_time)
     if end < start:
         end += 24 * 60
-    return (end // 15 * 15 - start // 15 * 15) // 15
+    first_start = start // 15 * 15
+    last_end = end // 15 * 15
+    rounds = (last_end - first_start) // 15
+    return rounds
