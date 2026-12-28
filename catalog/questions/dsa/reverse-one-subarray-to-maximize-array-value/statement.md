@@ -1,6 +1,10 @@
-The score of a list is the total of the absolute gaps between each entry and the entry after it. You may choose one contiguous stretch of the list and reverse it, exactly once. The stretch can be the whole list or a single entry, and reversing a single entry changes nothing.
+The score of a list of integers is the sum of the gaps between neighbours. The gap between two neighbours is their absolute difference.
 
-Return the highest score the list can reach after that one reversal.
+You must reverse one contiguous piece of `nums`, exactly once. The piece can be the whole list. It can also be a single number, which changes nothing.
+
+<figure data-figure="question"></figure>
+
+Return the highest score the list can have after the reversal.
 
 ## Constraints
 
