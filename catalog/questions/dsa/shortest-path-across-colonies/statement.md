@@ -1,12 +1,14 @@
-There are `colonies` colonies, numbered from 0. Each colony has `houses` houses, numbered from 0. A house is named by its colony and its number inside that colony.
+There are `colonies` colonies, numbered from 0. Each colony has `houses` houses, also numbered from 0.
 
-Every move takes 1 second. A move is one of these:
+You can make three kinds of move, and each takes 1 second:
 
-- Teleport: go from any house to any other house in the same colony.
-- Boundary step: go from the last house of colony `c` to the first house of colony `c + 1`, or from the first house of colony `c + 1` back to the last house of colony `c`.
-- Secret path: each row of `paths` is `[from_colony, from_house, to_colony, to_house]`. It lets you go from the house named by the first two numbers to the house named by the last two, in a single move. It works in that direction only.
+- **Teleport:** go from any house to any other house in the same colony.
+- **Boundary step:** go from the last house of colony `c` to the first house of colony `c + 1`, or back the other way.
+- **Secret path:** each row of `paths` is `[from_colony, from_house, to_colony, to_house]`. It takes you from the first house named to the second. It works in that direction only. The same row may appear more than once.
 
-Return the fewest seconds needed to get from the source house to the target house. The source and the target may be the same house, and the target can always be reached.
+<figure data-figure="question"></figure>
+
+You start at house `source_house` of colony `source_colony`. Return the fewest seconds needed to get to house `target_house` of colony `target_colony`. The two may be the same house. The target can always be reached.
 
 ## Constraints
 

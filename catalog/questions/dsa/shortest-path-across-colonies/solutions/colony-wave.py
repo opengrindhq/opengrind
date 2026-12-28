@@ -8,27 +8,29 @@ def shortest_path(colonies: int, houses: int, paths: list[list[int]], source_col
         adj[fc * houses + fh].append(tc * houses + th)
     start = source_colony * houses + source_house
     goal = target_colony * houses + target_house
-    dist = [-1] * total
+    dist = [-1] * total  # fewest seconds to each house; -1 means no time yet
     dist[start] = 0
     opened = [False] * colonies
     queue = deque([start])
     while queue:
         v = queue.popleft()
-        if v == goal:
-            return dist[v]
-        d = dist[v]
         c, h = divmod(v, houses)
-        nxt = list(adj[v])
+        d = dist[v]
+        moves = []  # the houses to try from here
+        if v == goal:
+            return d
+        moves.extend(adj[v])
         if h == houses - 1 and c + 1 < colonies:
-            nxt.append(v + 1)
+            moves.append(v + 1)
         if h == 0 and c > 0:
-            nxt.append(v - 1)
+            moves.append(v - 1)
         if not opened[c]:
-            # Every house of this colony is one second away from this one.
+            # The first house taken here gives the whole colony its time, once.
             opened[c] = True
-            nxt.extend(range(c * houses, (c + 1) * houses))
-        for u in nxt:
+            moves.extend(range(c * houses, (c + 1) * houses))
+        after = d + 1
+        for u in moves:
             if dist[u] == -1:
-                dist[u] = d + 1
+                dist[u] = after
                 queue.append(u)
     return -1
