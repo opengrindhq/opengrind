@@ -1,11 +1,14 @@
-There are some balls in `k` colors, and color `i` has `balls[i]` of them. Balls of one color look alike.
+You have balls in `k` colors. There are `balls[i]` balls of color `i`, and the total is even.
 
-Put all the balls into a random order, where every order is equally likely. Then the first half of the balls goes into box one, and the second half goes into box two. The two boxes are different from each other.
+All the balls are shuffled, so every order is equally likely. The first half of the balls goes into box one, and the second half goes into box two.
 
-Find the chance that both boxes hold the same count of distinct colors. An answer within 10^-5 of the true value is accepted.
+<figure data-figure="question"></figure>
+
+Return the probability that the two boxes hold the same number of distinct colors. Only the number of colors is compared, so the boxes may hold different colors. An answer within `10^-5` of the true value is accepted.
 
 ## Constraints
 
+- `k` is `balls.length`
 - `1 <= balls.length <= 8`
 - `1 <= balls[i] <= 6`
-- `sum(balls)` is even
+- The sum of `balls` is even
