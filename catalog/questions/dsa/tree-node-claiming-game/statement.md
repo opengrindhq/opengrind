@@ -1,8 +1,18 @@
 There are `n` nodes numbered from 0 to `n - 1`. Together they form a tree: `edges` lists the `n - 1` links between them, and each link `edges[i]` joins the two nodes `edges[i][0]` and `edges[i][1]`.
 
-Node `start` is already claimed by the second player. Then the first player claims any node that is not claimed yet. After that, the second player moves next and the two players take turns. On a turn, a player claims one unclaimed node next to a node they already hold. A player with no such node passes. Play ends when every node is claimed, or when neither player can claim anything.
+Two players claim nodes. The second player already holds node `start`. Then:
 
-Return `true` if the first player can end with more nodes than the second player, when the first player picks the best first node and both players play as well as they can. Return `false` otherwise. Equal counts are not a win for the first player.
+1. The first player claims any one free node.
+2. The second player moves next, and from then on the players take turns.
+3. On a turn, a player claims one free node that is linked to a node they already hold. A player who has no such node passes, and may claim again on a later turn.
+
+The game ends when every node is claimed, or when neither player can claim anything.
+
+Both players play as well as they can. Return `true` if the first player can end with more nodes than the second player, and `false` otherwise. Equal counts are not a win.
+
+The picture shows the second example. The second player holds node 0, so every other node is cut off from the rest.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
