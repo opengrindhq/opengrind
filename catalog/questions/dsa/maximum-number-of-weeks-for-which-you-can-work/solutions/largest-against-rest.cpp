@@ -7,7 +7,8 @@ public:
     long long numberOfWeeks(vector<int>& milestones) {
         long long total = 0;
         long long largest = 0;
-        for (long long count : milestones) {
+        for (int i = 0; i < (int)milestones.size(); i++) {
+            long long count = milestones[i];
             total += count;
             largest = max(largest, count);
         }

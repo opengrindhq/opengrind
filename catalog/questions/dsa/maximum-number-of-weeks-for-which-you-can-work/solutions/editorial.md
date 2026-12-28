@@ -22,11 +22,11 @@ Call the milestones of all the other projects together `rest`. They can follow t
 
 ### When the others are enough
 
-The largest project may have at most `rest + 1` milestones. Then every row but the last gets a second week. The picture below shows this for `milestones = [3, 2, 2, 2]`. Watch where project 2 goes: the bottom of one column, then the top of the next.
+Now suppose the largest project has at most `rest + 1` milestones. Then every row but the last gets a second week. The picture below shows this for `milestones = [3, 2, 2, 2]`. Watch where project 2 goes: the bottom of one column, then the top of the next.
 
 <figure data-figure="enough"></figure>
 
-Extra milestones only make the rows longer, so they never cause trouble. All 9 milestones get done.
+More milestones in the other projects only make the rows longer, so they never cause trouble. All 9 milestones get done.
 
 One line covers both cases: the answer is the smaller of `total` and `2 × rest + 1`. The code finds the total and the largest in one pass, so the largest project can be anywhere in the list.
 

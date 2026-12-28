@@ -1,7 +1,8 @@
 function numberOfWeeks(milestones) {
     let total = 0;
     let largest = 0;
-    for (const count of milestones) {
+    for (let i = 0; i < milestones.length; i++) {
+        const count = milestones[i];
         total += count;
         largest = Math.max(largest, count);
     }

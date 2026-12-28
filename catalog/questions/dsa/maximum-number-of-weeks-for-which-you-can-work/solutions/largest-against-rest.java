@@ -2,7 +2,8 @@ class Solution {
     public long numberOfWeeks(int[] milestones) {
         long total = 0;
         long largest = 0;
-        for (int count : milestones) {
+        for (int i = 0; i < milestones.length; i++) {
+            int count = milestones[i];
             total += count;
             largest = Math.max(largest, count);
         }
