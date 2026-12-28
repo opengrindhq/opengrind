@@ -8,5 +8,6 @@ function canTransform(source, target) {
     }
     if (source === target) return true;
     const used = new Set(target);
-    return used.size < 26;
+    const spare = 26 - used.size;
+    return spare > 0;
 }

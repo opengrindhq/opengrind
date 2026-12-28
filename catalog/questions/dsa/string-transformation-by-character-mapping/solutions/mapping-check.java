@@ -18,6 +18,7 @@ class Solution {
                 distinct++;
             }
         }
-        return distinct < 26;
+        int spare = 26 - distinct;
+        return spare > 0;
     }
 }
