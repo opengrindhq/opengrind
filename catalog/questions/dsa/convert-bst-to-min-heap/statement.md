@@ -1,10 +1,19 @@
-You are given the root of a complete binary search tree. Every value in the tree is a different integer.
+You are given the root of a complete binary search tree. Every node holds a different integer.
 
-Change the values so the tree becomes a min-heap with the same shape. In a min-heap, every node holds a value smaller than the values in its children.
+- **Search tree:** every value in a node's left subtree is smaller than the node's value, and every value in its right subtree is larger.
+- **Complete:** every row is full, except that the last row may stop early. Its nodes are as far left as possible.
 
-Make the new values this way: sort all the values in ascending order, then write them into the nodes one row at a time, top row first and left to right within each row. The smallest value goes on the root.
+Change the values so the tree becomes a min-heap, where every node is smaller than its children. No node moves, so the shape stays the same.
 
-Return the preorder traversal of the changed tree: visit a node, then its left subtree, then its right subtree.
+Many min-heaps can hold these values. Make this one: the smallest value goes on the root, and the values then rise row by row from the top, left to right within each row.
+
+Return the new values in preorder: a node, then its left subtree, then its right subtree.
+
+The picture below shows the fourth example.
+
+<figure data-figure="question"></figure>
+
+Trees are written row by row from the top.
 
 ## Constraints
 

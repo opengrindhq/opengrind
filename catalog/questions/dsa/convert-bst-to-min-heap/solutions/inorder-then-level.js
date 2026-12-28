@@ -11,7 +11,10 @@ function bstToMinHeap(root) {
         collect(node.right);
     };
     collect(root);
-    const vals = nodes.map((node) => node.val);
+    const vals = [];
+    for (const node of nodes) {
+        vals.push(node.val);
+    }
     const queue = [root];
     let head = 0;
     while (head < queue.length) {

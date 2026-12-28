@@ -8,7 +8,9 @@ def bst_to_min_heap(root):
             collect(node.right)
 
     collect(root)
-    vals = [node.val for node in nodes]
+    vals = []
+    for node in nodes:
+        vals.append(node.val)
     queue = [root]
     head = 0
     while head < len(queue):
