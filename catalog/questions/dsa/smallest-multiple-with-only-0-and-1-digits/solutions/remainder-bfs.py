@@ -9,7 +9,8 @@ def smallest_binary_multiple(n: int) -> str:
     while 0 not in parent:
         r = queue.popleft()
         for d in (0, 1):
-            nr = (10 * r + d) % n
+            value = 10 * r + d
+            nr = value % n
             if nr not in parent:
                 parent[nr] = r
                 digit[nr] = str(d)

@@ -10,7 +10,8 @@ function smallestBinaryMultiple(n) {
     while (!seen[0]) {
         const r = queue[head++];
         for (let d = 0; d <= 1; d++) {
-            const nr = (10 * r + d) % n;
+            const value = 10 * r + d;
+            const nr = value % n;
             if (!seen[nr]) {
                 seen[nr] = true;
                 parent[nr] = r;
