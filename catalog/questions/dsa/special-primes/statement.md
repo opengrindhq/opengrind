@@ -1,6 +1,6 @@
 Given a whole number `n`, count the prime numbers up to and including `n` that can be written as A² + B⁴, where A and B are positive whole numbers.
 
-In words, the prime must be a square plus a fourth power. For example, 97 fits, because 97 = 4² + 3⁴ = 16 + 81.
+For example, 97 fits, because 97 = 4² + 3⁴ = 16 + 81.
 
 <figure data-figure="question"></figure>
 

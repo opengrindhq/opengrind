@@ -36,7 +36,7 @@ Now each number has two answers waiting. Walk from 2 to `n` and count the number
 
 ### Why it's correct
 
-The first list keeps every prime up to `n` and nothing else. For the second, a row of pairs ends only when its total passes `n`, and a larger B makes a larger total still. So every pair that fits is tried. A number in both lists passes both tests, and the last walk visits each number once.
+The first list keeps every prime up to `n` and nothing else. For the second, a row of pairs ends only when its total passes `n`, and a larger B makes a larger total still. The walk over A ends only when A² + 1 passes `n`, so no larger A fits with any B. So every pair that fits is tried. A number in both lists passes both tests, and the last walk visits each number once.
 
 ### Where it goes wrong
 
