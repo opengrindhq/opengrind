@@ -4,7 +4,7 @@ A pair can begin at a different place in each string, and it can have any length
 
 The plain way is to try them all. Pick a start `i` in `s` and a start `j` in `t`. Then walk right in both strings together, one letter at a time, and keep a count of the positions that differ. Each length reached while that count is exactly one is a pair. At the second difference, stop. A longer pair from the same starts would keep both differences.
 
-The picture below runs this on `ab` and `ac`. Watch the last step: it compares two letters that the first step already compared.
+The picture below runs this on `abc` and `cba`. Red letters are a second difference, where a walk stops. Watch the last step: it compares two letters that the first step already compared.
 
 <figure data-figure="every-start"></figure>
 

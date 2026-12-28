@@ -6,7 +6,8 @@ def count_substrings(s: str, t: str) -> int:
             differ = 0  # positions that differ so far, walking right from s[i] and t[j]
             pairs = 0  # pairs that start here and differ in exactly one position
             for k in range(min(n - i, m - j)):
-                if s[i + k] != t[j + k]:
+                a, b = i + k, j + k  # the two positions compared now
+                if s[a] != t[b]:
                     differ += 1
                 if differ == 2:
                     break

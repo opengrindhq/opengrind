@@ -10,7 +10,7 @@ Every pair that counts has exactly one difference. Fix that difference, and the 
 
 1. Show `question`. Which single letters differ? Do the two whole strings count as a pair?
 2. How would you count the pairs with no cleverness at all? Show `every-start`, then step through it.
-3. When can a walk from one pair of starts stop? Why?
+3. Look at the red letters in the first step. Why can the walk stop there?
 4. At the last step, what did an earlier walk already compare? How bad does that get for two strings of 100 letters?
 5. A pair that counts has one difference. What if you pick that position first? Show `one-difference` up to the difference. What must be true of every other position?
 6. How far left can the pair reach? How many places to start is that? Ask the same for the right, then show the next two stages.
@@ -22,6 +22,7 @@ Every pair that counts has exactly one difference. Fix that difference, and the 
 ## Traps
 
 - **Counting around equal letters.** Ask what the count is for q and q, and whether that pair has a difference. Let them run `single-letters-same`.
+- **Walking on past a second difference.** Ask how many positions a longer pair from the same starts would differ in. Let them run `reversed`.
 - **Leaving out the plus one.** Ask whether a pair can be the two differing letters alone. Let them run `ab-and-ac`.
 - **Adding the two choices.** Ask them to list the pairs around o and e in noon and neon. Let them run `noon-and-neon`.
 - **Reading the wrong cell after a difference.** The count that begins at two letters that differ is always 0. Let them run `cat-and-cut`.
