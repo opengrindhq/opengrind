@@ -5,18 +5,21 @@ class Solution {
             partner[pair[0]] = pair[1];
             partner[pair[1]] = pair[0];
         }
-        // rank[u][v] is where v sits in u's list. Smaller means u likes v more.
+        // rank[person][other] is where other sits in person's list. Smaller means liked more.
         int[][] rank = new int[n][n];
-        for (int u = 0; u < n; u++) {
-            for (int position = 0; position < preferences[u].length; position++) {
-                rank[u][preferences[u][position]] = position;
+        for (int person = 0; person < n; person++) {
+            for (int place = 0; place < preferences[person].length; place++) {
+                rank[person][preferences[person][place]] = place;
             }
         }
         int unhappy = 0;
         for (int x = 0; x < n; x++) {
+            // Only the people x ranks above its partner are worth checking.
             for (int u : preferences[x]) {
                 if (u == partner[x]) break;
-                if (rank[u][x] < rank[u][partner[u]]) {
+                int xRank = rank[u][x];
+                int partnerRank = rank[u][partner[u]];
+                if (xRank < partnerRank) {  // u would rather be with x too
                     unhappy++;
                     break;
                 }
