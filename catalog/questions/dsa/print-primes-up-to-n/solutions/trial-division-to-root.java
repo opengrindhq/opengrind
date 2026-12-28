@@ -4,7 +4,8 @@ class Solution {
         for (int k = 2; k <= n; k++) {
             int d = 2;
             while (d * d <= k && k % d != 0) d++;
-            if (d * d > k) primes.add(k);
+            boolean isPrime = d * d > k;
+            if (isPrime) primes.add(k);
         }
         return primes;
     }
