@@ -1,11 +1,15 @@
-Alice is on an endless staircase whose lowest stair is numbered 0. She starts on stair 1 with a counter `jump` set to 0, and she wants to stand on stair `k`.
+Alice stands on stair 1 of a staircase that starts at stair 0 and goes up forever. She has a counter `jump`, which starts at 0. She wants to stand on stair `k`.
 
-From stair `i`, she may use either operation:
+From stair `i`, she can make one of two moves:
 
-- Step down to stair `i - 1`. She cannot do this from stair 0, and she cannot do it right after another step down.
-- Jump up to stair `i + 2^jump`. Then `jump` goes up by 1.
+- **Step down** to stair `i - 1`. She can't do this from stair 0, or right after another step down.
+- **Jump up** to stair `i + 2^jump`. Then `jump` goes up by 1.
 
-A way is a sequence of operations (possibly none) that ends with Alice standing on stair `k`. She may reach stair `k`, keep going, and come back to it later, and every such arrival is a different way. Standing on stair `k` at the start counts too, as the way with no operations. Return the total number of ways she can reach stair `k`.
+<figure data-figure="question"></figure>
+
+A way is a sequence of moves that ends with Alice on stair `k`. She may pass through stair `k`, move on and come back. Each time she is on stair `k`, the moves so far count as one more way. If she starts on stair `k`, making no moves is a way too.
+
+Return the number of different ways she can reach stair `k`. If there are none, return 0.
 
 ## Constraints
 
