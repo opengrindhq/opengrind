@@ -1,26 +1,24 @@
 def count_highest_score_nodes(parents):
     n = len(parents)
-    adj = [[] for _ in range(n)]
+    neighbours = [[] for _ in range(n)]
     for i in range(1, n):
-        adj[i].append(parents[i])
-        adj[parents[i]].append(i)
+        neighbours[i].append(parents[i])
+        neighbours[parents[i]].append(i)
     best, count = 0, 0
     for removed in range(n):
         score = 1
-        seen = [False] * n
-        seen[removed] = True
+        sizes = []
+        # The piece each node is in: 0 until a walk reaches it, -1 for the removed node.
+        piece = [0] * n
+        piece[removed] = -1
         # Each neighbour of the removed node starts its own piece; the pieces never meet in a tree.
-        for start in adj[removed]:
-            seen[start] = True
-            stack, size = [start], 0
-            while stack:
-                x = stack.pop()
-                size += 1
-                for y in adj[x]:
-                    if not seen[y]:
-                        seen[y] = True
-                        stack.append(y)
-            score *= size
+        for number, start in enumerate(neighbours[removed], 1):
+            group = [start]
+            for x in group:
+                piece[x] = number
+                group.extend([y for y in neighbours[x] if piece[y] == 0])
+            sizes.append(len(group))
+            score *= len(group)
         if score > best:
             best, count = score, 1
         elif score == best:
