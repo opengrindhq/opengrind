@@ -30,11 +30,11 @@ Skipping teleports doesn't change this. Every house we skip already has a time a
 
 ### Three near misses
 
-**Allowing boundary steps forward only.** In the example, the best route steps back from colony 2 to colony 1. In `back-step-trap`, the only 1-second route is a step back, and a forward-only search never arrives.
+**Allowing boundary steps forward only.** In the example, the best route steps back from colony 2 to colony 1. With two colonies of two houses, take house 0 of colony 1 as the start and house 1 of colony 0 as the target. One step back is enough, but a forward-only search never arrives.
 
-**Skipping a later house completely.** Only its teleports are useless. In `example-1`, the secret path starts at the last house of colony 0. Skip that house once its colony is open, and the search never gets out.
+**Skipping a later house completely.** Only its teleports are useless. In the first example, the secret path starts at the last house of colony 0. Skip that house once its colony is open, and the search never gets out.
 
-**Walking a secret path backwards.** In `one-way-path-trap`, that gives 1 second instead of 3.
+**Walking a secret path backwards.** Take the same two colonies, with one path from house 0 of colony 0 to house 1 of colony 1. Going from the path's end to its start takes 3 seconds, not 1.
 
 ### Cost
 

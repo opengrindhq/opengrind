@@ -24,6 +24,7 @@ function shortestPath(colonies, houses, paths, sourceColony, sourceHouse, target
     let head = 0;
     while (head < queue.length) {
         const v = queue[head++];
+        const c = Math.floor(v / houses), h = v % houses; // v is house h of colony c
         const d = dist[v];
         const moves = adj[v];
         if (v === goal) return d;

@@ -31,6 +31,7 @@ public:
         while (!q.empty()) {
             int v = q.front();
             q.pop();
+            int c = v / houses, h = v % houses;  // v is house h of colony c
             int d = dist[v];
             const vector<int>& moves = adj[v];
             if (v == goal) return d;
