@@ -42,6 +42,6 @@ The check for equal roots matters. Without it, the edges `[[1, 2], [1, 2], [2, 1
 
 ### Cost
 
-With `E` edges there are at most `2E` nodes. Two habits keep the climbs short: the smaller group goes under the larger, and each climb points nodes at their grandparents on the way. Together they make a climb take a nearly constant number of steps, written `α(E)`. It is at most 4 for any input that fits in a computer.
+With `E` edges there are at most `2E` nodes. Two habits keep the climbs short: the smaller group goes under the larger, and each climb points nodes at their grandparents on the way. Together they make a climb take a nearly constant number of steps on average, written `α(E)`. That number is at most 4 for any input that fits in a computer.
 
 So the time is O(E α(E)), when a map lookup takes constant time. The C++ code uses a sorted map, which adds a factor of log E. The two maps take O(E) space.
