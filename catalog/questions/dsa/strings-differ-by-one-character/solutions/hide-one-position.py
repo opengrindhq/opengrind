@@ -1,9 +1,10 @@
 def has_one_char_difference(strings: list[str]) -> bool:
+    unique = list(dict.fromkeys(strings))
     seen = set()
-    for s in set(strings):
-        for i in range(len(s)):
-            key = (i, s[:i] + s[i + 1:])
-            if key in seen:
+    for word in unique:
+        for i in range(len(word)):
+            hidden = word[:i] + "*" + word[i + 1:]
+            if hidden in seen:
                 return True
-            seen.add(key)
+            seen.add(hidden)
     return False

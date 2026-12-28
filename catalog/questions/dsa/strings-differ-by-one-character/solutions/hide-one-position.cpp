@@ -8,11 +8,11 @@ public:
     bool hasOneCharDifference(vector<string>& strings) {
         unordered_set<string> unique(strings.begin(), strings.end());
         unordered_set<string> seen;
-        for (const string& s : unique) {
-            for (size_t i = 0; i < s.size(); i++) {
-                string key = to_string(i) + ":" + s.substr(0, i) + "*" + s.substr(i + 1);
-                if (seen.count(key)) return true;
-                seen.insert(key);
+        for (const string& word : unique) {
+            for (size_t i = 0; i < word.size(); i++) {
+                string hidden = word.substr(0, i) + "*" + word.substr(i + 1);
+                if (seen.count(hidden)) return true;
+                seen.insert(hidden);
             }
         }
         return false;

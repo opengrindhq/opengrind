@@ -1,11 +1,11 @@
 function hasOneCharDifference(strings) {
     const unique = new Set(strings);
     const seen = new Set();
-    for (const s of unique) {
-        for (let i = 0; i < s.length; i++) {
-            const key = i + ':' + s.slice(0, i) + '*' + s.slice(i + 1);
-            if (seen.has(key)) return true;
-            seen.add(key);
+    for (const word of unique) {
+        for (let i = 0; i < word.length; i++) {
+            const hidden = word.slice(0, i) + '*' + word.slice(i + 1);
+            if (seen.has(hidden)) return true;
+            seen.add(hidden);
         }
     }
     return false;
