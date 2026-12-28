@@ -25,7 +25,7 @@ All the copies of `m` are equal, so one doubling gives the worth of every pair. 
 
 - **Never reducing.** Small products look right, and large ones come back raw. Let them run `both-max`.
 - **Losing the copy with no partner.** Halving an odd count rounds down. Ask where the extra copy went, then let them run `big-by-one`.
-- **Adding the first copy each time.** A later call keeps back a doubled copy, not `m` itself. Let them run `one-by-two`.
+- **Adding the first copy each time.** A later call keeps back a doubled copy, not the one it all began with. Let them run `one-by-two`.
 - **Adding one copy at a time.** The answer is right, but a huge count takes too long. Let them run `one-by-big`.
 
 ## Prerequisites
