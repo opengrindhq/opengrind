@@ -1,6 +1,6 @@
 You are given two strings, `s` and `t`. Count the substrings of `s` that do not contain `t` as a subsequence, and return that count.
 
-A substring is a run of letters that sit next to each other in `s`. All of `s` is one too. It contains `t` as a subsequence when you can find every letter of `t` in it, in the same order. Other letters may sit between them.
+A substring is a run of one or more letters that sit next to each other in `s`. All of `s` is one too. A substring contains `t` as a subsequence when you can find every letter of `t` in it, in the same order. Other letters may sit between them.
 
 <figure data-figure="question"></figure>
 
