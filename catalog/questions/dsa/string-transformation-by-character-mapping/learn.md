@@ -17,7 +17,7 @@ Equal letters can never be split, so each letter needs one target. Letters that 
 7. Which letter could hold c for a moment without getting in the way? Step through the rest of `parked`.
 8. Do we have to make the moves to answer the question? What is enough to know? Show `check`, then step through it.
 9. When is no letter free, and what can you still do then? Show `none-free`.
-10. What if the free letter is in the source? Which other letter of the loop could join it?
+10. What if the free letter is in the source? If its moves lead into a loop, which loop letter needs the same target as the letter just before the loop?
 
 ## Traps
 
