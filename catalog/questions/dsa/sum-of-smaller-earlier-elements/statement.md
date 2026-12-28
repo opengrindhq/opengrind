@@ -1,8 +1,12 @@
-You are given the resistance levels of a row of buildings, `resistance[0]` through `resistance[n - 1]`, listed in the order a visitor reaches them.
+You are given a list `resistance`: the resistance of each building in a row, in the order a visitor reaches them.
 
-For each building `i`, add up the resistance of every earlier building `j < i` whose resistance is strictly less than `resistance[i]`. Equal resistances do not count. Take each sum modulo 1000000007.
+For each building, add up the resistances of the buildings before it that are strictly less than its own. An earlier building with the same resistance is not added. If two of the added buildings have the same resistance as each other, both count.
 
-Return the list of these sums, one per building, in the same order. The first building has nothing before it, so its sum is 0.
+Return the list of sums, one per building, in the same order. Give each sum modulo `1000000007`. If no earlier building has less resistance, the sum is 0.
+
+The picture below shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
