@@ -1,8 +1,10 @@
-A tree has `n` nodes, numbered 0 to `n - 1`, joined by `n - 1` edges. Each node holds an endless supply of balls of one colour: node `i` holds the colour `colours[i]`, which is `R`, `G` or `B`. Each edge is a pair `[u, v]` in `edges`.
+A tree has `n` nodes, numbered 0 to `n - 1`, joined by `n - 1` edges. Node `i` has an endless supply of balls of one colour, given by the letter `colours[i]`: `R` for red, `G` for green or `B` for blue. Each edge is a pair `[u, v]` in `edges`, and can be walked in either direction.
 
-You start at node `start`. Walking along one edge takes 1 unit of time. Picking up one ball takes 1 unit of time. You can pick up balls only at the node you are standing on, and only the colour that node holds. You must finish at node `finish`.
+You start at node `start` and must end at node `finish`. The two may be the same node. Walking along one edge takes 1 unit of time. Picking up one ball from the node you are standing on also takes 1 unit. You may pass through a node without picking anything up, and visit a node more than once.
 
-Collect the same number of red, green and blue balls, at least one of each, and end at `finish`. Return the least total time this takes, counting walking and picking. Return -1 if it can't be done.
+<figure data-figure="question"></figure>
+
+Collect the same number of red, green and blue balls, at least one of each. Return the least total time for the walking and the picking. Return -1 if it can't be done.
 
 ## Constraints
 
