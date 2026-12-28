@@ -8,12 +8,17 @@ public:
     vector<int> findingUsersActiveMinutes(vector<vector<int>>& logs, int k) {
         map<int, set<int>> minutes;
         for (auto& action : logs) {
-            minutes[action[0]].insert(action[1]);
+            int user = action[0], minute = action[1];
+            set<int>& seen = minutes[user];
+            seen.insert(minute);
         }
         vector<int> answer(k, 0);
         for (auto& entry : minutes) {
-            // The first item of the answer counts users with exactly 1 active minute.
-            answer[entry.second.size() - 1] += 1;
+            set<int>& active = entry.second;
+            int count = active.size();
+            // The first item, at index 0, counts users with exactly 1 active minute.
+            int place = count - 1;
+            answer[place] += 1;
         }
         return answer;
     }
