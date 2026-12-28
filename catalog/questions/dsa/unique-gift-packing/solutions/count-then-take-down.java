@@ -8,7 +8,8 @@ class Solution {
         int total = 0;
         int cap = items.length;
         for (int i = freqs.length - 1; i >= 0; i--) {
-            int take = Math.min(freqs[i], cap);
+            int f = freqs[i];
+            int take = Math.min(f, cap);
             if (take <= 0) {
                 break;
             }

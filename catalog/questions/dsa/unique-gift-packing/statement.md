@@ -1,8 +1,13 @@
-You are given `items`, a list where each element is the type label of one item. Count how many items there are of each type.
+You are given `items`, a list of integers. Each element is one item, and its value is the item's type. Items with the same value are of the same type.
 
-Choose a count for some of the types. A chosen type packs a count from 1 up to the number of items of that type. Counts of different chosen types must all be different, so no two chosen types can pack the same number. A type you skip packs nothing.
+Choose how many items of each type to pack:
 
-Return the largest total of all packed counts.
+- You can pack any number of items of a type, from 0 up to all of them.
+- Two types can't pack the same number of items, unless that number is 0.
+
+Return the largest total number of items you can pack.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
