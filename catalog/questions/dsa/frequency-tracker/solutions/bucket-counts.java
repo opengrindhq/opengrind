@@ -6,18 +6,20 @@ class FrequencyTracker {
 
     public void add(int number) {
         int old = count.getOrDefault(number, 0);
+        int now = old + 1;
         if (old > 0) numbersWith.merge(old, -1, Integer::sum);
-        count.put(number, old + 1);
-        numbersWith.merge(old + 1, 1, Integer::sum);
+        count.put(number, now);
+        numbersWith.merge(now, 1, Integer::sum);
     }
 
     public void deleteOne(int number) {
         if (!count.containsKey(number)) return;
         int old = count.get(number);
+        int now = old - 1;
         numbersWith.merge(old, -1, Integer::sum);
-        if (old > 1) {
-            count.put(number, old - 1);
-            numbersWith.merge(old - 1, 1, Integer::sum);
+        if (now > 0) {
+            count.put(number, now);
+            numbersWith.merge(now, 1, Integer::sum);
         } else {
             count.remove(number);
         }

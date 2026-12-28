@@ -1,11 +1,15 @@
-Design a structure that holds a collection of integers, where the same value may appear many times, and that answers questions about how often each value appears.
+Design a collection of integers that can say whether some value in it appears an exact number of times. The same value can be in the collection more than once.
 
 Implement the `FrequencyTracker` class:
 
 - `FrequencyTracker()` starts with an empty collection.
-- `add(number)` puts one more copy of `number` into the collection.
-- `delete_one(number)` removes one copy of `number`. If no copy of `number` is in the collection, nothing changes.
-- `has_frequency(frequency)` returns `true` if some value appears in the collection exactly `frequency` times, and `false` otherwise.
+- `add(number)` puts one more copy of `number` in the collection.
+- `delete_one(number)` takes one copy of `number` out. If there is none, nothing changes.
+- `has_frequency(frequency)` returns `true` if at least one value appears exactly `frequency` times, and `false` otherwise.
+
+The picture below shows the calls of the second example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

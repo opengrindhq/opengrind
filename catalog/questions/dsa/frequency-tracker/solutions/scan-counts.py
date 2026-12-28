@@ -6,8 +6,12 @@ class FrequencyTracker:
         self.count[number] = self.count.get(number, 0) + 1
 
     def delete_one(self, number):
-        if self.count.get(number, 0) > 0:
-            self.count[number] -= 1
+        copies = self.count.get(number, 0)
+        if copies > 0:
+            self.count[number] = copies - 1
 
     def has_frequency(self, frequency):
-        return any(c == frequency for c in self.count.values())
+        for number, copies in self.count.items():
+            if copies == frequency:
+                return True
+        return False
