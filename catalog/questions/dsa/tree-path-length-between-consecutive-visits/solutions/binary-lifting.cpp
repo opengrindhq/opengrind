@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <utility>
 #include <vector>
 using namespace std;
@@ -11,45 +10,63 @@ public:
             adj[e[0]].push_back(e[1]);
             adj[e[1]].push_back(e[0]);
         }
-        int levels = 1;
-        while ((1 << levels) < n) levels++;
+
+        // Walk out from the root once, noting each node's parent and depth.
         vector<int> parent(n, 0), depth(n, 0);
         vector<bool> seen(n, false);
         seen[0] = true;
         vector<int> order{0};
         for (size_t i = 0; i < order.size(); i++) {
-            int x = order[i];
-            for (int y : adj[x]) {
-                if (!seen[y]) {
-                    seen[y] = true;
-                    parent[y] = x;
-                    depth[y] = depth[x] + 1;
-                    order.push_back(y);
+            int node = order[i];
+            for (int near : adj[node]) {
+                if (!seen[near]) {
+                    seen[near] = true;
+                    parent[near] = node;
+                    depth[near] = depth[node] + 1;
+                    order.push_back(near);
                 }
             }
         }
+
+        // up[j][v] is the node 2^j steps above v. A jump that would pass the root stays on it.
+        int levels = 1;
+        while ((1 << levels) < n) levels++;
         vector<vector<int>> up(levels, vector<int>(n));
         up[0] = parent;
-        for (int k = 1; k < levels; k++)
-            for (int v = 0; v < n; v++) up[k][v] = up[k - 1][up[k - 1][v]];
-        auto lca = [&](int a, int b) {
-            if (depth[a] < depth[b]) swap(a, b);
-            int diff = depth[a] - depth[b];
-            for (int k = 0; diff; k++, diff >>= 1)
-                if (diff & 1) a = up[k][a];
-            if (a == b) return a;
-            for (int k = levels - 1; k >= 0; k--)
-                if (up[k][a] != up[k][b]) {
-                    a = up[k][a];
-                    b = up[k][b];
+        for (int j = 1; j < levels; j++) {
+            for (int v = 0; v < n; v++) {
+                int mid = up[j - 1][v];  // halfway there
+                up[j][v] = up[j - 1][mid];
+            }
+        }
+
+        auto lca = [&](int x, int y) {
+            if (depth[x] < depth[y]) swap(x, y);
+            // Lift the deeper node by the gap between the depths, one binary digit at a time.
+            int gap = depth[x] - depth[y];
+            for (int k = 0, rest = gap; rest > 0; k++, rest >>= 1) {
+                int digit = rest & 1;
+                if (digit) x = up[k][x];
+            }
+            if (x == y) return x;
+            // Climb together, longest jump first, but never onto a shared node.
+            for (int size = levels - 1; size >= 0; size--) {
+                int upX = up[size][x], upY = up[size][y];
+                if (upX != upY) {
+                    x = upX;
+                    y = upY;
                 }
-            return up[0][a];
+            }
+            int above = up[0][x];  // both now stand right under it
+            return above;
         };
+
         long long total = 0;
         int cur = 0;
         for (int b : battles) {
-            int c = lca(cur, b);
-            total += depth[cur] + depth[b] - 2 * depth[c];
+            int meet = lca(cur, b);
+            int leg = depth[cur] + depth[b] - 2 * depth[meet];
+            total += leg;
             cur = b;
         }
         return total;
