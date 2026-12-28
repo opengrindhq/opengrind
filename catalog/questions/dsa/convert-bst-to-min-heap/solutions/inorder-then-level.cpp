@@ -9,7 +9,8 @@ public:
         collect(root, nodes);
         vector<int> vals;
         for (TreeNode* node : nodes) {
-            vals.push_back(node->val);
+            int value = node->val;
+            vals.push_back(value);
         }
         queue<TreeNode*> q;
         q.push(root);
@@ -35,7 +36,8 @@ public:
 
     void preorder(TreeNode* node, vector<int>& out) {
         if (!node) return;
-        out.push_back(node->val);
+        int added = node->val;
+        out.push_back(added);
         preorder(node->left, out);
         preorder(node->right, out);
     }

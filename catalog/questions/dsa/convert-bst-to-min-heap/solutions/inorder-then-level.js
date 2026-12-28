@@ -11,7 +11,11 @@ function bstToMinHeap(root) {
         collect(node.right);
     };
     collect(root);
-    const vals = nodes.map((node) => node.val);
+    const vals = [];
+    for (const node of nodes) {
+        const value = node.val;
+        vals.push(value);
+    }
     const queue = [root];
     let head = 0;
     while (head < queue.length) {
@@ -24,7 +28,8 @@ function bstToMinHeap(root) {
     const out = [];
     const preorder = (node) => {
         if (!node) return;
-        out.push(node.val);
+        const added = node.val;
+        out.push(added);
         preorder(node.left);
         preorder(node.right);
     };
