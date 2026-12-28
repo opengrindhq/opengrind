@@ -12,8 +12,13 @@ class Solution {
         long total = 0;
         for (int r = 0; r < m; r++) {
             for (int c = 0; c < n; c++) {
-                // A one is a corner: its row partners and column partners pair up freely.
-                if (grid[r][c] == 1) total += (rowCount[r] - 1) * (colCount[c] - 1);
+                if (grid[r][c] == 1) {
+                    // Leave out the corner itself, then pair every row partner with every column partner.
+                    long rowPartners = rowCount[r] - 1;
+                    long colPartners = colCount[c] - 1;
+                    long made = rowPartners * colPartners;
+                    total += made;
+                }
             }
         }
         return total;
