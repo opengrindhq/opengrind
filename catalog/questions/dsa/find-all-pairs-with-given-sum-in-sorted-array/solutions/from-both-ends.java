@@ -3,23 +3,29 @@ class Solution {
         List<List<Integer>> result = new ArrayList<>();
         int left = 0, right = nums.length - 1;
         while (left < right) {
-            int total = nums[left] + nums[right];
+            int low = nums[left], high = nums[right];
+            int total = low + high;
             if (total < target) {
                 left++;
             } else if (total > target) {
                 right--;
-            } else if (nums[left] == nums[right]) {
+            } else if (low == high) {
+                // Sorted, so everything from left to right is one value: any two of them pair up.
                 long count = right - left + 1;
-                for (long p = 0; p < count * (count - 1) / 2; p++) result.add(Arrays.asList(nums[left], nums[right]));
+                long others = count - 1;
+                long pairs = count * others / 2;
+                for (long p = 0; p < pairs; p++) result.add(Arrays.asList(low, high));
                 break;
             } else {
-                int a = nums[left], b = nums[right];
                 int i = left;
-                while (nums[i] == a) i++;
+                while (nums[i] == low) i++;
                 int j = right;
-                while (nums[j] == b) j--;
-                long pairs = (long) (i - left) * (right - j);
-                for (long p = 0; p < pairs; p++) result.add(Arrays.asList(a, b));
+                while (nums[j] == high) j--;
+                // Every copy of low pairs with every copy of high.
+                long lowCount = i - left;
+                long highCount = right - j;
+                long pairs = lowCount * highCount;
+                for (long p = 0; p < pairs; p++) result.add(Arrays.asList(low, high));
                 left = i;
                 right = j;
             }
