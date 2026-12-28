@@ -8,7 +8,13 @@ function numberOfGoodSubarraySplits(nums) {
     let lastOne = -1;
     for (let i = 0; i < nums.length; i++) {
         if (nums[i] === 1) {
-            answer = lastOne === -1 ? 1 : (answer * (i - lastOne)) % MOD;
+            if (lastOne === -1) {
+                answer = 1;
+            } else {
+                // The piece holding this 1 can start at any place after the last 1.
+                const places = i - lastOne;
+                answer = (answer * places) % MOD;
+            }
             lastOne = i;
         }
     }

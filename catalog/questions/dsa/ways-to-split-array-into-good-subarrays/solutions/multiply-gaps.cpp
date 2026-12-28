@@ -9,7 +9,13 @@ public:
         int lastOne = -1;
         for (int i = 0; i < (int)nums.size(); i++) {
             if (nums[i] == 1) {
-                answer = lastOne == -1 ? 1 : answer * (i - lastOne) % MOD;
+                if (lastOne == -1) {
+                    answer = 1;
+                } else {
+                    // The piece holding this 1 can start at any place after the last 1.
+                    int places = i - lastOne;
+                    answer = answer * places % MOD;
+                }
                 lastOne = i;
             }
         }
