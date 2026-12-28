@@ -22,7 +22,7 @@ What a word can become doesn't depend on the words before it. So each word multi
 
 ## Traps
 
-- **Keeping a repeated synonym.** Ask: "What if the same pair is in the list twice?" Let them run `repeated-pair-trap`, then step through its picture.
+- **Returning the same sentence twice.** Ask: "What if the same pair is in the list twice?" Let them run `repeated-pair-trap`, then step through its picture.
 - **Dropping repeats only at the end.** Ask: "How long does the list get before you clean it?" Let them count the sentences built for `repeated-pairs-long`.
 - **Following a chain of synonyms.** Ask: "Cold is paired with chilly, and chilly with frosty. Can cold become frosty?" Let them run `chilly-pair`.
 - **Noting a pair one way only.** Ask: "What if the sentence uses the second word of a pair?" Let them run `long-words`.

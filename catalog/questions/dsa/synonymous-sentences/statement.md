@@ -6,7 +6,7 @@ Synonyms are direct only. If `a` is paired with `b`, and `b` with `c`, then `a` 
 
 <figure data-figure="question"></figure>
 
-Return every different sentence you can make, once each, in lexicographic order. Join the words of a sentence with single spaces.
+Return every different sentence you can make, once each, in alphabetical order, where a space comes before every letter. Join the words of a sentence with single spaces.
 
 ## Constraints
 

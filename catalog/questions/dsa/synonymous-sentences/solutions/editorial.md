@@ -24,7 +24,7 @@ The picture below runs this on the same example. Each step fills one column. Wat
 
 <figure data-figure="grow"></figure>
 
-Choosing one item from each of several lists, in every way, is called the Cartesian product. Many languages have a library call for it.
+Choosing one item from each of several lists, in every way, is called the Cartesian product. Some languages have a library call for it.
 
 ### Why nothing is missed or repeated
 
