@@ -1,11 +1,17 @@
-A peak is an element that is greater than both of its neighbours. The two end positions of an array never count as peaks, since one of their neighbours is missing.
+You get an integer array `nums` and a list of queries.
 
-You get an integer array `nums` and a list of queries. Each query is one of two kinds:
+A **peak** is a value greater than both of its neighbours. The value just before it and the value just after it must both exist and both be smaller.
 
-- `[1, l, r]`: count the peaks in the part of `nums` from index `l` to index `r`, both included. A peak in that part must have both neighbours inside the part, so the first and the last index of the part never count.
-- `[2, index, val]`: set `nums[index]` to `val`.
+Each query is one of two kinds:
 
-Return the answers to the queries of the first kind, in the order they appear.
+- `[1, l, r]`: count the peaks in the part of `nums` from index `l` to index `r`, both included. Only values in that part are neighbours, so the part's first and last values never count.
+- `[2, index, val]`: set `nums[index]` to `val`. Later queries see the new value.
+
+Return the answers to the counting queries, in the order they appear.
+
+The picture shows the first example. The second count covers the same range, but one value has changed.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -30,15 +30,21 @@ def count_of_peaks(nums: list[int], queries: list[list[int]]) -> list[int]:
     answer = []
     for kind, a, b in queries:
         if kind == 1:
-            # The range must have an index strictly inside it, or there is nothing to count.
-            answer.append(0 if b - a < 2 else prefix(b - 1) - prefix(a))
+            count = 0
+            # With no index strictly inside the range, there is nothing to count.
+            if b - a >= 2:
+                up_to_end = prefix(b - 1)
+                up_to_start = prefix(a)
+                count = up_to_end - up_to_start
+            answer.append(count)
         else:
             values[a] = b
             # Only the changed index and its two neighbours can change status.
             for i in (a - 1, a, a + 1):
                 if 0 < i < n - 1:
                     now = 1 if is_peak(i) else 0
-                    if now != flags[i]:
-                        add(i, 1 if now else -1)
+                    change = now - flags[i]
+                    if change != 0:
                         flags[i] = now
+                        add(i, change)
     return answer

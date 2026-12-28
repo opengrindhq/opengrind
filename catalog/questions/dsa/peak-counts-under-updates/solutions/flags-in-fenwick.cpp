@@ -32,18 +32,26 @@ public:
 
         vector<int> answer;
         for (vector<int>& query : queries) {
-            if (query[0] == 1) {
-                int l = query[1], r = query[2];
-                answer.push_back(r - l < 2 ? 0 : prefix(r - 1) - prefix(l));
+            int kind = query[0], a = query[1], b = query[2];
+            if (kind == 1) {
+                int count = 0;
+                // With no index strictly inside the range, there is nothing to count.
+                if (b - a >= 2) {
+                    int upToEnd = prefix(b - 1);
+                    int upToStart = prefix(a);
+                    count = upToEnd - upToStart;
+                }
+                answer.push_back(count);
             } else {
-                int index = query[1];
-                values[index] = query[2];
-                for (int i = index - 1; i <= index + 1; i++) {
+                values[a] = b;
+                // Only the changed index and its two neighbours can change status.
+                for (int i = a - 1; i <= a + 1; i++) {
                     if (i > 0 && i < n - 1) {
                         int now = isPeak(i) ? 1 : 0;
-                        if (now != flags[i]) {
-                            add(i, now ? 1 : -1);
+                        int change = now - flags[i];
+                        if (change != 0) {
                             flags[i] = now;
+                            add(i, change);
                         }
                     }
                 }
