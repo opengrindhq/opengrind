@@ -7,33 +7,33 @@
  */
 function minTrips(boxes, portsCount, maxBoxes, maxWeight) {
     const n = boxes.length;
-    const prefix = new Array(n + 1).fill(0);
-    const switches = new Array(n + 1).fill(0);
-    for (let i = 0; i < n; i++) {
-        prefix[i + 1] = prefix[i] + boxes[i][1];
+    const weightBefore = [0]; // weightBefore[b]: the weight of every box before box b
+    const changes = [0]; // changes[b]: how many times the port changes from box 0 to box b
+    for (let b = 0; b < n; b++) {
+        weightBefore.push(weightBefore[b] + boxes[b][1]);
+        if (b > 0) {
+            changes.push(changes[b - 1] + (boxes[b][0] !== boxes[b - 1][0] ? 1 : 0));
+        }
     }
-    for (let x = 2; x <= n; x++) {
-        switches[x] = switches[x - 1] + (boxes[x - 1][0] !== boxes[x - 2][0] ? 1 : 0);
-    }
-    const dp = new Array(n + 1).fill(0);
-    const key = new Array(n + 1).fill(0);
-    const window = [];
+    const fewest = [0]; // fewest[b]: the fewest trips that deliver every box before box b
+    const price = []; // price[b]: what starting a load at box b costs, before the part every start pays
+    const starts = []; // the starts still worth using, from head on, their prices rising
     let head = 0;
-    let lo = 0;
-    for (let i = 1; i <= n; i++) {
-        const j = i - 1;
-        key[j] = dp[j] - switches[j + 1];
-        while (window.length > head && key[window[window.length - 1]] >= key[j]) {
-            window.pop();
+    let earliest = 0;
+    for (let last = 0; last < n; last++) {
+        price.push(fewest[last] - changes[last]);
+        while (starts.length > head && price[starts[starts.length - 1]] >= price[last]) {
+            starts.pop(); // no cheaper than box last, and it stops fitting sooner
         }
-        window.push(j);
-        while (prefix[i] - prefix[lo] > maxWeight || i - lo > maxBoxes) {
-            lo++;
+        starts.push(last);
+        while (last - earliest + 1 > maxBoxes || weightBefore[last + 1] - weightBefore[earliest] > maxWeight) {
+            earliest++;
         }
-        while (window[head] < lo) {
-            head++;
+        while (starts[head] < earliest) {
+            head++; // a load from here is over a limit, now and for every later box
         }
-        dp[i] = switches[i] + 2 + key[window[head]];
+        const start = starts[head];
+        fewest.push(price[start] + changes[last] + 2);
     }
-    return dp[n];
+    return fewest[n];
 }
