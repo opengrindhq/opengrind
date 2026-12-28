@@ -21,7 +21,7 @@ A complete piece can give any face, so each one lets every sequence be one face 
 
 ## Traps
 
-- **Never emptying the set.** Ask what the set holds when the second piece begins. Let them run `trap-stale-faces`, then show the `stale-faces` picture.
+- **Never emptying the set.** Ask what the set holds when the second piece begins. Let them run `trap-stale-faces`, then show stale-faces and step through it.
 - **Returning the number of complete pieces.** Ask whether a sequence of that length can fail. Let them run `single-face-one-roll`, where one piece is complete and the answer is not 1.
 - **Counting the leftover rolls as a piece.** Ask which face the leftover is missing. Let them run `three-faces-tail`.
 - **Using how often the rarest face was rolled.** Ask whether the order of the rolls matters too. Let them run `mostly-ones`.
