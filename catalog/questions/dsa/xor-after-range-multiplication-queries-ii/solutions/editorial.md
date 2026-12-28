@@ -38,7 +38,7 @@ Each step size costs a pass of `n`, however many queries share it. Each query ad
 
 ## Split by step size
 
-The two approaches are slow on opposite inputs. Applying a query directly is slow when its step is small. A shared pass is wasted when few queries share it, but there are only a few small steps to share.
+The two approaches are slow on opposite inputs. Applying a query directly is slow when its step is small. A shared pass is wasted when only a few queries share it. So share passes only among the small steps: there are few of them, so there are few passes.
 
 So set a limit. Queries with a step below it wait for the pass of their step size. All others are applied at once. The picture below sends the first picture's four queries down the two routes. The code's pass keeps one list, `mult`, and carries the factors inside it.
 
