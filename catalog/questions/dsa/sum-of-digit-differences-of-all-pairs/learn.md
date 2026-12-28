@@ -12,7 +12,7 @@ Two numbers agree in a place only when they show the same digit there. Set every
 2. How would you get the total with no cleverness at all? Show `every-pair`, then step through it.
 3. How many pairs is that for 100,000 numbers?
 4. The answer is the number of orange cells. We counted them by rows. What other way is there to count a table?
-5. Show `one-place` with its first column. Looking at the tens digits only, when do two numbers agree?
+5. Show the first stage of `one-place`. Looking at the tens digits only, when do two numbers agree?
 6. Set every number against every number. If two numbers share a digit, in how many cells do they agree? Now show the cells that agree.
 7. What is true of all the other cells, and how often does each pair appear among them? Now show the cells that differ.
 8. What did you need to know about the numbers to work that out?

@@ -8,9 +8,9 @@ def sum_digit_differences(nums: list[int]) -> int:
         counts = [0] * 10
         for x in nums:
             counts[x // power % 10] += 1
-        # c numbers that share a digit fill c * c cells of the square. The other cells differ, and hold each pair twice.
-        same = sum(c * c for c in counts)
-        differ = (square - same) // 2
+        cells = [c * c for c in counts]  # c numbers that share a digit agree in c * c cells of the square
+        same = sum(cells)
+        differ = (square - same) // 2  # the square holds each pair twice
         total += differ
         power *= 10
     return total

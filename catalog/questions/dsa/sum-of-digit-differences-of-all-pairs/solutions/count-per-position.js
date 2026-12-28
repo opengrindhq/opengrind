@@ -13,8 +13,9 @@ function sumDigitDifferences(nums) {
         for (const x of nums) {
             counts[Math.floor(x / power) % 10]++;
         }
+        const cells = counts.map((c) => c * c);  // c numbers that share a digit agree in c * c cells of the square
         let same = 0;
-        for (const c of counts) same += c * c;
+        for (const c of cells) same += c;
         const differ = (square - same) / 2;  // the square holds each pair twice
         total += differ;
         power *= 10;

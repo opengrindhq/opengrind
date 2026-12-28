@@ -10,8 +10,12 @@ class Solution {
             for (int x : nums) {
                 counts[(int) ((x / power) % 10)]++;
             }
+            long[] cells = new long[10];
             long same = 0;
-            for (long c : counts) same += c * c;
+            for (int d = 0; d < 10; d++) {
+                cells[d] = counts[d] * counts[d];  // numbers that share a digit agree in this many cells of the square
+                same += cells[d];
+            }
             long differ = (square - same) / 2;  // the square holds each pair twice
             total += differ;
             power *= 10;
