@@ -21,5 +21,7 @@ function sumGame(num) {
   if ((leftMarks + rightMarks) % 2 === 1) {
     return true;
   }
-  return 2 * (leftSum - rightSum) !== 9 * (rightMarks - leftMarks);
+  const sumSide = 2 * (leftSum - rightSum);
+  const markSide = 9 * (rightMarks - leftMarks);
+  return sumSide !== markSide;
 }
