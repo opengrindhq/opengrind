@@ -6,7 +6,7 @@ using namespace std;
 class Solution {
 public:
     bool isRationalEqual(string s, string t) {
-        return valueOf(s) == valueOf(t);
+        return toFraction(s) == toFraction(t);
     }
 
 private:
@@ -18,31 +18,37 @@ private:
         return p;
     }
 
-    static pair<long long, long long> valueOf(const string& text) {
-        string head = text, repeating;
+    static pair<long long, long long> toFraction(const string& text) {
+        string plain = text, repeating;
         size_t open = text.find('(');
         if (open != string::npos) {
-            head = text.substr(0, open);
+            plain = text.substr(0, open);
             repeating = text.substr(open + 1, text.size() - open - 2);
         }
-        string whole = head, digits;
-        size_t dot = head.find('.');
+        string whole = plain, digits;
+        size_t dot = plain.find('.');
         if (dot != string::npos) {
-            whole = head.substr(0, dot);
-            digits = head.substr(dot + 1);
+            whole = plain.substr(0, dot);
+            digits = plain.substr(dot + 1);
         }
-        long long a = (long long)digits.size(), b = (long long)repeating.size();
-        long long head10 = stoll(whole + digits);
+        int a = (int)digits.size(), b = (int)repeating.size();
+        // shift copies of the number have the dot right before the block, and head before the dot.
+        long long shift = powerOfTen(a);
+        long long head = stoll(whole + digits);
         long long num, den;
         if (b == 0) {
-            num = head10;
-            den = powerOfTen((int)a);
+            num = head;
+            den = shift;
         } else {
-            long long nines = powerOfTen((int)b) - 1;
-            den = powerOfTen((int)a) * nines;
-            num = head10 * nines + stoll(repeating);
+            // The block alone is worth block / nines, with one nine for each of its digits.
+            long long block = stoll(repeating);
+            long long nines = powerOfTen(b) - 1;
+            den = shift * nines;
+            num = head * nines + block;
         }
         long long g = gcd(num, den);
-        return make_pair(num / g, den / g);
+        long long lowDen = den / g;
+        long long lowNum = num / g;
+        return make_pair(lowNum, lowDen);
     }
 };

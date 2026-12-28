@@ -6,19 +6,24 @@ def is_rational_equal(s: str, t: str) -> bool:
 
 
 def to_fraction(text: str) -> tuple[int, int]:
-    repeating = ""
+    plain, repeating = text, ""
     if "(" in text:
-        text, rest = text.split("(")
+        plain, rest = text.split("(")
         repeating = rest[:-1]
-    whole, _, digits = text.partition(".")
+    whole, _, digits = plain.partition(".")
     a, b = len(digits), len(repeating)
-    # The integer part and the non-repeating digits, read as one number over 10^a.
+    # shift copies of the number have the dot right before the block, and head before the dot.
+    shift = 10**a
     head = int(whole + digits)
     if b == 0:
-        num, den = head, 10**a
+        num, den = head, shift
     else:
+        # The block alone is worth block / nines, with one nine for each of its digits.
+        block = int(repeating)
         nines = 10**b - 1
-        den = 10**a * nines
-        num = head * nines + int(repeating)
+        den = shift * nines
+        num = head * nines + block
     g = gcd(num, den)
-    return num // g, den // g
+    low_den = den // g
+    low_num = num // g
+    return low_num, low_den
