@@ -18,11 +18,11 @@ The number a sort compares is called its **key**. Many languages let you name th
 
 ### Why it's correct
 
-After the sort, each pair has a higher score on exam `k` than every pair to its right. The rows enter the answer in that same order, so exam `k` falls from top to bottom. No two scores are equal, so only one order is right.
+After the sort, each pair has a higher score on exam `k` than every pair to its right. The rows enter the answer in that same order, so exam `k` falls from top to bottom. No two students have the same score on exam `k`, so only one order is right.
 
 Each row is copied whole, so no student gains or loses a score.
 
-Mind the direction. Most sorts put the smallest first. On `score = [[1, 2], [3, 4], [5, 6]]` with `k = 0`, forgetting to reverse gives the rows back as they came. The answer starts with `[5, 6]`.
+Mind the direction. Most sorts put the smallest first. On `score = [[1, 2], [3, 4], [5, 6]]` with `k = 0`, forgetting to reverse gives the rows back as they came. The right answer starts with `[5, 6]`.
 
 ### Compare numbers, not text
 
