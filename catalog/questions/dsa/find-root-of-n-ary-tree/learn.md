@@ -18,10 +18,11 @@ A node with a parent is added once and taken away once, so it leaves nothing in 
 8. Stop when node 5 turns green. What did 5 add to the total in the end?
 9. At the last step, which node is green with no cross? Why must it be the root?
 10. Would the answer change if the entries came in another order?
+11. The root is at the top. Does that mean it has the most children? Show `most-children`, then step through it.
 
 ## Traps
 
-- **Picking the node with the most children.** Ask: "Can a node below the root have more children than the root?" Show `most-children`, or let them run `most-children-trap`.
+- **Picking the node with the most children.** Ask: "Can a node below the root have more children than the root?" Step through the picture of this idea, or let them run `most-children-trap`.
 - **Trusting the first entry.** The root's entry can be anywhere. Let them run `two-nodes-leaf-first`.
 - **Moving on by 2 each time.** The children are then read as new entries. Ask: "How long is an entry with two children?" Let them run `example-1`.
 - **Adding the counts too.** A count is not a node. Ask: "Which numbers in the list are node values?" Let them run `two-nodes-root-first`.
