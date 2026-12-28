@@ -1,34 +1,34 @@
 class Solution {
     public int minTrips(int[][] boxes, int portsCount, int maxBoxes, int maxWeight) {
         int n = boxes.length;
-        long[] prefix = new long[n + 1];
-        int[] switches = new int[n + 1];
-        for (int i = 0; i < n; i++) {
-            prefix[i + 1] = prefix[i] + boxes[i][1];
+        long[] weightBefore = new long[n + 1]; // weightBefore[b]: the weight of every box before box b
+        int[] changes = new int[n]; // changes[b]: how many times the port changes from box 0 to box b
+        for (int b = 0; b < n; b++) {
+            weightBefore[b + 1] = weightBefore[b] + boxes[b][1];
+            if (b > 0) {
+                changes[b] = changes[b - 1] + (boxes[b][0] != boxes[b - 1][0] ? 1 : 0);
+            }
         }
-        for (int x = 2; x <= n; x++) {
-            switches[x] = switches[x - 1] + (boxes[x - 1][0] != boxes[x - 2][0] ? 1 : 0);
-        }
-        long[] dp = new long[n + 1];
-        long[] key = new long[n + 1];
-        int[] window = new int[n + 1];
+        int[] fewest = new int[n + 1]; // fewest[b]: the fewest trips that deliver every box before box b
+        int[] price = new int[n]; // price[b]: what starting a load at box b costs, before the part every start pays
+        int[] starts = new int[n]; // the starts still worth using, from head to tail, their prices rising
         int head = 0, tail = 0;
-        int lo = 0;
-        for (int i = 1; i <= n; i++) {
-            int j = i - 1;
-            key[j] = dp[j] - switches[j + 1];
-            while (tail > head && key[window[tail - 1]] >= key[j]) {
-                tail--;
+        int earliest = 0;
+        for (int last = 0; last < n; last++) {
+            price[last] = fewest[last] - changes[last];
+            while (tail > head && price[starts[tail - 1]] >= price[last]) {
+                tail--; // no cheaper than box last, and it stops fitting sooner
             }
-            window[tail++] = j;
-            while (prefix[i] - prefix[lo] > maxWeight || i - lo > maxBoxes) {
-                lo++;
+            starts[tail++] = last;
+            while (last - earliest + 1 > maxBoxes || weightBefore[last + 1] - weightBefore[earliest] > maxWeight) {
+                earliest++;
             }
-            while (window[head] < lo) {
-                head++;
+            while (starts[head] < earliest) {
+                head++; // a load from here is over a limit, now and for every later box
             }
-            dp[i] = switches[i] + 2 + key[window[head]];
+            int start = starts[head];
+            fewest[last + 1] = price[start] + changes[last] + 2;
         }
-        return (int) dp[n];
+        return fewest[n];
     }
 }
