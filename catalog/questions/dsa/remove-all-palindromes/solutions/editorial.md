@@ -39,7 +39,7 @@ Each group is one letter that stayed, plus the letters changed because they matc
 
 Checking only the letter right before misses equal ends with a letter between them. On `aba` it finds no clash and returns 0, but the answer is 1.
 
-Picking a new letter without looking ahead costs extra. On `ababab` the third letter becomes `c`, and then the fourth letter clashes. An `a` there differs from the two settled before it, but the next letter of the string is `a`. So it clashes at once. That version returns 4, and the answer is 2.
+Picking a new letter without looking ahead costs extra. On `ababab` the third letter becomes `c`, and then the fourth letter clashes. It becomes `a`, which differs from the two settled before it. But the fifth letter of the string is also `a`, so the fifth clashes too. That version returns 4, and the answer is 2.
 
 ### Cost
 
