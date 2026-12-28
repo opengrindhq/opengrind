@@ -24,7 +24,7 @@ Each order changes exactly one count. Its table number picks the row and its foo
 - **Sorting the table numbers as text.** Ask: "Which comes first as text, 10 or 2?" Let them run `numeric-table-order`.
 - **Leaving the foods in the order they first appear.** Ask: "Which food did your code meet first?" Let them run `example-1`.
 - **Dropping repeated orders.** A set of orders loses some of the counts. Ask: "Is the same order twice one plate or two?" Let them run `same-order-repeated`.
-- **Sorting the foods without regard to capital letters.** Ask: "Which has the smaller character code, a capital T or a small one?" Let them run `upper-before-lower`.
+- **Sorting the foods without regard to capital letters.** Ask: "Which has the smaller character code, a capital B or a small a?" Let them run `small-letter-goes-last`.
 
 ## Prerequisites
 

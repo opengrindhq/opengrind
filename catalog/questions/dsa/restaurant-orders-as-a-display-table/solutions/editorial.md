@@ -16,7 +16,7 @@ The sort goes by character codes, so `Tea` comes before `tea`, and they are two 
 
 ### Count each order once
 
-Now read the orders again. Each table number gets a row of counts, all 0 at first. We keep the rows in a table that finds a row by its number in one step. That is called a hash map. Watch the green count: each order changes that one and no other.
+Now read the orders again. Each table number gets a row of counts, all 0 at first. We keep the rows in a hash map, which finds a row by its table number in one step. Watch the green count: each order changes that one and no other.
 
 <figure data-figure="fill"></figure>
 
