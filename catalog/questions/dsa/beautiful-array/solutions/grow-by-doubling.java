@@ -2,15 +2,21 @@ class Solution {
     public int[] beautifulArray(int n) {
         List<Integer> arr = new ArrayList<>(List.of(1));
         while (arr.size() < n) {
-            // Odd copies first, then even copies: a block of one parity never has a middle value from the other.
-            List<Integer> next = new ArrayList<>();
+            // Both copies keep the order of arr, so neither has a number halfway between two others.
+            List<Integer> odds = new ArrayList<>();
+            List<Integer> evens = new ArrayList<>();
             for (int x : arr) {
-                if (2 * x - 1 <= n) next.add(2 * x - 1);
+                odds.add(2 * x - 1);
+                evens.add(2 * x);
             }
-            for (int x : arr) {
-                if (2 * x <= n) next.add(2 * x);
+            // Halfway between an odd and an even number is never whole, so the two blocks can sit side by side.
+            arr = new ArrayList<>();
+            for (int v : odds) {
+                if (v <= n) arr.add(v);
             }
-            arr = next;
+            for (int v : evens) {
+                if (v <= n) arr.add(v);
+            }
         }
         int[] out = new int[n];
         for (int i = 0; i < n; i++) out[i] = arr.get(i);

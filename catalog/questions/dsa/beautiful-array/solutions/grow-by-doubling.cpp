@@ -6,15 +6,20 @@ public:
     vector<int> beautifulArray(int n) {
         vector<int> arr = {1};
         while ((int)arr.size() < n) {
-            // Odd copies first, then even copies: a block of one parity never has a middle value from the other.
-            vector<int> next;
+            // Both copies keep the order of arr, so neither has a number halfway between two others.
+            vector<int> odds, evens;
             for (int x : arr) {
-                if (2 * x - 1 <= n) next.push_back(2 * x - 1);
+                odds.push_back(2 * x - 1);
+                evens.push_back(2 * x);
             }
-            for (int x : arr) {
-                if (2 * x <= n) next.push_back(2 * x);
+            // Halfway between an odd and an even number is never whole, so the two blocks can sit side by side.
+            arr.clear();
+            for (int v : odds) {
+                if (v <= n) arr.push_back(v);
             }
-            arr = next;
+            for (int v : evens) {
+                if (v <= n) arr.push_back(v);
+            }
         }
         return arr;
     }
