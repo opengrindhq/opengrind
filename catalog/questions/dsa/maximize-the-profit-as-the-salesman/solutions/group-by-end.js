@@ -1,7 +1,7 @@
 function maximizeTheProfit(n, offers) {
     const endingAt = Array.from({ length: n }, () => []); // endingAt[h]: the offers whose last house is h
-    for (const [start, end, gold] of offers) {
-        endingAt[end].push([start, gold]);
+    for (const offer of offers) {
+        endingAt[offer[1]].push([offer[0], offer[2]]);
     }
     const best = new Array(n + 1).fill(0); // best[k]: the most gold from the first k houses
     for (let end = 0; end < n; end++) {

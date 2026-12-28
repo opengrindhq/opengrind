@@ -25,7 +25,7 @@ If an accepted offer ends at this house, the rest of the gold comes from the hou
 - **Adding the gold to the box under the offer's first house.** Ask whether that box may already count that house. Let them run `top-gold-limit`.
 - **Leaving a box at zero when no offer ends there.** Ask what the most gold is if this house stays unsold. Let them run `unsold-middle`.
 - **Accepting an offer without comparing.** Ask what a box should hold when the offer pays less than the box before. Let them run `cheap-spread-out`.
-- **Keeping only one offer for each last house.** Ask what happens when two offers end at the same house. Let them run `gaps-between-offers`.
+- **Keeping only one offer for each last house.** Ask what happens when two offers end at the same house. Let them run `shared-last-houses`.
 
 ## Prerequisites
 
