@@ -3,9 +3,15 @@ def lexicographic_rank(s: str) -> int:
     n = len(s)
     fact = [1] * (n + 1)
     for k in range(1, n + 1):
-        fact[k] = fact[k - 1] * k
-    rank = 0
+        fact[k] = k * fact[k - 1]
+    before = 0
     for i in range(n):
-        smaller = sum(1 for c in s if c < s[i])
-        rank += smaller * fact[n - 1 - i]
-    return rank + 1
+        letter = s[i]
+        smaller = 0
+        for c in s:
+            if c < letter:
+                smaller += 1
+        orders = fact[n - 1 - i]
+        added = smaller * orders
+        before += added
+    return before + 1

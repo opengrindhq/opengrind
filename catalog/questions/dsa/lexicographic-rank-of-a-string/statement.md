@@ -1,10 +1,14 @@
-Given a string `s` of distinct lowercase letters, find its position among all rearrangements of its letters.
+You are given a string `s` of distinct lowercase letters.
 
-Take every rearrangement of the letters of `s`, sort them in lexicographical order, and return the 1-based position of `s` in that list.
+List every rearrangement of its letters in lexicographic order, the order a dictionary uses. Each rearrangement uses every letter of `s` exactly once, and `s` is one of them.
+
+<figure data-figure="question"></figure>
+
+Return the position of `s` in that list, counting from 1.
 
 ## Constraints
 
 - `1 <= s.length <= 12`
-- Every character is a lowercase letter from 'a' to 'z'.
+- `s` has only lowercase letters, `a` to `z`.
 - No letter appears more than once in `s`.
 - The answer fits in a 32-bit signed integer.
