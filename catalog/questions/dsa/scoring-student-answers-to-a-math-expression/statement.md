@@ -1,21 +1,22 @@
-A teacher wrote one math expression on the board. It is made of single digits, `0` to `9`, joined by `+` and `*`. The students worked out its value by these rules:
+You are given a string `s`, one math expression of single digits joined by `+` and `*`. The correct value multiplies before it adds.
 
-- Multiplication is done before addition.
-- Within each kind of operator, work from left to right.
+You are also given a list `answers`, the values that students got for this expression. Score each answer:
 
-Each student's answer is an entry in `answers`. Score every answer like this:
-
-- 5 points if it equals the value the rules above give.
-- 2 points if it does not, but it can be made by applying the operators in some other order with ordinary arithmetic. Any way of grouping the operands with brackets counts as another order.
+- 5 points if it is the correct value.
+- 2 points if it is not the correct value, but some way of putting brackets into the expression gives it.
 - 0 points otherwise.
 
-Return the total of all the scores.
+<figure data-figure="question"></figure>
+
+Answers can repeat, and each one is scored on its own. An answer never earns both 5 and 2.
+
+Return the total score.
 
 ## Constraints
 
 - `3 <= s.length <= 31`
-- `s` alternates digits and operators, so it is a valid expression of single digits, using only `0` to `9`, `+` and `*`.
+- `s` alternates digits and operators. It starts and ends with a digit, `0` to `9`, and every operator is `+` or `*`.
 - `1 <= number of operators in s <= 15`
-- The value the rules above give is between `0` and `1000`.
+- The correct value is between `0` and `1000`.
 - `1 <= answers.length <= 10^4`
-- `0 <= answers[i] <= 1000`
+- `0 <= answers[i] <= 1001`
