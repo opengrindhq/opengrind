@@ -4,13 +4,13 @@ There is no simple rule that lists the primes. We have to look at each number an
 
 The simplest way is to take each number `k` from 2 up to `n` and try the divisors 2, 3, 4 and so on. If one of them divides `k` evenly, `k` is not prime. If we get all the way to `k` with no luck, it is prime.
 
-The picture below does this for `n = 10`. The grid has a row for each `k` and a column for each divisor `d`. Watch the rows that turn blue from end to end: those are the primes.
+The picture below does this for `n = 10`. The grid has a row for each `k` and a column for each divisor `d`. Watch the rows that turn blue from end to end: those are the primes. 2 is prime too, though its row has nothing to try.
 
 <figure data-figure="whole-row"></figure>
 
 This is correct, because no divisor is skipped before we know the answer. A number like 8 is cheap: 2 divides it, and we stop. A prime is the expensive case, because nothing stops us early.
 
-There are 9,592 primes up to 100,000. Together they cost about 450 million tries. Each of the `n` numbers may need up to `n` tries, so this is O(n²) time. It is too slow for the largest input.
+There are 9,592 primes up to 100,000. Together they cost about 450 million tries. Each of the `n` numbers may need up to `n` tries, so this is O(n²) time. That is far too much work for the largest input, and in Python it runs past the time limit.
 
 ## Trial division up to the square root
 

@@ -25,7 +25,7 @@ Divisors come in pairs that multiply to `k`, and the smaller of the two is never
 - **Counting 1 as a prime.** Ask how many divisors 1 has. Let them run `example-3`.
 - **Leaving out the last number.** Ask whether n belongs in the list when it is prime. Let them run `three`.
 - **Calling every odd number prime.** Ask what divides 9 and 25. Let them run `square-of-prime-25`.
-- **Trying every smaller number.** Ask how many tries one large prime takes. Let them run `prime-edge`.
+- **Trying every smaller number.** Ask how many tries one large prime takes. Let them run `prime-edge`: in Python it runs past the time limit, and in a faster language it still does over 400 million tries.
 
 ## Prerequisites
 
