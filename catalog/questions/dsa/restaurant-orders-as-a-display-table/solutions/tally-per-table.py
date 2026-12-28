@@ -1,14 +1,22 @@
 def display_table(orders: list[list[str]]) -> list[list[str]]:
-    items = sorted({food for _, _, food in orders})
-    column = {food: c for c, food in enumerate(items)}
-    # One row of counts per table number, one count for each item.
+    foods = set()
+    for _, _, food in orders:
+        foods.add(food)
+    items = sorted(foods)
+    column = {item: c for c, item in enumerate(items)}
+    # Table number -> one count per item, in column order.
     tallies = {}
-    for _, table, food in orders:
+    for _, table, item in orders:
         number = int(table)
         if number not in tallies:
             tallies[number] = [0] * len(items)
-        tallies[number][column[food]] += 1
+        row = tallies[number]
+        c = column[item]
+        row[c] += 1
     rows = [["Table"] + items]
-    for number in sorted(tallies):
-        rows.append([str(number)] + [str(count) for count in tallies[number]])
+    for next_table in sorted(tallies):
+        line = [str(next_table)]
+        for count in tallies[next_table]:
+            line.append(str(count))
+        rows.append(line)
     return rows

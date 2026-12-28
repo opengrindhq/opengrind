@@ -1,12 +1,16 @@
-Each order is a list `[customerName, tableNumber, foodItem]`. The customer's name never changes the answer. A table number is written as text, for example `"12"`.
+A restaurant keeps its orders as a list. Each order is `[customerName, tableNumber, foodItem]`, all three written as text. The customer's name never changes the answer.
 
-Build a display table from the orders:
+Build a display table that counts what each table ordered:
 
-- The first row is a header. It starts with `"Table"`, followed by every food item that appears in the orders, sorted alphabetically. Sort by plain character codes, so capital letters come before lowercase letters.
-- Each later row is one table that has at least one order. Its first entry is the table number. The rest are how many of each food item that table ordered, in the same column order as the header. Count every order, even when it repeats an earlier one.
-- Rows are sorted by table number as a number, so table `9` comes before table `10`.
+- The first row is the header: `"Table"`, then every different food item in the orders, sorted by character codes. Capital letters come before lowercase ones, and `"Tea"` and `"tea"` are different items.
+- Then comes one row for each table number that has an order. It starts with the table number, followed by how many of each food item that table ordered, in the header's order. An item the table never ordered counts as `"0"`.
+- These rows are sorted by table number as a number, so table `9` comes before table `10`.
 
-Return the table as a list of rows. Every entry is a string.
+Every order counts, even one that repeats an earlier order exactly.
+
+Return the display table as a list of rows. Every entry is a string.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
