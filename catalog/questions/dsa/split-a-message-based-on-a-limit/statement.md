@@ -1,15 +1,17 @@
-You have a `message` and a positive whole number `limit`.
+You have a string `message` and a positive integer `limit`.
 
-Cut `message` into `b` consecutive pieces, in order. Every piece must end with a tag `<a/b>`:
+Cut `message` into `b` pieces, in order. Every piece ends with a tag `<a/b>`:
 
+- `a` is the piece's own number, from 1 to `b`.
 - `b` is the total number of pieces.
-- `a` is the piece's own number, counting from 1 up to `b`.
 
-Every piece except the last must be exactly `limit` characters long, tag included. The last piece may be shorter, but it must still fit within `limit` characters, tag included. Every piece must hold at least one character of `message` besides its tag.
+<figure data-figure="question"></figure>
 
-If you remove the tags and join the pieces in order, you must get `message` back. Use as few pieces as you can.
+Every piece except the last must be exactly `limit` characters long, tag included. The last piece may be shorter, but not longer. Every piece must hold at least one character of `message` besides its tag. A cut may fall anywhere, and spaces count as characters.
 
-Return the pieces as a list of strings. If `message` cannot be cut this way, return an empty list.
+Removing the tags and joining the pieces must give back `message` exactly. Use as few pieces as you can.
+
+Return the pieces as a list of strings. If `message` can't be cut this way, return an empty list.
 
 ## Constraints
 
