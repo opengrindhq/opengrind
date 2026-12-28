@@ -52,7 +52,7 @@ Counting the stones outside goes wrong in one case: `n - 1` stones form a solid 
 
 The answer is 2. Move 1 to 6, which is allowed because 10 is still further out. Then move 10 to 5.
 
-No other case needs this. If the one empty spot is inside the block, the last stone lands there directly. If two or more stones are outside, one of them can stay further out while another lands at the end of the stretch.
+No other case needs this. If the one empty spot is inside the block, the last stone lands there directly. If two or more stones are outside, first slide a stretch that runs past the last stone left until it ends there. It holds at least as many stones. Now at most one end of the stretch is empty, and some stone lies further out on that side. So one stone can land on that end while another is still further out, and the rest fill the spots in between.
 
 ### Cost
 

@@ -27,7 +27,7 @@ The two answers need two ideas. For the most, the first lift gives up the gap at
 - **Counting one move for a lone far stone.** Ask: "Would the stone still be an edge stone where it lands?" Let them run `trap-block`, then show the picture of it.
 - **Charging two moves whenever one stone is outside.** Ask: "What if the empty spot is between the other stones?" Let them run `five-with-hole`.
 - **Counting every free spot for the most moves.** Ask: "What happens to the gap beside the first stone you lift?" Let them run `shuffled-three`.
-- **Lifting first from one end only.** Ask: "Which end's gap would you rather give up?" Let them run `span-limits`.
+- **Lifting first from one end only.** Ask: "Which end's gap would you rather give up?" Let them run `span-limits` and `seven-steps`.
 - **Forgetting to sort.** Ask: "Which two stones are the edge stones in this list?" Let them run `six-shuffled`.
 - **A stretch one spot too wide.** Ask: "How many spots do the stones fill at the end?" Let them run `seven-steps`.
 
