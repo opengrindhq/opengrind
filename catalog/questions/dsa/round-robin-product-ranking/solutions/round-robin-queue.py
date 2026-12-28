@@ -8,7 +8,9 @@ def round_robin_ranking(companies: list[list[int]]) -> list[int]:
     out = []
     while turns:
         i = turns.popleft()
-        out.append(lists[i][taken[i]])
+        place = taken[i]
+        product = lists[i][place]
+        out.append(product)
         taken[i] += 1
         if taken[i] < len(lists[i]):
             turns.append(i)
