@@ -8,7 +8,7 @@ So work with whole intervals. Join the ones that share numbers into runs. A run 
 
 Sorting makes the joining easy. Take the intervals in order of start, and grow one run at a time. If the next interval starts at or before the run's end, it joins the run. If it starts later, the run is finished, because everything still to come starts later too.
 
-The picture below runs the fourth example, one interval per step. Watch the blue run grow, then turn green when it's finished.
+The picture below runs the fourth example, one interval per step. Watch the blue run grow, then turn green when it's finished. The last run turns teal.
 
 <figure data-figure="merge-each-count"></figure>
 
