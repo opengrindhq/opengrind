@@ -21,7 +21,7 @@ The XOR of 1 to n is the XOR of the whole hidden list. The encoded values at odd
 
 ## Traps
 
-- **Mixing up the shortcut for the XOR of 1 to n.** Show `wrong-total` and ask what the numbers from 1 to 5 XOR to. Let them run `trap-five-start`: the list starts with 1 instead of 5.
+- **Mixing up the shortcut for the XOR of 1 to n.** Show the picture "A wrong total spoils the whole list" and ask what the numbers from 1 to 5 XOR to. Let them run `trap-five-start`: the list starts with 1 instead of 5.
 - **Using the even positions of encoded.** Ask which value those pairs leave out. Let them run `example-1`: the list starts with 5, the last value of perm, instead of 4.
 - **Forgetting the total.** XORing the odd positions alone gives the first value only when 1 to n XOR to 0. So it passes `example-3` and fails `trap-nine-start`, where the list starts with 8 instead of 9.
 - **Stopping the total at n - 1.** Ask which number of perm is then missing from it. Let them run `size-3-reversed`: the first value comes out as 0, which can't be in perm.
