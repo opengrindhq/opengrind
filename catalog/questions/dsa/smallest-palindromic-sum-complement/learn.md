@@ -21,7 +21,7 @@ Each top half makes exactly one palindrome of that length, and a larger top half
 
 ## Traps
 
-- **Giving up after one copy.** Ask: "The copy landed below `x`. Does that mean there is no answer?" Let them run `mirror-too-small`.
+- **Giving up after one copy.** Ask: "The copy landed below x. Does that mean there is no answer?" Let them run `mirror-too-small`.
 - **Accepting x itself.** Ask: "Can y be zero?" Let them run `example-2`.
 - **Copying the middle bit twice.** Ask: "With three bits, which bit has no partner?" Let them run `example-1`.
 - **Adding one to the whole number and copying after that.** Ask: "What does 7 plus one look like in binary? How many bits does it have?" Let them run `example-3`.
