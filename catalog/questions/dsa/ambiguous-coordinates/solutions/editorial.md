@@ -17,7 +17,7 @@ The picture below reads every part of `(0102)`. Watch the red zeros. Only the fr
 
 <figure data-figure="read-parts"></figure>
 
-The rows show what a zero at an edge of a longer part does. A zero in front leaves one possible place for the point: right after it, as in `0.1`. A zero at the end allows no point at all. So `010`, with both, can't be read in any way.
+So a zero at an edge of a longer part leaves few choices. A zero in front leaves one place for the point: right after it, as in `0.1`. A zero at the end allows no point at all: `10` can only be read as `10`, since `1.0` is out. The row for `010` has both, so it can't be read in any way.
 
 ### Pair the two sides
 

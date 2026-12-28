@@ -4,7 +4,7 @@ Return every pair that could have produced `s`. Both `x` and `y` have at least o
 
 - **No extra zero in front.** A whole number, or the part before a decimal point, starts with `0` only when it is exactly `0`. So `0`, `10` and `0.5` are allowed, but `00`, `01` and `05.5` are not.
 - **No zero at the end after a point.** `1.05` is allowed, but `1.0` and `1.50` are not.
-- **A digit on both sides of a point.** `.5` and `5.` are not allowed.
+- **At most one point, with a digit on both sides of it.** `.5` and `5.` are not allowed.
 
 <figure data-figure="question"></figure>
 
