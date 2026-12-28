@@ -25,7 +25,7 @@ A new sheet adds at most one choice per question, so the counts can be kept up t
 - **Scoring the sheet before adding it.** Ask what the very first sheet would score. Let them run `single-sheet`.
 - **Counting a skip as a choice.** If two people skip and one picks 3, what is the correct answer? Let them run `lone-skip`.
 - **Scoring every sheet against the final correct answers.** Ask whether a later sheet may change an earlier score. Let them run `recency-flip`.
-- **Counting again from the first sheet each time.** The answers are right but it is too slow. Let them run `random-grid`.
+- **Counting again from the first sheet each time.** The answers are right, but it reads about 200 million of them. Let them run `random-grid`: Python runs out of time. A faster language may pass, so also ask how often the first sheet is read.
 
 ## Prerequisites
 
