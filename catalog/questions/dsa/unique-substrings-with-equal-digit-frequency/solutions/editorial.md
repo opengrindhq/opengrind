@@ -34,6 +34,6 @@ One shortcut breaks this: stopping a row at its first unbalanced substring. On `
 
 There are about n²/2 substrings. Checking one looks at 10 counts, however long it is, so all the counting is O(n²).
 
-Cutting out the text costs more, because it copies up to `n` digits. That makes O(n³) time in the worst case. The set may hold most of those texts, so the space is O(n³) in the worst case too.
+Each balanced text is also cut out to go in the set, and that copies up to `n` digits. When many long substrings are balanced, the copying costs the most: O(n³) time in the worst case. The set may hold most of those texts, so the space is O(n³) in the worst case too.
 
 With at most 200 digits, that is under 1.4 million digits copied, which is quick.

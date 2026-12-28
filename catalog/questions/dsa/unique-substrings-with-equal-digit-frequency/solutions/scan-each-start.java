@@ -7,7 +7,6 @@ class Solution {
             for (int end = start; end < n; end++) {
                 int digit = s.charAt(end) - '0';
                 counts[digit]++;
-                String substring = s.substring(start, end + 1);
                 int common = 0;  // the count of the first digit present
                 boolean balanced = true;
                 for (int c : counts) {
@@ -15,7 +14,10 @@ class Solution {
                     if (common == 0) common = c;
                     else if (c != common) { balanced = false; break; }
                 }
-                if (balanced) seen.add(substring);
+                if (balanced) {
+                    String substring = s.substring(start, end + 1);
+                    seen.add(substring);
+                }
             }
         }
         return seen.size();

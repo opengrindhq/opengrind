@@ -13,7 +13,6 @@ public:
             for (int end = start; end < n; end++) {
                 int digit = s[end] - '0';
                 counts[digit]++;
-                string substring = s.substr(start, end - start + 1);
                 int common = 0;  // the count of the first digit present
                 bool balanced = true;
                 for (int c : counts) {
@@ -21,7 +20,10 @@ public:
                     if (common == 0) common = c;
                     else if (c != common) { balanced = false; break; }
                 }
-                if (balanced) seen.insert(substring);
+                if (balanced) {
+                    string substring = s.substr(start, end - start + 1);
+                    seen.insert(substring);
+                }
             }
         }
         return seen.size();

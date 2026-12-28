@@ -8,7 +8,7 @@ Moving the end by one changes exactly one count. So the balance check needs only
 
 ## Questions that lead there
 
-1. Show `question`. Why is the whole string balanced? Is it still balanced without its last digit?
+1. Show `question`. Why is the whole string balanced, but not the row under it? Why do the last two rows count once?
 2. How many substrings do four digits have? How would you check them all with no cleverness?
 3. You have just counted the digits of 112. The next substring is 1122. How many counts change?
 4. So what can you keep while the end moves, and when must you start again from empty counts?

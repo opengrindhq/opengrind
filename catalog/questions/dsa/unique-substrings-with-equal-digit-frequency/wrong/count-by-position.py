@@ -7,9 +7,9 @@ def count_equal_freq_substrings(s: str) -> int:
         for end in range(start, n):
             digit = int(s[end])
             counts[digit] += 1
-            substring = s[start:end + 1]
             present = [c for c in counts if c > 0]
             balanced = all(c == present[0] for c in present)
             if balanced:
+                substring = s[start:end + 1]
                 counted.append(substring)
     return len(counted)
