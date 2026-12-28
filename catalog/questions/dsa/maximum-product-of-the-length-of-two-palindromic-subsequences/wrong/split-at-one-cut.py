@@ -12,4 +12,10 @@ def max_product(s: str) -> int:
                     dp[i][j] = max(dp[i + 1][j], dp[i][j - 1])
         return dp[0][n - 1]
 
-    return max(longest(s[:cut]) * longest(s[cut:]) for cut in range(1, len(s)))
+    best = 0
+    for cut in range(1, len(s)):
+        left = longest(s[:cut])
+        right = longest(s[cut:])
+        product = left * right
+        best = max(best, product)
+    return best
