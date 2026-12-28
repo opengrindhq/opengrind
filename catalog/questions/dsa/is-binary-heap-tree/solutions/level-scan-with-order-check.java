@@ -1,11 +1,12 @@
 class Solution {
     public boolean isHeap(TreeNode root) {
         if (root == null) return true;
-        Queue<TreeNode> q = new LinkedList<>();
-        q.add(root);
+        // Missing children wait here too, so the walk reads every gap in its place.
+        Queue<TreeNode> pending = new LinkedList<>();
+        pending.add(root);
         boolean gap = false, isMax = true, isMin = true;
-        while (!q.isEmpty()) {
-            TreeNode node = q.poll();
+        while (!pending.isEmpty()) {
+            TreeNode node = pending.poll();
             if (node == null) { gap = true; continue; }
             if (gap) return false;
             for (TreeNode child : new TreeNode[]{node.left, node.right}) {
@@ -13,7 +14,7 @@ class Solution {
                     if (node.val <= child.val) isMax = false;
                     if (node.val >= child.val) isMin = false;
                 }
-                q.add(child);
+                pending.add(child);
             }
         }
         return isMax || isMin;
