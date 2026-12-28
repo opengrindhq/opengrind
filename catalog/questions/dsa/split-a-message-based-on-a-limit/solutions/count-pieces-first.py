@@ -10,14 +10,20 @@ def split_message(message: str, limit: int) -> list[str]:
         if k > 1 and limit - 3 - width_k - len(str(k - 1)) < 1:
             continue
         full_letters = (k - 1) * (limit - 3 - width_k) - digit_sum
-        last_letters = total - full_letters
-        if 1 <= last_letters <= limit - 3 - 2 * width_k:
+        last_room = limit - 3 - 2 * width_k
+        capacity = full_letters + last_room
+        # The last piece must get at least one letter, and no more than it has room for.
+        if full_letters < total <= capacity:
             pieces = []
             start = 0
             for i in range(1, k):
                 size = limit - 3 - width_k - len(str(i))
-                pieces.append(message[start:start + size] + f"<{i}/{k}>")
+                letters = message[start:start + size]
+                piece = letters + f"<{i}/{k}>"
+                pieces.append(piece)
                 start += size
-            pieces.append(message[start:] + f"<{k}/{k}>")
+            letters = message[start:]
+            piece = letters + f"<{k}/{k}>"
+            pieces.append(piece)
             return pieces
     return []
