@@ -3,11 +3,12 @@ class Solution {
         int cols = encodedText.length() / rows;
         StringBuilder out = new StringBuilder();
         for (int start = 0; start < cols; start++) {
-            int r = 0, c = start;
-            while (r < rows && c < cols) {
-                out.append(encodedText.charAt(r * cols + c));
-                r++;
-                c++;
+            int row = 0, col = start;
+            while (row < rows && col < cols) {
+                int position = row * cols + col;
+                out.append(encodedText.charAt(position));
+                row++;
+                col++;
             }
         }
         int end = out.length();
