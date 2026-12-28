@@ -1,8 +1,10 @@
-You get an array `nums` of positive integers. Every number in it has the same count of digits.
+You get an array `nums` of positive integers. They all have the same number of digits, and values may repeat.
 
-For two numbers, the digit difference is how many places hold different digits. Compare the digits in the same place, counting from the left: the first digit of one number with the first digit of the other, then the second, and so on.
+The digit difference of two numbers is how many places hold different digits. Compare the first digit of one with the first digit of the other, then the second digits, and so on.
 
-Return the total digit difference over every pair of indices `i < j`.
+<figure data-figure="question"></figure>
+
+Return the sum of the digit differences over every pair of indices `i < j`.
 
 ## Constraints
 - `2 <= nums.length <= 10^5`

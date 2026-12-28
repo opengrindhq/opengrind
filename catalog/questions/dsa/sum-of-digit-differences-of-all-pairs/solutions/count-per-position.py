@@ -1,14 +1,16 @@
 def sum_digit_differences(nums: list[int]) -> int:
     n = len(nums)
     width = len(str(nums[0]))
+    square = n * n  # every number set against every number, itself included
     total = 0
     power = 1
-    for _ in range(width):
+    for pos in range(width):
         counts = [0] * 10
         for x in nums:
             counts[x // power % 10] += 1
-        # Ordered pairs that agree here; the rest of the n * n ordered pairs differ, and each pair is counted twice.
+        # c numbers that share a digit fill c * c cells of the square. The other cells differ, and hold each pair twice.
         same = sum(c * c for c in counts)
-        total += (n * n - same) // 2
+        differ = (square - same) // 2
+        total += differ
         power *= 10
     return total
