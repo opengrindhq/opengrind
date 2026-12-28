@@ -10,4 +10,5 @@ def expand(text: str) -> str:
         repeating = rest[:-1]
     whole, _, digits = text.partition(".")
     filler = repeating * 40 if repeating else "0" * 40
-    return (whole + "." + digits + filler)[:41]
+    written = (whole + "." + digits + filler)[:41]
+    return written
