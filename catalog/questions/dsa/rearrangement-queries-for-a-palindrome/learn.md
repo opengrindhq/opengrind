@@ -29,7 +29,7 @@ Fold the string, and each column is a pair that must match. A fixed letter tells
 - **Skipping the columns no range covers.** The letters left can be equal while two fixed letters differ. Let them run `random-binary-small`.
 - **Charging a range for the shared columns.** The letter across from it is not fixed there. Ask who decides that letter. Let them run `example-4`.
 - **Counting shared mismatches twice.** Then the total never fits, and a true query comes out false. Let them run `example-2`.
-- **Turning the second range around wrongly.** Its last position, `d`, becomes its first column, `n - 1 - d`. Let them run `example-4`.
+- **Turning the second range around wrongly.** Its last position, d, becomes its first column, n - 1 - d. Let them run `example-4`.
 - **Walking the columns for every query.** It is correct but too slow. Let them run `mirror-text-large`.
 
 ## Prerequisites

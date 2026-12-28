@@ -4,7 +4,7 @@ A range can hold thousands of letters, so trying every order is hopeless. We nee
 
 Fold the string in half. A palindrome reads the same both ways, so position `i` must match position `n - 1 - i`. Write the second half backwards under the first, and each such pair becomes a column.
 
-A query now covers a stretch of columns above and a stretch below. The picture shows one query of the fourth example.
+A query now covers a stretch of columns above and a stretch below. The picture shows one query of the fourth example, with the first range in green and the second in blue.
 
 <figure data-figure="fold"></figure>
 
