@@ -42,9 +42,11 @@ The empty prefix, before the first digit, leaves 0 and must be counted too. With
 
 10 leaves 3 when divided by 7, so digit sums fail here. A digit's worth changes each time another digit follows it.
 
-But 5 × 10 = 50, which leaves 1. So a 5 undoes a 10. Give the first digit the weight 1, the next 5, the next 25, and add up digit × weight.
+But 5 × 10 = 50, which leaves 1. So a 5 undoes a 10. Give the first digit the weight 1, the next 5, the next 25, and keep only the remainders by 7. The picture below shows why that works, on the `427` in our string.
 
-Take the `427` in our string. Its weights are 4, 6 and 2, once we keep only remainders by 7. The sum is 16 + 12 + 14 = 42, a multiple of 7, and 427 is 7 × 61. A substring's weighted sum leaves the same remainder as its value times some fives. Multiplying by 5 never makes or breaks a multiple of 7. So the two are multiples of 7 together.
+<figure data-figure="seven-weights"></figure>
+
+The weighted sum of `427` is 4 × 4 + 2 × 6 + 7 × 2 = 42. That is a multiple of 7, and so is 427, which is 7 × 61.
 
 Now equal remainders cancel, as before.
 

@@ -17,7 +17,7 @@ The last digit fixes what we divide by. Either the last few digits decide, or tw
 7. How do you get a substring's digit sum from two prefixes? When is it a multiple of 9?
 8. So what should you count as you walk? Show `digit-sums`, and stop at the 9. Then ask what a 6 needs.
 9. Why doesn't the same sum work for 7? What does 10 leave by 7?
-10. What could you multiply 10 by, to leave 1 by 7? Show `weighted-sums`, and stop at the 7.
+10. What could you multiply 10 by, to leave 1 by 7? Show `seven-weights`, then `weighted-sums`, and stop at the 7.
 
 ## Traps
 
