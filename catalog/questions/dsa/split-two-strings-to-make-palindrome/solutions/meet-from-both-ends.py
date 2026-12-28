@@ -1,20 +1,23 @@
 def check_palindrome_formation(a: str, b: str) -> bool:
     def can_meet(x: str, y: str) -> bool:
-        # Strip the outer letters that already agree, then test the middle piece left in either string.
+        # x gives the left piece and y gives the right piece.
         i, j = 0, len(x) - 1
-        while i < j and x[i] == y[j]:
-            i += 1
-            j -= 1
-        if i >= j:
-            return True
-        return is_palindrome(x, i, j) or is_palindrome(y, i, j)
-
-    def is_palindrome(s: str, i: int, j: int) -> bool:
         while i < j:
-            if s[i] != s[j]:
-                return False
+            left, right = x[i], y[j]
+            if left != right:
+                # No cut may use both letters, so the middle comes whole from x or whole from y.
+                return is_palindrome(x, i, j) or is_palindrome(y, i, j)
             i += 1
             j -= 1
+        return True
+
+    def is_palindrome(s: str, lo: int, hi: int) -> bool:
+        while lo < hi:
+            first, last = s[lo], s[hi]
+            if first != last:
+                return False
+            lo += 1
+            hi -= 1
         return True
 
     return can_meet(a, b) or can_meet(b, a)
