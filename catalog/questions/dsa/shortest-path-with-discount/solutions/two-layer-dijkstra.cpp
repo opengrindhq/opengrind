@@ -16,21 +16,23 @@ public:
         // dist[node][0]: coupon unused. dist[node][1]: coupon spent.
         vector<array<long, 2>> dist(n + 1, array<long, 2>{INF, INF});
         using State = tuple<long, int, int>;
-        priority_queue<State, vector<State>, greater<State>> pq;
+        priority_queue<State, vector<State>, greater<State>> heap;
         dist[1][0] = 0;
-        pq.push(State(0, 1, 0));
-        while (!pq.empty()) {
-            auto [d, u, used] = pq.top();
-            pq.pop();
+        heap.push(State(0, 1, 0));
+        while (!heap.empty()) {
+            auto [d, u, used] = heap.top();
+            heap.pop();
             if (d > dist[u][used]) continue;
             for (auto [v, w] : adj[u]) {
-                if (d + w < dist[v][used]) {
-                    dist[v][used] = d + w;
-                    pq.push(State(d + w, v, used));
+                long full = d + w;
+                if (full < dist[v][used]) {
+                    dist[v][used] = full;
+                    heap.push(State(full, v, used));
                 }
-                if (used == 0 && d + w / 2 < dist[v][1]) {
-                    dist[v][1] = d + w / 2;
-                    pq.push(State(d + w / 2, v, 1));
+                long half = d + w / 2;
+                if (used == 0 && half < dist[v][1]) {
+                    dist[v][1] = half;
+                    heap.push(State(half, v, 1));
                 }
             }
         }
