@@ -22,7 +22,7 @@ Everyone who hears the secret on the same day acts the same, so one number per d
 
 - **Telling on the day they forget.** Ask: "A hears it on day 1 and forgets on day 3. Does A tell anyone on day 3?" Let them run `minimal-chain`, where the mistake gives 3, not 2.
 - **Returning everyone who ever heard it.** Ask: "Who has forgotten by the end of the last day?" Let them run `example-1`, where five people heard it and only two still hold it.
-- **Counting people who forget on the last day.** Ask: "Someone heard it exactly `forget` days before the last day. Do they still hold it?" Let them run `example-2`, where the mistake gives 2, not 1.
+- **Counting people who forget on the last day.** Ask: "In the second example B hears it on day 3 and forgets on day 6, the last day. Does B count?" Let them run `example-2`, where the mistake gives 2, not 1.
 - **Going below zero after the modulo.** Ask: "Both counts are remainders. Is the later one always the larger?" In C++, Java or JavaScript, let them run `large-short-memory`, where a missing add-back returns a negative number. Python's remainder is never negative here.
 
 ## Prerequisites
