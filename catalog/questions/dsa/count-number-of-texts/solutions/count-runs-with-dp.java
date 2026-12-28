@@ -15,10 +15,12 @@ class Solution {
             long[] ways = new long[run + 1];
             ways[0] = 1;
             for (int t = 1; t <= run; t++) {
-                for (int length = 1; length <= Math.min(longest, t); length++) {
-                    ways[t] += ways[t - length];
+                int reach = Math.min(longest, t);  // the most presses the last letter can take
+                long count = 0;
+                for (int length = 1; length <= reach; length++) {
+                    count += ways[t - length];
                 }
-                ways[t] %= MOD;
+                ways[t] = count % MOD;
             }
             answer = answer * ways[run] % MOD;
             i = j;
