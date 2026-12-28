@@ -1,6 +1,8 @@
-A storeroom is a cube whose sides are all `n` units long. Place `n` boxes inside it. Each box is a cube with sides of one unit.
+A storeroom is a cube, `n` units long on every side. You must place `n` boxes in it. Each box is a cube, 1 unit long on every side.
 
-Boxes can rest on the floor anywhere, or on top of another box. A box can be stacked on a box below it only when the lower box has walls or other boxes against all four of its vertical faces.
+A box can stand anywhere on the floor. It can also stand on another box, but only if all four sides of the lower box are blocked, each by a wall or by another box.
+
+<figure data-figure="question"></figure>
 
 Return the fewest boxes that can touch the floor.
 

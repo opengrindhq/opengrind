@@ -1,18 +1,25 @@
 def minimum_boxes(n: int) -> int:
-    # The largest full corner pyramid that fits: k layers hold k(k+1)(k+2)/6 boxes, k(k+1)/2 of them on the floor.
-    k = 0
-    while (k + 1) * (k + 2) * (k + 3) // 6 <= n:
-        k += 1
-    floor = k * (k + 1) // 2
-    left = n - k * (k + 1) * (k + 2) // 6
+    # The largest full pile that fits. Each new layer goes underneath, one diagonal wider than the last.
+    layers = 0
+    bottom = 0  # boxes in the bottom layer
+    held = 0  # boxes in the whole pile
+    taller = 1  # boxes in a pile one layer taller
+    while taller <= n:
+        layers += 1
+        bottom += layers
+        held += bottom
+        taller = held + bottom + layers + 1
 
-    # The j-th extra floor box costs j boxes in all, so j extra floor boxes cost j(j+1)/2.
+    # Spots along the pile's edge: the first takes 1 box, the second 2, the third 3.
+    left = n - held
     extra = 0
-    while (extra + 1) * (extra + 2) // 2 <= left:
+    floor = bottom
+    while extra + 1 <= left:
         extra += 1
-    left -= extra * (extra + 1) // 2
-    floor += extra
+        left -= extra
+        floor += 1
 
+    # Too few boxes to fill the next spot, but they still need it.
     if left > 0:
         floor += 1
     return floor
