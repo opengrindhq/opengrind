@@ -24,7 +24,7 @@ A number above 0 means the two positions hold the same letter, and a 0 means the
 
 - **Returning the word without a check.** Ask whether every number was read. Let them run `linked-but-not-transitive`.
 - **Checking only which numbers are zero.** The counts must match too. Ask how many letters the last position shares with itself. Let them run `diagonal-wrong`.
-- **Checking only one half of the table.** Ask whether the input has to be the same on both sides of the diagonal. Let them run `asymmetric-table`.
+- **Checking only the upper half of the table.** Here that means the diagonal and everything right of it. Ask whether the input has to be the same on both sides of the diagonal. Let them run `asymmetric-table`.
 - **Running out of letters.** Ask what comes after z. Let them run `twenty-seven-letters`.
 
 ## Prerequisites
