@@ -1,11 +1,14 @@
-Picture a row of containers, one for each index of `buckets`. Container number `i` starts with `buckets[i]` units of liquid.
+You have a row of buckets. Bucket `i` holds `buckets[i]` units of water.
 
-A transfer moves liquid from one container into another, and it leaks on the way. If you take `x` units out of a container, only `x` multiplied by (100 - `loss`) divided by 100 arrive in the destination. Transfers can be repeated in any order and any number of times.
+You can pour any amount of water, fractions included, from one bucket into another, as many times as you like. Every pour loses `loss` percent of the water poured. If you pour out `x` units, only `x × (100 - loss) / 100` units arrive.
 
-Find the largest number `T` such that, after some sequence of transfers, every container holds exactly `T` units. Answers within 1e-5 of the exact value count as correct.
+<figure data-figure="question"></figure>
+
+You want every bucket to end with the same amount of water. Return the largest amount that is possible. It can be a fraction, and an answer within 0.00001 of the true value is accepted.
 
 ## Constraints
 
 - `1 <= buckets.length <= 10^5`
 - `0 <= buckets[i] <= 10^4`
 - `0 <= loss <= 99`
+- Every `buckets[i]` and `loss` is an integer.

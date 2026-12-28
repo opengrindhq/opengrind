@@ -11,9 +11,13 @@ class Solution {
             double mid = (lo + hi) / 2;
             int below = countBelow(b, mid);
             int above = countUpTo(b, mid);
-            double deficit = below * mid - prefix[below];
-            double surplus = (prefix[n] - prefix[above]) - (n - above) * mid;
-            if (surplus * keep >= deficit) lo = mid; else hi = mid;
+            int higher = n - above;
+            long lowWater = prefix[below];
+            long highWater = prefix[n] - prefix[above];
+            double deficit = below * mid - lowWater;
+            double surplus = highWater - higher * mid;
+            double arrives = surplus * keep; // the rest leaks on the way
+            if (arrives >= deficit) lo = mid; else hi = mid;
         }
         return lo;
     }
