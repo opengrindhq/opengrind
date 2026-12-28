@@ -1,4 +1,4 @@
-Multiply two positive integers, `m` and `n`, without the multiplication or division operators. Use only addition, subtraction and bit shifts, and as few operations as you can. Build the product recursively.
+Multiply two positive integers, `m` and `n`, without the multiplication or division operators. Use only addition, subtraction, bit shifts and bit tests such as `&`, and as few operations as you can. Build the product recursively.
 
 <figure data-figure="question"></figure>
 

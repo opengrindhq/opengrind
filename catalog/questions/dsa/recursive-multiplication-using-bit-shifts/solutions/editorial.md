@@ -6,7 +6,7 @@ The simplest way is to add one copy at a time. The picture below does this for `
 
 <figure data-figure="one-at-a-time"></figure>
 
-Each addition uses up a single copy, so there are `n` of them. That is O(n) time and O(1) space. It is correct, but the test `one-by-big` asks for 100,000,000 additions, which is too slow.
+Each addition uses up a single copy, so there are `n` of them. That is O(n) time and O(1) space. It is correct, but the test `one-by-big` takes 100,000,000 additions. Python runs past the time limit on it. A faster language may finish, but the next approach needs only 27 calls for the same count, plus one that returns 0.
 
 ## Double and add
 
