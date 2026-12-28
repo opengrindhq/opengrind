@@ -6,6 +6,7 @@ def valid_subarray_size(nums: list[int], threshold: int) -> int:
         for j in range(i, n):
             smallest = min(smallest, nums[j])
             size = j - i + 1
-            if smallest * size > threshold:
+            product = smallest * size
+            if product > threshold:
                 best = max(best, size)
     return best

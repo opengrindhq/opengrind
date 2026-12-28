@@ -9,17 +9,23 @@ function validSubarraySize(nums, threshold) {
     // right[i]: nearest position to the right holding a value no larger than nums[i], or n.
     const left = new Array(n).fill(-1);
     const right = new Array(n).fill(n);
-    const stack = [];
+    const stack = [];  // positions still waiting for their right stop
     for (let i = 0; i < n; i++) {
         while (stack.length > 0 && nums[stack[stack.length - 1]] >= nums[i]) {
-            right[stack.pop()] = i;
+            const done = stack.pop();
+            right[done] = i;
         }
-        left[i] = stack.length > 0 ? stack[stack.length - 1] : -1;
+        const below = stack.length > 0 ? stack[stack.length - 1] : -1;
         stack.push(i);
+        left[i] = below;
     }
-    for (let i = 0; i < n; i++) {
-        const size = right[i] - left[i] - 1;
-        if (nums[i] * size > threshold) return size;
+    // Between its two stops every value is at least nums[low], so nums[low] is the smallest value there.
+    for (let low = 0; low < n; low++) {
+        const start = left[low] + 1;
+        const end = right[low] - 1;
+        const size = end - start + 1;
+        const product = nums[low] * size;
+        if (product > threshold) return size;
     }
     return -1;
 }
