@@ -1,22 +1,23 @@
-def spellchecker(wordlist, queries):
-    def shape(word):
-        return "".join("*" if c in "aeiou" else c for c in word.lower())
+def shape_of(word):
+    return "".join("*" if c in "aeiou" else c for c in word.lower())
 
+
+def spellchecker(wordlist, queries):
     answer = []
     for query in queries:
         pick = ""
-        for word in wordlist:
+        for i, word in enumerate(wordlist):
             if word == query:
                 pick = word
                 break
         if pick == "":
-            for word in wordlist:
+            for j, word in enumerate(wordlist):
                 if word.lower() == query.lower():
                     pick = word
                     break
         if pick == "":
-            for word in wordlist:
-                if shape(word) == shape(query):
+            for k, word in enumerate(wordlist):
+                if shape_of(word) == shape_of(query):
                     pick = word
                     break
         answer.append(pick)

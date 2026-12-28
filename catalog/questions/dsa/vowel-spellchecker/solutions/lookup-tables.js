@@ -1,19 +1,30 @@
+function shapeOf(lower) {
+  return [...lower].map((c) => ("aeiou".includes(c) ? "*" : c)).join("");
+}
+
 function spellchecker(wordlist, queries) {
-  const shape = (lower) => [...lower].map((c) => ("aeiou".includes(c) ? "*" : c)).join("");
   const exact = new Set(wordlist);
   const byCase = new Map();
   const byVowels = new Map();
   for (const word of wordlist) {
     const lower = word.toLowerCase();
+    const shape = shapeOf(lower);
     if (!byCase.has(lower)) byCase.set(lower, word);
-    const key = shape(lower);
-    if (!byVowels.has(key)) byVowels.set(key, word);
+    if (!byVowels.has(shape)) byVowels.set(shape, word);
   }
-  return queries.map((query) => {
-    const lower = query.toLowerCase();
-    if (exact.has(query)) return query;
-    if (byCase.has(lower)) return byCase.get(lower);
-    const key = shape(lower);
-    return byVowels.has(key) ? byVowels.get(key) : "";
-  });
+  const answer = [];
+  for (const query of queries) {
+    const queryLower = query.toLowerCase();
+    const queryShape = shapeOf(queryLower);
+    let pick = "";
+    if (exact.has(query)) {
+      pick = query;
+    } else if (byCase.has(queryLower)) {
+      pick = byCase.get(queryLower);
+    } else if (byVowels.has(queryShape)) {
+      pick = byVowels.get(queryShape);
+    }
+    answer.push(pick);
+  }
+  return answer;
 }
