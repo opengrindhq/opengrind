@@ -1,4 +1,4 @@
-A log records when employees use the office system. Each entry holds an employee's name and the time of one access. All the accesses fall on the same day, and the entries can come in any order. Each time is four digits in 24-hour format, `HHMM`, from `0000` to `2359`.
+A log, `access_times`, records when employees use the office system. Each entry holds an employee's name and the time of one access. All the accesses fall on the same day, and the entries can come in any order. Each time is four digits in 24-hour format, `HHMM`, from `0000` to `2359`.
 
 <figure data-figure="question"></figure>
 

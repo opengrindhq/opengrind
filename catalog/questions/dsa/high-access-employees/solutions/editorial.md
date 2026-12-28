@@ -18,7 +18,7 @@ Take one sorted list. Ask of each access: could it be the earliest of three that
 
 So we only compare each time with the one two places later. We call that gap the span.
 
-The picture below starts just before ivy's list is sorted. Watch the blue band, which is the hour that starts at the access being tried. The first two bands miss the third dot. The last band holds all three.
+The picture below starts just before ivy's list is sorted. Watch the blue band, which is the hour that starts at the access being tried. The first two bands stop before the third dot, marked by a red line. The last band holds all three.
 
 <figure data-figure="neighbours"></figure>
 
