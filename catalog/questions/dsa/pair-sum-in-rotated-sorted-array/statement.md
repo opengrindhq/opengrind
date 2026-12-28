@@ -1,14 +1,16 @@
-You are given a list of distinct integers `arr` and a target `k`.
+You are given a list of distinct integers `arr` and an integer `k`.
 
-The list is a rotation of a list sorted in ascending order: some number of elements were moved from the end to the front. The values are still distinct.
+`arr` is a sorted list, smallest value first, that has been rotated: some values were moved from its end to its front, keeping their order. It may be rotated by zero, so `arr` can still be sorted.
 
-Decide whether two different positions in `arr` hold values that add up to `k`. Return true if they do, otherwise false.
+<figure data-figure="question"></figure>
 
-A rotation by zero is allowed, so `arr` may already be sorted. Aim for linear time and constant extra space; the tests check only the returned answer, not time or memory use.
+Return `true` if two different positions in `arr` hold values that add up to `k`. Otherwise return `false`.
+
+Aim for linear time and constant extra space. The tests check only the answer.
 
 ## Constraints
 
-- `2 <= arr.length <= 10000`
+- `2 <= arr.length <= 10^4`
 - `-10^8 <= arr[i] <= 10^8`
 - `-10^8 <= k <= 10^8`
-- Every value in `arr` is distinct, and `arr` is a rotation of an ascending sorted list.
+- All values in `arr` are different.
