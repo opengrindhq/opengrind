@@ -11,15 +11,20 @@ class FindSumPairs {
 
     public void add(int index, int val) {
         int old = nums2[index];
+        int changed = old + val;
+        nums2[index] = changed;
         count2.merge(old, -1, Integer::sum);
-        nums2[index] = old + val;
-        count2.merge(old + val, 1, Integer::sum);
+        count2.merge(changed, 1, Integer::sum);
     }
 
     public int count(int tot) {
         long total = 0;
         for (Map.Entry<Integer, Integer> entry : count1.entrySet()) {
-            total += (long) entry.getValue() * count2.getOrDefault(tot - entry.getKey(), 0);
+            int x = entry.getKey(), times = entry.getValue();
+            int need = tot - x;  // the only value that pairs with x
+            int partners = count2.getOrDefault(need, 0);
+            long pairs = (long) times * partners;
+            total += pairs;
         }
         return (int) total;
     }
