@@ -1,10 +1,12 @@
-You get a string made only of the characters `(`, `)`, `[`, `]`, `{`, `}` and `X`. Each `X` stands for one bracket of your choice, any of the six.
+You are given a string `s` made only of the characters `(`, `)`, `[`, `]`, `{`, `}` and `X`. Each `X` stands for one bracket of your choice, any of the six. Different `X`'s can become different brackets.
 
-Decide whether you can replace every `X` so that the string becomes a valid bracket sequence: every opening bracket is closed by the same kind of bracket, in the right order, and nothing is left open.
+A bracket string is valid when every opening bracket is closed later by a bracket of the same kind, pairs never cross, and no bracket is left without a partner.
 
-Return `True` if that is possible and `False` if it is not.
+<figure data-figure="question"></figure>
+
+Return `True` if you can replace every `X` so that the whole string is valid, and `False` if you can't.
 
 ## Constraints
 
 - `1 <= len(s) <= 20`
-- `s` contains only the characters listed above.
+- `s` contains only the seven characters listed above, and may have no `X` at all.
