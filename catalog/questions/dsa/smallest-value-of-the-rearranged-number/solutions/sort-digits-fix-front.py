@@ -1,10 +1,22 @@
 def smallest_number(num: int) -> int:
     if num == 0:
         return 0
-    digits = sorted(str(abs(num)))
+    written = str(abs(num))
+    digits = "".join(sorted(written))
     if num < 0:
         # The bigger the size of a negative number, the smaller its value.
-        return -int("".join(reversed(digits)))
-    first = next(i for i, d in enumerate(digits) if d != "0")
-    lead = digits.pop(first)
-    return int(lead + "".join(digits))
+        digits = digits[::-1]
+    else:
+        first = 0
+        lead = digits[first]
+        while lead == "0":  # a zero can't lead
+            first += 1
+            lead = digits[first]
+        digits = lead + digits[:first] + digits[first + 1:]
+    size = 0
+    place = 10 ** (len(digits) - 1)
+    for digit in digits:
+        worth = int(digit) * place
+        size += worth
+        place //= 10
+    return -size if num < 0 else size
