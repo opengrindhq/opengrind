@@ -2,7 +2,7 @@
 
 A query asks for the K-th prime from `A` on, but primes follow no simple pattern. We can't jump to the K-th one. We have to find out which numbers are prime.
 
-The simplest way starts at `A` and tests one number at a time. To test `x`, divide it by 2, 3 and so on, up to its square root. If nothing divides it evenly, it is prime. A larger divisor needs no try, because it would pair with one below the square root.
+The simplest way starts at `A` and tests one number at a time. To test `x`, divide it by 2, 3 and so on, up to its square root. If `x` is above 1 and nothing divides it evenly, it is prime. A larger divisor needs no try, because it would pair with one below the square root.
 
 The picture below walks the first example, from 4 to 20 with `K = 3`.
 
@@ -46,7 +46,7 @@ Take the count at `A - 1`, not at `A`. For the query `[2, 3, 2]`, the answer is 
 
 Search for the target only after checking `B`. For `[2, 10, 5]` the count never reaches 5, and the search runs off the end.
 
-Don't stop as soon as a middle count equals the target. In the picture, 12 has the count 5 too, but 11 came first.
+Don't stop as soon as a middle count equals the target. In the picture, 12 has the count 5 too, but 11 is the first `x` that has it, so the search must go on.
 
 ### Cost
 
