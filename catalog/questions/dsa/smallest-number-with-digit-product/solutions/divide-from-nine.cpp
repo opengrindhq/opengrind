@@ -17,8 +17,8 @@ public:
         if (n != 1) return 0;
         sort(digits.begin(), digits.end());
         long long value = 0;
-        for (int d : digits) {
-            value = value * 10 + d;
+        for (int digit : digits) {
+            value = value * 10 + digit;
             if (value > INT_MAX) return 0;
         }
         return (int)value;

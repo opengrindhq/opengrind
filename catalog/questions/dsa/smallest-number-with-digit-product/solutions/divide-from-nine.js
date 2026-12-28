@@ -10,8 +10,8 @@ function smallestNumberWithDigitProduct(n) {
     if (n !== 1) return 0;
     digits.sort((a, b) => a - b);
     let value = 0;
-    for (const d of digits) {
-        value = value * 10 + d;
+    for (const digit of digits) {
+        value = value * 10 + digit;
         if (value > 2147483647) return 0;
     }
     return value;
