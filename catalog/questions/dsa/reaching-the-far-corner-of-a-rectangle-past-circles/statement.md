@@ -1,14 +1,16 @@
-Let `xCorner` and `yCorner` be positive integers. Picture a rectangle whose bottom-left corner is `(0, 0)` and whose top-right corner is `(xCorner, yCorner)`.
+A rectangle has its bottom-left corner at `(0, 0)` and its top-right corner at `(xCorner, yCorner)`.
 
-You are also given `circles`, where `circles[i] = [x, y, r]` is a circle centred at `(x, y)` with radius `r`.
+You are also given `circles`, where `circles[i] = [x, y, r]` is a circle centred at `(x, y)` with radius `r`. A circle may lie partly or fully outside the rectangle.
+
+<figure data-figure="question"></figure>
 
 Can a route run from `(0, 0)` to `(xCorner, yCorner)` so that:
 
 - every point of the route lies inside the rectangle,
 - the route never touches a circle or goes inside one, and
-- the route meets the rectangle's boundary only at those two corners?
+- the route meets the rectangle's edges only at those two corners?
 
-Answer `true` if such a route exists, and `false` if it does not.
+The route may bend in any way. Return `true` if such a route exists, and `false` if it does not.
 
 ## Constraints
 
