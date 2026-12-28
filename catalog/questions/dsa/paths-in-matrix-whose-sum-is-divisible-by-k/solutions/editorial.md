@@ -37,7 +37,7 @@ Every route into a cell comes through exactly one neighbour, above or left. So a
 Three slips break this:
 
 - **Starting the first cell at remainder 0.** Its own value is then lost. On `[[2, 3]]` with `k = 5` the code returns 0, but the answer is 1.
-- **Moving the remainder the wrong way.** Looking up `(r + value) % k` returns 1 on the grid above, not 3.
+- **Moving the remainder the wrong way.** Looking up `(r + value) % k` returns 1 on the three by three grid in the pictures, not 3.
 - **Leaving out the modulo on the counts.** A 20 by 20 grid of zeros with `k = 1` has 35,345,263,800 routes. The answer must be that number modulo `10^9 + 7`, which is 345,263,555.
 
 ### Cost
