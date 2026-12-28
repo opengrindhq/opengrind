@@ -9,7 +9,7 @@ If `q` itself is in the tree, both are `q`.
 
 <figure data-figure="question"></figure>
 
-Return one pair `[lower, upper]` for each query, in the order of the queries. The tree may be very unbalanced: it can be a single long chain.
+Return one pair `[lower, upper]` for each query, in the same order as the queries. The tree may be very unbalanced: it can be a single long chain.
 
 ## Constraints
 
