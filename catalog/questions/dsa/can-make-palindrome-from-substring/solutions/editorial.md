@@ -10,7 +10,7 @@ The picture below takes one part of the fourth example. Watch how many letters o
 
 A letter that appears an even number of times pairs up completely. A letter that appears an odd number of times leaves one letter over. We call that an odd letter.
 
-One change turns an odd letter into another odd letter, and both now have even counts. No single change can settle more than two. One odd letter may stay, in the middle. So the changes needed are the number of odd letters, halved and rounded down.
+Change one odd letter into another odd letter, and both counts become even. No single change can settle more than two. One odd letter may stay, in the middle. So the changes needed are the number of odd letters, halved and rounded down.
 
 That gives the simplest answer. For each query, count the letters in its part, count the odd ones, halve, and compare with `k`. The picture below does this for four queries.
 
