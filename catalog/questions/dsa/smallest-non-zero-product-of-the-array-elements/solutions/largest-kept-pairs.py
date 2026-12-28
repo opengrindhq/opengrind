@@ -1,8 +1,14 @@
 def min_non_zero_product(p: int) -> int:
     MOD = 10**9 + 7
     largest = (1 << p) - 1
-    # The largest value stays. Each other value pairs with the value whose digits are opposite to it, and the two
-    # add up to the largest value. A pair with a fixed sum has the smallest product when it is most lopsided,
-    # which is largest - 1 and 1. There are 2^(p-1) - 1 such pairs.
+    # The largest value stays. Each of the 2^(p-1) - 1 pairs of opposite values becomes 1 and largest - 1.
     pairs = (1 << (p - 1)) - 1
-    return largest % MOD * pow(largest - 1, pairs, MOD) % MOD
+    # The same as Python's built-in pow(largest - 1, pairs, MOD), written out.
+    base, result, left = (largest - 1) % MOD, 1, pairs
+    while left > 0:
+        if left % 2 == 1:
+            result = result * base % MOD
+        base = base * base % MOD
+        left //= 2
+    answer = largest % MOD * result % MOD
+    return answer
