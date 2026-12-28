@@ -21,7 +21,7 @@ public:
         int n = words.size();
         parent.resize(n);
         iota(parent.begin(), parent.end(), 0);
-        map<int, int> owner;  // key -> the first word seen with it
+        map<int, int> owner;  // key (a letter set as a bitmask) -> the first word seen with that key
         for (int i = 0; i < n; i++) {
             int mask = 0;
             for (char ch : words[i]) mask |= 1 << (ch - 'a');
@@ -29,9 +29,15 @@ public:
             for (int b = 0; b < 26; b++)
                 if (mask >> b & 1) keys.push_back(mask & ~(1 << b));
             for (int key : keys) {
-                auto it = owner.find(key);
-                if (it == owner.end()) owner[key] = i;
-                else parent[find(i)] = find(it->second);
+                if (owner.count(key)) {
+                    int first = owner[key];
+                    int rootI = find(i);
+                    int rootFirst = find(first);
+                    bool apart = rootI != rootFirst;
+                    if (apart) parent[rootI] = rootFirst;  // two groups become one
+                } else {
+                    owner[key] = i;
+                }
             }
         }
         map<int, int> sizes;

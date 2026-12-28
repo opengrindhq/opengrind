@@ -24,9 +24,10 @@ def group_strings(words: list[str]) -> list[int]:
         else:
             first[mask] = i
     for i, mask in enumerate(masks):
-        for b in range(26):
-            if mask >> b & 1 and (mask ^ (1 << b)) in first:
-                parent[find(i)] = find(first[mask ^ (1 << b)])
+        smaller = [mask ^ (1 << b) for b in range(26) if mask >> b & 1]
+        for key in smaller:
+            if key in first:
+                parent[find(i)] = find(first[key])
 
     sizes = Counter(find(i) for i in range(len(words)))
     return [len(sizes), max(sizes.values())]

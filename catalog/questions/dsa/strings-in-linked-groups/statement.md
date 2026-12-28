@@ -1,8 +1,16 @@
-Every word here is made of distinct lowercase letters, and only the set of its letters matters. Two words are linked when one letter set can become the other in a single move. A move adds one letter, removes one letter, or replaces one letter with any letter, the same letter included.
+You are given a list `words`. Every word is made of different lowercase letters. The order of the letters in a word doesn't matter, only which letters it has.
 
-Words belong to the same group when they are linked directly, or through a chain of linked words. A word that is linked to nothing forms a group by itself.
+Two words are **linked** if one move turns the letters of one into the letters of the other. A move is one of these:
 
-Return a list of two numbers: how many groups there are, and how many words the largest group holds.
+- add one letter,
+- remove one letter,
+- replace one letter with another, or with itself. So two words with the same letters are linked.
+
+Linked words are in the same **group**. So are words joined by a chain of links. A word with no links is a group of its own.
+
+Return a list of two numbers: how many groups there are, then how many words the largest group holds. If a word appears more than once in `words`, every copy counts.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

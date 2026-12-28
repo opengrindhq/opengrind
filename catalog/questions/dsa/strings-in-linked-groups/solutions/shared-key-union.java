@@ -13,7 +13,7 @@ class Solution {
         int n = words.length;
         parent = new int[n];
         for (int i = 0; i < n; i++) parent[i] = i;
-        Map<Integer, Integer> owner = new HashMap<>();  // key -> the first word seen with it
+        Map<Integer, Integer> owner = new HashMap<>();  // key (a letter set as a bitmask) -> the first word seen with that key
         for (int i = 0; i < n; i++) {
             int mask = 0;
             for (char ch : words[i].toCharArray()) mask |= 1 << (ch - 'a');
@@ -22,9 +22,15 @@ class Solution {
             for (int b = 0; b < 26; b++)
                 if ((mask >> b & 1) == 1) keys.add(mask & ~(1 << b));
             for (int key : keys) {
-                Integer first = owner.get(key);
-                if (first == null) owner.put(key, i);
-                else parent[find(i)] = find(first);
+                if (owner.containsKey(key)) {
+                    int first = owner.get(key);
+                    int rootI = find(i);
+                    int rootFirst = find(first);
+                    boolean apart = rootI != rootFirst;
+                    if (apart) parent[rootI] = rootFirst;  // two groups become one
+                } else {
+                    owner.put(key, i);
+                }
             }
         }
         Map<Integer, Integer> sizes = new HashMap<>();
