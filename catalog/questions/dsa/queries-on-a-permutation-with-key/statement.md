@@ -12,5 +12,5 @@ Return the positions you found, one for each query, in the same order as the que
 ## Constraints
 
 - `1 <= m <= 10^3`
-- `1 <= queries.length <= m`
+- `1 <= queries.length <= 10^3`
 - `1 <= queries[i] <= m`

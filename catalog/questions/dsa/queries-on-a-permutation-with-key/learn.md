@@ -18,7 +18,7 @@ A number's position is how many numbers are in front of it. Moving a number to t
 8. How do you know which slot a number is in, without looking through the row?
 9. What is still slow? How many slots might one count look at?
 10. Show `blocks` up to the slots each block covers. Block 6 covers two slots and block 8 covers eight. What rule gives the length?
-11. Which blocks count the first 7 slots? Show the blue blocks. Then show the move: which counts go down, and which go up?
+11. The 2 is in slot 5. Which blocks count the 5 slots before it? Show the blue blocks. Then show it leave and land: which counts go down, and which go up?
 12. Show `with-blocks`, then step through it. Why do some blocks keep their count when a number moves?
 13. What happens if you forget to write down the new slot? Show `stale-slot`, then step through it.
 
