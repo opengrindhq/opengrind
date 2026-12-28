@@ -6,5 +6,8 @@ def min_enclosing_circle(xs: list[int], ys: list[int]) -> list[float]:
     n = len(xs)
     cx = sum(xs) / n
     cy = sum(ys) / n
-    r = max(math.hypot(x - cx, y - cy) for x, y in zip(xs, ys))
+    r = 0.0
+    for x, y in zip(xs, ys):
+        dist = math.hypot(x - cx, y - cy)
+        r = max(r, dist)
     return [cx, cy, r]
