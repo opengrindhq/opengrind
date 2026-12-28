@@ -5,7 +5,8 @@ def simulate_ant(mat: list[list[int]], start_row: int, start_col: int, moves: in
     dc = [1, 0, -1, 0]
     row, col, facing = start_row, start_col, 0
     for _ in range(moves):
-        if mat[row][col] == 1:
+        value = mat[row][col]
+        if value == 1:
             facing = (facing + 1) % 4
         else:
             facing = (facing + 3) % 4
