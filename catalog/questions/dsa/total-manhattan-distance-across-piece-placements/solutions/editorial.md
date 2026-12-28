@@ -36,7 +36,7 @@ There is one step for each gap and one for each extra piece. That is O(m + n + k
 
 The loops over gaps can go too. Take one line of `n` cells. How much do the distances between all its pairs add to?
 
-A line of `n` cells has `n + 1` walls, counting both ends. The picture below draws each pair once for every wall between its cells.
+A line of `n` cells has `n + 1` walls, counting both ends. The picture below draws each pair once for every wall between its cells. Its last step goes from the line back to the whole grid.
 
 <figure data-figure="walls"></figure>
 
@@ -44,7 +44,7 @@ So the distances in a line add to the number of ways to choose 3 walls from `n +
 
 Each end can be in any of `m` rows, so the columns add `m² × n × (n² - 1) / 6`. The rows add `n² × m × (m² - 1) / 6`. In the first example these are 16 and 9, the same 25 as before.
 
-The code divides by 3 first, which counts each pair in both orders. It halves the sum at the end. Then it multiplies by C(m × n - 2, k - 2), as before.
+The code first adds each pair in both orders, so it divides by 3 where these divide by 6. It halves that sum, then multiplies by C(m × n - 2, k - 2), as before.
 
 ### Why nothing is missed
 
@@ -52,7 +52,7 @@ Every pair of cells is counted once for its rows and once for its columns. Every
 
 ### Close misses
 
-- **Mixing up the sides.** The columns' sum is multiplied by `m²`, not `n²`. On `two-by-three-pair` the mix-up returns 31 instead of 25.
+- **Mixing up the sides.** The columns' sum is multiplied by `m²`, not `n²`. On `two-by-three-pair` the mix-up returns 45 instead of 25.
 - **Forgetting to halve.** Counting both orders of a pair doubles the answer: 2 instead of 1 on `one-by-two`.
 - **Dividing remainders.** Using `//` on the two remainders passes the small tests and fails on `seven-by-nine`.
 - **32-bit sums.** The distances alone can add to about 1.7 × 10^14, so use 64-bit integers in C++ and Java.
