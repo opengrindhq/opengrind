@@ -3,5 +3,6 @@ def matrix_sum(nums: list[list[int]]) -> int:
     width = max(len(row) for row in nums)
     score = 0
     for j in range(width):
-        score += max(row[j] for row in nums if j < len(row))
+        best = max(row[j] for row in nums if j < len(row))
+        score += best
     return score
