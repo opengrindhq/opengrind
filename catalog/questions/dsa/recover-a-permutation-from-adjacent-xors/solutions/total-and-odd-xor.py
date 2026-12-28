@@ -6,7 +6,10 @@ def decode(encoded):
     odd = 0
     for i in range(1, n - 1, 2):
         odd ^= encoded[i]
-    perm = [total ^ odd]
+    first = total ^ odd
+    perm = [first]
     for x in encoded:
-        perm.append(perm[-1] ^ x)
+        previous = perm[-1]
+        value = previous ^ x
+        perm.append(value)
     return perm

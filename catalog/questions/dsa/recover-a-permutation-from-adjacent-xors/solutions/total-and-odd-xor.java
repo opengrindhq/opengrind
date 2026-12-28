@@ -5,9 +5,15 @@ class Solution {
         for (int v = 1; v <= n; v++) total ^= v;
         int odd = 0;
         for (int i = 1; i < n - 1; i += 2) odd ^= encoded[i];
+        int first = total ^ odd;
         int[] perm = new int[n];
-        perm[0] = total ^ odd;
-        for (int i = 0; i < n - 1; i++) perm[i + 1] = perm[i] ^ encoded[i];
+        perm[0] = first;
+        for (int i = 0; i < n - 1; i++) {
+            int x = encoded[i];
+            int previous = perm[i];
+            int value = previous ^ x;
+            perm[i + 1] = value;
+        }
         return perm;
     }
 }

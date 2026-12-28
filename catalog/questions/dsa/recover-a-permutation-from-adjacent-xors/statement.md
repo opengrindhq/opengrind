@@ -1,8 +1,12 @@
 A list `perm` holds each whole number from 1 to `n` exactly once, in some order. The length `n` is odd.
 
-Someone made a second list, `encoded`, from `perm`. It has length `n - 1`, and `encoded[i]` is the bitwise XOR of `perm[i]` and `perm[i + 1]`.
+You don't get `perm`. You get `encoded`, made from its neighbours: each value `encoded[i]` is `perm[i] ^ perm[i + 1]`. So `encoded` has `n - 1` values.
 
-Given `encoded`, return `perm`. The answer is guaranteed to exist, and it is the only list that could have produced `encoded`.
+Here `^` is bitwise XOR: each bit (binary digit) of the result is `1` where the two bits differ, and `0` where they are the same.
+
+<figure data-figure="question"></figure>
+
+Return `perm`. Exactly one list fits any input you are given.
 
 ## Constraints
 
