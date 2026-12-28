@@ -1,10 +1,10 @@
 def has_valid_path(grid: list[list[str]]) -> bool:
     # Wrong on purpose: each cell is explored only once, whatever balance it was reached with.
     m, n = len(grid), len(grid[0])
+    change = {"(": 1, ")": -1}
     seen = set()
 
     def walk(i: int, j: int, balance: int) -> bool:
-        balance += 1 if grid[i][j] == "(" else -1
         if balance < 0:
             return False
         if i == m - 1 and j == n - 1:
@@ -12,8 +12,14 @@ def has_valid_path(grid: list[list[str]]) -> bool:
         if (i, j) in seen:
             return False
         seen.add((i, j))
-        if i + 1 < m and walk(i + 1, j, balance):
-            return True
-        return j + 1 < n and walk(i, j + 1, balance)
+        if i + 1 < m:
+            move = "down"
+            if walk(i + 1, j, balance + change[grid[i + 1][j]]):
+                return True
+        if j + 1 < n:
+            move = "right"
+            if walk(i, j + 1, balance + change[grid[i][j + 1]]):
+                return True
+        return False
 
-    return walk(0, 0, 0)
+    return walk(0, 0, change[grid[0][0]])
