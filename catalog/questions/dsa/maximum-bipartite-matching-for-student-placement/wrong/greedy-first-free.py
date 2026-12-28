@@ -3,9 +3,9 @@ def max_placements(mat: list[list[int]]) -> int:
     n = len(mat[0])
     taken = [False] * n
     count = 0
-    for row in mat:
+    for student in range(len(mat)):
         for job in range(n):
-            if row[job] == 1 and not taken[job]:
+            if mat[student][job] == 1 and not taken[job]:
                 taken[job] = True
                 count += 1
                 break
