@@ -21,7 +21,7 @@ A change nearer the end keeps more of `s`, so the last position that can take a 
 
 ## Traps
 
-- **Checking one letter back.** Ask what `cab` becomes. Let them run `two-back-trap`.
+- **Checking one letter back.** Ask what the string c, a, b becomes. Let them run `two-back-trap`.
 - **Raising the first position that can grow.** Ask which change keeps more of the string. Let them run `two-letters`.
 - **Keeping the old letters after the raised one.** Ask whether they are still the smallest, or even allowed. Let them run `last-letter-z`.
 - **Filling the rest with only the letter a.** Ask what sits two letters back. Let them run `four-letters-carry`.
