@@ -1,5 +1,5 @@
 def flip_lights(n, presses):
-    # Wrong on purpose: treats two presses like three or more, so it counts the pattern that needs an odd number of presses.
+    # Wrong on purpose: treats two presses like three or more, so it counts what button 4 does alone, which two presses can't make.
     if presses == 0:
         return 1
     if n == 1:
