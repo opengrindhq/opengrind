@@ -21,7 +21,7 @@ A list says who is at each place, but every check needs the place of a given per
 ## Traps
 
 - **Checking only one side.** Ask: "Would that person leave their own partner?" Let them run `trap-zero`: counting every wish gives 1, and nobody is unhappy.
-- **Reading the wrong row.** The comparison belongs to the other person's row, not to the row of the person being checked. Mixing them up counts every wish, so `trap-zero` catches it too.
+- **Reading the wrong row.** The comparison belongs to the other person's row, not to the row of the person being checked. Mixing them up counts wishes nobody returned. Let them run `trap-zero`: it gives 1 again, and the answer is 0.
 - **Walking past the partner.** People after the partner are liked less, even if they would say yes. Let them run `example-4`: walking on gives 4, and the answer is 2.
 - **Counting a person twice.** Two returned wishes still make one unhappy person. Let them run `four-crossed`: without the early stop, the count is 8, and there are only four people.
 

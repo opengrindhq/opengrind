@@ -10,7 +10,7 @@ The picture below shows both cases on the fourth example. Person 0 is paired wit
 
 Follow the rule directly. For each person, go through everyone they rank above their partner. For each of those names, search that name's list for the person and for the partner, and see which comes first.
 
-This is correct, but each check reads a whole list. With `n` people, up to `n - 1` names each and `n - 1` places to search, that is O(n³) time. For 500 people it is about 125 million steps, nearly all of them spent searching.
+This is correct, but each check reads a whole list. With `n` people, up to `n - 1` names each and `n - 1` places to search, that is O(n³) time. For 500 people it is up to about 125 million steps, nearly all of them spent searching.
 
 ### Turn the lists around
 
