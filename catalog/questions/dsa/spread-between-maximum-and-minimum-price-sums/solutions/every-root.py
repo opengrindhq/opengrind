@@ -6,13 +6,17 @@ def best_spread(n, edges, price):
 
     best = 0
     for root in range(n):
-        sums = []
+        # sums[u]: the price sum of the path from this root to u.
+        sums = [0] * n
         stack = [(root, -1, price[root])]
         while stack:
             u, parent, total = stack.pop()
-            sums.append(total)
+            sums[u] = total
             for v in adj[u]:
                 if v != parent:
                     stack.append((v, u, total + price[v]))
-        best = max(best, max(sums) - min(sums))
+        largest = max(sums)
+        smallest = min(sums)
+        spread = largest - smallest
+        best = max(best, spread)
     return best
