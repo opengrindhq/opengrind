@@ -1,6 +1,10 @@
-You are given a list of integers `nums`. Remove exactly one element. Then check whether the elements that remain, in their original order, can be split into two non-empty contiguous parts with the same sum. The two parts must together use every remaining element, with the first part before the second.
+You are given a list of integers `nums`. Remove exactly one element, and keep the others in their order. Then cut what remains into two parts: a first part, and a second part that holds everything after it.
 
-Return `true` if some removal and split exist, otherwise return `false`.
+Each part must have at least one element. The two parts must have the same sum.
+
+<figure data-figure="question"></figure>
+
+Return `true` if some removal and some cut make this work, and `false` otherwise.
 
 ## Constraints
 
