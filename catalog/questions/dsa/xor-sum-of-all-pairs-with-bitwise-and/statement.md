@@ -1,8 +1,12 @@
 You are given two arrays of non-negative integers, `arr1` and `arr2`.
 
-Build a list by taking the bitwise AND of every pair with one number from `arr1` and one number from `arr2`. Every number in `arr1` is paired with every number in `arr2`, so the list holds one value for each such pair.
+Pair each number of `arr1` with each number of `arr2`, and take the bitwise AND of each pair. AND is written `&` in most languages. It keeps a binary digit as 1 only where both numbers have a 1.
 
-Return the XOR of all the values in that list. The XOR of a list is the result of XOR-ing its values together, one after another.
+Return the bitwise XOR of all those results. XOR is written `^`. It gives a binary digit of 1 only where the two numbers differ. The order of the XORs makes no difference.
+
+The arrays can have different lengths. Numbers can repeat, and equal numbers at different positions make separate pairs.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
