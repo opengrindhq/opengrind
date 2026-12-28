@@ -4,7 +4,7 @@ In one operation, choose two entries and one digit position, and swap the digits
 
 Multiply all the entries of the array together. Find the smallest product you can reach that is not 0.
 
-Return that smallest product modulo `10^9 + 7`. Find the smallest product first, then take its remainder.
+Return the remainder of that smallest product modulo `10^9 + 7`.
 
 <figure data-figure="question"></figure>
 

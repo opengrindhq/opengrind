@@ -12,7 +12,7 @@ The picture below does this for each pair of `p = 3`. Watch the row "becomes" fi
 
 <figure data-figure="opposite-pairs"></figure>
 
-The code keeps only the remainder of `product` after each step, which never changes the final remainder. But it only uses remainders to multiply, never to compare.
+The code keeps only the remainder of `product` after each multiplication. That gives the same final remainder. To see which of a pair's two products is smaller, it compares the true products, not remainders.
 
 There are `2^(p-1) - 1` pairs, so this takes O(2^p) time and O(1) space. For `p = 60` that is over 500 million billion pairs, far too many to visit.
 
@@ -35,7 +35,7 @@ Inside a pair, nothing beats 1 and `largest - 1`. Could swaps between different 
 - The total of the whole array stays the same. With a fixed total, the product is smallest when entries sit at their lowest or highest possible values.
 - The number of entries ending in 0 stays the same: `pairs` of them. Such an entry is at least 2 and at most `largest - 1`.
 
-Our array has every entry ending in 0 at its highest. Of those ending in 1, one is at its highest, `largest`, and the rest are at 1. Putting an entry ending in 0 at its lowest instead leaves a factor of 2 where we have a 1, and that never pays off. For `p = 3`, trying every array that swaps can reach gives 1512 too.
+Our array has every entry ending in 0 at its highest. Of those ending in 1, one is at its highest, `largest`, and the rest are at 1. Suppose an entry ending in 0 sat at 2 instead. The total is fixed, so an entry now at 1 would have to rise to `largest - 2`. Those two would give 2 × (`largest - 2`), which is never less than 1 × (`largest - 1`). For `p = 3`, trying every array that swaps can reach gives 1512 too.
 
 ### The traps
 
