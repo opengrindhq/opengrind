@@ -24,7 +24,7 @@ The last row has every number used. Its counts add up to 4, the answer. Two orde
 
 ### A set as a number
 
-The code stores each set as one number, called a bitmask. Bit `i` is 1 when the number at position `i` is used. The 10 and the 5 are at positions 0 and 2, so their set is `0101` in binary, which is 5.
+The code stores each set as one number, called a bitmask. Bit `i` is 1 when the number at position `i` is used. The 10 and the 20 are at positions 0 and 1, so their set is `0011` in binary, which is the number 3.
 
 - `mask & (1 << nxt)` is not zero when a number is already used.
 - `mask | (1 << nxt)` adds a number to the set.
