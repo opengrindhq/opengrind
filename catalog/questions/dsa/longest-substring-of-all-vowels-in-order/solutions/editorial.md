@@ -18,7 +18,7 @@ So the word falls into pieces, each running from one drop to the next. Inside a 
 
 Keep `start`, the first position of the current piece. Move `end` along the word. When the letter at `end` is smaller than the one before it, the piece is over. Count its different vowels, compare its length if there are five, and begin the next piece at `end`.
 
-The picture below reads the same word. Watch position 5, where the letters step down. The first piece has five letters but no `a`, so it fails. In the bottom rows, crossed-out starts are the walks we no longer take.
+The picture below reads the same word. Watch position 5, where the letters step down. The first piece has five letters but no `a`, so it fails. In the walk length row, crossed-out starts are the walks we no longer take.
 
 <figure data-figure="one-pass"></figure>
 
@@ -30,7 +30,7 @@ A beautiful substring can't contain a drop, so it lies inside one piece. If it h
 
 ### The traps
 
-**Forgetting the order.** Checking only for five vowels lets a stretch run across a drop. On `uaeiouaeiou` that returns 11, but the answer is 5.
+**Forgetting the order.** Checking only for five vowels lets a stretch run across a drop. On `uaeiouaeiou` that returns 11, but the answer is 5. The picture below steps through it.
 
 <figure data-figure="out-of-order"></figure>
 
