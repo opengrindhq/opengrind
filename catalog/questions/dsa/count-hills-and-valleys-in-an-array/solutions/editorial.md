@@ -12,7 +12,7 @@ The picture below runs that idea on `[2, 4, 4, 1, 3, 3, 6, 5]`. Watch the two 4s
 
 The idea finds the valley at 1 and the hill at 6. It misses the flat hill, because neither 4 is higher than the other.
 
-We could scan past the copies, left and right, from every position. But then both 4s would find 2 and 1, and one hill would count twice.
+We could scan past the copies, left and right, from every position. But then both 4s would find 2 and 1, and one hill would count twice. A long flat stretch would also be scanned again from each of its positions, up to O(n²) steps.
 
 ### Give each group one entry
 
