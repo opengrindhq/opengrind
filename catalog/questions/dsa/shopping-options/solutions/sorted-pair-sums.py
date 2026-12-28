@@ -1,15 +1,24 @@
 def count_options(pants: list[int], shirts: list[int], shoes: list[int], skirts: list[int], budget: int) -> int:
     def pair_sums(a: list[int], b: list[int]) -> list[int]:
-        return sorted(x + y for x in a for y in b)
+        sums = []
+        for x in a:
+            for y in b:
+                sums.append(x + y)
+        ordered = sorted(sums)
+        return ordered
 
     left = pair_sums(pants, shirts)
     right = pair_sums(shoes, skirts)
-    total = 0
+    ways = 0
     j = len(right) - 1
-    for l in left:
-        while j >= 0 and l + right[j] > budget:
+    for first in left:
+        room = budget - first
+        # Later left sums leave no more room, so a right sum dropped here never fits again.
+        while j >= 0 and right[j] > room:
             j -= 1
         if j < 0:
             break
-        total += j + 1
-    return total
+        # right[j] fits, and so does every sum before it.
+        fits = j + 1
+        ways += fits
+    return ways
