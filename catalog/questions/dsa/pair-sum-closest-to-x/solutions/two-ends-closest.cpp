@@ -10,18 +10,19 @@ public:
         vector<int> best;
         int bestGap = INT_MAX;
         while (left < right) {
-            int total = arr[left] + arr[right];
+            int low = arr[left], high = arr[right];  // the smallest and largest values still in play
+            int total = low + high;
             int gap = abs(total - x);
             if (gap < bestGap) {
                 bestGap = gap;
-                best = {arr[left], arr[right]};
+                best = {low, high};
             }
             if (total < x) {
-                left++;
+                left++;  // low with any other partner sums no higher
             } else if (total > x) {
-                right--;
+                right--;  // high with any other partner sums no lower
             } else {
-                break;
+                break;  // a gap of 0 can't be beaten
             }
         }
         return best;

@@ -4,18 +4,19 @@ class Solution {
         int[] best = null;
         int bestGap = Integer.MAX_VALUE;
         while (left < right) {
-            int total = arr[left] + arr[right];
+            int low = arr[left], high = arr[right];  // the smallest and largest values still in play
+            int total = low + high;
             int gap = Math.abs(total - x);
             if (gap < bestGap) {
                 bestGap = gap;
-                best = new int[] {arr[left], arr[right]};
+                best = new int[] {low, high};
             }
             if (total < x) {
-                left++;
+                left++;  // low with any other partner sums no higher
             } else if (total > x) {
-                right--;
+                right--;  // high with any other partner sums no lower
             } else {
-                break;
+                break;  // a gap of 0 can't be beaten
             }
         }
         return best;

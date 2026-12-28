@@ -1,6 +1,10 @@
-You are given an array `arr` of integers, sorted in non-decreasing order, and a number `x`.
+You are given `arr`, a list of integers sorted from smallest to largest, and an integer `x`. Values in `arr` can repeat and can be negative.
 
-Choose two different positions in `arr`. Their values form a pair, and the pair's sum is the sum of those two values. Return the pair whose sum is closest to `x`, meaning the smallest absolute difference between the sum and `x`. Return the two values as a list with the smaller one first. If several pairs are equally close, return any one of them.
+Choose two different positions in `arr` and add the values there. The pair's gap is how far that sum is from `x`, above or below: the absolute difference between the sum and `x`. Find the pair with the smallest gap.
+
+Return its two values as a list, the smaller one first. Two equal values from different positions are a valid pair. If several pairs have the same smallest gap, return any one of them.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
