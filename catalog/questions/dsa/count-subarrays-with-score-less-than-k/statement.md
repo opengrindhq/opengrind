@@ -1,6 +1,8 @@
-You get a list of positive whole numbers. Pick a run of values that sits next to each other in the list. Its score is the sum of its values multiplied by how many values it holds. A single value counts as a run too.
+You are given a list `nums` of positive integers and an integer `k`. A subarray is a run of one or more neighbouring values, in order. The score of a subarray is the sum of its values multiplied by how many values it holds.
 
-Count the runs whose score is strictly below `k`. Two runs at different positions count separately, even when they hold the same values.
+Return how many subarrays have a score strictly less than `k`. Two subarrays at different positions count separately, even when their values are the same.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

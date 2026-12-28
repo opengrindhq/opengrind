@@ -4,10 +4,14 @@ def count_subarrays(nums: list[int], k: int) -> int:
     run_sum = 0
     for right, value in enumerate(nums):
         run_sum += value
-        # Every run that starts at `left` and ends at `right` is too high: move the start inward.
-        while run_sum * (right - left + 1) >= k:
+        length = right - left + 1
+        score = run_sum * length
+        # A longer run from `left` scores even more, so this start is finished: move past it.
+        while score >= k:
             run_sum -= nums[left]
             left += 1
+            length -= 1
+            score = run_sum * length
         # Every start from `left` to `right` gives a run scoring below k.
-        total += right - left + 1
+        total += length
     return total
