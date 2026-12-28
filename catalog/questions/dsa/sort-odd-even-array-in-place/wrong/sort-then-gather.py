@@ -8,3 +8,4 @@ def sort_odd_even(nums: list[int]) -> None:
             nums[odd_end], nums[i] = num, nums[odd_end]
             odd_end += 1
     nums[:odd_end] = nums[:odd_end][::-1]
+    evens = nums[odd_end:]  # out of order now
