@@ -1,5 +1,6 @@
 function minNumberOfFrogs(croak_of_frogs) {
     const letters = "croak";
+    // openCalls[s] is how many frogs have printed letter s and are waiting for letter s + 1.
     const openCalls = [0, 0, 0, 0];
     let total = 0;
     let busiest = 0;
@@ -9,7 +10,8 @@ function minNumberOfFrogs(croak_of_frogs) {
             openCalls[0]++;
             total++;
         } else {
-            if (openCalls[s - 1] === 0) return -1;
+            const waiting = openCalls[s - 1];
+            if (waiting === 0) return -1;
             openCalls[s - 1]--;
             if (s < 4) openCalls[s]++;
             else total--;

@@ -1,4 +1,6 @@
-Several frogs croak at the same time, so the letters of their calls end up mixed together in one string. A call is the word `croak`: a frog prints `c`, then `r`, then `o`, then `a`, then `k`, in that order. A frog finishes one call before it starts another. Different frogs can be partway through their calls at the same moment.
+Several frogs croak at the same time, so the letters of their calls end up mixed together in one string, `croak_of_frogs`. A call is the word `croak`: a frog prints `c`, then `r`, then `o`, then `a`, then `k`. A frog can call more than once, but it finishes one call before it starts the next. Different frogs can be partway through their calls at the same moment.
+
+<figure data-figure="question"></figure>
 
 Return the fewest frogs that could have made the whole string. If the string cannot be split into complete calls, return -1.
 
