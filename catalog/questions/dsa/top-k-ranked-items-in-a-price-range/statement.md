@@ -1,19 +1,23 @@
-You get a shop floor as a grid with `m` rows and `n` columns. Each cell holds one of these:
+You are in a shop, given as a grid with `m` rows and `n` columns. Each cell holds one number:
 
 - `0`: a wall. You cannot step onto it.
-- `1`: an empty cell you can walk through.
-- A number above 1: an item, and that number is its price. You can walk through item cells too.
+- `1`: an empty cell. You can walk through it.
+- Above 1: an item, and the number is its price. You can walk through it too.
 
-One step moves you to one of the four cells next to you (up, down, left or right). You start at `start` = `[row, col]`, and that cell is never a wall. Rows and columns count from 0.
+You begin at `start` = `[row, col]`, which is never a wall. One step moves you up, down, left or right to the next cell. Rows and columns count from 0.
 
-You only care about items priced inside `pricing` = `[low, high]`, both ends included. The distance of an item is the fewest steps from the start to it. Items are ranked by these rules, applied in order until one of them tells two items apart:
+Only items priced from `low` to `high` count, both ends included, where `pricing` = `[low, high]`. The start cell can be such an item.
 
-1. A smaller distance ranks higher.
-2. A lower price ranks higher.
-3. A smaller row number ranks higher.
-4. A smaller column number ranks higher.
+An item's distance is the fewest steps from the start to it. Rank the items by these rules. Use the next rule only when the ones before it tie:
 
-Return the positions of the `k` highest-ranked items in the price range, best first, each as `[row, col]`. If fewer than `k` such items can be reached, return all of them.
+1. The smaller distance ranks higher.
+2. The lower price ranks higher.
+3. The smaller row number ranks higher.
+4. The smaller column number ranks higher.
+
+Return the positions of the `k` highest-ranked items you can reach, best first, each as `[row, col]`. If there are fewer than `k`, return all of them. If there are none, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -15,14 +15,15 @@ class Solution {
         while (!queue.isEmpty()) {
             int[] cell = queue.poll();
             int r = cell[0], c = cell[1];
+            int steps = dist[r][c];
             int price = grid[r][c];
             if (price >= low && price <= high) {
-                found.add(new int[]{dist[r][c], price, r, c});
+                found.add(new int[]{steps, price, r, c});
             }
             for (int d = 0; d < 4; d++) {
                 int nr = r + dr[d], nc = c + dc[d];
                 if (nr >= 0 && nr < m && nc >= 0 && nc < n && grid[nr][nc] != 0 && dist[nr][nc] < 0) {
-                    dist[nr][nc] = dist[r][c] + 1;
+                    dist[nr][nc] = steps + 1;
                     queue.add(new int[]{nr, nc});
                 }
             }
@@ -34,10 +35,10 @@ class Solution {
             return 0;
         });
         int count = Math.min(k, found.size());
-        int[][] result = new int[count][2];
+        int[][] result = new int[count][];
         for (int i = 0; i < count; i++) {
-            result[i][0] = found.get(i)[2];
-            result[i][1] = found.get(i)[3];
+            int row = found.get(i)[2], col = found.get(i)[3];
+            result[i] = new int[]{row, col};
         }
         return result;
     }

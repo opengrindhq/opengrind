@@ -10,12 +10,17 @@ def highest_ranked_k_items(grid: list[list[int]], pricing: list[int], start: lis
     found = []
     while queue:
         r, c = queue.popleft()
+        steps = dist[r][c]
         price = grid[r][c]
         if low <= price <= high:
-            found.append((dist[r][c], price, r, c))
+            found.append((steps, price, r, c))
         for nr, nc in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
             if 0 <= nr < m and 0 <= nc < n and grid[nr][nc] != 0 and dist[nr][nc] < 0:
-                dist[nr][nc] = dist[r][c] + 1
+                dist[nr][nc] = steps + 1
                 queue.append((nr, nc))
     found.sort()
-    return [[r, c] for _, _, r, c in found[:k]]
+    result = []
+    for i in range(min(k, len(found))):
+        _, _, row, col = found[i]
+        result.append([row, col])
+    return result

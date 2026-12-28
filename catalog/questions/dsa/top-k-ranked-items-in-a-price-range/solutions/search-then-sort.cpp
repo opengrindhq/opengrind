@@ -20,12 +20,13 @@ public:
             pair<int, int> cell = q.front();
             q.pop();
             int r = cell.first, c = cell.second;
+            int steps = dist[r][c];
             int price = grid[r][c];
-            if (price >= low && price <= high) found.push_back(make_tuple(dist[r][c], price, r, c));
+            if (price >= low && price <= high) found.push_back(make_tuple(steps, price, r, c));
             for (int d = 0; d < 4; d++) {
                 int nr = r + dr[d], nc = c + dc[d];
                 if (nr >= 0 && nr < m && nc >= 0 && nc < n && grid[nr][nc] != 0 && dist[nr][nc] < 0) {
-                    dist[nr][nc] = dist[r][c] + 1;
+                    dist[nr][nc] = steps + 1;
                     q.push({nr, nc});
                 }
             }
@@ -33,7 +34,8 @@ public:
         sort(found.begin(), found.end());
         vector<vector<int>> result;
         for (int i = 0; i < (int)found.size() && i < k; i++) {
-            result.push_back({get<2>(found[i]), get<3>(found[i])});
+            int row = get<2>(found[i]), col = get<3>(found[i]);
+            result.push_back({row, col});
         }
         return result;
     }
