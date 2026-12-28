@@ -3,12 +3,14 @@ class Solution {
         int i = 0, j = 0;
         StringBuilder merged = new StringBuilder();
         while (i < word1.length() && j < word2.length()) {
-            // The next letter comes from whichever remaining string is larger as a whole.
-            if (word1.substring(i).compareTo(word2.substring(j)) > 0) merged.append(word1.charAt(i++));
+            // What is left of each word. The larger one, as a whole string, gives the next letter.
+            String rest1 = word1.substring(i);
+            String rest2 = word2.substring(j);
+            if (rest1.compareTo(rest2) > 0) merged.append(word1.charAt(i++));
             else merged.append(word2.charAt(j++));
         }
-        merged.append(word1.substring(i));
-        merged.append(word2.substring(j));
+        String leftover = word1.substring(i) + word2.substring(j);
+        merged.append(leftover);
         return merged.toString();
     }
 }

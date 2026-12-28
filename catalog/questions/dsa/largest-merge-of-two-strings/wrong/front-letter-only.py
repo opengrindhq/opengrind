@@ -4,12 +4,14 @@ def largest_merge(word1: str, word2: str) -> str:
     j = 0
     merged = []
     while i < len(word1) and j < len(word2):
-        if word1[i] >= word2[j]:
-            merged.append(word1[i])
+        front1 = word1[i]
+        front2 = word2[j]
+        if front1 >= front2:
+            merged.append(front1)
             i += 1
         else:
-            merged.append(word2[j])
+            merged.append(front2)
             j += 1
-    merged.append(word1[i:])
-    merged.append(word2[j:])
+    leftover = word1[i:] + word2[j:]
+    merged.extend(leftover)
     return "".join(merged)
