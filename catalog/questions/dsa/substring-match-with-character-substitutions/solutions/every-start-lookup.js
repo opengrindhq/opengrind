@@ -11,8 +11,8 @@ function matchWithSubstitutions(s, sub, mappings) {
     for (let start = 0; start + m <= s.length; start++) {
         let fits = true;
         for (let k = 0; k < m && fits; k++) {
-            const got = s[start + k];
-            if (got !== sub[k] && !allowed.has(sub[k] + got)) fits = false;
+            const want = sub[k], got = s[start + k];
+            fits = got === want || allowed.has(want + got);
         }
         if (fits) return true;
     }

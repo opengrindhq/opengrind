@@ -3,9 +3,10 @@ def match_with_substitutions(s: str, sub: str, mappings: list[list[str]]) -> boo
     m = len(sub)
     for start in range(len(s) - m + 1):
         for k in range(m):
-            got = s[start + k]
-            if got != sub[k] and (sub[k], got) not in allowed:
+            want, got = sub[k], s[start + k]
+            fits = got == want or (want, got) in allowed
+            if not fits:
                 break
-        else:
+        if fits:
             return True
     return False
