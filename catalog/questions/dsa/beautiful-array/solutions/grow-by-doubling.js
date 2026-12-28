@@ -5,11 +5,11 @@
 function beautifulArray(n) {
     let arr = [1];
     while (arr.length < n) {
-        // Odd copies first, then even copies: a block of one parity never has a middle value from the other.
-        arr = [
-            ...arr.filter(x => 2 * x - 1 <= n).map(x => 2 * x - 1),
-            ...arr.filter(x => 2 * x <= n).map(x => 2 * x),
-        ];
+        // Both copies keep the order of arr, so neither has a number halfway between two others.
+        const odds = arr.map(x => 2 * x - 1);
+        const evens = arr.map(x => 2 * x);
+        // Halfway between an odd and an even number is never whole, so the two blocks can sit side by side.
+        arr = [...odds, ...evens].filter(v => v <= n);
     }
     return arr;
 }
