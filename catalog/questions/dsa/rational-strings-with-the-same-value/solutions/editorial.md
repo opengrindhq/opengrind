@@ -50,6 +50,6 @@ Two slips break it:
 
 ### Cost
 
-A string has at most twelve digits. Reading them and finding the gcd takes a small, fixed amount of work, so this is O(1) time and O(1) space.
+A string has at most thirteen digits. Reading them and finding the gcd takes a small, fixed amount of work, so this is O(1) time and O(1) space.
 
 The top can reach about a million million, for `9999.9999(9999)`. That needs a 64-bit integer in C++ and Java. A plain JavaScript number holds it exactly.
