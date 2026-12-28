@@ -1,14 +1,17 @@
 class Solution {
     public String optimalDivision(int[] nums) {
-        StringBuilder out = new StringBuilder();
-        out.append(nums[0]);
-        if (nums.length == 1) return out.toString();
-        if (nums.length == 2) return out.append('/').append(nums[1]).toString();
-        out.append("/(");
+        StringBuilder result = new StringBuilder();
+        result.append(nums[0]);
+        if (nums.length == 1) return result.toString();
+        if (nums.length == 2) return result.append('/').append(nums[1]).toString();
+        // Every number after the first goes inside one bracket.
+        result.append("/(");
         for (int i = 1; i < nums.length; i++) {
-            if (i > 1) out.append('/');
-            out.append(nums[i]);
+            int num = nums[i];
+            if (i > 1) result.append('/');
+            result.append(num);
         }
-        return out.append(')').toString();
+        result.append(')');
+        return result.toString();
     }
 }
