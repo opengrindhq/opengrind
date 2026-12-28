@@ -4,13 +4,14 @@ class Solution {
         int total = 0;
         for (int x : nums) total += x;
 
-        List<List<Integer>> adj = new ArrayList<>();
-        for (int i = 0; i < n; i++) adj.add(new ArrayList<>());
+        List<List<Integer>> neighbors = new ArrayList<>();
+        for (int i = 0; i < n; i++) neighbors.add(new ArrayList<>());
         for (int[] e : edges) {
-            adj.get(e[0]).add(e[1]);
-            adj.get(e[1]).add(e[0]);
+            neighbors.get(e[0]).add(e[1]);
+            neighbors.get(e[1]).add(e[0]);
         }
 
+        // Root the tree at node 0. Every node comes before its children in `order`.
         int[] parent = new int[n];
         Arrays.fill(parent, -1);
         boolean[] seen = new boolean[n];
@@ -20,34 +21,37 @@ class Solution {
         seen[0] = true;
         todo.push(0);
         while (!todo.isEmpty()) {
-            int v = todo.pop();
-            order[filled++] = v;
-            for (int u : adj.get(v)) {
-                if (!seen[u]) {
-                    seen[u] = true;
-                    parent[u] = v;
-                    todo.push(u);
+            int node = todo.pop();
+            order[filled++] = node;
+            for (int nxt : neighbors.get(node)) {
+                if (!seen[nxt]) {
+                    seen[nxt] = true;
+                    parent[nxt] = node;
+                    todo.push(nxt);
                 }
             }
         }
 
         for (int pieces = n; pieces >= 1; pieces--) {
-            if (total % pieces != 0) continue;
+            int rest = total % pieces;
+            if (rest != 0) continue;
             int target = total / pieces;
-            int[] left = nums.clone();
+            int[] left = nums.clone();  // left[v]: the worth of v and what is still joined below it
             int cuts = 0;
             boolean ok = true;
             for (int i = n - 1; i >= 0; i--) {
                 int v = order[i];
-                if (left[v] > target) {
+                int held = left[v];
+                int p = parent[v];
+                if (held > target) {
                     ok = false;
                     break;
                 }
-                if (left[v] == target) {
+                if (held == target) {
                     cuts++;
                     left[v] = 0;
                 }
-                if (parent[v] != -1) left[parent[v]] += left[v];
+                if (p != -1) left[p] += left[v];
             }
             if (ok && cuts == pieces) return pieces - 1;
         }
