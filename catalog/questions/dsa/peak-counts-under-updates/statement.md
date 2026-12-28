@@ -1,6 +1,6 @@
 You get an integer array `nums` and a list of queries.
 
-A **peak** is a value greater than both of its neighbours. The value just before it and the value just after it must both exist and both be smaller.
+A **peak** is a value with a neighbour on each side, both smaller than it.
 
 Each query is one of two kinds:
 
