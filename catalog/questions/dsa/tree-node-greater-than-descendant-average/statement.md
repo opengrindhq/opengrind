@@ -1,4 +1,4 @@
-Each node of a tree holds an integer value. The tree has `n` nodes, numbered from 0 to n - 1. `values[i]` is the value of node `i`, and `parent[i]` is the parent of node `i`. Exactly one node, the root, has parent -1. It can be any node, not only node 0.
+Each node of a tree holds an integer value. Values may repeat. The tree has `n` nodes, numbered from 0 to n - 1. `values[i]` is the value of node `i`, and `parent[i]` is the parent of node `i`. Exactly one node, the root, has parent -1. It can be any node, not only node 0.
 
 <figure data-figure="question"></figure>
 
