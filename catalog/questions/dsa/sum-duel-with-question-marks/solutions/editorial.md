@@ -10,7 +10,7 @@ The picture below does this for `7?5?`. Each step tries one digit for Alice in t
 
 Each row has at most one red cell, because only one digit can make the sums equal. Alice wins by pushing that digit past 9.
 
-Nothing is skipped, so the answer is right. But each `?` can be open or hold any of ten digits. With `q` question marks and `n` characters, that is up to 11^q strings. Each one tries up to `10q` moves and copies `n` characters a time. So this takes O(11^q · q · n) time and O(11^q · n) space. A dozen question marks are already too many.
+A player stops at the first move that wins, so no skipped move can change the answer. But each `?` can be open or hold any of ten digits. With `q` question marks and `n` characters, that is up to 11^q strings. Each one tries up to `10q` moves and copies `n` characters a time. So this takes O(11^q · q · n) time and O(11^q · n) space. A dozen question marks are already too many.
 
 ## Play one game with the best moves
 
