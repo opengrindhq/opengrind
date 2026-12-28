@@ -10,7 +10,6 @@ def reverse_blocks(head: ListNode, blocks: list[int]) -> ListNode:
         while end is not None and count < size:
             end = end.next
             count += 1
-        last_block = count < size
         cur = first
         rev_prev = end
         for _ in range(count):
@@ -20,6 +19,7 @@ def reverse_blocks(head: ListNode, blocks: list[int]) -> ListNode:
             cur = nxt
         prev.next = rev_prev
         prev = first
+        last_block = count < size
         if last_block:
             break
     return dummy.next

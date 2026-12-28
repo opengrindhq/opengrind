@@ -1,10 +1,15 @@
-Given the head of a singly linked list of integers and an array `blocks` of sizes, rearrange the list one slice at a time.
+You are given the `head` of a singly linked list of integers and an array `blocks` of block sizes. Reverse the list one block at a time, and return the new head.
 
-Cut the list into slices from its front. The first slice takes `blocks[0]` nodes, the next slice takes `blocks[1]` nodes directly after it, and so on. Flip each slice so its nodes come out in the opposite order, while the slices keep their positions.
+Cut the list into blocks from the front. The first block is the first `blocks[0]` nodes, the second is the next `blocks[1]` nodes, and so on. Reverse the order of the nodes inside each block. The blocks themselves stay in the same order.
 
-When a size is larger than the number of unused nodes, flip those leftover nodes as one last slice and disregard every later size. If the sizes run out before the nodes do, the remaining nodes stay as they are. Only the links change; each node keeps its own value.
+The sizes and the list may not end together:
 
-Return the new head.
+- If a size is larger than the number of nodes left, reverse the nodes that are left as one last block. Later sizes are not used.
+- If the sizes run out first, the nodes that are left stay as they are.
+
+Change only the links between nodes, not the values in them. Values may repeat.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
