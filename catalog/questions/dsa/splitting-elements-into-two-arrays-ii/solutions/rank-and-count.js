@@ -11,12 +11,12 @@ function resultArray(nums) {
         }
         return lo + 1;
     };
-    const add = (tree, i) => {
-        for (; i <= size; i += i & -i) tree[i]++;
+    const add = (tree, block) => {
+        for (; block <= size; block += block & -block) tree[block]++;
     };
-    const countUpto = (tree, i) => {
+    const countUpto = (tree, block) => {
         let total = 0;
-        for (; i > 0; i -= i & -i) total += tree[i];
+        for (; block > 0; block -= block & -block) total += tree[block];
         return total;
     };
 
@@ -27,8 +27,10 @@ function resultArray(nums) {
     add(tree2, rankOf(nums[1]));
     for (let i = 2; i < nums.length; i++) {
         const x = nums[i], r = rankOf(x);
-        const big1 = arr1.length - countUpto(tree1, r);
-        const big2 = arr2.length - countUpto(tree2, r);
+        const upto1 = countUpto(tree1, r); // values in arr1 at or below x
+        const upto2 = countUpto(tree2, r);
+        const big1 = arr1.length - upto1;
+        const big2 = arr2.length - upto2;
         if (big1 > big2 || (big1 === big2 && arr1.length <= arr2.length)) {
             arr1.push(x);
             add(tree1, r);

@@ -7,9 +7,11 @@ The first element goes into `arr1` and the second element goes into `arr2`. Each
 - If the two counts are equal, `x` goes into the list with fewer elements.
 - If the counts are equal and the lists are the same length, `x` goes into `arr1`.
 
-Return `arr1` followed by `arr2`, joined into one list.
+Return `arr1` followed by `arr2`, joined into one list. The picture shows one value about to be placed.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `3 <= n <= 10^5`
-- `1 <= nums[i] <= 10^9`
+- `1 <= nums[i] <= 10^9`. Values may repeat.

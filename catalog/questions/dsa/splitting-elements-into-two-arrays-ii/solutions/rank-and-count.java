@@ -22,8 +22,10 @@ class Solution {
         for (int i = 2; i < n; i++) {
             int x = nums[i];
             int r = rank(vals, size, x);
-            int big1 = len1 - countUpto(tree1, r);
-            int big2 = len2 - countUpto(tree2, r);
+            int upto1 = countUpto(tree1, r);  // values in arr1 at or below x
+            int upto2 = countUpto(tree2, r);
+            int big1 = len1 - upto1;
+            int big2 = len2 - upto2;
             if (big1 > big2 || (big1 == big2 && len1 <= len2)) {
                 arr1[len1++] = x;
                 add(tree1, r, size);
@@ -42,13 +44,13 @@ class Solution {
         return Arrays.binarySearch(vals, 0, size, x) + 1;
     }
 
-    private static void add(int[] tree, int i, int size) {
-        for (; i <= size; i += i & -i) tree[i]++;
+    private static void add(int[] tree, int block, int size) {
+        for (; block <= size; block += block & -block) tree[block]++;
     }
 
-    private static int countUpto(int[] tree, int i) {
+    private static int countUpto(int[] tree, int block) {
         int total = 0;
-        for (; i > 0; i -= i & -i) total += tree[i];
+        for (; block > 0; block -= block & -block) total += tree[block];
         return total;
     }
 }
