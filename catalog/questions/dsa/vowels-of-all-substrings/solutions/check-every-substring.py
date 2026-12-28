@@ -1,8 +1,9 @@
 def count_vowels(word: str) -> int:
     total = 0
     for start in range(len(word)):
-        vowels_so_far = 0
+        vowels = 0  # vowels in word[start..end]
         for end in range(start, len(word)):
-            vowels_so_far += word[end] in "aeiou"
-            total += vowels_so_far
+            if word[end] in "aeiou":
+                vowels += 1
+            total += vowels
     return total
