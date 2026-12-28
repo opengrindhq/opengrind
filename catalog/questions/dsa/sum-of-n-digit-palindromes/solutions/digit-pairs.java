@@ -7,9 +7,12 @@ class Solution {
         long total = 0;
         for (int i = 0; i < half; i++) {
             long perDigit = i == 0 ? combos / (10 - lowest) : combos / 10;
+            long digitTotal = 45 * perDigit; // 0 + 1 + ... + 9 = 45
             int j = n - 1 - i;
-            long weight = i == j ? tenPow(j) : tenPow(j) + tenPow(i);
-            total += 45 * perDigit * weight;
+            long leftPlace = tenPow(j), rightPlace = tenPow(i);
+            long weight = i == j ? leftPlace : leftPlace + rightPlace;
+            long added = digitTotal * weight;
+            total += added;
         }
         return String.valueOf(total);
     }
