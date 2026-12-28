@@ -18,7 +18,7 @@ The picture below does this for the second example. Watch each position's own nu
 
 <figure data-figure="sums"></figure>
 
-After query 3, position 1 can lose 0 or 1. It was covered by a 3 and a 1, which is 4 in all, yet no choice makes 2. Having enough in total is not the test.
+After query 3, the only amounts up to 2 that position 1 can lose are 0 and 1. It was covered by a 3 and a 1, which is 4 in all, yet no choice makes 2. Having enough in total is not the test.
 
 ### One row is enough
 
@@ -56,8 +56,8 @@ The picture below runs the same example. Binary puts the smallest amount on the 
 
 The marks match the table's, row for row. There is also no order to get wrong. The shift reads the old row whole before anything is written, so a query can't be used twice.
 
-A set kept in the bits of a number like this is called a bitset. In Python and JavaScript we also cut the bits past the position's number, so the numbers stay small.
+A set kept in the bits of a number like this is called a bitset. In Python and JavaScript we also cut the bits past the position's number, so the numbers stay small. The Java code keeps them, which changes no answer.
 
 ### Cost
 
-A row of `V` bits fits in about `V / 64` machine words. So the time is O(q · n · V / 64), which is 16 words for a number of 1,000. The space is still O(n · V), counted in bits.
+A row of `V` bits fits in about `V / 64` machine words. So the time is O(q · n · V / 64), which is 16 words for a number of 1,000. In Java the kept bits can grow a row to 10,000, about 160 words. The space is still O(n · V), counted in bits.
