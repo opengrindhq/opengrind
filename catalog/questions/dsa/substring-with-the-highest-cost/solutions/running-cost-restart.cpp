@@ -17,7 +17,8 @@ public:
             int letter = ch - 'a';
             int cost = listed[letter] ? custom[letter] : letter + 1;
             // A negative running cost would only lower the next piece, so start fresh from zero instead.
-            running = max(running, 0) + cost;
+            int carried = max(running, 0);
+            running = carried + cost;
             best = max(best, running);
         }
         return best;

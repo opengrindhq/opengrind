@@ -13,7 +13,8 @@ function highestSubstringCost(s, chars, vals) {
     for (const ch of s) {
         const cost = custom.has(ch) ? custom.get(ch) : ch.charCodeAt(0) - 96;
         // A negative running cost would only lower the next piece, so start fresh from zero instead.
-        running = Math.max(running, 0) + cost;
+        const carried = Math.max(running, 0);
+        running = carried + cost;
         best = Math.max(best, running);
     }
     return best;
