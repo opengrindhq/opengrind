@@ -10,10 +10,11 @@ public:
             position[nums[i]] = i;
         }
         for (auto& op : operations) {
-            int i = position[op[0]];
-            position.erase(op[0]);
-            nums[i] = op[1];
-            position[op[1]] = i;
+            int oldValue = op[0], newValue = op[1];
+            int i = position[oldValue];
+            position.erase(oldValue);
+            nums[i] = newValue;
+            position[newValue] = i;
         }
         return nums;
     }

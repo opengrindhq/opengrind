@@ -5,9 +5,10 @@ class Solution {
             position.put(nums[i], i);
         }
         for (int[] op : operations) {
-            int i = position.remove(op[0]);
-            nums[i] = op[1];
-            position.put(op[1], i);
+            int oldValue = op[0], newValue = op[1];
+            int i = position.remove(oldValue);
+            nums[i] = newValue;
+            position.put(newValue, i);
         }
         return nums;
     }
