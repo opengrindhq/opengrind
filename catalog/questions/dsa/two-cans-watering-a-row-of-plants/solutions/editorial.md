@@ -1,6 +1,6 @@
 ## Walk in from both ends
 
-Nobody chooses a route here. Ann works from the left and Ben from the right, one plant at a time. The hard part is the plant in the middle of an odd row. Both of them reach it, and the wrong choice there can add a refill.
+Ann works from the left and Ben from the right, one plant at a time. The hard part is the plant in the middle of an odd row. Both of them reach it, and the wrong choice there can add a refill.
 
 Start with the plants nobody shares. Ann's can only changes when Ann waters, and Ben's only when Ben does. So we keep the water left in each can, and ask one question at each plant: **does the can hold less than this plant needs?**
 

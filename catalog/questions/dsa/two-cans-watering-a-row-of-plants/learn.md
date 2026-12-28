@@ -21,7 +21,7 @@ A refill happens only when the can in hand holds less than the next plant needs.
 ## Traps
 
 - **Giving the shared plant to Ann every time.** Let them run `meeting-to-richer-can`. Ask how much water each can has left when they meet.
-- **Refilling on an exact fit.** Ask: "The can holds 5 and the plant needs 5. Is it short?" Let them run `single-plant-tie`.
+- **Refilling on an exact fit.** Ask: "The can holds 5 and the plant needs 5. Is it short?" Let them run `example-2`, where Ann's can is down to exactly what plant 1 needs. For the shared plant's own check, run `single-plant-tie`.
 - **Dividing the total need by the size of the can.** Let them run `alternating-needs`. Ask what the leftover water is worth at a refill.
 - **Adding a full can on top of the leftover.** A refill makes the can full, never fuller. The same test catches it: `alternating-needs`.
 - **Watering the shared plant twice.** Happens when the loop also runs with both on the same plant. Let them run `example-1`.
