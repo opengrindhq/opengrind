@@ -1,10 +1,12 @@
-Consider an endless string made only of the digits `1` and `2`. It starts with `1`, `2`, `2`, and it describes itself.
+An endless string is made only of the digits `1` and `2`. It starts with `1`, `2`, `2`, and it describes itself.
 
-Cut the string into blocks of equal digits, one block after another. Because the digits change at every block edge, the blocks alternate between `1`s and `2`s. Count the digits in each block. Those counts, read in order, spell the string again.
+Cut the string into blocks of equal digits, each block as long as it can be. The blocks alternate: `1`s, then `2`s, then `1`s, and so on. Write down the length of each block, in order. Those lengths spell the same string again.
 
-For example, the first blocks are `1`, then `22`, then `11`, and their counts start `1`, `2`, `2`, which are the first three digits of the string.
+The picture below shows the first ten digits. Their blocks are `1`, `22`, `11`, `2`, `1`, `22`, `1`, and the lengths `1`, `2`, `2`, `1`, `1`, `2`, `1` are the string's own first seven digits.
 
-Given an integer `n`, return how many `1`s appear among the first `n` digits of the string.
+<figure data-figure="question"></figure>
+
+Given an integer `n`, return how many `1`s are among the first `n` digits of the string.
 
 ## Constraints
 

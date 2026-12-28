@@ -5,16 +5,20 @@ class Solution {
 public:
     int magicalString(int n) {
         vector<int> digits = {1, 2, 2};
-        size_t reader = 2;
-        int nextDigit = 1;
-        while ((int)digits.size() < n) {
+        int length = 3, reader = 2, nextDigit = 1;
+        while (length < n) {
             int copies = digits[reader];
-            for (int k = 0; k < copies; k++) digits.push_back(nextDigit);
+            vector<int> block(copies, nextDigit);
+            digits.insert(digits.end(), block.begin(), block.end());
+            length = digits.size();
             nextDigit = 3 - nextDigit;
             reader++;
         }
+
         int ones = 0;
-        for (int k = 0; k < n; k++) ones += digits[k] == 1;
+        for (int k = 0; k < n; k++) {
+            if (digits[k] == 1) ones++;
+        }
         return ones;
     }
 };
