@@ -18,7 +18,8 @@ public:
                     }
                 }
             }
-            total += end - start;
+            int good = end - start;
+            total += good;
         }
         return total;
     }
