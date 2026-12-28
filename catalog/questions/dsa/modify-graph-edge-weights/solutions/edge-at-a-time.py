@@ -9,9 +9,10 @@ def modified_graph_edges(n, edges, source, destination, target):
         adj[a].append((b, i))
         adj[b].append((a, i))
     unknown = [i for i, e in enumerate(edges) if e[2] == -1]
+    inf = 1 << 62
 
     def dist_from(w, start, skip=-1):
-        inf = 1 << 62
+        # Dijkstra from start, ignoring the edge numbered skip.
         dist = [inf] * n
         dist[start] = 0
         heap = [(0, start)]
@@ -35,24 +36,35 @@ def modified_graph_edges(n, edges, source, destination, target):
     def to_output(w):
         return [[a, b, w[i]] for i, (a, b, _) in enumerate(edges)]
 
+    def dist_end(k):
+        return dist_from(weights_with(k), source)[destination]
+
     m = len(unknown)
-    top = dist_from(weights_with(0), source)[destination]
+    top = dist_end(0)
     if top < target:
         return []
     if top == target:
         return to_output(weights_with(0))
-    if dist_from(weights_with(m), source)[destination] > target:
+    bottom = dist_end(m)
+    if bottom > target:
         return []
 
-    # The distance only falls as unknown edges drop to 1, so try them in turn.
-    k = 1
-    while dist_from(weights_with(k), source)[destination] > target:
+    # dist_end(k) never rises as k grows, so turn the edges down one by one until the target is reached.
+    k = 0
+    shortest = top
+    while shortest > target:
         k += 1
+        shortest = dist_end(k)
 
     w = weights_with(k - 1)
     e = unknown[k - 1]
     u, v = edges[e][0], edges[e][1]
     ds = dist_from(w, source, e)
     dt = dist_from(w, destination, e)
-    w[e] = target - min(ds[u] + dt[v], ds[v] + dt[u])
+    # The shortest route through e is w[e] plus two distances that avoid e. Pick w[e] so it totals the target.
+    one_way = ds[u] + dt[v]
+    other_way = ds[v] + dt[u]
+    rest = min(one_way, other_way)
+    fixed = target - rest
+    w[e] = fixed
     return to_output(w)

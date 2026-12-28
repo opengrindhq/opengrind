@@ -45,14 +45,16 @@ def modified_graph_edges(n, edges, source, destination, target):
         return []
     if top == target:
         return to_output(weights_with(0))
-    if dist_end(m) > target:
+    bottom = dist_end(m)
+    if bottom > target:
         return []
 
     # dist_end(k) never rises as k grows, so find the first k that reaches the target.
     lo, hi = 1, m
     while lo < hi:
         mid = (lo + hi) // 2
-        if dist_end(mid) <= target:
+        shortest = dist_end(mid)
+        if shortest <= target:
             hi = mid
         else:
             lo = mid + 1
@@ -62,6 +64,10 @@ def modified_graph_edges(n, edges, source, destination, target):
     u, v = edges[e][0], edges[e][1]
     ds = dist_from(w, source, e)
     dt = dist_from(w, destination, e)
-    # The route through e is w[e] plus two distances that avoid e. Pick w[e] so it totals the target.
-    w[e] = target - min(ds[u] + dt[v], ds[v] + dt[u])
+    # The shortest route through e is w[e] plus two distances that avoid e. Pick w[e] so it totals the target.
+    one_way = ds[u] + dt[v]
+    other_way = ds[v] + dt[u]
+    rest = min(one_way, other_way)
+    fixed = target - rest
+    w[e] = fixed
     return to_output(w)

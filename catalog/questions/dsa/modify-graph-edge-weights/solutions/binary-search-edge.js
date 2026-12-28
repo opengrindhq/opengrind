@@ -45,13 +45,15 @@ function modifiedGraphEdges(n, edges, source, destination, target) {
     const top = distEnd(0);
     if (top < target) return [];
     if (top === target) return toOutput(weightsWith(0));
-    if (distEnd(m) > target) return [];
+    const bottom = distEnd(m);
+    if (bottom > target) return [];
 
     // distEnd never rises as k grows, so find the first k that reaches the target.
     let lo = 1, hi = m;
     while (lo < hi) {
         const mid = (lo + hi) >> 1;
-        if (distEnd(mid) <= target) hi = mid;
+        const shortest = distEnd(mid);
+        if (shortest <= target) hi = mid;
         else lo = mid + 1;
     }
 
@@ -60,6 +62,11 @@ function modifiedGraphEdges(n, edges, source, destination, target) {
     const u = edges[e][0], v = edges[e][1];
     const ds = distFrom(w, source, e);
     const dt = distFrom(w, destination, e);
-    w[e] = target - Math.min(ds[u] + dt[v], ds[v] + dt[u]);
+    // The shortest route through e is w[e] plus two distances that avoid e. Pick w[e] so it totals the target.
+    const oneWay = ds[u] + dt[v];
+    const otherWay = ds[v] + dt[u];
+    const rest = Math.min(oneWay, otherWay);
+    const fixed = target - rest;
+    w[e] = fixed;
     return toOutput(w);
 }

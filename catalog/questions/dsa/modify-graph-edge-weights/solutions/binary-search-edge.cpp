@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <functional>
 #include <queue>
 #include <utility>
@@ -53,10 +54,7 @@ public:
 
         auto distEnd = [&](int k) { return distFrom(weightsWith(k), source, -1)[destination]; };
 
-        ll top = distEnd(0);
-        if (top < target) return vector<vector<int>>();
-        if (top == target) {
-            vector<ll> w = weightsWith(0);
+        auto toOutput = [&](const vector<ll>& w) {
             vector<vector<int>> out;
             for (size_t i = 0; i < edges.size(); i++) {
                 vector<int> row;
@@ -66,14 +64,20 @@ public:
                 out.push_back(row);
             }
             return out;
-        }
-        if (distEnd(m) > target) return vector<vector<int>>();
+        };
+
+        ll top = distEnd(0);
+        if (top < target) return vector<vector<int>>();
+        if (top == target) return toOutput(weightsWith(0));
+        ll bottom = distEnd(m);
+        if (bottom > target) return vector<vector<int>>();
 
         // distEnd(k) never rises as k grows, so find the first k that reaches the target.
         int lo = 1, hi = m;
         while (lo < hi) {
             int mid = (lo + hi) / 2;
-            if (distEnd(mid) <= target) hi = mid;
+            ll shortest = distEnd(mid);
+            if (shortest <= target) hi = mid;
             else lo = mid + 1;
         }
 
@@ -82,16 +86,13 @@ public:
         int u = edges[e][0], v = edges[e][1];
         vector<ll> ds = distFrom(w, source, e);
         vector<ll> dt = distFrom(w, destination, e);
-        w[e] = target - min(ds[u] + dt[v], ds[v] + dt[u]);
+        // The shortest route through e is w[e] plus two distances that avoid e. Pick w[e] so it totals the target.
+        ll oneWay = ds[u] + dt[v];
+        ll otherWay = ds[v] + dt[u];
+        ll rest = min(oneWay, otherWay);
+        ll fixed = target - rest;
+        w[e] = fixed;
 
-        vector<vector<int>> out;
-        for (size_t i = 0; i < edges.size(); i++) {
-            vector<int> row;
-            row.push_back(edges[i][0]);
-            row.push_back(edges[i][1]);
-            row.push_back((int)w[i]);
-            out.push_back(row);
-        }
-        return out;
+        return toOutput(w);
     }
 };
