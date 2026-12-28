@@ -24,14 +24,18 @@ class Solution {
             if (rowsWith.get(v).isEmpty()) {
                 continue;
             }
-            int[] old = best.clone();
+            int[] old = best.clone(); // the entries before v, so v is never added twice
             for (int r : rowsWith.get(v)) {
                 int bit = 1 << r;
                 for (int mask = 0; mask < full; mask++) {
                     if ((mask & bit) != 0 || old[mask] < 0) {
                         continue;
                     }
-                    best[mask | bit] = Math.max(best[mask | bit], old[mask] + v);
+                    int nxt = mask | bit;
+                    int before = best[nxt];
+                    int total = old[mask] + v;
+                    int kept = Math.max(before, total);
+                    best[nxt] = kept;
                 }
             }
         }

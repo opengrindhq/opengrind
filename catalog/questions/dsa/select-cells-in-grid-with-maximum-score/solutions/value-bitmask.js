@@ -19,14 +19,18 @@ function maxScore(grid) {
         if (rowsWith[v].length === 0) {
             continue;
         }
-        const old = best.slice();
+        const old = best.slice(); // the entries before v, so v is never added twice
         for (const r of rowsWith[v]) {
             const bit = 1 << r;
             for (let mask = 0; mask < full; mask++) {
                 if ((mask & bit) || old[mask] < 0) {
                     continue;
                 }
-                best[mask | bit] = Math.max(best[mask | bit], old[mask] + v);
+                const nxt = mask | bit;
+                const before = best[nxt];
+                const total = old[mask] + v;
+                const kept = Math.max(before, total);
+                best[nxt] = kept;
             }
         }
     }

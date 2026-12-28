@@ -23,14 +23,18 @@ public:
             if (rowsWith[v].empty()) {
                 continue;
             }
-            vector<int> old = best;
+            vector<int> old = best;  // the entries before v, so v is never added twice
             for (int r : rowsWith[v]) {
                 int bit = 1 << r;
                 for (int mask = 0; mask < full; mask++) {
                     if ((mask & bit) || old[mask] < 0) {
                         continue;
                     }
-                    best[mask | bit] = max(best[mask | bit], old[mask] + v);
+                    int nxt = mask | bit;
+                    int before = best[nxt];
+                    int total = old[mask] + v;
+                    int kept = max(before, total);
+                    best[nxt] = kept;
                 }
             }
         }
