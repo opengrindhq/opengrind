@@ -24,7 +24,7 @@ Once a stretch is complete, every longer one from the same start is complete too
 - **Counting one stretch for each start.** Ask what happens to a complete stretch when it grows by one. Let them run `trap-minimal-window`.
 - **Leaving a value in the counts at zero.** Then the window looks complete after the value has gone. Ask what the count holds once the 1 leaves. Let them run `pair-distinct`.
 - **Adding the window's length.** The sum counts the ends still ahead, not the numbers inside. Ask how many stretches begin at the first 8. Let them run `example-3`.
-- **Missing the first complete end itself.** From position 3 to position 6 there are four ends, not three. Let them run `example-2`.
+- **Missing the first complete end itself.** In a list of 3 numbers, when only the last end works, that is one end, not none. Let them run `example-2`.
 
 ## Prerequisites
 
