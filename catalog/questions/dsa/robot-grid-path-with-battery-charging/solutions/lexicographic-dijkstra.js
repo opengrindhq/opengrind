@@ -1,4 +1,5 @@
-function cmpCost(a, b) {
+// Compares the three costs left to right, so the first number that differs decides.
+function compareCost(a, b) {
     for (let i = 0; i < 3; i++) {
         if (a[i] !== b[i]) return a[i] - b[i];
     }
@@ -7,11 +8,10 @@ function cmpCost(a, b) {
 
 function minCostRoute(grid) {
     const rows = grid.length, cols = grid[0].length;
-    let sr = 0, sc = 0, tr = 0, tc = 0;
+    let sr = 0, sc = 0;
     for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
             if (grid[r][c] === 'S') { sr = r; sc = c; }
-            else if (grid[r][c] === 'T') { tr = r; tc = c; }
         }
     }
     const heap = [];
@@ -20,7 +20,7 @@ function minCostRoute(grid) {
         let i = heap.length - 1;
         while (i > 0) {
             const parent = (i - 1) >> 1;
-            if (cmpCost(heap[parent], heap[i]) <= 0) break;
+            if (compareCost(heap[parent], heap[i]) <= 0) break;
             [heap[parent], heap[i]] = [heap[i], heap[parent]];
             i = parent;
         }
@@ -34,8 +34,8 @@ function minCostRoute(grid) {
             for (;;) {
                 const left = 2 * i + 1, right = left + 1;
                 let m = i;
-                if (left < heap.length && cmpCost(heap[left], heap[m]) < 0) m = left;
-                if (right < heap.length && cmpCost(heap[right], heap[m]) < 0) m = right;
+                if (left < heap.length && compareCost(heap[left], heap[m]) < 0) m = left;
+                if (right < heap.length && compareCost(heap[right], heap[m]) < 0) m = right;
                 if (m === i) break;
                 [heap[m], heap[i]] = [heap[i], heap[m]];
                 i = m;
@@ -43,22 +43,23 @@ function minCostRoute(grid) {
         }
         return top;
     };
-    const best = grid.map((row) => row.map(() => null));
+    const best = grid.map((row) => row.map(() => null)); // the smallest [charges, battery, moves] to each cell
     best[sr][sc] = [0, 0, 0];
-    push([0, 0, 0, sr, sc]);
-    const dr = [1, -1, 0, 0], dc = [0, 0, 1, -1];
+    push([0, 0, 0, sr, sc]); // the three costs, then row and column
     while (heap.length > 0) {
-        const top = pop();
-        const r = top[3], c = top[4];
-        if (cmpCost(top, best[r][c]) > 0) continue;
-        if (r === tr && c === tc) return [top[0], top[1], top[2]];
-        for (let k = 0; k < 4; k++) {
-            const nr = r + dr[k], nc = c + dc[k];
+        const cost = pop();
+        const [charges, battery, moves, r, c] = cost;
+        const tried = []; // the neighbours looked at from here: row, column, cost this way, best before
+        if (compareCost(cost, best[r][c]) > 0) continue;
+        if (grid[r][c] === 'T') return [charges, battery, moves];
+        for (const [nr, nc] of [[r + 1, c], [r - 1, c], [r, c - 1], [r, c + 1]]) {
             if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
-            const charge = grid[nr][nc] === 'C' ? 1 : 0;
-            const nxt = [top[0] + charge, top[1] + 1 - charge, top[2] + 1, nr, nc];
-            if (best[nr][nc] === null || cmpCost(nxt, best[nr][nc]) < 0) {
-                best[nr][nc] = [nxt[0], nxt[1], nxt[2]];
+            const nxt = grid[nr][nc] === 'C'
+                ? [charges + 1, battery, moves + 1, nr, nc]
+                : [charges, battery + 1, moves + 1, nr, nc];
+            tried.push([nr, nc, nxt, best[nr][nc]]);
+            if (best[nr][nc] === null || compareCost(nxt, best[nr][nc]) < 0) {
+                best[nr][nc] = nxt;
                 push(nxt);
             }
         }

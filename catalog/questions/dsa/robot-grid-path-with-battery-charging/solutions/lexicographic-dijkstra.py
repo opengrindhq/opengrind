@@ -3,30 +3,24 @@ import heapq
 
 def min_cost_route(grid: list[list[str]]) -> list[int]:
     rows, cols = len(grid), len(grid[0])
-    start = target = (0, 0)
-    for r in range(rows):
-        for c in range(cols):
-            if grid[r][c] == 'S':
-                start = (r, c)
-            elif grid[r][c] == 'T':
-                target = (r, c)
-    best = {start: (0, 0, 0)}
-    heap = [((0, 0, 0), start)]
+    sr, sc = next((r, row.index('S')) for r, row in enumerate(grid) if 'S' in row)
+    best = [[None] * cols for _ in range(rows)]  # the smallest (charges, battery, moves) to each cell
+    best[sr][sc] = (0, 0, 0)
+    heap = [((0, 0, 0), sr, sc)]  # (cost, row, column)
     while heap:
-        cost, (r, c) = heapq.heappop(heap)
-        if cost > best[(r, c)]:
+        cost, r, c = heapq.heappop(heap)
+        tried = []  # the neighbours looked at from here: row, column, cost this way, best before
+        if cost > best[r][c]:
             continue
-        if (r, c) == target:
+        if grid[r][c] == 'T':
             return list(cost)
-        for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            nr, nc = r + dr, c + dc
+        charges, battery, moves = cost
+        for nr, nc in ((r + 1, c), (r - 1, c), (r, c - 1), (r, c + 1)):
             if 0 <= nr < rows and 0 <= nc < cols:
-                if grid[nr][nc] == 'C':
-                    step = (1, 0, 1)
-                else:
-                    step = (0, 1, 1)
-                nxt = (cost[0] + step[0], cost[1] + step[1], cost[2] + step[2])
-                if (nr, nc) not in best or nxt < best[(nr, nc)]:
-                    best[(nr, nc)] = nxt
-                    heapq.heappush(heap, (nxt, (nr, nc)))
+                nxt = (charges + 1, battery, moves + 1) if grid[nr][nc] == 'C' else (charges, battery + 1, moves + 1)
+                tried.append((nr, nc, nxt, best[nr][nc]))
+                # Tuples compare left to right, so the first number that differs decides.
+                if best[nr][nc] is None or nxt < best[nr][nc]:
+                    best[nr][nc] = nxt
+                    heapq.heappush(heap, (nxt, nr, nc))
     return []
