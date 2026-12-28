@@ -1,6 +1,10 @@
-You are given a list of whole numbers. A group is exactly two or exactly three of its positions, all different. Count the groups whose values add up to a multiple of 3. Two groups count as different when they use different positions, even if the values match.
+You are given a list of whole numbers, `nums`. A group is two or three different positions in the list. Count the groups whose values add up to a multiple of 3.
 
-Return how many such groups there are.
+Values can repeat. Groups that use different positions count separately, even when their values are the same. The order inside a group doesn't matter.
+
+Return the number of such groups, or 0 if there are none.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
