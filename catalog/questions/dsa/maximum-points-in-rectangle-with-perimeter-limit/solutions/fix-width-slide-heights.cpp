@@ -1,30 +1,36 @@
 #include <algorithm>
+#include <utility>
 #include <vector>
 using namespace std;
 
 class Solution {
 public:
     int maxPoints(vector<int>& xs, vector<int>& ys, int perimeter) {
-        int half = perimeter / 2;
-        int n = xs.size();
-        vector<int> order(n);
-        for (int i = 0; i < n; i++) order[i] = i;
-        sort(order.begin(), order.end(), [&](int a, int b) { return ys[a] < ys[b]; });
+        int half = perimeter / 2;  // width + height may use this much
+        vector<pair<int, int>> points;
+        for (size_t k = 0; k < xs.size(); k++) points.push_back({xs[k], ys[k]});
+        // Lowest point first.
+        sort(points.begin(), points.end(),
+             [](const pair<int, int>& a, const pair<int, int>& b) { return a.second < b.second; });
         vector<int> columns(xs);
         sort(columns.begin(), columns.end());
         columns.erase(unique(columns.begin(), columns.end()), columns.end());
         int best = 0;
         for (size_t i = 0; i < columns.size(); i++) {
+            int left = columns[i];
             for (size_t j = i; j < columns.size(); j++) {
-                int room = half - (columns[j] - columns[i]);
-                if (room < 0) break;
+                int right = columns[j];
+                int width = right - left;
+                int room = half - width;  // what is left for the height
+                if (room < 0) break;      // sides further right are wider still
                 vector<int> band;
-                for (int k : order)
-                    if (xs[k] >= columns[i] && xs[k] <= columns[j]) band.push_back(ys[k]);
-                size_t low = 0;
-                for (size_t high = 0; high < band.size(); high++) {
+                for (auto& p : points)
+                    if (left <= p.first && p.first <= right) band.push_back(p.second);
+                int low = 0;
+                for (int high = 0; high < (int)band.size(); high++) {
                     while (band[high] - band[low] > room) low++;
-                    best = max(best, (int)(high - low + 1));
+                    int count = high - low + 1;
+                    best = max(best, count);
                 }
             }
         }
