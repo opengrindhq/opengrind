@@ -18,12 +18,16 @@ public:
         }
         words.push_back(current);
         size_t longest = 0;
-        for (const string& w : words) longest = max(longest, w.size());
+        for (const string& word : words) longest = max(longest, word.size());
         vector<string> rows;
         for (size_t i = 0; i < longest; i++) {
-            string row;
-            for (const string& w : words) row += (i < w.size() ? w[i] : ' ');
-            while (!row.empty() && row.back() == ' ') row.pop_back();
+            string padded;
+            for (const string& word : words) {
+                padded += (i < word.size() ? word[i] : ' ');
+            }
+            size_t end = padded.size();
+            while (end > 0 && padded[end - 1] == ' ') end--;
+            string row = padded.substr(0, end);
             rows.push_back(row);
         }
         return rows;
