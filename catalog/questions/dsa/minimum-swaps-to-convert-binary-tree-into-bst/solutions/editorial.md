@@ -10,7 +10,7 @@ Call index `i` slot `i`. The key is that each value has only one slot where it c
 
 In a binary search tree, a node is larger than everything on its left and smaller than everything on its right. So read the left side first, then the node, then its right side. The values must come out sorted. This is called an in-order walk.
 
-The walk depends on the shape alone, so we can do it on this tree before fixing it. The picture below reads the fourth example. Watch the bottom row: in a search tree it would only rise.
+The walk depends on the shape alone, so we can do it on this tree before fixing it. The picture below reads the fourth example. Watch the row of values: in a search tree it would only rise.
 
 <figure data-figure="reading-order"></figure>
 

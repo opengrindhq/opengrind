@@ -11,7 +11,7 @@ The shape is fixed, so each value has exactly one slot where it can end. Arrows 
 1. Show `question`. What can change in this tree, and what can't?
 2. If this were a search tree, which slot would hold the smallest value? Which slot would hold the next one?
 3. In what order do you read the slots so that the values only rise? Show `reading-order`, then step through it.
-4. The bottom row goes up and down here. What should it hold instead?
+4. The row of values goes up and down here. What should it hold instead?
 5. So how many slots can the value 30 end in? Show `where-each-belongs`, then step through it.
 6. Start at slot 0 and keep asking where the value belongs. What happens in the end?
 7. How many swaps put those four values right? Show `one-loop` one swap at a time. Why does the last swap send two values home?
