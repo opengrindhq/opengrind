@@ -2,7 +2,7 @@
 
 If no squares overlapped, we could add up their areas. But a shared part must count once, and up to 50,000 squares can overlap in any way. The area below a line is then hard to see.
 
-So let's cut the odd shape into parts that are easy to measure. The picture below shows where to cut.
+So cut the shape into parts that are easy to measure, as the picture below does.
 
 <figure data-figure="cuts"></figure>
 
@@ -36,7 +36,7 @@ There are fewer than `2n` bands. Each one looks at all `n` squares and sorts the
 
 ## Sweep the edges with a covered-width tree
 
-The bands are fine. The waste is in rebuilding the covered width for each one. But each square changes that width at only two heights: where it starts and where it ends.
+The waste is in rebuilding the covered width for every band. Each square changes that width at only two heights: where it starts and where it ends.
 
 So move a line up through the edges, and keep its covered width up to date. A bottom edge adds a square's stretch of x, and a top edge takes it away. Moving a line and stopping only at the edges is called a sweep line.
 
@@ -49,7 +49,7 @@ The picture below sweeps the same three squares. Watch the node for 0 to 5 when 
 
 <figure data-figure="sweep"></figure>
 
-That node's count drops to 0, but another square is still counted on the leaf for 1 to 5. So the node falls back to what its children cover, and 4 stays covered. No other square had to be looked at.
+Its count drops to 0, but the leaf for 1 to 5 still counts another square. So the node falls back to what its children cover.
 
 ### Why it is right
 
