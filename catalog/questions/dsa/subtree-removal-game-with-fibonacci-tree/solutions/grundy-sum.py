@@ -4,5 +4,11 @@ def can_alice_win(n: int) -> bool:
     # value[k] is the game value of an order k tree hanging from its parent. An empty tree has value 0.
     value = [0, 1]
     for k in range(2, n):
-        value.append(1 + (value[k - 2] ^ value[k - 1]))
-    return (value[n - 2] ^ value[n - 1]) != 0
+        left, right = value[k - 2], value[k - 1]
+        balance = left ^ right
+        value.append(1 + balance)
+    # The top node of the whole tree is never worth deleting, so only its two sides count.
+    left, right = value[n - 2], value[n - 1]
+    balance = left ^ right
+    alice_wins = balance != 0
+    return alice_wins

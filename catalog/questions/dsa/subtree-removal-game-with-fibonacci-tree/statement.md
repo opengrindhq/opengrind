@@ -1,8 +1,14 @@
-You get an integer `n`. Picture a tree built in stages. The tree of order 0 is empty, and the tree of order 1 is a single node. Every larger tree of order `k`, where `k` is at least 2, is a fresh top node with the tree of order `k - 2` below it on the left and the tree of order `k - 1` below it on the right. So the tree of order 2 is a top node with one child, on the right.
+A tree of order `n` is built from smaller ones:
 
-Two players, Ann and Ben, play on this tree. Ann moves first and they alternate. A move picks any node that is still attached and deletes that node together with everything hanging below it. The player who deletes the top node loses.
+- The tree of order 0 is empty.
+- The tree of order 1 is a single node.
+- For `k` of 2 or more, the tree of order `k` is a top node with the tree of order `k - 2` as its left side and the tree of order `k - 1` as its right side.
 
-Decide whether Ann can force a win against any defence from Ben. Return `true` if she can, and `false` otherwise.
+<figure data-figure="question"></figure>
+
+Alice and Bob play on the tree of order `n`. Alice moves first, and they take turns. On a turn, a player picks any node still in the tree and deletes it, together with everything below it. The player who deletes the top node loses.
+
+Return `true` if Alice can force a win whatever Bob does, and `false` otherwise.
 
 ## Constraints
 
