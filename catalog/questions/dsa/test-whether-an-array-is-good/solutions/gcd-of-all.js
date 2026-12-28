@@ -1,8 +1,14 @@
 function isGoodArray(nums) {
-    const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
     let common = 0;
     for (const x of nums) {
-        common = gcd(common, x);
+        let a = x, b = common;
+        while (b > 0) {
+            const times = Math.floor(a / b);
+            const left = a - times * b;
+            a = b;
+            b = left;
+        }
+        common = a;
     }
     return common === 1;
 }

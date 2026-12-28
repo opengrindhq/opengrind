@@ -2,17 +2,15 @@ class Solution {
     public boolean isGoodArray(int[] nums) {
         int common = 0;
         for (int x : nums) {
-            common = gcd(common, x);
+            int a = x, b = common;
+            while (b > 0) {
+                int times = a / b;
+                int left = a - times * b;
+                a = b;
+                b = left;
+            }
+            common = a;
         }
         return common == 1;
-    }
-
-    private int gcd(int a, int b) {
-        while (b != 0) {
-            int t = a % b;
-            a = b;
-            b = t;
-        }
-        return a;
     }
 }
