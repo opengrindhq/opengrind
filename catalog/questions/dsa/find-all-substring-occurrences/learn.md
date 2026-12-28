@@ -4,7 +4,7 @@ String matching with a prefix table (the prefix function of KMP), built once for
 
 ## Key insight
 
-The letters just matched are the start of the word. The longest end of them that also begins the word can be kept, after a mismatch and after a full match. So no letter of the string is visited twice for one word.
+The letters just matched are the start of the word. Their last few may begin it again. Keep the longest such run, short of all of them, after a mismatch and after a full match. So no letter of the string is visited twice for one word.
 
 ## Questions that lead there
 

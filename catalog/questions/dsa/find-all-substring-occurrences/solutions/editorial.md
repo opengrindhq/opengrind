@@ -30,7 +30,7 @@ When start 1 fails, we already know the letters it matched: `aba`, the first thr
 
 ### Build the table
 
-We work this out before reading `s`. A prefix is a run of letters from the start of the word. The picture calls it a front. For each letter, `fail` holds the length of the longest shorter prefix that also ends at that letter.
+We work this out before reading `s`. A prefix is a run of letters from the start of the word. The picture calls it a front. For each letter, `fail` holds the length of the longest prefix that also ends there, shorter than everything up to that letter.
 
 Let `k` be that length for the letter before. If the next letter agrees with `word[k]`, `k` grows by one. If not, `fail[k - 1]` gives the next shorter prefix to try.
 
