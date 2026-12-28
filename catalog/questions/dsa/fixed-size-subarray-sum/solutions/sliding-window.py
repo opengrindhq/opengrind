@@ -1,9 +1,12 @@
 def has_window_with_sum(arr: list[int], k: int, target: int) -> bool:
-    window = sum(arr[:k])
-    if window == target:
+    first = sum(arr[:k])  # the only run added up in full
+    if first == target:
         return True
+    window = first
     for end in range(k, len(arr)):
-        window += arr[end] - arr[end - k]
+        entering = arr[end]
+        leaving = arr[end - k]
+        window += entering - leaving
         if window == target:
             return True
     return False

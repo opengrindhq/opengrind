@@ -1,6 +1,10 @@
-Given an array of integers `arr`, an integer `k`, and an integer `target`, decide whether some contiguous run of exactly `k` elements of `arr` adds up to `target`.
+You are given an array of integers `arr`, an integer `k`, and an integer `target`. A run is exactly `k` elements that sit next to each other in the array.
 
-Return `true` if such a run exists, otherwise return `false`.
+Return `true` if some run adds up to `target`, and `false` if none does.
+
+<figure data-figure="question"></figure>
+
+The elements and the target can be negative or zero, and values can repeat.
 
 ## Constraints
 
