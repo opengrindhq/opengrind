@@ -27,7 +27,7 @@ A bigger plot always holds more apples. So the plots split once, into too few an
 - **Asking for more than needed.** Ask: "If a plot holds exactly the apples you need, is it big enough?" Let them run `exact-sixty`, where a check with > returns 24 instead of 16.
 - **Setting the top of the range too low.** Ask how many apples the largest half-width in their range holds. Let them run `limit-apples` with a top of 50,000. That plot holds only half of what is needed.
 - **Counting in 32 bits.** In a language with fixed-size integers, ask how large the count gets. Let them run `limit-apples`.
-- **Counting the corner trees twice.** Four full sides of ring 1 give 16 apples, but the ring holds 12. Ask which trees were counted twice. Let them run `just-over-168`, where the extra apples stop the plot one ring early.
+- **Counting the corner trees twice.** Four full sides of ring 1 give 20 apples, but the ring holds 12. Ask which trees were counted twice. Let them run `just-over-168`, where the extra apples stop the plot one ring early.
 - **Returning the wrong length.** The search finds half of the side. Ask how the perimeter follows from it. Let them run `smallest-need`.
 
 ## Prerequisites

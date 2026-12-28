@@ -26,7 +26,7 @@ A bigger plot holds more apples. So if one plot is enough, every bigger plot is 
 
 To use that, we need the apples in any plot without adding its rings. The rings hold `12 × (1² + 2² + ... + r²)` in all. The sum of the first `r` squares is `r(r + 1)(2r + 1) / 6`. So a plot of half-width `r` holds `2r(r + 1)(2r + 1)` apples.
 
-The picture below draws that count for five plots of the third example, which needs 500 apples. Watch where the columns first pass the top of the orange band.
+The picture below draws that count for four plots of the third example, which needs 500 apples. Watch how much each single try settles.
 
 <figure data-figure="one-split"></figure>
 
