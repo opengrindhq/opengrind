@@ -1,6 +1,8 @@
-You are given a string `s` of lowercase letters, an integer `t`, and an array `nums` with 26 numbers, one for each letter from `a` to `z`. Letter `a` is index 0 and letter `z` is index 25.
+You are given a string `s` of lowercase letters, an integer `t`, and an array `nums` of 26 integers, one for each letter. Index 0 is `a` and index 25 is `z`.
 
-One transformation replaces every letter of the string at once. A letter at index `c` turns into the next `nums[c]` letters after it in the alphabet, and the alphabet wraps around, so the letter after `z` is `a`. For example, if `nums[1] = 2`, then `b` turns into `cd`. If `nums[25] = 2`, then `z` turns into `ab`.
+One transformation replaces every letter of the string at the same time. The letter at index `c` turns into the next `nums[c]` letters after it in the alphabet. The alphabet wraps around, so the letter after `z` is `a`. For example, if `nums[1] = 2`, then `b` turns into `cd`. If `nums[25] = 2`, then `z` turns into `ab`.
+
+<figure data-figure="question"></figure>
 
 Apply exactly `t` transformations to `s`. Return the length of the final string, modulo `10^9 + 7`.
 
