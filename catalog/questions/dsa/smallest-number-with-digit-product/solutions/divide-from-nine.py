@@ -9,8 +9,8 @@ def smallest_number_with_digit_product(n: int) -> int:
     if n != 1:
         return 0
     value = 0
-    for d in sorted(digits):
-        value = value * 10 + d
+    for digit in sorted(digits):
+        value = value * 10 + digit
         if value > 2**31 - 1:
             return 0
     return value
