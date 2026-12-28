@@ -1,10 +1,17 @@
-Alice and Bob play a game on a string `s` of lowercase letters, with Alice moving first. They then alternate turns.
+Alice and Bob play a game on a string `s` of lowercase letters. They take turns, and Alice moves first.
 
-Alice's turn: she deletes one contiguous piece of the current string, at least one character long, that holds an odd number of vowels. Bob's turn: he deletes a contiguous piece, at least one character long, that holds an even number of vowels. Vowels here are `a`, `e`, `i`, `o` and `u`. Zero is even, so a piece with no vowels is a legal move for Bob.
+On a turn, a player deletes one piece of the string. A piece is one or more neighbouring letters. The letters on either side of it then close up.
 
-Whoever cannot delete anything on their turn loses. Assume both players look ahead and choose their best move each time.
+- Alice's piece must hold an odd number of vowels.
+- Bob's piece must hold an even number of vowels. Zero is even, so he may delete a piece with no vowels.
 
-Return `true` if Alice wins, `false` otherwise.
+The vowels are `a`, `e`, `i`, `o` and `u`.
+
+<figure data-figure="question"></figure>
+
+A player who can't delete anything on their turn loses. Both players choose their moves as well as possible.
+
+Return `true` if Alice wins, and `false` if Bob wins.
 
 ## Constraints
 

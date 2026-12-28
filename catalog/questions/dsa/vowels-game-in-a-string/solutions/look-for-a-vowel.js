@@ -1,3 +1,6 @@
 function doesAliceWin(s) {
-  return /[aeiou]/.test(s);
+  for (const letter of s) {
+    if ("aeiou".includes(letter)) return true;
+  }
+  return false;
 }
