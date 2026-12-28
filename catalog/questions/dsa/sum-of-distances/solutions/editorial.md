@@ -29,7 +29,7 @@ We read from left to right, so every group is already in increasing order. For a
 
 We carry the sum of the positions passed along the group. The sum ahead is what remains of the group's total once the passed sum and `i` are taken out. A running sum like this is called a prefix sum.
 
-The picture below walks one group at a time. The rows passed don't fill their block, and the blue squares are what's missing. The rows ahead fill theirs, and the orange squares are what's left over.
+The picture below walks one group at a time. The rows passed fill only the grey part of their block, and the blue squares are what's missing. The rows ahead fill all of theirs, in grey, and the orange squares are what's left over.
 
 <figure data-figure="two-blocks"></figure>
 
