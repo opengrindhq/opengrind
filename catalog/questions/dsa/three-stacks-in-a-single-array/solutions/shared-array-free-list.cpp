@@ -6,28 +6,30 @@ public:
     vector<int> threeStacks(vector<int>& stack, vector<int>& value) {
         int n = stack.size();
         vector<int> arr(n, 0), nxt(n);
-        for (int i = 0; i < n; i++) nxt[i] = i + 1;
+        // nxt[slot] is the slot below it in its stack or, when the slot is free, the next free slot.
+        for (int slot = 0; slot < n; slot++) nxt[slot] = slot + 1;
         if (n > 0) nxt[n - 1] = -1;
         vector<int> top(3, -1), out;
-        int freeHead = 0;
-        for (int q = 0; q < n; q++) {
-            int s = stack[q];
-            if (value[q] == -1) {
+        int free = 0;
+        for (int i = 0; i < n; i++) {
+            int s = stack[i];
+            int v = value[i];
+            if (v == -1) {
                 if (top[s] == -1) {
                     out.push_back(-1);
                 } else {
-                    int i = top[s];
-                    out.push_back(arr[i]);
-                    top[s] = nxt[i];
-                    nxt[i] = freeHead;
-                    freeHead = i;
+                    int slot = top[s];
+                    out.push_back(arr[slot]);
+                    top[s] = nxt[slot];
+                    nxt[slot] = free;
+                    free = slot;
                 }
             } else {
-                int i = freeHead;
-                freeHead = nxt[i];
-                arr[i] = value[q];
-                nxt[i] = top[s];
-                top[s] = i;
+                int slot = free;
+                free = nxt[slot];
+                arr[slot] = v;
+                nxt[slot] = top[s];
+                top[s] = slot;
             }
         }
         return out;
