@@ -16,13 +16,17 @@ public:
     long long countOptions(vector<int>& pants, vector<int>& shirts, vector<int>& shoes, vector<int>& skirts, int budget) {
         vector<int> left = pairSums(pants, shirts);
         vector<int> right = pairSums(shoes, skirts);
-        long long total = 0;
+        long long ways = 0;
         int j = (int)right.size() - 1;
-        for (int l : left) {
-            while (j >= 0 && l + right[j] > budget) j--;
+        for (int first : left) {
+            int room = budget - first;
+            // Later left sums leave no more room, so a right sum dropped here never fits again.
+            while (j >= 0 && right[j] > room) j--;
             if (j < 0) break;
-            total += j + 1;
+            // right[j] fits, and so does every sum before it.
+            int fits = j + 1;
+            ways += fits;
         }
-        return total;
+        return ways;
     }
 };

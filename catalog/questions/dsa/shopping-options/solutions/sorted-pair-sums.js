@@ -6,12 +6,16 @@ function countOptions(pants, shirts, shoes, skirts, budget) {
     };
     const left = pairSums(pants, shirts);
     const right = pairSums(shoes, skirts);
-    let total = 0;
+    let ways = 0;
     let j = right.length - 1;
-    for (const l of left) {
-        while (j >= 0 && l + right[j] > budget) j--;
+    for (const first of left) {
+        const room = budget - first;
+        // Later left sums leave no more room, so a right sum dropped here never fits again.
+        while (j >= 0 && right[j] > room) j--;
         if (j < 0) break;
-        total += j + 1;
+        // right[j] fits, and so does every sum before it.
+        const fits = j + 1;
+        ways += fits;
     }
-    return total;
+    return ways;
 }
