@@ -14,7 +14,7 @@ It is correct, but too slow. With 100,000 rows and columns, one query can walk 1
 
 Flip a row twice and it looks as if nothing happened. So for each line we only need to know whether it was flipped an odd or an even number of times. That is one bit: 1 for odd, 0 for even. Odd or even is called **parity**.
 
-Now look at one cell. Only two lines pass through it, its row and its column. If both bits are 0, nothing changed it. If both are 1, it was turned over twice and is back to 0. If just one is 1, the cell is 1.
+Now look at one cell. Only two lines pass through it, its row and its column. If both bits are 0, each line's flips cancel out and the cell is 0. If both are 1, the row and the column cancel each other, and it is 0 again. If just one is 1, the cell is 1.
 
 **A cell is 0 exactly when its row's bit and its column's bit are the same.**
 
@@ -35,7 +35,7 @@ To count the zeros in a row, look at the row's own bit:
 
 A column works the same way, with the row count and `m`. A flip changes one bit, then adds 1 to its count if the bit became 1, or takes 1 away if it became 0.
 
-Watch the two counts below the bits. The dots are cells that are never built.
+Watch the two counts below the bits. They count the orange bits, the ones that are 1. The dots are cells that are never built.
 
 <figure data-figure="two-counts"></figure>
 
