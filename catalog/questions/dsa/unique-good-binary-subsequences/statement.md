@@ -1,8 +1,12 @@
-You get a binary string `binary` made of the characters 0 and 1. A subsequence is what you get by deleting some characters, or none, and keeping the rest in their original order.
+You get a string `binary` made of the characters 0 and 1. Delete any of its characters, or none, and keep the rest in their original order. What is left spells a string, called a subsequence of `binary`.
 
-A subsequence is good when it is not empty and does not start with a 0. The one exception is the single string `0`, which is good.
+A subsequence is good when it starts with a 1. The single string `0` is good too. Nothing else is: `00` and `01` start with a 0, and the empty string does not count.
 
-Count the distinct good subsequences. Two subsequences with the same characters count once. Return the count modulo `10^9 + 7`.
+Count the different good subsequences. Two ways that spell the same string count once.
+
+<figure data-figure="question"></figure>
+
+The count can be very large, so return it modulo `10^9 + 7`.
 
 ## Constraints
 
