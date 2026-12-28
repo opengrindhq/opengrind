@@ -20,8 +20,8 @@ class TreeLocks {
 
     upgrade(num, user) {
         if (this.owner[num]) return false;
-        for (let a = this.parent[num]; a !== -1; a = this.parent[a]) {
-            if (this.owner[a]) return false;
+        for (let ancestor = this.parent[num]; ancestor !== -1; ancestor = this.parent[ancestor]) {
+            if (this.owner[ancestor]) return false;
         }
         // Walk the whole subtree below num, collecting the locked nodes.
         const lockedBelow = [];
@@ -29,7 +29,7 @@ class TreeLocks {
         while (stack.length) {
             const node = stack.pop();
             if (this.owner[node]) lockedBelow.push(node);
-            for (const c of this.children[node]) stack.push(c);
+            for (const child of this.children[node]) stack.push(child);
         }
         if (lockedBelow.length === 0) return false;
         for (const node of lockedBelow) this.owner[node] = 0;

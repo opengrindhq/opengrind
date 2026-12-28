@@ -25,8 +25,8 @@ public:
 
     bool upgrade(int num, int user) {
         if (owner[num]) return false;
-        for (int a = parent[num]; a != -1; a = parent[a]) {
-            if (owner[a]) return false;
+        for (int ancestor = parent[num]; ancestor != -1; ancestor = parent[ancestor]) {
+            if (owner[ancestor]) return false;
         }
         // Walk the whole subtree below num, collecting the locked nodes.
         vector<int> lockedBelow;
@@ -35,7 +35,7 @@ public:
             int node = stack.back();
             stack.pop_back();
             if (owner[node]) lockedBelow.push_back(node);
-            for (int c : children[node]) stack.push_back(c);
+            for (int child : children[node]) stack.push_back(child);
         }
         if (lockedBelow.empty()) return false;
         for (int node : lockedBelow) owner[node] = 0;
