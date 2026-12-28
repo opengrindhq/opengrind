@@ -17,7 +17,9 @@ class Solution {
             for (int i = 0; i < size; i++) values[i] = grid[cells.get(i)[0]][cells.get(i)[1]];
             int shift = k % size;
             for (int i = 0; i < size; i++) {
-                result[cells.get(i)[0]][cells.get(i)[1]] = values[(i + shift) % size];
+                // After k turns, the value `shift` places ahead has arrived at this cell.
+                int source = (i + shift) % size;
+                result[cells.get(i)[0]][cells.get(i)[1]] = values[source];
             }
         }
         List<List<Integer>> answer = new ArrayList<>();
