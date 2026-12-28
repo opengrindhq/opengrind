@@ -9,15 +9,21 @@ function highestRankedKItems(grid, pricing, start, k) {
   const found = [];
   while (head < queue.length) {
     const [r, c] = queue[head++];
+    const steps = dist[r][c];
     const price = grid[r][c];
-    if (price >= low && price <= high) found.push([dist[r][c], price, r, c]);
+    if (price >= low && price <= high) found.push([steps, price, r, c]);
     for (const [nr, nc] of [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) {
       if (nr >= 0 && nr < m && nc >= 0 && nc < n && grid[nr][nc] !== 0 && dist[nr][nc] < 0) {
-        dist[nr][nc] = dist[r][c] + 1;
+        dist[nr][nc] = steps + 1;
         queue.push([nr, nc]);
       }
     }
   }
   found.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]);
-  return found.slice(0, k).map(([, , r, c]) => [r, c]);
+  const result = [];
+  for (let i = 0; i < Math.min(k, found.length); i++) {
+    const [, , row, col] = found[i];
+    result.push([row, col]);
+  }
+  return result;
 }
