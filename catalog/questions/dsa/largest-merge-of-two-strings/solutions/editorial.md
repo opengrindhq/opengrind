@@ -36,7 +36,7 @@ While both words are still in their matching part, the swapped merge has the sam
 
 When the two rests are equal, either word will do.
 
-The near-miss is to read only one letter past the tie. On `abcd` and `abce`, the first three letters all match. That version takes the first `a` from the wrong word and gets `abcdabce`, but the answer is `abceabcd`.
+The near-miss is to read only one letter past the tie, and to take from `word1` if that letter matches too. On `abcd` and `abce`, the first three letters all match. That version takes the first `a` from `word1` and gets `abcdabce`, but the answer is `abceabcd`.
 
 ### Cost
 

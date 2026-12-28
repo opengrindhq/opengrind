@@ -22,7 +22,7 @@ When the front letters tie, the letter is the same either way. What matters is w
 ## Traps
 
 - **Taking from word1 on every tie.** Ask: "What is waiting behind each of those two letters?" Let them run `tie-break-trap`.
-- **Reading only one letter past the tie.** Ask what happens when the second letters match too. Let them run `shared-tail`.
+- **Reading only one letter past the tie, and taking from word1 if that matches too.** Ask what happens when the second letters match too. Let them run `shared-tail`.
 - **Letting the shorter rest go first when the other only adds letters to it.** Ask which word still has something to bring forward. Let them run `example-2`.
 - **Forgetting the letters left over.** The loop stops when one word is empty, and the other may not be. Let them run `example-1`.
 
