@@ -15,5 +15,6 @@ def top_k_similar(ratings: list[int], edges: list[list[int]], target: int, k: in
                 seen[v] = True
                 found.append(v)
                 todo.append(v)
-    found.sort(key=lambda m: (-ratings[m], m))
-    return found[:k]
+    ranked = sorted(found, key=lambda m: (-ratings[m], m))
+    best = ranked[:k]
+    return best

@@ -26,11 +26,12 @@ public:
                 }
             }
         }
-        sort(found.begin(), found.end(), [&](int a, int b) {
+        vector<int> ranked = found;
+        sort(ranked.begin(), ranked.end(), [&](int a, int b) {
             if (ratings[a] != ratings[b]) return ratings[a] > ratings[b];
             return a < b;
         });
-        if ((int)found.size() > k) found.resize(k);
-        return found;
+        vector<int> best(ranked.begin(), ranked.begin() + min(k, (int)ranked.size()));
+        return best;
     }
 };

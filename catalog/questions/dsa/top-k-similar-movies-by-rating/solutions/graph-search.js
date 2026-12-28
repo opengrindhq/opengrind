@@ -19,6 +19,7 @@ function topKSimilar(ratings, edges, target, k) {
             }
         }
     }
-    found.sort((a, b) => ratings[a] !== ratings[b] ? ratings[b] - ratings[a] : a - b);
-    return found.slice(0, k);
+    const ranked = [...found].sort((a, b) => ratings[a] !== ratings[b] ? ratings[b] - ratings[a] : a - b);
+    const best = ranked.slice(0, k);
+    return best;
 }
