@@ -10,14 +10,15 @@ def group_strings(words: list[str]) -> list[int]:
             x = parent[x]
         return x
 
-    def one_move_apart(a, b):
-        diff = len(a ^ b)
-        return diff <= 1 or (diff == 2 and len(a) == len(b))
-
     for i in range(len(sets)):
         for j in range(i + 1, len(sets)):
-            if one_move_apart(sets[i], sets[j]):
-                parent[find(i)] = find(j)
+            diff = len(sets[i] ^ sets[j])  # letters that only one of the two sets has
+            same_size = len(sets[i]) == len(sets[j])
+            linked = diff <= 1 or (diff == 2 and same_size)
+            if linked:
+                root_i = find(i)
+                root_j = find(j)
+                parent[root_i] = root_j
 
     sizes = Counter(find(i) for i in range(len(sets)))
     return [len(sizes), max(sizes.values())]

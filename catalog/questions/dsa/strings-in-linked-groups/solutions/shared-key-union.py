@@ -18,7 +18,12 @@ def group_strings(words: list[str]) -> list[int]:
         keys = [mask] + [mask & ~(1 << b) for b in range(26) if mask >> b & 1]
         for key in keys:
             if key in owner:
-                parent[find(i)] = find(owner[key])
+                first = owner[key]
+                root_i = find(i)
+                root_first = find(first)
+                apart = root_i != root_first
+                if apart:  # two groups become one
+                    parent[root_i] = root_first
             else:
                 owner[key] = i
 
