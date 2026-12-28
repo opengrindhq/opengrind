@@ -17,7 +17,9 @@ def door_crossing_times(arrival: list[int], state: list[int]) -> list[int]:
             queues[state[i]].append(i)
             i += 1
         d = last_dir if queues[last_dir] else 1 - last_dir
-        ans[queues[d].popleft()] = t
+        person = queues[d][0]
+        ans[person] = t
+        queues[d].popleft()
         served += 1
         last_dir = d
         t += 1

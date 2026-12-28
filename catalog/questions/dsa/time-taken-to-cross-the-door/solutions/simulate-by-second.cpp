@@ -16,9 +16,11 @@ public:
                 queues[state[i]].push_back(i);
                 i++;
             }
-            int first = (lastTime == t - 1) ? lastDir : 1;
+            int previous = t - 1;
+            int first = (lastTime == previous) ? lastDir : 1;
             int d = queues[first].empty() ? 1 - first : first;
-            ans[queues[d].front()] = t;
+            int person = queues[d].front();
+            ans[person] = t;
             queues[d].pop_front();
             served++;
             lastDir = d;
