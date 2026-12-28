@@ -19,7 +19,8 @@ public:
             int r = q.front();
             q.pop();
             for (int d = 0; d <= 1; d++) {
-                int nr = (10 * r + d) % n;
+                int value = 10 * r + d;
+                int nr = value % n;
                 if (!seen[nr]) {
                     seen[nr] = true;
                     parent[nr] = r;

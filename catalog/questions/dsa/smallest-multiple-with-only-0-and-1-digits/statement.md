@@ -2,7 +2,7 @@ Given a positive integer `n`, return the smallest positive integer whose decimal
 
 Such a number always exists. It can have many digits, so return it as a string of digits, not as a number. The answer has no leading zeros.
 
-A number is smaller when it has fewer digits. Among numbers with the same number of digits, the smaller one is the one that is smaller as a number.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
