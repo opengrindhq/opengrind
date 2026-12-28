@@ -1,8 +1,12 @@
-You get an array `nums` of length `n` and a list of queries. Each query is a pair `[l, r]` that covers the indexes from `l` to `r`, both included.
+You are given an integer array `nums` and a list `queries`. Each query is a pair `[l, r]` that covers the indexes from `l` to `r`, both included.
 
-A query can be used at most once. When it is used, every index it covers goes down by 0 or 1, and the choice is made separately for each index. A query can also be left unused. The array is a zero array when every value in it is 0.
+Each query can be used at most once. When you use one, you choose for each index it covers whether that value goes down by 1 or stays the same.
 
-Remove as many queries as you can, so that the queries left over can still turn `nums` into a zero array. Return that number. If `nums` cannot become a zero array even when every query is used, return -1.
+You want to turn `nums` into a zero array, where every value is 0. Return the largest number of queries you can remove so that the ones left can still do it. If even all the queries together can't do it, return `-1`.
+
+The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
@@ -10,3 +14,4 @@ Remove as many queries as you can, so that the queries left over can still turn 
 - `0 <= nums[i] <= 10^5`
 - `1 <= queries.length <= 10^5`
 - Each query is `[l, r]` with `0 <= l <= r < nums.length`
+- The same query can appear more than once.
