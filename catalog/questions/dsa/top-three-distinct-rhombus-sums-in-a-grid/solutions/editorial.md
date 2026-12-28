@@ -18,15 +18,15 @@ This is correct, because every rhombus is measured. But a border of radius `k` h
 
 The walk adds the same stretches of diagonal again and again. In the picture, the top side of the big rhombus had already been added for the rhombus around the cell above.
 
-Every side lies along one diagonal. If we know the total of a diagonal up to any cell, **a side is one total minus another**: the total where the side ends, minus the total just before it starts.
+Every side lies along one diagonal. If we know the total of a diagonal up to any cell, **a side is one total minus another**: the total at the side's lowest cell, minus the total just above the side on that diagonal.
 
 So first store those totals. Two sides run down and to the right, and two run down and to the left, so we need both directions. `down_right[i][j]` holds the sum of a cell and everything before it on its diagonal, going up and to the left. `down_left[i][j]` goes up and to the right.
 
-Each entry is one addition, because the entry one row up already holds the rest. The picture below fills `down_right`, one row at a time.
+Each entry is one addition, because the entry one row up already holds the rest. The picture below fills both, one row at a time.
 
 <figure data-figure="totals"></figure>
 
-A total that is stored once and subtracted later is called a prefix sum. Now look up the sides. The next picture takes the top and bottom sides from `down_right`. Red marks what came before the side and is subtracted.
+A total that is stored once and subtracted later is called a prefix sum. Now look up the sides. The next picture takes the top and bottom sides from `down_right`. Red marks what lies above the side and is subtracted.
 
 <figure data-figure="falling-sides"></figure>
 
@@ -38,10 +38,10 @@ The right and left sides come from `down_left` in the same way. Then the four si
 
 Going clockwise, each side holds the corner it starts on and not the one it runs into. So the four sides cover the border with no gap and no cell counted twice. All centres and radii are tried, so no rhombus is missed.
 
-Two slips are common. The first is subtracting the total at the side's first cell instead of the one before it, which drops that corner. On `[[1, 9, 2], [3, 4, 5], [6, 7, 8]]` it loses the 24. The second is keeping repeated sums. On a three by three grid of 2s that gives 8, 2, 2, but the answer is 8, 2.
+Two slips are common. The first is subtracting the total at the side's highest cell instead of the one above it, which drops that cell. On `[[1, 9, 2], [3, 4, 5], [6, 7, 8]]` it loses the 24. The second is keeping repeated sums. On a three by three grid of 2s that gives 8, 2, 2, but the answer is 8, 2.
 
 ### Cost
 
-Filling the totals takes O(m × n) time. Each rhombus then costs four subtractions, whatever its radius. A centre has fewer than `min(m, n)` radii, so there are O(m × n × min(m, n)) rhombi, and that is the time to sum them.
+Filling the totals takes O(m × n) time. Each rhombus then costs four subtractions, whatever its radius. A centre has at most `min(m, n)` radii, so there are O(m × n × min(m, n)) rhombi, and that is the time to sum them.
 
 The totals take O(m × n) space. The set can grow to one entry per rhombus, so with it the space is O(m × n × min(m, n)). For a 50 by 50 grid that is about 22,000 sums. Keeping only the three largest different sums, instead of the set, brings the space down to O(m × n) and saves the sort.
