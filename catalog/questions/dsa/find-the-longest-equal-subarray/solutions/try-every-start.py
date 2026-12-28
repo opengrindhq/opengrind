@@ -8,5 +8,6 @@ def longest_equal_subarray(nums: list[int], k: int) -> int:
                 deleted += 1
                 if deleted > k:
                     break
-            best = max(best, end - start + 1 - deleted)
+            kept = end - start + 1 - deleted
+            best = max(best, kept)
     return best

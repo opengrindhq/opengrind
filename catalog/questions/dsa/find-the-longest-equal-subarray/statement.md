@@ -1,13 +1,13 @@
-You are given a list of whole numbers, `nums`, and a whole number `k`.
+You are given a list of positive integers `nums` and an integer `k`.
 
-A stretch of `nums` (a run of consecutive elements) is called equal when all of its values are the same. The empty stretch counts as equal too.
+You may delete up to `k` elements from `nums`. The elements left keep their order and close up, so the neighbours of a deleted element become neighbours.
 
-You may delete up to `k` elements from `nums`. After the deletions, the remaining elements keep their order, and you want a stretch of them that is equal and as long as possible.
+Return the length of the longest run of equal elements, side by side, that you can get this way. Deleted elements don't count towards the length.
 
-Return the length of the longest equal stretch you can make this way.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= nums.length <= 10^5`
-- `1 <= nums[i] <= nums.length`
+- `1 <= nums[i] <= 10^5`
 - `0 <= k <= nums.length`
