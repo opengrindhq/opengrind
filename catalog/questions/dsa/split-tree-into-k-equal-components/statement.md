@@ -1,8 +1,14 @@
-You are given a tree with `n` nodes numbered from 0 to n - 1, as an adjacency list `adj`. `adj[i]` lists the nodes joined to node `i` by an edge. You are also given an integer `k`.
+You are given a tree of `n` nodes, numbered from `0` to `n - 1`. `adj[i]` lists the nodes joined to node `i` by an edge. You are also given an integer `k`.
 
-Decide whether some set of edges can be removed so that the tree breaks into exactly `k` connected components, all with the same number of nodes. Return true if it can, and false if it cannot.
+You may remove any of the edges, or none. The nodes that are still joined to each other form a component.
+
+Return `true` if you can end up with exactly `k` components that all have the same number of nodes. Otherwise, return `false`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
-- `1 <= k <= n`
+
+- `n == adj.length`
 - `1 <= n <= 10^5`
-- `adj` describes a tree: every edge appears in both endpoints' lists, and every node can be reached from node 0.
+- `1 <= k <= n`
+- `adj` describes a tree. Every edge appears in the lists of both its nodes, and every node can be reached from node `0`.

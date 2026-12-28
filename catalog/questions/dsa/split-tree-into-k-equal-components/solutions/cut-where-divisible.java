@@ -12,6 +12,7 @@ class Solution {
         int top = 0;
         seen[0] = true;
         todo[top++] = 0;
+        // Walk outward from node 0, so every node is listed after its parent.
         while (top > 0) {
             int u = todo[--top];
             order[count++] = u;
@@ -26,10 +27,14 @@ class Solution {
         int[] size = new int[n];
         Arrays.fill(size, 1);
         int cuts = 0;
+        // Read backwards, every node comes after all the nodes below it.
         for (int i = n - 1; i >= 0; i--) {
             int u = order[i];
-            if (u != 0 && size[u] % need == 0) cuts++;
-            if (parent[u] >= 0) size[parent[u]] += size[u];
+            int p = parent[u];
+            int below = size[u]; // complete: u and everything under it
+            int rest = below % need;
+            if (u != 0 && rest == 0) cuts++;
+            if (p >= 0) size[p] += below;
         }
         return cuts == k - 1;
     }
