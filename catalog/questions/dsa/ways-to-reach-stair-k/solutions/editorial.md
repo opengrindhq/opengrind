@@ -30,7 +30,7 @@ Many of those walks meet. Down, jump, jump puts Alice on stair 3 with a jump of 
 
 Three facts decide what she can do next: her stair, the value of `jump`, and whether her last move was a step down. We work out each such state once and store its count. This is memoization.
 
-The picture below runs the code with `k = 2`. The row shows the two moves from one stair. The tree shows every stair the walk visits. Each step finishes one box, by adding up the boxes under it. Watch for the two orange boxes. The second has nothing under it, because its count was already stored.
+The picture below runs the code with `k = 2`. The row shows the two moves from one stair. The tree shows every stair the walk visits, with the number of jumps so far beside it. Each step finishes one box, by adding up the boxes under it. Watch for the two orange boxes. The second has nothing under it, because its count was already stored.
 
 <figure data-figure="walk"></figure>
 
