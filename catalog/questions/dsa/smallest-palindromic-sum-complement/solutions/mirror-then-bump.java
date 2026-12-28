@@ -1,26 +1,26 @@
 class Solution {
     public int minPalindromeGap(int x) {
-        StringBuilder sb = new StringBuilder();
-        for (int v = x; v > 0; v >>= 1) sb.append((v & 1) == 1 ? '1' : '0');
-        String bits = sb.reverse().toString();
+        String bits = Integer.toBinaryString(x);
         int n = bits.length();
-        int half = (n + 1) / 2;
-        int drop = n % 2;
-        char[] top = bits.substring(0, half).toCharArray();
-        long c = build(top, drop);
-        if (c > x) return (int) (c - x);
-        int i = half - 1;
-        while (i >= 0 && top[i] == '1') { top[i] = '0'; i--; }
-        if (i < 0) return -1;
-        top[i] = '1';
-        return (int) (build(top, drop) - x);
-    }
+        int half = (n + 1) / 2;  // an odd length counts its middle bit here
 
-    private long build(char[] top, int drop) {
-        StringBuilder s = new StringBuilder(new String(top));
-        for (int j = top.length - 1 - drop; j >= 0; j--) s.append(top[j]);
-        long v = 0;
-        for (int j = 0; j < s.length(); j++) v = v * 2 + (s.charAt(j) - '0');
-        return v;
+        char[] mirrored = bits.toCharArray();
+        for (int i = 0; i < half; i++) {
+            int partner = n - 1 - i;
+            mirrored[partner] = mirrored[i];
+        }
+        int total = Integer.parseInt(new String(mirrored), 2);
+        if (total > x) return total - x;
+
+        // Add one to the top half, from its last bit leftwards, and keep each partner equal.
+        int place = half - 1;
+        while (place >= 0 && mirrored[place] == '1') {
+            mirrored[place] = mirrored[n - 1 - place] = '0';
+            place--;
+        }
+        if (place < 0) return -1;  // the top half was all ones, so the carry has nowhere to go
+        mirrored[place] = mirrored[n - 1 - place] = '1';
+        total = Integer.parseInt(new String(mirrored), 2);
+        return total - x;
     }
 }
