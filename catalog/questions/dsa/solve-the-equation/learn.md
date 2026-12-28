@@ -26,7 +26,7 @@ A side has only two kinds of term, so two totals describe all of it: how many x,
 - **Reading a bare x as zero.** Ask how many x there are when no number is written. Let them run `bare-x-left`.
 - **Reading a zero count as a bare x.** Ask how "no number" differs from "the number is zero". Let them run `zero-x-always`.
 - **Dividing before checking for zero.** Ask what the count is when both sides have the same x. Let them run `example-2`.
-- **One answer for every zero count.** Ask whether the plain numbers must agree. Let them run `x-cancels-no-answer`.
+- **One answer for every zero count.** Ask whether the plain numbers must agree. Let them run `x-cancels-no-answer` and `example-2`. Code with one answer for both fails one of the two.
 
 ## Prerequisites
 

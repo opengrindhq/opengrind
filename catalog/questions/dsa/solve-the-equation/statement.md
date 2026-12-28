@@ -14,5 +14,5 @@ Return one of these strings:
 
 - `3 <= equation.length <= 1000`
 - The equation has exactly one `=`. Every other character is a digit, `x`, `+` or `-`.
-- Every number in it is from 0 to 100, before its sign, with no leading zeros.
+- Ignoring signs, every number in it is from 0 to 100, with no leading zeros.
 - If there is exactly one solution, it is an integer.
