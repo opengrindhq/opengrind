@@ -1,6 +1,8 @@
-Every lowercase letter has a cost. A letter listed in `chars` costs the matching entry of `vals`: the letter `chars[i]` costs `vals[i]`. Any other letter costs its place in the alphabet, so `a` costs 1, `b` costs 2, and `z` costs 26.
+Every lowercase letter has a cost. If a letter is listed in `chars`, its cost is in `vals`: the letter `chars[i]` costs `vals[i]`, which can be negative. Any other letter costs its place in the alphabet: `a` costs 1, `b` costs 2, and so on up to `z`, which costs 26.
 
-The cost of a piece of `s` is the sum of the costs of its letters. A piece is any run of letters that sits together in `s`. The empty piece costs 0.
+<figure data-figure="question"></figure>
+
+A piece of `s` is a run of letters that sit next to each other in `s`. It costs the sum of its letters' costs. The empty piece is allowed and costs 0.
 
 Return the highest cost of any piece of `s`.
 

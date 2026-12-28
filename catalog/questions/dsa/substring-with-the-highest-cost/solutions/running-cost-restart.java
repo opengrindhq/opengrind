@@ -11,7 +11,8 @@ class Solution {
             int letter = s.charAt(i) - 'a';
             int cost = listed[letter] ? custom[letter] : letter + 1;
             // A negative running cost would only lower the next piece, so start fresh from zero instead.
-            running = Math.max(running, 0) + cost;
+            int carried = Math.max(running, 0);
+            running = carried + cost;
             best = Math.max(best, running);
         }
         return best;
