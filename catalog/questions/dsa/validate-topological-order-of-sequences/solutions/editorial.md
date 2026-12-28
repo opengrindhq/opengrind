@@ -26,7 +26,7 @@ The picture below checks the two rows that passed the first test. Watch the last
 
 One broken dependency is enough to reject a sequence, so we stop there. If none is broken, the sequence meets every rule in the statement, so it is valid.
 
-A valid sequence is called a topological order. But we never need to build one, and comparing with one we built would be wrong. Most dependency lists allow several valid orders: the first example accepts three of its four sequences.
+A valid sequence is called a topological order. But we never need to build one, and comparing with one we built would be wrong. A dependency list often allows several valid orders: the first example accepts three of its four sequences.
 
 ### The traps
 

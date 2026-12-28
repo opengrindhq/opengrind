@@ -19,4 +19,3 @@ The picture shows the first example.
 - `a` and `b` may be equal. An item can't come before itself, so then no sequence is valid.
 - `1 <= orders.length <= 10`
 - Each sequence has from `0` to `10^5` entries, and every entry is between `0` and `n - 1`.
-- All the sequences together have at most `10^6` entries.
