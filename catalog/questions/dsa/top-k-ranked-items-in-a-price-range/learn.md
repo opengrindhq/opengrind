@@ -21,7 +21,7 @@ One walk outward gives every reachable cell its fewest steps. After that, the fo
 
 ## Traps
 
-- **Leaving ties in the order of the walk.** Ask: "Two items have the same steps and the same price. What decides now?" Let them run `tie-break-trap`.
+- **Leaving ties in the order of the walk.** Ask: "Two items have the same steps and the same price. What decides now?" Let them run `tie-break-trap`. If it passes, their directions happen to suit it: let them run `all-equal-prices` and `same-price-scattered`. A few orders that try up first pass all three, so read what their sort compares too.
 - **Measuring straight through walls.** Ask how you would really walk there. Let them run `detour`.
 - **Stopping at an item.** Items can be walked through. Let them run `column-run`.
 - **Marking a cell when it leaves the queue.** Ask how many neighbours could add it before then. Let them run `all-equal-prices`.

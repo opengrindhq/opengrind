@@ -34,7 +34,7 @@ The tied pair came out in the wrong order, and `k` cut off the one we needed. So
 
 Taking off a cell with `d` steps only adds cells with `d + 1`, and they join at the back. So cells come off in order of steps, and the first number a cell gets is its smallest.
 
-The walk reaches every cell that has a path from the start, so no item is missed. An item behind walls never joins the queue. No two items share a row and a column, so the four numbers always settle the order.
+The walk reaches every cell that has a path from the start, so no item is missed. An item behind walls never joins the queue. No two items sit in the same cell, so the four numbers always settle the order.
 
 ### Traps
 
