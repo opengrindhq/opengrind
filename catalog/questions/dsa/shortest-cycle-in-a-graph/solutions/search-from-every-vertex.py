@@ -6,11 +6,12 @@ def find_shortest_cycle(n: int, edges: list[list[int]]) -> int:
     for u, v in edges:
         adjacency[u].append(v)
         adjacency[v].append(u)
-    best = None
+    best = float("inf")
     for source in range(n):
         distance = [-1] * n
         came_from = [-1] * n
         distance[source] = 0
+        shortest = float("inf")  # the smallest length this start measures
         queue = deque([source])
         while queue:
             u = queue.popleft()
@@ -22,6 +23,6 @@ def find_shortest_cycle(n: int, edges: list[list[int]]) -> int:
                 elif v != came_from[u]:
                     # Two routes from the source meet at this edge, so together they close a cycle.
                     length = distance[u] + distance[v] + 1
-                    if best is None or length < best:
-                        best = length
-    return -1 if best is None else best
+                    shortest = min(shortest, length)
+        best = min(best, shortest)
+    return -1 if best == float("inf") else best
