@@ -19,7 +19,9 @@ def network_becomes_idle(edges: list[list[int]], patience: list[int]) -> int:
     idle = 0
     for i in range(1, n):
         round_trip = 2 * dist[i]
-        # The last resend is the latest multiple of patience[i] that is still before the reply lands.
-        last_send = (round_trip - 1) // patience[i] * patience[i]
-        idle = max(idle, last_send + round_trip + 1)
+        # Sends go out at multiples of patience[i], strictly before the first reply lands.
+        resends = (round_trip - 1) // patience[i]
+        last_send = resends * patience[i]
+        done = last_send + round_trip
+        idle = max(idle, done + 1)
     return idle

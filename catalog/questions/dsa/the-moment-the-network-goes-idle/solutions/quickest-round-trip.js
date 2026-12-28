@@ -25,9 +25,11 @@ function networkBecomesIdle(edges, patience) {
     let idle = 0;
     for (let i = 1; i < n; i++) {
         const roundTrip = 2 * dist[i];
-        // The last resend is the latest multiple of patience[i] that is still before the reply lands.
-        const lastSend = Math.floor((roundTrip - 1) / patience[i]) * patience[i];
-        idle = Math.max(idle, lastSend + roundTrip + 1);
+        // Sends go out at multiples of patience[i], strictly before the first reply lands.
+        const resends = Math.floor((roundTrip - 1) / patience[i]);
+        const lastSend = resends * patience[i];
+        const done = lastSend + roundTrip;
+        idle = Math.max(idle, done + 1);
     }
     return idle;
 }
