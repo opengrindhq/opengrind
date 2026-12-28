@@ -3,8 +3,9 @@ function topStudents(positiveFeedback, negativeFeedback, report, studentId, k) {
     const bad = new Set(negativeFeedback);
     const points = new Map();
     report.forEach((text, i) => {
+        const words = text.split(" ");
         let score = 0;
-        for (const word of text.split(" ")) {
+        for (const word of words) {
             if (good.has(word)) {
                 score += 3;
             } else if (bad.has(word)) {
@@ -15,5 +16,6 @@ function topStudents(positiveFeedback, negativeFeedback, report, studentId, k) {
     });
     const ranked = [...studentId].sort((a, b) =>
         points.get(a) !== points.get(b) ? points.get(b) - points.get(a) : a - b);
-    return ranked.slice(0, k);
+    const top = ranked.slice(0, k);
+    return top;
 }

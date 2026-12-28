@@ -1,8 +1,14 @@
-Every student starts with a score of 0. Feedback comes in reports. Each report is a line of lowercase words separated by single spaces, and it belongs to one student.
+Every student gets one feedback report, and the report decides their score.
 
-Two word lists are given. Each positive word in a report adds 3 points to that student's score. Each negative word takes 1 point off. A word only counts when it matches a whole word of the report. Words that appear in neither list count for nothing. No word is in both lists.
+You are given a list of positive words and a list of negative words. A score starts at 0. Each positive word in the report adds 3 points, and each negative word takes 1 point off.
 
-Each student has an id. `report[i]` is the report for the student whose id is `student_id[i]`, and every student has exactly one report.
+- A word counts every time it appears.
+- Only whole words count: `smart` does not match `smartly`.
+- A word that is in neither list changes nothing.
+
+`report[i]` is the report of the student whose id is `student_id[i]`.
+
+<figure data-figure="question"></figure>
 
 Rank the students by score, highest first. When two students have the same score, the one with the lower id ranks higher. Return the ids of the top `k` students, in ranking order.
 
