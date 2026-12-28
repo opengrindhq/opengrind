@@ -1,6 +1,10 @@
-Given two positive whole numbers `n` and `x`, count the sets of distinct positive whole numbers whose `x`-th powers add up to exactly `n`. A set may hold a single number, and the order of numbers inside a set does not matter.
+You are given two positive whole numbers, `n` and `x`.
 
-Since the count can grow large, return it modulo `10^9 + 7`.
+Choose a set of different positive whole numbers and raise each one to the power `x`. The set counts if the results add up to exactly `n`. It may hold a single number, and the order of its numbers doesn't matter.
+
+<figure data-figure="question"></figure>
+
+Return how many sets count, modulo `10^9 + 7`. If no set works, return 0.
 
 ## Constraints
 
