@@ -20,7 +20,7 @@ Taking out a node leaves one piece for each child and one piece above it. The fi
 
 ## Traps
 
-- **Going by label.** Ask: "Does a parent always have the smaller label?" Let them run `parent-after-child-trap`, then show the picture of going by label.
+- **Going by label.** Ask: "Does a parent always have the smaller label?" Let them run `parent-after-child-trap`, then show the label-order picture.
 - **Leaving out the piece above.** Ask what happens to the rest of the tree when a leaf is taken out. Let them run `example-1`.
 - **Multiplying by zero at the root.** Ask what is above the root, and what that does to a product. Let them run `example-2`.
 - **Not counting ties.** Ask what changes when a score equals the best so far. Let them run `example-3`.
