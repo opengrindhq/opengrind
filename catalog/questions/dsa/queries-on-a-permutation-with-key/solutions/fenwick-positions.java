@@ -13,7 +13,8 @@ class Solution {
         for (int i = 0; i < q; i++) {
             int v = queries[i];
             int s = slot[v];
-            answers[i] = countBefore(tree, s);
+            int position = countBefore(tree, s);
+            answers[i] = position;
             add(tree, size, s, -1);
             add(tree, size, front, 1);
             slot[v] = front;

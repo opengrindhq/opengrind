@@ -1,9 +1,13 @@
-Start with the numbers `1` to `m` in a list, in increasing order. Then handle the queries one at a time. For each query `v`:
+You have a list that starts as the numbers `1` to `m`, in increasing order. You also get `queries`, a list of numbers from `1` to `m`. A number can be queried more than once.
 
-- Find where `v` sits in the current list. Positions count from 0. Record that position.
-- Move `v` to the front of the list. The other numbers keep their order.
+Handle the queries in order. For each query `v`:
 
-Return the recorded positions, in the order the queries were handled.
+1. Find the position of `v` in the list as it is now, counting from 0.
+2. Move `v` to the front of the list. The other numbers keep their order.
+
+Return the positions you found, one for each query, in the same order as the queries.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

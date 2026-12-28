@@ -24,7 +24,8 @@ public:
         vector<int> answers;
         for (int v : queries) {
             int s = slot[v];
-            answers.push_back(countBefore(s));
+            int position = countBefore(s);
+            answers.push_back(position);
             add(s, -1);
             add(front, 1);
             slot[v] = front;

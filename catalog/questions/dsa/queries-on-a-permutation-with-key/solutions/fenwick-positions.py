@@ -26,7 +26,8 @@ def process_queries(queries: list[int], m: int) -> list[int]:
     answers = []
     for v in queries:
         s = slot[v]
-        answers.append(count_before(s))
+        position = count_before(s)
+        answers.append(position)
         add(s, -1)
         add(front, 1)
         slot[v] = front
