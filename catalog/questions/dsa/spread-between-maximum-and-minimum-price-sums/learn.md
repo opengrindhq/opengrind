@@ -22,7 +22,7 @@ The smallest path is always the root alone, so a root's spread is its heaviest p
 ## Traps
 
 - **Fixing node 0 as the root.** Ask whether node 0 is special in the question. Let them run `root-zero-trap`: it gives 9, not 11.
-- **Going back into the same child.** Ask: "You just left `c`. Can the path from `u` enter it again?" Keeping only one best child does this. Let them run `example-4`: it gives 26, not 17.
+- **Going back into the same child.** Ask: "You just left a child. Can the path from its parent enter it again?" Keeping only one best child does this. Let them run `example-4`: it gives 26, not 17.
 - **Losing the old best.** When a new best child arrives, the old one must move to second place. Let them run `example-4`: without that move it gives 16.
 - **Counting the root's price.** Ask what the smallest path takes away. Let them run `two-nodes`: keeping the root's price gives 7, not 4.
 - **Small integers.** Ask how large a sum of 100,000 prices can get. In a language with 32-bit integers, let them run `deep-path`.
