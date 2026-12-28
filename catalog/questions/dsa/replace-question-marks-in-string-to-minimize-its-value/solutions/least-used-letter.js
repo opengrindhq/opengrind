@@ -11,18 +11,21 @@ function minimizeStringValue(s) {
     for (const ch of s) {
         if (ch !== "?") continue;
         // Strict comparison keeps the smallest letter on a tie.
-        let best = 0;
+        let letter = 0;
         for (let i = 1; i < 26; i++) {
-            if (counts[i] < counts[best]) best = i;
+            if (counts[i] < counts[letter]) letter = i;
         }
-        chosen.push(best);
-        counts[best]++;
+        const copies = counts[letter]; // one more of this letter costs `copies`
+        counts[letter] = copies + 1;
+        const pick = String.fromCharCode(97 + letter);
+        chosen.push(pick);
     }
-    chosen.sort((a, b) => a - b);
-    let next = 0;
-    let out = "";
-    for (const ch of s) {
-        out += ch === "?" ? String.fromCharCode(97 + chosen[next++]) : ch;
+    // Sorted picks, placed in order, give the smallest string with these letter counts.
+    const fill = [...chosen].sort();
+    const out = [...s];
+    let used = 0;
+    for (let i = 0; i < s.length; i++) {
+        if (s[i] === "?") out[i] = fill[used++];
     }
-    return out;
+    return out.join("");
 }

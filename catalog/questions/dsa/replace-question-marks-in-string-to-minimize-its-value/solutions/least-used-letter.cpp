@@ -10,22 +10,26 @@ public:
         for (char ch : s) {
             if (ch != '?') counts[ch - 'a']++;
         }
-        vector<int> chosen;
+        vector<char> chosen;
         for (char ch : s) {
             if (ch != '?') continue;
             // Strict comparison keeps the smallest letter on a tie.
-            int best = 0;
+            int letter = 0;
             for (int i = 1; i < 26; i++) {
-                if (counts[i] < counts[best]) best = i;
+                if (counts[i] < counts[letter]) letter = i;
             }
-            chosen.push_back(best);
-            counts[best]++;
+            int copies = counts[letter];  // one more of this letter costs `copies`
+            counts[letter] = copies + 1;
+            char pick = char('a' + letter);
+            chosen.push_back(pick);
         }
-        sort(chosen.begin(), chosen.end());
+        // Sorted picks, placed in order, give the smallest string with these letter counts.
+        vector<char> fill = chosen;
+        sort(fill.begin(), fill.end());
         string out = s;
-        size_t next = 0;
+        size_t used = 0;
         for (size_t i = 0; i < s.size(); i++) {
-            if (s[i] == '?') out[i] = char('a' + chosen[next++]);
+            if (s[i] == '?') out[i] = fill[used++];
         }
         return out;
     }

@@ -4,27 +4,27 @@ class Solution {
         for (char ch : s.toCharArray()) {
             if (ch != '?') counts[ch - 'a']++;
         }
-        List<Integer> chosen = new ArrayList<>();
+        List<Character> chosen = new ArrayList<>();
         for (char ch : s.toCharArray()) {
             if (ch != '?') continue;
             // Strict comparison keeps the smallest letter on a tie.
-            int best = 0;
+            int letter = 0;
             for (int i = 1; i < 26; i++) {
-                if (counts[i] < counts[best]) best = i;
+                if (counts[i] < counts[letter]) letter = i;
             }
-            chosen.add(best);
-            counts[best]++;
+            int copies = counts[letter]; // one more of this letter costs `copies`
+            counts[letter] = copies + 1;
+            char pick = (char) ('a' + letter);
+            chosen.add(pick);
         }
-        Collections.sort(chosen);
-        StringBuilder out = new StringBuilder();
-        int next = 0;
-        for (char ch : s.toCharArray()) {
-            if (ch == '?') {
-                out.append((char) ('a' + chosen.get(next++)));
-            } else {
-                out.append(ch);
-            }
+        // Sorted picks, placed in order, give the smallest string with these letter counts.
+        List<Character> fill = new ArrayList<>(chosen);
+        Collections.sort(fill);
+        char[] out = s.toCharArray();
+        int used = 0;
+        for (int i = 0; i < out.length; i++) {
+            if (out[i] == '?') out[i] = fill.get(used++);
         }
-        return out.toString();
+        return new String(out);
     }
 }
