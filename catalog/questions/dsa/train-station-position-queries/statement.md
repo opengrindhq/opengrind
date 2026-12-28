@@ -1,12 +1,14 @@
-A train runs along a line of `n` stations, numbered 1 to `n` from one end to the other. It starts at station 1 at minute 0.
+A train runs along a line of `n` stations, numbered from 1 to `n`. It starts at station 1 at minute 0.
 
-Its route is one loop: it runs from station 1 up to station `n`, then back down to station 1, and then repeats that loop forever. Both end stations are reached twice in each loop, once on the way out and once on the way back.
+It goes from station 1 up to station `n`, then back down to station 1. That is one loop, and it repeats forever. The train stops at every station on the way out and again on the way back. So stations `n` and 1 each get two stops in a row where it turns round.
 
-At each stop the train waits at station `i` (numbered from 1) for `dwell[i - 1]` minutes, then moves on at once. Moving between stations takes no time. Each visit is a separate stop, so station `n` and station 1 are each waited at twice per loop.
+At each stop at station `i`, the train waits `dwell[i - 1]` minutes. Moving between stations takes no time. A stop that begins at minute `s` and lasts `d` minutes covers the minutes from `s` to `s + d - 1`, and the next stop begins at minute `s + d`.
 
-A stop that begins at minute `s` and lasts `d` minutes covers the minutes `s` through `s + d - 1`.
+<figure data-figure="question"></figure>
 
-You are given a list of query minutes. For each query minute, return the station the train is at during that minute. Return the answers in the same order as the queries.
+You are given a list of minutes, `queries`, in any order and possibly with repeats. For each one, find the station the train is at during that minute.
+
+Return the station numbers in the same order as `queries`.
 
 ## Constraints
 
