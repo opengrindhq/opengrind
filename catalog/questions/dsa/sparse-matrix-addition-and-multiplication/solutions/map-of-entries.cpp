@@ -10,28 +10,37 @@ public:
     }
 
     vector<vector<int>> add(vector<vector<int>>& other) {
-        map<pair<int, int>, int> total = values;
-        for (auto& e : other) total[{e[0], e[1]}] += e[2];
-        return triples(total);
+        map<pair<int, int>, int> sums = values;  // a copy, so the stored matrix never changes
+        for (auto& e : other) sums[{e[0], e[1]}] += e[2];
+        return triples(sums);
     }
 
     vector<vector<int>> multiply(vector<vector<int>>& other, int otherCols) {
-        map<int, vector<pair<int, int>>> byRow;
-        for (auto& e : other) byRow[e[0]].push_back({e[1], e[2]});
-        map<pair<int, int>, int> product;
-        for (auto& [pos, v] : values)
-            for (auto& [j, w] : byRow[pos.second])
-                product[{pos.first, j}] += v * w;
-        return triples(product);
+        map<int, vector<pair<int, int>>> byRow = groupByRow(other);
+        map<pair<int, int>, int> total;
+        for (auto& [pos, a] : values) {
+            auto [i, k] = pos;
+            for (auto& [j, b] : byRow[k]) {  // the only entries that a value in column k meets
+                int product = a * b;
+                total[{i, j}] += product;
+            }
+        }
+        return triples(total);
     }
 
 private:
     map<pair<int, int>, int> values;
 
-    static vector<vector<int>> triples(const map<pair<int, int>, int>& m) {
-        vector<vector<int>> out;
-        for (auto& [pos, v] : m)
-            if (v != 0) out.push_back({pos.first, pos.second, v});
-        return out;
+    static map<int, vector<pair<int, int>>> groupByRow(vector<vector<int>>& other) {
+        map<int, vector<pair<int, int>>> grouped;
+        for (auto& e : other) grouped[e[0]].push_back({e[1], e[2]});
+        return grouped;
+    }
+
+    static vector<vector<int>> triples(const map<pair<int, int>, int>& total) {
+        vector<vector<int>> kept;  // the map is walked in order of row, then column
+        for (auto& [pos, v] : total)
+            if (v != 0) kept.push_back({pos.first, pos.second, v});
+        return kept;
     }
 };
