@@ -14,7 +14,7 @@ A subarray's XOR comes from the two cuts around it. It has a bit exactly when th
 4. What does any value XORed with itself give?
 5. A cut holds the XOR of everything before it. How do two cuts give the XOR of the subarray between them? Show `two-cuts` up to the one subarray.
 6. When does that XOR have a 1 in the twos bit? Step `two-cuts` to the end.
-7. Stand at cut 4 and look at one bit. Which earlier cuts matter?
+7. Stand at cut 4 and look at the twos bit. Which earlier cuts matter?
 8. If those cuts are 0 and 3, what do the two lengths add up to? Can you get that without visiting each cut?
 9. What two notes do you need for each bit? Show `bit-walk`, then step through it.
 10. Compare the amounts added at cut 4 with the last column of the first grid. Why do they match?
