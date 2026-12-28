@@ -7,8 +7,8 @@ class Solution {
 public:
     void rotateMatrixKTimes(vector<vector<int>>& matrix, int k) {
         int m = matrix.size(), n = matrix[0].size();
-        for (int t = 0; t < min(m, n) / 2; t++) {
-            int top = t, bottom = m - 1 - t, left = t, right = n - 1 - t;
+        for (int ring = 0; ring < min(m, n) / 2; ring++) {
+            int top = ring, bottom = m - 1 - ring, left = ring, right = n - 1 - ring;
             vector<pair<int, int>> cells;
             for (int j = left; j <= right; j++) cells.push_back({top, j});
             for (int i = top + 1; i <= bottom; i++) cells.push_back({i, right});
@@ -17,9 +17,11 @@ public:
             int size = cells.size();
             int shift = k % size;
             vector<int> vals;
-            for (auto &c : cells) vals.push_back(matrix[c.first][c.second]);
+            for (auto [i, j] : cells) vals.push_back(matrix[i][j]);
             for (int q = 0; q < size; q++) {
-                matrix[cells[q].first][cells[q].second] = vals[(q - shift + size) % size];
+                auto [i, j] = cells[q];
+                int source = (q - shift + size) % size;
+                matrix[i][j] = vals[source];
             }
         }
     }
