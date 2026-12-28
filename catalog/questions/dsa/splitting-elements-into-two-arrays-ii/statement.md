@@ -14,4 +14,4 @@ Return `arr1` followed by `arr2`, joined into one list. The picture shows one va
 ## Constraints
 
 - `3 <= n <= 10^5`
-- `1 <= nums[i] <= 10^9`
+- `1 <= nums[i] <= 10^9`. Values may repeat.
