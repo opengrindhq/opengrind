@@ -1,13 +1,16 @@
-You are given n points on a flat plane. Point i sits at x-coordinate `xs[i]` and y-coordinate `ys[i]`. Two points may share a position.
+You are given `n` points on a plane. Point `i` is at `(xs[i], ys[i])`. Two points can share a position, and each of them counts.
 
-Choose an axis-aligned rectangle, meaning its sides are parallel to the axes. Its left and right sides sit at x-values `left <= right`, and its bottom and top sides sit at y-values `bottom <= top`. Width and height may be zero. A point counts if it lies inside the rectangle or on its edge.
+Place one rectangle with its sides parallel to the axes. Its perimeter, 2 × (width + height), must be at most `perimeter`. The width and the height can be 0.
 
-The perimeter of the rectangle is 2 times (width plus height). It must be at most `perimeter`.
+A point counts if it is inside the rectangle or on its edge.
 
-Return the largest number of points that one such rectangle can contain.
+<figure data-figure="question"></figure>
+
+Return the largest number of points one such rectangle can hold.
 
 ## Constraints
 
 - `1 <= n <= 100`, where `n` is the length of `xs`, and `ys` has the same length
 - `-10^4 <= xs[i], ys[i] <= 10^4`
 - `1 <= perimeter <= 10^4`
+- All values are integers
