@@ -24,7 +24,7 @@ The next picture keeps the limit of 9, with a message of 37 characters. Watch wh
 
 <figure data-figure="longer-tags"></figure>
 
-So don't give up when the room shrinks. Counts 10 to 13 hold less than 9 did, and 14 is the answer. For the same reason, a binary search on the count isn't safe. A count that is too small can sit above one that works.
+So don't give up when the room shrinks. Counts 10 to 13 hold less than 9 did, and 14 is the answer. For the same reason, a binary search on the count isn't safe. A larger count can fail where a smaller one works.
 
 ### Checking a guess in constant time
 
@@ -37,6 +37,8 @@ Every full piece must also hold at least one character. The tightest full piece 
 ### Why it's correct
 
 With `k` fixed, there is only one way to cut the message, since every piece but the last must be exactly full. The count works when the full pieces leave the last one at least one character, and no more than it has room for. We try counts in order from 1, so the first that works is the fewest. No count above `n` can work, because each piece needs a character. If none works, the answer is an empty list.
+
+The digits of each piece's own number matter. Using one tag width for every piece passes up to 9 pieces. It fails on the test `ten-pieces`, where the first nine tags are one character shorter than the last.
 
 ### Cost
 
