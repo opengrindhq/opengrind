@@ -26,7 +26,7 @@ So guess the middle number. Each count rules out one whole side. This is binary 
 
 We need a range that surely holds the answer. There are `n + 1` multiples of 5 up to `5n + 5`, so that number is always enough.
 
-The picture below runs it for `n = 7`. The blue boxes are the 5s counted for each guess. Green is the smallest number known to be enough.
+The picture below runs it for `n = 7`. The blue boxes are the 5s counted for each guess. The last column shows the zeros after each row, and it only grows. Green is the smallest number known to be enough.
 
 <figure data-figure="halving"></figure>
 
@@ -46,7 +46,7 @@ It is easy to count `m // 5` and stop there. The picture below runs that code fo
 
 <figure data-figure="missed-five"></figure>
 
-The count is one short from 25 on, so the code returns 30. Adding `m // 25` alone isn't enough either. For `n = 31` the answer is 125, which holds three 5s. The loop over the powers has no such limit.
+From 25 on the count is too low, so the code returns 30. Adding `m // 25` alone isn't enough either. For `n = 31` the answer is 125, which holds three 5s. The loop over the powers has no such limit.
 
 ### Cost
 

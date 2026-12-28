@@ -4,7 +4,7 @@ Given an integer `n`, return the smallest positive integer `m` such that `m!`, w
 
 <figure data-figure="question"></figure>
 
-Only the zeros after the last non-zero digit count. The answer must be at least 1, even when `n` is 0.
+Only the zeros after the last non-zero digit count. So for `n = 0` the answer is 1.
 
 ## Constraints
 
