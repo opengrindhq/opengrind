@@ -8,7 +8,9 @@ class Solution {
         for (int k = 0; k < queries.length; k++) {
             int left = queries[k][0], right = queries[k][1], val = queries[k][2];
             for (int j = left; j <= right; j++) {
-                reach[j] = reach[j].or(reach[j].shiftLeft(val));
+                java.math.BigInteger skip = reach[j];
+                java.math.BigInteger take = reach[j].shiftLeft(val);
+                reach[j] = skip.or(take);
             }
             if (allDone(nums, reach)) return k + 1;
         }

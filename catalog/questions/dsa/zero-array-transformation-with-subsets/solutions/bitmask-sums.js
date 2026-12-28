@@ -13,7 +13,9 @@ function minZeroArray(nums, queries) {
     for (let k = 0; k < queries.length; k++) {
         const [left, right, val] = queries[k];
         for (let j = left; j <= right; j++) {
-            reach[j] = (reach[j] | (reach[j] << BigInt(val))) & limit[j];
+            const skip = reach[j];
+            const take = reach[j] << BigInt(val);
+            reach[j] = (skip | take) & limit[j];
         }
         if (done()) return k + 1;
     }
