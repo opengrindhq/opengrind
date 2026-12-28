@@ -13,10 +13,10 @@ A position is ruled out once a nearer one has a count at least as high. Everyone
 3. Now turn each value into a bar as high as its count. Show `scan-each`, up to its start. What are we looking for, in terms of bars?
 4. Step through `scan-each`. Which positions look at everything on their right and find nothing?
 5. If every value appears equally often, how many looks is that for 100,000 values?
-6. Positions 2 and 3 have counts 2 and 1. Could position 3 ever be the answer for position 0 or 1? Why not?
+6. Positions 1 and 2 have counts 3 and 2. Say a bar further left had count 1. Could position 2 ever be its answer? Why not?
 7. What if the nearer bar is only equal, not taller? Is the one behind it still ruled out?
 8. Which direction lets you rule positions out before anyone asks about them? Show `ruled-out`, then step through it, asking why each column can go.
-9. Look at the bars not crossed out, from left to right. What do you notice about their heights?
+9. Go back to position 3 in `ruled-out`. Look at the orange, green and blue bars, from left to right. What do you notice about their heights?
 10. So which of them should a new position check first, and when can it stop? Show `stack-walk`, then step through it.
 11. Why must a position read its answer before it goes on the stack?
 12. How many times can one position go on, and come off, in the whole run?

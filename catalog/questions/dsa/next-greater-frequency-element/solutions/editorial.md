@@ -24,7 +24,7 @@ To use this, go from right to left. The picture below fills the same grid that w
 
 <figure data-figure="ruled-out"></figure>
 
-Now look at the blue bars, the positions still in the running. From left to right they always get taller, because any that didn't would have been ruled out. So the ones that are not taller than a new position are the nearest ones. We remove from the near end, and add there too.
+Now go back to the step for position 3. The orange, green and blue bars are the positions still in the running. From left to right they get taller. That is true at every step, because any that didn't would have been ruled out. So the ones that are not taller than a new position are the nearest ones. We remove from the near end, and add there too.
 
 That is a stack, with the nearest position on top. Each position does three things, in this order:
 
