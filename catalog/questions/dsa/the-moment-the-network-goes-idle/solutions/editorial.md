@@ -35,7 +35,7 @@ The picture below does this for every server. Watch the last two rows.
 
 <figure data-figure="last-replies"></figure>
 
-Server 5 is the farthest, but it sends only once. Server 4 is nearer and resends twice, so it finishes later. We can't check the farthest server alone.
+Server 5 is the farthest, but it sends only once. Server 4 is nearer and resends twice, so it finishes later. So checking only the farthest server is not enough.
 
 ### The second that breaks a near miss
 
