@@ -13,22 +13,28 @@ function componentSizeRange(edges) {
         return x;
     };
     for (const [u, v] of edges) {
-        for (const w of [u, v]) {
-            if (!parent.has(w)) {
-                parent.set(w, w);
-                size.set(w, 1);
+        for (const end of [u, v]) {
+            if (!parent.has(end)) {
+                parent.set(end, end);
+                size.set(end, 1);
             }
         }
         let ru = find(u), rv = find(v);
         if (ru !== rv) {
             if (size.get(ru) < size.get(rv)) [ru, rv] = [rv, ru];
+            const kept = size.get(ru), moved = size.get(rv);
+            const total = kept + moved;
             parent.set(rv, ru);
-            size.set(ru, size.get(ru) + size.get(rv));
+            size.set(ru, total);
         }
     }
-    const sizes = [];
-    for (const [w, p] of parent) {
-        if (p === w && size.get(w) >= 2) sizes.push(size.get(w));
+    let smallest = parent.size, largest = 0;  // no group is bigger than all the nodes
+    for (const [node, above] of parent) {
+        const count = size.get(node);
+        if (above === node && count >= 2) {
+            smallest = Math.min(smallest, count);
+            largest = Math.max(largest, count);
+        }
     }
-    return [Math.min(...sizes), Math.max(...sizes)];
+    return [smallest, largest];
 }

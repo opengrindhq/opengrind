@@ -9,16 +9,23 @@ def component_size_range(edges: list[list[int]]) -> list[int]:
         return x
 
     for u, v in edges:
-        for w in (u, v):
-            if w not in parent:
-                parent[w] = w
-                size[w] = 1
+        for end in (u, v):
+            if end not in parent:
+                parent[end] = end
+                size[end] = 1
         ru, rv = find(u), find(v)
         if ru != rv:
             if size[ru] < size[rv]:
                 ru, rv = rv, ru
+            kept, moved = size[ru], size[rv]
+            total = kept + moved
             parent[rv] = ru
-            size[ru] += size[rv]
+            size[ru] = total
 
-    sizes = [size[r] for r in parent if parent[r] == r and size[r] >= 2]
-    return [min(sizes), max(sizes)]
+    smallest, largest = len(parent), 0  # no group is bigger than all the nodes
+    for node, above in parent.items():
+        count = size[node]
+        if above == node and count >= 2:
+            smallest = min(smallest, count)
+            largest = max(largest, count)
+    return [smallest, largest]

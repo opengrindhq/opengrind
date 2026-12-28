@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <initializer_list>
 #include <map>
 #include <vector>
 using namespace std;
@@ -16,24 +15,32 @@ class Solution {
 public:
     vector<int> componentSizeRange(vector<vector<int>>& edges) {
         map<int, int> parent, size;
-        for (auto& e : edges) {
-            int u = e[0], v = e[1];
-            for (int w : {u, v}) {
-                if (!parent.count(w)) {
-                    parent[w] = w;
-                    size[w] = 1;
+        for (auto& edge : edges) {
+            int u = edge[0], v = edge[1];
+            for (int end : edge) {
+                if (!parent.count(end)) {
+                    parent[end] = end;
+                    size[end] = 1;
                 }
             }
             int ru = find(parent, u), rv = find(parent, v);
             if (ru != rv) {
                 if (size[ru] < size[rv]) swap(ru, rv);
+                int kept = size[ru], moved = size[rv];
+                int total = kept + moved;
                 parent[rv] = ru;
-                size[ru] += size[rv];
+                size[ru] = total;
             }
         }
-        vector<int> sizes;
-        for (auto& kv : parent)
-            if (kv.second == kv.first && size[kv.first] >= 2) sizes.push_back(size[kv.first]);
-        return {*min_element(sizes.begin(), sizes.end()), *max_element(sizes.begin(), sizes.end())};
+        int smallest = (int)parent.size(), largest = 0;  // no group is bigger than all the nodes
+        for (auto& entry : parent) {
+            int node = entry.first, above = entry.second;
+            int count = size[node];
+            if (above == node && count >= 2) {
+                smallest = min(smallest, count);
+                largest = max(largest, count);
+            }
+        }
+        return {smallest, largest};
     }
 };

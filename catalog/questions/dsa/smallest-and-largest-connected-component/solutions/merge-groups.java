@@ -10,32 +10,36 @@ class Solution {
     public int[] componentSizeRange(int[][] edges) {
         Map<Integer, Integer> parent = new HashMap<>();
         Map<Integer, Integer> size = new HashMap<>();
-        for (int[] e : edges) {
-            int u = e[0], v = e[1];
-            for (int w : new int[]{u, v}) {
-                if (!parent.containsKey(w)) {
-                    parent.put(w, w);
-                    size.put(w, 1);
+        for (int[] edge : edges) {
+            int u = edge[0], v = edge[1];
+            for (int end : edge) {
+                if (!parent.containsKey(end)) {
+                    parent.put(end, end);
+                    size.put(end, 1);
                 }
             }
             int ru = find(parent, u), rv = find(parent, v);
             if (ru != rv) {
                 if (size.get(ru) < size.get(rv)) {
-                    int t = ru;
+                    int swap = ru;
                     ru = rv;
-                    rv = t;
+                    rv = swap;
                 }
+                int kept = size.get(ru), moved = size.get(rv);
+                int total = kept + moved;
                 parent.put(rv, ru);
-                size.put(ru, size.get(ru) + size.get(rv));
+                size.put(ru, total);
             }
         }
-        int lo = Integer.MAX_VALUE, hi = 0;
-        for (int w : parent.keySet()) {
-            if (parent.get(w) == w && size.get(w) >= 2) {
-                lo = Math.min(lo, size.get(w));
-                hi = Math.max(hi, size.get(w));
+        int smallest = parent.size(), largest = 0;  // no group is bigger than all the nodes
+        for (int node : parent.keySet()) {
+            int above = parent.get(node);
+            int count = size.get(node);
+            if (above == node && count >= 2) {
+                smallest = Math.min(smallest, count);
+                largest = Math.max(largest, count);
             }
         }
-        return new int[]{lo, hi};
+        return new int[]{smallest, largest};
     }
 }
