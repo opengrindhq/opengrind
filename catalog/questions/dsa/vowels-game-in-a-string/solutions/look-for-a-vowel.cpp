@@ -4,8 +4,8 @@ using namespace std;
 class Solution {
 public:
     bool doesAliceWin(string s) {
-        for (char c : s) {
-            if (c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u') return true;
+        for (char letter : s) {
+            if (string("aeiou").find(letter) != string::npos) return true;
         }
         return false;
     }
