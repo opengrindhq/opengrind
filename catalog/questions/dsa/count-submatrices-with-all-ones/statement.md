@@ -1,8 +1,10 @@
 You get a grid `mat` with `m` rows and `n` columns. Every cell holds a 0 or a 1.
 
-A submatrix is a rectangle of cells that covers consecutive rows and consecutive columns of the grid. It counts when every cell in it holds a 1. A single cell holding a 1 is a submatrix, and so is a long thin strip of 1s that lies in one row or one column.
+A submatrix is a rectangle of cells: some consecutive rows, crossed with some consecutive columns. Count the submatrices in which every cell holds a 1, and return that count.
 
-Return how many submatrices contain only 1s. Two submatrices count as different when they cover different sets of cells.
+<figure data-figure="question"></figure>
+
+Any size counts, from a single 1 to the whole grid. Two submatrices are different when they cover different cells, even if they have the same shape or overlap. If the grid has no 1, return 0.
 
 ## Constraints
 
