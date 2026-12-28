@@ -1,8 +1,8 @@
 def height_after_deletions(parent: list[int], deleted: list[int]) -> int:
     n = len(parent)
     gone = [False] * n
-    for v in deleted:
-        gone[v] = True
+    for d in deleted:
+        gone[d] = True
     best = 0
     for v in range(n):
         if gone[v]:
