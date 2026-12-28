@@ -25,11 +25,11 @@ class TreeLocks {
         }
         // Walk the whole subtree below num, collecting the locked nodes.
         const lockedBelow = [];
-        const stack = [...this.children[num]];
-        while (stack.length) {
-            const node = stack.pop();
+        const waiting = [...this.children[num]];
+        while (waiting.length) {
+            const node = waiting.pop();
             if (this.owner[node]) lockedBelow.push(node);
-            for (const child of this.children[node]) stack.push(child);
+            for (const child of this.children[node]) waiting.push(child);
         }
         if (lockedBelow.length === 0) return false;
         for (const node of lockedBelow) this.owner[node] = 0;

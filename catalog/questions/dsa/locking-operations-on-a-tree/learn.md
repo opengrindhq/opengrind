@@ -16,7 +16,7 @@ Lock and unlock need only the node's owner. An upgrade needs two walks: up the p
 6. Can that same list take you down to the descendants? What would you build once, at the start?
 7. A node below is free. Can you stop looking under it? What if it is locked?
 8. Show `up-then-down`, then step through the first upgrade. When does the first owner change, and what is known by then?
-9. Step through the other two upgrades. What does each one never look at?
+9. Step through the other two upgrades. Which of the three needs fails each time, and what does the first of them never look at?
 10. Show `never-looks-up`. Which rule does the last call break?
 11. How many nodes can one upgrade look at? Is that fast enough for 2000 calls?
 

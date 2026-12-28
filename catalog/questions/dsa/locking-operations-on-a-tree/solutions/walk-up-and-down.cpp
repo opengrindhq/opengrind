@@ -30,12 +30,12 @@ public:
         }
         // Walk the whole subtree below num, collecting the locked nodes.
         vector<int> lockedBelow;
-        vector<int> stack(children[num]);
-        while (!stack.empty()) {
-            int node = stack.back();
-            stack.pop_back();
+        vector<int> waiting(children[num]);
+        while (!waiting.empty()) {
+            int node = waiting.back();
+            waiting.pop_back();
             if (owner[node]) lockedBelow.push_back(node);
-            for (int child : children[node]) stack.push_back(child);
+            for (int child : children[node]) waiting.push_back(child);
         }
         if (lockedBelow.empty()) return false;
         for (int node : lockedBelow) owner[node] = 0;

@@ -23,12 +23,12 @@ class TreeLocks:
         if self.owner[num]:
             return False
         locked_below = []
-        stack = list(self.children[num])
-        while stack:
-            node = stack.pop()
+        waiting = list(self.children[num])
+        while waiting:
+            node = waiting.pop()
             if self.owner[node]:
                 locked_below.append(node)
-            stack.extend(self.children[node])
+            waiting.extend(self.children[node])
         if not locked_below:
             return False
         for node in locked_below:
