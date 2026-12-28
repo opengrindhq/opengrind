@@ -14,7 +14,7 @@ An element never leaves its ring, and each turn moves it one place. So K turns a
 4. Stop on the last step. Why does the inner ring look as it did at the start?
 5. How many writes is that for 200,000 cells and 100,000 turns?
 6. If you write a ring's cells as a list, clockwise, what does one turn do to the list? What do K turns do?
-7. Show `list-ring` and step through its first four steps. Why does each side skip a corner?
+7. Show `list-ring` and step through its first four steps. Why do the other sides skip a corner?
 8. The outer ring has 12 cells and the inner one has 4. How far does each one move when K is 4? Show the rest of `list-ring`.
 9. Which place in the list does place 0 take its value from? Show `write-back`, then step through it.
 10. Why copy the values before writing? Which step of `write-back` would go wrong without the copy?
