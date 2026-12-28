@@ -11,7 +11,7 @@ Nobody gives a unit back. A customer who gets one in the first round is served f
 1. Show `question`. Who goes first, and how do you settle the two equal bids?
 2. How would you hand out the units with no cleverness at all? Show `unit-by-unit`, then step through it.
 3. Does a high bid mean you get everything you asked for first? Show `all-at-once`, then step through it.
-4. With a stock of a billion units and two customers, how many turns is that?
+4. With a stock of a billion units and two customers who each want a billion, how many turns is that?
 5. After 3 full rounds, how many units does someone who wanted 5 hold? Someone who wanted 1?
 6. So how many units do 3 rounds need? If that is too many, what about 4? Show `count-the-rounds`, then step through it.
 7. Two full rounds use 5 of the 6 units. Who gets the last one? Show `units-left-over`, then step through it.
