@@ -15,7 +15,7 @@ function separateSquares(squares) {
     let size = 1;
     while (size < leaves) size *= 2;
     // full[v] is the width of node v's span; cov[v] is how much of it the union covers;
-    // cnt[v] counts the squares that cover v's span as a whole.
+    // cnt[v] counts the squares put on node v itself; each covers its whole span.
     const full = new Array(2 * size).fill(0);
     const cov = new Array(2 * size).fill(0);
     const cnt = new Array(2 * size).fill(0);

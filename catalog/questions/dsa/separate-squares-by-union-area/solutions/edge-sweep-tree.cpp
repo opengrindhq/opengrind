@@ -7,7 +7,7 @@ class Solution {
     int size;
     // full[v] is the width of node v's span; cov[v] is how much of that span the union covers.
     vector<long long> full, cov;
-    // cnt[v] counts the squares that cover v's span as a whole.
+    // cnt[v] counts the squares put on node v itself; each covers its whole span.
     vector<int> cnt;
 
     void redo(int v) {

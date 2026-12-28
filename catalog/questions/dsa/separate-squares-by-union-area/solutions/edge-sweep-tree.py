@@ -7,7 +7,7 @@ def separate_squares(squares: list[list[int]]) -> float:
     while size < leaves:
         size *= 2
     # full[v] is the width of node v's span; cov[v] is how much of that span the union covers.
-    # cnt[v] counts the squares that cover v's span as a whole.
+    # cnt[v] counts the squares put on node v itself; each covers its whole span.
     gaps = [right - left for left, right in zip(xs, xs[1:])]
     full = [0] * size + gaps + [0] * (size - leaves)
     for v in range(size - 1, 0, -1):
