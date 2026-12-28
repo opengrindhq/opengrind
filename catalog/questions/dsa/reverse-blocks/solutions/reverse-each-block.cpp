@@ -15,7 +15,6 @@ public:
                 end = end->next;
                 count++;
             }
-            bool lastBlock = count < size;
             ListNode* cur = first;
             ListNode* revPrev = end;
             for (int i = 0; i < count; i++) {
@@ -26,6 +25,7 @@ public:
             }
             prev->next = revPrev;
             prev = first;
+            bool lastBlock = count < size;
             if (lastBlock) break;
         }
         return dummy->next;

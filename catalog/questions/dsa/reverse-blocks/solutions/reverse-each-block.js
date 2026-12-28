@@ -10,7 +10,6 @@ function reverseBlocks(head, blocks) {
             end = end.next;
             count++;
         }
-        const lastBlock = count < size;
         let cur = first;
         let revPrev = end;
         for (let i = 0; i < count; i++) {
@@ -21,6 +20,7 @@ function reverseBlocks(head, blocks) {
         }
         prev.next = revPrev;
         prev = first;
+        const lastBlock = count < size;
         if (lastBlock) break;
     }
     return dummy.next;
