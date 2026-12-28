@@ -9,35 +9,35 @@ class Solution {
             deg[e[0]]++;
             deg[e[1]]++;
         }
+        // A leaf has one neighbour, so it can't be on the triangle. Removing it may make a new leaf.
         boolean[] removed = new boolean[n];
         Deque<Integer> leaves = new ArrayDeque<>();
         for (int i = 0; i < n; i++)
             if (deg[i] == 1) leaves.push(i);
         while (!leaves.isEmpty()) {
-            int u = leaves.pop();
-            removed[u] = true;
-            for (int w : adj.get(u)) {
-                if (!removed[w]) {
-                    deg[w]--;
-                    if (deg[w] == 1) leaves.push(w);
+            int leaf = leaves.pop();
+            removed[leaf] = true;
+            for (int neighbour : adj.get(leaf)) {
+                if (!removed[neighbour]) {
+                    deg[neighbour]--;
+                    if (deg[neighbour] == 1) leaves.push(neighbour);
                 }
             }
         }
+        // A node that never had an edge is still here too, so ask for two neighbours.
+        List<Integer> triangle = new ArrayList<>();
+        for (int i = 0; i < n; i++)
+            if (!removed[i] && deg[i] >= 2) triangle.add(i);
         int[] dist = new int[n];
         Arrays.fill(dist, -1);
-        Deque<Integer> q = new ArrayDeque<>();
-        for (int i = 0; i < n; i++) {
-            if (!removed[i] && deg[i] >= 2) {
-                dist[i] = 0;
-                q.add(i);
-            }
-        }
-        while (!q.isEmpty()) {
-            int u = q.poll();
-            for (int w : adj.get(u)) {
-                if (dist[w] == -1) {
-                    dist[w] = dist[u] + 1;
-                    q.add(w);
+        for (int i : triangle) dist[i] = 0;
+        Deque<Integer> queue = new ArrayDeque<>(triangle);
+        while (!queue.isEmpty()) {
+            int node = queue.poll();
+            for (int near : adj.get(node)) {
+                if (dist[near] == -1) {
+                    dist[near] = dist[node] + 1;
+                    queue.add(near);
                 }
             }
         }

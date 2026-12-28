@@ -7,33 +7,31 @@ function triangleDistances(n, edges) {
         deg[u]++;
         deg[v]++;
     }
+    // A leaf has one neighbour, so it can't be on the triangle. Removing it may make a new leaf.
     const removed = new Array(n).fill(false);
     const leaves = [];
     for (let i = 0; i < n; i++) if (deg[i] === 1) leaves.push(i);
     while (leaves.length) {
-        const u = leaves.pop();
-        removed[u] = true;
-        for (const w of adj[u]) {
-            if (!removed[w]) {
-                deg[w]--;
-                if (deg[w] === 1) leaves.push(w);
-            }
+        const leaf = leaves.pop();
+        removed[leaf] = true;
+        const stillHere = adj[leaf].filter((w) => !removed[w]);  // one node at most
+        for (const neighbour of stillHere) {
+            deg[neighbour]--;
+            if (deg[neighbour] === 1) leaves.push(neighbour);
         }
     }
+    // A node that never had an edge is still here too, so ask for two neighbours.
+    const triangle = [];
+    for (let i = 0; i < n; i++) if (!removed[i] && deg[i] >= 2) triangle.push(i);
     const dist = new Array(n).fill(-1);
-    const queue = [];
-    for (let i = 0; i < n; i++) {
-        if (!removed[i] && deg[i] >= 2) {
-            dist[i] = 0;
-            queue.push(i);
-        }
-    }
-    for (let h = 0; h < queue.length; h++) {
-        const u = queue[h];
-        for (const w of adj[u]) {
-            if (dist[w] === -1) {
-                dist[w] = dist[u] + 1;
-                queue.push(w);
+    for (const i of triangle) dist[i] = 0;
+    const queue = [...triangle];
+    for (let head = 0; head < queue.length; head++) {
+        const node = queue[head];
+        for (const near of adj[node]) {
+            if (dist[near] === -1) {
+                dist[near] = dist[node] + 1;
+                queue.push(near);
             }
         }
     }

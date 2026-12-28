@@ -13,33 +13,39 @@ public:
             deg[e[0]]++;
             deg[e[1]]++;
         }
+        // A leaf has one neighbour, so it can't be on the triangle. Removing it may make a new leaf.
         vector<bool> removed(n, false);
         vector<int> leaves;
         for (int i = 0; i < n; i++)
             if (deg[i] == 1) leaves.push_back(i);
         while (!leaves.empty()) {
-            int u = leaves.back();
+            int leaf = leaves.back();
             leaves.pop_back();
-            removed[u] = true;
-            for (int w : adj[u]) {
-                if (!removed[w] && --deg[w] == 1) leaves.push_back(w);
+            removed[leaf] = true;
+            for (int neighbour : adj[leaf]) {
+                if (!removed[neighbour]) {
+                    deg[neighbour]--;
+                    if (deg[neighbour] == 1) leaves.push_back(neighbour);
+                }
             }
         }
+        // A node that never had an edge is still here too, so ask for two neighbours.
+        vector<int> triangle;
+        for (int i = 0; i < n; i++)
+            if (!removed[i] && deg[i] >= 2) triangle.push_back(i);
         vector<int> dist(n, -1);
-        queue<int> q;
-        for (int i = 0; i < n; i++) {
-            if (!removed[i] && deg[i] >= 2) {
-                dist[i] = 0;
-                q.push(i);
-            }
+        queue<int> queue;
+        for (int i : triangle) {
+            dist[i] = 0;
+            queue.push(i);
         }
-        while (!q.empty()) {
-            int u = q.front();
-            q.pop();
-            for (int w : adj[u]) {
-                if (dist[w] == -1) {
-                    dist[w] = dist[u] + 1;
-                    q.push(w);
+        while (!queue.empty()) {
+            int node = queue.front();
+            queue.pop();
+            for (int near : adj[node]) {
+                if (dist[near] == -1) {
+                    dist[near] = dist[node] + 1;
+                    queue.push(near);
                 }
             }
         }
