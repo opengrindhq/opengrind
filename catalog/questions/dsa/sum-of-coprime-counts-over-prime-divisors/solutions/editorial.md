@@ -44,9 +44,10 @@ Each pair of an `m` and one of its primes comes up exactly once. So 4 gets one a
 
 ### Where it goes wrong
 
-- **Forgetting `x + 1`.** Adding `phi[x]` alone gives `[0, 1]` for `n = 2`. The answer is `[0, 2]`.
-- **Handing out too early.** Adding to the sums inside the first loop reads `phi[3]` before 3 has taken its share. For `n = 6` the last value comes out as 6. The answer is 5.
-- **Taking the share from `x`.** With `phi[x] -= x / p`, 6 loses 3 and then 2, and ends at 1, not 2. It first shows at `n = 12`, where the last value comes out as 5. The answer is 6.
+- **Forgetting `x + 1`.** Adding `phi[x]` alone gives `[0, 1]` for `n = 2`. The answer is `[0, 2]`, as the test `two` checks.
+- **Counting a prime every time it divides `m`.** 4 has the prime 2 once, though 2 divides it twice. The test `repeated-prime-trap` ends in 2, and this mistake ends in 4.
+- **Handing out too early.** Adding to the sums inside the first loop reads `phi[3]` before 3 has taken its share. On `example-2` the last value comes out as 6. The answer is 5.
+- **Taking the share from `x`.** With `phi[x] -= x / p`, 6 loses 3 and then 2, and ends at 1, not 2. It first shows at `n = 12`, the test `twelve`: the last value comes out as 5. The answer is 6.
 
 ### Cost
 
