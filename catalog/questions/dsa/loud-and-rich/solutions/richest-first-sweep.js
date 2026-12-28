@@ -11,7 +11,7 @@ function loudAndRich(richer, quiet) {
         below[a].push(b);
         waiting[b]++;
     }
-    const answer = Array.from({ length: n }, (_, i) => i);
+    const answer = Array.from({ length: n }, (_, i) => i); // the quietest person found so far
     // A person is ready once every richer person above them has been processed.
     const ready = [];
     for (let i = 0; i < n; i++) {
@@ -19,8 +19,10 @@ function loudAndRich(richer, quiet) {
     }
     for (let head = 0; head < ready.length; head++) {
         const a = ready[head];
+        const name = answer[a]; // final, since everyone above a has been processed
         for (const b of below[a]) {
-            if (quiet[answer[a]] < quiet[answer[b]]) answer[b] = answer[a];
+            const held = answer[b];
+            if (quiet[name] < quiet[held]) answer[b] = name;
             if (--waiting[b] === 0) ready.push(b);
         }
     }

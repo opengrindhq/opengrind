@@ -9,7 +9,7 @@ class Solution {
             waiting[pair[1]]++;
         }
         int[] answer = new int[n];
-        for (int i = 0; i < n; i++) answer[i] = i;
+        for (int i = 0; i < n; i++) answer[i] = i; // the quietest person found so far
         // A person is ready once every richer person above them has been processed.
         int[] ready = new int[n];
         int tail = 0;
@@ -18,8 +18,10 @@ class Solution {
         }
         for (int head = 0; head < tail; head++) {
             int a = ready[head];
+            int name = answer[a]; // final, since everyone above a has been processed
             for (int b : below.get(a)) {
-                if (quiet[answer[a]] < quiet[answer[b]]) answer[b] = answer[a];
+                int held = answer[b];
+                if (quiet[name] < quiet[held]) answer[b] = name;
                 if (--waiting[b] == 0) ready[tail++] = b;
             }
         }
