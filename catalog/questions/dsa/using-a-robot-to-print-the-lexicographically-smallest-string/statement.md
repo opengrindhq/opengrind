@@ -1,11 +1,15 @@
-Consider a string `s`. A robot begins with an empty holding area `t`, and it keeps taking one of these two actions until both `s` and `t` are empty:
+A robot has a string `s`, an empty string `t` as its holding area, and a blank sheet of paper. It repeats these two actions, in any order it likes, until both `s` and `t` are empty:
 
-- Take the first letter of `s` and place it at the end of `t`.
-- Take the last letter of `t` and write it on paper.
+- **Take:** remove the first letter of `s` and add it to the end of `t`.
+- **Write:** remove the last letter of `t` and write it on the paper, after the letters already there.
 
-Return the smallest string the robot can write on paper. Compare strings the usual dictionary way, letter by letter.
+Return the smallest string the robot can write, in dictionary order.
+
+The picture shows one way to do it for `s = "cab"`. It writes `"abc"`, the smallest string possible.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= s.length <= 10^5`
-- `s` consists of lowercase English letters only.
+- `s` has only lowercase English letters. Letters may repeat.

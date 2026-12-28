@@ -1,14 +1,25 @@
 class Solution {
+    private char[] smallestFromEach(String s) {
+        int n = s.length();
+        char[] smallest = new char[n + 1];
+        smallest[n] = '{';  // sorts after every lowercase letter
+        for (int j = n - 1; j >= 0; j--) {
+            char later = smallest[j + 1];
+            smallest[j] = (char) Math.min(s.charAt(j), later);
+        }
+        return smallest;
+    }
+
     public String robotWithString(String s) {
         int n = s.length();
-        char[] suffixMin = new char[n + 1];
-        suffixMin[n] = '{';  // sorts after every lowercase letter
-        for (int i = n - 1; i >= 0; i--) suffixMin[i] = (char) Math.min(s.charAt(i), suffixMin[i + 1]);
+        char[] suffixMin = smallestFromEach(s);
         Deque<Character> holding = new ArrayDeque<>();
         StringBuilder paper = new StringBuilder();
         for (int i = 0; i < n; i++) {
-            holding.push(s.charAt(i));
-            while (!holding.isEmpty() && holding.peek() <= suffixMin[i + 1]) {
+            char letter = s.charAt(i);
+            char smallestLeft = suffixMin[i + 1];  // the smallest letter still to come
+            holding.push(letter);
+            while (!holding.isEmpty() && holding.peek() <= smallestLeft) {
                 paper.append(holding.pop());
             }
         }
