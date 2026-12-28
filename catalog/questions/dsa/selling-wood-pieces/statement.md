@@ -1,8 +1,14 @@
-A rectangular piece of wood is `m` units tall and `n` units wide. You can cut it straight across its whole height, or straight across its whole width, which splits it into two smaller pieces. Each piece you get can be cut the same way, and you can make as many cuts as you like.
+You have a rectangular piece of wood, `m` units tall and `n` units wide. A cut goes straight across a whole piece, from side to side or from top to bottom, and leaves two smaller pieces. You can cut those pieces in the same way, as many times as you like.
 
-You are given `prices`, where `[h, w, price]` means a piece `h` tall and `w` wide sells for `price`. You may sell as many pieces of one shape as you can cut, and you don't have to sell every piece. The wood has a grain, so a piece cannot be turned: a piece `h` tall and `w` wide is a different shape from one `w` tall and `h` wide.
+You are also given `prices`. Each entry `[h, w, price]` says that a piece `h` tall and `w` wide sells for `price`. A shape that isn't listed can't be sold. You can sell any number of pieces of the same shape, and you don't have to sell every piece.
+
+The wood has a grain, so a piece can't be turned. A piece 2 tall and 1 wide is a different shape from a piece 1 tall and 2 wide.
 
 Return the most money the wood can earn.
+
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
