@@ -50,4 +50,4 @@ It is tempting to reverse a block only when its full size fits. The picture belo
 
 ### Cost
 
-Each node is counted once and turned at most once. Sizes past the end of the list are never read. So the time is O(n). The array was just as fast. What we save is memory: a few markers and a counter are all we keep, so the extra space is O(1).
+Each node is counted once and turned at most once. Once the nodes run out, the loop stops, and the sizes left over are not walked. So the time is O(n). The array was just as fast. What we save is memory: a few markers and a counter are all we keep, so the extra space is O(1).
