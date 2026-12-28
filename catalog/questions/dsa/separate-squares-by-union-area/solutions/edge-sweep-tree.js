@@ -22,7 +22,7 @@ function separateSquares(squares) {
     for (let i = 0; i < leaves; i++) full[size + i] = xs[i + 1] - xs[i];
     for (let v = size - 1; v >= 1; v--) full[v] = full[2 * v] + full[2 * v + 1];
 
-    const refresh = (v) => {
+    const redo = (v) => {
         if (cnt[v] > 0) {
             cov[v] = full[v];
         } else if (v >= size) {
@@ -32,29 +32,28 @@ function separateSquares(squares) {
         }
     };
 
-    // Add delta to the gaps lo .. hi-1, then refresh every node whose covered width may have changed.
+    // Add delta to the gaps lo .. hi-1, then redo every node whose covered width may have changed.
     const change = (lo, hi, delta) => {
         let left = lo + size, right = hi + size;
-        const first = left, last = right;
         while (left < right) {
             if (left & 1) {
                 cnt[left] += delta;
-                refresh(left);
+                redo(left);
                 left++;
             }
             if (right & 1) {
                 right--;
                 cnt[right] += delta;
-                refresh(right);
+                redo(right);
             }
             left >>= 1;
             right >>= 1;
         }
-        for (let v = first >> 1; v >= 1; v >>= 1) refresh(v);
-        for (let v = (last - 1) >> 1; v >= 1; v >>= 1) refresh(v);
+        for (let v = (lo + size) >> 1; v >= 1; v >>= 1) redo(v);
+        for (let v = (hi + size - 1) >> 1; v >= 1; v >>= 1) redo(v);
     };
 
-    // Sweep the square edges from the bottom up. Between two edge heights the covered width is constant.
+    // Each event is [height, +1 for a bottom edge or -1 for a top edge, first gap, gap after the last].
     const events = [];
     for (const [x, y, side] of squares) {
         const lo = index.get(x), hi = index.get(x + side);
@@ -62,25 +61,34 @@ function separateSquares(squares) {
     }
     events.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]);
 
-    // Each slab is [bottom, top, covered width].
-    const slabs = [];
+    // Sweep a line up through the edges. Between two edge heights the covered width stays the same.
+    const bands = []; // [bottom, top, covered width]
+    let total = 0;
     let i = 0;
     while (i < events.length) {
-        const y = events[i][0];
-        while (i < events.length && events[i][0] === y) {
-            change(events[i][2], events[i][3], events[i][1]);
+        const bottom = events[i][0];
+        while (i < events.length && events[i][0] === bottom) {
+            const [, delta, lo, hi] = events[i];
+            change(lo, hi, delta);
             i++;
         }
-        if (i < events.length) slabs.push([y, events[i][0], cov[1]]);
-    }
-    const total = slabs.reduce((acc, [bottom, top, width]) => acc + width * (top - bottom), 0);
-    let below = 0;
-    for (const [bottom, top, width] of slabs) {
-        const area = width * (top - bottom);
-        if (2 * (below + area) >= total) {
-            return bottom + (total - 2 * below) / (2 * width);
+        if (i < events.length) {
+            const top = events[i][0];
+            const width = cov[1];
+            total += width * (top - bottom);
+            bands.push([bottom, top, width]);
         }
-        below += area;
     }
-    return slabs[slabs.length - 1][1];
+
+    // Climb the bands until half of the covered area is below, then solve inside that band.
+    const half = total / 2;
+    let below = 0;
+    for (const [low, high, covered] of bands) {
+        const gain = covered * (high - low);
+        if (below + gain >= half) {
+            return low + (half - below) / covered;
+        }
+        below += gain;
+    }
+    return bands[bands.length - 1][1];
 }
