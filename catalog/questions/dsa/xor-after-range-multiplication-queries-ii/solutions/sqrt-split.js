@@ -36,8 +36,12 @@ function xorAfterQueries(nums, queries) {
         const mult = new Array(n).fill(1);
         for (const [l, r, v] of group) {
             mult[l] = mulMod(mult[l], v);
-            const after = l + Math.floor((r - l) / k) * k + k;
-            if (after < n) mult[after] = mulMod(mult[after], powMod(v, MOD - 2));
+            const last = l + Math.floor((r - l) / k) * k; // the last index this query multiplies
+            const after = last + k;
+            if (after < n) {
+                const undo = powMod(v, MOD - 2); // v * undo is 1 modulo MOD
+                mult[after] = mulMod(mult[after], undo);
+            }
         }
         for (let i = k; i < n; i++) {
             mult[i] = mulMod(mult[i], mult[i - k]);

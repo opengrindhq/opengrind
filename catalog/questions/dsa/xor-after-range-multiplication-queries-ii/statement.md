@@ -1,8 +1,10 @@
-Start with an array `nums` of integers and a list of queries. Each query is `[l, r, k, v]`.
+You have a list of integers `nums` and a list of queries. Each query is `[l, r, k, v]`.
 
-Run the queries in the given order. For each query, set `idx` to `l`. While `idx` is at most `r`, replace `nums[idx]` with `nums[idx] * v` modulo 1000000007, then add `k` to `idx`.
+A query starts at index `l` and jumps `k` indices at a time, for as long as the index is at most `r`. At every index it lands on, including `l`, it replaces the value with `value * v` modulo 1000000007.
 
-After all queries have run, return the bitwise XOR of every value in `nums`.
+<figure data-figure="question"></figure>
+
+Run all the queries in order. Then return the bitwise XOR of all the values in `nums`.
 
 ## Constraints
 

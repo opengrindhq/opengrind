@@ -18,9 +18,11 @@ def xor_after_queries(nums: list[int], queries: list[list[int]]) -> int:
         mult = [1] * n
         for l, r, v in group:
             mult[l] = mult[l] * v % MOD
-            after = l + (r - l) // k * k + k
+            last = l + (r - l) // k * k  # the last index this query multiplies
+            after = last + k
             if after < n:
-                mult[after] = mult[after] * pow(v, MOD - 2, MOD) % MOD
+                undo = pow(v, MOD - 2, MOD)  # v * undo is 1 modulo MOD
+                mult[after] = mult[after] * undo % MOD
         for i in range(k, n):
             mult[i] = mult[i] * mult[i - k] % MOD
         for i in range(n):
