@@ -27,14 +27,17 @@ function canSortWithGcdSwaps(nums) {
         let x = v;
         while (x > 1) {
             const p = spf[x];
-            parent[find(p)] = find(first);
+            const rootP = find(p), rootFirst = find(first);
+            parent[rootP] = rootFirst;
             while (x % p === 0) x /= p;
         }
     }
     // Each position can be filled only by a value from its own set.
-    const sorted = [...nums].sort((a, b) => a - b);
+    const order = [...nums].sort((a, b) => a - b);
     for (let i = 0; i < nums.length; i++) {
-        if (nums[i] !== sorted[i] && find(spf[nums[i]]) !== find(spf[sorted[i]])) return false;
+        const original = nums[i], target = order[i];
+        const groupNow = find(spf[original]), groupGoal = find(spf[target]);
+        if (original !== target && groupNow !== groupGoal) return false;
     }
     return true;
 }

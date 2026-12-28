@@ -33,15 +33,18 @@ public:
             int x = v;
             while (x > 1) {
                 int p = spf[x];
-                parent[find(p)] = find(first);
+                int rootP = find(p), rootFirst = find(first);
+                parent[rootP] = rootFirst;
                 while (x % p == 0) x /= p;
             }
         }
         // Each position can be filled only by a value from its own set.
-        vector<int> sorted = nums;
-        sort(sorted.begin(), sorted.end());
+        vector<int> order = nums;
+        sort(order.begin(), order.end());
         for (size_t i = 0; i < nums.size(); i++) {
-            if (nums[i] != sorted[i] && find(spf[nums[i]]) != find(spf[sorted[i]])) return false;
+            int original = nums[i], target = order[i];
+            int groupNow = find(spf[original]), groupGoal = find(spf[target]);
+            if (original != target && groupNow != groupGoal) return false;
         }
         return true;
     }

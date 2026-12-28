@@ -1,6 +1,8 @@
-You are given an array of integers `nums`. You may exchange the values at any two positions `i` and `j`, but only when those two values have a common divisor larger than 1.
+You are given an array of integers `nums`. You may swap the values at any two positions, but only when those two values have a common divisor larger than 1.
 
-You may make as many exchanges as you like. Return `true` if the array can end up sorted from smallest to largest by such exchanges, and `false` otherwise.
+You may make as many swaps as you like, or none. Return `true` if some series of swaps puts the array in order from smallest to largest, and `false` if none does. Values may repeat.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

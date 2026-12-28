@@ -6,6 +6,7 @@ def can_sort_with_gcd_swaps(nums: list[int]) -> bool:
         return a
 
     for original, target in zip(nums, sorted(nums)):
-        if original != target and gcd(original, target) == 1:
+        shared = gcd(original, target)
+        if original != target and shared == 1:
             return False
     return True
