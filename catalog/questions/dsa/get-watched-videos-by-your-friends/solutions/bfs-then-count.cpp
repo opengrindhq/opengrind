@@ -27,9 +27,9 @@ public:
             }
         }
         map<string, int> counts;
-        for (int person = 0; person < n; person++) {
-            if (steps[person] != level) continue;
-            set<string> once(watchedVideos[person].begin(), watchedVideos[person].end());
+        for (int who = 0; who < n; who++) {
+            if (steps[who] != level) continue;
+            set<string> once(watchedVideos[who].begin(), watchedVideos[who].end());
             for (const string& video : once) counts[video]++;
         }
         vector<pair<int, string>> ranked;

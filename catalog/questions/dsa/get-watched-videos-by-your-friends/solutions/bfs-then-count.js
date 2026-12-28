@@ -6,7 +6,8 @@
  * @return {string[]}
  */
 function watchedVideosByFriends(watchedVideos, friends, id, level) {
-    const steps = new Array(friends.length).fill(-1);
+    const n = friends.length;
+    const steps = new Array(n).fill(-1);
     steps[id] = 0;
     const queue = [id];
     for (let head = 0; head < queue.length; head++) {
@@ -20,9 +21,9 @@ function watchedVideosByFriends(watchedVideos, friends, id, level) {
         }
     }
     const counts = new Map();
-    for (let person = 0; person < friends.length; person++) {
-        if (steps[person] !== level) continue;
-        for (const video of new Set(watchedVideos[person])) {
+    for (let who = 0; who < n; who++) {
+        if (steps[who] !== level) continue;
+        for (const video of new Set(watchedVideos[who])) {
             counts.set(video, (counts.get(video) || 0) + 1);
         }
     }
