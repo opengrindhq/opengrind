@@ -48,6 +48,6 @@ The last letter's twin has score 2, but only one letter is left. Copying the 2 g
 
 ### Cost
 
-Each read ends in one of two ways. If the letter agrees, the end of the box moves right, and it never moves back. If it differs, that position is finished. So there are at most two reads per position, which is O(n) time. The scores take O(n) space.
+Each read ends in one of two ways. If the letter agrees, the end of the box moves right. It never moves back, so at most `n` reads in the whole run agree. If the letter differs, that position is finished, so at most one read per position differs. That is about 2n reads in all, which is O(n) time. The scores take O(n) space.
 
 The total can be large. For 100,000 equal letters it is 5,000,050,000, which is too big for a 32-bit integer, so add in a 64-bit one.

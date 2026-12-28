@@ -1,4 +1,4 @@
-Build the string `s` one letter at a time, adding each new letter to the front. Call the string after `i` letters `t_i`. So `t_i` is always the last `i` letters of `s`, and the last one, `t_n`, is `s` itself.
+The string `s` has `n` letters. Build it one letter at a time, adding each new letter to the front. Call the string after `i` letters `t_i`. So `t_i` is always the last `i` letters of `s`, and the last one, `t_n`, is `s` itself.
 
 <figure data-figure="question"></figure>
 
