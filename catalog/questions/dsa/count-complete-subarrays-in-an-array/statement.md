@@ -1,6 +1,10 @@
-You get `nums`, a list of positive integers. A stretch is one or more neighboring values, taken in order. Call a stretch complete when it holds exactly as many different values as the whole list does.
+You get `nums`, a list of positive integers. A stretch is one or more neighboring values, taken in order. The whole list is a stretch too.
 
-Return how many complete stretches there are. Two stretches count apart when they begin or end at different positions, even if their values match.
+A stretch is complete when it holds as many different values as the whole list does. Repeats don't add to that number: `[2, 4, 2]` holds two different values.
+
+<figure data-figure="question"></figure>
+
+Return how many complete stretches there are. Count by position: two stretches that begin or end at different places count as two, even when their values match.
 
 ## Constraints
 

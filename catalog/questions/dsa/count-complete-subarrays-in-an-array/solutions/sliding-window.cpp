@@ -17,8 +17,11 @@ public:
                 end++;
             }
             if ((int)counts.size() < need) break;
-            total += n - end + 1;
-            if (--counts[nums[start]] == 0) counts.erase(nums[start]);
+            int first = end - 1;  // where the shortest complete stretch from start ends; every later end works too
+            int works = n - first;
+            total += works;
+            int leaving = nums[start];
+            if (--counts[leaving] == 0) counts.erase(leaving);
         }
         return (int)total;
     }
