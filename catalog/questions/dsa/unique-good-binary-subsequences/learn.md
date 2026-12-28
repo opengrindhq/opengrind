@@ -4,7 +4,7 @@ Dynamic programming over a string, with one count for each possible last bit.
 
 ## Key insight
 
-Put the new bit on the end of every string so far, and add a 1 by itself. That makes every string ending in that bit, the old ones too. So the total replaces the bit's old count.
+Put the new bit on the end of every string so far. If the bit is a 1, add it by itself too. That makes every string ending in that bit, the old ones too. So the total replaces the bit's old count.
 
 ## Questions that lead there
 

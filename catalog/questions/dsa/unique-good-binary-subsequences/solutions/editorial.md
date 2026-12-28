@@ -12,7 +12,7 @@ The picture below runs this on the fourth example. Watch the bottom row: an oran
 
 The set ends with 7 strings. The single `0` makes 8.
 
-This is correct, because every way to keep or delete bits is followed. But when 0 and 1 take turns, the set grows by more than half with each bit. After 40 bits it holds over 260 million strings, and the input can have 100,000 bits. In the worst case this takes O(2^n · n) time and space.
+This is correct, because every way to keep or delete bits is followed. But when 0 and 1 take turns, the set grows by more than half with each bit. After 40 bits of `1010...` it holds over 260 million strings, and the input can have 100,000 bits. In the worst case this takes O(2^n · n) time and space.
 
 ## Count by last bit, one pass
 
