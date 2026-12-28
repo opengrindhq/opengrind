@@ -1,8 +1,10 @@
-You are given `arr`, a list of `N` distinct item weights, and two knapsacks with capacities `w1` and `w2`.
+You are given `arr`, a list of `N` distinct item weights, and two knapsacks. The first can hold a total weight of `w1`, and the second can hold `w2`.
 
-Pack items into the knapsacks. Each item goes whole into the first knapsack, whole into the second, or not at all. No knapsack may hold more than its capacity.
+Each item goes whole into the first knapsack, whole into the second, or into neither. Neither knapsack may hold more than its capacity.
 
-Return the largest total weight of items you can pack.
+Return the largest total weight you can pack into the two knapsacks together, or 0 if no item fits.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

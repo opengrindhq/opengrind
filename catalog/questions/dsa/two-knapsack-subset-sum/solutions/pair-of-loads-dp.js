@@ -11,9 +11,9 @@ function maxPackedWeight(arr, w1, w2) {
         }
     }
     let best = 0;
-    for (let a = 0; a <= w1; a++) {
-        for (let b = 0; b <= w2; b++) {
-            if (reach[a][b]) best = Math.max(best, a + b);
+    for (let first = 0; first <= w1; first++) {
+        for (let second = 0; second <= w2; second++) {
+            if (reach[first][second]) best = Math.max(best, first + second);
         }
     }
     return best;
