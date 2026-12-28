@@ -1,14 +1,16 @@
 class Solution {
     public int maxSubarrays(int[] nums) {
         int count = 0;
-        int current = -1;
+        int current = -1;  // all bits set: the AND of an empty piece
         for (int x : nums) {
-            current &= x;
-            if (current == 0) {
+            int score = current & x;  // what the open piece scores once x joins it
+            if (score == 0) {
                 count++;
                 current = -1;
+            } else {
+                current = score;
             }
         }
-        return Math.max(count, 1);
+        return Math.max(count, 1);  // an unfinished tail joins the last closed piece
     }
 }
