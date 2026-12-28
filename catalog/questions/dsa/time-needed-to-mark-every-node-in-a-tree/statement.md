@@ -6,7 +6,7 @@ For each start node `i`, mark node `i` at time 0 and leave every other node unma
 
 Return `times`, where `times[i]` is the time at which the last node is marked when `i` is the start. Each start is worked out on its own.
 
-The picture shows the first example. The lower left row starts at node 3. Nodes 0 and 2 are marked last, at time 2, so `times[3]` is 2.
+The picture shows the first example. The lower left row shows when each node is marked if node 3 is the start. Nodes 0 and 2 are marked last, at time 2, so `times[3]` is 2.
 
 <figure data-figure="question"></figure>
 
