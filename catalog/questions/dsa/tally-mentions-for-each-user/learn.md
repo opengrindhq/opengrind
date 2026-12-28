@@ -11,7 +11,7 @@ An offline event lasts exactly 60, so its end is known the moment it starts. One
 1. Show `question`. The HERE message comes at 7. Who does it count, and how do you know?
 2. Which of the three kinds of mention needs to know who is online?
 3. For one HERE message and one user, how could you find out from the log alone? What does that cost if you do it every time?
-4. Show `in-order` as far as the log as given. If you go down this log as it stands, what goes wrong at the HERE at 100?
+4. Show `in-order` as far as the log as given. If you go down this log as it stands, does the HERE at 40 know that user 1 has left?
 5. Now show the log in time order, then the shared time. Two events happen at 40. Which must be handled first, and which rule says so?
 6. Show `stretch` as far as the offline bar. User 1 leaves at 40. What is the least you can write down to know, at any later time, if they are online?
 7. Show the two ends. Is user 1 online at exactly 40? At exactly 100? So is the comparison "less than" or "at most"?
