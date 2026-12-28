@@ -8,29 +8,35 @@ class Solution {
             if (parent[i] == -1) root = i;
             else children.get(parent[i]).add(i);
         }
+
+        // An order that lists every parent before its children.
         int[] order = new int[n];
-        int m = 0;
+        int filled = 0;
         Deque<Integer> stack = new ArrayDeque<>();
         stack.push(root);
         while (!stack.isEmpty()) {
-            int u = stack.pop();
-            order[m++] = u;
-            for (int c : children.get(u)) stack.push(c);
+            int v = stack.pop();
+            order[filled++] = v;
+            for (int c : children.get(v)) stack.push(c);
         }
-        long[] subSum = new long[n];
-        long[] subCnt = new long[n];
+
+        // A subtree is a node and everything below it. Each one starts as the node alone.
+        long[] subtreeSum = new long[n];
+        long[] subtreeCount = new long[n];
         for (int i = 0; i < n; i++) {
-            subSum[i] = values[i];
-            subCnt[i] = 1;
+            subtreeSum[i] = values[i];
+            subtreeCount[i] = 1;
         }
         for (int k = n - 1; k >= 0; k--) {
             int u = order[k];
-            long dCnt = subCnt[u] - 1;
-            long dSum = subSum[u] - values[u];
-            if (dCnt > 0 && (long) values[u] * dCnt <= dSum) return "UNSTABLE";
-            if (parent[u] != -1) {
-                subSum[parent[u]] += subSum[u];
-                subCnt[parent[u]] += subCnt[u];
+            // The children have already handed up their subtrees. Leave the node itself out.
+            long sumBelow = subtreeSum[u] - values[u];
+            long countBelow = subtreeCount[u] - 1;
+            long scaled = values[u] * countBelow; // compared with the sum, so nothing is divided
+            if (countBelow > 0 && scaled <= sumBelow) return "UNSTABLE";
+            if (u != root) {
+                subtreeSum[parent[u]] += subtreeSum[u];
+                subtreeCount[parent[u]] += subtreeCount[u];
             }
         }
         return "STABLE";

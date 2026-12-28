@@ -7,20 +7,26 @@ def is_stable(values: list[int], parent: list[int]) -> str:
             root = i
         else:
             children[p].append(i)
+
+    # An order that lists every parent before its children.
     order = []
     stack = [root]
     while stack:
-        u = stack.pop()
-        order.append(u)
-        stack.extend(children[u])
-    sub_sum = list(values)
-    sub_cnt = [1] * n
+        v = stack.pop()
+        order.append(v)
+        stack.extend(children[v])
+
+    # A subtree is a node and everything below it. Each one starts as the node alone.
+    subtree_sum = list(values)
+    subtree_count = [1] * n
     for u in reversed(order):
-        d_cnt = sub_cnt[u] - 1
-        d_sum = sub_sum[u] - values[u]
-        if d_cnt > 0 and values[u] * d_cnt <= d_sum:
+        # The children have already handed up their subtrees. Leave the node itself out.
+        sum_below = subtree_sum[u] - values[u]
+        count_below = subtree_count[u] - 1
+        scaled = values[u] * count_below  # compared with the sum, so nothing is divided
+        if count_below > 0 and scaled <= sum_below:
             return "UNSTABLE"
-        if parent[u] != -1:
-            sub_sum[parent[u]] += sub_sum[u]
-            sub_cnt[parent[u]] += sub_cnt[u]
+        if u != root:
+            subtree_sum[parent[u]] += subtree_sum[u]
+            subtree_count[parent[u]] += subtree_count[u]
     return "STABLE"
