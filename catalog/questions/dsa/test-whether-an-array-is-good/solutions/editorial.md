@@ -1,6 +1,6 @@
 ## Search the totals you can reach
 
-Every number may be picked any number of times, added or taken away. So there are endless choices of picks, and we can't try them all. We need a way to try only a few.
+A pick can be any integer, positive or negative. So there are endless choices of picks, and we can't try them all. We need a way to try only a few.
 
 Think of a pick of 3 as adding the number three times, and a pick of -2 as taking it away twice. Any choice of picks is then a list of single moves, and the order of the moves is up to us. So use this order: when the total is above 0, take a number away. Otherwise, add one.
 

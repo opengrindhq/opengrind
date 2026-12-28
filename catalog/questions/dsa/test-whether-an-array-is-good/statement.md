@@ -1,4 +1,4 @@
-You get an array of positive integers, `nums`. For each number, pick an integer. A pick can be positive, negative or zero. Multiply each number by its pick, then add up all the products.
+You get an array of positive integers, `nums`. Values may repeat. For each number, pick an integer. A pick can be positive, negative or zero. Multiply each number by its pick, then add up all the products.
 
 <figure data-figure="question"></figure>
 
