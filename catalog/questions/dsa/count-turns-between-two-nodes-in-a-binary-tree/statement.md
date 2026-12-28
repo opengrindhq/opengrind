@@ -11,6 +11,8 @@ The label stays the same whether you walk the edge up or down. A turn is a node 
 
 <figure data-figure="question"></figure>
 
+The tree is given in level order, with `null` for a missing child.
+
 Return the number of turns. If `source` and `destination` are the same, the path has no edges, so return 0.
 
 ## Constraints

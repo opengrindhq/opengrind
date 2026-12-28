@@ -12,7 +12,7 @@ Now we have two climbs to the root, but the path may not go that high. Read both
 
 <figure data-figure="drop-shared"></figure>
 
-Then walk along the joined labels and count the neighbours that differ.
+Then walk along the joined labels and count the neighbours that differ. In `L L R L` two pairs differ, at 4 and at 6, so the answer is 2.
 
 ### Cost
 
@@ -50,7 +50,7 @@ On `siblings-trap`, each side has a single edge, so this version finds nothing t
 
 Two more slips give wrong counts on `example-2`:
 
-- **Not reversing the destination's labels.** We note them from the bottom up, but the path goes down there. The wrong pair then meets at the top, and the count is 1, not 2.
+- **Not reversing the destination's labels.** We note them from the bottom up, but the path goes down there. Two `R`s then meet at the top node, so its turn is lost, and the count is 1, not 2.
 - **Labelling an edge by the way you walk it.** Going up from a left child looks like a step to the right, but the edge is still `L`.
 
 ### Cost
