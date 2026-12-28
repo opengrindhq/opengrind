@@ -19,7 +19,8 @@ class Solution {
             if (end > n || pressedKeys.charAt(end - 1) != key) {
                 break;  // no more presses of this key
             }
-            long rest = ways(pressedKeys, end);  // the messages the presses after this letter can spell
+            String letter = pressedKeys.substring(start, end);  // the presses that make the first letter
+            long rest = ways(pressedKeys, end);  // the messages the presses after it can spell
             total += rest;
         }
         long count = total % MOD;

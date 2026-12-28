@@ -17,7 +17,8 @@ function countTexts(pressedKeys) {
             if (end > n || pressedKeys[end - 1] !== pressedKeys[start]) {
                 break;  // no more presses of this key
             }
-            const rest = ways(end);  // the messages the presses after this letter can spell
+            const letter = pressedKeys.slice(start, end);  // the presses that make the first letter
+            const rest = ways(end);  // the messages the presses after it can spell
             total += rest;
         }
         const count = total % MOD;

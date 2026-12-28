@@ -23,7 +23,8 @@ private:
             if (end > n || pressedKeys[end - 1] != pressedKeys[start]) {
                 break;  // no more presses of this key
             }
-            long long rest = ways(pressedKeys, end);  // the messages the presses after this letter can spell
+            string letter = pressedKeys.substr(start, length);  // the presses that make the first letter
+            long long rest = ways(pressedKeys, end);  // the messages the presses after it can spell
             total += rest;
         }
         long long count = total % MOD;
