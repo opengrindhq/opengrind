@@ -12,8 +12,9 @@ def min_zero_array(nums: list[int], queries: list[list[int]]) -> int:
         for j in range(left, right + 1):
             row = reach[j]
             # Downwards, so this query is counted at most once for each position.
-            for s in range(len(row) - 1, val - 1, -1):
-                if row[s - val]:
+            for s in range(nums[j], val - 1, -1):
+                rest = s - val
+                if row[rest]:
                     row[s] = True
         if done():
             return k

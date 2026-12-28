@@ -11,8 +11,11 @@ public:
         for (int j = 0; j < n; j++) reach[j][0] = 1;
         if (allDone(nums, reach)) return 0;
         for (int k = 0; k < (int)queries.size(); k++) {
-            for (int j = queries[k][0]; j <= queries[k][1]; j++) {
-                reach[j] |= reach[j] << queries[k][2];
+            int left = queries[k][0], right = queries[k][1], val = queries[k][2];
+            for (int j = left; j <= right; j++) {
+                bitset<1024> skip = reach[j];
+                bitset<1024> take = reach[j] << val;
+                reach[j] = skip | take;
             }
             if (allDone(nums, reach)) return k + 1;
         }

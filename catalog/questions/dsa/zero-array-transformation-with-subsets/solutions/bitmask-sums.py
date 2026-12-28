@@ -12,7 +12,9 @@ def min_zero_array(nums: list[int], queries: list[list[int]]) -> int:
         return 0
     for k, (left, right, val) in enumerate(queries, start=1):
         for j in range(left, right + 1):
-            reach[j] = (reach[j] | (reach[j] << val)) & limit[j]
+            skip = reach[j]
+            take = reach[j] << val
+            reach[j] = (skip | take) & limit[j]
         if done():
             return k
     return -1
