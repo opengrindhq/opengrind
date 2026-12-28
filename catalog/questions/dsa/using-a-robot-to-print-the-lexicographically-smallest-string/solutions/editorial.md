@@ -28,7 +28,7 @@ This row is called a suffix minimum array. A suffix is the part of a string from
 
 After taking the letter at position `i`, the letters still to come start at `i + 1`. So the code reads `suffix_min[i + 1]`. The picture writes that value under the letter at `i`, as "smallest after it".
 
-Watch the first `b` and `d`. They wait for the `a`, and the `d` keeps the `b` stuck until `c` is on paper.
+Watch the first `b` and `d`. They wait for the `a`. The `d` then waits for `c`, and the `b` stays stuck under it until the `d` leaves.
 
 <figure data-figure="walk"></figure>
 
