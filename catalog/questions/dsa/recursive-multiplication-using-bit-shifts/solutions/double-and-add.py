@@ -1,10 +1,15 @@
 def multiply_mod(m: int, n: int) -> int:
     MOD = 1000000007
 
-    def go(a: int, b: int) -> int:
-        if b == 0:
+    # What `count` copies of `copy` add up to.
+    def add_up(copy: int, count: int) -> int:
+        if count == 0:
             return 0
-        rest = go(a * 2 % MOD, b >> 1)
-        return (rest + a) % MOD if b & 1 else rest
+        spare = copy if count & 1 else 0  # an odd count leaves one copy with no partner
+        doubled = (copy << 1) % MOD  # what every pair is worth
+        pairs = count >> 1
+        rest = add_up(doubled, pairs)
+        total = (rest + spare) % MOD
+        return total
 
-    return go(m % MOD, n)
+    return add_up(m % MOD, n)

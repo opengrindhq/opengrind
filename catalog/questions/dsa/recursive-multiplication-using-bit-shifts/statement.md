@@ -1,6 +1,10 @@
-Multiply two positive integers, `m` and `n`, without using the multiplication or division operators. Use only addition, subtraction and bit shifts, and use as few operations as you can. Build the product recursively.
+Multiply two positive integers, `m` and `n`, without the multiplication or division operators. Use only addition, subtraction and bit shifts, and as few operations as you can. Build the product recursively.
 
-Return the product of `m` and `n` modulo 1000000007. The tests check only the returned value, not how many operations you use or whether you recurse. Reducing modulo 1000000007 is allowed.
+<figure data-figure="question"></figure>
+
+Return the product modulo 1000000007. You may use the remainder operator, `%`, for that step.
+
+The tests check only the returned value. They don't count your operations or check that you recurse.
 
 ## Constraints
 
