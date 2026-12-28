@@ -8,11 +8,12 @@ function surfaceArea(grid) {
             if (v === 0) {
                 continue;
             }
-            total += 2;
+            total += 2;  // top and bottom
             for (const [di, dj] of dirs) {
                 const ni = i + di, nj = j + dj;
                 const neighbour = (ni >= 0 && ni < n && nj >= 0 && nj < n) ? grid[ni][nj] : 0;
-                total += Math.max(0, v - neighbour);
+                const exposed = Math.max(0, v - neighbour);  // the part of this wall that rises above the neighbour
+                total += exposed;
             }
         }
     }
