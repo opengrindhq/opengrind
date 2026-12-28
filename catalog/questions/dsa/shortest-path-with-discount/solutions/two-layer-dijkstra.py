@@ -15,10 +15,12 @@ def shortest_with_discount(n: int, edges: list[list[int]]) -> int:
         if d > dist[u][used]:
             continue
         for v, w in adj[u]:
-            if d + w < dist[v][used]:
-                dist[v][used] = d + w
-                heapq.heappush(heap, (d + w, v, used))
-            if used == 0 and d + w // 2 < dist[v][1]:
-                dist[v][1] = d + w // 2
-                heapq.heappush(heap, (d + w // 2, v, 1))
+            full = d + w
+            if full < dist[v][used]:
+                dist[v][used] = full
+                heapq.heappush(heap, (full, v, used))
+            half = d + w // 2
+            if used == 0 and half < dist[v][1]:
+                dist[v][1] = half
+                heapq.heappush(heap, (half, v, 1))
     return int(min(dist[n]))

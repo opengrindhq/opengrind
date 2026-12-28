@@ -8,10 +8,10 @@ class Solution {
         long[][] dist = new long[n + 1][2];
         for (long[] row : dist) Arrays.fill(row, INF);
         dist[1][0] = 0;
-        PriorityQueue<long[]> pq = new PriorityQueue<>((x, y) -> Long.compare(x[0], y[0]));
-        pq.add(new long[]{0, 1, 0});
-        while (!pq.isEmpty()) {
-            long[] cur = pq.poll();
+        PriorityQueue<long[]> heap = new PriorityQueue<>((x, y) -> Long.compare(x[0], y[0]));
+        heap.add(new long[]{0, 1, 0});
+        while (!heap.isEmpty()) {
+            long[] cur = heap.poll();
             long d = cur[0];
             int u = (int) cur[1];
             int used = (int) cur[2];
@@ -19,13 +19,15 @@ class Solution {
             for (int[] e : adj[u]) {
                 int v = e[0];
                 long w = e[1];
-                if (d + w < dist[v][used]) {
-                    dist[v][used] = d + w;
-                    pq.add(new long[]{d + w, v, used});
+                long full = d + w;
+                if (full < dist[v][used]) {
+                    dist[v][used] = full;
+                    heap.add(new long[]{full, v, used});
                 }
-                if (used == 0 && d + w / 2 < dist[v][1]) {
-                    dist[v][1] = d + w / 2;
-                    pq.add(new long[]{d + w / 2, v, 1});
+                long half = d + w / 2;
+                if (used == 0 && half < dist[v][1]) {
+                    dist[v][1] = half;
+                    heap.add(new long[]{half, v, 1});
                 }
             }
         }

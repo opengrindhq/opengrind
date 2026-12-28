@@ -38,9 +38,10 @@ function shortestWithDiscount(n, edges) {
         const [d, u, used] = pop();
         if (d > dist[u][used]) continue;
         for (const [v, w] of adj[u]) {
-            if (d + w < dist[v][used]) {
-                dist[v][used] = d + w;
-                push([d + w, v, used]);
+            const full = d + w;
+            if (full < dist[v][used]) {
+                dist[v][used] = full;
+                push([full, v, used]);
             }
             const half = d + Math.floor(w / 2);
             if (used === 0 && half < dist[v][1]) {

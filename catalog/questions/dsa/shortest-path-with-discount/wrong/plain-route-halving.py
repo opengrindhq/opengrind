@@ -24,6 +24,7 @@ def shortest_with_discount(n: int, edges: list[list[int]]) -> int:
     v = n
     while v != 1:
         u, w = prev[v]
-        best = min(best, dist[n] - w + w // 2)
+        cost = dist[n] - w + w // 2
+        best = min(best, cost)
         v = u
     return int(best)
