@@ -22,7 +22,7 @@ Every turn takes exactly one flower, so a field with `x + y` flowers lasts `x + 
 
 ## Traps
 
-- **Looking for clever play.** Nobody can change who takes the last flower. Ask them to try to make Ben win with 2 flowers on one side and 3 on the other, then put the two games of the last-turn picture beside it.
+- **Looking for clever play.** Nobody can change who takes the last flower. A common guess is that Ben wins only when the two sides are equal, by copying Ana on the other side. Ask them to try to make Ben win with 2 flowers on one side and 3 on the other, then put the two games of the last-turn picture beside it. Let them run `example-2`.
 - **Counting even totals.** It gives the right answer on the first example by chance. Ask who takes the last of three flowers. Let them run `one-by-three`.
 - **Losing the extra odd value.** From 1 to an odd number there is one more odd value than even. Halving and rounding down for both drops it. Let them run `example-3`.
 - **Counting fields with an empty side.** The boxes in row 0 and column 0 are not pairs to count. Let them run `example-1`.
