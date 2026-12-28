@@ -8,8 +8,6 @@ For each string `arr[i]`, find its shortest substring that no other string in `a
 
 Return a list of `n` answers, one for each string in `arr`, in the same order.
 
-The picture shows the strings of the first example.
-
 <figure data-figure="question"></figure>
 
 ## Constraints
