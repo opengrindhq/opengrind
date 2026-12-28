@@ -44,4 +44,4 @@ Call the count of numbers `n` and the most values one stretch can make `V`. Ther
 
 Values can pass 32 bits, since sixteen nines multiply to about 1.85 × 10¹⁵. Use 64-bit integers.
 
-No answer is above 1001, so you may also drop every larger value, which keeps `V` small. A large value can only come back down by being multiplied by 0. That gives 0, and the stretch can make that 0 without large values. Add the numbers between times signs first, which gives at most 135. Then multiply outward from the zero.
+No answer is above 1001, so you may also drop every larger value, which keeps `V` small. A large value can only come back down by being multiplied by 0. That gives 0, and the stretch can make that 0 without large values. Start from the part that makes 0. Add the other numbers between times signs first, which gives at most 135 each time. Then multiply outward from that 0.
