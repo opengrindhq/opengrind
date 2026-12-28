@@ -2,19 +2,19 @@ class Solution {
     public String arrangeWords(String text) {
         String[] words = text.split(" ");
         int longest = 0;
-        for (String w : words) longest = Math.max(longest, w.length());
-        // Words go into the bucket for their length in reading order, so equal-length words keep their order.
+        for (String word : words) longest = Math.max(longest, word.length());
         List<List<String>> buckets = new ArrayList<>();
-        for (int i = 0; i <= longest; i++) buckets.add(new ArrayList<>());
-        for (String w : words) buckets.get(w.length()).add(w.toLowerCase());
-        StringBuilder sb = new StringBuilder();
-        for (List<String> bucket : buckets) {
-            for (String w : bucket) {
-                if (sb.length() > 0) sb.append(' ');
-                sb.append(w);
-            }
+        for (int size = 0; size <= longest; size++) buckets.add(new ArrayList<>());
+        // Words go into the bucket for their length in reading order, so equal-length words keep their order.
+        for (String word : words) {
+            int length = word.length();
+            String lowered = word.toLowerCase();
+            buckets.get(length).add(lowered);
         }
-        sb.setCharAt(0, Character.toUpperCase(sb.charAt(0)));
-        return sb.toString();
+        List<String> ordered = new ArrayList<>();
+        for (int size = 1; size <= longest; size++) ordered.addAll(buckets.get(size));
+        String sentence = String.join(" ", ordered);
+        String result = Character.toUpperCase(sentence.charAt(0)) + sentence.substring(1);
+        return result;
     }
 }
