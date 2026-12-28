@@ -1,8 +1,10 @@
-A list `arr` holds `N` integers, numbered from 1 to `N`.
+You are given a list `arr` of `N` integers. Its positions are numbered from 1 to `N`.
 
-Look for a run of neighbouring entries. A run qualifies when the gap between its biggest and smallest entry is larger than the number of entries it holds.
+A block is one or more neighbouring entries. A block qualifies when its largest entry minus its smallest entry is greater than the number of entries in the block.
 
-Return `[start, end]`, the first and last position of one qualifying run. Any qualifying run is accepted. If no run qualifies, return `[-1, -1]`.
+<figure data-figure="question"></figure>
+
+Return `[start, end]`, the first and last position of a block that qualifies. If several blocks qualify, any one of them is accepted. If none does, return `[-1, -1]`.
 
 ## Constraints
 

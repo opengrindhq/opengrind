@@ -1,15 +1,19 @@
 def find_subarray(arr: list[int]) -> list[int]:
     n = len(arr)
-    lo = 0  # earlier position with the smallest value minus position
-    hi = 0  # earlier position with the largest value plus position
+    lo, lowest = 0, arr[0]  # earlier index with the smallest value minus index
+    hi, highest = 0, arr[0]  # earlier index with the largest value plus index
     for j in range(1, n):
-        # arr[j] - arr[i] > j - i + 1 is the same as (arr[j] - j) - (arr[i] - i) >= 2.
-        if arr[j] - j - (arr[lo] - lo) >= 2:
+        minus = arr[j] - j
+        plus = arr[j] + j
+        # arr[j] - arr[lo] > j - lo + 1 says the same as rise >= 2
+        rise = minus - lowest
+        fall = highest - plus
+        if rise >= 2:
             return [lo + 1, j + 1]
-        if arr[hi] + hi - (arr[j] + j) >= 2:
+        if fall >= 2:
             return [hi + 1, j + 1]
-        if arr[j] - j < arr[lo] - lo:
-            lo = j
-        if arr[j] + j > arr[hi] + hi:
-            hi = j
+        if minus < lowest:
+            lo, lowest = j, minus
+        if plus > highest:
+            hi, highest = j, plus
     return [-1, -1]
