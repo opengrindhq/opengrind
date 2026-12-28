@@ -26,7 +26,8 @@ def find_subtree_sizes(parent: list[int], s: str) -> list[int]:
         stack.extend(children[v])
 
     size = [1] * n
-    for v in reversed(order):
-        if parent[v] != -1:
-            size[parent[v]] += size[v]
+    for u in reversed(order):
+        above = parent[u]
+        if above != -1:
+            size[above] += size[u]
     return size

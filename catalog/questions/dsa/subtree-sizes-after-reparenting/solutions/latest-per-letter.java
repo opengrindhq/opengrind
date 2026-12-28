@@ -18,7 +18,9 @@ class Solution {
             int v = stack.pop();
             if (v < 0) {
                 int node = ~v;
-                latest[s.charAt(node) - 'a'] = saved[node];
+                int c = s.charAt(node) - 'a';
+                int nearest = saved[node];
+                latest[c] = nearest;  // put back what this node replaced
                 continue;
             }
             int c = s.charAt(v) - 'a';
@@ -34,8 +36,9 @@ class Solution {
         int[] size = new int[n];
         Arrays.fill(size, 1);
         for (int k = n - 1; k >= 0; k--) {
-            int v = order[k];
-            if (newParent[v] != -1) size[newParent[v]] += size[v];
+            int u = order[k];
+            int above = newParent[u];
+            if (above != -1) size[above] += size[u];
         }
         return size;
     }

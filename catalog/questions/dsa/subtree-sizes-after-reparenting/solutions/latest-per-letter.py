@@ -14,7 +14,9 @@ def find_subtree_sizes(parent: list[int], s: str) -> list[int]:
         v = stack.pop()
         if v < 0:
             node = ~v
-            latest[ord(s[node]) - 97] = saved[node]
+            c = ord(s[node]) - 97
+            nearest = saved[node]
+            latest[c] = nearest  # put back what this node replaced
             continue
         c = ord(s[v]) - 97
         nearest = latest[c]
@@ -27,7 +29,8 @@ def find_subtree_sizes(parent: list[int], s: str) -> list[int]:
 
     # A node's new parent was above it in the walk, so going backwards finishes every child before its parent.
     size = [1] * n
-    for v in reversed(order):
-        if new_parent[v] != -1:
-            size[new_parent[v]] += size[v]
+    for u in reversed(order):
+        above = new_parent[u]
+        if above != -1:
+            size[above] += size[u]
     return size
