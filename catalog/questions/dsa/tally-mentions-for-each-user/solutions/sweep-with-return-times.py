@@ -7,7 +7,8 @@ def count_mentions(number_of_users: int, events: list[list[str]]) -> list[int]:
     for kind, timestamp, payload in ordered:
         now = int(timestamp)
         if kind == "OFFLINE":
-            back_online_at[int(payload)] = now + 60
+            user = int(payload)
+            back_online_at[user] = now + 60
         elif payload == "ALL":
             mentions = [count + 1 for count in mentions]
         elif payload == "HERE":
