@@ -2,7 +2,7 @@ You are given a text `s` and a pattern `p`. The pattern contains exactly two sta
 
 The stars cut `p` into three pieces: the letters before the first star, the letters between the stars, and the letters after the second star. Any of these pieces can be empty.
 
-A substring of `s`, a run of letters that sit side by side, fits the pattern when it reads as the first piece, any run of letters, the middle piece, any run of letters, then the last piece. The pieces can't share a letter.
+A substring of `s`, a run of letters that sit side by side, fits the pattern when it reads as the first piece, any run of letters, the middle piece, any run of letters, then the last piece. No letter of `s` can belong to two pieces.
 
 <figure data-figure="question"></figure>
 

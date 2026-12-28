@@ -64,13 +64,14 @@ private:
 
         int kept = 0;
         for (int place = 0; place < n; place++) {
-            int matched = kept;
+            int before = kept;
+            int matched = before;
             while (matched > 0 && text[place] != piece[matched]) matched = fail[matched - 1];
             if (text[place] == piece[matched]) matched++;
-            int start = place - matched + 1;
-            if (matched == m) hits[start] = true;
             // The next copy may begin inside a full one, so keep the letters that can belong to both.
             kept = matched == m ? fail[m - 1] : matched;
+            int start = place - matched + 1;
+            if (matched == m) hits[start] = true;
         }
         return hits;
     }

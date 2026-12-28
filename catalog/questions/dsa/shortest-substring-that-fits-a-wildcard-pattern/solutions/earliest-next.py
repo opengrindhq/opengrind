@@ -53,14 +53,14 @@ def occurrences(text, piece):
     hits = [False] * (n + 2)
     kept = 0
     for place in range(n):
-        matched = kept
+        matched = before = kept
         while matched and text[place] != piece[matched]:
             matched = fail[matched - 1]
         if text[place] == piece[matched]:
             matched += 1
+        # The next copy may begin inside a full one, so keep the letters that can belong to both.
+        kept = fail[m - 1] if matched == m else matched
         start = place - matched + 1
         if matched == m:
             hits[start] = True
-        # The next copy may begin inside a full one, so keep the letters that can belong to both.
-        kept = fail[m - 1] if matched == m else matched
     return hits

@@ -52,13 +52,14 @@ function occurrences(text, piece) {
 
   let kept = 0;
   for (let place = 0; place < n; place++) {
-    let matched = kept;
+    const before = kept;
+    let matched = before;
     while (matched > 0 && text[place] !== piece[matched]) matched = fail[matched - 1];
     if (text[place] === piece[matched]) matched++;
-    const start = place - matched + 1;
-    if (matched === m) hits[start] = true;
     // The next copy may begin inside a full one, so keep the letters that can belong to both.
     kept = matched === m ? fail[m - 1] : matched;
+    const start = place - matched + 1;
+    if (matched === m) hits[start] = true;
   }
   return hits;
 }
