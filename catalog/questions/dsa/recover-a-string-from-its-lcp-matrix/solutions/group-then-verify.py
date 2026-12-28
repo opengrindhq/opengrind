@@ -1,24 +1,28 @@
 def find_the_string(lcp):
     n = len(lcp)
-    group = [-1] * n
-    groups = 0
+    word = ["?"] * n
+    letters = 0
+    # A position without a letter gets the smallest unused one, and so does every position that must match it.
     for i in range(n):
-        if group[i] < 0:
-            if groups == 26:
+        if word[i] == "?":
+            if letters == 26:
                 return ""
-            group[i] = groups
+            letter = chr(97 + letters)
+            letters += 1
+            word[i] = letter
             for j in range(i + 1, n):
-                if group[j] < 0 and lcp[i][j] > 0:
-                    group[j] = groups
-            groups += 1
-    # Rebuild the table from this word, from the end back, and compare every row with the input.
+                if word[j] == "?" and lcp[i][j] > 0:
+                    word[j] = letter
+    # Rebuild the table from this word, last row first, and compare every row with the input.
     below = [0] * (n + 1)
-    for i in range(n - 1, -1, -1):
+    for r in range(n - 1, -1, -1):
         row = [0] * (n + 1)
-        for j in range(n - 1, -1, -1):
-            if group[i] == group[j]:
-                row[j] = below[j + 1] + 1
-        if row[:n] != lcp[i]:
+        for c in range(n - 1, -1, -1):
+            if word[r] == word[c]:
+                after = below[c + 1]
+                shared = after + 1
+                row[c] = shared
+        if row[:n] != lcp[r]:
             return ""
         below = row
-    return "".join(chr(97 + g) for g in group)
+    return "".join(word)

@@ -1,6 +1,10 @@
-A word of `n` lowercase English letters has an LCP table: an `n` by `n` grid. Entry `[i][j]` counts how many leading letters the suffix starting at position `i` shares with the suffix starting at position `j`. Positions are 0-indexed.
+Take a word of `n` lowercase English letters. The suffix at position `i` is the part of the word from position `i` to the end. Positions count from 0.
 
-Given `lcp`, return the word that comes first in alphabetical order among all words whose LCP table is exactly `lcp`. If no word has that table, return an empty string.
+The word's LCP table is an `n` by `n` grid. LCP stands for longest common prefix. Entry `[i][j]` is how many letters the suffixes at `i` and `j` share, counted from their first letters until they differ or one ends. In `aba`, the suffixes at 0 and 2 are `aba` and `a`. They share 1 letter, so entry `[0][2]` is 1.
+
+<figure data-figure="question"></figure>
+
+You are given a grid `lcp`. Return the word whose LCP table is exactly `lcp`. If several words fit, return the one that comes first in alphabetical order. If none does, return an empty string.
 
 ## Constraints
 

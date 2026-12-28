@@ -1,28 +1,33 @@
 function findTheString(lcp) {
   const n = lcp.length;
-  const group = new Array(n).fill(-1);
-  let groups = 0;
+  const word = new Array(n).fill("?");
+  let letters = 0;
+  // A position without a letter gets the smallest unused one, and so does every position that must match it.
   for (let i = 0; i < n; i++) {
-    if (group[i] >= 0) continue;
-    if (groups === 26) return "";
-    group[i] = groups;
+    if (word[i] !== "?") continue;
+    if (letters === 26) return "";
+    const letter = String.fromCharCode(97 + letters);
+    letters++;
+    word[i] = letter;
     for (let j = i + 1; j < n; j++) {
-      if (group[j] < 0 && lcp[i][j] > 0) group[j] = groups;
+      if (word[j] === "?" && lcp[i][j] > 0) word[j] = letter;
     }
-    groups++;
   }
+  // Rebuild the table from this word, last row first, and compare every row with the input.
   let below = new Array(n + 1).fill(0);
-  for (let i = n - 1; i >= 0; i--) {
+  for (let r = n - 1; r >= 0; r--) {
     const row = new Array(n + 1).fill(0);
-    for (let j = n - 1; j >= 0; j--) {
-      if (group[i] === group[j]) row[j] = below[j + 1] + 1;
+    for (let c = n - 1; c >= 0; c--) {
+      if (word[r] === word[c]) {
+        const after = below[c + 1];
+        const shared = after + 1;
+        row[c] = shared;
+      }
     }
-    for (let j = 0; j < n; j++) {
-      if (row[j] !== lcp[i][j]) return "";
+    for (let c = 0; c < n; c++) {
+      if (row[c] !== lcp[r][c]) return "";
     }
     below = row;
   }
-  let word = "";
-  for (let i = 0; i < n; i++) word += String.fromCharCode(97 + group[i]);
-  return word;
+  return word.join("");
 }
