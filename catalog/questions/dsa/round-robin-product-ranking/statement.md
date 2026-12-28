@@ -1,13 +1,16 @@
-You have a list of companies, numbered from 0. Each company lists some products, and each product has a rating, which is a whole number.
+You are given a list of companies, numbered from 0. Each company is a list of its products' ratings, in any order. A rating is a whole number.
 
-First, within each company, order its products from highest rating to lowest.
+Products are taken in rounds. In each round, visit the companies in order, starting from company 0. Each company gives the product with the highest rating it has left. A company with no products left is skipped.
 
-Then take products in rounds. In each round, visit the companies in order, from company 0 up to the last one. From each company that still has products left, take its next product. Companies with no products left are skipped. Keep going until every product has been taken.
+Keep going until every product has been taken. Return the ratings in the order the products were taken.
 
-Return the ratings of the products in the order they were taken.
+<figure data-figure="question"></figure>
+
+A company may have no products at all, and ratings may repeat. If no company has any products, return an empty list.
 
 ## Constraints
 
 - `1 <= companies.length <= 1000`
-- `0 <= companies[i].length`, and the total number of products across all companies is at most 100000
-- `0 <= rating <= 10000`
+- `0 <= companies[i].length`
+- The total number of products across all companies is at most 100,000.
+- `0 <= companies[i][j] <= 10000`

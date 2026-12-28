@@ -19,7 +19,10 @@ public:
         while (!turns.empty()) {
             int i = turns.front();
             turns.pop();
-            out.push_back(lists[i][taken[i]++]);
+            int place = taken[i];
+            int product = lists[i][place];
+            out.push_back(product);
+            taken[i]++;
             if (taken[i] < (int)lists[i].size()) turns.push(i);
         }
         return out;
