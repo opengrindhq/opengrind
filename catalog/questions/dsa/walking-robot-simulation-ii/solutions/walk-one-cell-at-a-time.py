@@ -1,5 +1,6 @@
 class Robot:
     DIRS = [(1, 0), (0, 1), (-1, 0), (0, -1)]  # East, North, West, South: counterclockwise order
+    NAMES = ["East", "North", "West", "South"]
 
     def __init__(self, width, height):
         self.w = width
@@ -11,8 +12,10 @@ class Robot:
     def step(self, num):
         for _ in range(num):
             dx, dy = self.DIRS[self.d]
-            if not (0 <= self.x + dx < self.w and 0 <= self.y + dy < self.h):
-                self.d = (self.d + 1) % 4
+            ahead_x = self.x + dx
+            ahead_y = self.y + dy
+            if not (0 <= ahead_x < self.w and 0 <= ahead_y < self.h):
+                self.d = (self.d + 1) % 4  # blocked: turn, then take the step the new way
                 dx, dy = self.DIRS[self.d]
             self.x += dx
             self.y += dy
@@ -21,4 +24,4 @@ class Robot:
         return [self.x, self.y]
 
     def get_dir(self):
-        return ["East", "North", "West", "South"][self.d]
+        return self.NAMES[self.d]

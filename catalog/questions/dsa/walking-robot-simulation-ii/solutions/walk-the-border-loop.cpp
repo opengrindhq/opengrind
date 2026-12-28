@@ -3,49 +3,61 @@
 using namespace std;
 
 class Robot {
-    int w, h, loop;
+    int right, top, loop;
+    int corner1, corner2, corner3;  // the step count at three of the corners, in walking order
     int s = 0;  // steps taken around the border; 0 is the start cell
     bool moved = false;
 
     // The cell and facing direction after s steps around the border.
-    void locate(int& x, int& y, string& dir) const {
+    void locate(int& x, int& y, string& facing) const {
         if (s == 0) {
             x = 0; y = 0;
-            dir = moved ? "South" : "East";
-        } else if (s <= w - 1) {
+            facing = moved ? "South" : "East";
+        } else if (s <= corner1) {
             x = s; y = 0;
-            dir = "East";
-        } else if (s <= w + h - 2) {
-            x = w - 1; y = s - (w - 1);
-            dir = "North";
-        } else if (s <= 2 * w + h - 3) {
-            x = w - 1 - (s - (w + h - 2)); y = h - 1;
-            dir = "West";
+            facing = "East";
+        } else if (s <= corner2) {
+            int past = s - corner1;
+            x = right; y = past;
+            facing = "North";
+        } else if (s <= corner3) {
+            int past = s - corner2;
+            x = right - past; y = top;
+            facing = "West";
         } else {
-            x = 0; y = h - 1 - (s - (2 * w + h - 3));
-            dir = "South";
+            int past = s - corner3;
+            x = 0; y = top - past;
+            facing = "South";
         }
     }
 
 public:
-    Robot(int width, int height) : w(width), h(height), loop(2 * (width + height) - 4) {}
+    Robot(int width, int height) {
+        right = width - 1;
+        top = height - 1;
+        loop = 2 * (width + height) - 4;  // the number of border cells
+        corner1 = right;
+        corner2 = corner1 + top;
+        corner3 = corner2 + right;
+    }
 
     void step(int num) {
-        s = (s + num) % loop;
+        int total = s + num;
+        s = total % loop;
         moved = true;
     }
 
     vector<int> getPos() const {
         int x = 0, y = 0;
-        string dir;
-        locate(x, y, dir);
+        string facing;
+        locate(x, y, facing);
         return {x, y};
     }
 
     string getDir() const {
         int x = 0, y = 0;
-        string dir;
-        locate(x, y, dir);
-        return dir;
+        string facing;
+        locate(x, y, facing);
+        return facing;
     }
 };
