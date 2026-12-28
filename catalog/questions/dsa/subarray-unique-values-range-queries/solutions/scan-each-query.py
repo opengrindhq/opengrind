@@ -1,2 +1,7 @@
 def all_unique_in_ranges(nums: list[int], queries: list[list[int]]) -> list[bool]:
-    return [len(set(nums[l:r + 1])) == r - l + 1 for l, r in queries]
+    answers = []
+    for l, r in queries:
+        length = r - l + 1
+        seen = set(nums[l:r + 1])  # a set keeps each value once
+        answers.append(len(seen) == length)
+    return answers
