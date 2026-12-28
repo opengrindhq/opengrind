@@ -1,4 +1,3 @@
-#include <stack>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -9,45 +8,55 @@ public:
     int countTurns(TreeNode* root, int source, int destination) {
         unordered_map<int, int> parent;
         unordered_map<int, char> side;
-        stack<TreeNode*> todo;
-        todo.push(root);
-        while (!todo.empty()) {
-            TreeNode* node = todo.top();
-            todo.pop();
+        vector<TreeNode*> stack = {root};
+        while (!stack.empty()) {
+            TreeNode* node = stack.back();
+            stack.pop_back();
             if (node->left) {
                 parent[node->left->val] = node->val;
                 side[node->left->val] = 'L';
-                todo.push(node->left);
+                stack.push_back(node->left);
             }
             if (node->right) {
                 parent[node->right->val] = node->val;
                 side[node->right->val] = 'R';
-                todo.push(node->right);
+                stack.push_back(node->right);
             }
         }
-        unordered_set<int> aboveSource{source};
-        int node = source;
-        while (parent.count(node)) {
-            node = parent[node];
-            aboveSource.insert(node);
+
+        // Every node from source up to the root, source included.
+        int value = source;
+        unordered_set<int> aboveSource = {value};
+        while (parent.count(value)) {
+            value = parent[value];
+            aboveSource.insert(value);
         }
+
+        // Climb from destination to the first node that is also above source.
+        int meet = destination;
         vector<char> destLabels;
-        node = destination;
-        while (!aboveSource.count(node)) {
-            destLabels.push_back(side[node]);
-            node = parent[node];
+        while (!aboveSource.count(meet)) {
+            char label = side[meet];
+            meet = parent[meet];
+            destLabels.push_back(label);
         }
-        int meet = node;
-        vector<char> path;
-        node = source;
-        while (node != meet) {
-            path.push_back(side[node]);
-            node = parent[node];
+
+        value = source;
+        vector<char> sourceLabels;
+        while (value != meet) {
+            char label = side[value];
+            value = parent[value];
+            sourceLabels.push_back(label);
         }
-        for (int i = (int)destLabels.size() - 1; i >= 0; i--) path.push_back(destLabels[i]);
+
+        // The path climbs with sourceLabels, then goes down with destLabels reversed.
+        vector<char> path = sourceLabels;
+        path.insert(path.end(), destLabels.rbegin(), destLabels.rend());
         int turns = 0;
         for (size_t i = 1; i < path.size(); i++) {
-            if (path[i] != path[i - 1]) turns++;
+            char before = path[i - 1];
+            char after = path[i];
+            if (before != after) turns++;
         }
         return turns;
     }

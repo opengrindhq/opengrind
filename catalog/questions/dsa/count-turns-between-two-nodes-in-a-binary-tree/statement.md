@@ -1,15 +1,20 @@
-You are given the root of a binary tree and two node values, `source` and `destination`. Node values are distinct, and both values appear in the tree.
+You are given the `root` of a binary tree and two values in it, `source` and `destination`. Count the turns on the path between their nodes.
 
-Every edge joins a node to its left child or to its right child. The path from `source` to `destination` follows edges of the tree. It may climb toward the root and then go back down. Label each edge on the path `L` if it joins a node to its left child, and `R` if it joins a node to its right child, however you walk it.
+The path is the one route along the edges that visits no node twice. It may go up, down, or up and then down.
 
-A turn is a place on the path where two neighbouring edges have different labels. Count the turns on the path.
+Every edge has a label:
 
-Return the number of turns. If `source` and `destination` are the same node, the path has no edges, so the answer is 0.
+- `L` if it joins a node to its left child.
+- `R` if it joins a node to its right child.
 
-The tree is given in level order, with `null` for a missing child.
+The label stays the same whether you walk the edge up or down. A turn is a node on the path where the edge before it and the edge after it have different labels.
+
+<figure data-figure="question"></figure>
+
+Return the number of turns. If `source` and `destination` are the same, the path has no edges, so return 0.
 
 ## Constraints
 
-- `1 <= number of nodes <= 10^5`
-- Node values are distinct integers from `-10^5` to `10^5`.
+- The tree has from 1 to 100,000 nodes.
+- Node values are distinct integers from -100,000 to 100,000, in no particular order.
 - `source` and `destination` are both values in the tree.

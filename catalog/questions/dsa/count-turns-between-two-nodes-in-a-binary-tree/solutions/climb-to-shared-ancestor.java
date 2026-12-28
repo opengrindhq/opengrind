@@ -17,30 +17,41 @@ class Solution {
                 stack.push(node.right);
             }
         }
+
+        // Every node from source up to the root, source included.
+        int value = source;
         Set<Integer> aboveSource = new HashSet<>();
-        aboveSource.add(source);
-        int node = source;
-        while (parent.containsKey(node)) {
-            node = parent.get(node);
-            aboveSource.add(node);
+        aboveSource.add(value);
+        while (parent.containsKey(value)) {
+            value = parent.get(value);
+            aboveSource.add(value);
         }
+
+        // Climb from destination to the first node that is also above source.
+        int meet = destination;
         List<Character> destLabels = new ArrayList<>();
-        node = destination;
-        while (!aboveSource.contains(node)) {
-            destLabels.add(side.get(node));
-            node = parent.get(node);
+        while (!aboveSource.contains(meet)) {
+            char label = side.get(meet);
+            meet = parent.get(meet);
+            destLabels.add(label);
         }
-        int meet = node;
-        List<Character> path = new ArrayList<>();
-        node = source;
-        while (node != meet) {
-            path.add(side.get(node));
-            node = parent.get(node);
+
+        value = source;
+        List<Character> sourceLabels = new ArrayList<>();
+        while (value != meet) {
+            char label = side.get(value);
+            value = parent.get(value);
+            sourceLabels.add(label);
         }
+
+        // The path climbs with sourceLabels, then goes down with destLabels reversed.
+        List<Character> path = new ArrayList<>(sourceLabels);
         for (int i = destLabels.size() - 1; i >= 0; i--) path.add(destLabels.get(i));
         int turns = 0;
         for (int i = 1; i < path.size(); i++) {
-            if (!path.get(i).equals(path.get(i - 1))) turns++;
+            char before = path.get(i - 1);
+            char after = path.get(i);
+            if (before != after) turns++;
         }
         return turns;
     }
