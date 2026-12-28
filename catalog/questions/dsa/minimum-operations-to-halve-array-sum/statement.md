@@ -1,6 +1,12 @@
-You have a list `nums` of positive whole numbers. One operation picks any one number in the list and replaces it with half of its current value. A number may be picked again later, so it can be halved several times, and the halved values can be fractions.
+You have a list `nums` of positive integers. Values can repeat.
 
-Find the fewest operations needed to make the sum of the list drop by at least half of its starting sum. Return that number of operations.
+One operation picks a number and replaces it with exactly half of its value. Nothing is rounded: a 9 becomes 4.5. You may pick the same number again later and halve what is left of it.
+
+The picture below shows the numbers of the first example.
+
+<figure data-figure="question"></figure>
+
+Return the fewest operations that make the sum of the list drop by at least half of its starting sum. A drop of exactly half is enough.
 
 ## Constraints
 

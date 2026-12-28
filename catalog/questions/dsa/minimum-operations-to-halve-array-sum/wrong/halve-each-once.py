@@ -1,11 +1,14 @@
 def halve_array(nums: list[int]) -> int:
     # Wrong on purpose: goes through the sorted numbers once and halves each one a single time.
+    order = sorted(nums, reverse=True)
     total = sum(nums)
-    removed = 0.0
+    goal = total / 2
+    removed = 0
     ops = 0
-    for x in sorted(nums, reverse=True):
-        if removed >= total / 2:
+    for i, biggest in enumerate(order):
+        if removed >= goal:
             break
-        removed += x / 2
+        half = biggest / 2
+        removed += half
         ops += 1
     return ops
