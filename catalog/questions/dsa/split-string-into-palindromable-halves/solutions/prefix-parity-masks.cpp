@@ -8,9 +8,12 @@ public:
         for (char ch : s) total ^= 1 << (ch - 'a');
         int prefix = 0;
         for (size_t cut = 1; cut < s.size(); cut++) {
-            prefix ^= 1 << (s[cut - 1] - 'a');
+            char moved = s[cut - 1];
+            prefix ^= 1 << (moved - 'a');
             int suffix = total ^ prefix;
-            if (__builtin_popcount(prefix) <= 2 && __builtin_popcount(suffix) <= 2) return true;
+            int leftOdd = __builtin_popcount(prefix);
+            int rightOdd = __builtin_popcount(suffix);
+            if (leftOdd <= 2 && rightOdd <= 2) return true;
         }
         return false;
     }

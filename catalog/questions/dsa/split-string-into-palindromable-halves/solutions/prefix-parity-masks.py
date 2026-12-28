@@ -4,8 +4,11 @@ def can_split(s: str) -> bool:
         total ^= 1 << (ord(ch) - ord('a'))
     prefix = 0
     for cut in range(1, len(s)):
-        prefix ^= 1 << (ord(s[cut - 1]) - ord('a'))
+        moved = s[cut - 1]
+        prefix ^= 1 << (ord(moved) - ord('a'))
         suffix = total ^ prefix
-        if bin(prefix).count('1') <= 2 and bin(suffix).count('1') <= 2:
+        left_odd = bin(prefix).count('1')
+        right_odd = bin(suffix).count('1')
+        if left_odd <= 2 and right_odd <= 2:
             return True
     return False
