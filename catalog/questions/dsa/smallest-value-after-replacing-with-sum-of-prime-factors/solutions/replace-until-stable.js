@@ -4,11 +4,11 @@
  */
 function smallestValue(n) {
     while (true) {
-        let total = 0, m = n;
+        let m = n, total = 0;
         for (let d = 2; d * d <= m; d++) {
             while (m % d === 0) {
-                total += d;
                 m /= d;
+                total += d;
             }
         }
         if (m > 1) total += m;

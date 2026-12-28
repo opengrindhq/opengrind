@@ -1,6 +1,10 @@
-You are given a positive integer `n`. In each step, swap `n` for the total of its prime factors, where a prime that divides `n` several times is added once for each time it divides `n`. Keep taking steps on each new value.
+You are given an integer `n`. In one step, replace `n` with the sum of its prime factors. A prime that divides `n` several times is added that many times: 12 = 2 × 2 × 3 becomes 2 + 2 + 3 = 7.
 
-Return the smallest value that `n` takes during this process.
+Repeat the step on each new value. The picture below follows `n = 15`.
+
+<figure data-figure="question"></figure>
+
+Return the smallest value `n` ever has, counting the one you start with.
 
 ## Constraints
 
