@@ -17,7 +17,7 @@ The end of a game is easy to score: the first player's nodes minus the second pl
 7. The same nodes can be claimed in another order. What decides how the game goes on from there?
 8. So what must you store with each answer?
 9. The best first claim ends 2 to 2. What do you return?
-10. Each node is in one of three states. How many positions can eight nodes have, at most?
+10. Each node is in one of three states. In how many ways can eight nodes be shared out, at most?
 
 ## Traps
 
