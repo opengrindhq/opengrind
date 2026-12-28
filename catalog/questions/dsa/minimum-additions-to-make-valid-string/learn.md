@@ -16,11 +16,11 @@ The finished string is `abc` again and again, so only one letter can be due at a
 6. What do the boxes you passed over stand for?
 7. The word has ended. Is the string always finished?
 8. How little do you need to remember between two letters? Show `around`, then step through it.
-9. The letter read comes before the due one in `abc`. What does the subtraction give, and how do you fix it?
+9. The letter read comes before the due one in `abc`. What does the subtraction give, and how do you fix it? Show `no-turn` for what happens if you don't.
 
 ## Traps
 
-- **Counting nothing when the letter is behind the due one.** Show `no-turn`. Ask: "c is due and you read a. What must be written before that a?" Let them run `wrap-trap`.
+- **Counting nothing when the letter is behind the due one.** Ask: "c is due and you read a. What must be written before that a?" Let them run `wrap-trap`.
 - **Forgetting the end of the last block.** Ask what is still missing after the last letter. Let them run `single-a`.
 - **Treating a repeated letter as part of the same block.** Ask how many letters stand between one a and the next. Let them run `two-as`.
 - **A remainder that stays negative.** In C++, Java and JavaScript the remainder of a negative number is negative or zero. Let them run `two-bs`.
