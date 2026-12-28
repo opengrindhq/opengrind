@@ -1,80 +1,83 @@
 class Solution {
-    // One destination for one piece: where it stands at each second 0 to 7, and how many steps it takes.
     private static class Choice {
-        int[] row = new int[8];
-        int[] col = new int[8];
-        int steps;
+        int[][] path = new int[8][]; // the square the piece stands on at seconds 0 to 7
+        int steps;                   // how many seconds it travels before it stops
     }
 
-    private static List<Choice> choicesFor(String piece, int r, int c) {
+    private static List<int[]> linesOf(String piece) {
         List<int[]> lines = new ArrayList<>();
         if (piece.equals("rook") || piece.equals("queen")) {
-            lines.add(new int[]{1, 0});
-            lines.add(new int[]{-1, 0});
-            lines.add(new int[]{0, 1});
-            lines.add(new int[]{0, -1});
+            lines.addAll(List.of(new int[]{1, 0}, new int[]{-1, 0}, new int[]{0, 1}, new int[]{0, -1}));
         }
         if (piece.equals("bishop") || piece.equals("queen")) {
-            lines.add(new int[]{1, 1});
-            lines.add(new int[]{1, -1});
-            lines.add(new int[]{-1, 1});
-            lines.add(new int[]{-1, -1});
+            lines.addAll(List.of(new int[]{1, 1}, new int[]{1, -1}, new int[]{-1, 1}, new int[]{-1, -1}));
         }
-        List<Choice> out = new ArrayList<>();
-        Choice stay = new Choice();
-        for (int t = 0; t < 8; t++) {
-            stay.row[t] = r;
-            stay.col[t] = c;
-        }
-        stay.steps = 0;
-        out.add(stay);
-        for (int[] line : lines) {
-            for (int steps = 1; steps <= 7; steps++) {
-                int nr = r + line[0] * steps, nc = c + line[1] * steps;
-                if (nr < 1 || nr > 8 || nc < 1 || nc > 8) {
-                    break;
-                }
-                Choice ch = new Choice();
-                for (int t = 0; t < 8; t++) {
-                    int k = Math.min(t, steps);
-                    ch.row[t] = r + line[0] * k;
-                    ch.col[t] = c + line[1] * k;
-                }
-                ch.steps = steps;
-                out.add(ch);
-            }
-        }
-        return out;
+        return lines;
     }
 
-    private static boolean valid(Choice[] chosen) {
-        int horizon = 0;
-        for (Choice ch : chosen) {
-            horizon = Math.max(horizon, ch.steps);
+    private static boolean onBoard(int r, int c) {
+        return 1 <= r && r <= 8 && 1 <= c && c <= 8;
+    }
+
+    // Stay put, or travel along one of the piece's lines to a square on the board.
+    private static List<Choice> choicesFor(String piece, int r, int c) {
+        List<Choice> choices = new ArrayList<>();
+        Choice stay = new Choice();
+        for (int t = 0; t < 8; t++) {
+            stay.path[t] = new int[]{r, c};
         }
-        // Every second up to the last arrival, the pieces must stand on different squares.
-        for (int t = 1; t <= horizon; t++) {
+        choices.add(stay);
+        for (int[] line : linesOf(piece)) {
+            int dr = line[0], dc = line[1];
+            // How many squares this line has before the edge of the board.
+            int reach = 0;
+            while (onBoard(r + dr * (reach + 1), c + dc * (reach + 1))) {
+                reach++;
+            }
+            for (int steps = 1; steps <= reach; steps++) {
+                Choice choice = new Choice();
+                for (int t = 0; t < 8; t++) {
+                    int walked = Math.min(t, steps);
+                    choice.path[t] = new int[]{r + dr * walked, c + dc * walked};
+                }
+                choice.steps = steps;
+                choices.add(choice);
+            }
+        }
+        return choices;
+    }
+
+    // The first second at which two pieces share a square, or 0 if they never do.
+    private static int firstClash(Choice[] chosen) {
+        // Nothing moves after the last arrival, so the check stops there.
+        int lastArrival = 0;
+        for (Choice choice : chosen) {
+            lastArrival = Math.max(lastArrival, choice.steps);
+        }
+        for (int t = 1; t <= lastArrival; t++) {
             for (int i = 0; i < chosen.length; i++) {
                 for (int j = i + 1; j < chosen.length; j++) {
-                    if (chosen[i].row[t] == chosen[j].row[t] && chosen[i].col[t] == chosen[j].col[t]) {
-                        return false;
+                    int[] a = chosen[i].path[t], b = chosen[j].path[t];
+                    if (a[0] == b[0] && a[1] == b[1]) {
+                        return t;
                     }
                 }
             }
         }
-        return true;
+        return 0;
     }
 
+    // Pieces before i have their choice. Counts the ways to finish that never clash.
     private static int countFrom(List<List<Choice>> options, Choice[] chosen, int i) {
         if (i == options.size()) {
-            return valid(chosen) ? 1 : 0;
+            return firstClash(chosen) == 0 ? 1 : 0;
         }
-        int total = 0;
-        for (Choice ch : options.get(i)) {
-            chosen[i] = ch;
-            total += countFrom(options, chosen, i + 1);
+        int count = 0;
+        for (Choice choice : options.get(i)) {
+            chosen[i] = choice;
+            count += countFrom(options, chosen, i + 1);
         }
-        return total;
+        return count;
     }
 
     public int countCombinations(String[] pieces, int[][] positions) {

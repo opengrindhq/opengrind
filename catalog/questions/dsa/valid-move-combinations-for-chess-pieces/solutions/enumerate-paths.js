@@ -9,53 +9,56 @@ function countCombinations(pieces, positions) {
         bishop: [[1, 1], [1, -1], [-1, 1], [-1, -1]],
         queen: [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]],
     };
-    // One destination for one piece: where it stands at each second 0 to 7, and how many steps it takes.
+    const onBoard = (r, c) => 1 <= r && r <= 8 && 1 <= c && c <= 8;
+
+    // Stay put, or travel along one of the piece's lines to a square on the board.
+    // path is the square the piece stands on at seconds 0 to 7, steps how many seconds it travels before it stops.
     const choicesFor = (piece, r, c) => {
-        const out = [{ row: new Array(8).fill(r), col: new Array(8).fill(c), steps: 0 }];
+        const choices = [{ path: new Array(8).fill([r, c]), steps: 0 }];
         for (const [dr, dc] of LINES[piece]) {
-            for (let steps = 1; steps <= 7; steps++) {
-                const nr = r + dr * steps, nc = c + dc * steps;
-                if (nr < 1 || nr > 8 || nc < 1 || nc > 8) break;
-                const row = [], col = [];
+            // How many squares this line has before the edge of the board.
+            let reach = 0;
+            while (onBoard(r + dr * (reach + 1), c + dc * (reach + 1))) reach++;
+            for (let steps = 1; steps <= reach; steps++) {
+                const path = [];
                 for (let t = 0; t < 8; t++) {
-                    const k = Math.min(t, steps);
-                    row.push(r + dr * k);
-                    col.push(c + dc * k);
+                    const walked = Math.min(t, steps);
+                    path.push([r + dr * walked, c + dc * walked]);
                 }
-                out.push({ row, col, steps });
+                choices.push({ path, steps });
             }
         }
-        return out;
+        return choices;
     };
     const options = pieces.map((piece, i) => choicesFor(piece, positions[i][0], positions[i][1]));
 
-    const valid = (chosen) => {
-        const horizon = Math.max(...chosen.map((ch) => ch.steps));
-        // Every second up to the last arrival, the pieces must stand on different squares.
-        for (let t = 1; t <= horizon; t++) {
+    // The first second at which two pieces share a square, or 0 if they never do.
+    const firstClash = (chosen) => {
+        // Nothing moves after the last arrival, so the check stops there.
+        const lastArrival = Math.max(...chosen.map((choice) => choice.steps));
+        for (let t = 1; t <= lastArrival; t++) {
             for (let i = 0; i < chosen.length; i++) {
                 for (let j = i + 1; j < chosen.length; j++) {
-                    if (chosen[i].row[t] === chosen[j].row[t] && chosen[i].col[t] === chosen[j].col[t]) {
-                        return false;
-                    }
+                    const a = chosen[i].path[t], b = chosen[j].path[t];
+                    if (a[0] === b[0] && a[1] === b[1]) return t;
                 }
             }
         }
-        return true;
+        return 0;
     };
 
-    let count = 0;
+    // Pieces before i have their choice. Counts the ways to finish that never clash.
     const chosen = new Array(pieces.length);
-    const walk = (i) => {
+    const countFrom = (i) => {
         if (i === pieces.length) {
-            if (valid(chosen)) count++;
-            return;
+            return firstClash(chosen) === 0 ? 1 : 0;
         }
-        for (const ch of options[i]) {
-            chosen[i] = ch;
-            walk(i + 1);
+        let count = 0;
+        for (const choice of options[i]) {
+            chosen[i] = choice;
+            count += countFrom(i + 1);
         }
+        return count;
     };
-    walk(0);
-    return count;
+    return countFrom(0);
 }

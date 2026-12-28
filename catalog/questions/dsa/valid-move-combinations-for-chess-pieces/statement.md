@@ -1,14 +1,18 @@
-There is an 8 by 8 chessboard, with rows and columns numbered 1 to 8. You get `pieces`, a list of piece names, and `positions`, where `positions[i] = [r, c]` is the square the i-th piece stands on.
+There is an 8 by 8 chessboard, with rows and columns numbered 1 to 8. You get `pieces`, a list of piece names, and `positions`, where `positions[i] = [r, c]` is the square piece `i` starts on.
 
 Each piece is a `rook`, a `bishop` or a `queen`:
 
-- A rook moves in a straight line up, down, left or right.
+- A rook moves up, down, left or right.
 - A bishop moves diagonally.
-- A queen moves in a straight line, either up, down, left or right, or diagonally.
+- A queen moves in any of those eight directions.
 
-Every piece makes exactly one move. For a move, the piece picks a destination along one of its lines. The square it stands on is also a valid destination, and then the piece does not move. The piece travels toward its destination, one square per second, starting at second 0, and stops when it arrives. A piece that has stopped stays on its destination.
+Every piece picks one destination: any square of the board along one of its directions, or the square it already stands on. Other pieces don't block it.
 
-A combination picks one destination for every piece. A combination is invalid if, at any second, two or more pieces stand on the same square, including a square a piece passes through while travelling. Two pieces may swap squares in one second, because only whole seconds count.
+<figure data-figure="question"></figure>
+
+At second 0 all pieces start moving at once. Each goes straight toward its destination, one square per second, and stays there once it arrives.
+
+A combination picks one destination for every piece. It is valid if no two pieces stand on the same square at any whole second, on the way or at the end. Two neighbouring pieces may swap squares, because only whole seconds count.
 
 Return the number of valid combinations.
 
