@@ -25,7 +25,7 @@ Each message belongs to one sender, so one pass can give every sender's full cou
 - **Replacing the count instead of adding to it.** Ask: "What happens to ana's first message when the second arrives?" Let them run `example-4`.
 - **Keeping the first name seen on a tie.** Ask: "Two senders have the same count. Which one does your code keep, and why?" Let them run `ones-tie`.
 - **Giving the tie to the smaller name.** Ask: "Which end of the order does the question want?" Let them run `example-2`.
-- **Treating Tom and tom as one person.** Ask: "Are these two names the same string?" Let them run `case-split`.
+- **Treating Tom and tom as one person.** Ask: "Are these two names the same string?" Let them run `case-merge`.
 
 ## Prerequisites
 
