@@ -30,7 +30,7 @@ A beautiful substring can't contain a drop, so it lies inside one piece. If it h
 
 ### The traps
 
-**Forgetting the order.** Checking only for five vowels lets a stretch run across a drop. On `uaeiouaeiou` that returns 11, but the answer is 5. The picture below steps through it.
+**Forgetting the order.** Checking only for five vowels lets a stretch run across a drop. On the same `eeiouaeioou` that returns 11, but the answer is 6. The picture below steps through it.
 
 <figure data-figure="out-of-order"></figure>
 
