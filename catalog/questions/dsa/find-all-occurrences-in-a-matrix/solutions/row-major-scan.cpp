@@ -7,7 +7,8 @@ public:
         vector<vector<int>> result;
         for (int r = 0; r < (int)matrix.size(); r++) {
             for (int c = 0; c < (int)matrix[r].size(); c++) {
-                if (matrix[r][c] == target) {
+                int value = matrix[r][c];
+                if (value == target) {
                     result.push_back({r, c});
                 }
             }
