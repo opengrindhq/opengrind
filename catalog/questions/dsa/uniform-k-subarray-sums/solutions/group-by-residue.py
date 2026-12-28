@@ -1,8 +1,13 @@
 def min_replacements(arr: list[int], k: int) -> int:
     kept = 0
     for r in range(k):
+        group = arr[r::k]
         counts = {}
-        for x in arr[r::k]:
+        common = group[0]
+        for x in group:
             counts[x] = counts.get(x, 0) + 1
-        kept += max(counts.values())
+            if counts[x] > counts[common]:
+                common = x
+        best = counts[common]
+        kept += best
     return len(arr) - kept
