@@ -1,8 +1,10 @@
-Think of the letters `a` to `z` written in a loop, so `z` sits next to `a`. The distance between two letters is the number of steps between them the shorter way round the loop. For example, the distance from `a` to `z` is `1`, and the distance from `a` to `n` is `13`.
+Think of the letters `a` to `z` written in a loop, so `z` sits next to `a`. The distance between two letters is the number of steps between them, going the shorter way round. For example, `a` and `z` are `1` apart, and `a` and `n` are `13` apart.
 
-The distance between two strings of the same length is the sum of the letter distances, position by position.
+The distance between two strings of the same length is the sum of the distances between their letters, position by position.
 
-You may change any letters of `s`, as many times as you like. Return the lexicographically smallest string `t` you can reach so that the distance between `s` and `t` is at most `k`.
+Given a string `s` and an integer `k`, you may change any letters of `s` to other lowercase letters. The new string must be at distance at most `k` from `s`. Return the smallest string you can make. Smallest means first in dictionary order: at the first position where two strings differ, the one with the earlier letter is smaller.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
