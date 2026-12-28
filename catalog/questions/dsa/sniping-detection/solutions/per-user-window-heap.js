@@ -1,6 +1,6 @@
 function snipingDetection(user_ids, timestamps, k, w) {
-    const windows = new Map();
-    const heap = [];
+    const windows = new Map(); // user -> the times of their recent bids, and where the kept ones start
+    const heap = []; // users who may qualify, smallest ID in front
     const push = (v) => {
         heap.push(v);
         let i = heap.length - 1;
@@ -31,23 +31,26 @@ function snipingDetection(user_ids, timestamps, k, w) {
     for (let i = 0; i < user_ids.length; i++) {
         const uid = user_ids[i];
         const t = timestamps[i];
+        const cutoff = t - w; // a bid at or before this time no longer counts
         if (!windows.has(uid)) windows.set(uid, { q: [], h: 0 });
-        const dq = windows.get(uid);
-        dq.q.push(t);
-        while (dq.h < dq.q.length && dq.q[dq.h] <= t - w) dq.h++;
-        if (dq.q.length - dq.h >= k) push(uid);
-        let answer = -1;
+        const mine = windows.get(uid);
+        mine.q.push(t);
+        while (mine.h < mine.q.length && mine.q[mine.h] <= cutoff) mine.h++;
+        const qualifies = mine.q.length - mine.h >= k ? 1 : 0;
+        if (qualifies) push(uid);
+        let smallest = -1;
         while (heap.length > 0) {
-            const top = heap[0];
-            const d = windows.get(top);
-            while (d.h < d.q.length && d.q[d.h] <= t - w) d.h++;
-            if (d.q.length - d.h >= k) {
-                answer = top;
+            const front = heap[0];
+            const times = windows.get(front);
+            while (times.h < times.q.length && times.q[times.h] <= cutoff) times.h++;
+            const live = times.q.length - times.h;
+            if (live >= k) {
+                smallest = front;
                 break;
             }
             pop();
         }
-        out.push([dq.q.length - dq.h >= k ? 1 : 0, answer]);
+        out.push([qualifies, smallest]);
     }
     return out;
 }
