@@ -4,7 +4,7 @@ class Solution {
         int[] values = nums.clone();
         int[] flags = new int[n];
         int[] tree = new int[n + 1];
-        List<Integer> answers = new ArrayList<>();
+        List<Integer> answer = new ArrayList<>();
 
         for (int i = 1; i < n - 1; i++) {
             if (isPeak(values, i)) {
@@ -14,27 +14,35 @@ class Solution {
         }
 
         for (int[] query : queries) {
-            if (query[0] == 1) {
-                int l = query[1], r = query[2];
-                answers.add(r - l < 2 ? 0 : prefix(tree, r - 1) - prefix(tree, l));
+            int kind = query[0], a = query[1], b = query[2];
+            if (kind == 1) {
+                int count = 0;
+                // With no index strictly inside the range, there is nothing to count.
+                if (b - a >= 2) {
+                    int upToEnd = prefix(tree, b - 1);
+                    int upToStart = prefix(tree, a);
+                    count = upToEnd - upToStart;
+                }
+                answer.add(count);
             } else {
-                int index = query[1];
-                values[index] = query[2];
-                for (int i = index - 1; i <= index + 1; i++) {
+                values[a] = b;
+                // Only the changed index and its two neighbours can change status.
+                for (int i = a - 1; i <= a + 1; i++) {
                     if (i > 0 && i < n - 1) {
                         int now = isPeak(values, i) ? 1 : 0;
-                        if (now != flags[i]) {
-                            add(tree, i, now == 1 ? 1 : -1);
+                        int change = now - flags[i];
+                        if (change != 0) {
                             flags[i] = now;
+                            add(tree, i, change);
                         }
                     }
                 }
             }
         }
 
-        int[] result = new int[answers.size()];
+        int[] result = new int[answer.size()];
         for (int i = 0; i < result.length; i++) {
-            result[i] = answers.get(i);
+            result[i] = answer.get(i);
         }
         return result;
     }

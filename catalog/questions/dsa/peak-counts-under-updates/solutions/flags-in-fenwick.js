@@ -28,15 +28,24 @@ function countOfPeaks(nums, queries) {
     const answer = [];
     for (const [kind, a, b] of queries) {
         if (kind === 1) {
-            answer.push(b - a < 2 ? 0 : prefix(b - 1) - prefix(a));
+            let count = 0;
+            // With no index strictly inside the range, there is nothing to count.
+            if (b - a >= 2) {
+                const upToEnd = prefix(b - 1);
+                const upToStart = prefix(a);
+                count = upToEnd - upToStart;
+            }
+            answer.push(count);
         } else {
             values[a] = b;
+            // Only the changed index and its two neighbours can change status.
             for (let i = a - 1; i <= a + 1; i++) {
                 if (i > 0 && i < n - 1) {
                     const now = isPeak(i) ? 1 : 0;
-                    if (now !== flags[i]) {
-                        add(i, now === 1 ? 1 : -1);
+                    const change = now - flags[i];
+                    if (change !== 0) {
                         flags[i] = now;
+                        add(i, change);
                     }
                 }
             }
