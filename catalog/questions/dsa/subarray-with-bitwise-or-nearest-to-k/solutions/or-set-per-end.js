@@ -1,17 +1,17 @@
 function minimumDifference(nums, k) {
   let best = Infinity;
-  let ors = [];  // distinct ORs of the parts ending here, shortest part first
+  let ors = [];  // distinct ORs of the parts ending at the current number, shortest part first
   for (const x of nums) {
-    const next = [x];
-    for (const v of ors) {
-      const w = v | x;
-      if (w !== next[next.length - 1]) {
-        next.push(w);
-      }
+    const longer = [x];  // x alone, then every earlier part with x added
+    for (const v of ors) longer.push(v | x);
+    ors = [];
+    for (const w of longer) {
+      // A longer part only gains bits, so equal values sit side by side.
+      if (ors.length === 0 || w !== ors[ors.length - 1]) ors.push(w);
     }
-    ors = next;
     for (const w of ors) {
-      best = Math.min(best, Math.abs(k - w));
+      const gap = Math.abs(k - w);
+      best = Math.min(best, gap);
     }
   }
   return best;

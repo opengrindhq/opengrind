@@ -4,6 +4,7 @@ def minimum_difference(nums, k):
     for left in range(n):
         cur = 0
         for right in range(left, n):
-            cur |= nums[right]
-            best = min(best, abs(k - cur))
+            cur |= nums[right]  # the OR of the part from left to right
+            gap = abs(k - cur)
+            best = min(best, gap)
     return best
