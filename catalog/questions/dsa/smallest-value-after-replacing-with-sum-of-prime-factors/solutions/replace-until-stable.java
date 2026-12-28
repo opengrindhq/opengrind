@@ -1,11 +1,11 @@
 class Solution {
     public int smallestValue(int n) {
         while (true) {
-            int total = 0, m = n;
+            int m = n, total = 0;
             for (int d = 2; d * d <= m; d++) {
                 while (m % d == 0) {
-                    total += d;
                     m /= d;
+                    total += d;
                 }
             }
             if (m > 1) total += m;
