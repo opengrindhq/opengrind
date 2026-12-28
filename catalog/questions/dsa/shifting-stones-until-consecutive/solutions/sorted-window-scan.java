@@ -9,7 +9,8 @@ class Solution {
         int least = n;
         int j = 0;
         for (int i = 0; i < n; i++) {
-            while (j + 1 < n && s[j + 1] - s[i] + 1 <= n) j++;
+            int end = s[i] + n - 1;
+            while (j + 1 < n && s[j + 1] <= end) j++;
             int count = j - i + 1;
             int moves = (count == n - 1 && s[j] - s[i] + 1 == n - 1) ? 2 : n - count;
             least = Math.min(least, moves);
