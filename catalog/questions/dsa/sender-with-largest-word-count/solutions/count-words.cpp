@@ -10,14 +10,16 @@ public:
         unordered_map<string, int> counts;
         for (size_t i = 0; i < messages.size(); i++) {
             int spaces = count(messages[i].begin(), messages[i].end(), ' ');
-            counts[senders[i]] += spaces + 1;
+            int words = spaces + 1;  // one space between each word and the next
+            counts[senders[i]] += words;
         }
+
         string best;
-        int best_count = -1;
-        for (const auto& [name, words] : counts) {
-            if (words > best_count || (words == best_count && name > best)) {
+        int bestCount = 0;
+        for (const auto& [name, total] : counts) {
+            if (total > bestCount || (total == bestCount && name > best)) {
                 best = name;
-                best_count = words;
+                bestCount = total;
             }
         }
         return best;
