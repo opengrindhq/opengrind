@@ -17,7 +17,7 @@ The front company gives its best product left, then rejoins at the back only if 
 7. Suppose one company has 99,000 products and 999 others have one each. How many visits find nothing?
 8. A company has just given its last product. Does it ever need another visit?
 9. A company has given a product and has more. Where should it wait, so that everyone else goes first?
-10. Show `take-turns`, then step through it. Stop after 6. Why does company 0 not come back?
+10. Show `take-turns`, then step through it. Stop after company 0 gives 6. Why does it not come back?
 11. Company 1 ends up alone. Does the code need a special case for that?
 12. Which companies should join at the start, and in what order?
 13. What do all the turns cost together? What costs more than that?
