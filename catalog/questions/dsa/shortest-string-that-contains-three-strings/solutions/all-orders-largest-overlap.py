@@ -11,7 +11,8 @@ def minimum_string(a: str, b: str, c: str) -> str:
     orders = [(a, b, c), (a, c, b), (b, a, c), (b, c, a), (c, a, b), (c, b, a)]
     best = None
     for x, y, z in orders:
-        candidate = join(join(x, y), z)
+        pair = join(x, y)
+        candidate = join(pair, z)
         if best is None or (len(candidate), candidate) < (len(best), best):
             best = candidate
     return best
