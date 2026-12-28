@@ -24,7 +24,7 @@ Take one number of the stored matrix, in row `i` and column `k`. It is only ever
 
 A product changes the answer only when both of its numbers are nonzero. So we want each stored entry to find the entries in one row of `other`, and nothing else.
 
-Searching all of `other` for that row each time would be slow: 20,000 entries times 20,000 entries is 400 million checks. Instead, sort the entries of `other` into lists once, one list for each row.
+Searching all of `other` for that row each time would be slow: 20,000 entries times 20,000 entries is 400 million checks. Instead, go through `other` once and put its entries in lists, one list for each row.
 
 <figure data-figure="group"></figure>
 
