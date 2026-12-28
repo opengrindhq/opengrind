@@ -30,7 +30,7 @@ The 9 and the 8 cover 17 of the 20. The 3 that is left becomes the front digit.
 
 ### Why it's correct
 
-While digits fit, the walk takes 9, 8, 7 and so on. Say the next one is too large after `k` digits. What is left is then smaller than every digit taken, so one unused digit equals it exactly.
+While digits fit, the walk takes 9, 8, 7 and so on. Say the next one is too large after `k` digits. If something is left, it is smaller than every digit taken, so one unused digit equals it exactly.
 
 - **Fewest digits.** No `k` digits add up to more than the `k` largest, and those fell short. So at least `k + 1` are needed, and we use `k + 1`.
 - **Smallest front digit.** The front digit is `n` minus the others. The others are the largest there are, so the front digit is as small as it can be. Any other choice behind it would make the front digit larger.
