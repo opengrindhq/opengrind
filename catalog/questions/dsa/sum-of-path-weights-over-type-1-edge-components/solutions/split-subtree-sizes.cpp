@@ -19,7 +19,7 @@ public:
         for (int start = 1; start <= n; start++) {
             if (seen[start]) continue;
             seen[start] = true;
-            vector<int> order;
+            vector<int> order;  // this group's vertices, each one after its parent
             vector<int> stack = {start};
             while (!stack.empty()) {
                 int x = stack.back();
@@ -36,10 +36,16 @@ public:
                 }
             }
             long long comp = order.size();
-            for (int i = (int)order.size() - 1; i >= 1; i--) {
-                int x = order[i];
-                total = (total + parentWeight[x] * size[x] % MOD * (comp - size[x])) % MOD;
-                size[parent[x]] += size[x];
+            for (int i = (int)order.size() - 1; i >= 1; i--) {  // order[0] has no edge above it
+                int child = order[i];
+                long long below = size[child];
+                long long above = comp - below;
+                long long pairs = below * above;  // the good pairs whose path crosses the edge above child
+                int weight = parentWeight[child];
+                long long adds = weight * pairs % MOD;
+                total = (total + adds) % MOD;
+                int up = parent[child];
+                size[up] += below;
             }
         }
         return (int)total;

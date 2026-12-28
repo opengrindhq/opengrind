@@ -3,8 +3,8 @@ MOD = 10**9 + 7
 
 def sum_good_paths(n: int, edges: list[list[int]]) -> int:
     adj = [[] for _ in range(n + 1)]
-    for u, v, t, w in edges:
-        if t == 1:
+    for u, v, kind, w in edges:
+        if kind == 1:
             adj[u].append((v, w))
             adj[v].append((u, w))
     seen = [False] * (n + 1)
@@ -16,7 +16,7 @@ def sum_good_paths(n: int, edges: list[list[int]]) -> int:
         if seen[start]:
             continue
         seen[start] = True
-        order = []
+        order = []  # this group's vertices, each one after its parent
         stack = [start]
         while stack:
             x = stack.pop()
@@ -28,7 +28,13 @@ def sum_good_paths(n: int, edges: list[list[int]]) -> int:
                     parent_weight[y] = w
                     stack.append(y)
         comp = len(order)
-        for x in reversed(order[1:]):
-            total = (total + parent_weight[x] * size[x] * (comp - size[x])) % MOD
-            size[parent[x]] += size[x]
+        for child in reversed(order[1:]):  # order[0] has no edge above it
+            below = size[child]
+            above = comp - below
+            pairs = below * above  # the good pairs whose path crosses the edge above child
+            weight = parent_weight[child]
+            adds = weight * pairs
+            total = (total + adds) % MOD
+            up = parent[child]
+            size[up] += below
     return total
