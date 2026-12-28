@@ -8,7 +8,10 @@ public:
         int n = energy.size();
         vector<int> totals(energy);
         for (int i = n - k - 1; i >= 0; --i) {
-            totals[i] += totals[i + k];
+            int gain = energy[i];
+            int ahead = i + k;
+            int rest = totals[ahead];
+            totals[i] = gain + rest;
         }
         return *max_element(totals.begin(), totals.end());
     }

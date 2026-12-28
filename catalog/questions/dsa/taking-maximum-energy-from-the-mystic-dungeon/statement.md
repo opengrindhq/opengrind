@@ -1,8 +1,10 @@
-There are `n` magicians standing in a line (`n` is `energy.length`), numbered from `0` to `n - 1`. Magician `i` gives you `energy[i]`. A negative value means that magician takes energy from you.
+There are `n` magicians standing in a line, numbered from `0` to `n - 1`, where `n` is `energy.length`. Magician `i` gives you `energy[i]` energy. If that number is negative, you lose energy instead.
 
-You choose any magician to start with. You absorb that magician's energy, then you are sent `k` places further along the line and absorb the energy there. You keep going this way until the next stop would be past the end of the line. Every magician you land on counts, whether the energy is positive or negative.
+Choose any magician to start with and take their energy. Then move `k` places ahead in the line, and take the energy there. Keep going until the next stop would be past the end of the line. You can't stop early or skip a stop.
 
-Return the largest total energy you can collect by choosing a starting magician.
+<figure data-figure="question"></figure>
+
+Return the largest total energy you can collect. It can be negative, because you must start somewhere.
 
 ## Constraints
 
