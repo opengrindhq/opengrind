@@ -25,9 +25,13 @@ function maxEqualLevel(buckets, loss) {
         const mid = (lo + hi) / 2;
         const below = countBelow(mid);
         const above = countUpTo(mid);
-        const deficit = below * mid - prefix[below];
-        const surplus = (prefix[n] - prefix[above]) - (n - above) * mid;
-        if (surplus * keep >= deficit) lo = mid; else hi = mid;
+        const higher = n - above;
+        const lowWater = prefix[below];
+        const highWater = prefix[n] - prefix[above];
+        const deficit = below * mid - lowWater;
+        const surplus = highWater - higher * mid;
+        const arrives = surplus * keep; // the rest leaks on the way
+        if (arrives >= deficit) lo = mid; else hi = mid;
     }
     return lo;
 }

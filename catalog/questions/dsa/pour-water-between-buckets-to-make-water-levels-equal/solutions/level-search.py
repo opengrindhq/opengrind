@@ -13,9 +13,13 @@ def max_equal_level(buckets: list[int], loss: int) -> float:
         mid = (lo + hi) / 2
         below = bisect.bisect_left(b, mid)
         above = bisect.bisect_right(b, mid)
-        deficit = below * mid - prefix[below]
-        surplus = (prefix[n] - prefix[above]) - (n - above) * mid
-        if surplus * keep >= deficit:
+        higher = n - above
+        low_water = prefix[below]
+        high_water = prefix[n] - prefix[above]
+        deficit = below * mid - low_water
+        surplus = high_water - higher * mid
+        arrives = surplus * keep  # the rest leaks on the way
+        if arrives >= deficit:
             lo = mid
         else:
             hi = mid

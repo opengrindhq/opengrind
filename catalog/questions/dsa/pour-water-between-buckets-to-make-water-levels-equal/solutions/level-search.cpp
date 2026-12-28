@@ -16,9 +16,13 @@ public:
             double mid = (lo + hi) / 2;
             int below = lower_bound(b.begin(), b.end(), mid) - b.begin();
             int above = upper_bound(b.begin(), b.end(), mid) - b.begin();
-            double deficit = below * mid - prefix[below];
-            double surplus = (double)(prefix[n] - prefix[above]) - (n - above) * mid;
-            if (surplus * keep >= deficit) lo = mid; else hi = mid;
+            int higher = n - above;
+            long long lowWater = prefix[below];
+            long long highWater = prefix[n] - prefix[above];
+            double deficit = below * mid - lowWater;
+            double surplus = highWater - higher * mid;
+            double arrives = surplus * keep; // the rest leaks on the way
+            if (arrives >= deficit) lo = mid; else hi = mid;
         }
         return lo;
     }
