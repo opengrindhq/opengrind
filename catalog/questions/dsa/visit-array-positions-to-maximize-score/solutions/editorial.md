@@ -32,7 +32,7 @@ Look at the ways in again. A number's **parity** is whether it is even or odd, a
 
 If two positions cost the same, the one with the higher score always wins. So only two earlier scores matter: the best that ends on an even value, and the best that ends on an odd one.
 
-The picture below puts the same scores in two lanes, one for each parity. Watch which boxes are tinted: at most two are read at each step, and the rest never matter again.
+The picture below puts the same scores in two lanes, one for each parity. At each step only the blue box and the orange box are read. Red boxes are beaten, and never matter again.
 
 <figure data-figure="lanes"></figure>
 
