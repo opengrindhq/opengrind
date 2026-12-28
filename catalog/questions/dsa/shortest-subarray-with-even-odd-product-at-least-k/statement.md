@@ -1,8 +1,10 @@
-You are given a list of whole numbers `nums` and a whole number `k`.
+You are given a list of whole numbers `nums` and a whole number `k`. Values may repeat.
 
-A subarray is a run of consecutive numbers taken from `nums`. For each subarray, count its even numbers (0 counts as even) and its odd numbers, then multiply the two counts. The result is the subarray's score.
+A subarray is one or more numbers that sit next to each other in `nums`. Its score is the count of its even numbers times the count of its odd numbers. 0 counts as even.
 
 Return the length of the shortest subarray whose score is at least `k`. If no subarray reaches `k`, return -1.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
