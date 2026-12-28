@@ -1,13 +1,11 @@
 function sampleStats(count) {
-  const present = [];  // the values in the sample, smallest first
-  for (let v = 0; v < count.length; v++) {
-    if (count[v] > 0) present.push(v);
-  }
-  const minimum = present[0], maximum = present[present.length - 1];
   let total = 0, weighted = 0;
-  let mode = minimum;
-  for (const v of present) {
+  let minimum = -1, maximum = -1, mode = 0;
+  for (let v = 0; v < count.length; v++) {
     const copies = count[v];
+    if (copies === 0) continue;  // v is not in the sample
+    if (minimum < 0) minimum = v;
+    maximum = v;
     const part = v * copies;
     total += copies;
     weighted += part;
@@ -17,7 +15,7 @@ function sampleStats(count) {
   // The value at this 0-based place in the sorted sample: walk the counts until they pass it.
   const valueAt = (place) => {
     let seen = 0;
-    for (const v of present) {
+    for (let v = 0; v < count.length; v++) {
       const copies = count[v];
       seen += copies;
       if (seen > place) return v;

@@ -16,8 +16,9 @@ In the sorted sample, each value holds one run of places as long as its count. A
 6. In the sorted sample, where do all the copies of 40 sit? How many numbers come before them?
 7. So how could you tell which value sits at place 4? Show `places`, then step through the first search.
 8. After 10 and 20 you have passed 4 numbers. Is place 4 one of them? Step through the second search.
-9. This sample has 8 numbers. Which places are central, and what do you do with the two values? Show `one-middle` and ask what went wrong.
-10. Does any step take longer when every count is a million times larger?
+9. This sample has 8 numbers. Which places are central, and what do you do with the two values?
+10. Now take another sample, of six numbers. Show `one-middle`, step through it, and ask what went wrong.
+11. Does any step take longer when every count is a million times larger?
 
 ## Traps
 

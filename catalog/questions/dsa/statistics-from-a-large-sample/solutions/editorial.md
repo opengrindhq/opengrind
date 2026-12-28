@@ -4,7 +4,7 @@ Reading statistics off a sorted list is easy. Here we have no list, only 256 cou
 
 So write the list out. If 20 has a count of 3, write 20 three times. The ends of the sorted list are the minimum and the maximum. The number in the centre is the median, and the mode is the value written most often.
 
-The picture below does this on example 4. Watch the list grow by one box for every number in the sample.
+The picture below does this on example 4. The code sorts the list at the end. Here that changes nothing, because the values were written smallest first. Watch the list grow by one box for every number in the sample.
 
 <figure data-figure="write-out"></figure>
 
@@ -16,7 +16,7 @@ The list only repeats what the counts already say. All copies of a value are the
 
 ### Minimum, maximum, mean and mode
 
-Keep the values with a count above zero, smallest first. The first is the minimum and the last is the maximum.
+Walk the values from 0 to 255 and skip those with a count of zero. The first one left is the minimum and the last is the maximum.
 
 Three copies of 20 add 20 × 3 to the sum, and 3 to how many numbers there are. One pass over the values gives both, and the mean is one divided by the other. The same pass remembers the value with the largest count, which is the mode.
 
@@ -46,6 +46,6 @@ The sum of the sample can reach 255 × 10⁹, which doesn't fit in a 32-bit inte
 
 ### Cost
 
-Let `V` be the number of possible values, here 256. We read the counts once to find the values present, then walk those a few times. That is O(V) time, whether the sample holds ten numbers or a billion.
+Let `V` be the number of possible values, here 256. We walk the counts once for the sums, and once or twice more for the median. That is O(V) time, whether the sample holds ten numbers or a billion.
 
-The list of values present takes O(V) space, so at most 256 numbers. You can drop it and walk `count` itself, skipping the zeros, for O(1) space.
+Only a few totals are kept, so the extra space is O(1). The Python code first copies the values that appear into a dictionary, to skip the zeros once. It never holds more than 256 entries, however large the sample is.

@@ -1,5 +1,5 @@
 def sample_stats(count):
-    count = {v: c for v, c in enumerate(count) if c > 0}  # only the values that appear, smallest first
+    count = {v: c for v, c in enumerate(count) if c > 0}  # only the values that appear, smallest first: at most 256
     minimum, maximum = min(count), max(count)
     total = weighted = 0
     mode = minimum
