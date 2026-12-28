@@ -1,6 +1,6 @@
 A rectangle has its bottom-left corner at `(0, 0)` and its top-right corner at `(xCorner, yCorner)`.
 
-You are also given `circles`, where `circles[i] = [x, y, r]` is a circle centred at `(x, y)` with radius `r`. A circle may lie partly or fully outside the rectangle.
+You are also given `circles`, where `circles[i] = [x, y, r]` is a circle centred at `(x, y)` with radius `r`. A circle may lie partly or fully outside the rectangle. Circles may overlap or repeat.
 
 <figure data-figure="question"></figure>
 
