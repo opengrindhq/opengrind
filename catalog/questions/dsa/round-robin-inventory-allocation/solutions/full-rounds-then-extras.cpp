@@ -15,7 +15,8 @@ public:
         long long lo = 0, hi = *max_element(quantities.begin(), quantities.end());
         while (lo < hi) {
             long long mid = (lo + hi + 1) / 2;
-            if (unitsNeeded(mid) <= inventory) lo = mid;
+            long long needed = unitsNeeded(mid);
+            if (needed <= inventory) lo = mid;
             else hi = mid - 1;
         }
         vector<long long> got(n);

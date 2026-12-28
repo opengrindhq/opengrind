@@ -6,7 +6,8 @@ class Solution {
         long lo = 0;
         while (lo < hi) {
             long mid = (lo + hi + 1) / 2;
-            if (unitsNeeded(quantities, mid) <= inventory) lo = mid;
+            long needed = unitsNeeded(quantities, mid);
+            if (needed <= inventory) lo = mid;
             else hi = mid - 1;
         }
         long[] got = new long[n];
