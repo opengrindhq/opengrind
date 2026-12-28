@@ -20,19 +20,21 @@ public:
             int pos = first;
             long long want = value - 1;
             while (want >= 0) {
+                int begin = pos;
                 if (want == 0) {
                     bool onlyZeros = true;
-                    for (int i = pos; i < n; i++) {
+                    for (int i = begin; i < n; i++) {
                         if (s[i] != '0') onlyZeros = false;
                     }
                     if (onlyZeros) return true;
                     break;
                 }
                 string digits = to_string(want);
-                int start = pos;
+                int start = begin;
                 while (start < n && s[start] == '0') start++;
                 if (s.compare(start, digits.size(), digits) != 0) break;
-                pos = start + (int)digits.size();
+                int end = start + (int)digits.size();
+                pos = end;
                 want--;
                 if (pos == n) return true;
             }

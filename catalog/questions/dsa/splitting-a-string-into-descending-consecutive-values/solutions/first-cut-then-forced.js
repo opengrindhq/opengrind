@@ -15,15 +15,17 @@ function splitString(s) {
         let pos = first;
         let want = value - 1;
         while (want >= 0) {
+            const begin = pos;
             if (want === 0) {
-                if (/^0*$/.test(s.slice(pos))) return true;
+                if (/^0*$/.test(s.slice(begin))) return true;
                 break;
             }
             const digits = String(want);
-            let start = pos;
+            let start = begin;
             while (start < n && s[start] === "0") start++;
             if (!s.startsWith(digits, start)) break;
-            pos = start + digits.length;
+            const end = start + digits.length;
+            pos = end;
             want--;
             if (pos === n) return true;
         }

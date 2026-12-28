@@ -16,15 +16,17 @@ class Solution {
             int pos = first;
             long want = value - 1;
             while (want >= 0) {
+                int begin = pos;
                 if (want == 0) {
-                    if (s.substring(pos).replace("0", "").isEmpty()) return true;
+                    if (s.substring(begin).replace("0", "").isEmpty()) return true;
                     break;
                 }
                 String digits = String.valueOf(want);
-                int start = pos;
+                int start = begin;
                 while (start < n && s.charAt(start) == '0') start++;
                 if (!s.startsWith(digits, start)) break;
-                pos = start + digits.length();
+                int end = start + digits.length();
+                pos = end;
                 want--;
                 if (pos == n) return true;
             }
