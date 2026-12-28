@@ -6,11 +6,23 @@ function peopleIndexes(favoriteCompanies) {
     const sets = favoriteCompanies.map(companies => new Set(companies));
     const result = [];
     for (let i = 0; i < sets.length; i++) {
-        const mine = sets[i];
-        // Lists are all different, so a list inside another one is always strictly smaller.
-        const insideOther = sets.some((other, j) =>
-            j !== i && other.size > mine.size && [...mine].every(name => other.has(name)));
-        if (!insideOther) result.push(i);
+        const mine = favoriteCompanies[i];
+        let holder = -1; // someone whose list holds all of mine
+        for (let j = 0; j < sets.length; j++) {
+            const other = sets[j];
+            // No two lists are the same, so only a longer list can hold all of mine.
+            if (j === i || other.size <= mine.length) continue;
+            let found = 0;
+            for (const name of mine) {
+                if (!other.has(name)) break; // one missing name is enough
+                found++;
+            }
+            if (found === mine.length) {
+                holder = j;
+                break;
+            }
+        }
+        if (holder === -1) result.push(i);
     }
     return result;
 }

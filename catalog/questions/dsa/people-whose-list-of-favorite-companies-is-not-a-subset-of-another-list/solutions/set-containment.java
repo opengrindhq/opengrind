@@ -7,13 +7,23 @@ class Solution {
         }
         List<Integer> result = new ArrayList<>();
         for (int i = 0; i < n; i++) {
-            boolean insideOther = false;
-            for (int j = 0; j < n && !insideOther; j++) {
-                // Lists are all different, so a list inside another one is always strictly smaller.
-                if (j == i || sets.get(j).size() <= sets.get(i).size()) continue;
-                if (sets.get(j).containsAll(sets.get(i))) insideOther = true;
+            List<String> mine = favoriteCompanies.get(i);
+            int holder = -1; // someone whose list holds all of mine
+            for (int j = 0; j < n; j++) {
+                Set<String> other = sets.get(j);
+                // No two lists are the same, so only a longer list can hold all of mine.
+                if (j == i || other.size() <= mine.size()) continue;
+                int found = 0;
+                for (String name : mine) {
+                    if (!other.contains(name)) break; // one missing name is enough
+                    found++;
+                }
+                if (found == mine.size()) {
+                    holder = j;
+                    break;
+                }
             }
-            if (!insideOther) result.add(i);
+            if (holder == -1) result.add(i);
         }
         return result;
     }
