@@ -16,7 +16,7 @@ It is correct, because no subarray is skipped. But 2,000 numbers have about 2 mi
 
 Most of those sums are not powers of 2. We would like to go straight to the ones that are.
 
-Keep a running total from the front of the list. In `[3, 1, 0, 2]` it goes 3, 4, 4, 6. Now look at the subarray `0, 2`. The total after it is 6. The total before it was 4. The subarray is what was added in between: 6 − 4 = 2.
+Keep a running total from the front of the list. In `[3, 1, 0, 2]` it goes 3, 4, 4, 6. Now look at the last two numbers, 0 and 2. The total after it is 6. The total before it was 4. Their sum is what was added in between: 6 − 4 = 2.
 
 So fix the end, and pick a power `p`. The sum is `p` exactly when the total before the start is the current total minus `p`. We don't add anything up. We only ask which starts have that total before them.
 

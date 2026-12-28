@@ -13,7 +13,7 @@ A subarray's sum is the running total after its end minus the running total befo
 3. How can you tell that a number is a power of 2? What does your check say about 0?
 4. How many subarrays do 2,000 numbers have? How many sums are you adding up only to throw away?
 5. Keep one total from the front of 3, 1, 0, 2. What is it after each number?
-6. The total is 6 at the end, and it was 4 before the 0. What does the subarray 0, 2 sum to?
+6. The total is 6 at the end, and it was 4 before the 0. What do the last two numbers, 0 and 2, sum to?
 7. Stay at that end, where the total is 6. For a sum of 2, what must the total before the start be? For a sum of 4?
 8. Which powers are worth trying when the total is 6? Why can you stop there?
 9. How could you know which starts have that total before them, without looking back? Show `running-totals`, then step through it.
@@ -23,7 +23,7 @@ A subarray's sum is the running total after its end minus the running total befo
 
 ## Traps
 
-- **Keeping one start for each total.** Ask: "After a 0, how many starts have the same total before them?" Let them run `zero-gap-trap`, then show the last picture again and step through it.
+- **Keeping one start for each total.** Ask: "After a 0, how many starts have the same total before them?" Let them run `zero-gap-trap`, then show the picture that keeps only the newest start, and step through it.
 - **Leaving out the total before the first number.** Ask what the subarray in `single-one` needs to find in the table.
 - **Counting a sum of 0.** The bit check alone says yes to 0. Let them run `single-zero` with the every-subarray version.
 - **Starting the powers at 2.** Ask for the smallest power of 2. Let them run `single-one`.
