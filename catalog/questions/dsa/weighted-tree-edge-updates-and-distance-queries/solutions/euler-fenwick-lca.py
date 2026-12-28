@@ -8,16 +8,13 @@ def weighted_tree_query_sum(n: int, edges: list[list[int]], queries: list[list[i
     depth = [0] * n
     tin = [0] * n
     order = []
-    seen = [False] * n
-    seen[0] = True
     stack = [0]
     while stack:
         u = stack.pop()
         tin[u] = len(order)
         order.append(u)
         for v, w in adj[u]:
-            if not seen[v]:
-                seen[v] = True
+            if v != parent[u]:
                 parent[v] = u
                 weight[v] = w
                 depth[v] = depth[u] + 1
@@ -40,10 +37,6 @@ def weighted_tree_query_sum(n: int, edges: list[list[int]], queries: list[list[i
             bit[i] += delta
             i += i & -i
 
-    def range_add(l, r, delta):
-        add(l, delta)
-        add(r + 1, -delta)
-
     def point(i):
         i += 1
         s = 0
@@ -58,26 +51,34 @@ def weighted_tree_query_sum(n: int, edges: list[list[int]], queries: list[list[i
         diff = depth[a] - depth[b]
         k = 0
         while diff:
-            if diff & 1:
+            digit = diff & 1
+            if digit:
                 a = up[k][a]
             diff >>= 1
             k += 1
         if a == b:
             return a
-        for k in range(LOG - 1, -1, -1):
-            if up[k][a] != up[k][b]:
-                a, b = up[k][a], up[k][b]
+        for j in range(LOG - 1, -1, -1):
+            if up[j][a] != up[j][b]:
+                a, b = up[j][a], up[j][b]
         return up[0][a]
 
     for c in range(n):
-        range_add(tin[c], tout[c], weight[c])
+        add(tin[c], weight[c])
+        add(tout[c] + 1, -weight[c])
     total = 0
     for kind, x, y, w in queries:
         if kind == 1:
-            c = x if parent[x] == y else y
-            range_add(tin[c], tout[c], w - weight[c])
-            weight[c] = w
+            child = x if parent[x] == y else y
+            change = w - weight[child]
+            weight[child] = w
+            add(tin[child], change)
+            add(tout[child] + 1, -change)
         else:
-            top = lca(x, y)
-            total += point(tin[x]) + point(tin[y]) - 2 * point(tin[top])
+            meet = lca(x, y)
+            to_x = point(tin[x])
+            to_y = point(tin[y])
+            to_meet = point(tin[meet])
+            answer = to_x + to_y - 2 * to_meet
+            total += answer
     return total
