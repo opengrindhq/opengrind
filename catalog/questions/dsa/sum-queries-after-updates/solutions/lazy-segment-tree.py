@@ -13,24 +13,28 @@ def handle_query(nums1: list[int], nums2: list[int], queries: list[list[int]]) -
         build(2 * node + 1, mid + 1, hi)
         ones[node] = ones[2 * node] + ones[2 * node + 1]
 
-    def apply(node: int, lo: int, hi: int) -> None:
-        ones[node] = hi - lo + 1 - ones[node]
+    def flip_node(node: int, start: int, end: int) -> None:
+        size = end - start + 1
+        held = ones[node]
         flip[node] = not flip[node]
+        ones[node] = now = size - held
 
     def update(node: int, lo: int, hi: int, left: int, right: int) -> None:
         if right < lo or hi < left:
             return
         if left <= lo and hi <= right:
-            apply(node, lo, hi)
+            flip_node(node, lo, hi)
             return
         mid = (lo + hi) // 2
         if flip[node]:
-            apply(2 * node, lo, mid)
-            apply(2 * node + 1, mid + 1, hi)
+            flip_node(2 * node, lo, mid)
+            flip_node(2 * node + 1, mid + 1, hi)
             flip[node] = False
         update(2 * node, lo, mid, left, right)
         update(2 * node + 1, mid + 1, hi, left, right)
-        ones[node] = ones[2 * node] + ones[2 * node + 1]
+        from_left = ones[2 * node]
+        from_right = ones[2 * node + 1]
+        ones[node] = now = from_left + from_right
 
     build(1, 0, n - 1)
     total = sum(nums2)
@@ -39,7 +43,8 @@ def handle_query(nums1: list[int], nums2: list[int], queries: list[list[int]]) -
         if kind == 1:
             update(1, 0, n - 1, a, b)
         elif kind == 2:
-            total += a * ones[1]
+            growth = a * ones[1]
+            total += growth
         else:
             answers.append(total)
     return answers

@@ -12,7 +12,8 @@ def handle_query(nums1: list[int], nums2: list[int], queries: list[list[int]]) -
                     ones += 1
                 bits[i] ^= 1
         elif kind == 2:
-            total += a * ones
+            growth = a * ones
+            total += growth
         else:
             answers.append(total)
     return answers

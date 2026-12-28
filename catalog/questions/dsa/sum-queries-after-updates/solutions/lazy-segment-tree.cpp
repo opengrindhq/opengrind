@@ -15,7 +15,8 @@ public:
             if (q[0] == 1) {
                 update(1, 0, n - 1, q[1], q[2]);
             } else if (q[0] == 2) {
-                total += (long long)q[1] * ones[1];
+                long long growth = (long long)q[1] * ones[1];
+                total += growth;
             } else {
                 answers.push_back(total);
             }
@@ -24,6 +25,7 @@ public:
     }
 
 private:
+    // ones[node]: how many 1s the node's stretch holds. flip[node]: its children still owe it a flip.
     vector<int> ones;
     vector<bool> flip;
 
@@ -38,25 +40,31 @@ private:
         ones[node] = ones[2 * node] + ones[2 * node + 1];
     }
 
-    void apply(int node, int lo, int hi) {
-        ones[node] = hi - lo + 1 - ones[node];
+    void flipNode(int node, int start, int end) {
+        int size = end - start + 1;
+        int held = ones[node];
         flip[node] = !flip[node];
+        int now = size - held;
+        ones[node] = now;
     }
 
     void update(int node, int lo, int hi, int left, int right) {
         if (right < lo || hi < left) return;
         if (left <= lo && hi <= right) {
-            apply(node, lo, hi);
+            flipNode(node, lo, hi);
             return;
         }
         int mid = (lo + hi) / 2;
         if (flip[node]) {
-            apply(2 * node, lo, mid);
-            apply(2 * node + 1, mid + 1, hi);
+            flipNode(2 * node, lo, mid);
+            flipNode(2 * node + 1, mid + 1, hi);
             flip[node] = false;
         }
         update(2 * node, lo, mid, left, right);
         update(2 * node + 1, mid + 1, hi, left, right);
-        ones[node] = ones[2 * node] + ones[2 * node + 1];
+        int fromLeft = ones[2 * node];
+        int fromRight = ones[2 * node + 1];
+        int now = fromLeft + fromRight;
+        ones[node] = now;
     }
 };
