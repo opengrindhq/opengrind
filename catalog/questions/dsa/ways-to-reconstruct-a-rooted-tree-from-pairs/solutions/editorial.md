@@ -16,7 +16,7 @@ If no node is paired with all the others, no tree fits. That is what happens in 
 
 The counts tell us more than the root. Take a node and any ancestor of it. Every other partner of the node is above it or below it, on one path with that ancestor. So the ancestor is paired with it too. An ancestor never has fewer pairs than a node below it.
 
-So put the nodes in order, most pairs first. A node's number of pairs is called its degree. Every partner that comes before a node is now above it, and the last of those is the lowest. That one is the parent.
+So put the nodes in order, most pairs first. A node's number of pairs is called its degree. Leave ties for later. Every partner that comes before a node is now above it, and the last of those is the lowest. That one is the parent.
 
 Watch the blue and green nodes in the picture below. Those are the partners a node finds before it, and green is the last.
 
@@ -26,6 +26,8 @@ Watch the blue and green nodes in the picture below. Those are the partners a no
 
 Nodes 4 and 5 have the same number of pairs, and one is the parent of the other. Then they have exactly the same other partners. Swap them, and every pair still holds. So more than one tree fits.
 
+<figure data-figure="swap"></figure>
+
 If every parent has more pairs than its child, nothing can move. For each pair, the node with more pairs must be on top, so each node's ancestors are fixed, and so is the tree.
 
 A tie alone is not enough. In the third example, nodes 4 and 5 tie, but they are not a pair. Neither can be above the other.
@@ -34,13 +36,13 @@ A tie alone is not enough. In the third example, nodes 4 and 5 tie, but they are
 
 ### Check the tree at the end
 
-The build gives every node a parent, even when no tree fits. The picture below runs it on the test `tangled-pairs`. Watch what is above node 3.
+The build gives every node a parent, even when no tree fits. The picture below runs it on the test `tangled-pairs`. Watch what is above node 3, and compare the two rows of counts.
 
 <figure data-figure="extra-link"></figure>
 
-So we check the finished tree in two ways. Every pair must join a node and one of its ancestors. And the ancestors of all the nodes, added up, must be as many as the pairs. Together these say that the tree has every pair and nothing more.
+So we check the finished tree in two ways. Every pair must join a node and one of its ancestors. And the ancestors of all the nodes, added up, must be as many as the pairs. (Each pair is counted once, at its lower node.) Together these say that the tree has every pair and nothing more.
 
-This check is enough. If any tree fits, ancestors come first in our order, and the build finds that tree or one with tied nodes swapped. When the check fails, the answer is 0.
+This check is enough. If any tree fits, ancestors come first in our order, ties aside. So the build finds that tree or one with tied nodes swapped. When the check fails, the answer is 0.
 
 ### Cost
 

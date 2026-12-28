@@ -4,7 +4,7 @@ Turn a relation between pairs into an order: count each node's pairs, place the 
 
 ## Key insight
 
-An ancestor is paired with every other partner of the nodes below it, so it never has fewer pairs than they do. With most pairs first, a node's earlier partners are its ancestors, and the last of them is its parent.
+An ancestor is paired with every other partner of the nodes below it, so it never has fewer pairs than they do. With most pairs first, ties aside, a node's earlier partners are its ancestors, and the last of them is its parent.
 
 ## Questions that lead there
 
@@ -15,7 +15,7 @@ An ancestor is paired with every other partner of the nodes below it, so it neve
 5. Suppose node 4 is above node 5. Take any other partner of 5. Is 4 paired with it too?
 6. So which of the two can have more pairs? In what order would you place the nodes?
 7. When a node is placed, where in the tree are its partners that came earlier? Which one is the parent? Show `attach`, then step through it.
-8. Nodes 4 and 5 have the same number of pairs. What happens to the pairs if you swap them?
+8. Nodes 4 and 5 have the same number of pairs. What happens to the pairs if you swap them? Show `swap` once they have answered.
 9. Is any tie enough for a second tree? Ask for a guess, then show `no-swap` and step through it.
 10. Can the build finish and still be wrong? Show `extra-link`, and stop when 3 is placed. What is above it that shouldn't be?
 
