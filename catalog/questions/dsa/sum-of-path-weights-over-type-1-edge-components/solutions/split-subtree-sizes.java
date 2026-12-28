@@ -20,7 +20,7 @@ class Solution {
         for (int start = 1; start <= n; start++) {
             if (seen[start]) continue;
             seen[start] = true;
-            List<Integer> order = new ArrayList<>();
+            List<Integer> order = new ArrayList<>();  // this group's vertices, each one after its parent
             Deque<Integer> stack = new ArrayDeque<>();
             stack.push(start);
             while (!stack.isEmpty()) {
@@ -37,10 +37,16 @@ class Solution {
                 }
             }
             long comp = order.size();
-            for (int i = order.size() - 1; i >= 1; i--) {
-                int x = order.get(i);
-                total = (total + parentWeight[x] * size[x] % MOD * (comp - size[x])) % MOD;
-                size[parent[x]] += size[x];
+            for (int i = order.size() - 1; i >= 1; i--) {  // order[0] has no edge above it
+                int child = order.get(i);
+                long below = size[child];
+                long above = comp - below;
+                long pairs = below * above;  // the good pairs whose path crosses the edge above child
+                int weight = parentWeight[child];
+                long adds = weight * pairs % MOD;
+                total = (total + adds) % MOD;
+                int up = parent[child];
+                size[up] += below;
             }
         }
         return (int) total;
