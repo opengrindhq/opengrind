@@ -9,9 +9,11 @@ def transform_string(s: str, k: int) -> str:
         j = 0
         while counts[j] == 0:
             j += 1
+        letter = chr(97 + j)
         counts[j] -= 1
-        out.append(chr(97 + j))
+        out.append(letter)
         if end < n:
-            counts[ord(s[end]) - 97] += 1
+            joined = s[end]
+            counts[ord(joined) - 97] += 1
             end += 1
     return ''.join(out)
