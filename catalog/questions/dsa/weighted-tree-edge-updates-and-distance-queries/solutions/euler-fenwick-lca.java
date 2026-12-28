@@ -15,8 +15,6 @@ class Solution {
         Arrays.fill(size, 1);
         int[] order = new int[n];
         int count = 0;
-        boolean[] seen = new boolean[n];
-        seen[0] = true;
         Deque<Integer> stack = new ArrayDeque<>();
         stack.push(0);
         while (!stack.isEmpty()) {
@@ -25,8 +23,7 @@ class Solution {
             order[count++] = u;
             for (int[] e : adj[u]) {
                 int v = e[0];
-                if (!seen[v]) {
-                    seen[v] = true;
+                if (v != parent[u]) {
                     parent[v] = u;
                     weight[v] = e[1];
                     depth[v] = depth[u] + 1;
@@ -46,17 +43,26 @@ class Solution {
         for (int k = 1; k < LOG; k++)
             for (int v = 0; v < n; v++) up[k][v] = up[k - 1][up[k - 1][v]];
         long[] bit = new long[n + 1];
-        for (int c = 0; c < n; c++) rangeAdd(bit, tin[c], tout[c], weight[c]);
+        for (int c = 0; c < n; c++) {
+            add(bit, tin[c], weight[c]);
+            add(bit, tout[c] + 1, -weight[c]);
+        }
         long total = 0;
         for (int[] q : queries) {
-            if (q[0] == 1) {
-                int x = q[1], y = q[2];
-                int c = parent[x] == y ? x : y;
-                rangeAdd(bit, tin[c], tout[c], q[3] - weight[c]);
-                weight[c] = q[3];
+            int kind = q[0], x = q[1], y = q[2], w = q[3];
+            if (kind == 1) {
+                int child = parent[x] == y ? x : y;
+                long change = w - weight[child];
+                weight[child] = w;
+                add(bit, tin[child], change);
+                add(bit, tout[child] + 1, -change);
             } else {
-                int top = lca(q[1], q[2], depth, up, LOG);
-                total += point(bit, tin[q[1]]) + point(bit, tin[q[2]]) - 2 * point(bit, tin[top]);
+                int meet = lca(x, y, depth, up, LOG);
+                long toX = point(bit, tin[x]);
+                long toY = point(bit, tin[y]);
+                long toMeet = point(bit, tin[meet]);
+                long answer = toX + toY - 2 * toMeet;
+                total += answer;
             }
         }
         return total;
@@ -64,11 +70,6 @@ class Solution {
 
     private static void add(long[] bit, int i, long delta) {
         for (i++; i < bit.length; i += i & -i) bit[i] += delta;
-    }
-
-    private static void rangeAdd(long[] bit, int l, int r, long delta) {
-        add(bit, l, delta);
-        add(bit, r + 1, -delta);
     }
 
     private static long point(long[] bit, int i) {
@@ -85,13 +86,14 @@ class Solution {
         }
         int diff = depth[a] - depth[b];
         for (int k = 0; diff > 0; k++, diff >>= 1) {
-            if ((diff & 1) == 1) a = up[k][a];
+            int digit = diff & 1;
+            if (digit == 1) a = up[k][a];
         }
         if (a == b) return a;
-        for (int k = LOG - 1; k >= 0; k--) {
-            if (up[k][a] != up[k][b]) {
-                a = up[k][a];
-                b = up[k][b];
+        for (int j = LOG - 1; j >= 0; j--) {
+            if (up[j][a] != up[j][b]) {
+                a = up[j][a];
+                b = up[j][b];
             }
         }
         return up[0][a];
