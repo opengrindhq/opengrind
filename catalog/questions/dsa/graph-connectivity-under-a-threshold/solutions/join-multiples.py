@@ -1,4 +1,5 @@
 def are_connected(n: int, threshold: int, queries: list[list[int]]) -> list[bool]:
+    # parent[x] == x marks a root, the city that stands for its group.
     parent = list(range(n + 1))
 
     def find(x: int) -> int:
@@ -7,8 +8,14 @@ def are_connected(n: int, threshold: int, queries: list[list[int]]) -> list[bool
             x = parent[x]
         return x
 
+    # Join each usable divisor z to its multiples: 2z, 3z, and so on up to n.
     for z in range(threshold + 1, n + 1):
-        for multiple in range(2 * z, n + 1, z):
-            parent[find(multiple)] = find(z)
+        for m in range(2 * z, n + 1, z):
+            root_m, root_z = find(m), find(z)
+            parent[root_m] = root_z
 
-    return [find(a) == find(b) for a, b in queries]
+    answer = []
+    for a, b in queries:
+        root_a, root_b = find(a), find(b)
+        answer.append(root_a == root_b)
+    return answer
