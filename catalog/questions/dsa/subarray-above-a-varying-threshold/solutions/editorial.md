@@ -28,7 +28,7 @@ Every subarray has a smallest value, so some element's test covers it. If all th
 
 ### Finding where each subarray stops
 
-We still need the two stops of every element. Walking out from each one would cost O(n²) again when many values are equal.
+We still need the two stops of every element. Walking out from each one would cost O(n²) again on a row that only rises, or one where every value is equal.
 
 One pass is enough. Keep a stack of the positions whose right stop hasn't come yet. When a new value arrives, every value on top that is not smaller has met its right stop, so it leaves. What remains under the new value is its nearest smaller value on the left.
 
