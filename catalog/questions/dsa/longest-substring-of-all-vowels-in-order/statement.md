@@ -1,6 +1,15 @@
-A substring is beautiful when it holds all five vowels, `a`, `e`, `i`, `o` and `u`, and its letters are in alphabetical order. Repeats are allowed, so `aeeiioouu` is beautiful, while `uaeio` is not (its letters are out of order) and `aeiu` is not (it has no `o`).
+You are given a string `word` made only of the letters `a`, `e`, `i`, `o` and `u`. The picture shows one such word, with each letter's position above it.
 
-Given a string `word` made only of those five letters, return the length of its longest beautiful substring. If no substring is beautiful, return 0. A substring is a run of letters that sit next to each other in `word`.
+<figure data-figure="question"></figure>
+
+A substring is a run of letters that sit next to each other in `word`. It is beautiful when both of these hold:
+
+- It contains all five vowels, each at least once.
+- Its letters are in alphabetical order. The same letter may repeat.
+
+So `aeeiioouu` is beautiful. `uaeio` is not, because its letters are out of order. `aeiu` is not, because it has no `o`.
+
+Return the length of the longest beautiful substring. If there is none, return 0.
 
 ## Constraints
 

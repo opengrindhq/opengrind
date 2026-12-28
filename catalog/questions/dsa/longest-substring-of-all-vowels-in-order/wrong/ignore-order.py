@@ -5,6 +5,7 @@ def longest_beautiful_substring(word):
         found = set()
         for end in range(start, len(word)):
             found.add(word[end])
-            if len(found) == 5:
-                best = max(best, end - start + 1)
+            if len(found) == 5 and end - start + 1 > best:
+                length = end - start + 1
+                best = length
     return best
