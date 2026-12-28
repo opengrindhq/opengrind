@@ -7,11 +7,16 @@
  * @return {number}
  */
 function minTotalMoves(height, width, squirrel, tree, nuts) {
-    let total = 0, best = Infinity;
-    for (const nut of nuts) {
+    let total = 0;
+    let best = Infinity;
+    for (let i = 0; i < nuts.length; i++) {
+        const nut = nuts[i];
         const toTree = Math.abs(nut[0] - tree[0]) + Math.abs(nut[1] - tree[1]);
-        total += 2 * toTree;
-        const change = Math.abs(nut[0] - squirrel[0]) + Math.abs(nut[1] - squirrel[1]) - toTree;
+        const roundTrip = 2 * toTree;
+        total += roundTrip;
+        // Going first swaps the trip out from the tree for the walk from the squirrel.
+        const walk = Math.abs(nut[0] - squirrel[0]) + Math.abs(nut[1] - squirrel[1]);
+        const change = walk - toTree;
         best = Math.min(best, change);
     }
     return total + best;
