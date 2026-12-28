@@ -14,8 +14,8 @@ public:
         bool seat = false;
         while (!seat) {
             minute--;
-            bool isFree = !taken.count(minute);
-            if (isFree) {
+            bool free = !taken.count(minute);
+            if (free) {
                 vector<int> queue = people;
                 auto place = lower_bound(queue.begin(), queue.end(), minute);
                 int ahead = (int)(place - queue.begin());
