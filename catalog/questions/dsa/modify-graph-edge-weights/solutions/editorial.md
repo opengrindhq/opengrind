@@ -33,17 +33,17 @@ The edges after E stay at the largest weight. On the fourth example, setting F t
 
 ### Cost
 
-Say there are `m` unknown edges, `E` edges and `V` nodes. One search with a heap takes O(E log V), and there may be `m` of them. That is O(m × E log V) time. The graph, the weights and the heap take O(E) space. With 100 nodes there can be 4,950 unknown edges, so that is thousands of searches.
+Say there are V nodes, E edges in all (a count here, not the edge above) and m unknown ones. One search with a heap takes O(E log V), and there may be m of them. That is O(m × E log V) time. The graph, the weights and the heap take O(E) space. With 100 nodes, m can be 4,950.
 
 ## Binary search for the edge that makes the difference
 
-The walk above measures every count of edges until one passes the target. But the distance never rises as more edges are turned down. So the counts split into two parts: first those over the target, then those that aren't.
+The walk above may need thousands of searches. But the distance never rises as more edges are turned down. So the counts split in two: first those over the target, then those that aren't.
 
 One measurement in the middle settles a whole side. If the distance is over the target, every smaller count is over it too. If it isn't, every larger count comes too late to be the first. The picture below finds E again on the same graph.
 
 <figure data-figure="halve-count"></figure>
 
-Halving the range like this is called binary search on the answer. Here the answer is a count: how many edges to turn down. Once the first count is found, set its last edge exactly as before.
+This is binary search, here on how many edges to turn down. Once the first count is found, set its last edge exactly as before.
 
 ### Check the extremes first
 
@@ -53,4 +53,4 @@ Two edges at the largest weight add up to 4 × 10^9, which is too big for a 32-b
 
 ### Cost
 
-The search halves `m` counts, so it needs about log m measurements, 13 at most here instead of 4,950. That is O(E log V × log m) time and O(E) space.
+Halving m counts takes about log m measurements, 13 at most here instead of 4,950. That is O(E log V × log m) time and O(E) space.
