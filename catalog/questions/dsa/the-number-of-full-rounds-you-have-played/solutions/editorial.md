@@ -27,7 +27,7 @@ Watch the picture below. One round is crossed out at each end, and what is left 
 
 <figure data-figure="edges"></figure>
 
-Moving a number up to the next multiple is called rounding up, or taking the ceiling. Moving it down is rounding down, or taking the floor. Whole-number division already rounds down for numbers that are not negative. To round up, the C++ and Java code adds 14 before dividing. The Python code negates the number, divides and negates again, because Python's `//` always goes down.
+Moving a number up to the next multiple is called rounding up, or taking the ceiling. Moving it down is rounding down, or taking the floor. JavaScript has `Math.ceil` and `Math.floor` for the two. In C++ and Java, whole-number division already rounds down for numbers that are not negative. To round up, the code adds 14 before dividing. The Python code negates the number, divides and negates again, because Python's `//` always goes down.
 
 A login exactly on a multiple of 15 stays where it is. In `exact-boundaries` you log in at 10:00 and see the 10:00 round from its start, so it counts.
 
