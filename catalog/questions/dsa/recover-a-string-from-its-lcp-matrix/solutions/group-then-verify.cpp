@@ -6,27 +6,33 @@ class Solution {
 public:
     string findTheString(vector<vector<int>>& lcp) {
         int n = lcp.size();
-        vector<int> group(n, -1);
-        int groups = 0;
+        string word(n, '?');
+        int letters = 0;
+        // A position without a letter gets the smallest unused one, and so does every position that must match it.
         for (int i = 0; i < n; i++) {
-            if (group[i] >= 0) continue;
-            if (groups == 26) return "";
-            group[i] = groups;
+            if (word[i] != '?') continue;
+            if (letters == 26) return "";
+            char letter = char('a' + letters);
+            letters++;
+            word[i] = letter;
             for (int j = i + 1; j < n; j++)
-                if (group[j] < 0 && lcp[i][j] > 0) group[j] = groups;
-            groups++;
+                if (word[j] == '?' && lcp[i][j] > 0) word[j] = letter;
         }
+        // Rebuild the table from this word, last row first, and compare every row with the input.
         vector<int> below(n + 1, 0);
-        for (int i = n - 1; i >= 0; i--) {
+        for (int r = n - 1; r >= 0; r--) {
             vector<int> row(n + 1, 0);
-            for (int j = n - 1; j >= 0; j--)
-                if (group[i] == group[j]) row[j] = below[j + 1] + 1;
-            for (int j = 0; j < n; j++)
-                if (row[j] != lcp[i][j]) return "";
+            for (int c = n - 1; c >= 0; c--) {
+                if (word[r] == word[c]) {
+                    int after = below[c + 1];
+                    int shared = after + 1;
+                    row[c] = shared;
+                }
+            }
+            for (int c = 0; c < n; c++)
+                if (row[c] != lcp[r][c]) return "";
             below = row;
         }
-        string word(n, 'a');
-        for (int i = 0; i < n; i++) word[i] = char('a' + group[i]);
         return word;
     }
 };
