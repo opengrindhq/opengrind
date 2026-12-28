@@ -8,10 +8,10 @@ public:
         vector<int> target = arr;
         sort(target.begin(), target.end());
         for (int parity = 0; parity < 2; parity++) {
-            vector<int> a, b;
-            for (int x : arr) if (x % 2 == parity) a.push_back(x);
-            for (int x : target) if (x % 2 == parity) b.push_back(x);
-            if (a != b) return 0;
+            vector<int> kept, wanted;
+            for (int x : arr) if (x % 2 == parity) kept.push_back(x);
+            for (int x : target) if (x % 2 == parity) wanted.push_back(x);
+            if (kept != wanted) return 0;
         }
         return 1;
     }
