@@ -8,18 +8,20 @@ public:
     int countEqualFreqSubstrings(string s) {
         set<string> seen;
         int n = s.size();
-        for (int i = 0; i < n; i++) {
+        for (int start = 0; start < n; start++) {
             vector<int> counts(10, 0);
-            for (int j = i; j < n; j++) {
-                counts[s[j] - '0']++;
-                int common = 0;
+            for (int end = start; end < n; end++) {
+                int digit = s[end] - '0';
+                counts[digit]++;
+                string substring = s.substr(start, end - start + 1);
+                int common = 0;  // the count of the first digit present
                 bool balanced = true;
                 for (int c : counts) {
-                    if (c == 0) continue;
+                    if (c == 0) continue;  // digits not in the substring don't matter
                     if (common == 0) common = c;
                     else if (c != common) { balanced = false; break; }
                 }
-                if (balanced) seen.insert(s.substr(i, j - i + 1));
+                if (balanced) seen.insert(substring);
             }
         }
         return seen.size();

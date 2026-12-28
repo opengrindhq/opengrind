@@ -2,18 +2,20 @@ class Solution {
     public int countEqualFreqSubstrings(String s) {
         HashSet<String> seen = new HashSet<>();
         int n = s.length();
-        for (int i = 0; i < n; i++) {
+        for (int start = 0; start < n; start++) {
             int[] counts = new int[10];
-            for (int j = i; j < n; j++) {
-                counts[s.charAt(j) - '0']++;
-                int common = 0;
+            for (int end = start; end < n; end++) {
+                int digit = s.charAt(end) - '0';
+                counts[digit]++;
+                String substring = s.substring(start, end + 1);
+                int common = 0;  // the count of the first digit present
                 boolean balanced = true;
                 for (int c : counts) {
-                    if (c == 0) continue;
+                    if (c == 0) continue;  // digits not in the substring don't matter
                     if (common == 0) common = c;
                     else if (c != common) { balanced = false; break; }
                 }
-                if (balanced) seen.add(s.substring(i, j + 1));
+                if (balanced) seen.add(substring);
             }
         }
         return seen.size();
