@@ -1,8 +1,12 @@
-You get a list `arr` of whole numbers, each at least 1, and a whole number `target`.
+You get a list `arr` of positive whole numbers and a whole number `target`.
 
-Pick a whole number `value` that is at least 0. Every number in `arr` that is larger than `value` is replaced by `value`. Numbers that are not larger than `value` stay as they are. Then add up the new list.
+Choose a whole number `value`, 0 or more. Every number in `arr` that is larger than `value` is replaced by `value`. The other numbers stay as they are.
 
-Return the `value` whose new total is closest to `target`, where closeness is the absolute difference between the two. If two values are equally close, return the smaller one.
+Return the `value` that makes the new total closest to `target`. If two values are equally close, return the smaller one.
+
+`value` doesn't have to be a number in `arr`, and the new total can be below or above `target`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
