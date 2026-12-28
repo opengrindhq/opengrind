@@ -2,7 +2,7 @@
 
 Many swaps can make the list smaller. We need the one that makes it smaller by the least, and it isn't obvious which that is.
 
-We can always find it by checking. Try every pair of positions. A swap makes the list smaller only if it puts a smaller value first, so skip the rest. Of the lists that are smaller, keep the largest. The picture below does this on the third example.
+We can always find it by checking. Try every pair of positions. A swap makes the list smaller only if it puts a smaller value first. Of the lists that are smaller, keep the largest. The picture below does this on the third example.
 
 <figure data-figure="every-swap"></figure>
 
@@ -38,7 +38,7 @@ The last check is easy to forget. Here is a version without it, on `arr = [3, 1,
 
 ### Why nothing better exists
 
-A swap that starts after the drop can't make the list smaller. One that starts before it changes the list sooner, so its result is smaller than ours. Among swaps from the drop itself, a higher value there wins. If two swaps put the same value there, the one that puts the old value further left wins.
+A swap that starts after the drop can't make the list smaller. One that starts before it changes the list sooner. So its result is either larger than `arr`, or smaller than ours. Among swaps from the drop itself, a higher value there wins. If two swaps put the same value there, the one that puts the old value further left wins.
 
 ### When there is no drop
 

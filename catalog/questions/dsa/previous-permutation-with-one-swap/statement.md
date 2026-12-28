@@ -1,4 +1,4 @@
-You are given a list of positive integers, `arr`. Swap the values at two positions, once, to make the list smaller, but by as little as possible. Return the largest list you can reach that is still smaller than `arr`.
+You are given a list of positive integers, `arr`. Swap the values at two positions, once. Return the largest list you can reach this way that is still smaller than `arr`.
 
 <figure data-figure="question"></figure>
 
