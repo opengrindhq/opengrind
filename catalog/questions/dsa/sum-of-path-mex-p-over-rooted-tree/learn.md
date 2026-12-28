@@ -8,7 +8,7 @@ Only 2, 3, 5 and 7 can divide a value, so a path is one of 16 sets of covered pr
 
 ## Questions that lead there
 
-1. Show `question`. Which values does the path from node 3 to node 2 hold, and why is its prime 7?
+1. Show `question`. Which values does the path from node 1 to node 2 hold, and why is its prime 7?
 2. How would you get every total with no cleverness? Show `every-start`, then step through it.
 3. How many node visits is that for 100,000 nodes?
 4. Values stop at 10. Which primes can ever divide one? How many different sets of them are there?

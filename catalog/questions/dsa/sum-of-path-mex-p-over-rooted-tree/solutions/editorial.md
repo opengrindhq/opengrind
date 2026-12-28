@@ -33,7 +33,7 @@ In the picture below, watch the last step. Two different sets become the same on
 The first pass finishes the root only. From any other node `c`, the paths to nodes outside its branch all start by climbing to its parent `p`. From `p`, those nodes are of three kinds:
 
 - `p` itself
-- the nodes in the branches of `p`'s other children, which the first pass counted
+- the nodes in the branches of `p`'s other children: take those children's counts from the first pass, and put `p` in front
 - the nodes outside `p`'s own branch, which this pass counted one step earlier
 
 Add the three, put `c` in front, and `c`'s row is done.
