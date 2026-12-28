@@ -10,6 +10,6 @@ The count can be very large, so return it modulo 1000000007. If the word can't b
 
 - `1 <= word.length <= 5000`
 - `1 <= symbols.length <= 118`
-- Each symbol is one to three letters long, and most have one or two.
+- Each symbol is one to three letters long.
 - All symbols in the list are different.
 - `word` and the symbols use only English letters, upper or lower case.

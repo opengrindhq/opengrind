@@ -10,7 +10,7 @@ The picture below runs it on the second example, `NONe`. Watch the two orange bo
 
 <figure data-figure="calls"></figure>
 
-The count is right, because every symbol that fits is tried in every call. But nothing is kept, so the same letters are worked out again and again. Each gap between two letters is either a cut or not, so a word of `n` letters can have up to 2^(n-1) ways, and the search may walk them all. That is O(2^n) time, and O(n) space for the calls waiting on each other.
+The count is right, because every symbol that fits is tried in every call. But nothing is kept, so the same letters are worked out again and again. Each gap between two letters is either a cut or not, so there are at most 2^(n-1) ways to cut a word of `n` letters, and the search walks every one that uses only symbols. That is at most O(2^n) time, and O(n) space for the calls waiting on each other.
 
 ## Count splits for each prefix
 
