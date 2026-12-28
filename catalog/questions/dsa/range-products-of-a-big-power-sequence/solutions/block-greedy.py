@@ -14,7 +14,8 @@ def find_products_of_elements(queries: list[list[int]]) -> list[int]:
             block_len = ones * size + b * size // 2
             if used + block_len <= count:
                 half = size // 2
-                added = pos_sum * size + half * (b * (b - 1) // 2)
+                low_exps = b * (b - 1) // 2  # the exponents 0 to b - 1, added up
+                added = pos_sum * size + low_exps * half
                 exps += added
                 used += block_len
                 ones += 1

@@ -19,7 +19,8 @@ function findProductsOfElements(queries) {
             const blockLen = ones * size + (b * size) / 2n;
             if (used + blockLen <= count) {
                 const half = size / 2n;
-                const added = posSum * size + half * ((b * (b - 1n)) / 2n);
+                const lowExps = (b * (b - 1n)) / 2n; // the exponents 0 to b - 1, added up
+                const added = posSum * size + lowExps * half;
                 exps += added;
                 used += blockLen;
                 ones += 1n;

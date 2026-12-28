@@ -14,7 +14,8 @@ class Solution {
             long blockLen = ones * size + b * size / 2;
             if (used + blockLen <= count) {
                 long half = size / 2;
-                long added = posSum * size + half * (b * (b - 1) / 2);
+                long lowExps = b * (b - 1) / 2; // the exponents 0 to b - 1, added up
+                long added = posSum * size + lowExps * half;
                 exps += added;
                 used += blockLen;
                 ones += 1;

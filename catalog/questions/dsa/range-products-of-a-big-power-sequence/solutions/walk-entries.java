@@ -1,6 +1,3 @@
-import java.util.ArrayList;
-import java.util.List;
-
 class Solution {
     public int[] findProductsOfElements(long[][] queries) {
         int[] answer = new int[queries.length];
@@ -11,13 +8,12 @@ class Solution {
             long position = 0;
             long number = 1;
             while (position <= end) {
-                List<Long> powers = new ArrayList<>();
-                for (int bit = 0; (number >> bit) > 0; bit++) {
-                    if (((number >> bit) & 1) == 1) powers.add(1L << bit);
-                }
-                for (long entry : powers) {
+                long rest = number; // the part of the number whose powers are still to be written
+                while (rest > 0) {
+                    long entry = rest & -rest; // its smallest power
                     if (start <= position && position <= end) product = product * entry % mod;
                     position++;
+                    rest -= entry;
                 }
                 number++;
             }

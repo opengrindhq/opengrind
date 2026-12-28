@@ -12,13 +12,12 @@ public:
             long long position = 0;
             long long number = 1;
             while (position <= end) {
-                vector<long long> powers;
-                for (int bit = 0; (number >> bit) > 0; bit++) {
-                    if ((number >> bit) & 1) powers.push_back(1LL << bit);
-                }
-                for (long long entry : powers) {
+                long long rest = number; // the part of the number whose powers are still to be written
+                while (rest > 0) {
+                    long long entry = rest & -rest; // its smallest power
                     if (start <= position && position <= end) product = product * entry % mod;
                     position++;
+                    rest -= entry;
                 }
                 number++;
             }

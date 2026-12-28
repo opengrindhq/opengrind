@@ -8,7 +8,7 @@ The picture below walks the first example. The upper grid has a column for each 
 
 <figure data-figure="walk"></figure>
 
-This is right, but it writes every entry up to the end of the query. That is O(to) time. It keeps only the current power list, so the extra space is O(log to). A query near 10^15 would run for months. We need to pass most of the sequence without looking at it.
+This is right, but it writes every entry up to the end of the query. That is O(to) time. It keeps only a few numbers, so the extra space is O(1). A query near 10^15 would run for months. We need to pass most of the sequence without looking at it.
 
 ## Sum exponents and find the block by bits
 
