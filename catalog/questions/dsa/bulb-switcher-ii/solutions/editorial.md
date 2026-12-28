@@ -12,7 +12,7 @@ The picture below runs the third example, with 5 bulbs and 2 presses. Each step 
 
 Each press starts a fresh list. The old patterns don't carry over, because we must use every press.
 
-It never holds more than eight patterns, as we'll see below. Each press rewrites up to `n` bulbs a fixed number of times, so this takes O(n × presses) time and O(n) space. A large room with 1,000 presses means about 32 million bulb flips, and nearly all of them rebuild the same eight patterns.
+It never holds more than eight patterns, as we'll see below. Each press rewrites up to `n` bulbs a fixed number of times, so this takes O(n × presses) time and O(n) space. A large room with 1,000 presses means about 32 million bulbs rewritten, and nearly all of them rebuild the same eight patterns.
 
 ## Count by small cases
 
@@ -28,7 +28,7 @@ Three bulbs are enough to tell the eight apart. Any more bulbs just follow the s
 
 ### How many presses it takes
 
-The number of presses still decides which of the eight we can reach. The picture below runs three bulbs for up to four presses. Watch the column for button 4 alone.
+The number of presses still decides which of the eight we can reach. The picture below runs three bulbs for up to four presses. Each cell names buttons that make its pattern. Watch the row for button 4 alone, `011`.
 
 <figure data-figure="growth"></figure>
 
