@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdlib>
 #include <map>
 #include <set>
@@ -7,12 +8,14 @@ using namespace std;
 
 static bool assignFrom(size_t i, long long total, const vector<long long>& coef,
                        const vector<long long>& bound, const vector<bool>& leading, vector<bool>& used) {
+    long long reach = bound[i];
     if (i == coef.size()) return total == 0;
-    if (llabs(total) > bound[i]) return false;
+    if (llabs(total) > reach) return false;
     for (int digit = 0; digit < 10; digit++) {
         if (used[digit] || (digit == 0 && leading[i])) continue;
         used[digit] = true;
-        if (assignFrom(i + 1, total + coef[i] * digit, coef, bound, leading, used)) return true;
+        long long add = coef[i] * digit;
+        if (assignFrom(i + 1, total + add, coef, bound, leading, used)) return true;
         used[digit] = false;
     }
     return false;
@@ -42,14 +45,15 @@ public:
         sort(letters.begin(), letters.end(),
              [&](char a, char b) { return llabs(weight[a]) > llabs(weight[b]); });
         if (letters.size() > 10) return false;
-        vector<long long> coef;
+        vector<long long> coef, size;
         vector<bool> leading;
         for (char ch : letters) {
             coef.push_back(weight[ch]);
+            size.push_back(llabs(weight[ch]));
             leading.push_back(leadingLetters.count(ch) > 0);
         }
         vector<long long> bound(letters.size() + 1, 0);
-        for (int i = (int)letters.size() - 1; i >= 0; i--) bound[i] = bound[i + 1] + 9 * llabs(coef[i]);
+        for (int i = (int)letters.size() - 1; i >= 0; i--) bound[i] = bound[i + 1] + 9 * size[i];
         vector<bool> used(10, false);
         return assignFrom(0, 0, coef, bound, leading, used);
     }
