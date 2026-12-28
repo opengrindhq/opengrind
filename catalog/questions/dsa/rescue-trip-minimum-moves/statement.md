@@ -1,10 +1,14 @@
-A rescuer stands on a city grid with `height` rows and `width` columns. Rows and columns are numbered from 0, so a cell is (row, column), with row at most `height - 1` and column at most `width - 1`.
+A rescuer stands in a city drawn as a grid of `height` rows and `width` columns. Rows and columns are numbered from 0, and a cell is written (row, column).
 
 A safe tower stands at (`tower_row`, `tower_col`). The rescuer starts at (`start_row`, `start_col`). Trapped person `i` stands at (`people_row[i]`, `people_col[i]`).
 
-The rescuer can carry only one person at a time. Each trip walks to one trapped person and brings them back to the tower. The first trip starts at the start cell, and every later trip starts at the tower. Moves go one cell up, down, left or right, and there are no walls, so the shortest walk between two cells is their Manhattan distance.
+The rescuer brings people to the tower one at a time, in any order. Each trip walks to one person and brings them back. The first trip begins at the start cell, and every later trip begins at the tower.
 
-Return the least total distance the rescuer must walk to bring everyone to the tower.
+A step moves one cell up, down, left or right. Nothing blocks the way, so the shortest walk between two cells is the difference of their rows plus the difference of their columns (the Manhattan distance).
+
+<figure data-figure="question"></figure>
+
+Return the fewest steps the rescuer must walk to bring everyone to the tower.
 
 ## Constraints
 
