@@ -12,12 +12,12 @@ public:
         vals.erase(unique(vals.begin(), vals.end()), vals.end());
         int size = vals.size();
         auto rankOf = [&](int x) { return int(lower_bound(vals.begin(), vals.end(), x) - vals.begin()) + 1; };
-        auto add = [&](vector<int>& tree, int i) {
-            for (; i <= size; i += i & -i) tree[i]++;
+        auto add = [&](vector<int>& tree, int block) {
+            for (; block <= size; block += block & -block) tree[block]++;
         };
-        auto countUpto = [&](const vector<int>& tree, int i) {
+        auto countUpto = [&](const vector<int>& tree, int block) {
             int total = 0;
-            for (; i > 0; i -= i & -i) total += tree[i];
+            for (; block > 0; block -= block & -block) total += tree[block];
             return total;
         };
 
@@ -27,8 +27,10 @@ public:
         add(tree2, rankOf(nums[1]));
         for (int i = 2; i < n; i++) {
             int x = nums[i], r = rankOf(x);
-            int big1 = (int)arr1.size() - countUpto(tree1, r);
-            int big2 = (int)arr2.size() - countUpto(tree2, r);
+            int upto1 = countUpto(tree1, r);  // values in arr1 at or below x
+            int upto2 = countUpto(tree2, r);
+            int big1 = (int)arr1.size() - upto1;
+            int big2 = (int)arr2.size() - upto2;
             if (big1 > big2 || (big1 == big2 && arr1.size() <= arr2.size())) {
                 arr1.push_back(x);
                 add(tree1, r);
