@@ -1,10 +1,12 @@
-Given a string `s` of lowercase English letters, you may replace any character with another lowercase letter.
+You are given a string `s` of lowercase English letters. In one change, you replace one letter with any other lowercase letter.
 
-Your goal is to change as few characters as possible so that the final string has no palindromic substring of length at least 2.
+A palindrome reads the same forwards and backwards. A substring is a run of letters that stand next to each other in the string.
 
-A palindrome reads the same forwards and backwards. A substring is a run of consecutive characters.
+Change the string so that no substring of two or more letters is a palindrome.
 
-Return the minimum number of characters you must replace.
+<figure data-figure="question"></figure>
+
+Return the smallest number of changes that does it. If no such substring exists to begin with, return `0`.
 
 ## Constraints
 
