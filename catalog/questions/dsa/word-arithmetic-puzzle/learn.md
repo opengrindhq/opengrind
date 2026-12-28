@@ -15,7 +15,7 @@ Each letter moves the words minus the result by a fixed weight for each unit of 
 5. Using the four weights, how would you write the whole puzzle on one line?
 6. Say T is 1 and O is 2, so the total is 40. Only W and E are left. How far can they move it?
 7. Now W is 3 and the total is 10. Can E alone fix that? What does this let you skip?
-8. Show `search`, then step through it. Where does each number in the last column come from?
+8. Show `search`, then step through it. In the last column, why does O's -80 count as 80?
 9. What must happen to digit 3 before W tries 4?
 10. Why start with the heaviest letter and not the lightest?
 

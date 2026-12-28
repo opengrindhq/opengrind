@@ -24,7 +24,7 @@ The picture below runs this search. Each line of the tree gives one letter a dig
 
 <figure data-figure="search"></figure>
 
-The search tries six digits and finds T = 1, O = 2, W = 4, E = 0. That is 120 + 120 = 240. Trying every choice for four letters could mean 5,040 of them.
+The search makes six tries and finds T = 1, O = 2, W = 4, E = 0. That is 120 + 120 = 240. Trying every choice for four letters could mean 5,040 of them.
 
 This is called backtracking: make a choice, go deeper, and undo it when it fails. Here a cut W frees its digit before the next one is tried. If every digit for W had failed, the search would go back up and change O.
 
@@ -32,7 +32,7 @@ This is called backtracking: make a choice, go deeper, and undo it when it fails
 
 A digit is skipped only when the rules forbid it: another letter has it, or it would put a 0 at the front of a longer number. A branch is cut only when even the largest possible move can't reach zero. That largest move is generous, since two letters can't both be 9. So no working choice is ever cut.
 
-The signs matter here. O has weight -80, but it can still move the total by 720. Add up 9 times the weights with their signs, and that room disappears. This code then says `false` for TOE + TOE = OWE.
+The signs matter here. O has weight -80, but it can still move the total by 720. Add up 9 times the weights with their signs, and that room disappears. A search with that smaller room says `false` for TOE + TOE = OWE.
 
 The 0 rule has a trap too. For the words A and B with the result B, A must be 0. That is allowed, because A is a one-letter word.
 

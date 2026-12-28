@@ -20,9 +20,10 @@ function isSolvable(words, result) {
     (a, b) => Math.abs(weight.get(b)) - Math.abs(weight.get(a)));
   if (letters.length > 10) return false;
   const coef = letters.map((ch) => weight.get(ch));
+  const size = coef.map(Math.abs);
   const leading = letters.map((ch) => leadingLetters.has(ch));
   const bound = new Array(letters.length + 1).fill(0);
-  for (let i = letters.length - 1; i >= 0; i--) bound[i] = bound[i + 1] + 9 * Math.abs(coef[i]);
+  for (let i = letters.length - 1; i >= 0; i--) bound[i] = bound[i + 1] + 9 * size[i];
   const used = new Array(10).fill(false);
 
   function assign(i, total) {

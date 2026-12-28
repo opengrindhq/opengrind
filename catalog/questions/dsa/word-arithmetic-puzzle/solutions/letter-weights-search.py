@@ -20,9 +20,10 @@ def is_solvable(words, result):
     if len(letters) > 10:
         return False
     coef = [weight[ch] for ch in letters]
+    size = [abs(w) for w in coef]
     bound = [0] * (len(letters) + 1)
     for i in range(len(letters) - 1, -1, -1):
-        bound[i] = bound[i + 1] + 9 * abs(coef[i])
+        bound[i] = bound[i + 1] + 9 * size[i]
     used = [False] * 10
 
     def assign(i, total):

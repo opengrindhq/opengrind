@@ -45,14 +45,15 @@ public:
         sort(letters.begin(), letters.end(),
              [&](char a, char b) { return llabs(weight[a]) > llabs(weight[b]); });
         if (letters.size() > 10) return false;
-        vector<long long> coef;
+        vector<long long> coef, size;
         vector<bool> leading;
         for (char ch : letters) {
             coef.push_back(weight[ch]);
+            size.push_back(llabs(weight[ch]));
             leading.push_back(leadingLetters.count(ch) > 0);
         }
         vector<long long> bound(letters.size() + 1, 0);
-        for (int i = (int)letters.size() - 1; i >= 0; i--) bound[i] = bound[i + 1] + 9 * llabs(coef[i]);
+        for (int i = (int)letters.size() - 1; i >= 0; i--) bound[i] = bound[i + 1] + 9 * size[i];
         vector<bool> used(10, false);
         return assignFrom(0, 0, coef, bound, leading, used);
     }
