@@ -18,7 +18,7 @@ class Solution {
         while (!heap.isEmpty()) {
             int[] cost = heap.poll();
             int r = cost[3], c = cost[4];
-            List<Try> tried = new ArrayList<>(); // the neighbours looked at from here
+            List<Try> tried = new ArrayList<>(); // only for the pictures: the neighbours looked at from here
             if (compareCost(cost, best[r][c]) > 0) continue;
             int charges = cost[0], battery = cost[1], moves = cost[2];
             if (grid[r][c] == 'T') return new int[]{charges, battery, moves};

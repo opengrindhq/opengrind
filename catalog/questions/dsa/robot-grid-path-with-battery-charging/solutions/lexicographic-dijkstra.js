@@ -49,7 +49,7 @@ function minCostRoute(grid) {
     while (heap.length > 0) {
         const cost = pop();
         const [charges, battery, moves, r, c] = cost;
-        const tried = []; // the neighbours looked at from here: row, column, cost this way, best before
+        const tried = []; // only for the pictures: each neighbour's row, column, cost this way, best before
         if (compareCost(cost, best[r][c]) > 0) continue;
         if (grid[r][c] === 'T') return [charges, battery, moves];
         for (const [nr, nc] of [[r + 1, c], [r - 1, c], [r, c - 1], [r, c + 1]]) {

@@ -7,6 +7,8 @@ The cost of a move depends on the cell it enters:
 - A move onto a charging cell uses one charge and no battery.
 - A move onto any other cell, `T` included, uses one unit of battery and no charge.
 
+Every move, onto any cell, also adds one to the move count.
+
 Find the route that uses the fewest charges. If several tie, take the one that uses the least battery. If they still tie, take the one with the fewest moves.
 
 Return that route's three totals as a list, in the order `[charges, battery, moves]`.

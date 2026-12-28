@@ -28,7 +28,7 @@ public:
             auto [cost, cell] = heap.top();
             heap.pop();
             auto [r, c] = cell;
-            vector<Try> tried;  // the neighbours looked at from here: row, column, cost this way, best before
+            vector<Try> tried;  // only for the pictures: each neighbour's row, column, cost this way, best before
             if (cost > best[r][c]) continue;
             auto [charges, battery, moves] = cost;
             if (grid[r][c] == 'T') return {charges, battery, moves};

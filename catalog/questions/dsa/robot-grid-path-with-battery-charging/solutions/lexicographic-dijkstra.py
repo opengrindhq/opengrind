@@ -9,7 +9,7 @@ def min_cost_route(grid: list[list[str]]) -> list[int]:
     heap = [((0, 0, 0), sr, sc)]  # (cost, row, column)
     while heap:
         cost, r, c = heapq.heappop(heap)
-        tried = []  # the neighbours looked at from here: row, column, cost this way, best before
+        tried = []  # only for the pictures: each neighbour's row, column, cost this way, best before
         if cost > best[r][c]:
             continue
         if grid[r][c] == 'T':
