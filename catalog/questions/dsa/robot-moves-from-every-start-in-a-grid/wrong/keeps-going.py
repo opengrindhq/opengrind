@@ -5,11 +5,13 @@ def execute_instructions(n: int, start_pos: list[int], s: str) -> list[int]:
     for i in range(len(s)):
         row, col = start_pos
         count = 0
-        for move in s[i:]:
-            dr, dc = steps_by_letter[move]
-            row += dr
-            col += dc
-            if 0 <= row < n and 0 <= col < n:
+        for j in range(i, len(s)):
+            move = s[j]
+            row_step, col_step = steps_by_letter[move]
+            row += row_step
+            col += col_step
+            inside = 0 <= row < n and 0 <= col < n
+            if inside:
                 count += 1
         answer.append(count)
     return answer
