@@ -17,7 +17,7 @@ Rank the students by score, highest first. When two students have the same score
 - `1 <= positive_feedback.length, negative_feedback.length <= 10^4`
 - `1 <= positive_feedback[i].length, negative_feedback[j].length <= 100`
 - Every word is made of lowercase English letters.
-- No word is in both lists.
+- No word is in both lists. A list may hold the same word twice; that changes nothing.
 - `n == report.length == student_id.length`
 - `1 <= n <= 10^4`
 - `1 <= report[i].length <= 100`, and the words in a report are separated by single spaces.
