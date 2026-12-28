@@ -3,16 +3,19 @@
  * @return {number[]}
  */
 function maxDepthAfterSplit(seq) {
+    let depth = 0; // pairs open right now
     const answer = [];
-    let depth = 0;
     for (const c of seq) {
+        let level;
         if (c === "(") {
-            answer.push(depth % 2);
+            level = depth; // pairs already open around it
             depth++;
         } else {
             depth--;
-            answer.push(depth % 2);
+            level = depth; // pairs still open around it
         }
+        const group = level % 2;
+        answer.push(group);
     }
     return answer;
 }
