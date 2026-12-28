@@ -1,12 +1,14 @@
-Two strings, `s` and `sub`, are the input, together with a list `mappings` of pairs `[old, new]`. Each `old` and `new` is a single character.
+You are given two strings, `s` and `sub`, and a list `mappings` of pairs `[old, new]`. Each `old` and `new` is a single character.
 
-A pair permits changing one character of `sub` from `old` into `new`. Any number of changes may be made, yet each position of `sub` may be changed at most once, so a character that has already changed cannot change again.
+A pair lets you change one character of `sub` from `old` to `new`. You may make any number of changes, including none, and use a pair as often as you like. But each position of `sub` can change at most once, so a changed character can't change again.
 
-Return `true` if, after some of these changes, `sub` is a substring of `s`, and `false` otherwise. A substring is a contiguous, non-empty part of a string.
+Return `true` if `sub`, after some choice of changes, is a substring of `s`. Otherwise return `false`. A substring is a run of neighbouring characters.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= sub.length <= s.length <= 5000`
 - `0 <= mappings.length <= 1000`
 - Each `mappings[i]` has exactly two characters, and they are different.
-- `s`, `sub`, and every character in `mappings` are letters or digits.
+- `s`, `sub` and every character in `mappings` are letters or digits. Upper and lower case letters are different characters.

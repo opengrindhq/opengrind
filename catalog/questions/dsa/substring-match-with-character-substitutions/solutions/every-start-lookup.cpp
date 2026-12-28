@@ -13,8 +13,8 @@ public:
         for (int start = 0; start + m <= (int)s.size(); start++) {
             bool fits = true;
             for (int k = 0; k < m && fits; k++) {
-                char got = s[start + k];
-                if (got != sub[k] && !allowed.count({sub[k], got})) fits = false;
+                char want = sub[k], got = s[start + k];
+                fits = got == want || allowed.count({want, got});
             }
             if (fits) return true;
         }

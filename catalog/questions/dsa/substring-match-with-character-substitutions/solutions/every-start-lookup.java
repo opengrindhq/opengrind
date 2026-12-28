@@ -6,8 +6,8 @@ class Solution {
         for (int start = 0; start + m <= s.length(); start++) {
             boolean fits = true;
             for (int k = 0; k < m && fits; k++) {
-                char got = s.charAt(start + k);
-                if (got != sub.charAt(k) && !allowed.contains(sub.charAt(k) << 16 | got)) fits = false;
+                char want = sub.charAt(k), got = s.charAt(start + k);
+                fits = got == want || allowed.contains(want << 16 | got);
             }
             if (fits) return true;
         }
