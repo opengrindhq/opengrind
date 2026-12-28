@@ -5,13 +5,15 @@ function halveArray(nums) {
     for (let i = (n >> 1) - 1; i >= 0; i--) siftDown(heap, i, n);
     let total = 0;
     for (const x of nums) total += x;
+    const goal = total / 2;
     let removed = 0;
     let ops = 0;
-    while (removed < total / 2) {
+    while (removed < goal) {
         const biggest = -heap[0];
-        heap[0] = -(biggest / 2);
+        const half = biggest / 2;  // one half leaves the sum, the other goes back
+        heap[0] = -half;
         siftDown(heap, 0, n);
-        removed += biggest / 2;
+        removed += half;
         ops++;
     }
     return ops;

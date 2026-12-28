@@ -2,14 +2,17 @@ import heapq
 
 
 def halve_array(nums: list[int]) -> int:
-    heap = [-float(x) for x in nums]
+    # heapq keeps the smallest item in front, so each number goes in as (-x, x): the biggest number is in front.
+    heap = [(-x, x) for x in nums]
     heapq.heapify(heap)
-    total = float(sum(nums))
-    removed = 0.0
+    total = sum(nums)
+    goal = total / 2
+    removed = 0
     ops = 0
-    while removed < total / 2:
-        biggest = -heap[0]
-        heapq.heapreplace(heap, -biggest / 2)
-        removed += biggest / 2
+    while removed < goal:
+        biggest = heap[0][1]
+        half = biggest / 2  # one half leaves the sum, the other goes back
+        heapq.heapreplace(heap, (-half, half))
+        removed += half
         ops += 1
     return ops
