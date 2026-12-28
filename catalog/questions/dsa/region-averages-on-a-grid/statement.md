@@ -1,12 +1,14 @@
 You get a grayscale picture as a grid `image` with `m` rows and `n` columns. Each pixel holds an intensity from `0` to `255`. You also get a whole number `threshold`.
 
-Two pixels are neighbours when they share an edge.
+Two pixels are neighbours when they share an edge. A patch is any 3 x 3 square of pixels in the picture. A patch is smooth when every pair of neighbours inside it differs by at most `threshold`.
 
-A patch is any 3 x 3 square of pixels in which every pair of neighbouring pixels differs in intensity by at most `threshold`. A pixel can belong to several patches.
+<figure data-figure="question"></figure>
 
-The level of a patch is the sum of its nine intensities divided by 9, rounded down. The result for a pixel is the average of the levels of the patches that contain it, rounded down. A pixel that belongs to no patch keeps its own intensity.
+The level of a smooth patch is the sum of its nine intensities divided by 9, rounded down.
 
-Return the result as a grid of the same size as `image`.
+A pixel can be in several smooth patches. Its result is the average of their levels, rounded down. A pixel in no smooth patch keeps its own intensity.
+
+Return the results as a grid of the same size as `image`.
 
 ## Constraints
 
