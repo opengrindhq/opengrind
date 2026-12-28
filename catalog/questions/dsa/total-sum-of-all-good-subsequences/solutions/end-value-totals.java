@@ -11,10 +11,17 @@ class Solution {
         long answer = 0;
         for (int x : nums) {
             int i = x + 1;
-            // The new element alone, plus every good subsequence it can extend.
-            long ways = 1 + cnt[i - 1] + cnt[i + 1];
-            // Each extended subsequence gains x in its sum.
-            long sums = (x + tot[i - 1] + (long) x * cnt[i - 1] + tot[i + 1] + (long) x * cnt[i + 1]) % MOD;
+            // How many good subsequences end one below x and one above it, and their totals.
+            long low = cnt[i - 1];
+            long high = cnt[i + 1];
+            long lowTotal = tot[i - 1];
+            long highTotal = tot[i + 1];
+            // Each one that x joins keeps its old sum and gains x.
+            long fromLow = lowTotal + x * low;
+            long fromHigh = highTotal + x * high;
+            // The new element alone counts too.
+            long ways = 1 + low + high;
+            long sums = (x + fromLow + fromHigh) % MOD;
             cnt[i] = (cnt[i] + ways) % MOD;
             tot[i] = (tot[i] + sums) % MOD;
             answer = (answer + sums) % MOD;

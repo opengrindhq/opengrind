@@ -14,10 +14,17 @@ function sumOfGoodSubsequences(nums) {
     let answer = 0;
     for (const x of nums) {
         const i = x + 1;
-        // The new element alone, plus every good subsequence it can extend.
-        const ways = 1 + cnt[i - 1] + cnt[i + 1];
-        // Each extended subsequence gains x in its sum.
-        const sums = (x + tot[i - 1] + x * cnt[i - 1] + tot[i + 1] + x * cnt[i + 1]) % MOD;
+        // How many good subsequences end one below x and one above it, and their totals.
+        const low = cnt[i - 1];
+        const high = cnt[i + 1];
+        const lowTotal = tot[i - 1];
+        const highTotal = tot[i + 1];
+        // Each one that x joins keeps its old sum and gains x.
+        const fromLow = lowTotal + x * low;
+        const fromHigh = highTotal + x * high;
+        // The new element alone counts too.
+        const ways = 1 + low + high;
+        const sums = (x + fromLow + fromHigh) % MOD;
         cnt[i] = (cnt[i] + ways) % MOD;
         tot[i] = (tot[i] + sums) % MOD;
         answer = (answer + sums) % MOD;
