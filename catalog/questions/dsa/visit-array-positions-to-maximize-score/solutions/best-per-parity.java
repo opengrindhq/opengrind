@@ -7,7 +7,10 @@ class Solution {
         for (int j = 1; j < nums.length; j++) {
             int p = nums[j] % 2;
             // Come from the same parity for free, or from the other parity and pay x.
-            long here = nums[j] + Math.max(best[p], best[1 - p] - x);
+            long stay = best[p];
+            long other = best[1 - p];
+            long cross = other - x;
+            long here = Math.max(stay, cross) + nums[j];
             best[p] = Math.max(best[p], here);
             answer = Math.max(answer, here);
         }
