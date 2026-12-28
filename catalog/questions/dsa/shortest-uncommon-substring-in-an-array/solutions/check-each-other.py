@@ -1,13 +1,15 @@
 def shortest_substrings(arr: list[str]) -> list[str]:
     answer = []
     for i, w in enumerate(arr):
-        others = [arr[j] for j in range(len(arr)) if j != i]
         # Try each length in turn, checking every substring of w against every other string.
         found = []
         for length in range(1, len(w) + 1):
             for start in range(len(w) - length + 1):
-                sub = w[start:start + length]
-                if all(sub not in other for other in others):
+                end = start + length
+                sub = w[start:end]
+                # The first other string that contains sub, or -1 when none does.
+                holder = next((j for j, other in enumerate(arr) if j != i and sub in other), -1)
+                if holder < 0:
                     found.append(sub)
             if found:
                 break
