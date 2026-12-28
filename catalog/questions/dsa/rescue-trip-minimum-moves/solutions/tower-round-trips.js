@@ -2,10 +2,14 @@ function minRescueMoves(height, width, towerRow, towerCol, startRow, startCol, p
     let total = 0;
     let bestExtra = Infinity;
     for (let i = 0; i < peopleRow.length; i++) {
-        const toTower = Math.abs(peopleRow[i] - towerRow) + Math.abs(peopleCol[i] - towerCol);
-        const fromStart = Math.abs(peopleRow[i] - startRow) + Math.abs(peopleCol[i] - startCol);
-        total += 2 * toTower;
-        bestExtra = Math.min(bestExtra, fromStart - toTower);
+        const r = peopleRow[i], c = peopleCol[i];
+        const toTower = Math.abs(r - towerRow) + Math.abs(c - towerCol);
+        const fromStart = Math.abs(r - startRow) + Math.abs(c - startCol);
+        const roundTrip = 2 * toTower;
+        total += roundTrip;
+        // What it costs to fetch this person first: the walk out begins at the start cell.
+        const extra = fromStart - toTower;
+        bestExtra = Math.min(bestExtra, extra);
     }
     return total + bestExtra;
 }
