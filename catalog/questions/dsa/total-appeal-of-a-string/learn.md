@@ -24,7 +24,7 @@ Adding a letter raises a substring's appeal by one only if the substring didn't 
 - **Keeping a letter's first copy, not its last.** Ask which earlier copy decides whether a substring already holds the letter. Let them run `one-letter-repeated`.
 - **Adding only the gain to the total.** Ask what happened to the appeals the longer substrings already had. Let them run `two-different`.
 - **Counting equal substrings once.** Ask whether the two single letters sit at the same place. Let them run `two-same`.
-- **Keeping the sums in 32 bits.** In C++ or Java, ask how big the total can get. Let them run `all-z`.
+- **Keeping the total in 32 bits.** In C++ or Java, ask how big the total can get. Let them run `all-z`.
 
 ## Prerequisites
 

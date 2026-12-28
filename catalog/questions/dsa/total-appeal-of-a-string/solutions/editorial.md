@@ -40,7 +40,7 @@ Every substring ends at exactly one position, so it sits in exactly one column. 
 - **Using 0 for a letter not seen yet.** Then the start at position 0 is never counted. On `q` that gives 0, but the answer is 1. Use -1.
 - **Keeping a letter's first position, not its last.** Update `last_seen` at every copy. On `zzzzz` the mistake gives 25, but the answer is 15.
 
-The total can pass 100 billion, so C++ and Java need a 64-bit integer for both sums.
+The total can pass 100 billion, so C++ and Java need a 64-bit integer for it. `ending_here` stays small: at most 26 for each of 100,000 starts.
 
 ### Cost
 
