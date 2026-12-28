@@ -24,15 +24,15 @@ public:
     vector<string> getInheritanceOrder() {
         vector<string> order;
         vector<string> stack{king};
+        const vector<string> none;
         while (!stack.empty()) {
             string name = stack.back();
             stack.pop_back();
             if (!dead.count(name)) order.push_back(name);
             auto it = children.find(name);
-            if (it != children.end()) {
-                // Reversed, so the eldest child is on top of the stack and is walked first.
-                for (auto r = it->second.rbegin(); r != it->second.rend(); ++r) stack.push_back(*r);
-            }
+            const vector<string>& kids = it == children.end() ? none : it->second;
+            // Reversed, so the eldest child is on top of the stack and is walked first.
+            for (int i = (int)kids.size() - 1; i >= 0; i--) stack.push_back(kids[i]);
         }
         return order;
     }

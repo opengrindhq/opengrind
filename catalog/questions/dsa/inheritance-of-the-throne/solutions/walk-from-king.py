@@ -17,6 +17,7 @@ class Succession:
             name = stack.pop()
             if name not in self.dead:
                 order.append(name)
+            kids = self.children.get(name, [])
             # Reversed, so the eldest child is on top of the stack and is walked first.
-            stack.extend(reversed(self.children.get(name, [])))
+            stack.extend(reversed(kids))
         return order
