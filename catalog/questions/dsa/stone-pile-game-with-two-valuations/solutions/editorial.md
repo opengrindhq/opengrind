@@ -24,7 +24,7 @@ Look at the lead again, now always as Alice's points minus Bob's. If Alice takes
 
 <figure data-figure="swing"></figure>
 
-Call the length of a bar the stone's swing. It is the two values added: `alice_values[i] + bob_values[i]`. Here is the insight: the swing is what a stone is worth to win, and it is the same number for both players.
+Call the length of a bar the stone's swing. It is the two values added: `alice_values[i] + bob_values[i]`. Here is the insight: the swing is how much a stone counts towards winning, and it is the same number for both players.
 
 So sort the stones by swing, largest first, and let the players take them in turn. In the picture below, watch what each take crosses out.
 
