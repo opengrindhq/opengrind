@@ -3,12 +3,10 @@ using namespace std;
 
 class Solution {
 public:
-    long long ones(long long n, int bit) {
-        long long period = 1LL << (bit + 1);
-        long long half = 1LL << bit;
-        long long full = (n + 1) / period;
-        long long rem = (n + 1) % period;
-        return full * half + max(0LL, rem - half);
+    // How many numbers in 0..n have a 1 in this place. The digit repeats in groups: place zeros, then place ones.
+    // Each whole group holds place ones. In the numbers left over, the first place of them are zeros.
+    long long ones(long long n, long long place) {
+        return (n + 1) / (2 * place) * place + max(0LL, (n + 1) % (2 * place) - place);
     }
 
     int xorSum(int a, int b, int c, int d) {
@@ -16,11 +14,17 @@ public:
         long long lenA = b - a + 1;
         long long lenC = d - c + 1;
         long long total = 0;
+        // 5000 < 8192 = 2^13, so bits 0 to 12 are enough.
         for (int bit = 0; bit < 13; bit++) {
-            long long aOnes = ones(b, bit) - ones(a - 1, bit);
-            long long cOnes = ones(d, bit) - ones(c - 1, bit);
-            long long differ = aOnes * (lenC - cOnes) + (lenA - aOnes) * cOnes;
-            total += differ << bit;
+            long long place = 1LL << bit;
+            long long aOnes = ones(b, place) - ones(a - 1, place);
+            long long aZeros = lenA - aOnes;
+            long long cOnes = ones(d, place) - ones(c - 1, place);
+            long long cZeros = lenC - cOnes;
+            // A pair differs here when one number has a 1 and the other has a 0.
+            long long differ = aOnes * cZeros + aZeros * cOnes;
+            long long added = differ * place;
+            total += added;
         }
         return (int)(total % MOD);
     }
