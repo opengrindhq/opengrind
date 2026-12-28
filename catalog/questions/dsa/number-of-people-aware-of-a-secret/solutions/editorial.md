@@ -25,7 +25,7 @@ Both answers are counts of everyone who heard the secret up to some day. Call th
 
 Since `forget` is larger than `delay`, everyone who has forgotten was once ready. So the people who tell today are ready less forgotten, one subtraction.
 
-The picture below runs the same example. Watch the two arrows under the lower row. Their boxes give the new number, however many blue boxes lie above.
+The picture below runs the same example. Watch the arrows under the lower row. One points at the people who are ready. From day 6 a second one points at those who have forgotten. Those two boxes give the new number, however many blue boxes lie above.
 
 <figure data-figure="ready-less-forgotten"></figure>
 
@@ -33,7 +33,7 @@ A running total like `prefix` is called a prefix sum. The difference of two of t
 
 ### Why it is correct
 
-Both arrows point at earlier days, so their counts are finished when we read them. If `t - delay` is below 1, nobody is ready and the day adds 0. If `t - forget` is below 1, nobody has forgotten, so we subtract 0.
+The arrows point at earlier days, so their counts are finished when we read them. If `t - delay` is below 1, nobody is ready and the day adds 0. If `t - forget` is below 1, nobody has forgotten, so we subtract 0.
 
 The answer uses the same subtraction, but without the wait. Everyone who ever heard the secret is `prefix[n]`. Those who have forgotten it are `prefix[n - forget]`.
 
