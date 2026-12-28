@@ -28,7 +28,9 @@ Then walk the array once, adding the changes up. The running total at each posit
 
 <figure data-figure="count-the-covers"></figure>
 
-If the walk reaches the end with no short position, as on the third example, the answer is `true`.
+One short position settles it. To answer `true`, the walk has to reach the end without meeting any. That is what happens on the third example.
+
+<figure data-figure="every-position-passes"></figure>
 
 ### Why the count is right
 

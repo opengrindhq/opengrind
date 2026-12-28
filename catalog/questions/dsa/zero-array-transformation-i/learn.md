@@ -17,7 +17,7 @@ A query lowers a position at most once. So a position can reach 0 exactly when a
 7. What if each query writes only those two changes? Show `two-writes`, then step through it.
 8. A query ends at `r`. Why is its 1 taken off at `r + 1`? Where does that go when `r` is the last position?
 9. How do you get the count at every position back from the changes? Show `count-the-covers`, then step through it.
-10. When can you stop early, and what do you return if you never do?
+10. When can you stop early, and what do you return if you never do? Show `every-position-passes`.
 
 ## Traps
 
