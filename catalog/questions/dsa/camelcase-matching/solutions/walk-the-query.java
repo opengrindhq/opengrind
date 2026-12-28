@@ -3,6 +3,7 @@ class Solution {
         boolean[] answer = new boolean[queries.length];
         for (int q = 0; q < queries.length; q++) {
             String query = queries[q];
+            // j: how many pattern letters are found, so pattern[j] is the letter needed next.
             int j = 0;
             boolean ok = true;
             for (int i = 0; i < query.length(); i++) {
