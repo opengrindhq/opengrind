@@ -25,7 +25,7 @@ The largest OR from an index has every bit that appears from there on. The run m
 - **Stopping at the largest element.** Ask whether 2 OR 1 is larger than both. Let them run `largest-value-trap`, then show the picture of that idea.
 - **Keeping the last holder of a bit.** Ask whether the run from index 0 needs the final 2 when it starts with a 3. Let them run `example-1`: the last holder gives 4, and the answer is 3.
 - **Looking only at the highest bit.** Ask what the smaller bits need. Let them run `bit-ladder`: every element brings a new bit, so the first run needs all four.
-- **Length zero when only zeros are left.** With no bit seen, the farthest index is -1. Let them run `single-zero`: a run holds at least one element.
+- **A length below one when only zeros are left.** With no bit seen, the farthest index is -1, so the sum gives 0 or less. Let them run `single-zero`: a run holds at least one element.
 
 ## Prerequisites
 
