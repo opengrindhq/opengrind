@@ -2,11 +2,13 @@ A platform has `n` videos. Video `i` was made by `creators[i]`, has the id `ids[
 
 A creator's popularity is the total number of views across all their videos.
 
-<figure data-figure="question"></figure>
-
 Find every creator with the highest popularity. For each one, report the id of their most-viewed video. If several of their videos tie for the most views, report the id that comes first in alphabetical order. A shorter id comes before a longer one that starts with it, so `ab` comes before `abc`.
 
 Return a list of `[creator, id]` pairs, in any order.
+
+The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
