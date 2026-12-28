@@ -34,7 +34,7 @@ If the list has no `1`, no piece can be good. The answer starts at 0 and nothing
 
 ### The trap: zeros are not places
 
-It is easy to multiply by the zeros between two `1`s. With 2 zeros there are 3 places, so that is always one short. When two `1`s touch, it wipes out the whole answer. The picture below runs that mistake on `[0, 1, 1, 0]`, the test `adjacent-pair`.
+It is easy to multiply by the zeros between two `1`s. But there is always one more place than there are zeros: 2 zeros give 3 places. When two `1`s touch, it wipes out the whole answer. The picture below runs that mistake on `[0, 1, 1, 0]`, the test `adjacent-pair`.
 
 <figure data-figure="zeros-trap"></figure>
 
