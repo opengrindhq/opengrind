@@ -8,7 +8,8 @@ function smallestSubarrays(nums) {
         }
         let far = i;
         for (let b = 0; b < 30; b++) far = Math.max(far, nearest[b]);
-        answer[i] = far - i + 1;
+        const length = far - i + 1;
+        answer[i] = length;
     }
     return answer;
 }

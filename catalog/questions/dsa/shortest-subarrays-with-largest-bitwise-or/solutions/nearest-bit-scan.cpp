@@ -7,7 +7,7 @@ public:
     vector<int> smallestSubarrays(vector<int>& nums) {
         int n = nums.size();
         vector<int> answer(n, 1);
-        int nearest[30];
+        int nearest[30];  // per bit: the nearest index at or after the current one that has the bit set
         fill(nearest, nearest + 30, -1);
         for (int i = n - 1; i >= 0; i--) {
             for (int b = 0; b < 30; b++) {
@@ -15,7 +15,8 @@ public:
             }
             int far = i;
             for (int b = 0; b < 30; b++) far = max(far, nearest[b]);
-            answer[i] = far - i + 1;
+            int length = far - i + 1;
+            answer[i] = length;
         }
         return answer;
     }

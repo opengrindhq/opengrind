@@ -10,7 +10,8 @@ class Solution {
             }
             int far = i;
             for (int b = 0; b < 30; b++) far = Math.max(far, nearest[b]);
-            answer[i] = far - i + 1;
+            int length = far - i + 1;
+            answer[i] = length;
         }
         return answer;
     }
