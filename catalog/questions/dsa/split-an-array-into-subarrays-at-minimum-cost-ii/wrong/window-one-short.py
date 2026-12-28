@@ -1,5 +1,5 @@
 def minimum_cost(nums: list[int], k: int, dist: int) -> int:
-    # Wrong on purpose: the stretch for pieces 2..k holds dist indices, one short of dist + 1.
+    # Wrong on purpose: the window for pieces 2..k holds dist positions, one short of dist + 1.
     need = k - 1
     best = None
     for left in range(1, len(nums) - dist + 1):
