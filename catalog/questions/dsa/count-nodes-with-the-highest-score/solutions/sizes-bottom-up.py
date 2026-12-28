@@ -5,20 +5,21 @@ def count_highest_score_nodes(parents):
         children[parents[i]].append(i)
     # Breadth-first order: every node comes after its parent.
     order = [0]
-    for node in order:
-        order.extend(children[node])
+    for reached in order:
+        order.extend(children[reached])
     # Going backwards, every child is finished before its parent.
     size = [1] * n
     for node in reversed(order[1:]):
-        size[parents[node]] += size[node]
+        parent = parents[node]
+        size[parent] += size[node]
     best, count = 0, 0
-    for node in range(n):
+    for removed in range(n):
         score = 1
-        for child in children[node]:
+        for child in children[removed]:
             score *= size[child]
-        up = n - size[node]
-        if up:
-            score *= up
+        above = n - size[removed]
+        if above:  # nothing is above the root
+            score *= above
         if score > best:
             best, count = score, 1
         elif score == best:

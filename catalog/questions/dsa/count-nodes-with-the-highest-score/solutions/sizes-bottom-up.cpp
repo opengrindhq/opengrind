@@ -10,17 +10,21 @@ public:
         // Breadth-first order: every node comes after its parent.
         vector<int> order = {0};
         for (size_t k = 0; k < order.size(); k++)
-            for (int c : children[order[k]]) order.push_back(c);
+            for (int child : children[order[k]]) order.push_back(child);
         // Going backwards, every child is finished before its parent.
         vector<long long> size(n, 1);
-        for (int k = n - 1; k >= 1; k--) size[parents[order[k]]] += size[order[k]];
+        for (int k = n - 1; k >= 1; k--) {
+            int node = order[k];
+            int parent = parents[node];
+            size[parent] += size[node];
+        }
         long long best = 0;
         int count = 0;
-        for (int v = 0; v < n; v++) {
+        for (int removed = 0; removed < n; removed++) {
             long long score = 1;
-            for (int c : children[v]) score *= size[c];
-            long long up = n - size[v];
-            if (up > 0) score *= up;
+            for (int child : children[removed]) score *= size[child];
+            long long above = n - size[removed];
+            if (above > 0) score *= above;  // nothing is above the root
             if (score > best) {
                 best = score;
                 count = 1;

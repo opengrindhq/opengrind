@@ -9,20 +9,24 @@ class Solution {
         int head = 0, tail = 0;
         order[tail++] = 0;
         while (head < tail) {
-            int node = order[head++];
-            for (int c : children.get(node)) order[tail++] = c;
+            int reached = order[head++];
+            for (int child : children.get(reached)) order[tail++] = child;
         }
         // Going backwards, every child is finished before its parent.
         long[] size = new long[n];
         Arrays.fill(size, 1);
-        for (int k = n - 1; k >= 1; k--) size[parents[order[k]]] += size[order[k]];
+        for (int k = n - 1; k >= 1; k--) {
+            int node = order[k];
+            int parent = parents[node];
+            size[parent] += size[node];
+        }
         long best = 0;
         int count = 0;
-        for (int v = 0; v < n; v++) {
+        for (int removed = 0; removed < n; removed++) {
             long score = 1;
-            for (int c : children.get(v)) score *= size[c];
-            long up = n - size[v];
-            if (up > 0) score *= up;
+            for (int child : children.get(removed)) score *= size[child];
+            long above = n - size[removed];
+            if (above > 0) score *= above;  // nothing is above the root
             if (score > best) {
                 best = score;
                 count = 1;

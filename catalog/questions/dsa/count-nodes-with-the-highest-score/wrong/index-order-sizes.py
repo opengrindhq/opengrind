@@ -5,8 +5,8 @@ def count_highest_score_nodes(parents):
     for i in range(n - 1, 0, -1):
         size[parents[i]] += size[i]
     children = [[] for _ in range(n)]
-    for i in range(1, n):
-        children[parents[i]].append(i)
+    for child in range(1, n):
+        children[parents[child]].append(child)
     best, count = 0, 0
     for node in range(n):
         score = 1

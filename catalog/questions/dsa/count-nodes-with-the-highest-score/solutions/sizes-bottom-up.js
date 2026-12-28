@@ -11,13 +11,17 @@ function countHighestScoreNodes(parents) {
     for (let k = 0; k < order.length; k++) order.push(...children[order[k]]);
     // Going backwards, every child is finished before its parent.
     const size = new Array(n).fill(1);
-    for (let k = n - 1; k >= 1; k--) size[parents[order[k]]] += size[order[k]];
+    for (let k = n - 1; k >= 1; k--) {
+        const node = order[k];
+        const parent = parents[node];
+        size[parent] += size[node];
+    }
     let best = 0, count = 0;
-    for (let v = 0; v < n; v++) {
+    for (let removed = 0; removed < n; removed++) {
         let score = 1;
-        for (const c of children[v]) score *= size[c];
-        const up = n - size[v];
-        if (up > 0) score *= up;
+        for (const child of children[removed]) score *= size[child];
+        const above = n - size[removed];
+        if (above > 0) score *= above; // nothing is above the root
         if (score > best) {
             best = score;
             count = 1;
