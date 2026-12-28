@@ -1,13 +1,13 @@
-You get a string `s` of even length `n`, and a list of queries. Each query is `[a, b, c, d]`.
+You get a string `s` of even length `n`, and a list of queries. Each query is `[a, b, c, d]`, and it names two ranges of positions. Positions count from 0.
 
-The first half of `s` is the positions from `0` to `n / 2 - 1`. The second half is the rest. For each query you may rearrange the letters inside two ranges, and nothing else:
+- The first range runs from `a` to `b`, both included. It lies in the first half of `s`.
+- The second range runs from `c` to `d`, both included. It lies in the second half.
 
-- the range from position `a` to position `b`, both included, which lies in the first half
-- the range from position `c` to position `d`, both included, which lies in the second half
+For each query, you may put the letters inside each range in any order. No letter may leave its range, and every other letter stays where it is. The answer is `true` if the whole string can then be a palindrome, which reads the same forwards and backwards. Otherwise it is `false`.
 
-Every query starts from the original string, so answer each one separately.
+Return one boolean per query, in the same order. Every query starts from the original `s`.
 
-For each query, say whether `s` can become a palindrome after rearranging only those two ranges. Return one boolean per query, in the same order.
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -4,38 +4,42 @@
  * @return {boolean[]}
  */
 function canMakePalindromeQueries(s, queries) {
-    const n = s.length, half = n >> 1;
-    // left[k][c]: count of letter c in s[0..k-1]; right[k][c]: count of c among their mirror partners.
-    const left = [new Array(26).fill(0)];
-    const right = [new Array(26).fill(0)];
-    const bad = [0];
+    const n = s.length, half = n / 2;
+    // Position i of the first half is paired with position n - 1 - i of the second half.
+    const left = [new Array(26).fill(0)];   // left[k]: how often each letter is in the first k pairs, first half
+    const right = [new Array(26).fill(0)];  // right[k]: the same for their partners in the second half
+    const bad = [0];                        // bad[k]: mismatched pairs among the first k
     for (let i = 0; i < half; i++) {
-        const partner = s[n - 1 - i];
-        const nextLeft = left[i].slice();
-        const nextRight = right[i].slice();
-        nextLeft[s.charCodeAt(i) - 97]++;
-        nextRight[partner.charCodeAt(0) - 97]++;
-        left.push(nextLeft);
-        right.push(nextRight);
-        bad.push(bad[i] + (s[i] !== partner ? 1 : 0));
+        const top = s[i], bottom = s[n - 1 - i];
+        left.push(left[i].slice());
+        left[i + 1][top.charCodeAt(0) - 97]++;
+        right.push(right[i].slice());
+        right[i + 1][bottom.charCodeAt(0) - 97]++;
+        bad.push(bad[i] + (top !== bottom ? 1 : 0));
     }
-    const inRange = (pre, lo, hi, ch) => (lo < hi ? pre[hi][ch] - pre[lo][ch] : 0);
-    const badIn = (lo, hi) => (lo < hi ? bad[hi] - bad[lo] : 0);
 
     return queries.map(([a, b, c, d]) => {
-        const aLo = a, aHi = b + 1;
-        const bLo = n - 1 - d, bHi = n - c;
-        const xLo = Math.max(aLo, bLo), xHi = Math.min(aHi, bHi);
-        const touched = badIn(aLo, aHi) + badIn(bLo, bHi) - badIn(xLo, xHi);
-        if (touched !== bad[half]) {
-            return false;
-        }
-        for (let ch = 0; ch < 26; ch++) {
-            const needA = inRange(left, aLo, aHi, ch) - inRange(right, aLo, aHi, ch) + inRange(right, xLo, xHi, ch);
-            const needB = inRange(right, bLo, bHi, ch) - inRange(left, bLo, bHi, ch) + inRange(left, xLo, xHi, ch);
-            if (needA !== needB || needA < 0) {
-                return false;
-            }
+        const firstLo = a, firstHi = b + 1;
+        const secondLo = n - 1 - d, secondHi = n - c;  // the second range, as pairs
+        const bothLo = Math.max(firstLo, secondLo);
+        const bothHi = Math.max(bothLo, Math.min(firstHi, secondHi));  // equal to bothLo when no pair is shared
+
+        // Pairs that no range touches must already match.
+        const firstBad = bad[firstHi] - bad[firstLo];
+        const secondBad = bad[secondHi] - bad[secondLo];
+        const inReach = firstBad + secondBad - (bad[bothHi] - bad[bothLo]);
+        if (inReach !== bad[half]) return false;
+
+        // What each range holds, minus what it owes to the pairs only it touches.
+        for (let k = 0; k < 26; k++) {
+            const firstHas = left[firstHi][k] - left[firstLo][k];
+            const firstOwes = right[firstHi][k] - right[firstLo][k] - (right[bothHi][k] - right[bothLo][k]);
+            const firstSpare = firstHas - firstOwes;
+            const secondHas = right[secondHi][k] - right[secondLo][k];
+            const secondOwes = left[secondHi][k] - left[secondLo][k] - (left[bothHi][k] - left[bothLo][k]);
+            const secondSpare = secondHas - secondOwes;
+            // A count below zero means a range owes a letter it does not hold.
+            if (firstSpare !== secondSpare || firstSpare < 0) return false;
         }
         return true;
     });
