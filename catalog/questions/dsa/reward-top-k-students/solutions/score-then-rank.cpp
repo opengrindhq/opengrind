@@ -14,8 +14,8 @@ public:
         unordered_set<string> bad(negative_feedback.begin(), negative_feedback.end());
         unordered_map<int, int> points;
         for (size_t i = 0; i < report.size(); i++) {
-            int score = 0;
             istringstream words(report[i]);
+            int score = 0;
             string word;
             while (words >> word) {
                 if (good.count(word)) {
@@ -31,7 +31,7 @@ public:
             if (points[a] != points[b]) return points[a] > points[b];
             return a < b;
         });
-        ranked.resize(k);
-        return ranked;
+        vector<int> top(ranked.begin(), ranked.begin() + k);
+        return top;
     }
 };

@@ -4,8 +4,9 @@ class Solution {
         Set<String> bad = new HashSet<>(Arrays.asList(negativeFeedback));
         Map<Integer, Integer> points = new HashMap<>();
         for (int i = 0; i < report.length; i++) {
+            String[] words = report[i].split(" ");
             int score = 0;
-            for (String word : report[i].split(" ")) {
+            for (String word : words) {
                 if (good.contains(word)) {
                     score += 3;
                 } else if (bad.contains(word)) {
@@ -21,8 +22,8 @@ class Solution {
             if (pa != pb) return Integer.compare(pb, pa);
             return Integer.compare(a, b);
         });
-        int[] result = new int[k];
-        for (int i = 0; i < k; i++) result[i] = ranked[i];
-        return result;
+        int[] top = new int[k];
+        for (int i = 0; i < k; i++) top[i] = ranked[i];
+        return top;
     }
 }
