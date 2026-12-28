@@ -11,7 +11,7 @@ Choose one language and teach it to as many users as you like. Return the fewest
 ## Constraints
 
 - `2 <= n <= 500`
-- `m == languages.length` and `1 <= m <= 500`
+- `m == languages.length` and `2 <= m <= 500`
 - Each `languages[i]` has 1 to `n` entries, all different, each from 1 to `n`.
 - `1 <= friendships.length <= 500`
 - Each friendship `[u, v]` has `1 <= u < v <= m`, and no pair appears twice.
