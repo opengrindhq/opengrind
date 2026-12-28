@@ -5,31 +5,36 @@ class Solution {
 public:
     vector<double> sampleStats(vector<int>& count) {
         long long total = 0, weighted = 0;
-        int lo = -1, hi = -1, mode = 0;
+        int minimum = -1, maximum = -1, mode = 0;
         for (int v = 0; v < (int)count.size(); v++) {
-            total += count[v];
-            weighted += (long long)v * count[v];
-            if (count[v] > 0) {
-                if (lo < 0) lo = v;
-                hi = v;
-            }
-            if (count[v] > count[mode]) mode = v;
+            int copies = count[v];
+            if (copies == 0) continue;  // v is not in the sample
+            if (minimum < 0) minimum = v;
+            maximum = v;
+            long long part = (long long)v * copies;
+            total += copies;
+            weighted += part;
+            if (copies > count[mode]) mode = v;
         }
         double median;
         if (total % 2 == 1) {
             median = valueAt(count, total / 2);
         } else {
-            median = (valueAt(count, total / 2 - 1) + valueAt(count, total / 2)) / 2.0;
+            int low = valueAt(count, total / 2 - 1);
+            int high = valueAt(count, total / 2);
+            median = (low + high) / 2.0;
         }
-        return {(double)lo, (double)hi, (double)weighted / total, median, (double)mode};
+        return {(double)minimum, (double)maximum, (double)weighted / total, median, (double)mode};
     }
 
 private:
-    int valueAt(const vector<int>& count, long long position) {
+    // The value at this 0-based place in the sorted sample: walk the counts until they pass it.
+    int valueAt(const vector<int>& count, long long place) {
         long long seen = 0;
         for (int v = 0; v < (int)count.size(); v++) {
-            seen += count[v];
-            if (seen > position) return v;
+            int copies = count[v];
+            seen += copies;
+            if (seen > place) return v;
         }
         return -1;
     }
