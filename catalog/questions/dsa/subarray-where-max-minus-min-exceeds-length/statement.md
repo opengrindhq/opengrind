@@ -9,4 +9,4 @@ Return `[start, end]`, the first and last position of a block that qualifies. If
 ## Constraints
 
 - `2 <= N <= 10^6`
-- `0 <= arr[i] <= 10^9`
+- `0 <= arr[i] <= 10^9`, and values may repeat
