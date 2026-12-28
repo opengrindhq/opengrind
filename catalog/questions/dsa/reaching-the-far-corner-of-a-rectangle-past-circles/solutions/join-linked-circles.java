@@ -31,7 +31,13 @@ class Solution {
                 long dx = (long) circles[i][0] - circles[j][0];
                 long dy = (long) circles[i][1] - circles[j][1];
                 long sr = (long) circles[i][2] + circles[j][2];
-                if (dx * dx + dy * dy <= sr * sr) join(parent, i, j);
+                long apart = dx * dx + dy * dy, reach = sr * sr;
+                if (apart <= reach) {
+                    // (mx / sr, my / sr) is a point in both circles; an overlap outside the rectangle blocks nothing
+                    long mx = (long) circles[i][0] * circles[j][2] + (long) circles[j][0] * circles[i][2];
+                    long my = (long) circles[i][1] * circles[j][2] + (long) circles[j][1] * circles[i][2];
+                    if (mx < sr * X && my < sr * Y) join(parent, i, j);
+                }
             }
         }
         return root(parent, topLeft) != root(parent, bottomRight);
