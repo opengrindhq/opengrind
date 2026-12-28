@@ -1,8 +1,12 @@
-You are given an integer array `nums`. You may reorder its values into any order, including the original one.
+You are given an array of integers `nums`. Values may repeat. You may put its values in any order, or keep the order you have.
 
-After reordering, let the running total at position `i` be the sum of the first `i + 1` values. The score is the number of positions whose running total is positive.
+Then add the values up from left to right. The running total at a position is the sum of the value there and every value before it. The score of the order is how many of its running totals are positive. A running total of zero doesn't count.
 
-Return the highest score you can reach.
+The picture below shows the first example in the order given.
+
+<figure data-figure="question"></figure>
+
+Return the highest score any order can reach.
 
 ## Constraints
 
