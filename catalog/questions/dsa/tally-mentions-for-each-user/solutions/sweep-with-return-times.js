@@ -17,7 +17,8 @@ function countMentions(numberOfUsers, events) {
     for (const [kind, timestamp, payload] of ordered) {
         const now = Number(timestamp);
         if (kind === "OFFLINE") {
-            backOnlineAt[Number(payload)] = now + 60;
+            const user = Number(payload);
+            backOnlineAt[user] = now + 60;
         } else if (payload === "ALL") {
             for (let user = 0; user < numberOfUsers; user++) mentions[user]++;
         } else if (payload === "HERE") {

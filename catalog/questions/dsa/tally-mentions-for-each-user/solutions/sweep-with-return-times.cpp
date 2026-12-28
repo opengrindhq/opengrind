@@ -21,7 +21,8 @@ public:
             int now = stoi(event[1]);
             const string& payload = event[2];
             if (event[0] == "OFFLINE") {
-                backOnlineAt[stoi(payload)] = now + 60;
+                int user = stoi(payload);
+                backOnlineAt[user] = now + 60;
             } else if (payload == "ALL") {
                 for (int user = 0; user < numberOfUsers; user++) mentions[user]++;
             } else if (payload == "HERE") {

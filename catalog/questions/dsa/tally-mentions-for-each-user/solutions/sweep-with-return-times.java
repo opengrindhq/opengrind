@@ -14,7 +14,8 @@ class Solution {
             int now = Integer.parseInt(event[1]);
             String payload = event[2];
             if (event[0].equals("OFFLINE")) {
-                backOnlineAt[Integer.parseInt(payload)] = now + 60;
+                int user = Integer.parseInt(payload);
+                backOnlineAt[user] = now + 60;
             } else if (payload.equals("ALL")) {
                 for (int user = 0; user < numberOfUsers; user++) mentions[user]++;
             } else if (payload.equals("HERE")) {
