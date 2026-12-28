@@ -40,7 +40,7 @@ Another slip is to join only the value one below. On `[2, 1]` that misses 2 then
 
 ### Cost
 
-Each number reads two pairs and updates one, so the loop takes O(n) time. The lists need a cell for every value up to the largest, `V`. That makes O(n + V) time and O(V) space.
+Each number reads two pairs and updates one, so the loop takes O(n) time. The arrays of counts and totals need a cell for every value up to the largest, `V`. That makes O(n + V) time and O(V) space.
 
 The code stores value `v` in cell `v + 1`. So a new number 0 has a cell below it, which always holds 0.
 
