@@ -2,22 +2,30 @@ class Solution {
     public String smallestBeautifulString(String s, int k) {
         int n = s.length();
         int[] t = new int[n];
-        for (int i = 0; i < n; i++) t[i] = s.charAt(i) - 'a';
+        for (int x = 0; x < n; x++) t[x] = s.charAt(x) - 'a';
+        // The last position that can take a later letter keeps the most of s, so it is the one to change.
         for (int i = n - 1; i >= 0; i--) {
-            for (int c = t[i] + 1; c < k; c++) {
-                if ((i >= 1 && c == t[i - 1]) || (i >= 2 && c == t[i - 2])) continue;
-                t[i] = c;
-                for (int j = i + 1; j < n; j++) {
-                    for (int d = 0; d < k; d++) {
-                        if (d != t[j - 1] && (j < 2 || d != t[j - 2])) {
-                            t[j] = d;
-                            break;
+            int old = t[i];
+            int oneBack = i >= 1 ? t[i - 1] : -1;
+            int twoBack = i >= 2 ? t[i - 2] : -1;
+            for (int c = old + 1; c < k; c++) {
+                if (c != oneBack && c != twoBack) {
+                    t[i] = c;
+                    for (int j = i + 1; j < n; j++) {
+                        int prevOne = t[j - 1];
+                        int prevTwo = j >= 2 ? t[j - 2] : -1;
+                        // At most two letters are ruled out and k >= 4, so this always finds one.
+                        for (int d = 0; d < k; d++) {
+                            if (d != prevOne && d != prevTwo) {
+                                t[j] = d;
+                                break;
+                            }
                         }
                     }
+                    StringBuilder out = new StringBuilder();
+                    for (int x = 0; x < n; x++) out.append((char) ('a' + t[x]));
+                    return out.toString();
                 }
-                StringBuilder out = new StringBuilder();
-                for (int x = 0; x < n; x++) out.append((char) ('a' + t[x]));
-                return out.toString();
             }
         }
         return "";
