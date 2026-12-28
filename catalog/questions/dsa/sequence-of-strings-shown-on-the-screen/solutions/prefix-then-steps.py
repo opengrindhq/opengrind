@@ -1,8 +1,11 @@
 def string_sequence(target: str) -> list[str]:
     out = []
-    for i, c in enumerate(target):
+    for i, letter in enumerate(target):
         prefix = target[:i]
-        # Key 1 gives a; each Key 2 press moves the new letter one step on.
-        for j in range(ord(c) - ord("a") + 1):
-            out.append(prefix + chr(ord("a") + j))
+        steps = ord(letter) - ord("a")
+        presses = 1 + steps  # one Key 1 press, then one Key 2 press for each step
+        for j in range(presses):
+            last = chr(ord("a") + j)
+            screen = prefix + last
+            out.append(screen)
     return out

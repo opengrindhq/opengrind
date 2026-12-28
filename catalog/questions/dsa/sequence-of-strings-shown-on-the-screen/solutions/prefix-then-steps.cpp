@@ -9,8 +9,11 @@ public:
         for (size_t i = 0; i < target.size(); i++) {
             string prefix = target.substr(0, i);
             int steps = target[i] - 'a';
-            for (int j = 0; j <= steps; j++) {
-                out.push_back(prefix + char('a' + j));
+            int presses = 1 + steps;  // one Key 1 press, then one Key 2 press for each step
+            for (int j = 0; j < presses; j++) {
+                char last = 'a' + j;
+                string screen = prefix + last;
+                out.push_back(screen);
             }
         }
         return out;
