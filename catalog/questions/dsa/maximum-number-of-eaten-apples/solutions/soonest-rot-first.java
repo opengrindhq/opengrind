@@ -9,10 +9,11 @@ class Solution {
             if (day < n && apples[day] > 0) heap.offer(new int[] {day + days[day], apples[day]});
             while (!heap.isEmpty() && heap.peek()[0] <= day) heap.poll();
             if (!heap.isEmpty()) {
-                int[] top = heap.peek();
-                top[1]--;
+                int[] batch = heap.peek();
+                int left = batch[1] - 1;
+                batch[1] = left;
                 eaten++;
-                if (top[1] == 0) heap.poll();
+                if (left == 0) heap.poll();
             }
             day++;
         }
