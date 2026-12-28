@@ -1,8 +1,10 @@
 function lengthAfterTransformations(s, t, nums) {
     const MOD = 1000000007;
-    // counts[c]: how many of letter c the string holds now, with a as 0 and z as 25.
-    let counts = new Array(26).fill(0);
-    for (const ch of s) counts[ch.charCodeAt(0) - 97] += 1;
+    // start[c]: how many of letter c the string starts with, with a as 0 and z as 25.
+    const start = new Array(26).fill(0);
+    for (const ch of s) start[ch.charCodeAt(0) - 97] += 1;
+    // counts[c]: the same, for the string as it is now.
+    let counts = start;
     for (let step = 1; step <= t; step++) {
         const before = counts;
         counts = new Array(26).fill(0);

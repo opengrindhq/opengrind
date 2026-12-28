@@ -32,7 +32,7 @@ Using a table on the string is the same kind of sum. Take each letter's row as m
 
 <figure data-figure="use-tables"></figure>
 
-The last row is the same as the last row of the first picture, and it adds up to 12. It took two tables instead of five rounds.
+The last row is the same as the last row of the first picture, and it adds up to 12. The string went through two tables instead of five rounds.
 
 ### Why it's correct
 
