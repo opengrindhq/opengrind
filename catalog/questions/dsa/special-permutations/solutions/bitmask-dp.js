@@ -23,5 +23,7 @@ function specialPerm(nums) {
             }
         }
     }
-    return ways[full].reduce((sum, value) => (sum + value) % MOD, 0);
+    let total = 0;
+    for (const count of ways[full]) total = (total + count) % MOD;
+    return total;
 }

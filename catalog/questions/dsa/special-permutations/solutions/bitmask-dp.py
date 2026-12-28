@@ -18,4 +18,5 @@ def special_perm(nums: list[int]) -> int:
                 if not mask & (1 << nxt):
                     row = ways[mask | (1 << nxt)]
                     row[nxt] = (row[nxt] + count) % MOD
-    return sum(ways[(1 << n) - 1]) % MOD
+    total = sum(ways[(1 << n) - 1]) % MOD
+    return total
