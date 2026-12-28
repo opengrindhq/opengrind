@@ -1,6 +1,13 @@
-Given a list `nums` of `n` whole numbers, rearrange it in place. When you are done, the front of the list holds only the odd values, sorted from largest to smallest. The back of the list holds only the even values, sorted from smallest to largest.
+You are given a list `nums` of `n` whole numbers. Rearrange it so that:
 
-No value is added or removed, and every value ends up in exactly one of the two groups. Change `nums` itself instead of returning a new list. The tests check only the final contents of `nums`. The function returns nothing.
+- The odd values come first, from largest to smallest.
+- The even values follow, from smallest to largest.
+
+<figure data-figure="question"></figure>
+
+Change `nums` itself and return nothing. The tests check only what `nums` holds at the end.
+
+Values may repeat, and every copy stays in the list. The list may hold only odd values or only even ones.
 
 ## Constraints
 
