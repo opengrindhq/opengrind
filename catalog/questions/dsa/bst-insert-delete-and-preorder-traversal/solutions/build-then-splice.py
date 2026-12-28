@@ -1,46 +1,74 @@
-def preorder_after_delete(values: list[int], target: int) -> list[int]:
-    root = None
-    for v in values:
-        node = [v, None, None]
-        if root is None:
-            root = node
-            continue
-        cur = root
-        while True:
-            side = 1 if v < cur[0] else 2
-            if cur[side] is None:
-                cur[side] = node
-                break
-            cur = cur[side]
-    parent, cur = None, root
-    while cur[0] != target:
-        parent = cur
-        cur = cur[1] if target < cur[0] else cur[2]
-    if cur[1] is None or cur[2] is None:
-        replacement = cur[1] if cur[1] is not None else cur[2]
-    else:
-        up, s = cur, cur[2]
-        while s[1] is not None:
-            up, s = s, s[1]
-        if up is cur:
-            s[1] = cur[1]
+from dataclasses import dataclass
+
+
+@dataclass(eq=False)
+class Node:
+    val: int
+    left: "Node | None" = None
+    right: "Node | None" = None
+
+
+def insert(top, value):
+    leaf = Node(value)
+    if top is None:
+        return leaf
+    node = top
+    while True:
+        if value < node.val:
+            if node.left is None:
+                node.left = leaf
+                return top
+            node = node.left
         else:
-            up[1] = s[2]
-            s[1], s[2] = cur[1], cur[2]
-        replacement = s
-    if parent is None:
-        root = replacement
-    elif parent[1] is cur:
-        parent[1] = replacement
+            if node.right is None:
+                node.right = leaf
+                return top
+            node = node.right
+
+
+def remove(root, target):
+    parent, cur = None, root
+    while cur.val != target:
+        parent, cur = cur, (cur.left if target < cur.val else cur.right)
+
+    if cur.left is None or cur.right is None:
+        replacement = cur.left if cur.left is not None else cur.right
     else:
-        parent[2] = replacement
+        above, smallest = cur, cur.right
+        while smallest.left is not None:
+            above, smallest = smallest, smallest.left
+        if above is cur:
+            smallest.left = cur.left  # It keeps its own right side.
+        else:
+            above.left = smallest.right
+            smallest.left, smallest.right = cur.left, cur.right
+        replacement = smallest
+
+    if parent is None:
+        return replacement
+    if parent.left is cur:
+        parent.left = replacement
+    else:
+        parent.right = replacement
+    return root
+
+
+def preorder(root):
     out = []
     stack = [root] if root is not None else []
     while stack:
-        n = stack.pop()
-        out.append(n[0])
-        if n[2] is not None:
-            stack.append(n[2])
-        if n[1] is not None:
-            stack.append(n[1])
+        node = stack.pop()
+        out.append(node.val)
+        if node.right is not None:
+            stack.append(node.right)
+        if node.left is not None:
+            stack.append(node.left)
     return out
+
+
+def preorder_after_delete(values: list[int], target: int) -> list[int]:
+    tree = None
+    for value in values:
+        tree = insert(tree, value)
+    tree = remove(tree, target)
+    return preorder(tree)

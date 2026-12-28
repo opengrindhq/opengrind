@@ -1,64 +1,82 @@
 class Solution {
-    static class BNode {
+    static class Node {
         int val;
-        BNode left, right;
-        BNode(int v) { val = v; }
+        Node left, right;
+        Node(int val) { this.val = val; }
     }
 
-    public List<Integer> preorderAfterDelete(int[] values, int target) {
-        BNode root = null;
-        for (int v : values) {
-            BNode node = new BNode(v);
-            if (root == null) {
-                root = node;
-                continue;
-            }
-            BNode cur = root;
-            while (true) {
-                if (v < cur.val) {
-                    if (cur.left == null) { cur.left = node; break; }
-                    cur = cur.left;
-                } else {
-                    if (cur.right == null) { cur.right = node; break; }
-                    cur = cur.right;
+    private Node insert(Node top, int value) {
+        Node leaf = new Node(value);
+        if (top == null) return leaf;
+        Node node = top;
+        while (true) {
+            if (value < node.val) {
+                if (node.left == null) {
+                    node.left = leaf;
+                    return top;
                 }
+                node = node.left;
+            } else {
+                if (node.right == null) {
+                    node.right = leaf;
+                    return top;
+                }
+                node = node.right;
             }
         }
-        BNode parent = null, cur = root;
+    }
+
+    private Node remove(Node root, int target) {
+        Node parent = null, cur = root;
         while (cur.val != target) {
             parent = cur;
             cur = target < cur.val ? cur.left : cur.right;
         }
-        BNode replacement;
+
+        Node replacement;
         if (cur.left == null || cur.right == null) {
             replacement = cur.left != null ? cur.left : cur.right;
         } else {
-            BNode up = cur, s = cur.right;
-            while (s.left != null) {
-                up = s;
-                s = s.left;
+            Node above = cur, smallest = cur.right;
+            while (smallest.left != null) {
+                above = smallest;
+                smallest = smallest.left;
             }
-            if (up == cur) {
-                s.left = cur.left;
+            if (above == cur) {
+                smallest.left = cur.left; // It keeps its own right side.
             } else {
-                up.left = s.right;
-                s.left = cur.left;
-                s.right = cur.right;
+                above.left = smallest.right;
+                smallest.left = cur.left;
+                smallest.right = cur.right;
             }
-            replacement = s;
+            replacement = smallest;
         }
-        if (parent == null) root = replacement;
-        else if (parent.left == cur) parent.left = replacement;
+
+        if (parent == null) return replacement;
+        if (parent.left == cur) parent.left = replacement;
         else parent.right = replacement;
+        return root;
+    }
+
+    private List<Integer> preorder(Node root) {
         List<Integer> out = new ArrayList<>();
-        Deque<BNode> stack = new ArrayDeque<>();
+        Deque<Node> stack = new ArrayDeque<>();
         if (root != null) stack.push(root);
         while (!stack.isEmpty()) {
-            BNode n = stack.pop();
-            out.add(n.val);
-            if (n.right != null) stack.push(n.right);
-            if (n.left != null) stack.push(n.left);
+            Node node = stack.pop();
+            out.add(node.val);
+            if (node.right != null) stack.push(node.right);
+            if (node.left != null) stack.push(node.left);
         }
         return out;
+    }
+
+    public List<Integer> preorderAfterDelete(int[] values, int target) {
+        Node tree = null;
+        for (int value : values) {
+            tree = insert(tree, value);
+        }
+        tree = remove(tree, target);
+        return preorder(tree);
     }
 }

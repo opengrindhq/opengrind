@@ -2,72 +2,90 @@
 #include <stack>
 using namespace std;
 
-struct BNode {
-    int val;
-    BNode* left;
-    BNode* right;
-    BNode(int v) : val(v), left(nullptr), right(nullptr) {}
-};
-
 class Solution {
-public:
-    vector<int> preorderAfterDelete(vector<int>& values, int target) {
-        BNode* root = nullptr;
-        for (int v : values) {
-            BNode* node = new BNode(v);
-            if (!root) {
-                root = node;
-                continue;
-            }
-            BNode* cur = root;
-            while (true) {
-                if (v < cur->val) {
-                    if (!cur->left) { cur->left = node; break; }
-                    cur = cur->left;
-                } else {
-                    if (!cur->right) { cur->right = node; break; }
-                    cur = cur->right;
+    struct Node {
+        int val;
+        Node* left = nullptr;
+        Node* right = nullptr;
+        Node(int v) : val(v) {}
+    };
+
+    Node* insert(Node* top, int value) {
+        Node* leaf = new Node(value);
+        if (!top) return leaf;
+        Node* node = top;
+        while (true) {
+            if (value < node->val) {
+                if (!node->left) {
+                    node->left = leaf;
+                    return top;
                 }
+                node = node->left;
+            } else {
+                if (!node->right) {
+                    node->right = leaf;
+                    return top;
+                }
+                node = node->right;
             }
         }
-        BNode* parent = nullptr;
-        BNode* cur = root;
+    }
+
+    Node* remove(Node* root, int target) {
+        Node* parent = nullptr;
+        Node* cur = root;
         while (cur->val != target) {
             parent = cur;
             cur = target < cur->val ? cur->left : cur->right;
         }
-        BNode* replacement;
+
+        Node* replacement;
         if (!cur->left || !cur->right) {
             replacement = cur->left ? cur->left : cur->right;
         } else {
-            BNode* up = cur;
-            BNode* s = cur->right;
-            while (s->left) {
-                up = s;
-                s = s->left;
+            Node* above = cur;
+            Node* smallest = cur->right;
+            while (smallest->left) {
+                above = smallest;
+                smallest = smallest->left;
             }
-            if (up == cur) {
-                s->left = cur->left;
+            if (above == cur) {
+                smallest->left = cur->left;  // It keeps its own right side.
             } else {
-                up->left = s->right;
-                s->left = cur->left;
-                s->right = cur->right;
+                above->left = smallest->right;
+                smallest->left = cur->left;
+                smallest->right = cur->right;
             }
-            replacement = s;
+            replacement = smallest;
         }
-        if (!parent) root = replacement;
-        else if (parent->left == cur) parent->left = replacement;
+
+        if (!parent) return replacement;
+        if (parent->left == cur) parent->left = replacement;
         else parent->right = replacement;
+        return root;
+    }
+
+    vector<int> preorder(Node* root) {
         vector<int> out;
-        stack<BNode*> st;
-        if (root) st.push(root);
-        while (!st.empty()) {
-            BNode* n = st.top();
-            st.pop();
-            out.push_back(n->val);
-            if (n->right) st.push(n->right);
-            if (n->left) st.push(n->left);
+        std::stack<Node*> stack;
+        if (root) stack.push(root);
+        while (!stack.empty()) {
+            Node* node = stack.top();
+            stack.pop();
+            out.push_back(node->val);
+            if (node->right) stack.push(node->right);
+            if (node->left) stack.push(node->left);
         }
         return out;
+    }
+
+public:
+    vector<int> preorderAfterDelete(vector<int>& values, int target) {
+        Node* tree = nullptr;
+        for (int value : values) {
+            tree = insert(tree, value);
+        }
+        tree = remove(tree, target);
+        return preorder(tree);
     }
 };
