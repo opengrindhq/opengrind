@@ -22,6 +22,8 @@ class Solution {
         if ((leftMarks + rightMarks) % 2 == 1) {
             return true;
         }
-        return 2 * (leftSum - rightSum) != 9L * (rightMarks - leftMarks);
+        long sumSide = 2 * (leftSum - rightSum);
+        long markSide = 9L * (rightMarks - leftMarks);
+        return sumSide != markSide;
     }
 }

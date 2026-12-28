@@ -26,6 +26,8 @@ public:
         if ((leftMarks + rightMarks) % 2 == 1) {
             return true;
         }
-        return 2 * (leftSum - rightSum) != 9LL * (rightMarks - leftMarks);
+        long long sumSide = 2 * (leftSum - rightSum);
+        long long markSide = 9LL * (rightMarks - leftMarks);
+        return sumSide != markSide;
     }
 };
