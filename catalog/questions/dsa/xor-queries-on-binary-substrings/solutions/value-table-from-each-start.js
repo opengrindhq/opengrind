@@ -1,17 +1,24 @@
 function substringXorQueries(s, queries) {
-    // A value below 2^30 needs at most 30 binary digits, so only substrings up to 30 characters matter.
-    const found = new Map();  // value -> [start, end] of the shortest substring, earliest start first
+    const longest = 30;  // a value below 2^30 needs at most 30 binary digits
+    const found = new Map();  // value -> [start, end] of its shortest substring, the earliest one when lengths tie
     const n = s.length;
     for (let start = 0; start < n; start++) {
         let value = 0;
-        for (let end = start; end < n && end < start + 30; end++) {
-            value = value * 2 + (s[end] === "1" ? 1 : 0);
-            const span = found.get(value);
-            if (!span || end - start < span[1] - span[0]) found.set(value, [start, end]);
+        for (let end = start; end < Math.min(n, start + longest); end++) {
+            const digit = Number(s[end]);
+            const doubled = value * 2;
+            value = doubled + digit;
+            const length = end - start + 1;
+            const kept = found.get(value);
+            const keptLength = kept ? kept[1] - kept[0] + 1 : longest + 1;  // none yet: longer than any
+            if (length < keptLength) found.set(value, [start, end]);
         }
     }
-    return queries.map(([first, second]) => {
-        const span = found.get(first ^ second);
-        return span ? [span[0], span[1]] : [-1, -1];
-    });
+    const answers = [];
+    for (const [first, second] of queries) {
+        const target = first ^ second;
+        const [left, right] = found.get(target) ?? [-1, -1];
+        answers.push([left, right]);
+    }
+    return answers;
 }
