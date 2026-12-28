@@ -1,5 +1,5 @@
 def total_travel(n: int, edges: list[list[int]], battles: list[int]) -> int:
-    # Wrong on purpose: adds each battle's depth, as if the king walked back to the root every time.
+    # Wrong on purpose: adds each visited node's depth, as if every leg began at the root.
     adj = [[] for _ in range(n)]
     for u, v in edges:
         adj[u].append(v)
