@@ -15,3 +15,4 @@ The picture shows the first example.
 
 - `1 <= number of nodes <= 10^5`
 - `-10^9 <= value of each node <= 10^9`
+- Values can repeat.
