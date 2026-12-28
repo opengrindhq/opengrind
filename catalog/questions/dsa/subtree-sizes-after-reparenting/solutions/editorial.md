@@ -46,7 +46,7 @@ The walk already gives a safe order. A new parent is always an original ancestor
 
 <figure data-figure="old-parents"></figure>
 
-**Not putting the old value back.** In the fourth example, node 1 then finds node 5 and moves under it. Emptying the cell is wrong too: a match higher on the path would be lost.
+**Not putting the old value back.** In the fourth example, node 1 then finds node 4 and moves under it. Emptying the cell is wrong too: a match higher on the path would be lost.
 
 **Moving nodes as you go.** In the fourth example, node 2 moves before node 4 climbs. Node 4 then goes from node 2 straight to the root and never meets node 5. Every climb must use the original tree.
 
