@@ -14,4 +14,5 @@ def lexicographic_rank(s: str) -> int:
         orders = fact[n - 1 - i]
         added = smaller * orders
         before += added
-    return before + 1
+    rank = before + 1
+    return rank
