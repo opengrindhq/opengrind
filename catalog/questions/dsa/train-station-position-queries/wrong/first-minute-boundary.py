@@ -11,7 +11,8 @@ def station_at_minutes(dwell: list[int], queries: list[int]) -> list[int]:
         starts.append(starts[-1] + d)
     loop = starts[-1]
     answers = []
-    for q in queries:
-        stop = bisect_left(starts, q % loop) - 1
+    for i, q in enumerate(queries):
+        t = q % loop
+        stop = bisect_left(starts, t) - 1
         answers.append(stations[stop])
     return answers
