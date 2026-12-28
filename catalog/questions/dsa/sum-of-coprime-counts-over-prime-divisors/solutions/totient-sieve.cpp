@@ -10,13 +10,20 @@ public:
         for (int p = 2; p <= n; p++) {
             if (phi[p] == p) {
                 primes.push_back(p);
-                for (int m = p; m <= n; m += p) phi[m] -= phi[m] / p;
+                for (int m = p; m <= n; m += p) {
+                    int share = phi[m] / p;
+                    phi[m] -= share;
+                }
             }
         }
-        vector<int> g(n + 1, 0);
-        for (int p : primes) {
-            for (int m = p; m <= n; m += p) g[m] += phi[m / p] + 1;
+        vector<int> s(n + 1, 0);
+        for (int q : primes) {
+            for (int m = q; m <= n; m += q) {
+                int x = m / q;
+                int c = phi[x] + 1;
+                s[m] += c;
+            }
         }
-        return vector<int>(g.begin() + 1, g.end());
+        return vector<int>(s.begin() + 1, s.end());
     }
 };
