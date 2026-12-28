@@ -22,11 +22,11 @@ The right answer there is an empty string. The test `two-back-trap` catches the 
 
 Now start at the last position of `s` and move left. At each one, look for the smallest later letter that differs from the two before it. The first position that has one is where we stop.
 
-The picture below does this for the third example, `abcadcb`. Each blank cell is a later letter that could go in that position. Watch the crosses use up a column. The grey columns at the end are the ones we never had to try.
+The picture below does this for the third example, `abcadcb`. Each blank cell is a later letter that could go in that position. Watch the crosses use up a column. The grey columns on the left are the ones we never had to try.
 
 <figure data-figure="scan"></figure>
 
-The letters after position `i` don't matter yet, because all of them will be replaced.
+The letters after the position we are trying don't matter yet, because all of them will be replaced.
 
 ### Fill in the rest
 
