@@ -23,7 +23,7 @@ A user can start qualifying only at their own bid, but can stop at any moment. S
 ## Traps
 
 - **Never taking a user out.** Their bids grow too old while someone else bids. Let them run `stale-qualifier-trap`.
-- **Keeping a bid that is exactly `w` seconds old.** The rule is less than `w`. Let them run `exact-window-edge`.
+- **Keeping a bid that is exactly w seconds old.** The rule is less than w. Let them run `exact-window-edge`.
 - **Pushing each user only the first time they qualify.** A popped user can qualify again. Let them run `example-4`.
 - **Popping at most one user per bid.** Several in front can be out of date at once. Let them run `example-4`.
 - **Counting every bid at the current time.** Later bids with the same time don't exist yet. Let them run `same-user-same-time`.
