@@ -1,4 +1,4 @@
-You are given a list of operations on three stacks, numbered 0, 1 and 2. All three stacks share one array, with at most one slot for each operation. Only the returned list is tested, not how you store the stacks.
+You are given a list of operations on three stacks, numbered 0, 1 and 2. All three stacks share one array, which may have as many slots as there are operations. Only the returned list is tested, not how you store the stacks.
 
 Operation `i` works on stack `stack[i]`:
 

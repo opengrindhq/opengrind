@@ -12,7 +12,7 @@ That mixes the values of the three stacks. Now we need two things: a free slot f
 
 A scan looks for something we already knew. We knew the slot below when we pushed on top of it. We knew a slot was free when a pop emptied it. **So let each slot remember one more number, `next`: the slot that comes after it.**
 
-In a stack, `next` is the slot just below. `top[s]` is the slot where stack `s` starts. A free slot has nothing below it, so its `next` can name another free slot instead. `free` is the first of them. A chain of free slots like this is called a free list.
+In a stack, `next` is the slot just below. `top[s]` is the slot holding the top of stack `s`, the front of its chain. A free slot has nothing below it, so its `next` can name another free slot instead. `free` is the first of them. A chain of free slots like this is called a free list.
 
 - **Push:** take the slot at `free`, and move `free` to that slot's `next`. Store the value. Set the slot's `next` to the old top, and make the slot the new top.
 - **Pop:** take the slot at `top[s]`, and record its value. Move `top[s]` to that slot's `next`. Then put the slot at the front of the free chain.
