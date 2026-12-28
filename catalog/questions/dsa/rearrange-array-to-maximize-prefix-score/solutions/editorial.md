@@ -12,7 +12,7 @@ It is correct, because the best order is one of those tried. But `n` values have
 
 ## Add the largest values first
 
-The blue row shows something useful. Its order isn't best only at some places. In every column, no other order has a larger total.
+The blue row shows something useful. It is not just best at one or two places. In every column, no other order has a larger total.
 
 To see why, forget the other places and look at one. The running total after three values depends only on which three come first. Their order among themselves doesn't matter. The picture below asks which three to pick, on the second example.
 
@@ -36,13 +36,13 @@ This is a greedy choice: take the largest value left, every time. It is safe her
 
 ### Mistakes to avoid
 
-Adding the smallest values first pushes the totals below zero at once. On `smallest-first-trap`, with 5 and −4, it scores 1. The answer is 2.
+Adding the smallest values first pushes the totals below zero at once. On `[5, -4]` it scores 1. The answer is 2.
 
 Counting only the positive values is not enough. On the first example, 4 + 2 + 1 is enough to absorb the −6, so all four totals are positive.
 
-Counting a total of zero gives 4 on `pair-of-dips`. There, 10 + 8 − 9 − 9 is exactly zero, and the answer is 3.
+Counting a total of zero gives 4 on `[10, -9, -9, 8]`. There, 10 + 8 − 9 − 9 is exactly zero, and the answer is 3.
 
-The total can pass the 32-bit limit. On `large-all-max` it reaches 100 billion, so C++ and Java need a 64-bit total.
+The total can pass the 32-bit limit. With 100,000 values of a million each it reaches 100 billion, so C++ and Java need a 64-bit total.
 
 ### Cost
 

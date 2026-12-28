@@ -1,4 +1,4 @@
-You are given an array of integers `nums`. You may put its values in any order, or keep the order you have.
+You are given an array of integers `nums`. Values may repeat. You may put its values in any order, or keep the order you have.
 
 Then add the values up from left to right. The running total at a position is the sum of the value there and every value before it. The score of the order is how many of its running totals are positive. A running total of zero doesn't count.
 

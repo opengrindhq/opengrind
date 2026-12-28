@@ -10,7 +10,7 @@ The running total after some number of values is largest when that many of the l
 
 1. Show `question`. How does the 1 at the end of the second row come about? Which totals count?
 2. How would you find the best score with no cleverness at all? Show `every-order`, then step through it.
-3. In that picture, one order has a running total of exactly zero. Does it count?
+3. In that picture, some orders have a running total of exactly zero. Does it count?
 4. How many orders are there for 12 values?
 5. At the last step, compare the blue row with the others, one column of totals at a time. What do you notice?
 6. Look at one place only. What decides the running total after three values? Show `one-place` at its first stage.
