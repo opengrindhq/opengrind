@@ -11,7 +11,8 @@ class Solution {
                 else if (move == 'R') col++;
                 else if (move == 'U') row--;
                 else row++;
-                if (row < 0 || row >= n || col < 0 || col >= n) break;
+                boolean inside = row >= 0 && row < n && col >= 0 && col < n;
+                if (!inside) break;
                 count++;
             }
             answer[i] = count;
