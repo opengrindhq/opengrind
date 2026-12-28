@@ -1,40 +1,39 @@
-from collections import deque
-
-
 def min_integer(num: str, k: int) -> str:
     n = len(num)
     # Fenwick tree over the original positions: 1 while the digit there is still unplaced.
     tree = [0] * (n + 1)
 
     def update(i: int, delta: int) -> None:
-        i += 1
-        while i <= n:
-            tree[i] += delta
-            i += i & -i
+        j = i + 1
+        while j <= n:
+            tree[j] += delta
+            j += j & -j
 
     def unplaced_before(p: int) -> int:
         total = 0
-        while p > 0:
-            total += tree[p]
-            p -= p & -p
+        j = p
+        while j > 0:
+            total += tree[j]
+            j -= j & -j
         return total
 
+    # Original positions of each digit, earliest first. head[d] is the next one to place.
+    where = [[] for _ in range(10)]
+    head = [0] * 10
     for i in range(n):
         update(i, 1)
-    # Original positions of each digit, earliest first.
-    where = [deque() for _ in range(10)]
-    for i, ch in enumerate(num):
-        where[int(ch)].append(i)
+        where[int(num[i])].append(i)
 
     out = []
-    for _ in range(n):
+    for step in range(n):
         for d in range(10):
-            if where[d]:
-                p = where[d][0]
+            if head[d] < len(where[d]):
+                p = where[d][head[d]]
                 cost = unplaced_before(p)
-                if cost <= k:
+                affordable = cost <= k
+                if affordable:
                     k -= cost
-                    where[d].popleft()
+                    head[d] += 1
                     update(p, -1)
                     out.append(str(d))
                     break

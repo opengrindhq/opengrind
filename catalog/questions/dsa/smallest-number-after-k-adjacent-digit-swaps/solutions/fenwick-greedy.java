@@ -1,24 +1,25 @@
 class Solution {
     public String minInteger(String num, int k) {
         int n = num.length();
+        // Fenwick tree over the original positions: 1 while the digit there is still unplaced.
         int[] tree = new int[n + 1];
-        for (int i = 0; i < n; i++) {
-            update(tree, i, 1);
-        }
+        // Original positions of each digit, earliest first. head[d] is the next one to place.
         int[][] where = new int[10][n];
         int[] count = new int[10];
-        for (int i = 0; i < n; i++) {
-            int d = num.charAt(i) - '0';
-            where[d][count[d]++] = i;
-        }
         int[] head = new int[10];
+        for (int i = 0; i < n; i++) {
+            update(tree, i, 1);
+            int digit = num.charAt(i) - '0';
+            where[digit][count[digit]++] = i;
+        }
         StringBuilder out = new StringBuilder();
         for (int step = 0; step < n; step++) {
             for (int d = 0; d < 10; d++) {
                 if (head[d] < count[d]) {
                     int p = where[d][head[d]];
                     int cost = unplacedBefore(tree, p);
-                    if (cost <= k) {
+                    boolean affordable = cost <= k;
+                    if (affordable) {
                         k -= cost;
                         head[d]++;
                         update(tree, p, -1);
