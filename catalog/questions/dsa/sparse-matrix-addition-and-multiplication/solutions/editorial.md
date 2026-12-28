@@ -48,6 +48,6 @@ Let `a` and `b` be the number of entries in the two matrices.
 
 Adding touches each entry once, then sorts at most `a + b` results. That is O((a + b) log(a + b)) time.
 
-Multiplying reads each entry once and forms `p` products, where `p` counts only the pairs with two nonzero numbers. Then it sorts the `r` nonzero results. That is O(a + b + p + r log r) time. If the matrices have few zeros, `p` is close to the full count, and the map saves nothing.
+Multiplying reads each entry once and forms `p` products, where `p` counts only the pairs with two nonzero numbers. Then it sorts the `r` nonzero results. That is O(a + b + p + r log r) time. It holds when the maps are hash maps, as in the Python and JavaScript code. The C++ and Java maps keep their keys in order, so each product also costs a log factor there. If the matrices have few zeros, `p` is close to the full count, and the map saves nothing.
 
 The maps and lists take O(a + b) space, plus one total for each position a product lands on.
