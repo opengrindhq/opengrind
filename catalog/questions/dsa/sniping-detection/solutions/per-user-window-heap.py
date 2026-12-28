@@ -3,25 +3,28 @@ from collections import defaultdict, deque
 
 
 def sniping_detection(user_ids: list[int], timestamps: list[int], k: int, w: int) -> list[list[int]]:
-    windows = defaultdict(deque)
-    heap: list[int] = []
+    windows = defaultdict(deque)  # user -> the times of their recent bids
+    heap: list[int] = []  # users who may qualify, smallest ID in front
     out = []
     for uid, t in zip(user_ids, timestamps):
-        dq = windows[uid]
-        dq.append(t)
-        while dq and dq[0] <= t - w:
-            dq.popleft()
-        if len(dq) >= k:
+        cutoff = t - w  # a bid at or before this time no longer counts
+        mine = windows[uid]
+        mine.append(t)
+        while mine and mine[0] <= cutoff:
+            mine.popleft()
+        qualifies = 1 if len(mine) >= k else 0
+        if qualifies:
             heapq.heappush(heap, uid)
-        answer = -1
+        smallest = -1
         while heap:
-            top = heap[0]
-            d = windows[top]
-            while d and d[0] <= t - w:
-                d.popleft()
-            if len(d) >= k:
-                answer = top
+            front = heap[0]
+            times = windows[front]
+            while times and times[0] <= cutoff:
+                times.popleft()
+            live = len(times)
+            if live >= k:
+                smallest = front
                 break
             heapq.heappop(heap)
-        out.append([1 if len(dq) >= k else 0, answer])
+        out.append([qualifies, smallest])
     return out
