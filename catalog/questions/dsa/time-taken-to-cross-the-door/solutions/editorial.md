@@ -35,7 +35,7 @@ It reaches the same timetable in seven steps, one for each person. The empty sec
 
 ### Why it's correct
 
-In every second somebody can cross, both lines hold exactly the people waiting. The front of each line is the lowest number going that way. The rule only ever picks one of those two people, so nobody else needs checking. The clock jumps only when nobody is waiting, so it skips only seconds when the door is unused.
+Whenever somebody crosses, the two lines hold exactly the people waiting. The front of each line is the lowest number going that way. The rule only ever picks one of those two people, so nobody else needs checking. The clock jumps only when nobody is waiting, so it skips only seconds when the door is unused.
 
 ### The trap: the direction runs out
 
@@ -45,7 +45,7 @@ It is tempting to store the last direction and forget when it was used. The pict
 
 That version still favours in at second 5, so it returns `[0, 6, 5]`. The right answer is `[0, 5, 6]`. A jump of the clock must not hide the gap. That is why the code stores the second of the last crossing and compares it with `t - 1`.
 
-The first second has the same trap. Before anyone crosses, the stored second must not look like "just before second 0". Starting it at -2 is safe.
+The start needs the same care. The door is unused before second 0, so out must be favoured first. The code starts its memory at direction out and second -2, which says "not used just before". Starting it at in and second -1 would favour in, and the first example would come out wrong.
 
 ### Cost
 
