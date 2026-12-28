@@ -24,7 +24,7 @@ A power of two has a single 1 in binary. Any other element with that 1 brings a 
 
 - **Returning the first number not in the list.** Ask whether 1 and 2 can make 3. Let them run `trap-missing-three`, then show the picture of that idea.
 - **Counting any element that has the bit.** The element 3 has the 1 that 2 needs, but it brings another. Let them run `example-3`: the answer is 2.
-- **Stopping at the largest element.** Ask what the answer is when the list is just 1. Let them run `lone-one`: the answer is larger than every element.
+- **Stopping at the largest element.** Ask whether the answer can be larger than every element. Let them run `example-1`: the largest element is 4, and the answer is 8.
 - **Adding instead of OR.** With sums, two 1s make a 2. With OR they still make 1. Let them run `example-4`: adding gives 11, not 8.
 
 ## Prerequisites
