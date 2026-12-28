@@ -15,7 +15,7 @@ The picture below joins `dog`, `god` and `ogre` this way, in the order they were
 
 <figure data-figure="given-order"></figure>
 
-Each join was as good as it could be, and the result is still too long: `dogodogre` has 9 letters. The order was the problem. With `god` last, the string ends in d, and `ogre` can't use that.
+Each join was as good as it could be, and the result is still too long: `dogodogre` has 9 letters. The order was the problem. With `god` second, the joined string ends in d, and `ogre` can't use that.
 
 ### Trying every order
 
