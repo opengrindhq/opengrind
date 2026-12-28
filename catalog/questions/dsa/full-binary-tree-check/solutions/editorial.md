@@ -48,7 +48,7 @@ The second confuses full with **perfect**. A perfect tree is full and also has a
 
 ### The recursive version
 
-The same check is often written as a function that calls itself. It returns `false` for a node with one child and `true` for a leaf. For any other node, both children's calls must return `true`. It is just as fast, but a full tree of 100,000 nodes can be about 50,000 levels deep. That many open calls can overflow the call stack.
+The same check is often written as a function that calls itself. It returns `false` for a node with one child and `true` for a leaf. For any other node, both children's calls must return `true`. It is just as fast, but a full tree of 99,999 nodes can be about 50,000 levels deep. That many open calls can overflow the call stack.
 
 ### Cost
 
