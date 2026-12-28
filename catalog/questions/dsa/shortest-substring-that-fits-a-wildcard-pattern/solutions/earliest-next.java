@@ -8,55 +8,65 @@ class Solution {
         String middle = p.substring(firstStar + 1, secondStar);
         String last = p.substring(secondStar + 1);
         int n = s.length();
+        boolean[] firsts = occurrences(s, first);
+        boolean[] middles = occurrences(s, middle);
+        boolean[] lasts = occurrences(s, last);
 
-        boolean[] starts = occurrences(s, first);
-        int[] nextMiddle = nextTable(occurrences(s, middle), n);
-        int[] nextLast = nextTable(occurrences(s, last), n);
+        // nextMiddle[q] is the earliest copy of middle that begins at q or later.
+        // nextLast is the same for last.
+        int[] nextMiddle = new int[n + 2];
+        int[] nextLast = new int[n + 2];
+        nextMiddle[n + 1] = NONE;
+        nextLast[n + 1] = NONE;
+        for (int q = n; q >= 0; q--) {
+            nextMiddle[q] = middles[q] ? q : nextMiddle[q + 1];
+            nextLast[q] = lasts[q] ? q : nextLast[q + 1];
+        }
 
         int best = NONE;
         for (int i = 0; i <= n; i++) {
-            if (!starts[i]) continue;
-            int j = nextMiddle[i + first.length()];
+            if (!firsts[i]) continue;
+            int afterFirst = i + first.length();
+            int j = nextMiddle[afterFirst];
             if (j == NONE) continue;
-            int k = nextLast[j + middle.length()];
+            int afterMiddle = j + middle.length();
+            int k = nextLast[afterMiddle];
             if (k == NONE) continue;
-            best = Math.min(best, k + last.length() - i);
+            int length = k + last.length() - i;
+            best = Math.min(best, length);
         }
         return best == NONE ? -1 : best;
     }
 
-    // hits[q] is true when the pattern starts at position q of the text.
-    private static boolean[] occurrences(String text, String pattern) {
-        int n = text.length(), m = pattern.length();
+    // hits[q] is true when a copy of piece begins at place q of text.
+    private static boolean[] occurrences(String text, String piece) {
+        int n = text.length(), m = piece.length();
         boolean[] hits = new boolean[n + 2];
         if (m == 0) {
+            // An empty piece fits at every place, the end of the text included.
             for (int q = 0; q <= n; q++) hits[q] = true;
             return hits;
         }
+
+        // fail[t]: how many of the last letters of piece[0..t] also begin the piece, but not all t + 1.
         int[] fail = new int[m];
-        int k = 0;
-        for (int q = 1; q < m; q++) {
-            while (k > 0 && pattern.charAt(q) != pattern.charAt(k)) k = fail[k - 1];
-            if (pattern.charAt(q) == pattern.charAt(k)) k++;
-            fail[q] = k;
+        int front = 0;
+        for (int t = 1; t < m; t++) {
+            while (front > 0 && piece.charAt(t) != piece.charAt(front)) front = fail[front - 1];
+            if (piece.charAt(t) == piece.charAt(front)) front++;
+            fail[t] = front;
         }
-        k = 0;
-        for (int q = 0; q < n; q++) {
-            while (k > 0 && text.charAt(q) != pattern.charAt(k)) k = fail[k - 1];
-            if (text.charAt(q) == pattern.charAt(k)) k++;
-            if (k == m) {
-                hits[q - m + 1] = true;
-                k = fail[k - 1];
-            }
+
+        int kept = 0;
+        for (int place = 0; place < n; place++) {
+            int matched = kept;
+            while (matched > 0 && text.charAt(place) != piece.charAt(matched)) matched = fail[matched - 1];
+            if (text.charAt(place) == piece.charAt(matched)) matched++;
+            int start = place - matched + 1;
+            if (matched == m) hits[start] = true;
+            // The next copy may begin inside a full one, so keep the letters that can belong to both.
+            kept = matched == m ? fail[m - 1] : matched;
         }
         return hits;
-    }
-
-    // nxt[q] is the first start at or after q, or NONE when there is none.
-    private static int[] nextTable(boolean[] hits, int n) {
-        int[] nxt = new int[n + 2];
-        nxt[n + 1] = NONE;
-        for (int q = n; q >= 0; q--) nxt[q] = hits[q] ? q : nxt[q + 1];
-        return nxt;
     }
 }
