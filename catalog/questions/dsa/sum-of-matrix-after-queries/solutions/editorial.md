@@ -4,7 +4,7 @@ Each query is easy to apply. What's hard is that queries overwrite each other, s
 
 The simplest way is to do what the queries say. Start with a grid of zeros. For each query, write its value into every cell of its row or column. After the last query, add up the grid.
 
-The picture below does this on the third example. Watch the red cells: those are values we wrote and then lost.
+The picture below does this on the third example. Red marks the values each query overwrites. From the third query on, some of them are values we wrote and then lost.
 
 <figure data-figure="set-cells"></figure>
 
@@ -41,9 +41,9 @@ Each cell is counted once, by the newest query that covers it. Older queries on 
 
 <figure data-figure="shared-cell"></figure>
 
-- **Forgetting that a line is already fixed.** On `same-row-twice`, row 0 is set to 1, then to 2. The answer is 4. Without the check, the old query adds its 2 as well and gives 6.
+- **Forgetting that a line is already fixed.** On `same-row-twice`, row 0 is set to 1, then to 2. The answer is 4. Without the check, the old query adds 1 × 2 as well and the total is 6.
 - **Counting the wrong kind.** A row loses cells to fixed columns, not to fixed rows. On `column-fill`, three columns are set and no rows. Subtracting fixed columns gives 6, but the answer is 18.
-- **A 32-bit total.** The sum can reach 10,000 × 10,000 × 100,000, which is 10 trillion. Use a 64-bit integer in C++ and Java, for the product as well as the total.
+- **A 32-bit total.** The sum can reach 10,000 × 10,000 × 100,000, which is 10 trillion. Use a 64-bit integer for it in C++ and Java.
 
 ### Cost
 
