@@ -1,8 +1,13 @@
-You are given two strings, `word1` and `word2`. Build a new string called `merge` one letter at a time. At each step, you may take the first letter of `word1` and append it to `merge`, if `word1` is not empty. You may also take the first letter of `word2` and append it to `merge`, if `word2` is not empty. Taking a letter removes it from its string. Stop when both strings are empty.
+You are given two strings, `word1` and `word2`. Build a new string, `merge`, one letter at a time.
 
-Return the lexicographically largest `merge` you can build.
+At each step, remove the first letter of either string and add it to the end of `merge`. You can only take from a string that still has letters. Stop when both strings are empty.
 
-A string is lexicographically larger than another when, at the first position where they differ, its letter comes later in the alphabet. If one string is the start of the other, the longer one is larger.
+Return the lexicographically largest `merge` you can build. That is the one that comes last in dictionary order:
+
+- At the first position where two strings differ, the one with the later letter in the alphabet is larger.
+- If one string is the beginning of the other, the longer one is larger.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
