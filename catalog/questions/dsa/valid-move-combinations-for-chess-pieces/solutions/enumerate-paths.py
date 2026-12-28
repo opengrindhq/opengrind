@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from itertools import product
 
 LINES = {
@@ -7,24 +8,36 @@ LINES = {
 }
 
 
+@dataclass
+class Choice:
+    path: list  # the square the piece stands on at seconds 0 to 7
+    steps: int  # how many seconds it travels before it stops
+
+
 def count_combinations(pieces: list[str], positions: list[list[int]]) -> int:
     # Each piece has its own choices: stay put, or travel along one of its lines to a square on the board.
-    # A choice is kept as its path (the square it stands on at seconds 0 to 7) and its number of steps.
     options = []
     for piece, (r, c) in zip(pieces, positions):
-        choices = [([(r, c)] * 8, 0)]
+        choices = [Choice([(r, c)] * 8, 0)]
         for dr, dc in LINES[piece]:
-            for steps in range(1, 8):
-                nr, nc = r + dr * steps, c + dc * steps
-                if not (1 <= nr <= 8 and 1 <= nc <= 8):
-                    break
-                path = [(r + dr * min(t, steps), c + dc * min(t, steps)) for t in range(8)]
-                choices.append((path, steps))
+            # How many squares this line has before the edge of the board.
+            reach = sum(1 for k in range(1, 8) if 1 <= r + dr * k <= 8 and 1 <= c + dc * k <= 8)
+            choices += [
+                Choice([(r + dr * min(t, steps), c + dc * min(t, steps)) for t in range(8)], steps)
+                for steps in range(1, reach + 1)
+            ]
         options.append(choices)
+
+    # Fix a choice for every piece but the last, then go through the last piece's choices.
     count = 0
-    for combo in product(*options):
-        horizon = max(steps for _, steps in combo)
-        # Every second up to the last arrival, the pieces must stand on different squares.
-        if all(len({path[t] for path, _ in combo}) == len(combo) for t in range(1, horizon + 1)):
-            count += 1
+    for others in product(*options[:-1]):
+        # For each combination, the first second at which two pieces share a square, or 0 if they never do.
+        # Nothing moves after the last arrival, so the check stops there.
+        clashes = [
+            next((t for t in range(1, max(choice.steps for choice in chosen) + 1)
+                  if len({choice.path[t] for choice in chosen}) < len(chosen)), 0)
+            for chosen in ((*others, last) for last in options[-1])
+        ]
+        fine = clashes.count(0)
+        count += fine
     return count
