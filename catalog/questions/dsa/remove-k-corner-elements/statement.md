@@ -1,7 +1,15 @@
-Given an array `arr` of integers and a number `k`, remove exactly `k` elements in total. Each removed element comes from the beginning or the end of the array, and you may take any mix of the two. Return the largest possible sum of the elements that remain. If nothing remains, the sum is 0.
+You get an array `arr` of integers and a number `k`.
+
+Remove exactly `k` elements, one at a time. Each one must be at the beginning or the end of what is left of the array.
+
+<figure data-figure="question"></figure>
+
+Return the largest sum the remaining elements can have. If nothing remains, the sum is 0.
+
+Values can repeat, and `k` can be 0.
 
 ## Constraints
 
-- `1 <= len(arr) <= 10^4`
-- `0 <= k <= len(arr)`
+- `1 <= arr.length <= 10^4`
+- `0 <= k <= arr.length`
 - `0 <= arr[i] <= 10^6`
