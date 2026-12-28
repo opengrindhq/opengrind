@@ -1,8 +1,10 @@
-You are given a matrix `mat` with M rows and N columns. It holds only 0 and 1. Row i stands for student i and column j stands for job j. `mat[i][j]` is 1 when student i is interested in job j, and 0 when not.
+You are given a matrix `mat` of 0s and 1s, with M rows and N columns. Row `i` is student `i`, and column `j` is job `j`. `mat[i][j]` is 1 when student `i` likes job `j`, and 0 when they don't.
 
-Give each student at most one job, and give each job to at most one student. A student can only get a job they are interested in. Every job a student likes is equally good for them.
+Each student can get at most one job, and only a job they like. Each job can go to at most one student.
 
-Return the largest number of students who can be given a job under these rules.
+Return the largest number of students who can have a job at the same time.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

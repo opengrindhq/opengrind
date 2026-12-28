@@ -7,9 +7,10 @@ public:
         int n = mat[0].size();
         jobHolder.assign(n, -1);
         int placed = 0;
-        for (int student = 0; student < (int)mat.size(); student++) {
+        for (int newcomer = 0; newcomer < (int)mat.size(); newcomer++) {
             vector<bool> visited(n, false);
-            if (trySearch(mat, student, visited)) placed++;
+            bool gotJob = tryStudent(mat, newcomer, visited);
+            if (gotJob) placed++;
         }
         return placed;
     }
@@ -17,11 +18,12 @@ public:
 private:
     vector<int> jobHolder;
 
-    bool trySearch(vector<vector<int>>& mat, int student, vector<bool>& visited) {
+    bool tryStudent(vector<vector<int>>& mat, int student, vector<bool>& visited) {
         for (int job = 0; job < (int)mat[student].size(); job++) {
             if (mat[student][job] == 1 && !visited[job]) {
                 visited[job] = true;
-                if (jobHolder[job] == -1 || trySearch(mat, jobHolder[job], visited)) {
+                int holder = jobHolder[job];
+                if (holder == -1 || tryStudent(mat, holder, visited)) {
                     jobHolder[job] = student;
                     return true;
                 }
