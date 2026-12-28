@@ -12,9 +12,17 @@ def split_into_fibonacci(num: str) -> list[int]:
                 pieces.append(num[start:gap + 1])
                 start = gap + 1
         pieces.append(num[start:])
+        # Writing a piece as a number and back changes it only when it has a leading zero.
         if any(piece != str(int(piece)) or int(piece) >= LIMIT for piece in pieces):
             continue
         values = [int(piece) for piece in pieces]
-        if len(values) >= 3 and all(values[i] + values[i + 1] == values[i + 2] for i in range(len(values) - 2)):
+        is_chain = len(values) >= 3
+        for i in range(2, len(values)):
+            x, y = values[i - 2], values[i - 1]
+            nxt = x + y
+            if values[i] != nxt:
+                is_chain = False
+                break
+        if is_chain:
             return values
     return []

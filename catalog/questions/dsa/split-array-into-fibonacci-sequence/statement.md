@@ -1,15 +1,17 @@
-You are given a string `num` made only of digits. Cut it into consecutive pieces, and read each piece as a whole number. The numbers must form a chain: every number from the third onward is the sum of the two numbers before it.
+You are given a string `num` made only of digits. Cut it into pieces, in order, and read each piece as a number. The numbers must form a chain:
 
-Each piece must follow these rules:
+- There are at least three numbers.
+- Every number from the third onward is the sum of the two numbers just before it.
+- Every number is below `2^31`.
+- No piece has a leading zero, so `05` is not allowed. The piece `0` on its own is.
 
-- It is a whole number below `2^31`.
-- It has no leading zero, unless it is exactly `0`.
+Every digit must belong to one of the pieces.
 
-The chain must have at least three numbers, and the pieces must use up the whole string, in order.
+Return the numbers of the chain as a list, in order. If more than one chain works, return any of them. If none works, return an empty list.
 
-Return one such chain as a list of numbers. If no cut works, return an empty list.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= num.length <= 200`
-- `num` contains only digits.
+- `num` contains only the digits `0` to `9`.
