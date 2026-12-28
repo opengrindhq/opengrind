@@ -17,7 +17,7 @@ Once the first palindrome's positions are fixed, the second may use exactly what
 7. Show `pass-on`, then step through it. Why may a set take the number of a smaller set inside it?
 8. Follow set 7 through the passes. Why does it need more than one?
 9. The first palindrome gets one set. What may the second one use? Show `pair-sets`, then step through it.
-10. Half of the pairs come up twice. Does that change the answer?
+10. Every pair of sets comes up twice, once each way round. Does that change the answer?
 
 ## Traps
 

@@ -44,6 +44,8 @@ Take the best pair of palindromes. The first one's positions are one of the sets
 
 The product is never too large either. Each number belongs to a real palindrome, and the two sets share no position.
 
+After the pass for position `i`, each set has seen every set made by dropping any of positions 0 to `i`. After the last pass, that is every set inside it. So each number is the longest palindrome in there.
+
 The passes matter because the answer may leave letters unused. In `abacabad` the best product is 12, and `d` goes to neither palindrome. Without the passes, the code finds only 7 there.
 
 Taking the longest palindrome first fails on the same string. `abacaba` uses seven letters and leaves only `d`, for a product of 7.
