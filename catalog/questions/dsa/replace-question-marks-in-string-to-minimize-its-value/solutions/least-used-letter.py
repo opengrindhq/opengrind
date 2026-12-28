@@ -12,10 +12,17 @@ def minimize_string_value(s: str) -> str:
     chosen = []
     for ch in s:
         if ch == "?":
-            copies, letter = heapq.heappop(heap)
-            chosen.append(chr(ord("a") + letter))
+            copies, letter = heapq.heappop(heap)  # one more of this letter costs `copies`
+            counts[letter] = copies + 1
             heapq.heappush(heap, (copies + 1, letter))
+            pick = chr(ord("a") + letter)
+            chosen.append(pick)
     # Sorted picks, placed in order, give the smallest string with these letter counts.
-    chosen.sort()
-    fill = iter(chosen)
-    return "".join(next(fill) if ch == "?" else ch for ch in s)
+    fill = sorted(chosen)
+    out = list(s)
+    used = 0
+    for i, ch in enumerate(s):
+        if ch == "?":
+            out[i] = fill[used]
+            used += 1
+    return "".join(out)
