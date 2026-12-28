@@ -24,7 +24,8 @@ function processQueries(queries, m) {
     const answers = [];
     for (const v of queries) {
         const s = slot[v];
-        answers.push(countBefore(s));
+        const position = countBefore(s);
+        answers.push(position);
         add(s, -1);
         add(front, 1);
         slot[v] = front;
