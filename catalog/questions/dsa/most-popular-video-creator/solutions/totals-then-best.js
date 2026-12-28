@@ -6,20 +6,22 @@
  */
 function mostPopularCreator(creators, ids, views) {
     const total = new Map();
-    // For each creator, the index of their best video: most views, then the smallest id.
-    const bestIndex = new Map();
+    const best = new Map(); // creator -> index of their best video
     for (let i = 0; i < creators.length; i++) {
-        total.set(creators[i], (total.get(creators[i]) || 0) + views[i]);
-        const b = bestIndex.get(creators[i]);
-        if (b === undefined || views[i] > views[b] || (views[i] === views[b] && ids[i] < ids[b])) {
-            bestIndex.set(creators[i], i);
-        }
+        const creator = creators[i];
+        const before = total.get(creator) || 0;
+        total.set(creator, before + views[i]);
+        if (!best.has(creator)) best.set(creator, i);
+        const old = best.get(creator);
+        // More views win. On equal views, the smaller id wins.
+        if (views[i] > views[old] || (views[i] === views[old] && ids[i] < ids[old])) best.set(creator, i);
     }
     let top = 0;
-    for (const t of total.values()) top = Math.max(top, t);
+    for (const viewsSum of total.values()) top = Math.max(top, viewsSum);
     const answer = [];
-    for (const [creator, t] of total) {
-        if (t === top) answer.push([creator, ids[bestIndex.get(creator)]]);
+    for (const [name, viewsSum] of total) {
+        const video = best.get(name);
+        if (viewsSum === top) answer.push([name, ids[video]]);
     }
     return answer;
 }
