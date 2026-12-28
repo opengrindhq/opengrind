@@ -1,8 +1,10 @@
-You hold two strings `s` and `t`, both of length `n`. A move cuts `l` letters off the end of `s`, for some `l` from 1 to `n - 1`, and places that piece in front of the letters that remain. For example, in `pqrst` the last two letters can be moved to the front, which gives `stpqr`.
+You have two strings `s` and `t`, both of length `n`. One move cuts the last `l` letters off `s`, for any `l` from 1 to `n - 1`, and puts that piece in front of the rest. For example, moving the last two letters of `pqrst` gives `stpqr`. The next move works on the new string.
 
-Given `k`, count the move sequences of length exactly `k` that change `s` into `t`. Two sequences are different when they cut a different length at some step, even if the strings along the way are the same.
+<figure data-figure="question"></figure>
 
-Report the count modulo `10^9 + 7`.
+Given `k`, count the sequences of exactly `k` moves that turn `s` into `t`. Two sequences are different when some move in them takes a different number of letters, even if the strings along the way are the same.
+
+Return the count modulo `10^9 + 7`. It is 0 when no sequence works.
 
 ## Constraints
 

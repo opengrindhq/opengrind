@@ -19,9 +19,12 @@ function numberOfWays(s, t, k) {
     const power = modPow(n - 1n, moves, MOD);
     const inverse = modPow(n, MOD - 2n, MOD);
     const mod = (x) => ((x % MOD) + MOD) % MOD;
-    const back = mod(power + (n - 1n) * sign) * inverse % MOD;
-    const other = mod(power - sign) * inverse % MOD;
-    return Number(mod(same * back + (copies - same) * other));
+    const allOther = mod(power - sign);
+    const other = allOther * inverse % MOD;
+    const allBack = mod(power + (n - 1n) * sign);
+    const back = allBack * inverse % MOD;
+    const answer = mod(same * back + (copies - same) * other);
+    return Number(answer);
 }
 
 function modPow(base, exp, mod) {
