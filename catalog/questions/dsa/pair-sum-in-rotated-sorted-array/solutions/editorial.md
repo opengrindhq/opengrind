@@ -20,7 +20,7 @@ The order isn't lost, though. A rotated list climbs, falls once, then climbs aga
 
 <figure data-figure="find-smallest"></figure>
 
-Now walk as if the list were sorted. `lo` and `hi` count steps from the smallest value, at position `start`. The value `lo` steps along is at position `(start + lo) % n`. The remainder, `% n`, does the wrapping, so nothing in the list has to move.
+Now walk as if the list were sorted. `lo` and `hi` count steps on from `start`, the position of the smallest value. So their values are at positions `(start + lo) % n` and `(start + hi) % n`. The remainder, `% n`, does the wrapping, so nothing in the list has to move.
 
 The picture below runs this on the fourth example again. The triangle now lists the values in sorted order. Watch the high pointer go from position 0 round to position 4.
 
