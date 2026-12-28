@@ -10,7 +10,7 @@ The picture below plays out the first example, `[6, 6, 9]`. Watch the boards tur
 
 <figure data-figure="every-game"></figure>
 
-Every reply is covered, so the answer is right. But `n` numbers can be erased in up to `n!` orders, so the time is O(n!). Up to `n` boards are open at once, each holding up to `n` numbers, so the space is O(n²). A board of 1,000 numbers is far out of reach.
+Every reply is covered, so the answer is right. But `n` numbers can be erased in up to `n!` orders, so the time is O(n!). Most of those boards are tiny, so the work on each one doesn't change that. Up to `n` boards are open at once, each holding up to `n` numbers, so the space is O(n²). A board of 1,000 numbers is far out of reach.
 
 ## Play one game with any safe erase
 
@@ -24,7 +24,7 @@ With an even count, each number sits in an odd number of rows. So the rows toget
 
 An odd count has no such promise. Each number then sits in an even number of rows, and everything cancels.
 
-Each erase removes one number, so the count switches between even and odd. If Alice starts with an even count, she has one on every turn, and she never gets stuck. Bob always has an odd count. He gets stuck by the time one number is left, if not before.
+Each erase removes one number, so the count switches between even and odd. If Alice starts with an even count, she has one on every turn, and she never gets stuck. Bob always has an odd count. He gets stuck by the time one number is left, if not before. If Alice starts with an odd count, the two swap places: Bob never gets stuck, and she does.
 
 So it doesn't matter which safe erase anyone makes. One game is enough, and the picture below plays it. Watch the count each player faces.
 
