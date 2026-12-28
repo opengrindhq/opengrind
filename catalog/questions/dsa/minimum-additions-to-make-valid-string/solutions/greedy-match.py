@@ -4,8 +4,10 @@ def add_minimum(word: str) -> int:
     for ch in word:
         letter = ord(ch) - ord("a")
         # The letters from the expected position forward to this one, going around the cycle, must be inserted.
-        added += (letter - expected) % 3
+        gap = (letter - expected) % 3
+        added += gap
         expected = (letter + 1) % 3
     # Finish the last block of abc.
-    added += (3 - expected) % 3
+    tail = (3 - expected) % 3
+    added += tail
     return added

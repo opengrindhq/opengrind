@@ -1,8 +1,10 @@
-You are given a string `word` made only of the letters `a`, `b` and `c`. You may insert any of these letters at any position in the string, as many times as you need.
+You are given a string `word` made only of the letters `a`, `b` and `c`. You may insert more of these letters anywhere in it: at the front, at the end, or between any two letters. The letters already there stay, in the same order.
 
-A string is valid when it is made by writing `abc` one or more times in a row.
+A string is valid when it is `abc` written one or more times in a row, such as `abc` or `abcabc`.
 
-Report the smallest count of inserted letters that makes `word` valid.
+Return the smallest number of letters you must insert to make `word` valid. If it is valid already, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
