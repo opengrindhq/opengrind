@@ -30,9 +30,11 @@ class Solution {
         int idle = 0;
         for (int i = 1; i < n; i++) {
             int roundTrip = 2 * dist[i];
-            // The last resend is the latest multiple of patience[i] that is still before the reply lands.
-            int lastSend = (roundTrip - 1) / patience[i] * patience[i];
-            idle = Math.max(idle, lastSend + roundTrip + 1);
+            // Sends go out at multiples of patience[i], strictly before the first reply lands.
+            int resends = (roundTrip - 1) / patience[i];
+            int lastSend = resends * patience[i];
+            int done = lastSend + roundTrip;
+            idle = Math.max(idle, done + 1);
         }
         return idle;
     }
