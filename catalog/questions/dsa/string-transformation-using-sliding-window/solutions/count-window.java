@@ -8,10 +8,12 @@ class Solution {
         while (out.length() < n) {
             int j = 0;
             while (counts[j] == 0) j++;
+            char letter = (char) ('a' + j);
             counts[j]--;
-            out.append((char) ('a' + j));
+            out.append(letter);
             if (end < n) {
-                counts[s.charAt(end) - 'a']++;
+                char joined = s.charAt(end);
+                counts[joined - 'a']++;
                 end++;
             }
         }

@@ -7,10 +7,12 @@ function transformString(s, k) {
     while (out.length < n) {
         let j = 0;
         while (counts[j] === 0) j++;
+        const letter = String.fromCharCode(97 + j);
         counts[j]--;
-        out.push(String.fromCharCode(97 + j));
+        out.push(letter);
         if (end < n) {
-            counts[s.charCodeAt(end) - 97]++;
+            const joined = s[end];
+            counts[joined.charCodeAt(0) - 97]++;
             end++;
         }
     }

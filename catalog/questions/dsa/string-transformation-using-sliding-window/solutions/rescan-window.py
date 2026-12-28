@@ -4,6 +4,7 @@ def transform_string(s: str, k: int) -> str:
     while rest:
         window = rest[:k]
         smallest = min(window)
-        rest.pop(rest.index(smallest))
+        spot = window.index(smallest)
+        rest.pop(spot)
         out.append(smallest)
     return ''.join(out)

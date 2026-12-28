@@ -14,10 +14,12 @@ public:
         while ((int)out.size() < n) {
             int j = 0;
             while (counts[j] == 0) j++;
+            char letter = static_cast<char>('a' + j);
             counts[j]--;
-            out.push_back(static_cast<char>('a' + j));
+            out.push_back(letter);
             if (end < n) {
-                counts[s[end] - 'a']++;
+                char joined = s[end];
+                counts[joined - 'a']++;
                 end++;
             }
         }
