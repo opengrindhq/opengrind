@@ -12,7 +12,10 @@ function waysToMakeFair(nums) {
         const value = nums[i];
         const rightEven = totalEven - leftEven - (i % 2 === 0 ? value : 0);
         const rightOdd = totalOdd - leftOdd - (i % 2 === 1 ? value : 0);
-        if (leftEven + rightOdd === leftOdd + rightEven) count++;
+        // Values after position i move one place left, so their even and odd roles swap.
+        const evenSum = leftEven + rightOdd;
+        const oddSum = leftOdd + rightEven;
+        if (evenSum === oddSum) count++;
         if (i % 2 === 0) leftEven += value;
         else leftOdd += value;
     }

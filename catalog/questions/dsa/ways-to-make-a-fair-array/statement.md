@@ -1,8 +1,10 @@
-You are given a list `nums` of whole numbers. Remove exactly one value from it. The values after the removed one move one place to the left.
+You are given a list `nums` of positive whole numbers. Remove exactly one value from it. Every value after the removed one moves one place to the left.
 
-Call a list fair when the total of the values at even positions equals the total of the values at odd positions. Position 0 is even. An empty list is fair, because both totals are 0.
+A list is fair when the values at its even positions and the values at its odd positions add up to the same total. Positions count from 0, and 0 is even. An empty list is fair, because both totals are 0.
 
-Count the positions you could remove so that the list left behind is fair. Return that count.
+<figure data-figure="question"></figure>
+
+Return how many positions you could remove so that the list left behind is fair. Each position is a separate choice, made on the original list. Positions with equal values count separately.
 
 ## Constraints
 

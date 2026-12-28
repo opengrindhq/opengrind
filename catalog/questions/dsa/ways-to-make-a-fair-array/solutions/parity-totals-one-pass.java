@@ -16,7 +16,10 @@ class Solution {
             long value = nums[i];
             long rightEven = totalEven - leftEven - (i % 2 == 0 ? value : 0);
             long rightOdd = totalOdd - leftOdd - (i % 2 == 1 ? value : 0);
-            if (leftEven + rightOdd == leftOdd + rightEven) {
+            // Values after position i move one place left, so their even and odd roles swap.
+            long evenSum = leftEven + rightOdd;
+            long oddSum = leftOdd + rightEven;
+            if (evenSum == oddSum) {
                 count++;
             }
             if (i % 2 == 0) {
