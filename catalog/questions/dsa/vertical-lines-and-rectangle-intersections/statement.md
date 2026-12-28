@@ -1,7 +1,7 @@
 You are given `n` vertical lines and `m` rectangles on a plane.
 
 - `lines[i]` is the x-position of line `i`. A line runs forever up and down. Two lines may share an x-position, and they still count as two lines.
-- `rects[j]` is `[x1, y1, x2, y2]`. The left side is at `x1`, the right side at `x2`, the bottom at `y1` and the top at `y2`. Rectangles may overlap or repeat.
+- `rects[j]` is `[x1, y1, x2, y2]`. The left side is at `x1`, the right side at `x2`, the bottom at `y1` and the top at `y2`. Rectangles may overlap or repeat, and each one counts on its own.
 
 Count the intersection points between each line and each rectangle:
 
