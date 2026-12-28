@@ -1,13 +1,16 @@
-Given two lists that describe the same binary tree, rebuild the tree and return its root.
+You are given two lists that hold the values of the same binary tree. Rebuild the tree and return its root.
 
-`inorder` lists the values in inorder order: the left subtree, then the node, then the right subtree. `level_order` lists the same values level by level, from the top, reading each level from left to right.
+- `inorder` lists a node's whole left subtree, then the node, then its whole right subtree. Each subtree is listed the same way.
+- `level_order` lists the values one level at a time, from the top down, and each level from left to right.
 
-Return the root of the rebuilt tree.
+The picture shows both lists for the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= inorder.length <= 500`
 - `level_order` has the same length and holds the same values as `inorder`
 - All values are distinct
-- `-10^4 <= value <= 10^4` for every value
+- Values are integers from `-10^4` to `10^4`
 - Both lists come from one valid binary tree
