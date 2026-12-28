@@ -50,4 +50,4 @@ Every pair has one value from `nums1`, and we go through each different value on
 
 An `add` changes two counts, so it takes O(1) time on average. A `count` does one lookup for each different value in `nums1`. That is at most 1,000 lookups, however long `nums2` is. This is why we walk `nums1` and look up in `nums2`: the short array sets the cost.
 
-The maps and the array take O(n1 + n2) space. Each add can also bring one new value into the map.
+The maps and the array take O(n1 + n2 + a) space after `a` adds, because each add can bring one new value into the map.

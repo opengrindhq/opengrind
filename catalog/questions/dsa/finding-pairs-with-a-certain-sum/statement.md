@@ -6,7 +6,7 @@ You are given two integer arrays, `nums1` and `nums2`. Write a class `FindSumPai
 
 Two pairs are different when their positions differ, even if their values are the same. If no pair makes the total, `count` returns 0.
 
-A test's first call makes the `FindSumPairs`. Then it calls its methods in order and checks what each call returns. The picture below shows the arrays and the calls of the first example.
+The picture below shows the arrays and the calls of the first example.
 
 <figure data-figure="question"></figure>
 
