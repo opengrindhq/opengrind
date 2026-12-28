@@ -6,7 +6,10 @@
 function circularPermutation(n, start) {
     const res = [];
     for (let i = 0; i < (1 << n); i++) {
-        res.push(start ^ (i ^ (i >> 1)));
+        const half = i >> 1;
+        const code = i ^ half;
+        const value = start ^ code;
+        res.push(value);
     }
     return res;
 }
