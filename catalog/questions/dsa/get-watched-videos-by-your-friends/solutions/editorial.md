@@ -36,7 +36,7 @@ It is tempting to skip the distances. Take `level` steps, each time moving to ev
 
 <figure data-figure="walk-back"></figure>
 
-A step can go back the way it came, or across to another friend of yours. The smallest test for this is three people who are all friends with each other, with `level` 2. Nobody is exactly 2 away, so the answer is empty, but this version counts all three people. Remembering who already has a distance is what prevents it.
+A step can go back the way it came, or across to another friend of yours. A very small test for this is three people who are all friends with each other, with `level` 2. Nobody is exactly 2 away, so the answer is empty, but this version counts all three people. Remembering who already has a distance is what prevents it.
 
 ### Cost
 
