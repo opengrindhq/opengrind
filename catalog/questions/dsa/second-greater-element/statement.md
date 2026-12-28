@@ -1,8 +1,12 @@
-You get a list `nums` of non-negative whole numbers. For each number, find its second larger number to its right.
+You get a list `nums` of integers, none of them negative. For each number, find the second number to its right that is larger than it.
 
-Position `j` holds the second larger number for position `i` when `j > i`, `nums[j] > nums[i]`, and exactly one value between positions `i` and `j` is larger than `nums[i]`. Equal values are not larger.
+Start at `nums[i]` and look right, counting only numbers strictly larger than `nums[i]`. The second one you count is the answer. It only has to be larger than `nums[i]`, so it may be smaller than the first one. An equal number is not larger.
 
-Return a list `answer` where `answer[i]` is the second larger number for `nums[i]`, or `-1` if no such position exists.
+Numbers can repeat. Two equal larger numbers count as two.
+
+<figure data-figure="question"></figure>
+
+Return a list `answer` of the same length. `answer[i]` is the value of that second larger number, not its position. If fewer than two numbers to the right are larger, `answer[i]` is `-1`.
 
 ## Constraints
 
