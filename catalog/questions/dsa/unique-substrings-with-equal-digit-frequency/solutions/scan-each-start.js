@@ -1,18 +1,22 @@
 function countEqualFreqSubstrings(s) {
     const seen = new Set();
     const n = s.length;
-    for (let i = 0; i < n; i++) {
+    for (let start = 0; start < n; start++) {
         const counts = new Array(10).fill(0);
-        for (let j = i; j < n; j++) {
-            counts[s.charCodeAt(j) - 48]++;
-            let common = 0;
+        for (let end = start; end < n; end++) {
+            const digit = s.charCodeAt(end) - 48;
+            counts[digit]++;
+            let common = 0;  // the count of the first digit present
             let balanced = true;
             for (const c of counts) {
-                if (c === 0) continue;
+                if (c === 0) continue;  // digits not in the substring don't matter
                 if (common === 0) common = c;
                 else if (c !== common) { balanced = false; break; }
             }
-            if (balanced) seen.add(s.slice(i, j + 1));
+            if (balanced) {
+                const substring = s.slice(start, end + 1);
+                seen.add(substring);
+            }
         }
     }
     return seen.size;
