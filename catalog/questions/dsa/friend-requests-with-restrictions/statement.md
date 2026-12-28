@@ -1,10 +1,17 @@
-A network has `n` people, labeled from 0 to `n - 1`. There are no friendships at the start.
+A network has `n` people, numbered from 0 to `n - 1`. At the start, nobody is friends with anybody.
 
-Some pairs are forbidden. `restrictions` lists pairs `[x, y]` that must never be linked, either directly or through a chain of friends.
+Two people are linked when they are friends, or when a chain of friends leads from one to the other. Each pair `[x, y]` in `restrictions` is forbidden: `x` and `y` must never be linked.
 
-`requests` lists friend requests `[u, v]`, which arrive in order. A request is accepted when `u` and `v` can become friends without linking any forbidden pair. An accepted request makes the two people friends for every later request. A refused request changes nothing. A request between two people who are already linked is accepted, because it links nothing new.
+Each pair `[u, v]` in `requests` is a friend request. Handle them in order:
 
-Return a list with one boolean per request: `true` when it was accepted, and `false` when it was refused.
+- Accept the request if making `u` and `v` friends links no forbidden pair. They stay friends for every later request.
+- Otherwise refuse it. A refused request changes nothing.
+
+A request between two people who are already linked is accepted, because it links nobody new.
+
+Return a list with one boolean per request, in order: `true` if it was accepted, `false` if it was refused.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
@@ -13,3 +20,4 @@ Return a list with one boolean per request: `true` when it was accepted, and `fa
 - `restrictions[i].length == 2`, and `0 <= x, y <= n - 1` with `x != y`
 - `1 <= requests.length <= 1000`
 - `requests[j].length == 2`, and `0 <= u, v <= n - 1` with `u != v`
+- The same pair may appear more than once, in either order.
