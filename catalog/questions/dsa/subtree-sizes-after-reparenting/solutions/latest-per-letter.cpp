@@ -17,7 +17,9 @@ public:
             stack.pop_back();
             if (v < 0) {
                 int node = ~v;
-                latest[s[node] - 'a'] = saved[node];
+                int c = s[node] - 'a';
+                int nearest = saved[node];
+                latest[c] = nearest;  // put back what this node replaced
                 continue;
             }
             int c = s[v] - 'a';
@@ -32,8 +34,9 @@ public:
 
         vector<int> size(n, 1);
         for (int k = n - 1; k >= 0; k--) {
-            int v = order[k];
-            if (newParent[v] != -1) size[newParent[v]] += size[v];
+            int u = order[k];
+            int above = newParent[u];
+            if (above != -1) size[above] += size[u];
         }
         return size;
     }

@@ -13,7 +13,9 @@ function findSubtreeSizes(parent, s) {
         const v = stack.pop();
         if (v < 0) {
             const node = ~v;
-            latest[s.charCodeAt(node) - 97] = saved[node];
+            const c = s.charCodeAt(node) - 97;
+            const nearest = saved[node];
+            latest[c] = nearest;  // put back what this node replaced
             continue;
         }
         const c = s.charCodeAt(v) - 97;
@@ -28,8 +30,9 @@ function findSubtreeSizes(parent, s) {
 
     const size = new Array(n).fill(1);
     for (let k = n - 1; k >= 0; k--) {
-        const v = order[k];
-        if (newParent[v] !== -1) size[newParent[v]] += size[v];
+        const u = order[k];
+        const above = newParent[u];
+        if (above !== -1) size[above] += size[u];
     }
     return size;
 }
