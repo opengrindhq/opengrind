@@ -13,17 +13,12 @@ public:
             adj[roads[k]].push_back({roads[k + 1], roads[k + 2]});
             adj[roads[k + 1]].push_back({roads[k], roads[k + 2]});
         }
+        // phase 0: pass unused; 1: just used, on the step into this city, so leaving it costs double; 2: pass spent
         const long long INF = 1LL << 62;
         vector<vector<long long>> best(n, vector<long long>(3, INF));
         best[src][0] = 0;
         priority_queue<tuple<long long, int, int>, vector<tuple<long long, int, int>>, greater<tuple<long long, int, int>>> pq;
         pq.push(make_tuple(0LL, src, 0));
-        auto relax = [&](int v, int p, long long nd) {
-            if (nd < best[v][p]) {
-                best[v][p] = nd;
-                pq.push(make_tuple(nd, v, p));
-            }
-        };
         while (!pq.empty()) {
             long long d = get<0>(pq.top());
             int u = get<1>(pq.top());
@@ -31,16 +26,26 @@ public:
             pq.pop();
             if (d > best[u][phase]) continue;
             if (u == dst) return (int)d;
-            for (auto &e : adj[u]) {
-                int v = e.first;
-                long long toll = e.second;
-                if (phase == 0) {
-                    relax(v, 0, d + cost[u] + toll);
-                    relax(v, 1, d + toll);
-                } else if (phase == 1) {
-                    relax(v, 2, d + 2LL * cost[u] + toll);
-                } else {
-                    relax(v, 2, d + cost[u] + toll);
+            // each move: the phase in the next city, and what leaving this one costs
+            vector<pair<int, long long>> moves;
+            if (phase == 0) {
+                moves = {{0, cost[u]}, {1, 0}};
+            } else if (phase == 1) {
+                moves = {{2, 2LL * cost[u]}};
+            } else {
+                moves = {{2, cost[u]}};
+            }
+            for (auto &road : adj[u]) {
+                int v = road.first;
+                long long toll = road.second;
+                for (auto &move : moves) {
+                    int nxt = move.first;
+                    long long leave = move.second;
+                    long long nd = d + leave + toll;
+                    if (nd < best[v][nxt]) {
+                        best[v][nxt] = nd;
+                        pq.push(make_tuple(nd, v, nxt));
+                    }
                 }
             }
         }

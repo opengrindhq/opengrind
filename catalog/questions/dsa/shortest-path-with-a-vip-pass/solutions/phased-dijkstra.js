@@ -5,6 +5,7 @@ function minCost(cost, roads, src, dst) {
         adj[roads[k]].push([roads[k + 1], roads[k + 2]]);
         adj[roads[k + 1]].push([roads[k], roads[k + 2]]);
     }
+    // phase 0: pass unused; 1: just used, on the step into this city, so leaving it costs double; 2: pass spent
     const best = Array.from({length: n}, () => [Infinity, Infinity, Infinity]);
     best[src][0] = 0;
     const heap = [];
@@ -36,25 +37,27 @@ function minCost(cost, roads, src, dst) {
         }
         return top;
     };
-    const relax = (v, p, nd) => {
-        if (nd < best[v][p]) {
-            best[v][p] = nd;
-            push([nd, v, p]);
-        }
-    };
     push([0, src, 0]);
     while (heap.length > 0) {
         const [d, u, phase] = pop();
         if (d > best[u][phase]) continue;
         if (u === dst) return d;
+        // each move: the phase in the next city, and what leaving this one costs
+        let moves;
+        if (phase === 0) {
+            moves = [[0, cost[u]], [1, 0]];
+        } else if (phase === 1) {
+            moves = [[2, 2 * cost[u]]];
+        } else {
+            moves = [[2, cost[u]]];
+        }
         for (const [v, toll] of adj[u]) {
-            if (phase === 0) {
-                relax(v, 0, d + cost[u] + toll);
-                relax(v, 1, d + toll);
-            } else if (phase === 1) {
-                relax(v, 2, d + 2 * cost[u] + toll);
-            } else {
-                relax(v, 2, d + cost[u] + toll);
+            for (const [nxt, leave] of moves) {
+                const nd = d + leave + toll;
+                if (nd < best[v][nxt]) {
+                    best[v][nxt] = nd;
+                    push([nd, v, nxt]);
+                }
             }
         }
     }
