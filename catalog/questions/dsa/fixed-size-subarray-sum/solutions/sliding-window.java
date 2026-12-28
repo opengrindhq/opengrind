@@ -1,10 +1,13 @@
 class Solution {
     public boolean hasWindowWithSum(int[] arr, int k, int target) {
-        long window = 0;
-        for (int i = 0; i < k; i++) window += arr[i];
-        if (window == target) return true;
+        long first = 0;  // the only run added up in full
+        for (int i = 0; i < k; i++) first += arr[i];
+        if (first == target) return true;
+        long window = first;
         for (int end = k; end < arr.length; end++) {
-            window += arr[end] - arr[end - k];
+            int entering = arr[end];
+            int leaving = arr[end - k];
+            window += entering - leaving;
             if (window == target) return true;
         }
         return false;
