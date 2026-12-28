@@ -6,13 +6,20 @@ class Solution {
         for (int p = 2; p <= n; p++) {
             if (phi[p] == p) {
                 primes.add(p);
-                for (int m = p; m <= n; m += p) phi[m] -= phi[m] / p;
+                for (int m = p; m <= n; m += p) {
+                    int share = phi[m] / p;
+                    phi[m] -= share;
+                }
             }
         }
-        int[] g = new int[n + 1];
-        for (int p : primes) {
-            for (int m = p; m <= n; m += p) g[m] += phi[m / p] + 1;
+        int[] s = new int[n + 1];
+        for (int q : primes) {
+            for (int m = q; m <= n; m += q) {
+                int x = m / q;
+                int c = phi[x] + 1;
+                s[m] += c;
+            }
         }
-        return Arrays.copyOfRange(g, 1, n + 1);
+        return Arrays.copyOfRange(s, 1, n + 1);
     }
 }

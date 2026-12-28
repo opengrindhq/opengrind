@@ -5,9 +5,12 @@ def coprime_prime_sums(n: int) -> list[int]:
         if phi[p] == p:
             primes.append(p)
             for m in range(p, n + 1, p):
-                phi[m] -= phi[m] // p
-    g = [0] * (n + 1)
-    for p in primes:
-        for m in range(p, n + 1, p):
-            g[m] += phi[m // p] + 1
-    return g[1:]
+                share = phi[m] // p
+                phi[m] -= share
+    s = [0] * (n + 1)
+    for q in primes:
+        for m in range(q, n + 1, q):
+            x = m // q
+            c = phi[x] + 1
+            s[m] += c
+    return s[1:]

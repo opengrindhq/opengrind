@@ -4,12 +4,19 @@ function coprimePrimeSums(n) {
     for (let p = 2; p <= n; p++) {
         if (phi[p] === p) {
             primes.push(p);
-            for (let m = p; m <= n; m += p) phi[m] -= phi[m] / p;
+            for (let m = p; m <= n; m += p) {
+                const share = phi[m] / p;
+                phi[m] -= share;
+            }
         }
     }
-    const g = new Array(n + 1).fill(0);
-    for (const p of primes) {
-        for (let m = p; m <= n; m += p) g[m] += phi[m / p] + 1;
+    const s = new Array(n + 1).fill(0);
+    for (const q of primes) {
+        for (let m = q; m <= n; m += q) {
+            const x = m / q;
+            const c = phi[x] + 1;
+            s[m] += c;
+        }
     }
-    return g.slice(1);
+    return s.slice(1);
 }
