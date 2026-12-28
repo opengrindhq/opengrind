@@ -3,8 +3,7 @@ using namespace std;
 
 class Solution {
 public:
-    int canSortByParitySwaps(vector<int>& nums) {
-        vector<int> arr = nums;
+    int canSortByParitySwaps(vector<int>& arr) {
         for (int i = 1; i < (int)arr.size(); i++) {
             // Walk the value at i left, past every bigger value.
             for (int j = i; j > 0; j--) {
