@@ -42,6 +42,6 @@ The stretch must stop before the cut after the prime's last value. That cut has 
 
 ### Cost
 
-To find the primes of a value, try each prime while its square is no larger than what is left. Whatever remains above 1 is a prime itself. That is at most 168 primes per value, since none above 1,000 is needed for values up to a million. Ignoring that small list, the time is O(n √M), a safe upper limit. The marks and the walk add one step for each prime and each cut.
+To find the primes of a value, try each prime while its square is no larger than what is left. Whatever remains above 1 is a prime itself. That is at most 168 primes per value, since none above 1,000 is needed for values up to a million. So the time is O(n √M), a safe upper limit. The list of those 168 primes is built once, at the same small cost for any input. The marks add one step for each prime found, and the walk one for each cut.
 
-One value has at most log₂ M different primes, so the first and last places take O(n log M) space. The Java and C++ versions keep them in two arrays indexed by the prime instead, each with a fixed million places.
+One value has at most log₂ M different primes, so the first and last places take O(n log M) space. The Java and C++ versions keep them in two arrays indexed by the prime instead, each with a fixed million places. They also scan those places once to write the marks.
