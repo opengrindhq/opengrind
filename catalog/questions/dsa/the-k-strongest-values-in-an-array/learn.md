@@ -15,7 +15,7 @@ In sorted order, the distance from the centre never shrinks as you move away fro
 5. In the sorted list, where did the four green values sit?
 6. So how many values do you have to measure to find the strongest one?
 7. Take that value away. Is what is left still sorted? What does that let you do next?
-8. The two ends are the same distance from the centre. Which one do you take, and which side is it on? Show `walk-in`, then step through it.
+8. Suppose the two ends are the same distance from the centre. Which one do you take, and which side is it on? Show `walk-in`, then step through it.
 9. Which values did the walk never measure? Why is that safe?
 
 ## Traps
