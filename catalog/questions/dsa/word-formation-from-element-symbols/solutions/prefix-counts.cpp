@@ -12,12 +12,15 @@ public:
         size_t longest = 0;
         for (const string& s : symbols) longest = max(longest, s.size());
         size_t n = word.size();
+        // ways[k]: in how many ways the first k letters can be built
         vector<long long> ways(n + 1, 0);
-        ways[0] = 1;
+        ways[0] = 1;  // one way to build nothing
         for (size_t end = 1; end <= n; end++) {
-            for (size_t len = 1; len <= min(longest, end); len++) {
-                if (allowed.count(word.substr(end - len, len))) {
-                    ways[end] = (ways[end] + ways[end - len]) % MOD;
+            for (size_t length = 1; length <= min(longest, end); length++) {
+                size_t start = end - length;
+                string piece = word.substr(start, length);
+                if (allowed.count(piece)) {
+                    ways[end] = (ways[end] + ways[start]) % MOD;
                 }
             }
         }
