@@ -10,13 +10,14 @@ public:
             if (s[i] == '1') ones.push_back(i);
         }
         string best;
-        bool found = false;
         for (int t = 0; t + k - 1 < (int)ones.size(); t++) {
-            // The candidate runs from the first one of this window to its last one.
-            string cand = s.substr(ones[t], ones[t + k - 1] - ones[t] + 1);
-            if (!found || cand.size() < best.size() || (cand.size() == best.size() && cand < best)) {
+            // The candidate runs from the first one of this group to its last one.
+            int first = ones[t];
+            int last = ones[t + k - 1];
+            string cand = s.substr(first, last - first + 1);
+            size_t size = cand.size();
+            if (best.empty() || size < best.size() || (size == best.size() && cand < best)) {
                 best = cand;
-                found = true;
             }
         }
         return best;
