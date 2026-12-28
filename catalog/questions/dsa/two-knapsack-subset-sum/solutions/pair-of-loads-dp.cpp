@@ -17,9 +17,9 @@ public:
             }
         }
         int best = 0;
-        for (int a = 0; a <= w1; a++) {
-            for (int b = 0; b <= w2; b++) {
-                if (reach[a][b]) best = max(best, a + b);
+        for (int first = 0; first <= w1; first++) {
+            for (int second = 0; second <= w2; second++) {
+                if (reach[first][second]) best = max(best, first + second);
             }
         }
         return best;
