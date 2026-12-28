@@ -3,6 +3,8 @@ def count_vowels(word: str) -> int:
     total = 0
     for i, letter in enumerate(word):
         if letter in "aeiou":
-            # The substrings holding this vowel start at one of i + 1 places and end at one of n - i places.
-            total += (i + 1) * (n - i)
+            starts = i + 1  # a substring holding this vowel starts at 0..i
+            ends = n - i  # and ends at i..n-1
+            share = starts * ends
+            total += share
     return total

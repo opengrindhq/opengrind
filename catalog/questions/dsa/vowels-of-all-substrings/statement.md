@@ -1,10 +1,12 @@
-Given a string `word`, find the total number of vowels across all of its substrings. The vowels are `a`, `e`, `i`, `o` and `u`.
+You are given a string `word`. Count the vowels in every substring of `word`, and return the sum of those counts. The vowels are `a`, `e`, `i`, `o` and `u`.
 
-A substring is a non-empty run of letters that sits next to each other inside `word`. Substrings are counted by where they sit: two substrings with the same letters at different places count as two.
+A substring is a run of one or more neighbouring letters. Two equal substrings at different places both count.
 
-The total can be larger than a 32-bit signed integer.
+<figure data-figure="question"></figure>
+
+The sum can be larger than a 32-bit signed integer holds.
 
 ## Constraints
 
 - `1 <= word.length <= 10^5`
-- `word` has only lowercase English letters.
+- `word` contains only lowercase English letters

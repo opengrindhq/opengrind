@@ -1,10 +1,14 @@
 class Solution {
     public long countVowels(String word) {
-        long n = word.length();
+        int n = word.length();
         long total = 0;
-        for (int i = 0; i < word.length(); i++) {
-            if ("aeiou".indexOf(word.charAt(i)) >= 0) {
-                total += (i + 1) * (n - i);
+        for (int i = 0; i < n; i++) {
+            char letter = word.charAt(i);
+            if ("aeiou".indexOf(letter) >= 0) {
+                long starts = i + 1; // a substring holding this vowel starts at 0..i
+                long ends = n - i;   // and ends at i..n-1
+                long share = starts * ends; // can pass the int limit on its own
+                total += share;
             }
         }
         return total;
