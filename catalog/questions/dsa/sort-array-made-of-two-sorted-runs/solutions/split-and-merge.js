@@ -1,9 +1,10 @@
 function sortTwoRuns(arr) {
     const n = arr.length;
     let split = n;
-    for (let i = 1; i < n; i++) {
-        if (arr[i] < arr[i - 1]) {
-            split = i;
+    for (let at = 1; at < n; at++) {
+        const previous = arr[at - 1];
+        if (arr[at] < previous) {
+            split = at;
             break;
         }
     }

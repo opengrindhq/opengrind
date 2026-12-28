@@ -6,9 +6,10 @@ public:
     void sortTwoRuns(vector<int>& arr) {
         int n = arr.size();
         int split = n;
-        for (int i = 1; i < n; i++) {
-            if (arr[i] < arr[i - 1]) {
-                split = i;
+        for (int at = 1; at < n; at++) {
+            int previous = arr[at - 1];
+            if (arr[at] < previous) {
+                split = at;
                 break;
             }
         }
