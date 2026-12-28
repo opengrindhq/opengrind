@@ -1,4 +1,8 @@
 def sort_biotonic(values: list[int]) -> list[int]:
-    # Wrong on purpose: keep the rising part and append the falling part reversed, with no merge.
+    # Wrong on purpose: the rising side, then the falling side read from the tail, with no merge.
     peak = values.index(max(values))
-    return values[:peak + 1] + values[peak + 1:][::-1]
+    order = list(range(peak + 1)) + list(range(len(values) - 1, peak, -1))
+    result = []
+    for pos, node in enumerate(order):
+        result.append(values[node])
+    return result
