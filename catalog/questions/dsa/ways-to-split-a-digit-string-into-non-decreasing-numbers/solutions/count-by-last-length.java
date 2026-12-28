@@ -2,32 +2,40 @@ class Solution {
     public int numberOfCombinations(String num) {
         final long MOD = 1_000_000_007L;
         int n = num.length();
-        // upto[end][len]: the splits of num[0..end) whose last number has at most len digits.
+        // upto[end][length]: the splits of num[0..end) whose last number has at most length digits.
         long[][] upto = new long[n + 1][];
         upto[0] = new long[]{0};
         for (int end = 1; end <= n; end++) {
             long[] row = new long[end + 1];
             long total = 0;
-            for (int len = 1; len <= end; len++) {
-                int start = end - len;
+            for (int length = 1; length <= end; length++) {
+                int start = end - length;
                 long ways = 0;
                 if (num.charAt(start) != '0') {
                     if (start == 0) {
                         ways = 1;
-                    } else if (len > start) {
-                        ways = upto[start][start];
                     } else {
                         long[] prev = upto[start];
-                        ways = prev[len - 1];
-                        long same = ((prev[len] - ways) % MOD + MOD) % MOD;
-                        if (same != 0
-                                && num.substring(start - len, start).compareTo(num.substring(start, end)) <= 0) {
-                            ways += same;
+                        if (length > start) {
+                            // Every number before this one is shorter, so every split of that text counts.
+                            ways = prev[start];
+                        } else {
+                            // Shorter numbers before it always count. The one of the same length counts if it is not larger.
+                            long shorter = prev[length - 1];
+                            long same = ((prev[length] - shorter) % MOD + MOD) % MOD;
+                            ways = shorter;
+                            if (same != 0) {
+                                String before = num.substring(start - length, start);
+                                String last = num.substring(start, end);
+                                if (before.compareTo(last) <= 0) {
+                                    ways += same;
+                                }
+                            }
                         }
                     }
                 }
                 total += ways;
-                row[len] = total % MOD;
+                row[length] = total % MOD;
             }
             upto[end] = row;
         }
