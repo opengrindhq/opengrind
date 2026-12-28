@@ -1,10 +1,11 @@
 class Solution {
     public int minConnectCost(int[] servers) {
-        int lo = Integer.MAX_VALUE, hi = Integer.MIN_VALUE;
+        int lo = servers[0], hi = servers[0];
         for (int s : servers) {
-            lo = Math.min(lo, s);
-            hi = Math.max(hi, s);
+            if (s < lo) lo = s;
+            if (s > hi) hi = s;
         }
+        // The gaps between neighbours fill the line from lo to hi exactly once.
         return hi - lo;
     }
 }

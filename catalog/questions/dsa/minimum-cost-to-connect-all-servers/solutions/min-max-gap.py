@@ -1,3 +1,9 @@
 def min_connect_cost(servers: list[int]) -> int:
-    # Neighbour gaps in sorted order add up to the largest value minus the smallest.
-    return max(servers) - min(servers)
+    lo = hi = servers[0]
+    for s in servers:
+        if s < lo:
+            lo = s
+        if s > hi:
+            hi = s
+    # The gaps between neighbours fill the line from lo to hi exactly once.
+    return hi - lo
