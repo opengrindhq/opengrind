@@ -1,4 +1,4 @@
-You get an array `nums` and an integer `k`. A **part** is one or more numbers that sit next to each other in `nums`. A part's value is the bitwise OR of all its numbers: a bit is 1 when at least one of the numbers has a 1 there.
+You get an array `nums` and an integer `k`. A **part** is one or more numbers that sit next to each other in `nums`. Numbers may repeat. A part's value is the bitwise OR of all its numbers: a bit is 1 when at least one of the numbers has a 1 there.
 
 A part's distance is how far its value is from `k`, above or below: `|k - value|`.
 
