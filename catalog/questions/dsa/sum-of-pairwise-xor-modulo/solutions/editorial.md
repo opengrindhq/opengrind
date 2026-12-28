@@ -4,7 +4,7 @@ One XOR is easy to work out. The trouble is how many there are.
 
 XOR, written `^` in code, compares two numbers in binary, digit by digit. It gives a 1 in each place where they differ. So work out `x ^ y` for every pair and add the results.
 
-The picture below runs this on the fourth example, `arr1 = [1, 7, 0]` and `arr2 = [4, 6, 5]`. The first grid holds the XOR of each pair. The other three grids hold the same nine pairs, one grid for each binary place. A pair turns orange in a grid when its two numbers differ in that place.
+The picture below runs this on the fourth example, `arr1 = [1, 7, 0]` and `arr2 = [4, 6, 5]`. The first grid holds the XOR of each pair. The other three grids hold the same nine pairs, one grid for each binary place. A pair is tinted in a grid when its two numbers differ in that place: blue at its own step, orange after that.
 
 <figure data-figure="every-pair"></figure>
 
@@ -12,7 +12,7 @@ This is correct, because no pair is skipped. But 100,000 numbers in each array m
 
 ## Count differing pairs per bit
 
-A binary digit is also called a bit. Each orange cell adds the value of its place: 1, 2, 4 and so on. So the answer needs only one thing from each grid, the number of orange cells.
+A binary digit is also called a bit. Each tinted cell adds the value of its place: 1, 2, 4 and so on. So the answer needs only one thing from each grid, the number of tinted cells.
 
 That number is easy to find, because a grid depends on just one digit of each number. The picture below looks at the 1s place alone. It splits each array into numbers with a 1 there and numbers with a 0.
 
@@ -24,7 +24,7 @@ A pair differs when one number has a 1 and the other has a 0. That can happen tw
 
 Here `ones1` and `ones2` are how many numbers in each array have a 1 in this place. Multiply the count by the place value, and add it to the total. Then do the next place.
 
-The picture below fills all three grids this way. Check them against the first picture: the same cells turn orange.
+The picture below fills all three grids this way. Check them against the first picture: the same cells are tinted.
 
 <figure data-figure="place-by-place"></figure>
 
@@ -32,7 +32,7 @@ In code, `(x >> b) & 1` moves the digit at place `b` to the end of `x` and reads
 
 ### Why it is correct
 
-An XOR is the sum of the place values where its two numbers differ. Each of those is one orange cell, in one grid. Trying every pair adds the orange cells pair by pair. This approach adds the same cells grid by grid, so the totals match.
+An XOR is the sum of the place values where its two numbers differ. Each of those is one tinted cell, in one grid. Trying every pair adds the tinted cells pair by pair. This approach adds the same cells grid by grid, so the totals match.
 
 ### Mistakes that fail
 

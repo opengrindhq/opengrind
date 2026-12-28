@@ -11,7 +11,7 @@ A pair adds a place's value only when one number has a 1 there and the other has
 1. Show `question`. What is the XOR of 1 and 3, and in which place do they differ?
 2. How would you get the total with no cleverness at all? Show `every-pair`, then step through it.
 3. How many pairs is that for 100,000 numbers in each array?
-4. Look at the finished grids. How much does one orange cell in the 4s grid add to the answer?
+4. Look at the finished grids. How much does one tinted cell in the 4s grid add to the answer?
 5. So what is the only thing you need to know about each grid?
 6. Look at the 1s place alone. When does a pair differ there? Show `one-place` with its digits.
 7. How many pairs take a 1 from the first array and a 0 from the second? Now show the first block.
