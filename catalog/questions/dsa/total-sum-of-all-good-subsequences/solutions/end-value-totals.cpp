@@ -13,10 +13,17 @@ public:
         long long answer = 0;
         for (int x : nums) {
             int i = x + 1;
-            // The new element alone, plus every good subsequence it can extend.
-            long long ways = 1 + cnt[i - 1] + cnt[i + 1];
-            // Each extended subsequence gains x in its sum.
-            long long sums = (x + tot[i - 1] + (long long)x * cnt[i - 1] + tot[i + 1] + (long long)x * cnt[i + 1]) % MOD;
+            // How many good subsequences end one below x and one above it, and their totals.
+            long long low = cnt[i - 1];
+            long long high = cnt[i + 1];
+            long long lowTotal = tot[i - 1];
+            long long highTotal = tot[i + 1];
+            // Each one that x joins keeps its old sum and gains x.
+            long long fromLow = lowTotal + x * low;
+            long long fromHigh = highTotal + x * high;
+            // The new element alone counts too.
+            long long ways = 1 + low + high;
+            long long sums = (x + fromLow + fromHigh) % MOD;
             cnt[i] = (cnt[i] + ways) % MOD;
             tot[i] = (tot[i] + sums) % MOD;
             answer = (answer + sums) % MOD;
