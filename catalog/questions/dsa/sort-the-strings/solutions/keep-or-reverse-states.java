@@ -4,17 +4,18 @@ class Solution {
         int n = words.length;
         String[] flipped = new String[n];
         for (int i = 0; i < n; i++) flipped[i] = new StringBuilder(words[i]).reverse().toString();
-        long[] best = {0, costs[0]};
+        long[] best = {0, costs[0]}; // cheapest totals: this word kept, this word reversed
         for (int i = 1; i < n; i++) {
+            String[] before = {words[i - 1], flipped[i - 1]};
             String[] forms = {words[i], flipped[i]};
-            long[] add = {0, costs[i]};
+            long[] adds = {0, costs[i]};
             long[] current = {INF, INF};
             for (int s = 0; s < 2; s++) {
-                for (int t = 0; t < 2; t++) {
-                    if (best[t] == INF) continue;
-                    String prev = t == 0 ? words[i - 1] : flipped[i - 1];
-                    if (prev.compareTo(forms[s]) <= 0) current[s] = Math.min(current[s], best[t] + add[s]);
-                }
+                boolean keptFits = before[0].compareTo(forms[s]) <= 0;
+                boolean reversedFits = before[1].compareTo(forms[s]) <= 0;
+                long start = Math.min(keptFits ? best[0] : INF, reversedFits ? best[1] : INF);
+                long total = start == INF ? INF : start + adds[s];
+                current[s] = total;
             }
             best = current;
         }
