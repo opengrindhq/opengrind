@@ -1,6 +1,10 @@
-Alice and Bob play a game with a pile of `n` stones. They take turns, and Alice goes first. On a turn, a player takes one stone from the pile and scores points for it. The game ends when the pile is empty.
+Alice and Bob play a game with a pile of `n` stones. They take turns, and Alice goes first. On a turn, a player takes any one stone left in the pile and scores points for it. The game ends when the pile is empty.
 
-Each stone has two values. `alice_values[i]` is how many points Alice scores for stone `i`, and `bob_values[i]` is how many points Bob scores for it. Each player only scores with their own value. Both players know both lists of values, and both play as well as they can, each trying to finish with more points than the other.
+Each stone has two values. If Alice takes stone `i`, she scores `alice_values[i]`. If Bob takes it, he scores `bob_values[i]`.
+
+<figure data-figure="question"></figure>
+
+Both players know all the values, and both play as well as they can to finish with more points than the other.
 
 Return `1` if Alice finishes with more points, `-1` if Bob does, and `0` if they finish level.
 
