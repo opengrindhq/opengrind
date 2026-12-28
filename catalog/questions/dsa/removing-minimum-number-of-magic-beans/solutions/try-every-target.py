@@ -1,7 +1,9 @@
 def minimum_removal(beans: list[int]) -> int:
-    best = None
+    best = sum(beans)
     for target in set(beans):
         # Bags below the target are emptied; bags above it are trimmed down to it.
-        cost = sum(b if b < target else b - target for b in beans)
-        best = cost if best is None else min(best, cost)
+        emptied = sum(b for b in beans if b < target)
+        trimmed = sum(b - target for b in beans if b > target)
+        cost = emptied + trimmed
+        best = min(best, cost)
     return best

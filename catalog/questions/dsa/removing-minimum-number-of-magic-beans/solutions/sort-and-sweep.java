@@ -1,12 +1,18 @@
 class Solution {
     public long minimumRemoval(int[] beans) {
-        int[] sorted = beans.clone();
-        Arrays.sort(sorted);
+        int[] sizes = beans.clone();
+        Arrays.sort(sizes);
         long total = 0;
-        for (int b : sorted) total += b;
-        long n = sorted.length, best = total;
+        for (int b : sizes) total += b;
+        int n = sizes.length;
+        long best = total;
         for (int i = 0; i < n; i++) {
-            best = Math.min(best, total - (n - i) * sorted[i]);
+            int size = sizes[i];
+            // Bags before index i are emptied; bags from index i onward are trimmed down to size.
+            long count = n - i;
+            long kept = count * size;
+            long cost = total - kept;
+            best = Math.min(best, cost);
         }
         return best;
     }
