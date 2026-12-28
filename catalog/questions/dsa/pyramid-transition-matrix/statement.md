@@ -1,6 +1,6 @@
 You are building a pyramid from coloured blocks. A letter stands for each block's colour. Every row has one block fewer than the row below it, and each block sits on two neighbouring blocks of that row.
 
-You are given the bottom row as a string, `bottom`, and a list of patterns, `allowed`. A pattern `XYZ` lets a block `Z` sit on two neighbours with `X` on the left and `Y` on the right. The order matters: `XYZ` doesn't let anything sit on `Y` then `X`.
+You are given the bottom row as a string, `bottom`, and a list of patterns, `allowed`. A pattern `XYZ` lets a block `Z` sit on two neighbours with `X` on the left and `Y` on the right. The order matters: when `X` and `Y` differ, `XYZ` doesn't let anything sit on `Y` then `X`.
 
 <figure data-figure="question"></figure>
 
