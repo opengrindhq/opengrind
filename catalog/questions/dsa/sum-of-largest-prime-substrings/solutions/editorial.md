@@ -30,7 +30,7 @@ Trying small divisors in turn like this is called trial division.
 
 Every substring has one start and one end, so the two loops read each of them once. The set holds each prime value once, however many substrings read as it. So the three largest in the set are the three largest different primes.
 
-The divisor search is safe too. If no number up to the root divides the value, then no larger number can, because it would need a partner below the root. Values below 2 are turned away first, because the search finds no divisor for 1 and would call it prime.
+The divisor search is safe too. Suppose no number from 2 up to the root divides the value. Then no larger number does either, except the value itself, because its partner would be one of those already tried. Values below 2 are turned away first, because the search finds no divisor for 1 and would call it prime.
 
 ### The trap: 02 and 2
 
