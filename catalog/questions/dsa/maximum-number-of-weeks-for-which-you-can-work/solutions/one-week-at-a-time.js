@@ -1,0 +1,17 @@
+function numberOfWeeks(milestones) {
+    const left = [...milestones];
+    let last = -1;
+    let weeks = 0;
+    while (true) {
+        // Among the projects not worked on last week, pick the one with the most milestones left.
+        let pick = -1;
+        for (let i = 0; i < left.length; i++) {
+            if (i !== last && left[i] > 0 && (pick < 0 || left[i] > left[pick])) pick = i;
+        }
+        if (pick < 0) break;
+        left[pick]--;
+        last = pick;
+        weeks++;
+    }
+    return weeks;
+}

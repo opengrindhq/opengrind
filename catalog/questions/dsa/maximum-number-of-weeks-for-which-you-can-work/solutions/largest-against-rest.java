@@ -1,11 +1,15 @@
 class Solution {
     public long numberOfWeeks(int[] milestones) {
-        long total = 0, largest = 0;
-        for (int x : milestones) {
-            total += x;
-            largest = Math.max(largest, x);
+        long total = 0;
+        long largest = 0;
+        for (int count : milestones) {
+            total += count;
+            largest = Math.max(largest, count);
         }
         long rest = total - largest;
-        return Math.min(total, 2 * rest + 1);
+        // Two weeks on the largest project need a week on another one between them,
+        // so it gets at most rest + 1 weeks, next to the rest weeks of the others.
+        long mostApart = 2 * rest + 1;
+        return Math.min(total, mostApart);
     }
 }
