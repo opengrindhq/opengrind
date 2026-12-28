@@ -10,7 +10,8 @@ public:
         map<string, vector<int>> minutesByName;
         for (auto& entry : accessTimes) {
             const string& stamp = entry[1];
-            int minutes = stoi(stamp.substr(0, 2)) * 60 + stoi(stamp.substr(2));
+            int hour = stoi(stamp.substr(0, 2)), minute = stoi(stamp.substr(2));
+            int minutes = hour * 60 + minute;
             minutesByName[entry[0]].push_back(minutes);
         }
         vector<string> high;
@@ -18,7 +19,10 @@ public:
             vector<int>& times = it->second;
             sort(times.begin(), times.end());
             for (size_t i = 0; i + 2 < times.size(); i++) {
-                if (times[i + 2] - times[i] < 60) {
+                // Three accesses share a one-hour period when the first and the third are less than 60 minutes apart.
+                int earliest = times[i], latest = times[i + 2];
+                int span = latest - earliest;
+                if (span < 60) {
                     high.push_back(it->first);
                     break;
                 }
