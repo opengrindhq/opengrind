@@ -10,9 +10,11 @@ def eaten_apples(apples, days):
         while stack and stack[-1][0] <= day:
             stack.pop()
         if stack:
-            stack[-1][1] -= 1
+            rot = stack[-1][0]
+            left = stack[-1][1] - 1
+            stack[-1] = [rot, left]
             eaten += 1
-            if stack[-1][1] == 0:
+            if left == 0:
                 stack.pop()
         day += 1
     return eaten

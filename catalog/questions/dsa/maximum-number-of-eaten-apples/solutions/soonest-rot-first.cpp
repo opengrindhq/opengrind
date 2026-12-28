@@ -16,10 +16,11 @@ public:
             if (day < n && apples[day] > 0) heap.push({day + days[day], apples[day]});
             while (!heap.empty() && heap.top().first <= day) heap.pop();
             if (!heap.empty()) {
-                pair<int, int> top = heap.top();
+                int rot = heap.top().first;
+                int left = heap.top().second - 1;
                 heap.pop();
                 eaten++;
-                if (top.second > 1) heap.push({top.first, top.second - 1});
+                if (left > 0) heap.push({rot, left});
             }
             day++;
         }

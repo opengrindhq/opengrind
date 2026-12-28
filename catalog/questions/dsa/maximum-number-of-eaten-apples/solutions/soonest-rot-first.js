@@ -41,9 +41,11 @@ function eatenApples(apples, days) {
     }
     while (heap.length > 0 && heap[0] <= day) pop();
     if (heap.length > 0) {
-      count[heap[0]] -= 1;
+      const rot = heap[0];
+      const left = count[rot] - 1;
+      count[rot] = left;
       eaten += 1;
-      if (count[heap[0]] === 0) pop();
+      if (left === 0) pop();
     }
     day += 1;
   }

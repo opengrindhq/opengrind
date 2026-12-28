@@ -13,9 +13,11 @@ def eaten_apples(apples, days):
         while heap and heap[0][0] <= day:
             heapq.heappop(heap)
         if heap:
-            heap[0][1] -= 1
+            rot = heap[0][0]
+            left = heap[0][1] - 1
+            heap[0] = [rot, left]
             eaten += 1
-            if heap[0][1] == 0:
+            if left == 0:
                 heapq.heappop(heap)
         day += 1
     return eaten
