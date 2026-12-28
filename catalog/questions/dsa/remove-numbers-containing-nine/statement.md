@@ -1,6 +1,10 @@
-Write the positive integers in increasing order, and cross out any whose decimal form contains the digit 9. So 9, 19, 29, ... and every number from 90 to 99 are crossed out.
+Write the positive integers in increasing order, and cross out every one that contains the digit 9. So 9, 19 and 29 are crossed out, and so is every number from 90 to 99.
 
-Given `n`, return the number that sits at position `n` among the uncrossed numbers, where position 1 is the first one left.
+Number the integers that are left: the first is at position 1, the second at position 2, and so on.
+
+<figure data-figure="question"></figure>
+
+Given an integer `n`, return the integer at position `n`.
 
 ## Constraints
 
