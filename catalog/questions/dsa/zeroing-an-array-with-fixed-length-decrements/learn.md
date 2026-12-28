@@ -11,7 +11,7 @@ Once everything to the left is settled, only blocks starting at a position can s
 1. Show `question`. Which blocks can lower the element at position 0?
 2. So how many times must we use that block? Do we have a choice?
 3. Position 0 is settled. Which blocks can we still use to lower position 1?
-4. Show `columns-add-up`, then step through it. Before each step, add up the blue cells in the column and say how many blocks must start there.
+4. Show `columns-add-up`, then step through it. Before each step, add up the blocks already written in the next column and say how many more must start there.
 5. What if the blocks already over a position take more than it holds? Show `too-many`, then step through it.
 6. What if the last element still needs lowering? Show `no-room`, then step through it.
 7. Could a different set of moves work where this one gets stuck?
