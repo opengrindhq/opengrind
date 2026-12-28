@@ -1,11 +1,16 @@
-You get an array `nums` of length `n`, and two whole numbers `k` and `x`.
+You get an array `nums` of `n` positive integers, and two integers `k` and `x`.
 
-Look at each window of `k` consecutive numbers. In a window, count how often each value appears, then keep only the values that rank in the top `x` by count. A value with a higher count ranks higher. If two values have the same count, the bigger value ranks higher. Keep every copy of each kept value and add them up. That sum is the window's top-x sum. If the window has at most `x` different values, every value is kept.
+Look at every window of `k` consecutive numbers. Rank the different values in the window by how often each one appears there. The value with more copies ranks higher. When two values have the same number of copies, the bigger value ranks higher.
+
+Keep the top `x` values and add up every copy of them in the window. That sum is the window's top-x sum. If the window has fewer than `x` different values, keep them all.
 
 Return an array with `n - k + 1` entries, where entry `i` is the top-x sum of the window that starts at index `i`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= x <= k <= n`
 - `1 <= n <= 10^5`
 - `1 <= nums[i] <= 10^9`
+- A sum can be larger than a 32-bit integer holds

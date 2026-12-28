@@ -6,12 +6,12 @@ class Solution {
 public:
     vector<long long> findXSum(vector<int>& nums, int k, int x) {
         int n = nums.size();
-        vector<int> distinct(nums);
-        sort(distinct.begin(), distinct.end());
-        distinct.erase(unique(distinct.begin(), distinct.end()), distinct.end());
-        int m = distinct.size();
+        vector<int> values(nums);
+        sort(values.begin(), values.end());
+        values.erase(unique(values.begin(), values.end()), values.end());
+        int m = values.size();
         vector<int> ids(n);
-        for (int i = 0; i < n; i++) ids[i] = lower_bound(distinct.begin(), distinct.end(), nums[i]) - distinct.begin();
+        for (int i = 0; i < n; i++) ids[i] = lower_bound(values.begin(), values.end(), nums[i]) - values.begin();
 
         // Pass 1: every (count, value) pair a value takes as the window slides. The key count * m + id sorts by
         // count, then by value, because ids follow the values.
@@ -29,8 +29,9 @@ public:
             return int(lower_bound(keys.begin(), keys.end(), (long long)c * m + v) - keys.begin()) + 1;
         };
 
-        // Pass 2: a Fenwick tree over the ranks marks the live pairs and sums their count * value.
+        // Pass 2: a Fenwick tree over the ranks holds the live pairs: how many, and their count * value.
         vector<long long> treeN(size + 1, 0), treeS(size + 1, 0);
+        vector<int> place(m, 0);  // the rank of each value's live pair, 0 when it isn't in the window
         auto change = [&](int j, long long dn, long long ds) {
             for (; j <= size; j += j & -j) {
                 treeN[j] += dn;
@@ -42,35 +43,40 @@ public:
         auto setCount = [&](int v, int next) {
             int old = cnt[v];
             if (old) {
-                change(rankOf(old, v), -1, -(long long)old * distinct[v]);
+                change(place[v], -1, -(long long)old * values[v]);
                 live--;
-                total -= (long long)old * distinct[v];
+                total -= (long long)old * values[v];
             }
             cnt[v] = next;
+            place[v] = next ? rankOf(next, v) : 0;
             if (next) {
-                change(rankOf(next, v), 1, (long long)next * distinct[v]);
+                change(place[v], 1, (long long)next * values[v]);
                 live++;
-                total += (long long)next * distinct[v];
+                total += (long long)next * values[v];
             }
         };
-        int step = 1;
-        while (step * 2 <= size) step *= 2;
+        int top = 1;  // the biggest power of two that is at most size
+        while (top * 2 <= size) top *= 2;
         vector<long long> result;
         result.reserve(n - k + 1);
         for (int i = 0; i < n; i++) {
-            if (i >= k) setCount(ids[i - k], cnt[ids[i - k]] - 1);
-            setCount(ids[i], cnt[ids[i]] + 1);
+            if (i >= k) {
+                int gone = ids[i - k];
+                setCount(gone, cnt[gone] - 1);
+            }
+            int came = ids[i];
+            setCount(came, cnt[came] + 1);
             if (i < k - 1) continue;
             long long drop = live - x;
             if (drop <= 0) {
                 result.push_back(total);
                 continue;
             }
-            // Walk down the tree to sum the smallest `drop` live pairs.
+            // Walk down the tree to add up the lowest `drop` live pairs.
             int pos = 0;
             long long left = drop, acc = 0;
-            for (int s = step; s > 0; s >>= 1) {
-                int nxt = pos + s;
+            for (int step = top; step > 0; step /= 2) {
+                int nxt = pos + step;
                 if (nxt <= size && treeN[nxt] <= left) {
                     pos = nxt;
                     left -= treeN[nxt];

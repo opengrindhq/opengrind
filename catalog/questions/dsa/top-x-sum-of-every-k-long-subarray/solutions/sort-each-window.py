@@ -2,9 +2,11 @@ from collections import Counter
 
 
 def find_x_sum(nums: list[int], k: int, x: int) -> list[int]:
-    out = []
-    for i in range(len(nums) - k + 1):
-        counts = Counter(nums[i:i + k])
-        keep = sorted(counts, key=lambda v: (counts[v], v), reverse=True)[:x]
-        out.append(sum(v * counts[v] for v in keep))
-    return out
+    result = []
+    for start in range(len(nums) - k + 1):
+        counts = Counter(nums[start:start + k])
+        # Highest count first; on equal counts, the bigger value first.
+        ranked = sorted(((count, value) for value, count in counts.items()), reverse=True)
+        total = sum(count * value for count, value in ranked[:x])
+        result.append(total)
+    return result

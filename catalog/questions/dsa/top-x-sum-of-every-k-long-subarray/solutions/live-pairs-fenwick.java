@@ -3,13 +3,13 @@ class Solution {
         int n = nums.length;
         int[] sorted = nums.clone();
         Arrays.sort(sorted);
-        int[] distinct = new int[n];
+        int[] values = new int[n];
         int m = 0;
         for (int i = 0; i < n; i++) {
-            if (i == 0 || sorted[i] != sorted[i - 1]) distinct[m++] = sorted[i];
+            if (i == 0 || sorted[i] != sorted[i - 1]) values[m++] = sorted[i];
         }
         int[] ids = new int[n];
-        for (int i = 0; i < n; i++) ids[i] = Arrays.binarySearch(distinct, 0, m, nums[i]);
+        for (int i = 0; i < n; i++) ids[i] = Arrays.binarySearch(values, 0, m, nums[i]);
 
         // Pass 1: every (count, value) pair a value takes as the window slides. The key count * m + id sorts by
         // count, then by value, because ids follow the values.
@@ -27,14 +27,15 @@ class Solution {
             if (i == 0 || keys[i] != keys[i - 1]) uniq[size++] = keys[i];
         }
 
-        // Pass 2: a Fenwick tree over the ranks marks the live pairs and sums their count * value.
+        // Pass 2: a Fenwick tree over the ranks holds the live pairs: how many, and their count * value.
         long[] treeN = new long[size + 1];
         long[] treeS = new long[size + 1];
+        int[] place = new int[m];  // the rank of each value's live pair, 0 when it isn't in the window
         Arrays.fill(cnt, 0);
         long live = 0, total = 0;
         long[] result = new long[n - k + 1];
         int out = 0;
-        int step = Integer.highestOneBit(size);
+        int top = Integer.highestOneBit(size);  // the biggest power of two that is at most size
         for (int i = 0; i < n; i++) {
             for (int e = 0; e < 2; e++) {
                 int v, next;
@@ -48,15 +49,16 @@ class Solution {
                 }
                 int old = cnt[v];
                 if (old > 0) {
-                    change(treeN, treeS, rankOf(uniq, size, m, old, v), -1, -(long) old * distinct[v]);
+                    change(treeN, treeS, place[v], -1, -(long) old * values[v]);
                     live--;
-                    total -= (long) old * distinct[v];
+                    total -= (long) old * values[v];
                 }
                 cnt[v] = next;
+                place[v] = next > 0 ? rankOf(uniq, size, m, next, v) : 0;
                 if (next > 0) {
-                    change(treeN, treeS, rankOf(uniq, size, m, next, v), 1, (long) next * distinct[v]);
+                    change(treeN, treeS, place[v], 1, (long) next * values[v]);
                     live++;
-                    total += (long) next * distinct[v];
+                    total += (long) next * values[v];
                 }
             }
             if (i < k - 1) continue;
@@ -65,11 +67,11 @@ class Solution {
                 result[out++] = total;
                 continue;
             }
-            // Walk down the tree to sum the smallest `drop` live pairs.
+            // Walk down the tree to add up the lowest `drop` live pairs.
             int pos = 0;
             long left = drop, acc = 0;
-            for (int s = step; s > 0; s >>= 1) {
-                int nxt = pos + s;
+            for (int step = top; step > 0; step /= 2) {
+                int nxt = pos + step;
                 if (nxt <= size && treeN[nxt] <= left) {
                     pos = nxt;
                     left -= treeN[nxt];
