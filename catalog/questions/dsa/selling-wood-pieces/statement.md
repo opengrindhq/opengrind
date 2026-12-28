@@ -6,6 +6,8 @@ The wood has a grain, so a piece can't be turned. A piece 2 tall and 1 wide is a
 
 Return the most money the wood can earn.
 
+The picture shows the first example.
+
 <figure data-figure="question"></figure>
 
 ## Constraints

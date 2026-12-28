@@ -38,7 +38,7 @@ Take the best plan for some piece. If it sells the piece whole, we counted that 
 
 The order matters too. Both parts of a cut are shorter or narrower than the piece. Going row by row from the smallest height, and from the smallest width within a row, their cells are always finished first.
 
-The trap is the grain. Suppose each price is also stored for the turned shape. On `grain-trap`, wood 2 tall and 3 wide, the 16 for a piece 1 tall and 2 wide then also pays for one 2 tall and 1 wide. That gives 48, and the right answer is 32.
+The trap is the grain. Suppose each price is also stored for the turned shape. Take wood 2 tall and 3 wide, where only a piece 1 tall and 2 wide has a price, 16. The 16 then also pays for a piece 2 tall and 1 wide. That gives 48, and the right answer is 32.
 
 ### Cost
 
