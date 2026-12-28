@@ -5,10 +5,12 @@ def longest_exact_distinct(s: str, k: int) -> int:
     for right, ch in enumerate(s):
         counts[ch] = counts.get(ch, 0) + 1
         while len(counts) > k:
-            counts[s[left]] -= 1
-            if counts[s[left]] == 0:
-                del counts[s[left]]
+            out = s[left]
+            counts[out] -= 1
+            if counts[out] == 0:
+                del counts[out]
             left += 1
+        length = right - left + 1
         if len(counts) == k:
-            best = max(best, right - left + 1)
+            best = max(best, length)
     return best
