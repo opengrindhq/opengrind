@@ -1,7 +1,6 @@
 def max_packed_weight(arr: list[int], w1: int, w2: int) -> int:
     # Wrong on purpose: walks the fills upward, so one item can be packed again and again.
-    reach = [[False] * (w2 + 1) for _ in range(w1 + 1)]
-    reach[0][0] = True
+    reach = [[True] + [False] * w2] + [[False] * (w2 + 1) for _ in range(w1)]
     for x in arr:
         for a in range(w1 + 1):
             for b in range(w2 + 1):

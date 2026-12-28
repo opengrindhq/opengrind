@@ -1,7 +1,7 @@
 def max_packed_weight(arr: list[int], w1: int, w2: int) -> int:
     # reach[a][b] is True when some items fill the first knapsack to a and the second to b.
-    reach = [[False] * (w2 + 1) for _ in range(w1 + 1)]
-    reach[0][0] = True
+    # With nothing packed, only reach[0][0] is True.
+    reach = [[True] + [False] * w2] + [[False] * (w2 + 1) for _ in range(w1)]
     for x in arr:
         # Walk the fills downward so each item is used at most once.
         for a in range(w1, -1, -1):

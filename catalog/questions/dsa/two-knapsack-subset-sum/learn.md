@@ -17,7 +17,7 @@ Which items are packed doesn't matter later. Only the weight in each knapsack do
 7. Show `reach` at its start. What does one cell mean? If the 2 goes in the first knapsack, which cell turns true? And in the second?
 8. Step through `reach`. Why can cell 0, 2 not lead to the right when the 3 is added? What happens when the 5 reaches a cell that is already true?
 9. Where is the answer in the finished grid?
-10. We change one grid in place. In which order should we visit the cells? Let them guess, then step through `up`. Who turned the orange cells true?
+10. We change one grid in place. In which order should we visit the cells? Let them guess, then step through `up`. At cells 1, 1 and 2, 0, who turned the orange cells true?
 11. Step through `down`. Why is every cell it reads safe?
 
 ## Traps
