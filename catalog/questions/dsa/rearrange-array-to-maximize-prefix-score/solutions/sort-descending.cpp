@@ -6,11 +6,11 @@ using namespace std;
 class Solution {
 public:
     int maxScore(vector<int>& nums) {
-        vector<int> sorted = nums;
-        sort(sorted.begin(), sorted.end(), greater<int>());
+        vector<int> order = nums;
+        sort(order.begin(), order.end(), greater<int>());
         long long total = 0;
         int score = 0;
-        for (int x : sorted) {
+        for (int x : order) {
             total += x;
             if (total > 0) score++;
         }

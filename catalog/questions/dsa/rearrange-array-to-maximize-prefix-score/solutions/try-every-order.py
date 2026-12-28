@@ -1,13 +1,12 @@
-from itertools import permutations
+from itertools import accumulate, permutations
 
 
 def max_score(nums: list[int]) -> int:
     best = 0
     for order in permutations(nums):
-        total = 0
+        totals = list(accumulate(order))
         score = 0
-        for x in order:
-            total += x
+        for total in totals:
             if total > 0:
                 score += 1
         best = max(best, score)
