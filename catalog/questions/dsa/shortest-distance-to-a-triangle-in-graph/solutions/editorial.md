@@ -22,7 +22,7 @@ The picture below does this on the first example. Watch node 3. It starts with t
 
 <figure data-figure="remove-leaves"></figure>
 
-A triangle node never becomes a leaf, because the other two never leave. Every other node with an edge does go. Suppose one stayed, and walk from it, away from the triangle. Each node you reach has another neighbour to go on to. So the walk must come back to a node it has seen. That is a second cycle, and the graph has only one.
+A triangle node never becomes a leaf, because the other two never leave. Every other node with an edge does go. Suppose one stayed. It still has two neighbours that stayed, or it would have become a leaf. The same is true of each of them. So walk from it through nodes that stayed, never turning straight back. If one way leads to the triangle, take the other. The walk can always go on, so it must come back to a node it has seen. That is a second cycle, and the graph has only one.
 
 A node that never had an edge is not a leaf, so it is never removed. That is why the code asks for two neighbours at the end, not only for nodes that are still here.
 
