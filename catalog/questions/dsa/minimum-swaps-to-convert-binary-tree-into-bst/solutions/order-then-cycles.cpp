@@ -8,37 +8,45 @@ class Solution {
 public:
     int minSwaps(vector<int>& arr) {
         int n = arr.size();
+        // Read the slots left side, node, right side: a search tree's values rise in this order.
         vector<int> order;
-        stack<int> st;
+        stack<int> stack;
         int cur = 0;
-        while (cur < n || !st.empty()) {
+        while (cur < n || !stack.empty()) {
             while (cur < n) {
-                st.push(cur);
+                stack.push(cur);
                 cur = 2 * cur + 1;
             }
-            cur = st.top();
-            st.pop();
-            order.push_back(cur);
-            cur = 2 * cur + 2;
+            int node = stack.top();
+            stack.pop();
+            order.push_back(node);
+            cur = 2 * node + 2;
         }
-        vector<int> sortedVals(arr);
-        sort(sortedVals.begin(), sortedVals.end());
+        vector<int> values(arr);
+        sort(values.begin(), values.end());
         unordered_map<int, int> rank;
-        for (int k = 0; k < n; k++) rank[sortedVals[k]] = k;
-        vector<int> perm(n);
-        for (int i = 0; i < n; i++) perm[i] = order[rank[arr[i]]];
+        for (int k = 0; k < n; k++) rank[values[k]] = k;
+        // perm[i] is the slot where the value now in slot i belongs.
+        vector<int> perm;
+        for (int i = 0; i < n; i++) {
+            int place = rank[arr[i]];
+            int target = order[place];
+            perm.push_back(target);
+        }
         vector<bool> seen(n, false);
         int cycles = 0;
-        for (int i = 0; i < n; i++) {
-            if (!seen[i]) {
+        for (int start = 0; start < n; start++) {
+            if (!seen[start]) {
                 cycles++;
-                int j = i;
-                while (!seen[j]) {
-                    seen[j] = true;
-                    j = perm[j];
+                int nxt = start;
+                while (!seen[nxt]) {
+                    int slot = nxt;
+                    seen[slot] = true;
+                    nxt = perm[slot];
                 }
             }
         }
+        // A loop of k slots takes k - 1 swaps, so each loop saves one.
         return n - cycles;
     }
 };
