@@ -13,27 +13,28 @@ function lowerBound(arr, x) {
 
 class StockBoard {
     constructor() {
-        this.priceOf = new Map();
-        this.counts = new Map();
-        this.prices = [];
+        this.priceOf = new Map(); // stock -> its newest price
+        this.count = new Map(); // price -> how many stocks hold it now
+        this.prices = []; // the prices in count, lowest first
     }
 
     update(name, price) {
+        // Take the stock off its old price before it joins the new one.
         if (this.priceOf.has(name)) {
             const old = this.priceOf.get(name);
-            const left = this.counts.get(old) - 1;
+            const left = this.count.get(old) - 1;
             if (left === 0) {
-                this.counts.delete(old);
+                this.count.delete(old);
                 this.prices.splice(lowerBound(this.prices, old), 1);
             } else {
-                this.counts.set(old, left);
+                this.count.set(old, left);
             }
         }
         this.priceOf.set(name, price);
-        if (this.counts.has(price)) {
-            this.counts.set(price, this.counts.get(price) + 1);
+        if (this.count.has(price)) {
+            this.count.set(price, this.count.get(price) + 1);
         } else {
-            this.counts.set(price, 1);
+            this.count.set(price, 1);
             this.prices.splice(lowerBound(this.prices, price), 0, price);
         }
     }
@@ -43,7 +44,8 @@ class StockBoard {
         let left = k;
         for (let i = this.prices.length - 1; i >= 0 && left > 0; i--) {
             const p = this.prices[i];
-            const take = Math.min(this.counts.get(p), left);
+            const held = this.count.get(p);
+            const take = Math.min(held, left);
             total += p * take;
             left -= take;
         }

@@ -1,15 +1,22 @@
-You track the latest price of several stocks. Each stock has a name made of lowercase letters. You get `Q` operations one at a time, in the order given, and must answer each one as it arrives.
+A board shows the current price of each stock. You get operations one at a time and answer each query as it arrives.
 
-An update sets the price of the stock with a given name. If that name is new, the stock joins the board. If the name was already there, its old price no longer counts; only the newest price does.
+Implement the class `StockBoard`:
 
-A query gives a number `K`. Sell at most `K` stocks at their current prices and collect as much money as you can. Since every price is zero or more, sell the `K` highest-priced stocks, or all of them if there are fewer than `K`. Return the total.
+- `StockBoard()` starts with no stocks.
+- `update(name, price)` sets the price of the stock called `name`. A new name joins the board. For a name already there, the new price replaces the old one.
+- `query(k)` returns the most money you can collect by selling at most `k` stocks at their current prices.
 
-Implement the class `StockBoard` with two methods: `update(name, price)`, which returns nothing, and `query(k)`, which returns the total for that moment. Operations come in order. The tests check only the returned answers.
+Each stock can be sold once per query. If there are fewer than `k` stocks, sell them all. An empty board gives 0. A query only asks: every stock stays on the board, at the same price.
+
+The picture below lists the calls of the first example, in order. Under each call is what it is given.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= Q <= 10^5` (the number of operations, updates and queries together)
-- Each name is 1 to 10 lowercase letters
+- There are between 1 and 10^5 calls to `update` and `query` together.
+- Each name is 1 to 10 lowercase letters.
 - `0 <= price <= 10^9`
-- `1 <= K <= 1000`
+- `1 <= k <= 1000`
+- Different stocks can have the same price.
 - The answer is at most 10^12, so it needs a 64-bit integer.

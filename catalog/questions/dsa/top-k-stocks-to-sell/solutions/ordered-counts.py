@@ -3,11 +3,12 @@ from bisect import bisect_left, insort
 
 class StockBoard:
     def __init__(self):
-        self.price_of = {}
-        self.count = {}
-        self.prices = []
+        self.price_of = {}  # stock -> its newest price
+        self.count = {}  # price -> how many stocks hold it now
+        self.prices = []  # the prices in count, lowest first
 
     def update(self, name: str, price: int) -> None:
+        # Take the stock off its old price before it joins the new one.
         old = self.price_of.get(name)
         if old is not None:
             self.count[old] -= 1
@@ -27,7 +28,8 @@ class StockBoard:
         i = len(self.prices) - 1
         while i >= 0 and left > 0:
             p = self.prices[i]
-            take = min(self.count[p], left)
+            held = self.count[p]
+            take = min(held, left)
             total += p * take
             left -= take
             i -= 1
