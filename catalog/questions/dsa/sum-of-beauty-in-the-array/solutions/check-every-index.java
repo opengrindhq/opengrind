@@ -8,7 +8,7 @@ class Solution {
             for (int j = 0; j < i && aboveBefore; j++) {
                 aboveBefore = nums[j] < x;
             }
-            boolean belowAfter = true;
+            boolean belowAfter = aboveBefore;
             for (int j = i + 1; j < n && belowAfter; j++) {
                 belowAfter = x < nums[j];
             }

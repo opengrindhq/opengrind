@@ -12,7 +12,7 @@ public:
             for (int j = 0; j < i && aboveBefore; j++) {
                 aboveBefore = nums[j] < x;
             }
-            bool belowAfter = true;
+            bool belowAfter = aboveBefore;
             for (int j = i + 1; j < n && belowAfter; j++) {
                 belowAfter = x < nums[j];
             }

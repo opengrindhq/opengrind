@@ -7,7 +7,7 @@ function sumOfBeauties(nums) {
     for (let j = 0; j < i && aboveBefore; j++) {
       aboveBefore = nums[j] < x;
     }
-    let belowAfter = true;
+    let belowAfter = aboveBefore;
     for (let j = i + 1; j < n && belowAfter; j++) {
       belowAfter = x < nums[j];
     }

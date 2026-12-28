@@ -4,7 +4,7 @@ def sum_of_beauties(nums):
     for i in range(1, n - 1):
         x = nums[i]
         above_before = all(nums[j] < x for j in range(i))
-        below_after = all(x < nums[j] for j in range(i + 1, n))
+        below_after = above_before and all(x < nums[j] for j in range(i + 1, n))
         score = 0
         if above_before and below_after:
             score = 2

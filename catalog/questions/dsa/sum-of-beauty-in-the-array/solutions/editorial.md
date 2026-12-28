@@ -4,7 +4,7 @@ A score of 1 is easy: look at the two neighbours. A score of 2 is harder, becaus
 
 The simplest way follows the rule word for word. For each index, check that every value before it is smaller. Then check that every value after it is larger. If either check fails, fall back to the two neighbours.
 
-The picture below scores `[2, 5, 3, 4, 7, 9]`, the fourth example. The shaded level is as high as the bar being scored. For a 2, the blue bars must stay under it and the orange bars must rise above it. The grid keeps the values each index is checked against.
+The picture below scores `[2, 5, 3, 4, 7, 9]`, the fourth example. The shaded level is as high as the bar being scored. For a 2, the blue bars must stay under it and the orange bars must rise above it. The grid keeps the values each score depends on.
 
 <figure data-figure="every-bar"></figure>
 
