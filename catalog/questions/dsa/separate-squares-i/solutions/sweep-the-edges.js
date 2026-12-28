@@ -3,20 +3,31 @@
  * @return {number}
  */
 function separateSquares(squares) {
-    const widthChange = new Map();
+    // The width the line cuts through changes only at the bottom and top edges of the squares.
     let total = 0;
-    for (const [, y, side] of squares) {
+    const widthChange = new Map();
+    for (const [, bottom, side] of squares) {
+        const top = bottom + side;
         total += side * side;
-        widthChange.set(y, (widthChange.get(y) || 0) + side);
-        widthChange.set(y + side, (widthChange.get(y + side) || 0) - side);
+        widthChange.set(bottom, (widthChange.get(bottom) || 0) + side);
+        widthChange.set(top, (widthChange.get(top) || 0) - side);
     }
     const heights = [...widthChange.keys()].sort((a, b) => a - b);
+    const half = total / 2;
     let width = 0, below = 0;
     for (let i = 0; i + 1 < heights.length; i++) {
-        const y = heights[i];
-        width += widthChange.get(y);
-        const gain = width * (heights[i + 1] - y);
-        if (2 * (below + gain) >= total) return y + (total - 2 * below) / (2 * width);
+        const low = heights[i], high = heights[i + 1];
+        const change = widthChange.get(low);
+        width += change;
+        const tall = high - low;
+        const gain = width * tall;
+        if (below + gain >= half) {
+            // Half is reached inside this stretch, where the area grows by `width` for each unit up.
+            const missing = half - below;
+            const climb = missing / width;
+            const line = low + climb;
+            return line;
+        }
         below += gain;
     }
     return heights[heights.length - 1];
