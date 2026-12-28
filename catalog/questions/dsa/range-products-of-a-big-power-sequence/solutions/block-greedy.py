@@ -1,36 +1,40 @@
 def find_products_of_elements(queries: list[list[int]]) -> list[int]:
     def exponent_sum(count: int) -> int:
-        # Sum of the exponents of the first `count` entries. Every entry is a power of two, so a
-        # range's product is 2 raised to the sum of its exponents.
-        x = 0  # the number whose block the entry at `count` falls in
-        used = 0  # entries contributed by the numbers 0 .. x-1
+        # Sum of the exponents of the first `count` entries of the big sequence.
+        used = 0  # entries held by the numbers 0 .. x-1
         exps = 0  # exponent sum of those entries
-        ones = 0  # set bits of x
-        pos_sum = 0  # sum of the positions of the set bits of x
-        # Greedily set bits from the top while the entries of 0 .. x-1 still fit in count.
+        ones = 0  # how many bits of x are set
+        pos_sum = 0  # sum of the positions of those bits
+        x = 0  # every number below x is passed
+        # Jump over the biggest block of numbers that still fits in count, then the next size down.
         for b in range(50, -1, -1):
-            half = (1 << b) >> 1
-            # Numbers x .. x + 2^b - 1 have x's bits above b and bit b clear, so each carries
-            # x's set bits plus any of the b lower bits.
-            block_len = (ones << b) + b * half
+            size = 1 << b
+            # The block is x .. x + size - 1. All its numbers have x's bits, and each of the b lower
+            # bits is set in half of them.
+            block_len = ones * size + b * size // 2
             if used + block_len <= count:
-                exps += (pos_sum << b) + half * (b * (b - 1) // 2)
+                half = size // 2
+                added = pos_sum * size + half * (b * (b - 1) // 2)
+                exps += added
                 used += block_len
-                x |= 1 << b
                 ones += 1
                 pos_sum += b
-        # The rest comes from the power list of x itself, smallest power first.
+                x += size
+        # What is left comes from the power list of x itself, smallest power first.
         remaining = count - used
-        for b in range(51):
+        for bit in range(51):
             if remaining == 0:
                 break
-            if x >> b & 1:
-                exps += b
+            if x >> bit & 1:
+                exps += bit
                 remaining -= 1
         return exps
 
     answer = []
     for start, end, mod in queries:
-        e = exponent_sum(end + 1) - exponent_sum(start)
+        # Every entry is a power of two, so the product is 2 raised to the sum of the exponents.
+        up_to_end = exponent_sum(end + 1)
+        before_start = exponent_sum(start)
+        e = up_to_end - before_start
         answer.append(pow(2, e, mod))
     return answer

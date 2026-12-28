@@ -6,22 +6,32 @@ function findProductsOfElements(queries) {
     // BigInt keeps the exponent sums exact: they run past 2^53 at the largest positions.
     // Sum of the exponents of the first `count` entries of the big sequence.
     const exponentSum = (count) => {
-        let x = 0n, used = 0n, exps = 0n, ones = 0n, posSum = 0n;
+        let used = 0n; // entries held by the numbers 0 .. x-1
+        let exps = 0n; // exponent sum of those entries
+        let ones = 0n; // how many bits of x are set
+        let posSum = 0n; // sum of the positions of those bits
+        let x = 0n; // every number below x is passed
+        // Jump over the biggest block of numbers that still fits in count, then the next size down.
         for (let b = 50n; b >= 0n; b--) {
-            const half = (1n << b) >> 1n;
-            const blockLen = (ones << b) + b * half;
+            const size = 1n << b;
+            // The block is x .. x + size - 1. All its numbers have x's bits, and each of the b lower
+            // bits is set in half of them.
+            const blockLen = ones * size + (b * size) / 2n;
             if (used + blockLen <= count) {
-                exps += (posSum << b) + half * ((b * (b - 1n)) / 2n);
+                const half = size / 2n;
+                const added = posSum * size + half * ((b * (b - 1n)) / 2n);
+                exps += added;
                 used += blockLen;
-                x |= 1n << b;
                 ones += 1n;
                 posSum += b;
+                x += size;
             }
         }
+        // What is left comes from the power list of x itself, smallest power first.
         let remaining = count - used;
-        for (let b = 0n; b <= 50n && remaining > 0n; b++) {
-            if (((x >> b) & 1n) === 1n) {
-                exps += b;
+        for (let bit = 0n; bit <= 50n && remaining > 0n; bit++) {
+            if (((x >> bit) & 1n) === 1n) {
+                exps += bit;
                 remaining -= 1n;
             }
         }
@@ -38,8 +48,11 @@ function findProductsOfElements(queries) {
         return result;
     };
 
-    return queries.map(([from, to, mod]) => {
-        const e = exponentSum(BigInt(to) + 1n) - exponentSum(BigInt(from));
+    return queries.map(([start, end, mod]) => {
+        // Every entry is a power of two, so the product is 2 raised to the sum of the exponents.
+        const upToEnd = exponentSum(BigInt(end) + 1n);
+        const beforeStart = exponentSum(BigInt(start));
+        const e = upToEnd - beforeStart;
         return Number(powMod(2n, e, BigInt(mod)));
     });
 }
