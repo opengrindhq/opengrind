@@ -1,8 +1,10 @@
-There are `n` doors in a row, numbered 1 to `n`, and all of them start closed.
+There are `n` doors in a row, numbered 1 to `n`. All of them start closed.
 
-There are also `n` people, numbered 1 to `n`. Person 1 goes first, then person 2, and so on up to person `n`. Person `i` toggles every door whose number is a multiple of `i`. To toggle a door means that an open door becomes closed, and a closed door becomes open.
+There are also `n` people, numbered 1 to `n`. They go one at a time, in order. Person `i` toggles every door whose number is a multiple of `i`: a closed door opens, and an open door closes. So person 1 toggles every door, person 2 toggles every second door, and person `n` toggles only door `n`.
 
-Return a string of length `n`. The character at position j (counting from 1) is '1' if door j is open at the end, and '0' if it is closed.
+<figure data-figure="question"></figure>
+
+Return a string of length `n` that shows the doors after everyone has gone. Its first character is for door 1, its second for door 2, and so on. Each character is `'1'` if that door is open and `'0'` if it is closed.
 
 ## Constraints
 

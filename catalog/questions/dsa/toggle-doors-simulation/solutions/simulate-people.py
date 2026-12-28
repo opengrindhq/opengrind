@@ -1,6 +1,7 @@
 def toggle_doors(n: int) -> str:
-    doors = [False] * (n + 1)
+    # '0' is closed and '1' is open. Door d sits at position d - 1.
+    doors = ['0'] * n
     for person in range(1, n + 1):
         for door in range(person, n + 1, person):
-            doors[door] = not doors[door]
-    return ''.join('1' if doors[d] else '0' for d in range(1, n + 1))
+            doors[door - 1] = '0' if doors[door - 1] == '1' else '1'
+    return ''.join(doors)

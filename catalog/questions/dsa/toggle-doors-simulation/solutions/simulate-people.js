@@ -1,0 +1,10 @@
+function toggleDoors(n) {
+    // '0' is closed and '1' is open. Door d sits at position d - 1.
+    const doors = new Array(n).fill('0');
+    for (let person = 1; person <= n; person++) {
+        for (let door = person; door <= n; door += person) {
+            doors[door - 1] = doors[door - 1] === '1' ? '0' : '1';
+        }
+    }
+    return doors.join('');
+}
