@@ -14,25 +14,28 @@ class Solution {
                     continue;
                 }
                 // A negative number swaps the order, so the largest product can come from the smallest one before it.
-                long hi = Long.MIN_VALUE, lo = Long.MAX_VALUE;
-                if (r > 0) {
-                    for (long x : new long[] {best[r - 1][c], worst[r - 1][c]}) {
-                        hi = Math.max(hi, v * x);
-                        lo = Math.min(lo, v * x);
+                long[] above = r > 0 ? new long[] {best[r - 1][c], worst[r - 1][c]} : new long[0];
+                long[] left = c > 0 ? new long[] {best[r][c - 1], worst[r][c - 1]} : new long[0];
+                long[] fromAbove = times(above, v);
+                long[] fromLeft = times(left, v);
+                best[r][c] = Long.MIN_VALUE;
+                worst[r][c] = Long.MAX_VALUE;
+                for (long[] products : new long[][] {fromAbove, fromLeft}) {
+                    for (long product : products) {
+                        best[r][c] = Math.max(best[r][c], product);
+                        worst[r][c] = Math.min(worst[r][c], product);
                     }
                 }
-                if (c > 0) {
-                    for (long x : new long[] {best[r][c - 1], worst[r][c - 1]}) {
-                        hi = Math.max(hi, v * x);
-                        lo = Math.min(lo, v * x);
-                    }
-                }
-                best[r][c] = hi;
-                worst[r][c] = lo;
             }
         }
         long result = best[m - 1][n - 1];
         if (result < 0) return -1;
         return (int) (result % MOD);
+    }
+
+    private long[] times(long[] numbers, long v) {
+        long[] products = new long[numbers.length];
+        for (int i = 0; i < numbers.length; i++) products[i] = numbers[i] * v;
+        return products;
     }
 }
