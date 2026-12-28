@@ -23,7 +23,7 @@ Only 2, 3, 5 and 7 can divide a value, so a path is one of 16 sets of covered pr
 
 - **Counting only the paths that go down.** Ask which nodes a lowest node can reach. Let them run `upward-pair`.
 - **Forgetting the parent itself.** Its other branches are counted, but not the path that stops at the parent. Let them run `upward-pair`: node 1 gets 2, not 7.
-- **Leaving `c`'s branch in the parent's counts.** Ask whether a path may climb to the parent and come back down. Let them run `upward-pair`: node 1 gets 12, not 7.
+- **Leaving the child's own branch in the parent's counts.** Ask whether a path may climb to the parent and come back down. Let them run `upward-pair`: node 1 gets 12, not 7.
 - **Skipping the parent's primes on the way to another branch.** The path between two children runs through their parent. Let them run `example-3`: node 0 gets 17, not 19.
 - **Working in number order.** Ask whether a parent always has a smaller number than its child. Let them run `unsorted-parents`.
 - **Stopping at 7.** Ask what a path that covers all four primes is worth. Let them run `covers-all-primes`.
