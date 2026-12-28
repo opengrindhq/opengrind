@@ -48,11 +48,12 @@ function countRestrictedPaths(n, edges) {
     push([0, n]);
     while (heap.length > 0) {
         const [d, u] = pop();
-        if (d > dist[u]) continue;
+        if (d > dist[u]) continue; // Out of date: a shorter distance for u was already handled.
         for (const [v, w] of graph[u]) {
-            if (d + w < dist[v]) {
-                dist[v] = d + w;
-                push([dist[v], v]);
+            const through = d + w;
+            if (through < dist[v]) {
+                dist[v] = through;
+                push([through, v]);
             }
         }
     }
@@ -63,10 +64,9 @@ function countRestrictedPaths(n, edges) {
     order.sort((a, b) => dist[a] - dist[b]);
     const ways = new Array(n + 1).fill(0);
     ways[n] = 1;
-    for (const u of order) {
-        if (u === n) continue;
-        for (const [v] of graph[u]) {
-            if (dist[v] < dist[u]) ways[u] = (ways[u] + ways[v]) % MOD;
+    for (const node of order) {
+        for (const [nxt] of graph[node]) {
+            if (dist[nxt] < dist[node]) ways[node] = (ways[node] + ways[nxt]) % MOD;
         }
     }
     return ways[1];

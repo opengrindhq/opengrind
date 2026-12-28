@@ -1,10 +1,12 @@
-An undirected graph has `n` nodes, labelled from 1 to `n`. Every node can reach every other node. Each edge `[u, v, w]` joins nodes `u` and `v` and has weight `w`.
+An undirected graph has `n` nodes, labelled from 1 to `n`. Each edge `[u, v, w]` joins nodes `u` and `v` and has weight `w`. Every node can reach every other node.
 
-Let `d(x)` be the smallest total weight of any walk from node `x` to node `n`. The total weight of a walk is the sum of the weights of its edges.
+The distance from a node to node `n` is the smallest total weight of any way to get there along the edges.
 
-A path from node 1 to node `n` is a sequence of nodes in which each consecutive pair is joined by an edge. It is restricted when `d` falls at every step along it: each node on the path is strictly farther from node `n` than the node after it.
+A path from node 1 to node `n` moves along one edge at a time. It is **restricted** when every step leads to a node with a strictly smaller distance to node `n`. The path itself does not have to be the lightest one.
 
-Return how many restricted paths there are from node 1 to node `n`. The count can be large, so return it modulo `10^9 + 7`.
+Return the number of restricted paths from node 1 to node `n`. The count can be large, so return it modulo `10^9 + 7`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
@@ -14,4 +16,3 @@ Return how many restricted paths there are from node 1 to node `n`. The count ca
 - `1 <= u, v <= n` and `u != v`
 - `1 <= w <= 10^5`
 - Each pair of nodes is joined by at most one edge.
-- The graph is connected.

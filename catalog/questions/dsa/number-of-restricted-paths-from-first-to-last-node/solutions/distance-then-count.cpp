@@ -18,18 +18,19 @@ public:
         // Shortest weighted distance from every node to node n.
         const long long INF = LLONG_MAX / 4;
         vector<long long> dist(n + 1, INF);
-        priority_queue<pair<long long, int>, vector<pair<long long, int>>, greater<pair<long long, int>>> pq;
+        priority_queue<pair<long long, int>, vector<pair<long long, int>>, greater<pair<long long, int>>> heap;
         dist[n] = 0;
-        pq.push({0, n});
-        while (!pq.empty()) {
-            long long d = pq.top().first;
-            int u = pq.top().second;
-            pq.pop();
-            if (d > dist[u]) continue;
-            for (auto& edge : graph[u]) {
-                if (d + edge.second < dist[edge.first]) {
-                    dist[edge.first] = d + edge.second;
-                    pq.push({dist[edge.first], edge.first});
+        heap.push({0, n});
+        while (!heap.empty()) {
+            long long d = heap.top().first;
+            int u = heap.top().second;
+            heap.pop();
+            if (d > dist[u]) continue; // Out of date: a shorter distance for u was already handled.
+            for (auto& [v, w] : graph[u]) {
+                long long through = d + w;
+                if (through < dist[v]) {
+                    dist[v] = through;
+                    heap.push({through, v});
                 }
             }
         }
@@ -40,11 +41,10 @@ public:
         sort(order.begin(), order.end(), [&](int a, int b) { return dist[a] < dist[b]; });
         vector<long long> ways(n + 1, 0);
         ways[n] = 1;
-        for (int u : order) {
-            if (u == n) continue;
-            for (auto& edge : graph[u]) {
-                if (dist[edge.first] < dist[u]) {
-                    ways[u] = (ways[u] + ways[edge.first]) % MOD;
+        for (int node : order) {
+            for (auto& [nxt, w] : graph[node]) {
+                if (dist[nxt] < dist[node]) {
+                    ways[node] = (ways[node] + ways[nxt]) % MOD;
                 }
             }
         }
