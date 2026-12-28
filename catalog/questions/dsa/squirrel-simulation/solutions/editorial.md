@@ -12,7 +12,7 @@ The picture below runs this on the last example. Each step fills one row of tota
 
 It is correct, because every choice is tried. But 5,000 nuts mean 5,000 rows of 5,000 sums, or 25 million. That is O(k²) time for `k` nuts, and O(k) space for one row.
 
-Now read the table by columns. Nut A costs 4 in every row but its own. So do the others: each row is the same list of round trips with one number changed. We add up the same round trips again and again.
+Now read the table by columns. Nut A costs 4 in every row but its own. The other columns do the same: each nut keeps one number except in its own row. So each row is the same list of round trips with one number changed. We add up the same round trips again and again.
 
 ## Add the round trips once, then swap one
 
@@ -32,9 +32,9 @@ The round trips add up to 30. C has the lowest change, 2 - 5 = -3, so the answer
 
 Exactly one nut goes first, and the order of the others never matters. So there are only `k` possible totals. Each is the same sum of round trips plus one nut's change, so the lowest change gives the lowest total.
 
-The nut nearest the squirrel is not always the one. A is only 1 step from the squirrel, but it is close to the tree too, so going first cuts just 1 move. On the test `nearest-nut-trap`, starting with the nearest nut gives 19, and the answer is 17.
+The nut nearest the squirrel is not always the one. A is only 1 step from the squirrel, but it is close to the tree too, so going first cuts just 1 move. Now take one row with the tree at column 0, the squirrel at column 5, and nuts at columns 4 and 7. Starting with the nearest nut, at column 4, gives 19. Starting with the other gives 17.
 
-The change can also be above 0, when every nut is closer to the tree than to the squirrel. Some nut must still go first, so we add the lowest change even then. Starting `best` at 0 would skip that cost. On `squirrel-beside-tree` it returns 2, but the answer is 3.
+Even the lowest change can be above 0, when every nut is closer to the tree than to the squirrel. Some nut must still go first, so we add the lowest change even then. Starting `best` at 0 would skip that cost. Take a 2 × 2 grid with the tree at `[0, 0]`, the squirrel at `[1, 0]` and one nut at `[0, 1]`. The code would return 2, but the answer is 3.
 
 ### Cost
 
