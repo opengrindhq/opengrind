@@ -1,4 +1,4 @@
-A robot stands on an `n` by `n` grid. The top-left cell is row 0, column 0, and the bottom-right cell is row `n - 1`, column `n - 1`. The robot starts at `start_pos`, given as `[row, col]`.
+A robot stands on an `n` by `n` grid. The top-left cell is row 0, column 0, and the bottom-right cell is row `n - 1`, column `n - 1`. `start_pos` is a cell, given as `[row, col]`.
 
 You get a string `s` of moves. Each letter is one move: `L` goes left, `R` goes right, `U` goes up and `D` goes down.
 
