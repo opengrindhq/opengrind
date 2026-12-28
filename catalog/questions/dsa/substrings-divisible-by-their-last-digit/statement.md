@@ -1,8 +1,10 @@
-You get a string `s` made only of the digits `0` to `9`. A substring is a run of consecutive characters of `s`. A substring may start with zeros, so `07` is a substring whose value is `7`.
+You get a string `s` of digits. A substring is a run of one or more neighbouring digits, and its value is the number it spells. It may start with zeros: `07` has the value 7.
 
-Look at the last digit of each substring. If that digit is `0`, the substring does not count. Otherwise the substring counts when its whole value is divisible by its last digit. A single nonzero digit always counts, since it is divisible by itself.
+<figure data-figure="question"></figure>
 
-Return how many substrings count.
+A substring counts when its last digit is not `0` and its value is divisible by that last digit.
+
+Return how many substrings count. The same value at two different places counts twice.
 
 ## Constraints
 
