@@ -1,8 +1,10 @@
-A list of numbers is given. Every number in it is 1, 2 or 3.
+You are given a list of numbers, `nums`. Every number in it is 1, 2 or 3.
 
-You may delete any numbers you like. The numbers that stay keep their original order. Find the fewest deletions that leave a list in non-decreasing order, where each number is at least as large as the one before it.
+You may delete any numbers you like, or none. The numbers that stay keep their original order. They must be in non-decreasing order: each one is at least as large as the one before it.
 
-Return that fewest number of deletions.
+Return the fewest deletions that make this true.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
