@@ -2,7 +2,7 @@
 
 A single tower is easy to count. The hard part is where towers touch: some faces are glued together, and those must not count.
 
-We could look at every cube on its own and check its six faces. That is correct, but a tower of 50 cubes needs 300 checks, and most of its faces are hidden. Whole walls are quicker.
+We could look at every cube on its own and check its six faces. That is correct, but a tower of 50 cubes needs 300 checks. Its height alone can tell us what each side adds, so whole walls are quicker.
 
 Start with one tower. Its cubes are glued to each other, so it has only one top and one bottom. Those add 2, whether it is 1 high or 50 high. Its four sides are walls, and each wall has as many faces as the tower is high.
 
@@ -24,7 +24,7 @@ The three towers add 9, 4 and 13, which makes 26.
 
 ### Why nothing is missed or counted twice
 
-Every face belongs to exactly one cube, and so to one tower. We count each tower's top, bottom and four walls once, so each face is looked at once.
+Every face belongs to exactly one cube, and so to one tower. We count each tower's top, bottom and four walls once, so no outside face is missed and none is counted twice.
 
 Take the wall between two towers. From the taller one we count the part that rises above the shorter one. From the shorter one we count 0. A glued face is counted from neither side.
 
