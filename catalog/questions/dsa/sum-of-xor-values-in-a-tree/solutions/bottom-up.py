@@ -9,11 +9,12 @@ def sum_subtree_xor(parent: list[int], value: list[int]) -> int:
             children[p].append(i)
     # Breadth-first order: every parent comes before its children.
     order = [root]
-    for v in order:
-        order.extend(children[v])
+    for u in order:
+        order.extend(children[u])
     sub = list(value)
     # Walk backwards so each node's children are folded in before the node is folded into its parent.
     for v in reversed(order):
-        if parent[v] != -1:
-            sub[parent[v]] ^= sub[v]
+        if v != root:
+            up = parent[v]
+            sub[up] ^= sub[v]
     return sum(sub) % 1000000007

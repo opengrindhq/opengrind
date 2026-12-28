@@ -12,13 +12,16 @@ class Solution {
         int head = 0, tail = 0;
         order[tail++] = root;
         while (head < tail) {
-            int v = order[head++];
-            for (int c : children.get(v)) order[tail++] = c;
+            int u = order[head++];
+            for (int c : children.get(u)) order[tail++] = c;
         }
         int[] sub = value.clone();
         for (int k = n - 1; k >= 0; k--) {
             int v = order[k];
-            if (parent[v] != -1) sub[parent[v]] ^= sub[v];
+            if (v != root) {
+                int up = parent[v];
+                sub[up] ^= sub[v];
+            }
         }
         long total = 0;
         for (int x : sub) total += x;

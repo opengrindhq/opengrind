@@ -1,12 +1,14 @@
-You are given a rooted tree with `n` nodes, numbered from 0 to `n - 1`. The array `parent` gives the parent of each node, and exactly one node has parent `-1`: that node is the root. The array `value` gives each node a value.
+You are given a rooted tree with `n` nodes, numbered from 0 to `n - 1`. `parent[i]` is the parent of node `i`, and `value[i]` is its value. Exactly one node, the root, has parent -1. It can be any node, not only node 0.
 
-For each node, take the node together with every node below it in the tree, and XOR the values of all of them (the bitwise exclusive or). Do this for every node, then add up the results.
+<figure data-figure="question"></figure>
 
-Return that sum modulo `10^9 + 7`.
+A node's subtree is the node itself and every node below it. The node's total is the XOR (bitwise exclusive or) of all the values in its subtree. A node with nothing below it has its own value as its total.
+
+Find the total of every node, and add these totals up with ordinary addition. Return that sum modulo `10^9 + 7`.
 
 ## Constraints
 
 - `1 <= n <= 10^5`, where `n` is the length of `parent` and of `value`
-- Exactly one entry of `parent` is `-1`; every other entry is a node index from 0 to `n - 1`
+- Every entry of `parent` other than the root's is a node number from 0 to `n - 1`
 - The parent links form a single tree with no cycles
 - `0 <= value[i] <= 10^9`
