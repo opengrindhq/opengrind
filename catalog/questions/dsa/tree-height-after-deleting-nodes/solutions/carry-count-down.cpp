@@ -8,17 +8,18 @@ public:
     int heightAfterDeletions(vector<int>& parent, vector<int>& deleted) {
         int n = parent.size();
         vector<bool> gone(n, false);
-        for (int v : deleted) gone[v] = true;
+        for (int d : deleted) gone[d] = true;
         vector<vector<int>> children(n);
-        for (int v = 1; v < n; v++) children[parent[v]].push_back(v);
+        for (int i = 1; i < n; i++) children[parent[i]].push_back(i);
         int best = 0;
         vector<pair<int, int>> stack = {{0, 1}};
         while (!stack.empty()) {
-            pair<int, int> top = stack.back();
+            auto [v, count] = stack.back();
             stack.pop_back();
-            best = max(best, top.second);
-            for (int c : children[top.first]) {
-                stack.push_back({c, gone[c] ? top.second : top.second + 1});
+            best = max(best, count);
+            for (int c : children[v]) {
+                int passed = gone[c] ? count : count + 1;
+                stack.push_back({c, passed});
             }
         }
         return best;
