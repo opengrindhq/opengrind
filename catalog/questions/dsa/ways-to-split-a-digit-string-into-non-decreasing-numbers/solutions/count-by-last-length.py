@@ -1,10 +1,19 @@
+from array import array
+
 MOD = 10**9 + 7
+
+
+class Row(array):
+    """A finished row of totals, 8 bytes each. Plain lists would take about three times the memory."""
+
+    def __init__(self, kind, totals):
+        self.longest = len(totals) - 1  # the most digits a last number has in this row
 
 
 def number_of_combinations(num: str) -> int:
     n = len(num)
     # upto[end][length]: the splits of num[:end] whose last number has at most `length` digits.
-    upto = [[0]] + [None] * n
+    upto = [Row('q', [0])] + [None] * n
     for end in range(1, n + 1):
         row = [0] * (end + 1)
         total = 0
@@ -31,5 +40,5 @@ def number_of_combinations(num: str) -> int:
                                 ways += same
             total += ways
             row[length] = total % MOD
-        upto[end] = row
+        upto[end] = Row('q', row)
     return upto[n][n]
