@@ -1,11 +1,16 @@
-Think of `nums` as a landscape. For each position `i`, look left and right for the nearest value that differs from `nums[i]`, skipping over equal copies.
+Think of `nums` as the heights of a landscape, read from left to right. Neighbouring positions with equal values form one group. A value with no equal neighbour is a group of its own.
 
-- Position `i` is part of a hill when both of those nearest different values are smaller than `nums[i]`.
-- Position `i` is part of a valley when both of them are larger than `nums[i]`.
-- Neighbouring positions with equal values form one group, and a group counts once, not once per position.
-- A position with no different value on its left, or none on its right, is neither a hill nor a valley.
+For each group, look at the value just before it and the value just after it.
 
-Return the number of hills and valleys.
+- The group is a **hill** when both of those values are smaller than the group's value.
+- The group is a **valley** when both of them are larger.
+- A group at the start or the end of the list has nothing on one side, so it is neither.
+
+Each group counts once, however many positions it covers. The same value can appear again later, in a separate group.
+
+Return the total number of hills and valleys.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
