@@ -1,13 +1,14 @@
 function printVertically(s) {
     const words = s.split(" ");
-    const longest = Math.max(...words.map((w) => w.length));
+    const longest = Math.max(...words.map((word) => word.length));
     const rows = [];
     for (let i = 0; i < longest; i++) {
-        let row = "";
-        for (const w of words) {
-            row += i < w.length ? w[i] : " ";
+        let padded = "";
+        for (const word of words) {
+            padded += i < word.length ? word[i] : " ";
         }
-        rows.push(row.replace(/ +$/, ""));
+        const row = padded.replace(/ +$/, "");
+        rows.push(row);
     }
     return rows;
 }
