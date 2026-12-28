@@ -1,8 +1,10 @@
-You have two lists of positive whole numbers, `nums1` and `nums2`, of the same length. Each position `i` has a gap: the size of the difference between `nums1[i]` and `nums2[i]`. The total is the sum of all the gaps.
+You have two lists of positive integers, `nums1` and `nums2`, of the same length. Position `i` has a gap: the absolute difference between `nums1[i]` and `nums2[i]`. The total is the sum of all the gaps.
 
-You may change at most one value in `nums1`. Pick one position and copy into it the value found at some other position of `nums1`. Changing nothing is also allowed.
+<figure data-figure="question"></figure>
 
-Find the smallest total gap you can reach, and return it modulo `1000000007`, since the total can be very large.
+You may change at most one position of `nums1`, by replacing its value with a copy of another value from `nums1`. Values can repeat, and changing nothing is allowed.
+
+Find the smallest total you can reach. It can be very large, so return it modulo `1000000007`.
 
 ## Constraints
 
