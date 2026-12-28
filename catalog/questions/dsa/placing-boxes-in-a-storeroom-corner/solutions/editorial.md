@@ -28,7 +28,7 @@ Keep sliding a wider layer underneath until one more would need more than `n` bo
 
 The next spots are along the pile's edge, the diagonal just outside the bottom layer. The first spot takes only its own box. The second takes 2, because it blocks the last open side of a stack beside it. The third takes 3, and so on.
 
-So each new floor box brings in one more box than the one before it. The picture below places the last four boxes. Watch how many boxes each spot takes.
+So each new floor box brings in one more box than the one before it. The picture below places the last four boxes. Watch how many boxes each spot has room for.
 
 <figure data-figure="edge-spots"></figure>
 
