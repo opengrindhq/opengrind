@@ -36,7 +36,7 @@ In the picture below, the green charges are the deque. Watch the 9 leave: the 7 
 
 ### Why nothing is missed
 
-The left end moves only when the block is over budget, so each end gets its longest block. A charge is ruled out only when its robot leaves, or when a bigger, later charge does its job. So the front is always the true largest.
+The left end moves only when the block is over budget, so each end gets its longest block. A charge is ruled out only when its robot leaves, or when a bigger charge arrives after it, so it can never be the largest again. So the front is always the true largest.
 
 Forgetting to let the front leave breaks this. Take charges `[9, 1, 1, 1]`, running costs of 1 each and a budget of 12. If the 9 still counts after its robot has left, the answer comes out as 1. The last three robots cost 1 + 3 × 3 = 10, so the answer is 3.
 
