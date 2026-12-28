@@ -43,7 +43,7 @@ The picture below tests all six edges. Watch corner C, and watch the last edge, 
 
 ### When the animal is on the fence
 
-The count can't be trusted there. The next picture runs it alone, on `trap-right-side`.
+The count can't be trusted there. The next picture only counts, on `trap-right-side`.
 
 <figure data-figure="count-only"></figure>
 
