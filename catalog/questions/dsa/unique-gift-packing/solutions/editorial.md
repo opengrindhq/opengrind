@@ -36,7 +36,7 @@ The cap must go one below the last pack. If it stays at the pack itself, equal c
 
 <figure data-figure="same-number"></figure>
 
-The other trap is running past zero. On `items = [8, 3, 9, 1, 6]` every type has one item. The first packs 1, and the cap is 0. Code that keeps going packs 0, then -1, then -2, and returns -5. The answer is 1.
+The other trap is running past zero. On `items = [8, 3, 9, 1, 6]` every type has one item. The first packs 1, and the cap is 0. Code that keeps going packs 0, then -1, -2 and -3, and returns -5. The answer is 1.
 
 ### Cost
 

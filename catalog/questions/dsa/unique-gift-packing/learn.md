@@ -23,7 +23,7 @@ Read any plan's packs from largest to smallest, and each is smaller than the one
 ## Traps
 
 - **Keeping the cap at the last pack.** Ask whether two types may both pack two. Show the picture same-number, then let them run `equal-counts-trap`.
-- **Going by type instead of by count.** Sorting the labels looks tidy, but a small type may come first. Ask what a pack of one leaves for the rest. Let them run `increasing-run`.
+- **Going by type instead of by count.** Sorting the labels looks tidy, but a small type may come first. Ask what a pack of one leaves for the rest. Let them run `unsorted-order`.
 - **Going past zero.** Ask what the third type packs when every type has one item. Let them run `all-distinct`.
 - **Lowering a count only when it equals the last pack.** Ask what happens to three equal counts: the third is compared with a pack that is already lower. Let them run `example-1`.
 
