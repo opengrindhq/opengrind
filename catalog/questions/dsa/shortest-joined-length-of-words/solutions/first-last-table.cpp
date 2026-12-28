@@ -10,30 +10,34 @@ public:
     int minimizeConcatenatedLength(vector<string>& words) {
         const int INF = INT_MAX / 2;
         using Table = array<array<int, 26>, 26>;
-        // best[f][l]: the shortest joined string that starts with letter f and ends with letter l.
-        Table best;
-        for (auto& row : best) row.fill(INF);
+        Table empty;
+        for (auto& row : empty) row.fill(INF);
+        // best[a][b]: length of the shortest joined string that starts with letter a and ends with letter b.
+        Table best = empty;
         best[words[0].front() - 'a'][words[0].back() - 'a'] = (int)words[0].size();
         for (size_t i = 1; i < words.size(); i++) {
-            const string& w = words[i];
-            int f = w.front() - 'a', l = w.back() - 'a', m = (int)w.size();
-            Table next;
-            for (auto& row : next) row.fill(INF);
+            const string& word = words[i];
+            int f = word.front() - 'a', l = word.back() - 'a', m = (int)word.size();
+            Table before = best;
+            best = empty;
             for (int first = 0; first < 26; first++) {
                 for (int last = 0; last < 26; last++) {
-                    if (best[first][last] == INF) continue;
-                    int cost = best[first][last];
-                    // the word goes on the right
-                    next[first][l] = min(next[first][l], cost + m - (last == f ? 1 : 0));
-                    // the word goes on the left
-                    next[f][last] = min(next[f][last], cost + m - (l == first ? 1 : 0));
+                    int cost = before[first][last];
+                    if (cost == INF) continue;
+
+                    // The word goes on the right: the string keeps its first letter and ends with the word's last.
+                    int right = cost + m - (last == f ? 1 : 0);
+                    best[first][l] = min(best[first][l], right);
+
+                    // The word goes on the left: the string starts with the word's first letter and keeps its last.
+                    int left = cost + m - (l == first ? 1 : 0);
+                    best[f][last] = min(best[f][last], left);
                 }
             }
-            best = next;
         }
         int answer = INF;
         for (auto& row : best)
-            for (int v : row) answer = min(answer, v);
+            for (int length : row) answer = min(answer, length);
         return answer;
     }
 };

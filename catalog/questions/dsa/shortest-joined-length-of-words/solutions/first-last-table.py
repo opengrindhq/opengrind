@@ -1,20 +1,24 @@
 def minimize_concatenated_length(words: list[str]) -> int:
     INF = float("inf")
-    # best[(f, l)]: the shortest joined string that starts with letter f and ends with letter l.
-    best = {(words[0][0], words[0][-1]): len(words[0])}
+    # best["ab"]: length of the shortest joined string that starts with a and ends with b.
+    best = {words[0][0] + words[0][-1]: len(words[0])}
     for word in words[1:]:
         f, l, m = word[0], word[-1], len(word)
-        nxt = {}
-        for (first, last), cost in best.items():
-            # the word goes on the right: the string keeps its own first letter and the word's last letter
-            key = (first, l)
-            value = cost + m - (last == f)
-            if value < nxt.get(key, INF):
-                nxt[key] = value
-            # the word goes on the left: the string keeps the word's first letter and its own last letter
-            key = (f, last)
-            value = cost + m - (l == first)
-            if value < nxt.get(key, INF):
-                nxt[key] = value
-        best = nxt
+        before, best = best, {}
+        for ends, cost in before.items():
+            first, last = ends[0], ends[1]
+
+            # The word goes on the right: the string keeps its first letter and ends with the word's last.
+            right_ends = first + l
+            right_shared = int(last == f)
+            right = cost + m - right_shared
+            right_held = best.get(right_ends, INF)
+            best[right_ends] = min(right_held, right)
+
+            # The word goes on the left: the string starts with the word's first letter and keeps its last.
+            left_ends = f + last
+            left_shared = int(l == first)
+            left = cost + m - left_shared
+            left_held = best.get(left_ends, INF)
+            best[left_ends] = min(left_held, left)
     return min(best.values())
