@@ -1,17 +1,23 @@
 function electionOutcome(queue) {
     const n = queue.length;
-    const far = 2 * n + 5;
+    const far = 2 * n + 5; // more than any real distance: no supporter on that side
     const distB = new Array(n).fill(far);
     const distA = new Array(n).fill(far);
     let lastB = -1;
     for (let i = 0; i < n; i++) {
         if (queue[i] === 'B') lastB = i;
-        if (lastB >= 0) distB[i] = i - lastB;
+        if (lastB >= 0) {
+            const gapB = i - lastB;
+            distB[i] = gapB;
+        }
     }
     let nextA = -1;
     for (let i = n - 1; i >= 0; i--) {
         if (queue[i] === 'A') nextA = i;
-        if (nextA >= 0) distA[i] = nextA - i;
+        if (nextA >= 0) {
+            const gapA = nextA - i;
+            distA[i] = gapA;
+        }
     }
     let a = 0, b = 0;
     for (let i = 0; i < n; i++) {
