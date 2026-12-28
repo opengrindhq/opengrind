@@ -1,8 +1,12 @@
-You get a list of strings. Every string in the list has the same length.
+You get a list of strings, all of the same length.
 
-Decide whether the list holds two different strings that differ at exactly one position. Two equal strings do not count, because they differ at no position.
+Decide whether two of them differ at exactly one position. Every other position must hold the same letter in both.
 
-Your answer is a yes or no. Answer `true` when you find such a pair; if no pair qualifies, answer `false`.
+Return `true` if at least one such pair exists, and `false` otherwise.
+
+<figure data-figure="question"></figure>
+
+The list can hold the same string more than once. Two equal strings differ at no position, so they don't count as a pair.
 
 ## Constraints
 
