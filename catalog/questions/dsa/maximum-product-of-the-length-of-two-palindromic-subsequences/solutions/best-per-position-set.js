@@ -8,22 +8,31 @@ function maxProduct(s) {
     // best[mask]: the longest palindrome made only from the positions in mask.
     const best = new Array(1 << n).fill(0);
     for (let mask = 0; mask <= full; mask++) {
-        let chars = "";
+        let letters = "";
         for (let i = 0; i < n; i++) {
-            if ((mask >> i) & 1) chars += s[i];
+            if ((mask >> i) & 1) letters += s[i];
         }
-        if (chars === chars.split("").reverse().join("")) best[mask] = chars.length;
+        const backward = letters.split("").reverse().join("");
+        const length = letters === backward ? letters.length : 0;
+        best[mask] = length;
     }
     // Pass each value on to every larger set that contains it.
     for (let i = 0; i < n; i++) {
         const bit = 1 << i;
-        for (let mask = 0; mask <= full; mask++) {
-            if (mask & bit) best[mask] = Math.max(best[mask], best[mask ^ bit]);
+        for (let bigger = 0; bigger <= full; bigger++) {
+            if (bigger & bit) {
+                const smaller = bigger ^ bit;
+                const longest = Math.max(best[bigger], best[smaller]);
+                best[bigger] = longest;
+            }
         }
     }
+    // The second palindrome must avoid the first one's positions, so pair each set with what is left.
     let answer = 0;
-    for (let mask = 0; mask <= full; mask++) {
-        answer = Math.max(answer, best[mask] * best[full ^ mask]);
+    for (let first = 0; first <= full; first++) {
+        const rest = full ^ first;
+        const product = best[first] * best[rest];
+        answer = Math.max(answer, product);
     }
     return answer;
 }
