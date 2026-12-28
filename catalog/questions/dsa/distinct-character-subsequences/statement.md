@@ -1,8 +1,12 @@
 Given a lowercase string `s`, return every non-empty subsequence of `s` whose letters are all different.
 
-A subsequence keeps the letters in their original order and is made by deleting zero or more letters. Two subsequences count as different when they use different positions, so if the same text can be made in more than one way, return it once for each way.
+A subsequence is made by deleting zero or more letters and keeping the rest in order.
 
-The answers may be returned in any order.
+Two subsequences are different when they keep different positions, even if they read the same. So return a text once for each way it can be made.
+
+<figure data-figure="question"></figure>
+
+You may return the answers in any order.
 
 ## Constraints
 
