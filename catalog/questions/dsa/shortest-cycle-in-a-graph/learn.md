@@ -26,6 +26,7 @@ When an edge joins two vertices the search has already reached, the two routes t
 - **Forgetting the edge that joins the two routes.** Ask: "In a triangle, both neighbours are at distance 1. Is 1 + 1 the whole trip?" Let them run `triangle`.
 - **Keeping the distances from the last search.** Ask: "The second search begins. Which vertices has it reached?" Let them run `four-square`.
 - **Searching only once in each piece of the graph.** Ask: "Does one start in a piece measure every cycle in it?" Let them run `example-2`.
+- **Walking as deep as possible, and subtracting depths.** Ask: "A deep walk goes 0, 2, 1, 3, 4, so vertex 4 is at depth 4. But 0 and 4 share an edge. How far apart are they really?" Let them run `cycles-share-an-edge`.
 
 ## Prerequisites
 

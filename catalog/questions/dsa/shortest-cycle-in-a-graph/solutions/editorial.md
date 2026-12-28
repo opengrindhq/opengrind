@@ -39,6 +39,8 @@ Without the check for the edge we came in on, every edge looks like a cycle of l
 
 The distances must also be cleared for each start. With numbers left over from earlier searches, routes seem to meet where they don't. `tail-then-triangle` then returns 1.
 
+One walk that goes as deep as it can, and subtracts depths when an edge leads back, is not enough either. Depth on that walk is not the fewest edges from the start. In `cycles-share-an-edge` it finds the cycle of 4 edges and misses the triangle.
+
 ### Cost
 
 Let `m` be the number of edges. One search takes each vertex once and looks along each edge twice, so it costs O(n + m). There are `n` searches, which makes O(n × (n + m)) time. With 1,000 vertices and 1,000 edges, that is a few million steps.
