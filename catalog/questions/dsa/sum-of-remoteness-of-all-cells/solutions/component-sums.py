@@ -6,7 +6,7 @@ def sum_remoteness(grid: list[list[int]]) -> int:
             if grid[i][j] != -1:
                 total += grid[i][j]
     seen = [[False] * n for _ in range(n)]
-    parts = []
+    answer = 0
     for i in range(n):
         for j in range(n):
             if grid[i][j] == -1 or seen[i][j]:
@@ -23,5 +23,7 @@ def sum_remoteness(grid: list[list[int]]) -> int:
                     if 0 <= nx < n and 0 <= ny < n and grid[nx][ny] != -1 and not seen[nx][ny]:
                         seen[nx][ny] = True
                         stack.append((nx, ny))
-            parts.append((size, part))
-    return sum(size * (total - part) for size, part in parts)
+            outside = total - part  # what each cell of this group can't reach
+            adds = size * outside
+            answer += adds
+    return answer

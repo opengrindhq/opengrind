@@ -27,7 +27,9 @@ function sumRemoteness(grid) {
                     }
                 }
             }
-            answer += size * (total - part);
+            const outside = total - part; // what each cell of this group can't reach
+            const adds = size * outside;
+            answer += adds;
         }
     }
     return answer;

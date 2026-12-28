@@ -35,7 +35,9 @@ public:
                         }
                     }
                 }
-                answer += size * (total - part);
+                long long outside = total - part; // what each cell of this group can't reach
+                long long adds = size * outside;
+                answer += adds;
             }
         }
         return answer;
