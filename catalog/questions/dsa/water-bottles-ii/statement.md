@@ -1,11 +1,12 @@
-You start with `num_bottles` full water bottles and an exchange price of `num_exchange`. You may do these two things, in any order and as often as you like:
+You have `num_bottles` full water bottles. When you drink a full bottle, it becomes an empty one.
 
-- Drink full bottles. Each bottle you drink becomes an empty bottle.
-- Trade `num_exchange` empty bottles for one full bottle. Right after a trade the price goes up by one, so the next trade needs one more empty bottle than this one did. The full bottle you get can be drunk, and once drunk it is an empty bottle again.
+You can also trade empty bottles for a full one. The first trade costs `num_exchange` empties and gives you one full bottle. After every trade the price goes up by one empty, so each price is used only once. You can trade whenever you hold enough empties for the current price.
 
-At any one price you can make only one trade. For example, with a price of 1 you cannot make three separate trades of one empty bottle each.
+The bottles you get from trades also become empties when you drink them.
 
-Return the most bottles you can drink.
+Return the largest number of bottles you can drink.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
