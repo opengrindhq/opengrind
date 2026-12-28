@@ -1,8 +1,10 @@
-A doubly linked list holds integer values. Read from head to tail, its values first strictly increase and then strictly decrease. A list that only increases, or only decreases, also counts.
+A doubly linked list holds integers. From head to tail, the values strictly increase up to one largest value, then strictly decrease. A list that only increases, or only decreases, also counts, and so does a single node.
 
-Return the values in ascending order, as a list read from head to tail.
+You get the values in that order, from head to tail, as an array `values`.
 
-The input gives the values in the order the nodes appear from head to tail.
+<figure data-figure="question"></figure>
+
+Return all the values in ascending order. A value can appear twice, once on the way up and once on the way down. Keep both.
 
 ## Constraints
 
