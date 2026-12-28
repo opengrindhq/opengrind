@@ -46,7 +46,7 @@ If every position's two values share a group, each group already holds exactly t
 
 If one position fails, its value and the one that belongs there are in different groups. A swap always stays inside one group, so that position never changes group. The right value can't arrive.
 
-Two near misses are easy to write. Joining a value only to its smallest prime never ties 2 and 5 together through 10. On `example-3` that returns `false`, but the answer is `true`. Pointing the prime itself, and not its root, leaves the rest of its group behind. That fails on `example-3` too.
+Two near misses are easy to write. Joining a value only to its smallest prime never ties 2 to 5 through 10, or 5 to 3 through 15. So 9 and 10 stay apart, and `example-3` returns `false`, but the answer is `true`. Pointing the prime itself, and not its root, leaves the rest of its group behind. That fails on `example-3` too.
 
 ### Cost
 

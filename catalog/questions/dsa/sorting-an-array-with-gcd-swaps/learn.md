@@ -8,7 +8,7 @@ Two values that share no divisor can still change places through a go-between. S
 
 ## Questions that lead there
 
-1. Show `question`. 6 and 35 can't swap with each other. Can this array still be put in order?
+1. Show `question`. Why may 14 swap with 6, but 6 not with 35? Which one swap puts this array in order?
 2. At each position, would it be enough to ask whether the two values can swap directly? Show `direct-only`, then step through it.
 3. It stopped at 9 and 10. What does 15 share with each of them? Show `go-between`, then step through it.
 4. What did those three swaps change, and what did they leave alone?
@@ -25,7 +25,7 @@ Two values that share no divisor can still change places through a go-between. S
 ## Traps
 
 - **Checking only direct swaps.** Ask whether a third value could stand between the two. Let them run `chain-trap`.
-- **Joining each value only to its smallest prime.** Ask which value ties 2 and 5 together, and whether the code ever joined them. Let them run `example-3`.
+- **Joining each value only to its smallest prime.** Ask which primes 10 ties together, and which 15 does. Did the code ever join them? Let them run `example-3`.
 - **Pointing the prime itself, and not its root.** Ask what happens to the prime's old group. Let them run `example-3`.
 - **Asking for one single group.** Values in different groups are fine if each position already gets a value from its own group. Let them run `sorted-primes`.
 - **Building the list of smallest primes one short.** It must include the largest value. Let them run `one-value`.
