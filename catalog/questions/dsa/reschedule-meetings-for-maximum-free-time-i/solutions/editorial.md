@@ -30,7 +30,7 @@ Most of that work is repeated. Two windows side by side share all their gaps but
 
 So keep the total. When the window moves one place, add the gap that enters and take off the gap that leaves. This method is called a sliding window, here one of fixed size.
 
-The picture below uses the same event. The grid at the bottom has one row for each window. Watch how each step reads one new gap, in green, and carries the grey ones over in the total.
+The picture below uses the same event. The grid at the bottom has one row for each window, with its total at the end. Watch how each step reads one new gap, in green, and carries the grey ones over in the total.
 
 <figure data-figure="slide"></figure>
 
@@ -38,9 +38,11 @@ The total is right at every step. It starts as the sum of the first window, and 
 
 Three mistakes are common:
 
-- **Leaving out an edge.** The free time after the last meeting is a gap like any other. The picture below shows a list that misses it, on `tail-gap-trap`. The gap before the first meeting is as easy to miss, and `move-everything` catches that.
+- **Leaving out an edge.** The free time after the last meeting is a gap like any other. The gap before the first meeting is as easy to miss, and `move-everything` catches that.
 - **Adding `k` gaps, not `k + 1`.** Moving one meeting already joins two gaps. In `two-meetings-k1` the answer is 4, but a window of one gap gives only 2.
 - **Stopping one window early.** In `equal-gaps` the best window is the last one, because the event ends with a long gap.
+
+The picture below shows the first mistake, on `tail-gap-trap`: a list that misses the last gap.
 
 <figure data-figure="no-tail"></figure>
 

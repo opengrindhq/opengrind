@@ -11,9 +11,10 @@ class Solution {
         int[] gaps = new int[n + 1];
         for (int i = 0; i <= n; i++) gaps[i] = freeTo[i] - freeFrom[i];
 
-        int window = 0;
-        for (int i = 0; i <= k; i++) window += gaps[i];
-        int best = window;
+        int firstTotal = 0;
+        for (int i = 0; i <= k; i++) firstTotal += gaps[i];
+        int window = firstTotal;
+        int best = firstTotal;
         for (int right = k + 1; right <= n; right++) {
             int out = right - k - 1;
             int entering = gaps[right];

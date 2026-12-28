@@ -12,9 +12,10 @@ function maxFreeTime(eventTime, k, startTime, endTime) {
     const gaps = [];
     for (let i = 0; i <= n; i++) gaps.push(freeTo[i] - freeFrom[i]);
 
-    let window = 0;
-    for (let i = 0; i <= k; i++) window += gaps[i];
-    let best = window;
+    let firstTotal = 0;
+    for (let i = 0; i <= k; i++) firstTotal += gaps[i];
+    let window = firstTotal;
+    let best = firstTotal;
     for (let right = k + 1; right <= n; right++) {
         const out = right - k - 1;
         const entering = gaps[right];
