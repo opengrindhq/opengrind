@@ -19,6 +19,7 @@ Count the nodes that are really there, then reverse exactly that many. The block
 9. Every node in the block is turned. Which link is still wrong?
 10. Where does `prev` go next, and why there? Step through the second block.
 11. What if the sizes run out before the nodes? Show `sizes-run-out`, then step through it.
+12. What if you reversed only the blocks that fit in full? Show `skip-short`, then step through it.
 
 ## Traps
 
