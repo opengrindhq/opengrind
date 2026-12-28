@@ -1,8 +1,10 @@
-You are given a square grid `grid` with `n` rows and `n` columns. Each value `grid[i][j]` is the height of a tower: that many unit cubes stacked on cell `(i, j)`. A height of 0 means the cell is empty.
+You are given a square grid of integers, `grid`, with `n` rows and `n` columns. `grid[i][j]` is the height of the tower on cell `(i, j)`: that many unit cubes, stacked one on top of another. A height of 0 means the cell is empty.
 
-Cubes that touch are glued together, so a face shared by two neighbouring cubes is hidden inside the shape and does not count. Every face that is still exposed counts, including the bottom face of each shape.
+Where two cubes touch face to face, they are glued together. Both of those faces are hidden and don't count. Every other face counts, including the bottom of each tower.
 
-Return the total surface area of all the cubes.
+<figure data-figure="question"></figure>
+
+Return the total surface area: the number of faces that count.
 
 ## Constraints
 

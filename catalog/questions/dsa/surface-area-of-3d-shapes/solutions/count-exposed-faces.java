@@ -9,11 +9,12 @@ class Solution {
                 if (v == 0) {
                     continue;
                 }
-                total += 2;
+                total += 2;  // top and bottom
                 for (int[] d : dirs) {
                     int ni = i + d[0], nj = j + d[1];
                     int neighbour = (ni >= 0 && ni < n && nj >= 0 && nj < n) ? grid[ni][nj] : 0;
-                    total += Math.max(0, v - neighbour);
+                    int exposed = Math.max(0, v - neighbour);  // the part of this wall that rises above the neighbour
+                    total += exposed;
                 }
             }
         }
