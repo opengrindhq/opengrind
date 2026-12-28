@@ -1,15 +1,19 @@
 class Solution {
     public int[] maxDepthAfterSplit(String seq) {
+        int depth = 0; // pairs open right now
         int[] answer = new int[seq.length()];
-        int depth = 0;
         for (int i = 0; i < seq.length(); i++) {
-            if (seq.charAt(i) == '(') {
-                answer[i] = depth % 2;
+            char c = seq.charAt(i);
+            int level;
+            if (c == '(') {
+                level = depth; // pairs already open around it
                 depth++;
             } else {
                 depth--;
-                answer[i] = depth % 2;
+                level = depth; // pairs still open around it
             }
+            int group = level % 2;
+            answer[i] = group;
         }
         return answer;
     }

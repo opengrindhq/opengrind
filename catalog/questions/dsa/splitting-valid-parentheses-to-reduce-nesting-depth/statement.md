@@ -1,8 +1,10 @@
-A string of brackets is valid when every `(` has a matching `)` after it and the pairs are nested cleanly inside one another. The depth of a valid string is the most brackets open at any one point. Two valid strings written side by side have the larger of their two depths.
+A string of brackets is valid when every `(` has its own matching `)` after it, and pairs never cross. Its depth is the most brackets open at any one point. An empty string is valid and has depth 0.
 
-You get a valid string `seq` made only of `(` and `)`. Split the positions of `seq` into two groups, A and B. Every position goes into exactly one group, and the characters of each group, read in their original order, must also form a valid string. A group may be empty, and it then has depth 0.
+You get a valid string `seq` made only of `(` and `)`. Split its positions into two groups, A and B. Every position goes into exactly one group. The characters of each group, read in their original order, must form a valid string. A group may be empty.
 
-Choose a split that makes the larger of the two depths as small as possible. Return it as a list with one value per position: `answer[i]` is 0 if `seq[i]` is in group A and 1 if it is in group B. More than one split can be correct.
+Choose a split that makes the larger of the two depths as small as possible. Return a list with one value per position: `answer[i]` is 0 if `seq[i]` is in group A, and 1 if it is in group B. If several splits are equally good, return any of them.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

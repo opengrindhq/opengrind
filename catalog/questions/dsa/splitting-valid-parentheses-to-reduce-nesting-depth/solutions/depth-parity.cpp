@@ -5,16 +5,20 @@ using namespace std;
 class Solution {
 public:
     vector<int> maxDepthAfterSplit(string seq) {
-        vector<int> answer(seq.size());
-        int depth = 0;
-        for (size_t i = 0; i < seq.size(); i++) {
-            if (seq[i] == '(') {
-                answer[i] = depth % 2;
+        int depth = 0;  // pairs open right now
+        vector<int> answer;
+        answer.reserve(seq.size());
+        for (char c : seq) {
+            int level;
+            if (c == '(') {
+                level = depth;  // pairs already open around it
                 depth++;
             } else {
                 depth--;
-                answer[i] = depth % 2;
+                level = depth;  // pairs still open around it
             }
+            int group = level % 2;
+            answer.push_back(group);
         }
         return answer;
     }
