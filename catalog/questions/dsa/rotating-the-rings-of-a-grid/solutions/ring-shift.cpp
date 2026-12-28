@@ -22,7 +22,9 @@ public:
             for (int i = 0; i < size; i++) values.push_back(grid[cells[i].first][cells[i].second]);
             int shift = k % size;
             for (int i = 0; i < size; i++) {
-                result[cells[i].first][cells[i].second] = values[(i + shift) % size];
+                // After k turns, the value `shift` places ahead has arrived at this cell.
+                int source = (i + shift) % size;
+                result[cells[i].first][cells[i].second] = values[source];
             }
         }
         return result;

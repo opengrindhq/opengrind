@@ -13,6 +13,7 @@ def rotate_grid(grid: list[list[int]], k: int) -> list[list[int]]:
         values = [grid[r][c] for r, c in cells]
         shift = k % size
         for i, (r, c) in enumerate(cells):
-            # One counter-clockwise turn moves each value back one place in clockwise order.
-            result[r][c] = values[(i + shift) % size]
+            # After k turns, the value `shift` places ahead has arrived at this cell.
+            source = (i + shift) % size
+            result[r][c] = values[source]
     return result

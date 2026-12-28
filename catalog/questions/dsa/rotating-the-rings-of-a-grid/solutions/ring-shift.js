@@ -19,7 +19,9 @@ function rotateGrid(grid, k) {
         const values = cells.map(([r, c]) => grid[r][c]);
         const shift = k % size;
         cells.forEach(([r, c], i) => {
-            result[r][c] = values[(i + shift) % size];
+            // After k turns, the value `shift` places ahead has arrived at this cell.
+            const source = (i + shift) % size;
+            result[r][c] = values[source];
         });
     }
     return result;
