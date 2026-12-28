@@ -24,7 +24,7 @@ Now the board is easy to repair. Swap columns until the values in the top row ta
 
 <figure data-figure="one-line-fixes-all"></figure>
 
-The two jobs don't affect each other. A row swap may put an opposite row on top, but that only trades the roles of the two patterns below. The number of column swaps stays the same. So we solve each line alone and add the results.
+The two jobs don't affect each other. A row swap may put an opposite row on top. The top row is then flipped, and it needs the same number of column swaps. So we solve each line alone and add the results.
 
 ### Count the wrong places
 
