@@ -7,8 +7,9 @@ def smallest_binary_multiple(n: int) -> str:
         r, s = stack.pop()
         if r == 0:
             return s
-        for d in (1, 0):
-            nr = (10 * r + d) % n
+        with_zero = 10 * r % n
+        with_one = (10 * r + 1) % n
+        for d, nr in ((1, with_one), (0, with_zero)):
             if nr not in seen:
                 seen.add(nr)
                 stack.append((nr, s + str(d)))
