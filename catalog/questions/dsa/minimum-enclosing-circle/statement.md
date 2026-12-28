@@ -1,11 +1,16 @@
-You have N locations on a flat map, each given by an x value and a y value. Draw the disc of smallest size whose edge or interior covers every location.
+You are given `N` points on a plane. Find the smallest circle that holds all of them. A point on the edge of the circle counts as held.
 
-Return a list of three numbers `[cx, cy, r]`: the x value of the disc's middle, the y value of the middle, and the disc's radius. Answers within a relative tolerance of `10^-5` count as correct. The tests check that every location lies inside your disc (within that tolerance) and that the radius matches the smallest possible one.
+Point `i` is at (`xs[i]`, `ys[i]`). The same point may appear more than once.
 
-Location `i` sits at (`xs[i]`, `ys[i]`).
+<figure data-figure="question"></figure>
+
+Return a list of three numbers `[cx, cy, r]`: the x and the y of the circle's centre, and its radius. If all the points are in one place, the radius is 0.
+
+An answer counts as correct when its circle holds every point and its radius is the smallest possible, both within a relative tolerance of `10^-5`.
 
 ## Constraints
 
 - `1 <= xs.length <= 100000`
 - `ys.length` equals `xs.length`
 - `-10000 <= xs[i] <= 10000` and `-10000 <= ys[i] <= 10000`
+- Every coordinate is an integer.

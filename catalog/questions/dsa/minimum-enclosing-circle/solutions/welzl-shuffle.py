@@ -10,18 +10,21 @@ def min_enclosing_circle(xs: list[int], ys: list[int]) -> list[float]:
     r = 0.0
     for i in range(1, len(pts)):
         px, py = pts[i]
-        if math.hypot(px - cx, py - cy) <= r + eps:
+        dist = math.hypot(px - cx, py - cy)
+        if dist <= r + eps:
             continue
         cx, cy, r = px, py, 0.0
         for j in range(i):
             qx, qy = pts[j]
-            if math.hypot(qx - cx, qy - cy) <= r + eps:
+            dist = math.hypot(qx - cx, qy - cy)
+            if dist <= r + eps:
                 continue
             cx, cy = (px + qx) / 2, (py + qy) / 2
             r = math.hypot(px - qx, py - qy) / 2
             for k in range(j):
                 sx, sy = pts[k]
-                if math.hypot(sx - cx, sy - cy) <= r + eps:
+                dist = math.hypot(sx - cx, sy - cy)
+                if dist <= r + eps:
                     continue
                 d = 2 * (px * (qy - sy) + qx * (sy - py) + sx * (py - qy))
                 if abs(d) < 1e-12:
