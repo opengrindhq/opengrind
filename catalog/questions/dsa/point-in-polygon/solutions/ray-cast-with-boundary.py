@@ -6,10 +6,12 @@ def point_in_polygon(xs: list[int], ys: list[int], px: int, py: int) -> int:
         x1, y1, x2, y2 = xs[i], ys[i], xs[j], ys[j]
         # A point on this edge counts as inside.
         cross = (x2 - x1) * (py - y1) - (y2 - y1) * (px - x1)
-        if cross == 0 and min(x1, x2) <= px <= max(x1, x2) and min(y1, y2) <= py <= max(y1, y2):
+        touching = cross == 0 and min(x1, x2) <= px <= max(x1, x2) and min(y1, y2) <= py <= max(y1, y2)
+        if touching:
             return 1
-        # Only edges that straddle the animal's height can be crossed by the ray to the right.
-        if (y1 > py) != (y2 > py):
+        # The ray to the right can only cross an edge with one end above the animal's height and one not.
+        spans = (y1 > py) != (y2 > py)
+        if spans:
             # Compare the crossing's x with px exactly, by multiplying through by y2 - y1.
             lhs = (px - x1) * (y2 - y1)
             rhs = (py - y1) * (x2 - x1)
