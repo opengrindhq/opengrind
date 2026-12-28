@@ -1,12 +1,13 @@
 def largest_submatrix(matrix: list[list[int]]) -> int:
-    n = len(matrix[0])
-    # heights[j]: how many 1s stack up in column j, ending at the current row.
-    heights = [0] * n
+    rows, cols = len(matrix), len(matrix[0])
+    heights = [0] * cols  # how many 1s stand in each column, straight up from the current row
     best = 0
-    for row in matrix:
-        for j in range(n):
-            heights[j] = heights[j] + 1 if row[j] == 1 else 0
-        # Tallest first: the first `rank` columns all reach the height of the last one of them.
-        for rank, h in enumerate(sorted(heights, reverse=True), 1):
-            best = max(best, h * rank)
+    for r in range(rows):
+        for c in range(cols):
+            heights[c] = heights[c] + 1 if matrix[r][c] == 1 else 0
+        tallest = sorted(heights, reverse=True)  # a copy, so each height stays with its column
+        for width in range(1, cols + 1):
+            height = tallest[width - 1]  # the shortest of the first `width` columns
+            area = height * width
+            best = max(best, area)
     return best

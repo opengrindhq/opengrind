@@ -5,15 +5,21 @@ using namespace std;
 class Solution {
 public:
     int largestSubmatrix(vector<vector<int>>& matrix) {
-        int n = matrix[0].size();
-        // heights[j]: how many 1s stack up in column j, ending at the current row.
-        vector<int> heights(n, 0);
+        int rows = matrix.size();
+        int cols = matrix[0].size();
+        vector<int> heights(cols, 0);  // how many 1s stand in each column, straight up from the current row
         int best = 0;
-        for (auto& row : matrix) {
-            for (int j = 0; j < n; j++) heights[j] = row[j] == 1 ? heights[j] + 1 : 0;
-            vector<int> sorted = heights;
-            sort(sorted.begin(), sorted.end(), greater<int>());
-            for (int rank = 1; rank <= n; rank++) best = max(best, sorted[rank - 1] * rank);
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                heights[c] = matrix[r][c] == 1 ? heights[c] + 1 : 0;
+            }
+            vector<int> tallest = heights;  // a copy, so each height stays with its column
+            sort(tallest.begin(), tallest.end(), greater<int>());
+            for (int width = 1; width <= cols; width++) {
+                int height = tallest[width - 1];  // the shortest of the first `width` columns
+                int area = height * width;
+                best = max(best, area);
+            }
         }
         return best;
     }
