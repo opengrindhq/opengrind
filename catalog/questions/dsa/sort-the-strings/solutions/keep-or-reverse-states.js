@@ -6,17 +6,18 @@
 function minReverseCost(words, costs) {
     const n = words.length;
     const flipped = words.map(w => w.split('').reverse().join(''));
-    let best = [0, costs[0]];
+    let best = [0, costs[0]]; // cheapest totals: this word kept, this word reversed
     for (let i = 1; i < n; i++) {
+        const before = [words[i - 1], flipped[i - 1]];
         const forms = [words[i], flipped[i]];
-        const add = [0, costs[i]];
+        const adds = [0, costs[i]];
         const current = [Infinity, Infinity];
         for (let s = 0; s < 2; s++) {
-            for (let t = 0; t < 2; t++) {
-                if (best[t] === Infinity) continue;
-                const prev = t === 0 ? words[i - 1] : flipped[i - 1];
-                if (prev <= forms[s]) current[s] = Math.min(current[s], best[t] + add[s]);
-            }
+            const keptFits = before[0] <= forms[s];
+            const reversedFits = before[1] <= forms[s];
+            const start = Math.min(keptFits ? best[0] : Infinity, reversedFits ? best[1] : Infinity);
+            const total = start + adds[s];
+            current[s] = total;
         }
         best = current;
     }
