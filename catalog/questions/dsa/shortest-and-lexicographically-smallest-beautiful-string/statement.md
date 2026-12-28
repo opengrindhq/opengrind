@@ -1,8 +1,10 @@
-Consider a string `s` made only of the digits `0` and `1`, along with a whole number `k`. Call a substring of `s` beautiful when it holds exactly `k` ones.
+You are given a string `s` made only of the digits `0` and `1`, and an integer `k`. A substring of `s` is **beautiful** when it holds exactly `k` ones. A substring is a run of neighbouring characters.
 
-Find the shortest beautiful substring. If several beautiful substrings share that shortest length, return the one that comes first alphabetically. Return an empty string if `s` has no beautiful substring at all.
+Return the shortest beautiful substring. If several share that shortest length, return the lexicographically smallest: at the first position where two of them differ, the one with a `0` there is smaller.
 
-When comparing two strings of equal length, look at the first position where they differ. The string with a `0` in that position comes first.
+If `s` has no beautiful substring, return an empty string.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
