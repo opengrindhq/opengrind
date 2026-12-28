@@ -21,11 +21,14 @@ def can_sort_with_gcd_swaps(nums: list[int]) -> bool:
         x = v
         while x > 1:
             p = spf[x]
-            parent[find(p)] = find(first)
+            root_p, root_first = find(p), find(first)
+            parent[root_p] = root_first
             while x % p == 0:
                 x //= p
     # Each position can be filled only by a value from its own set.
-    for original, target in zip(nums, sorted(nums)):
-        if original != target and find(spf[original]) != find(spf[target]):
+    order = sorted(nums)
+    for original, target in zip(nums, order):
+        group_now, group_goal = find(spf[original]), find(spf[target])
+        if original != target and group_now != group_goal:
             return False
     return True

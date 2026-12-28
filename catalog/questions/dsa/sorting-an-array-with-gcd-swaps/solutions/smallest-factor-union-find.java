@@ -26,17 +26,18 @@ class Solution {
             int x = v;
             while (x > 1) {
                 int p = spf[x];
-                parent[find(parent, p)] = find(parent, first);
+                int rootP = find(parent, p), rootFirst = find(parent, first);
+                parent[rootP] = rootFirst;
                 while (x % p == 0) x /= p;
             }
         }
         // Each position can be filled only by a value from its own set.
-        int[] sorted = nums.clone();
-        Arrays.sort(sorted);
+        int[] order = nums.clone();
+        Arrays.sort(order);
         for (int i = 0; i < nums.length; i++) {
-            if (nums[i] != sorted[i] && find(parent, spf[nums[i]]) != find(parent, spf[sorted[i]])) {
-                return false;
-            }
+            int original = nums[i], target = order[i];
+            int groupNow = find(parent, spf[original]), groupGoal = find(parent, spf[target]);
+            if (original != target && groupNow != groupGoal) return false;
         }
         return true;
     }
