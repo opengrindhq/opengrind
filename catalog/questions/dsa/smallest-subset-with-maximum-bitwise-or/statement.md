@@ -1,8 +1,12 @@
-You are given an array `arr` of `N` non-negative integers. Take any subset of its elements, chosen by position, and OR their values together. The OR of a subset is the bitwise OR of its values, and the empty subset has OR 0.
+You are given `arr`, a list of non-negative integers in any order. Values may repeat. A subset is any choice of positions from the list, including none of them.
 
-Find the largest OR that any subset can reach. Among all subsets that reach that largest OR, find the one with the fewest elements, and return how many elements it has. If the largest OR is 0, the empty subset qualifies, so the answer is 0.
+The bitwise OR of a subset is the OR of all its values: in binary, it has a 1 in every place where at least one of them has a 1. The empty subset has OR 0.
+
+Find the largest bitwise OR that any subset can reach. Return the size of the smallest subset that reaches it. If every value is 0, the empty subset already does, so return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= N <= 10^4`
+- `1 <= arr.length <= 10^4`
 - `0 <= arr[i] <= 10^3`
