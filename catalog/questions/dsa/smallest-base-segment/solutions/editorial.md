@@ -14,7 +14,7 @@ Three copies need only four letters each, so one slot is spare. It may hold any 
 
 Some inputs have no answer. Every different letter needs a slot of its own, however many copies there are. In the third example, `x`, `y` and `z` can't share two slots, so return `-1`. If each different letter does have a slot, enough copies always work.
 
-With `k` copies we write at most `n / k` letters plus one for each letter of the alphabet. Here `n` is the length of `missingData`. Added over every `k`, that is O(n log n) time. The first try writes all `n` letters, so space is O(n).
+With `k` copies we write at most `n / k` letters plus one for each letter of the alphabet. Here `n` is the length of `missingData`. Added over every `k`, that is O(n log n). The answer itself has `L` letters, where `L` is `segmentSize`, so the time is O(n log n + L). The first try writes all `n` letters, so space is O(n + L).
 
 ## Fewest copies, then fill
 
@@ -45,4 +45,4 @@ Where the spare slots go matters. On `pad-at-end-trap`, the segment has 5 slots 
 
 ### Cost
 
-Counting the letters takes O(n). Each try looks at 26 counts, and there are about log n tries. Filling the `L` slots, where `L` is `segmentSize`, takes O(L), since finding the smallest owed letter checks at most 26 counts. In all, that is O(n + L + 26 log n) time. The answer takes O(L) space, and the 26 counts are a fixed amount.
+Counting the letters takes O(n). Each try looks at 26 counts, and there are about log n tries. Filling the `L` slots takes O(L), since finding the smallest owed letter checks at most 26 counts. In all, that is O(n + L + 26 log n) time. The answer takes O(L) space, and the 26 counts are a fixed amount.
