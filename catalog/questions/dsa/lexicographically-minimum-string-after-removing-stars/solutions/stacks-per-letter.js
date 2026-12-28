@@ -5,8 +5,9 @@ function clearStars(s) {
         if (s[i] === '*') {
             removed[i] = true;
             for (let c = 0; c < 26; c++) {
-                if (stacks[c].length > 0) {
-                    removed[stacks[c].pop()] = true;
+                if (stacks[c].length > 0) { // the first letter still waiting is the smallest
+                    const closest = stacks[c].pop();
+                    removed[closest] = true;
                     break;
                 }
             }
