@@ -5,7 +5,7 @@
 function getProbability(balls) {
     const k = balls.length;
     let total = 0;
-    for (const b of balls) total += b;
+    for (const count of balls) total += count;
     const n = total / 2;
 
     const binom = Array.from({ length: total + 1 }, () => new Array(total + 1).fill(0));
@@ -17,25 +17,27 @@ function getProbability(balls) {
     const emptyTable = () => Array.from({ length: n + 1 }, () =>
         Array.from({ length: k + 1 }, () => new Array(k + 1).fill(0)));
 
-    // ways[taken][colors in box one][colors in box two]
+    // ways[taken][d1][d2]: ways to put `taken` balls in box one so far, with d1 colors in box one and d2 in box two.
     let ways = emptyTable();
     ways[0][0][0] = 1;
-    for (const b of balls) {
-        const next = emptyTable();
+    for (const count of balls) {
+        const nxt = emptyTable();
         for (let taken = 0; taken <= n; taken++) {
             for (let d1 = 0; d1 <= k; d1++) {
                 for (let d2 = 0; d2 <= k; d2++) {
                     const w = ways[taken][d1][d2];
                     if (w === 0) continue;
-                    for (let c = 0; c <= b && taken + c <= n; c++) {
+                    for (let c = 0; c <= count && taken + c <= n; c++) {
+                        const picks = binom[count][c];
+                        const added = w * picks;
                         const nd1 = d1 + (c > 0 ? 1 : 0);
-                        const nd2 = d2 + (b - c > 0 ? 1 : 0);
-                        next[taken + c][nd1][nd2] += w * binom[b][c];
+                        const nd2 = d2 + (count - c > 0 ? 1 : 0);
+                        nxt[taken + c][nd1][nd2] += added;
                     }
                 }
             }
         }
-        ways = next;
+        ways = nxt;
     }
 
     let same = 0;
