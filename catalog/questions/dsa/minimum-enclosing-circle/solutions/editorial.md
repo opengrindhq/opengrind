@@ -52,6 +52,6 @@ It is tempting to keep the old circle and stretch it until it reaches the new po
 
 ### Cost
 
-Each point costs about ten distance checks on average, whatever the input. That is O(n) expected time. An unlucky shuffle can cost more, but no input can force one. The shuffled copy of the points takes O(n) space.
+Each point costs at most about ten distance checks on average, whatever the input. That is O(n) expected time. An unlucky shuffle can cost more, but no input can force one. The shuffled copy of the points takes O(n) space.
 
 Compare distances with a small allowance, `1e-7` here. Rounding can put a point that is on the edge a hair outside it, which would start a rebuild for nothing.
