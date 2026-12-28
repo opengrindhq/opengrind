@@ -1,6 +1,6 @@
 ## AND every pair
 
-Two short arrays can make a huge number of pairs, and the answer depends on all of them. The plain way works out every one. Two loops take each number of `arr1` with each number of `arr2`, AND them, and XOR the product into a running `result`.
+Two arrays make far more pairs than they have numbers, and the answer depends on all of them. The plain way works out every one. Two loops take each number of `arr1` with each number of `arr2`, AND them, and XOR the product into a running `result`.
 
 Both operations work on binary digits. AND keeps a bit only where both numbers have it. XOR flips the bits of `result` where the product has a one.
 
