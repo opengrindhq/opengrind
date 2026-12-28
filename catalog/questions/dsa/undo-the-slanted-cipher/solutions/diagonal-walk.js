@@ -5,14 +5,15 @@
  */
 function readSlanted(encodedText, rows) {
     const cols = Math.floor(encodedText.length / rows);
-    const parts = [];
+    const out = [];
     for (let start = 0; start < cols; start++) {
-        let r = 0, c = start;
-        while (r < rows && c < cols) {
-            parts.push(encodedText[r * cols + c]);
-            r++;
-            c++;
+        let row = 0, col = start;
+        while (row < rows && col < cols) {
+            const position = row * cols + col;
+            out.push(encodedText[position]);
+            row++;
+            col++;
         }
     }
-    return parts.join('').replace(/ +$/, '');
+    return out.join('').replace(/ +$/, '');
 }

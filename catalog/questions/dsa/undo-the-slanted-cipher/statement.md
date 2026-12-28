@@ -1,10 +1,12 @@
-A text is hidden with a slanted grid that has a fixed number of rows, `rows`. The grid's columns are chosen to fit the text.
+A text is hidden with a slanted grid that has a fixed number of rows, `rows`.
 
-The original text is written into the grid one character at a time, along diagonals. The first diagonal starts in the top-left cell and runs down and to the right. Each later diagonal starts one cell further right on the top row and also runs down and to the right. A diagonal stops at the bottom row or at the right-hand edge. Cells that the text never reaches stay as spaces.
+The text is written into the grid one character at a time, along diagonals. The first diagonal starts in the top-left cell. Each later one starts one cell further right on the top row. Every diagonal runs down and to the right, and stops at the bottom row or the right-hand edge. The text fills one diagonal to its end, then moves to the next. Cells that the text never reaches hold spaces.
 
-The grid is then read row by row, from left to right and from the top row down, and joined into one string called `encoded_text`. The grid has `len(encoded_text) / rows` columns.
+The grid is then read row by row, from the top row down and from left to right. That gives one string, `encoded_text`. The grid has `len(encoded_text) / rows` columns.
 
-Given `encoded_text` and `rows`, return the original text. The original text never ends with a space, but it may contain spaces in the middle.
+<figure data-figure="question"></figure>
+
+Given `encoded_text` and `rows`, return the original text. It may contain spaces, and may even start with one, but it never ends with a space. If `encoded_text` is empty, return an empty string.
 
 ## Constraints
 
