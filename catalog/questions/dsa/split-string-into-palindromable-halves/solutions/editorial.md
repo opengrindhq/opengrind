@@ -43,7 +43,7 @@ Whether a count is odd or even is called its parity, and the left piece is a pre
 
 - **Allowing only one odd letter.** That is the rule for rearranging a piece into a palindrome. Here two are allowed. On `abc` the stricter rule returns false, but a and bc are both good.
 - **Checking only the whole string.** Four odd letters or fewer are needed, but they are not enough. `abcdeab` has three, and no cut works.
-- **Switching flags on but never off.** Using OR in place of XOR marks every letter seen as odd. On `abcabd` the second a then changes nothing, and the answer comes out false.
+- **Switching left flags on but never off.** Using OR in place of XOR as the cut moves never flips a left flag back to 0. On `abcabd` the second a then changes nothing, and the answer comes out false.
 - **Trying an empty piece.** The cut must stop at `n - 1`. On `abcdab` every real cut fails, and the answer is false. A cut at `n` leaves only c and d odd on the left and nothing on the right, so it wrongly returns true.
 
 ### Cost

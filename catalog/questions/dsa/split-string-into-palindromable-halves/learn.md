@@ -24,7 +24,7 @@ A letter's left and right counts add up to its count in the whole string. So it 
 
 - **Allowing only one odd letter in a piece.** Ask what the statement allows, and whether the piece bc is good. Let them run `strict-breaker`.
 - **Checking only the whole string.** Four odd letters or fewer are needed, but not enough. Ask which cut works when the whole string has three. Let them run `odd-mix`.
-- **Switching a flag on but never off.** Ask what a second copy of a letter does to its count. Let them run `example-4`.
+- **Switching a left flag on but never off.** Ask what a second copy of a letter does to its count in the left piece. Let them run `example-4`.
 - **Counting different letters instead of odd ones.** Ask whether a letter that appears twice in a piece counts against it. Let them run `example-4`.
 - **Trying an empty piece.** No test here catches it. Ask them to trace the string abcdab by hand, with the cut going one place too far.
 - **Counting both pieces again at every cut.** It is correct but too slow. Ask how often one letter may be read. Let them run `large-random`.
