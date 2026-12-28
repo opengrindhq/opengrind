@@ -1,9 +1,9 @@
 def subarray_and_xor(nums: list[int], k: int) -> int:
-    result = 0
     n = len(nums)
+    result = 0
     for start in range(n):
-        acc = -1
+        anded = -1  # all 1s in binary, so the first & gives nums[start]
         for end in range(start, min(n, start + k)):
-            acc &= nums[end]
-            result ^= acc
+            anded &= nums[end]
+            result ^= anded
     return result
