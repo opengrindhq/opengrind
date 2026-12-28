@@ -14,8 +14,9 @@ class Solution {
             int n = word.length();
             Node node = root;
             for (int k = 0; k < n; k++) {
-                int key = word.charAt(k) * 256 + word.charAt(n - 1 - k);
-                node = node.next.computeIfAbsent(key, x -> new Node());
+                char front = word.charAt(k), back = word.charAt(n - 1 - k);
+                node = node.next.computeIfAbsent(front * 256 + back, x -> new Node());
+                // Each earlier word that stops here is both the start and the end of this word.
                 total += node.ends;
             }
             node.ends++;

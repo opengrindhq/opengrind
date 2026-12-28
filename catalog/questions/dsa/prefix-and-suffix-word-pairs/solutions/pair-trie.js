@@ -10,9 +10,11 @@ function countPrefixSuffixPairs(words) {
         const n = word.length;
         let node = root;
         for (let k = 0; k < n; k++) {
-            const key = word[k] + word[n - 1 - k];
+            const front = word[k], back = word[n - 1 - k];
+            const key = front + back;
             if (!node.next.has(key)) node.next.set(key, { next: new Map(), ends: 0 });
             node = node.next.get(key);
+            // Each earlier word that stops here is both the start and the end of this word.
             total += node.ends;
         }
         node.ends++;
