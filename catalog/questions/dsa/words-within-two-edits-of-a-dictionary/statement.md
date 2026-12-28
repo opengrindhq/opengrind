@@ -1,4 +1,4 @@
-You get two lists of words, `queries` and `dictionary`. Every word in both lists has the same length and uses only lowercase letters.
+You get two lists of words, `queries` and `dictionary`. Every word in both lists has the same length and uses only lowercase letters. Either list may contain the same word more than once.
 
 One change replaces one letter of a word with any other letter. A query word is a match when at most two changes can make it equal to some word in `dictionary`. A word that is already in `dictionary` needs no changes, so it is a match too.
 
