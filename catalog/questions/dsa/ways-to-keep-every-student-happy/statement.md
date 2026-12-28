@@ -1,4 +1,4 @@
-A class has `n` students, numbered from `0` to `n - 1`. Student `i` has a threshold, `nums[i]`.
+A class has `n` students, numbered from `0` to `n - 1`. Student `i` has a threshold, `nums[i]`. Several students may have the same threshold.
 
 A teacher picks a group of students. The group may be empty, and it may be the whole class. Whether a student is happy depends on the size of the group:
 
