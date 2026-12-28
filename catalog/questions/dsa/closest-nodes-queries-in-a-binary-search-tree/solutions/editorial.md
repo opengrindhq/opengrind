@@ -30,7 +30,7 @@ The stack is a list in the code, not recursion. On a chain of 100,000 nodes, a r
 
 In the row, the values at or below a query come first, and the larger ones follow. The colour changes once. Look at the middle value: it settles its own cell and everything on one side of it. Repeat on the cells still blank. This is a binary search.
 
-The picture below answers one query, 6, on the same tree. It takes two searches, because 6 is in the tree and must count on both sides.
+The picture below answers one query, 6, on the same tree. It takes two searches, one for each answer. 6 is in the tree, so it must count in both.
 
 <figure data-figure="halve"></figure>
 
