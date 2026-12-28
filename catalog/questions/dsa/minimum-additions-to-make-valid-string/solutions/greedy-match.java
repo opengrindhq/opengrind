@@ -5,11 +5,13 @@ class Solution {
         for (int i = 0; i < word.length(); i++) {
             int letter = word.charAt(i) - 'a';
             // The letters from the expected position forward to this one, going around the cycle, must be inserted.
-            added += ((letter - expected) % 3 + 3) % 3;
+            int gap = ((letter - expected) % 3 + 3) % 3;
+            added += gap;
             expected = (letter + 1) % 3;
         }
         // Finish the last block of abc.
-        added += (3 - expected) % 3;
+        int tail = (3 - expected) % 3;
+        added += tail;
         return added;
     }
 }

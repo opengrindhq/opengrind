@@ -4,7 +4,10 @@ def add_minimum(word: str) -> int:
     added = 0
     for ch in word:
         letter = ord(ch) - ord("a")
-        added += max(0, letter - expected)
+        difference = letter - expected
+        gap = max(0, difference)
+        added += gap
         expected = (letter + 1) % 3
-    added += (3 - expected) % 3
-    return added
+    tail = (3 - expected) % 3
+    total = added + tail
+    return total

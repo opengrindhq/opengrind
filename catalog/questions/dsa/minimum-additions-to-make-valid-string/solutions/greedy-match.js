@@ -8,10 +8,12 @@ function addMinimum(word) {
     for (const ch of word) {
         const letter = ch.charCodeAt(0) - 97;
         // The letters from the expected position forward to this one, going around the cycle, must be inserted.
-        added += ((letter - expected) % 3 + 3) % 3;
+        const gap = ((letter - expected) % 3 + 3) % 3;
+        added += gap;
         expected = (letter + 1) % 3;
     }
     // Finish the last block of abc.
-    added += (3 - expected) % 3;
+    const tail = (3 - expected) % 3;
+    added += tail;
     return added;
 }
