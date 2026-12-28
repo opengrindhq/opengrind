@@ -1,6 +1,6 @@
 ## Walk up from every node
 
-Every deletion moves a whole branch up. Several can sit on one path, and the longest path before may not be the longest after. Rebuilding the tree after each deletion would be a lot of work.
+A deletion can move a whole branch up. Several can sit on one path, and the longest path before may not be the longest after. Rebuilding the tree after each deletion would be a lot of work.
 
 So look at one path instead. The picture below follows the path to node 7, before and after the deletions of the fourth example.
 
