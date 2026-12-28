@@ -1,8 +1,14 @@
-Two players, X and Y, play a coin game. The game starts with `n` coins. X moves first, then the players alternate. On each turn a player takes exactly `a` coins, exactly `b` coins, or exactly 1 coin. A player who cannot make a move loses. Both players play as well as they can.
+Two players, X and Y, share a pile of `n` coins. X moves first, and then they take turns.
+
+On each turn, a player takes exactly 1 coin, exactly `a` coins or exactly `b` coins. A player can't take more coins than the pile holds. A player who can't move loses, so whoever takes the last coin wins. Both players play as well as they can.
 
 Return 1 if X wins, or 0 if Y wins.
 
-The values `a` and `b` may be equal, and either may be larger than `n`, in which case that move is not available.
+The picture shows the first example: the pile, and the three takes a turn may choose from.
+
+<figure data-figure="question"></figure>
+
+The values `a` and `b` may be equal, and either may be 1. Either may also be larger than `n`.
 
 ## Constraints
 
