@@ -1,6 +1,6 @@
 ## Walk the query with one pointer on the pattern
 
-The final query is all you can see. Nothing tells you which of its letters were inserted and which came from the pattern.
+All you see is the query. Nothing tells you which of its letters were inserted and which came from the pattern.
 
 You could try every choice. Each lowercase letter is either inserted or the pattern's, and you check whether the pattern's letters spell `pattern`. That is two choices a letter. A query with 100 lowercase letters has 2^100 combinations, far too many.
 
@@ -30,7 +30,7 @@ One position moves along the query and one along the pattern, both only forward.
 
 ### Why the first match is safe
 
-Suppose a query can be made some other way, using a later copy of a letter. Give the pattern the first copy instead. It still comes before the next pattern letter, because it only moved left. The later copy becomes an inserted letter. That is allowed, because it must be lowercase: if a capital comes twice, the pattern has to supply both.
+Suppose a query can be made some other way, using a later copy of a letter. Give the pattern the first copy instead. It still comes before the next pattern letter, because it only moved left. The later copy becomes an inserted letter. That is allowed, because a letter you can choose to skip is always lowercase. Two copies of a capital are never a choice: the pattern must supply both.
 
 ### The trap
 
