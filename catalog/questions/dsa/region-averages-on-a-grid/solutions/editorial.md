@@ -16,7 +16,7 @@ But the same work is done again and again. Neighbouring patches share most of th
 
 ## Mark smooth patches with corner updates and sweep once
 
-A patch asks for three things: a check, a sum and a write. Each covers a whole rectangle. If we prepare a few grids first, each takes a handful of steps, however large the patch is.
+A patch asks for three things: a check, a sum and a write. Each covers a whole rectangle. If we prepare a few grids first, each takes four steps.
 
 ### The check
 
@@ -26,7 +26,7 @@ Compare every pair of neighbours once and remember which are too far apart. Then
 
 ### The sum
 
-Build a grid where each cell holds the sum of every pixel above it and to its left. These are 2D prefix sums. Start from the sum that ends at the patch's bottom-right pixel. Take off what lies above the patch and what lies to its left. The part in both was taken off twice, so add it back once.
+Build a grid where each cell holds the sum of every pixel above it and to its left. These are 2D prefix sums. For a patch, start from the sum that ends at the patch's bottom-right pixel. Take off what lies above the patch and what lies to its left. The part in both was taken off twice, so add it back once.
 
 <figure data-figure="patch-total"></figure>
 
@@ -58,4 +58,4 @@ Each level is rounded down before the levels are averaged. In the last example, 
 
 ### Cost
 
-Each pair, patch and pixel takes a fixed number of steps, so the time is O(mn). The extra grids take O(mn) space. The first approach has the same O(mn) here, because nine is a fixed number. The gain is that this one's cost per patch doesn't grow with the patch.
+Each pair, patch and pixel takes a fixed number of steps, so the time is O(mn). The extra grids take O(mn) space. The first approach has the same O(mn) here, because nine is a fixed number. The gain would show with larger patches: the sum and the write stay at four steps at any size. The check wouldn't, because a wider patch has more groups. There, count the pairs that are too far apart with prefix sums too, and the check also takes a few steps at any size.
