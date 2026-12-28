@@ -1,9 +1,11 @@
 A class has `n` students, numbered from `0` to `n - 1`. Student `i` has a threshold, `nums[i]`.
 
-A teacher picks a group of students. The group may be empty, and it may hold the whole class. How happy each student is depends on the group's size, which is the number of students picked:
+A teacher picks a group of students. The group may be empty, and it may be the whole class. Whether a student is happy depends on the size of the group:
 
-- A picked student is happy when the group is larger than that student's threshold.
-- A student who is not picked is happy when the group is smaller than that student's threshold.
+- A picked student is happy when the group's size is larger than their threshold.
+- A student who is not picked is happy when the group's size is smaller than their threshold.
+
+<figure data-figure="question"></figure>
 
 Return the number of groups that leave every student happy. Two groups are different when they hold different students.
 
