@@ -1,15 +1,17 @@
 def has_valid_path(grid: list[list[str]]) -> bool:
     m, n = len(grid), len(grid[0])
-    # reach[j] holds, as bits, every balance (opens minus closes) that some path can have at the cell
-    # in column j of the row being processed. Bit b is set when balance b is possible.
-    reach = [0] * n
+    # reach[j]: bit b is 1 when some path can have balance b at column j.
+    # Before the first cell nothing is open, so only balance 0 is possible.
+    reach = [1] + [0] * (n - 1)
     for i in range(m):
         for j in range(n):
-            incoming = 1 if i == 0 and j == 0 else 0
-            if i > 0:
-                incoming |= reach[j]
+            # reach[j] still holds the cell above. Join in the cell to the left.
             if j > 0:
-                incoming |= reach[j - 1]
-            # A closing bracket drops bit 0, which would mean a negative balance: that path is dead.
-            reach[j] = incoming << 1 if grid[i][j] == "(" else incoming >> 1
+                reach[j] |= reach[j - 1]
+            # An open bracket adds one to every balance: move the bits up one place.
+            # A closing one moves them down, and bit 0 falls off: it would go below zero.
+            if grid[i][j] == "(":
+                reach[j] <<= 1
+            else:
+                reach[j] >>= 1
     return bool(reach[n - 1] & 1)

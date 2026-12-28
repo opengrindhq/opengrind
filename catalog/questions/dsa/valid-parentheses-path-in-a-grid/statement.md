@@ -1,8 +1,12 @@
-A string of parentheses is valid when it is not empty and its brackets can be matched up: every `(` pairs with a `)` that comes after it, every `)` pairs with a `(` that comes before it, and the pairs never cross.
+You are given a grid with `m` rows and `n` columns. Each cell holds one bracket, either `(` or `)`.
 
-You are given an `m` by `n` grid. Each cell holds one bracket, either `(` or `)`. A path starts at the top-left cell and ends at the bottom-right cell. At each step it moves one cell down or one cell right. Reading the cells on the path in order gives a string of brackets.
+A path starts at the top-left cell and ends at the bottom-right cell. Each move goes one cell down or one cell right. Reading the brackets on a path in order, first and last cells included, gives a string.
 
-Return `true` if at least one path gives a valid string, and `false` otherwise.
+A string is valid when every `(` is closed by a `)` later in the string, and every `)` closes a `(` earlier in it. Each bracket has exactly one partner.
+
+Return `true` if at least one path reads as a valid string, and `false` if none does.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
