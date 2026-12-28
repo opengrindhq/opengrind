@@ -10,7 +10,9 @@ function countCompleteSubarrays(nums) {
             end++;
         }
         if (counts.size < need) break;
-        total += n - end + 1;
+        const first = end - 1;  // where the shortest complete stretch from start ends; every later end works too
+        const works = n - first;
+        total += works;
         const leaving = nums[start];
         const left = counts.get(leaving) - 1;
         if (left === 0) counts.delete(leaving);

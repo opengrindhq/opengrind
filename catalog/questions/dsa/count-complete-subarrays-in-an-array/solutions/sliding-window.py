@@ -9,8 +9,9 @@ def count_complete_subarrays(nums: list[int]) -> int:
             end += 1
         if len(counts) < need:
             break
-        # The window is the shortest complete stretch from start, so every end from its last position on also counts.
-        total += len(nums) - end + 1
+        first = end - 1  # where the shortest complete stretch from start ends; every later end works too
+        works = len(nums) - first
+        total += works
         leaving = nums[start]
         counts[leaving] -= 1
         if counts[leaving] == 0:

@@ -13,7 +13,9 @@ class Solution {
                 end++;
             }
             if (counts.size() < need) break;
-            total += n - end + 1;
+            int first = end - 1;  // where the shortest complete stretch from start ends; every later end works too
+            int works = n - first;
+            total += works;
             int leaving = nums[start];
             int left = counts.get(leaving) - 1;
             if (left == 0) counts.remove(leaving);
