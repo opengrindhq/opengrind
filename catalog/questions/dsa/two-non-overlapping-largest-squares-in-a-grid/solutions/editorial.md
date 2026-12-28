@@ -8,15 +8,17 @@ Two squares of side `s` share no cell when their top-left cells are at least `s`
 
 <figure data-figure="every-pair"></figure>
 
-It is correct, because no pair of a bigger side is skipped. But a grid of `n · m` cells can hold about that many squares of one side, and we may compare them all with each other. That is O(n² · m² · min(n, m)) time and O(n · m) space. A 300 by 300 grid is far too big for it.
+It is correct, because no pair of a bigger side is skipped. But a grid of `n · m` cells can hold about that many squares of one side, and we may compare them all with each other. We do that for each of up to `min(n, m)` sides. That is O(n² · m² · min(n, m)) time and O(n · m) space. A 300 by 300 grid is far too big for it.
 
 ## Largest squares on each side of a cut
 
 Look again at what "apart" means. One gap is at least `s`, in rows or in columns. So one square is finished before the other begins, and a straight line fits between them.
 
-The picture below shows why that is always so. Squares that share neither a row nor a column can be cut either way.
+The picture below shows why that is always so.
 
 <figure data-figure="apart"></figure>
+
+Squares that share neither a row nor a column can be cut either way.
 
 So we don't need pairs at all. A grid has only `n - 1` cuts between rows and `m - 1` between columns. For each cut, take the largest square on one side and the largest on the other. A big square holds every smaller one, so the pair can have the smaller of the two sides.
 
@@ -32,7 +34,9 @@ Filling a table from answers already worked out is called dynamic programming.
 
 The smallest neighbour is the right one to use. Squares of that side end at all three neighbours, and with this cell they cover a square one bigger. Anything bigger still would need a bigger square at every neighbour.
 
-A second table does the same from the other corner: the largest square that starts at each cell, its top-left one. It is filled from the bottom-right, reading down, right and diagonal.
+A second table does the same from the other corner: the largest square that starts at each cell, its top-left one. It is filled from the bottom-right, reading down, right and diagonal. The picture below fills one row at a step.
+
+<figure data-figure="starts"></figure>
 
 ### Try every cut
 

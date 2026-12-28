@@ -16,7 +16,7 @@ Two squares that share no cell always have a straight cut between them, along ro
 6. Fix one cut. The largest square on one side has side 1 and on the other side 3. What pair can you make?
 7. Now we need the largest square inside each part. If you know the squares ending just above, just left and on the diagonal, what ends at this cell? Show `ends`, then step through it.
 8. Which cells get 1 without looking at any neighbour?
-9. After the cut, why can't you read the same table? What would you store instead?
+9. After the cut, why can't you read the same table? What would you store instead? Show `starts`, then step through it.
 10. Show `cuts`, then step through it. Which cut wins, and could a cut between rows have found it?
 11. How do you avoid searching each part again for every cut?
 
