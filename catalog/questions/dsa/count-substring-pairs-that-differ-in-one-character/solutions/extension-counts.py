@@ -16,5 +16,8 @@ def count_substrings(s: str, t: str) -> int:
     for i in range(n):
         for j in range(m):
             if s[i] != t[j]:
-                total += (before[i][j] + 1) * (after[i + 1][j + 1] + 1)
+                starts = before[i][j] + 1  # begin at the difference, or up to before[i][j] letters earlier
+                ends = after[i + 1][j + 1] + 1  # end at the difference, or that many letters later
+                pairs = starts * ends
+                total += pairs
     return total
