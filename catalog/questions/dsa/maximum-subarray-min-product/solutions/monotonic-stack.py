@@ -1,29 +1,42 @@
 def max_sum_min_product(nums: list[int]) -> int:
     MOD = 10**9 + 7
     n = len(nums)
+    # prefix[p]: the sum of every value before position p.
     prefix = [0] * (n + 1)
-    for i, x in enumerate(nums):
-        prefix[i + 1] = prefix[i] + x
+    for p in range(n):
+        prefix[p + 1] = prefix[p] + nums[p]
 
-    # For each value, the widest span in which every value is at least as large.
+    # left[i] and right[i]: how far nums[i] stretches each way before a smaller value stops it.
     left = [0] * n
     right = [0] * n
-    stack = []
+    stack: list[int] = []
     for i in range(n):
-        while stack and nums[stack[-1]] >= nums[i]:
+        value = nums[i]
+        while stack and nums[stack[-1]] >= value:
             stack.pop()
-        left[i] = stack[-1] + 1 if stack else 0
+        before = stack[-1] if stack else -1
         stack.append(i)
+        first = before + 1
+        left[i] = first
 
     stack = []
     for i in range(n - 1, -1, -1):
-        while stack and nums[stack[-1]] >= nums[i]:
+        value = nums[i]
+        while stack and nums[stack[-1]] >= value:
             stack.pop()
-        right[i] = stack[-1] - 1 if stack else n - 1
+        after = stack[-1] if stack else n
         stack.append(i)
+        last = after - 1
+        right[i] = last
 
     best = 0
-    for i in range(n):
-        span_sum = prefix[right[i] + 1] - prefix[left[i]]
-        best = max(best, nums[i] * span_sum)
+    for k in range(n):
+        value = nums[k]
+        start = left[k]
+        end = right[k]
+        through = prefix[end + 1]
+        earlier = prefix[start]
+        total = through - earlier
+        product = value * total
+        best = max(best, product)
     return best % MOD
