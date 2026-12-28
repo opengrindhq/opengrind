@@ -48,7 +48,7 @@ A near-miss is to multiply the count by `t` itself, not by the step up from the 
 
 ### Cost
 
-There are at most `n(n - 1) / 2` gaps, which is 1,225 for 50 values. For each gap, `k - 1` rounds go over the `n` values. That is O(n³ · k) time, so at most O(n⁴), or about 3 million small steps here.
+There are at most `n(n - 1) / 2` gaps, which is 1,225 for 50 values. For each gap, `n` binary searches find the limits, then `k - 1` rounds go over the `n` values. That is O(n³ · (k + log n)) time, so at most O(n⁴), or about 3 million small steps here.
 
 The list of gaps takes O(n²) space. The counts take O(n) more.
 
