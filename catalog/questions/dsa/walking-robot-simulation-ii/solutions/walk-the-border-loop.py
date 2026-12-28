@@ -1,26 +1,41 @@
 class Robot:
     def __init__(self, width, height):
-        self.w = width
-        self.h = height
+        self.right = width - 1
+        self.top = height - 1
         self.loop = 2 * (width + height) - 4  # the number of border cells
+        # The step count at three of the corners, in walking order.
+        self.corner1 = self.right
+        self.corner2 = self.corner1 + self.top
+        self.corner3 = self.corner2 + self.right
         self.s = 0  # steps taken around the border; 0 is the start cell
         self.moved = False
 
     def step(self, num):
-        self.s = (self.s + num) % self.loop
+        total = self.s + num
+        self.s = total % self.loop
         self.moved = True
 
     def _locate(self):
-        w, h, s = self.w, self.h, self.s
+        s = self.s
         if s == 0:
-            return [0, 0], ("South" if self.moved else "East")
-        if s <= w - 1:
-            return [s, 0], "East"
-        if s <= w + h - 2:
-            return [w - 1, s - (w - 1)], "North"
-        if s <= 2 * w + h - 3:
-            return [w - 1 - (s - (w + h - 2)), h - 1], "West"
-        return [0, h - 1 - (s - (2 * w + h - 3))], "South"
+            x, y = 0, 0
+            facing = "South" if self.moved else "East"
+        elif s <= self.corner1:
+            x, y = s, 0
+            facing = "East"
+        elif s <= self.corner2:
+            past = s - self.corner1
+            x, y = self.right, past
+            facing = "North"
+        elif s <= self.corner3:
+            past = s - self.corner2
+            x, y = self.right - past, self.top
+            facing = "West"
+        else:
+            past = s - self.corner3
+            x, y = 0, self.top - past
+            facing = "South"
+        return [x, y], facing
 
     def get_pos(self):
         return self._locate()[0]
