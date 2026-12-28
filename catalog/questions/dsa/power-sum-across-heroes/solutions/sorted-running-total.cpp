@@ -9,10 +9,12 @@ public:
         vector<long long> values(nums.begin(), nums.end());
         sort(values.begin(), values.end());
         long long total = 0;
-        long long running = 0;  // weaker heroes' strengths, weighted by 2 to the power of the gap
+        long long running = 0;  // the weakest strength of every group of the heroes so far, added up
         for (long long v : values) {
-            long long square = v % MOD * (v % MOD) % MOD;
-            total = (total + square * ((v + running) % MOD)) % MOD;
+            long long square = v * v % MOD;
+            long long weakestSum = (running + v) % MOD;  // v joins each of those groups, or stands alone
+            long long added = square * weakestSum % MOD;
+            total = (total + added) % MOD;
             running = (2 * running + v) % MOD;
         }
         return (int)total;

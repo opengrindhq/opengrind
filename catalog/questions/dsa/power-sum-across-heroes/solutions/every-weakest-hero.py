@@ -5,8 +5,13 @@ def sum_of_power(nums: list[int]) -> int:
     values = sorted(nums)
     total = 0
     for i, top in enumerate(values):
-        total += top * top * top  # the group of this hero alone
+        square = top * top
+        added = square * top  # the group of this hero alone
+        total += added
         for j in range(i):
-            # values[j] is the weakest member. The heroes strictly between j and i may join or not.
-            total += top * top * values[j] * pow(2, i - j - 1, MOD)
+            weakest = values[j]
+            between = i - j - 1
+            ways = pow(2, between, MOD)  # each hero between them is in or out
+            added = square * weakest * ways
+            total += added
     return total % MOD

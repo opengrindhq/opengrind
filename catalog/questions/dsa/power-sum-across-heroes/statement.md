@@ -1,8 +1,12 @@
-Each hero has a strength, and `nums[i]` is the strength of hero `i`. A group is any non-empty set of heroes. Heroes are told apart by their position, so two heroes with the same strength are still two different heroes.
+You are given a list of integers, `nums`, where `nums[i]` is the strength of hero `i`.
 
-The power of a group is the square of the strength of its strongest hero, multiplied by the strength of its weakest hero.
+A group is any choice of one or more heroes. Two heroes with the same strength are still two different heroes, so groups that use different positions count as different.
 
-Return the sum of the powers of every non-empty group, taken modulo `10^9 + 7`.
+The power of a group is the square of its strongest hero's strength, times its weakest hero's strength. In a group of one, that hero is both the strongest and the weakest.
+
+Return the sum of the powers of all the groups, modulo `10^9 + 7`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
