@@ -12,11 +12,14 @@ def power_of_two_subarrays(nums: list[int]) -> list[list[int]]:
     result = []
     for j in range(1, len(prefix)):
         s = prefix[j]
+        end = j - 1
         for p in powers:
             if p > s:
                 break
-            for i in seen.get(s - p, []):
-                result.append([i, j - 1])
+            need = s - p
+            starts = seen.get(need, [])
+            for start in starts:
+                result.append([start, end])
         seen.setdefault(s, []).append(j)
     result.sort()
     return result

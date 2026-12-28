@@ -8,9 +8,12 @@ function powerOfTwoSubarrays(nums) {
     const result = [];
     for (let j = 1; j < prefix.length; j++) {
         const s = prefix[j];
+        const end = j - 1;
         for (const p of powers) {
             if (p > s) break;
-            for (const i of seen.get(s - p) || []) result.push([i, j - 1]);
+            const need = s - p;
+            const starts = seen.get(need) || [];
+            for (const start of starts) result.push([start, end]);
         }
         if (!seen.has(s)) seen.set(s, []);
         seen.get(s).push(j);
