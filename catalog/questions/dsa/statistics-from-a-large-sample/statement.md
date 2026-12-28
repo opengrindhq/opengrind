@@ -1,14 +1,16 @@
-A sample of whole numbers from 0 to 255 is far too large to list, so it is described by counts. `count[v]` says how many times the value `v` appears in the sample. The sample holds `sum(count)` numbers in total.
+A sample holds whole numbers from 0 to 255, up to a billion of them. You are not given the numbers, only how often each one appears: `count[v]` is how many times the value `v` is in the sample.
 
-Work out five statistics for the sample:
+<figure data-figure="question"></figure>
 
-- minimum: the smallest value in the sample.
-- maximum: the largest value in the sample.
-- mean: add up every number and divide by how many numbers there are.
-- median: the value sitting in the centre of the sorted sample. With an even number of values there are two central ones, and the answer is their midpoint.
-- mode: the value that appears most often. There is only one such value.
+Return `[minimum, maximum, mean, median, mode]` as floating-point numbers:
 
-Return `[minimum, maximum, mean, median, mode]` as floating-point numbers. A result within 0.00001 of the true value is accepted.
+- **minimum:** the smallest value in the sample.
+- **maximum:** the largest value in the sample.
+- **mean:** the sum of all the numbers, divided by how many numbers there are.
+- **median:** the number in the centre of the sorted sample. When the sample has an even size there are two central numbers, and the median is their midpoint.
+- **mode:** the value that appears most often. Only one value does.
+
+An answer within 0.00001 of the true value is accepted.
 
 ## Constraints
 

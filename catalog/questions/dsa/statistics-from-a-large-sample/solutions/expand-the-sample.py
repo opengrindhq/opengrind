@@ -1,12 +1,16 @@
 def sample_stats(count):
+    count = {v: c for v, c in enumerate(count) if c > 0}  # only the values that appear
     xs = []
-    for v, c in enumerate(count):
-        xs.extend([v] * c)
+    for v in count:
+        copies = count[v]
+        xs.extend([v] * copies)
     xs.sort()
     n = len(xs)
     if n % 2 == 1:
         median = xs[n // 2]
     else:
-        median = (xs[n // 2 - 1] + xs[n // 2]) / 2
-    mode = max(range(len(count)), key=lambda v: count[v])
-    return [float(xs[0]), float(xs[-1]), sum(xs) / n, float(median), float(mode)]
+        low, high = xs[n // 2 - 1], xs[n // 2]
+        median = (low + high) / 2
+    mean = sum(xs) / n
+    mode = max(count, key=lambda v: count[v])
+    return [float(xs[0]), float(xs[-1]), mean, float(median), float(mode)]

@@ -1,19 +1,29 @@
 def sample_stats(count):
-    total = sum(count)
-    present = [v for v, c in enumerate(count) if c > 0]
-    weighted = sum(v * c for v, c in enumerate(count))
-    mode = max(range(len(count)), key=lambda v: count[v])
+    count = {v: c for v, c in enumerate(count) if c > 0}  # only the values that appear, smallest first
+    minimum, maximum = min(count), max(count)
+    total = weighted = 0
+    mode = minimum
+    for v in count:
+        copies = count[v]
+        part = v * copies
+        total += copies
+        weighted += part
+        if copies > count[mode]:
+            mode = v
 
-    def value_at(position):
+    def value_at(place):
         # The value at this 0-based place in the sorted sample: walk the counts until they pass it.
         seen = 0
-        for v, c in enumerate(count):
-            seen += c
-            if seen > position:
+        for v in count:
+            copies = count[v]
+            seen += copies
+            if seen > place:
                 return v
 
     if total % 2 == 1:
-        median = float(value_at(total // 2))
+        median = value_at(total // 2)
     else:
-        median = (value_at(total // 2 - 1) + value_at(total // 2)) / 2
-    return [float(present[0]), float(present[-1]), weighted / total, median, float(mode)]
+        low = value_at(total // 2 - 1)
+        high = value_at(total // 2)
+        median = (low + high) / 2
+    return [float(minimum), float(maximum), weighted / total, float(median), float(mode)]
