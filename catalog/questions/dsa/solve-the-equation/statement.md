@@ -1,15 +1,18 @@
-You are given one linear equation as a string. It has exactly one equals sign. Each side is a chain of whole numbers and the letter x, joined by plus and minus signs. A bare x counts as one x, and a term such as 3x counts as three x. A term may start with a minus sign, as in -x or -4x, and 0x is allowed. Either side may contain x, and any term may sit on either side.
+You are given a string `equation` that holds one linear equation in `x`. It has exactly one equals sign, and the string has no spaces.
 
-Solve the equation for x and return a string:
+Each side is one or more terms joined by `+` and `-` signs. A term is either a whole number, such as `7`, or an x term. In an x term such as `3x`, the number says how many `x` there are. A bare `x` means one `x`, and `0x` is allowed. The first term of a side may have a `-` in front of it, as in `-x=-9`. Both kinds of term can appear on either side, in any order.
 
-- "x=" followed by the value, if exactly one value of x makes the equation true. The value is always a whole number.
-- "Infinite solutions" if every value of x makes the equation true.
-- "No solution" if no value of x makes the equation true.
+Return one of these strings:
+
+- `x=` followed by the value, such as `x=4` or `x=-4`, if exactly one value of `x` makes the equation true.
+- `Infinite solutions` if every value of `x` makes it true.
+- `No solution` if no value of `x` makes it true.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `3 <= equation.length <= 1000`
-- equation has exactly one '=' sign.
-- equation uses only whole numbers, the letter x, '+' and '-'.
-- Each whole number has an absolute value from 0 to 100 and no leading zeros.
-- If there is exactly one solution, it is a whole number.
+- The equation has exactly one `=`. Every other character is a digit, `x`, `+` or `-`.
+- Ignoring signs, every number in it is from 0 to 100, with no leading zeros.
+- If there is exactly one solution, it is an integer.
