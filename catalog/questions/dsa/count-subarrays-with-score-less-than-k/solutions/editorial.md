@@ -2,7 +2,7 @@
 
 A run's score depends on two things at once: its sum and its length. We have to count the runs that stay below `k`, and a list of n values has about n²/2 runs.
 
-The plain way scores them all. Fix a start and take in one box at a time on the right. Add each new value to a running sum, multiply by the length, and count the run if the score is below `k`.
+The plain way scores them all. Fix a start and take in one value at a time on the right. Add each new value to a running sum, multiply by the length, and count the run if the score is below `k`.
 
 The picture below does this on the first example. The grid has a cell for every run: its row is the start, its column the end. Each step writes one score.
 
