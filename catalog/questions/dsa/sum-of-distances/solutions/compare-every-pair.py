@@ -1,5 +1,9 @@
-def distance(nums):
-    return [
-        sum(abs(i - j) for j in range(len(nums)) if j != i and nums[j] == nums[i])
-        for i in range(len(nums))
-    ]
+def distance(nums: list[int]) -> list[int]:
+    arr = []
+    for i, value in enumerate(nums):
+        total = 0
+        for j, other in enumerate(nums):
+            if other == value:
+                total += abs(i - j)  # adds 0 when j is i itself
+        arr.append(total)
+    return arr
