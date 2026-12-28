@@ -1,4 +1,6 @@
 class Solution {
+    private static final int[] PRIMES = {2, 3, 5, 7};
+
     public int[] sumPathMexP(int[] parent, int[] values) {
         int n = values.length;
         List<List<Integer>> children = new ArrayList<>();
@@ -8,57 +10,57 @@ class Solution {
             if (parent[node] < 0) root = node;
             else children.get(parent[node]).add(node);
         }
-        int[] bit = new int[n];
-        for (int i = 0; i < n; i++) bit[i] = bitOf(values[i]);
+        int[] cover = new int[n];
+        for (int i = 0; i < n; i++) cover[i] = covered(values[i]);
         int[] order = new int[n];
         int tail = 0;
         order[tail++] = root;
         for (int head = 0; head < tail; head++)
-            for (int c : children.get(order[head])) order[tail++] = c;
+            for (int child : children.get(order[head])) order[tail++] = child;
+
+        // down[u][s]: nodes v in u's subtree whose path from u covers exactly the primes in set s
         int[][] down = new int[n][16];
         for (int k = n - 1; k >= 0; k--) {
             int u = order[k];
-            down[u][bit[u]]++;
-            for (int c : children.get(u))
-                for (int m = 0; m < 16; m++)
-                    down[u][m | bit[u]] += down[c][m];
+            down[u][cover[u]] += 1;
+            for (int child : children.get(u))
+                for (int s = 0; s < 16; s++)
+                    down[u][s | cover[u]] += down[child][s];
         }
+
+        // out[c][s]: nodes v outside c's subtree whose path from c covers exactly set s
         int[][] out = new int[n][16];
-        for (int k = 0; k < n; k++) {
-            int p = order[k];
-            List<Integer> kids = children.get(p);
-            if (kids.isEmpty()) continue;
-            int[] total = new int[16];
-            for (int c : kids)
-                for (int m = 0; m < 16; m++) total[m] += down[c][m];
-            for (int c : kids) {
-                int bc = bit[c], bp = bit[p];
-                out[c][bc | bp]++;
-                for (int m = 0; m < 16; m++) {
-                    out[c][bc | m] += out[p][m];
-                    out[c][bc | bp | m] += total[m] - down[c][m];
-                }
+        for (int p : order) {
+            int[] below = new int[16];
+            for (int child : children.get(p))
+                for (int s = 0; s < 16; s++) below[s] += down[child][s];
+            for (int c : children.get(p)) {
+                // rest[s]: the same count from p, for every node outside c's subtree
+                int[] rest = out[p].clone();
+                rest[cover[p]] += 1;
+                for (int s = 0; s < 16; s++) rest[s | cover[p]] += below[s] - down[c][s];
+                for (int s = 0; s < 16; s++) out[c][s | cover[c]] += rest[s];
             }
         }
-        int[] res = new int[n];
-        for (int u = 0; u < n; u++) {
-            int s = 0;
-            for (int m = 0; m < 16; m++) s += (down[u][m] + out[u][m]) * mexOf(m);
-            res[u] = s;
+
+        int[] answer = new int[n];
+        for (int node = 0; node < n; node++) {
+            int total = 0;
+            for (int s = 0; s < 16; s++) total += (down[node][s] + out[node][s]) * smallestMissing(s);
+            answer[node] = total;
         }
-        return res;
+        return answer;
     }
 
-    private static int bitOf(int x) {
-        int[] primes = {2, 3, 5, 7};
-        int m = 0;
-        for (int i = 0; i < 4; i++) if (x % primes[i] == 0) m |= 1 << i;
-        return m;
+    private static int covered(int value) {
+        // Bit i is set when PRIMES[i] divides the value.
+        int s = 0;
+        for (int i = 0; i < 4; i++) if (value % PRIMES[i] == 0) s |= 1 << i;
+        return s;
     }
 
-    private static int mexOf(int mask) {
-        int[] primes = {2, 3, 5, 7};
-        for (int i = 0; i < 4; i++) if (((mask >> i) & 1) == 0) return primes[i];
+    private static int smallestMissing(int s) {
+        for (int i = 0; i < 4; i++) if (((s >> i) & 1) == 0) return PRIMES[i];
         return 11;
     }
 }

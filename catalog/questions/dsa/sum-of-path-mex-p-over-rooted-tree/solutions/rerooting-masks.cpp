@@ -1,18 +1,19 @@
 #include <vector>
 using namespace std;
 
-static int bitOf(int x) {
-    const int primes[4] = {2, 3, 5, 7};
-    int m = 0;
+static const int PRIMES[4] = {2, 3, 5, 7};
+
+static int covered(int value) {
+    // Bit i is set when PRIMES[i] divides the value.
+    int s = 0;
     for (int i = 0; i < 4; i++)
-        if (x % primes[i] == 0) m |= 1 << i;
-    return m;
+        if (value % PRIMES[i] == 0) s |= 1 << i;
+    return s;
 }
 
-static int mexOf(int mask) {
-    const int primes[4] = {2, 3, 5, 7};
+static int smallestMissing(int s) {
     for (int i = 0; i < 4; i++)
-        if (((mask >> i) & 1) == 0) return primes[i];
+        if (((s >> i) & 1) == 0) return PRIMES[i];
     return 11;
 }
 
@@ -26,40 +27,45 @@ public:
             if (parent[node] < 0) root = node;
             else children[parent[node]].push_back(node);
         }
-        vector<int> bit(n);
-        for (int i = 0; i < n; i++) bit[i] = bitOf(values[i]);
+        vector<int> cover(n);
+        for (int i = 0; i < n; i++) cover[i] = covered(values[i]);
         vector<int> order = {root};
-        for (size_t k = 0; k < order.size(); k++)
-            for (int c : children[order[k]]) order.push_back(c);
+        for (size_t k = 0; k < order.size(); k++) {
+            int node = order[k];
+            for (int child : children[node]) order.push_back(child);
+        }
+
+        // down[u][s]: nodes v in u's subtree whose path from u covers exactly the primes in set s
         vector<vector<int>> down(n, vector<int>(16, 0));
         for (int k = n - 1; k >= 0; k--) {
             int u = order[k];
-            down[u][bit[u]] += 1;
-            for (int c : children[u])
-                for (int m = 0; m < 16; m++)
-                    down[u][m | bit[u]] += down[c][m];
+            down[u][cover[u]] += 1;
+            for (int child : children[u])
+                for (int s = 0; s < 16; s++)
+                    down[u][s | cover[u]] += down[child][s];
         }
+
+        // out[c][s]: nodes v outside c's subtree whose path from c covers exactly set s
         vector<vector<int>> out(n, vector<int>(16, 0));
         for (int p : order) {
-            if (children[p].empty()) continue;
-            vector<int> total(16, 0);
-            for (int c : children[p])
-                for (int m = 0; m < 16; m++) total[m] += down[c][m];
+            vector<int> below(16, 0);
+            for (int child : children[p])
+                for (int s = 0; s < 16; s++) below[s] += down[child][s];
             for (int c : children[p]) {
-                int bc = bit[c], bp = bit[p];
-                out[c][bc | bp] += 1;
-                for (int m = 0; m < 16; m++) {
-                    out[c][bc | m] += out[p][m];
-                    out[c][bc | bp | m] += total[m] - down[c][m];
-                }
+                // rest[s]: the same count from p, for every node outside c's subtree
+                vector<int> rest = out[p];
+                rest[cover[p]] += 1;
+                for (int s = 0; s < 16; s++) rest[s | cover[p]] += below[s] - down[c][s];
+                for (int s = 0; s < 16; s++) out[c][s | cover[c]] += rest[s];
             }
         }
-        vector<int> res(n);
-        for (int u = 0; u < n; u++) {
-            int s = 0;
-            for (int m = 0; m < 16; m++) s += (down[u][m] + out[u][m]) * mexOf(m);
-            res[u] = s;
+
+        vector<int> answer(n);
+        for (int node = 0; node < n; node++) {
+            int total = 0;
+            for (int s = 0; s < 16; s++) total += (down[node][s] + out[node][s]) * smallestMissing(s);
+            answer[node] = total;
         }
-        return res;
+        return answer;
     }
 };

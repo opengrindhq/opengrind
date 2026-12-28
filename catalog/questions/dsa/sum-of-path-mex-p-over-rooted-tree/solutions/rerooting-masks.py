@@ -1,19 +1,25 @@
 PRIMES = [2, 3, 5, 7]
 
 
-def _bit(x):
-    m = 0
-    for i, p in enumerate(PRIMES):
-        if x % p == 0:
-            m |= 1 << i
-    return m
+def _covered(value):
+    # Bit i is set when PRIMES[i] divides the value.
+    s = 0
+    for i, prime in enumerate(PRIMES):
+        if value % prime == 0:
+            s |= 1 << i
+    return s
 
 
-def _mex(mask):
-    for i, p in enumerate(PRIMES):
-        if not (mask >> i) & 1:
-            return p
+def _smallest_missing(s):
+    for i, prime in enumerate(PRIMES):
+        if not (s >> i) & 1:
+            return prime
     return 11
+
+
+# Both are looked up again and again, so work each out once: values stop at 10, and there are 16 sets of four primes.
+COVERED = [_covered(value) for value in range(11)]
+MISSING = [_smallest_missing(s) for s in range(16)]
 
 
 def sum_path_mex_p(parent: list[int], values: list[int]) -> list[int]:
@@ -25,37 +31,36 @@ def sum_path_mex_p(parent: list[int], values: list[int]) -> list[int]:
             root = node
         else:
             children[par].append(node)
-    bit = [_bit(x) for x in values]
+    cover = [COVERED[value] for value in values]
     order = [root]
-    for u in order:
-        order.extend(children[u])
-    # down[u][m]: nodes v in u's subtree whose path from u covers exactly the primes in mask m
+    for node in order:
+        order.extend(children[node])
+
+    # down[u][s]: nodes v in u's subtree whose path from u covers exactly the primes in set s
     down = [[0] * 16 for _ in range(n)]
     for u in reversed(order):
-        d = down[u]
-        d[bit[u]] += 1
-        for c in children[u]:
-            for m in range(16):
-                d[m | bit[u]] += down[c][m]
-    # out[u][m]: nodes outside u's subtree whose path from u covers exactly mask m
+        down[u][cover[u]] += 1
+        for child in children[u]:
+            for s in range(16):
+                down[u][s | cover[u]] += down[child][s]
+
+    # out[c][s]: nodes v outside c's subtree whose path from c covers exactly set s
     out = [[0] * 16 for _ in range(n)]
     for p in order:
-        kids = children[p]
-        total = [0] * 16
-        for c in kids:
-            for m in range(16):
-                total[m] += down[c][m]
-        for c in kids:
-            oc = out[c]
-            bc, bp = bit[c], bit[p]
-            oc[bc | bp] += 1
-            for m in range(16):
-                oc[bc | m] += out[p][m]
-                oc[bc | bp | m] += total[m] - down[c][m]
-    res = []
-    for u in range(n):
-        s = 0
-        for m in range(16):
-            s += (down[u][m] + out[u][m]) * _mex(m)
-        res.append(s)
-    return res
+        below = [0] * 16
+        for child in children[p]:
+            below = [below[s] + down[child][s] for s in range(16)]
+        for c in children[p]:
+            # rest[s]: the same count from p, for every node outside c's subtree
+            rest = out[p][:]
+            rest[cover[p]] += 1
+            for s in range(16):
+                rest[s | cover[p]] += below[s] - down[c][s]
+            for s in range(16):
+                out[c][s | cover[c]] += rest[s]
+
+    answer = []
+    for node in range(n):
+        counts = [down[node][s] + out[node][s] for s in range(16)]
+        answer.append(sum(counts[s] * MISSING[s] for s in range(16)))
+    return answer
