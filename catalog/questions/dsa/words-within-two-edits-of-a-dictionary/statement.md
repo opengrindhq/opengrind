@@ -1,8 +1,10 @@
 You get two lists of words, `queries` and `dictionary`. Every word in both lists has the same length and uses only lowercase letters.
 
-One change replaces one letter of a word with any other letter. A query word is a match when, after at most two changes, it equals some word in `dictionary`.
+One change replaces one letter of a word with any other letter. A query word is a match when at most two changes can make it equal to some word in `dictionary`. A word that is already in `dictionary` needs no changes, so it is a match too.
 
-Return the query words that are matches, in the order they appear in `queries`. Keep every occurrence, so a repeated query word appears in the answer once for each occurrence that matches.
+<figure data-figure="question"></figure>
+
+Return the query words that match, in the order they appear in `queries`. A query word that appears more than once is returned as many times as it appears. If no word matches, return an empty list.
 
 ## Constraints
 

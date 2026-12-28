@@ -3,8 +3,8 @@ def two_edit_words(queries: list[str], dictionary: list[str]) -> list[str]:
     for word in queries:
         for candidate in dictionary:
             mismatches = 0
-            for a, b in zip(word, candidate):
-                if a != b:
+            for i in range(len(word)):
+                if word[i] != candidate[i]:
                     mismatches += 1
                     if mismatches > 2:
                         break
