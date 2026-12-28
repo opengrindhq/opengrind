@@ -23,7 +23,7 @@ Each entry of the list says which children list its node belongs in. Reading the
 - **Comparing the child with its parent.** An only child with a larger label lands on the right. Ask: "Which side does a child take when it has no sibling?" Let them run `root-then-child`.
 - **Taking node 0 as the root.** The root is the node whose entry is -1, wherever it is. Let them run `child-then-root`.
 - **Larger child on the left.** This happens when the labels are read from the back, or when each new child is put in front. Let them run `example-1`.
-- **Linking before the child exists.** In a single pass that makes nodes as it goes, node 0 can name parent 2 before node 2 is made. Ask: "Which nodes exist when you read the first entry?" Let them run `example-2`.
+- **Linking before the parent exists.** In a single pass that makes nodes as it goes, node 0 can name parent 2 before node 2 is made. Ask: "Which nodes exist when you read the first entry?" Let them run `example-2`.
 - **A function that calls itself for each child.** Ask how deep the calls go on a chain of 100,000 nodes. Two plain loops have no such limit.
 
 ## Prerequisites
