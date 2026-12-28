@@ -1,8 +1,10 @@
-A class has `m` students and sat `n` exams. You get a table `score` with `m` rows and `n` columns. Row `i` holds the scores of student `i`, and `score[i][j]` is what student `i` got on exam `j`. Every score in the table is different from every other score.
+A class of `m` students sat `n` exams. In the table `score`, row `i` is student `i`, and `score[i][j]` is what that student got on exam `j`. No two scores in the table are the same.
 
-You also get a number `k`, the index of one exam (counting from 0). Sort the students from the highest score to the lowest score on exam `k`. Each student's row stays whole and unchanged. Only the order of the rows changes.
+You also get `k`, the index of one exam, counting from 0.
 
-Return the table in its new order.
+Put the students in order of their score on exam `k`, from the highest to the lowest, and return the table in that order. Each student's row stays whole and unchanged. Only the order of the rows changes.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
