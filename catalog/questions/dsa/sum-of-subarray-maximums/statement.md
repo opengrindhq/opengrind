@@ -4,7 +4,7 @@ You are given an array of integers, `nums`. A piece is a run of one or more neig
 
 Pieces are told apart by position, so two pieces that hold the same values in different places both count.
 
-Values can be negative, so the sum can be too.
+Values may repeat. They can be negative, so the sum can be too. The sum may not fit in a 32-bit integer.
 
 ## Constraints
 
