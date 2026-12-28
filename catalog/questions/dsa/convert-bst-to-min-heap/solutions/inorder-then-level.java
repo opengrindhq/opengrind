@@ -4,7 +4,8 @@ class Solution {
         collect(root, nodes);
         int[] vals = new int[nodes.size()];
         for (int k = 0; k < vals.length; k++) {
-            vals[k] = nodes.get(k).val;
+            int value = nodes.get(k).val;
+            vals[k] = value;
         }
         Deque<TreeNode> queue = new ArrayDeque<>();
         queue.add(root);
@@ -33,7 +34,8 @@ class Solution {
 
     void preorder(TreeNode node, List<Integer> out) {
         if (node == null) return;
-        out.add(node.val);
+        int added = node.val;
+        out.add(added);
         preorder(node.left, out);
         preorder(node.right, out);
     }

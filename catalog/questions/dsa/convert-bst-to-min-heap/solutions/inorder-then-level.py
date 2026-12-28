@@ -10,7 +10,8 @@ def bst_to_min_heap(root):
     collect(root)
     vals = []
     for node in nodes:
-        vals.append(node.val)
+        value = node.val
+        vals.append(value)
     queue = [root]
     head = 0
     while head < len(queue):
@@ -26,7 +27,8 @@ def bst_to_min_heap(root):
 
     def preorder(node):
         if node:
-            out.append(node.val)
+            added = node.val
+            out.append(added)
             preorder(node.left)
             preorder(node.right)
 
