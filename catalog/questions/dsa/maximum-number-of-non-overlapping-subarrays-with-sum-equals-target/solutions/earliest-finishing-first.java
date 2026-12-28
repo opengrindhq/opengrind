@@ -6,7 +6,8 @@ class Solution {
         int count = 0;
         for (int x : nums) {
             total += x;
-            if (seen.contains(total - target)) {
+            long need = total - target;
+            if (seen.contains(need)) {
                 count++;
                 seen.clear();
             }

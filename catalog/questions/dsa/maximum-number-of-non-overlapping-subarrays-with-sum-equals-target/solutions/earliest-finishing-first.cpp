@@ -10,7 +10,8 @@ public:
         int count = 0;
         for (int x : nums) {
             total += x;
-            if (seen.count(total - target)) {
+            long long need = total - target;
+            if (seen.count(need)) {
                 count++;
                 seen.clear();
             }

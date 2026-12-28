@@ -9,7 +9,8 @@ function maxNonOverlapping(nums, target) {
     let count = 0;
     for (const x of nums) {
         total += x;
-        if (seen.has(total - target)) {
+        const need = total - target;
+        if (seen.has(need)) {
             count++;
             seen = new Set();
         }

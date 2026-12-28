@@ -5,7 +5,8 @@ def max_non_overlapping(nums: list[int], target: int) -> int:
     count = 0
     for x in nums:
         total += x
-        if total - target in seen:
+        need = total - target
+        if need in seen:
             count += 1
             seen.clear()
         seen.add(total)

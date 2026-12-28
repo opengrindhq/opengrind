@@ -1,8 +1,10 @@
-You have an array `nums` and a number `target`. Choose as many subarrays as you can, where each chosen subarray sums to exactly `target`. Two subarrays overlap if they share at least one position. Chosen subarrays may sit right next to each other, as long as they do not overlap.
+You have a list of integers `nums` and an integer `target`. A subarray is one or more elements next to each other in `nums`.
 
-A subarray is a non-empty run of consecutive elements of `nums`.
+Pick as many subarrays as you can. Each one must sum to exactly `target`, and no two may share a position. Two picked subarrays may sit right next to each other.
 
-Return the largest number of chosen subarrays that can be picked this way.
+<figure data-figure="question"></figure>
+
+Return how many subarrays you can pick at most. If none sums to `target`, return `0`.
 
 ## Constraints
 
