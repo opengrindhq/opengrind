@@ -24,7 +24,7 @@ If each building is stored only after its own sum is worked out, everything stor
 - **Adding equal resistances.** Ask which rank the sum should stop at. Let them run `equal-counts-trap`.
 - **Forgetting the modulo.** Ask how large a sum over 100,000 buildings can get. Let them run `sum-wraps`.
 - **Using the resistance itself as the block number.** Ask how many blocks a resistance of a billion would need. Let them run `wide-gaps`.
-- **Numbering ranks from 0.** Ask what the smallest set power of two in 0 is, and where the update goes next. Let them run `single-building`.
+- **Numbering ranks from 0.** Zero has no power of two in it, so ask how far the update steps from block 0. Let them run `single-building`.
 
 ## Prerequisites
 
