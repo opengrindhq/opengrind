@@ -3,11 +3,11 @@ def build_tree(parent: list[int]) -> TreeNode:
     nodes = [TreeNode(i, None, None) for i in range(n)]
     kids = [[] for _ in range(n)]
     root = 0
-    for i, p in enumerate(parent):
-        if p == -1:
+    for i in range(n):
+        if parent[i] == -1:
             root = i
         else:
-            kids[p].append(i)
+            kids[parent[i]].append(i)
     # Labels are scanned in order, so each kids list is already sorted.
     for p in range(n):
         if len(kids[p]) > 0:
