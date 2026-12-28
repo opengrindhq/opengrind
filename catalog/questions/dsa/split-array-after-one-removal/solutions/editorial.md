@@ -4,7 +4,7 @@ There are two choices to make: which value goes, and where to cut. The first one
 
 The simplest way tries them all. Take one value out and add up the rest from the front. Each sum on the way is the sum of one possible first part. The cut works if that sum equals the sum of what follows.
 
-The picture below runs this on `[4, 3, -2, 6, -4, 1]`, the fourth example. Each row of the grid is one removal. Compare each blue sum with the orange one at the end of its row.
+The picture below runs this on `[4, 3, -2, 6, -4, 1]`, the fourth example. Each row of the grid is one removal. The orange cell at the end of a row is the sum of all that stays. A blue sum that is half of it is a cut that works.
 
 <figure data-figure="every-choice"></figure>
 
