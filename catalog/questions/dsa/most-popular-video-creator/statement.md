@@ -1,8 +1,10 @@
-There are `n` videos on a platform. Video `i` was made by `creators[i]`, has the id `ids[i]`, and has `views[i]` views. Ids are not unique: two videos may share an id, and each one counts as its own video.
+A platform has `n` videos. Video `i` was made by `creators[i]`, has the id `ids[i]` and has `views[i]` views. Ids can repeat: two videos with the same id still count as two videos.
 
-A creator's popularity is the total number of views across all of that creator's videos.
+A creator's popularity is the total number of views across all their videos.
 
-Find every creator whose popularity is the highest. For each of those creators, report the id of their most-viewed video. If several of their videos tie for the most views, report the smallest id in alphabetical order among them.
+<figure data-figure="question"></figure>
+
+Find every creator with the highest popularity. For each one, report the id of their most-viewed video. If several of their videos tie for the most views, report the id that comes first in alphabetical order. A shorter id comes before a longer one that starts with it, so `ab` comes before `abc`.
 
 Return a list of `[creator, id]` pairs, in any order.
 
