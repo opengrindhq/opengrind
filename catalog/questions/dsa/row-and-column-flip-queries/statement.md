@@ -1,13 +1,14 @@
-You have a grid with `m` rows and `n` columns. Every cell starts at 0.
+You have a grid with `m` rows and `n` columns. Every cell starts at 0. Rows are numbered from 1 at the top, and columns from 1 at the left.
 
-You get `queries`, a list processed in order. Each query is `[kind, axis, index]`:
+You also get a list of `queries`. Each query is `[kind, axis, index]`:
 
-- kind 1 flips a whole line: every 0 in it becomes 1, and every 1 becomes 0.
-- kind 2 asks how many cells in a line are 0. Record that count.
-- axis 0 means a row and axis 1 means a column.
-- index is 1-based: rows count from the top, columns from the left.
+- `axis` and `index` name one line of the grid. Axis 0 means row `index`, and axis 1 means column `index`.
+- If `kind` is 1, flip the line: every 0 in it becomes 1, and every 1 becomes 0.
+- If `kind` is 2, count the cells in the line that are 0 now, and record that count.
 
-Return the recorded counts, in the order the kind 2 queries appear. If there are none, return an empty list.
+<figure data-figure="question"></figure>
+
+Process the queries in order. Return the recorded counts in the order they were made. If no query has kind 2, return an empty list.
 
 ## Constraints
 
