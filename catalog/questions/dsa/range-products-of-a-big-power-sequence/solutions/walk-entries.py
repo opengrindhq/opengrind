@@ -6,11 +6,13 @@ def find_products_of_elements(queries: list[list[int]]) -> list[int]:
         position = 0
         number = 1
         while position <= end:
-            for bit in range(number.bit_length()):
-                if number >> bit & 1:
-                    if start <= position <= end:
-                        product = product * (1 << bit) % mod
-                    position += 1
+            rest = number  # the part of the number whose powers are still to be written
+            while rest > 0:
+                entry = rest & -rest  # its smallest power
+                if start <= position <= end:
+                    product = product * entry % mod
+                position += 1
+                rest -= entry
             number += 1
         answer.append(product)
     return answer
