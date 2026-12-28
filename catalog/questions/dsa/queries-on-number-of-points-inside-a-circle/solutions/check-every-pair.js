@@ -1,9 +1,15 @@
 function countPoints(points, queries) {
-  return queries.map(([cx, cy, r]) => {
+  const answers = [];
+  for (const [cx, cy, r] of queries) {
+    const limit = r * r;
     let inside = 0;
     for (const [x, y] of points) {
-      if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r) inside++;
+      const dx = x - cx;
+      const dy = y - cy;
+      const squared = dx * dx + dy * dy;
+      if (squared <= limit) inside++;
     }
-    return inside;
-  });
+    answers.push(inside);
+  }
+  return answers;
 }

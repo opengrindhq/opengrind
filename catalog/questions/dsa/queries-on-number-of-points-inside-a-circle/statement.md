@@ -1,17 +1,17 @@
-You are given a list of points and a list of queries. Each point has a whole-number x and y. Each query describes a circle as [x, y, r]: the center's x and y, and the radius r.
+You are given a list of points and a list of circles. Each point is `[x, y]`. Each entry of `queries` is a circle `[x, y, r]`: its center is at `(x, y)` and its radius is `r`.
 
-For every query, count how many points lie inside its circle. A point that sits exactly on the edge counts as inside. A point that is listed more than once counts once for each copy.
+For each circle, count the points that lie inside it. A point exactly on the edge counts as inside.
 
-Return one count for each query, in the same order as the queries.
+Circles may overlap, and a point counts for every circle it is in. If a point is listed more than once, each copy counts.
+
+Return the counts in the order of `queries`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= points.length <= 500`
-- points[i] has exactly two values: the x and y of the point.
-- `0 <= x <= 500` and `0 <= y <= 500` for every point
 - `1 <= queries.length <= 500`
-- queries[j] has exactly three values: the center x, the center y, and the radius.
-- `0 <= x <= 500` and `0 <= y <= 500` for every center
+- `0 <= x, y <= 500` for every point and every center
 - `1 <= r <= 500`
-- Points may share coordinates.
-- All coordinates and radii are whole numbers.
+- All values are integers.

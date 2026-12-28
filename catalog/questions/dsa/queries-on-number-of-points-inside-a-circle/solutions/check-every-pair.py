@@ -1,9 +1,13 @@
 def count_points(points: list[list[int]], queries: list[list[int]]) -> list[int]:
     answers = []
     for cx, cy, r in queries:
+        limit = r * r
         inside = 0
         for x, y in points:
-            if (x - cx) ** 2 + (y - cy) ** 2 <= r * r:
+            dx = x - cx
+            dy = y - cy
+            squared = dx * dx + dy * dy
+            if squared <= limit:
                 inside += 1
         answers.append(inside)
     return answers
