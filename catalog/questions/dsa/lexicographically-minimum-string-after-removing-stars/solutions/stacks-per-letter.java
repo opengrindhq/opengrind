@@ -9,8 +9,9 @@ class Solution {
             if (ch == '*') {
                 removed[i] = true;
                 for (int c = 0; c < 26; c++) {
-                    if (tops[c] > 0) {
-                        removed[stacks[c][--tops[c]]] = true;
+                    if (tops[c] > 0) { // the first letter still waiting is the smallest
+                        int closest = stacks[c][--tops[c]];
+                        removed[closest] = true;
                         break;
                     }
                 }

@@ -11,9 +11,10 @@ public:
             if (s[i] == '*') {
                 removed[i] = true;
                 for (int c = 0; c < 26; c++) {
-                    if (!stacks[c].empty()) {
-                        removed[stacks[c].back()] = true;
+                    if (!stacks[c].empty()) { // the first letter still waiting is the smallest
+                        int closest = stacks[c].back();
                         stacks[c].pop_back();
+                        removed[closest] = true;
                         break;
                     }
                 }

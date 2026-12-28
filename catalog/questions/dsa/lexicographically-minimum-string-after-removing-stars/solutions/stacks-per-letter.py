@@ -5,8 +5,9 @@ def clear_stars(s: str) -> str:
         if ch == "*":
             removed[i] = True
             for c in range(26):
-                if stacks[c]:
-                    removed[stacks[c].pop()] = True
+                if stacks[c]:  # the first letter still waiting is the smallest
+                    closest = stacks[c].pop()
+                    removed[closest] = True
                     break
         else:
             stacks[ord(ch) - ord("a")].append(i)

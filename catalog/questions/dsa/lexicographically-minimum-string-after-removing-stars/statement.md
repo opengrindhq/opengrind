@@ -1,6 +1,11 @@
-You are given a string `s` made of lowercase letters and `*` characters. Repeat the following while a star is still present: find the leftmost star, delete it, and delete the smallest letter that lies to its left. If several copies of that smallest letter lie to the left, you may delete any one of them.
+You are given a string `s` of lowercase letters and stars (`*`). While `s` still has a star, repeat this:
 
-Return the lexicographically smallest string that is left once no star remains.
+1. Find the leftmost star.
+2. Delete that star, together with the smallest letter to its left. If several copies of that letter are to its left, you may delete any one of them.
+
+<figure data-figure="question"></figure>
+
+Different choices can leave different strings. Return the lexicographically smallest one, the one that comes first in dictionary order. It may be empty.
 
 ## Constraints
 
