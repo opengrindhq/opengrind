@@ -5,6 +5,7 @@ def primes_up_to(n: int) -> list[int]:
         d = 2
         while d * d < k and k % d != 0:
             d += 1
-        if d * d >= k:
+        is_prime = d * d >= k
+        if is_prime:
             primes.append(k)
     return primes

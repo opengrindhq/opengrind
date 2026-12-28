@@ -8,7 +8,8 @@ public:
         for (int k = 2; k <= n; k++) {
             int d = 2;
             while (d * d <= k && k % d != 0) d++;
-            if (d * d > k) primes.push_back(k);
+            bool isPrime = d * d > k;
+            if (isPrime) primes.push_back(k);
         }
         return primes;
     }
