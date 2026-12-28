@@ -12,9 +12,12 @@ function doorCrossingTimes(arrival, state) {
             queues[state[i]].push(i);
             i++;
         }
-        const first = lastTime === t - 1 ? lastDir : 1;
+        const previous = t - 1;
+        const first = lastTime === previous ? lastDir : 1;
         const d = waiting(first) ? first : 1 - first;
-        ans[queues[d][heads[d]++]] = t;
+        const person = queues[d][heads[d]];
+        ans[person] = t;
+        heads[d]++;
         served++;
         lastDir = d;
         lastTime = t;

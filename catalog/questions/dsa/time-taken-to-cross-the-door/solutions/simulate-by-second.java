@@ -13,9 +13,12 @@ class Solution {
                 queues.get(state[i]).add(i);
                 i++;
             }
-            int first = (lastTime == t - 1) ? lastDir : 1;
+            int previous = t - 1;
+            int first = (lastTime == previous) ? lastDir : 1;
             int d = queues.get(first).isEmpty() ? 1 - first : first;
-            ans[queues.get(d).poll()] = t;
+            int person = queues.get(d).peek();
+            ans[person] = t;
+            queues.get(d).poll();
             served++;
             lastDir = d;
             lastTime = t;

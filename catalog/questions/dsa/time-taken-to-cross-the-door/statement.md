@@ -1,18 +1,21 @@
-A single doorway can carry one person per second. Persons are labelled from 0 in list order. Person `i` becomes ready at second `arrival[i]`. `state[i]` is 0 when that person is heading inward and 1 when heading outward.
+People want to pass through one door, some going in and some going out. Only one person can cross in each second.
 
-A crossing takes one second, and only people who are already ready may cross. Before second 0 the doorway has not been used by anyone.
+People are numbered from 0, in list order. Person `i` is ready at second `arrival[i]`. They are going in when `state[i]` is 0, and out when it is 1.
 
-In each second where at least one person is ready and has not yet crossed, pick the one person who crosses (if nobody is waiting, the doorway stays unused that second):
-- If the doorway was used during the previous second, prefer people heading the same way it was just used. Pick from them if any are waiting.
-- Otherwise, prefer people heading outward.
-- If nobody waiting fits the preferred direction, pick from the people heading the other way.
-- Within the chosen direction, the lower label goes first.
+<figure data-figure="question"></figure>
 
-Return a list whose entry `i` is the second when person `i` gets through.
+Only people who are ready and have not crossed yet are waiting. A person may cross in the same second they become ready. If nobody is waiting, the door stays unused that second. Otherwise exactly one person crosses, chosen like this:
+
+- If the door was used in the second just before, people going the same way as that crossing are preferred.
+- If it was not, people going out are preferred. This is also the case at second 0.
+- If nobody waiting is going the preferred way, someone going the other way crosses.
+- Among people going the chosen way, the lowest number goes first.
+
+Return a list whose entry `i` is the second in which person `i` crosses.
 
 ## Constraints
 
 - `1 <= arrival.length == state.length <= 10^5`
 - `0 <= arrival[i] <= 10^9`
-- `arrival` is sorted in non-decreasing order
+- `arrival` is sorted in non-decreasing order, so several people may be ready at the same second
 - `state[i]` is 0 or 1
