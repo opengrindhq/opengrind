@@ -7,7 +7,10 @@ public:
         vector<int> res;
         res.reserve(1 << n);
         for (int i = 0; i < (1 << n); i++) {
-            res.push_back(start ^ (i ^ (i >> 1)));
+            int half = i >> 1;
+            int code = i ^ half;
+            int value = start ^ code;
+            res.push_back(value);
         }
         return res;
     }
