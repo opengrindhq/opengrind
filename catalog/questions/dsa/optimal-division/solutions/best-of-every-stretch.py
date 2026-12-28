@@ -14,12 +14,14 @@ def optimal_division(nums):
             j = i + length - 1
             high, low = -1, float("inf")
             high_cut = low_cut = i
+            # tried[cut] is the largest value when the last division comes right after position cut.
+            tried = [None] * n
             # The last division: the numbers from i to cut, divided by the numbers from cut + 1 to j.
             for cut in range(i, j):
-                big = largest[i][cut] / smallest[cut + 1][j]
+                tried[cut] = largest[i][cut] / smallest[cut + 1][j]
                 small = smallest[i][cut] / largest[cut + 1][j]
-                if big > high:
-                    high, high_cut = big, cut
+                if tried[cut] > high:
+                    high, high_cut = tried[cut], cut
                 if small < low:
                     low, low_cut = small, cut
             largest[i][j] = high

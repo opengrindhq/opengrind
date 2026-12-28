@@ -16,3 +16,4 @@ There is always exactly one best expression.
 
 - `1 <= nums.length <= 10`
 - `2 <= nums[i] <= 1000`
+- Numbers may repeat.

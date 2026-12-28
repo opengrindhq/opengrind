@@ -22,12 +22,14 @@ function optimalDivision(nums) {
             let low = Infinity;
             let highCut = i;
             let lowCut = i;
+            // tried[cut] is the largest value when the last division comes right after position cut.
+            const tried = new Array(n).fill(null);
             // The last division: the numbers from i to cut, divided by the numbers from cut + 1 to j.
             for (let cut = i; cut < j; cut++) {
-                const big = largest[i][cut] / smallest[cut + 1][j];
+                tried[cut] = largest[i][cut] / smallest[cut + 1][j];
                 const small = smallest[i][cut] / largest[cut + 1][j];
-                if (big > high) {
-                    high = big;
+                if (tried[cut] > high) {
+                    high = tried[cut];
                     highCut = cut;
                 }
                 if (small < low) {

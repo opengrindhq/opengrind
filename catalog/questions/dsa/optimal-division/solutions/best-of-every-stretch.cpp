@@ -20,12 +20,14 @@ public:
                 int j = i + length - 1;
                 double high = -1, low = numeric_limits<double>::infinity();
                 int highCut = i, lowCut = i;
+                // tried[cut] is the largest value when the last division comes right after position cut.
+                vector<double> tried(n);
                 // The last division: the numbers from i to cut, divided by the numbers from cut + 1 to j.
                 for (int cut = i; cut < j; cut++) {
-                    double big = largest[i][cut] / smallest[cut + 1][j];
+                    tried[cut] = largest[i][cut] / smallest[cut + 1][j];
                     double small = smallest[i][cut] / largest[cut + 1][j];
-                    if (big > high) {
-                        high = big;
+                    if (tried[cut] > high) {
+                        high = tried[cut];
                         highCut = cut;
                     }
                     if (small < low) {
