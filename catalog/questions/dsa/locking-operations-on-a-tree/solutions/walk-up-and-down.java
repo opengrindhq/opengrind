@@ -24,16 +24,16 @@ class TreeLocks {
 
     public boolean upgrade(int num, int user) {
         if (owner[num] != 0) return false;
-        for (int a = parent[num]; a != -1; a = parent[a]) {
-            if (owner[a] != 0) return false;
+        for (int ancestor = parent[num]; ancestor != -1; ancestor = parent[ancestor]) {
+            if (owner[ancestor] != 0) return false;
         }
         // Walk the whole subtree below num, collecting the locked nodes.
         List<Integer> lockedBelow = new ArrayList<>();
-        Deque<Integer> stack = new ArrayDeque<>(children.get(num));
-        while (!stack.isEmpty()) {
-            int node = stack.pop();
+        Deque<Integer> waiting = new ArrayDeque<>(children.get(num));
+        while (!waiting.isEmpty()) {
+            int node = waiting.pop();
             if (owner[node] != 0) lockedBelow.add(node);
-            stack.addAll(children.get(node));
+            waiting.addAll(children.get(node));
         }
         if (lockedBelow.isEmpty()) return false;
         for (int node : lockedBelow) owner[node] = 0;
