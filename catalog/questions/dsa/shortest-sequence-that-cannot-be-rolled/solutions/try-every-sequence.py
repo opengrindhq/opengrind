@@ -2,14 +2,21 @@ from itertools import product
 
 
 def shortest_missing_sequence(rolls: list[int], k: int) -> int:
-    # Try each length in turn, and every sequence of that length, until one cannot be taken.
-    def takeable(seq):
-        it = iter(rolls)
-        return all(any(r == x for r in it) for x in seq)
-
     length = 1
     while True:
         for seq in product(range(1, k + 1), repeat=length):
-            if not takeable(seq):
+            taken = take_in_order(rolls, seq)
+            if len(taken) < length:
                 return length
         length += 1
+
+
+def take_in_order(rolls, seq):
+    # The positions that give seq's faces, each at its first chance. Stops short if a face runs out.
+    taken = []
+    for i, roll in enumerate(rolls):
+        if roll == seq[len(taken)]:
+            taken.append(i)
+            if len(taken) == len(seq):
+                break
+    return taken
