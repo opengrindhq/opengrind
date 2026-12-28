@@ -32,13 +32,13 @@ public:
         }
         vector<int> answers;
         for (const string& query : wordsQuery) {
-            int node = 0;
+            int deepest = 0;
             for (int p = (int)query.size() - 1; p >= 0; p--) {
-                int next = children[node][query[p] - 'a'];
-                if (next == -1) break;
-                node = next;
+                int child = children[deepest][query[p] - 'a'];
+                if (child == -1) break;
+                deepest = child;
             }
-            answers.push_back(best[node]);
+            answers.push_back(best[deepest]);
         }
         return answers;
     }

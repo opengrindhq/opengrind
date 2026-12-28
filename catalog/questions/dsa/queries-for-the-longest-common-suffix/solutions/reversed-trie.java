@@ -2,8 +2,8 @@ class Solution {
     public int[] stringIndices(String[] wordsContainer, String[] wordsQuery) {
         int total = 1;
         for (String word : wordsContainer) total += word.length();
-        int[] child = new int[total * 26];
-        Arrays.fill(child, -1);
+        int[] children = new int[total * 26];
+        Arrays.fill(children, -1);
         int[] best = new int[total];
         Arrays.fill(best, -1);
         int nodes = 1;
@@ -13,8 +13,8 @@ class Solution {
             for (int p = -1; p < word.length(); p++) {
                 if (p >= 0) {
                     int c = word.charAt(word.length() - 1 - p) - 'a';
-                    if (child[node * 26 + c] == -1) child[node * 26 + c] = nodes++;
-                    node = child[node * 26 + c];
+                    if (children[node * 26 + c] == -1) children[node * 26 + c] = nodes++;
+                    node = children[node * 26 + c];
                 }
                 // Words arrive in index order, so a tie on length keeps the earlier word.
                 if (best[node] == -1 || word.length() < wordsContainer[best[node]].length()) best[node] = index;
@@ -23,13 +23,13 @@ class Solution {
         int[] answers = new int[wordsQuery.length];
         for (int q = 0; q < wordsQuery.length; q++) {
             String query = wordsQuery[q];
-            int node = 0;
+            int deepest = 0;
             for (int p = query.length() - 1; p >= 0; p--) {
-                int next = child[node * 26 + (query.charAt(p) - 'a')];
-                if (next == -1) break;
-                node = next;
+                int child = children[deepest * 26 + (query.charAt(p) - 'a')];
+                if (child == -1) break;
+                deepest = child;
             }
-            answers[q] = best[node];
+            answers[q] = best[deepest];
         }
         return answers;
     }

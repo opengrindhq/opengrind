@@ -2,9 +2,14 @@ You get two lists of lowercase words: `words_container` and `words_query`.
 
 For each query, find the container word that shares the longest ending with it. The shared ending is the run of final letters the two words have in common. For example, `sing` and `ring` share `ing`. If the last letters differ, the shared ending is empty.
 
-When several container words tie on the longest shared ending, pick the shortest of them. If several are still tied, pick the one that comes first in `words_container`.
+- When several container words tie on the longest shared ending, pick the shortest of them.
+- If several are still tied, pick the one that comes first in `words_container`.
 
-Return a list whose entry i is the index, counting from 0, of the container word chosen for query i.
+So every query has an answer. When no container word shares any ending with it, all of them tie, and the shortest one wins.
+
+<figure data-figure="question"></figure>
+
+Return a list whose entry i is the index, counting from 0, of the container word chosen for query i. The same word may appear more than once in either list.
 
 ## Constraints
 
