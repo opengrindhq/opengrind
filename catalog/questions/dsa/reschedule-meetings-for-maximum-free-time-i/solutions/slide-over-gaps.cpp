@@ -6,18 +6,24 @@ class Solution {
 public:
     int maxFreeTime(int eventTime, int k, vector<int>& startTime, vector<int>& endTime) {
         int n = startTime.size();
-        // gaps[i] is the free time just before meeting i; the last gap runs from the final meeting to the end.
-        vector<long long> gaps(n + 1);
-        gaps[0] = startTime[0];
-        for (int i = 1; i < n; i++) gaps[i] = startTime[i] - endTime[i - 1];
-        gaps[n] = eventTime - endTime[n - 1];
-        long long window = 0;
-        for (int i = 0; i <= k; i++) window += gaps[i];
-        long long best = window;
-        for (int i = k + 1; i <= n; i++) {
-            window += gaps[i] - gaps[i - k - 1];
+        vector<int> freeFrom = {0};  // gap i opens when meeting i - 1 ends; gap 0 opens with the event
+        freeFrom.insert(freeFrom.end(), endTime.begin(), endTime.end());
+        vector<int> freeTo = startTime;  // gap i closes when meeting i starts; gap n closes with the event
+        freeTo.push_back(eventTime);
+        vector<int> gaps;
+        for (int i = 0; i <= n; i++) gaps.push_back(freeTo[i] - freeFrom[i]);
+
+        int firstTotal = 0;
+        for (int i = 0; i <= k; i++) firstTotal += gaps[i];
+        int window = firstTotal;
+        int best = firstTotal;
+        for (int right = k + 1; right <= n; right++) {
+            int out = right - k - 1;
+            int entering = gaps[right];
+            int leaving = gaps[out];
+            window += entering - leaving;
             best = max(best, window);
         }
-        return (int)best;
+        return best;
     }
 };
