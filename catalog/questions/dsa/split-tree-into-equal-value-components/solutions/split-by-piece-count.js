@@ -8,46 +8,50 @@ function componentValue(nums, edges) {
     let total = 0;
     for (const x of nums) total += x;
 
-    const adj = Array.from({ length: n }, () => []);
+    const neighbors = Array.from({ length: n }, () => []);
     for (const [a, b] of edges) {
-        adj[a].push(b);
-        adj[b].push(a);
+        neighbors[a].push(b);
+        neighbors[b].push(a);
     }
 
+    // Root the tree at node 0. Every node comes before its children in `order`.
     const parent = new Array(n).fill(-1);
     const seen = new Array(n).fill(false);
     const order = [];
     const todo = [0];
     seen[0] = true;
     while (todo.length > 0) {
-        const v = todo.pop();
-        order.push(v);
-        for (const u of adj[v]) {
-            if (!seen[u]) {
-                seen[u] = true;
-                parent[u] = v;
-                todo.push(u);
+        const node = todo.pop();
+        order.push(node);
+        for (const nxt of neighbors[node]) {
+            if (!seen[nxt]) {
+                seen[nxt] = true;
+                parent[nxt] = node;
+                todo.push(nxt);
             }
         }
     }
 
     for (let pieces = n; pieces >= 1; pieces--) {
-        if (total % pieces !== 0) continue;
+        const rest = total % pieces;
+        if (rest !== 0) continue;
         const target = total / pieces;
-        const left = nums.slice();
+        const left = nums.slice();  // left[v]: the worth of v and what is still joined below it
         let cuts = 0;
         let ok = true;
         for (let i = n - 1; i >= 0; i--) {
             const v = order[i];
-            if (left[v] > target) {
+            const held = left[v];
+            const p = parent[v];
+            if (held > target) {
                 ok = false;
                 break;
             }
-            if (left[v] === target) {
+            if (held === target) {
                 cuts++;
                 left[v] = 0;
             }
-            if (parent[v] !== -1) left[parent[v]] += left[v];
+            if (p !== -1) left[p] += left[v];
         }
         if (ok && cuts === pieces) return pieces - 1;
     }

@@ -1,8 +1,10 @@
-There is a tree with `n` nodes, numbered from 0 to `n - 1`. Node `i` holds the value `nums[i]`. The tree has `n - 1` undirected edges, listed in `edges`.
+A tree has `n` nodes, numbered from `0` to `n - 1`. Node `i` has the value `nums[i]`. Each entry `[a, b]` of `edges` is an undirected edge that joins nodes `a` and `b`.
 
-You may delete some of the edges. Deleting edges splits the tree into connected pieces. The value of a piece is the sum of the values of its nodes.
+You may delete any of the edges, or none. The tree then falls apart into connected pieces. A piece is worth the sum of the values of its nodes.
 
-Return the largest number of edges you can delete so that every piece has the same value.
+<figure data-figure="question"></figure>
+
+Return the largest number of edges you can delete so that every piece is worth the same.
 
 ## Constraints
 
@@ -10,5 +12,5 @@ Return the largest number of edges you can delete so that every piece has the sa
 - `nums.length` is `n`
 - `1 <= nums[i] <= 50`
 - `edges.length` is `n - 1`
-- Each `edges[i]` is `[a, b]` with `0 <= a, b <= n - 1`
+- `0 <= a, b <= n - 1` for each edge `[a, b]`
 - The edges form a tree
