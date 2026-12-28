@@ -28,7 +28,9 @@ class Solution {
                         }
                     }
                 }
-                answer += size * (total - part);
+                long outside = total - part; // what each cell of this group can't reach
+                long adds = size * outside;
+                answer += adds;
             }
         }
         return answer;
