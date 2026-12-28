@@ -2,15 +2,21 @@
 using namespace std;
 
 class Solution {
-public:
-    long long product(long long a, long long b) {
-        const long long MOD = 1000000007LL;
-        if (b == 0) return 0;
-        long long rest = product(a * 2 % MOD, b >> 1);
-        return (b & 1) ? (rest + a) % MOD : rest;
+    static constexpr long long MOD = 1000000007LL;
+
+    // What `count` copies of `copy` add up to.
+    long long addUp(long long copy, long long count) {
+        if (count == 0) return 0;
+        long long spare = (count & 1) ? copy : 0; // an odd count leaves one copy with no partner
+        long long doubled = (copy << 1) % MOD; // what every pair is worth
+        long long pairs = count >> 1;
+        long long rest = addUp(doubled, pairs);
+        long long total = (rest + spare) % MOD;
+        return total;
     }
 
+public:
     int multiplyMod(int m, int n) {
-        return (int)product(m % 1000000007LL, n);
+        return (int)addUp(m % MOD, n);
     }
 };
