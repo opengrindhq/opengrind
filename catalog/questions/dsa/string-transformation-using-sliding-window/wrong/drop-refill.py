@@ -4,7 +4,9 @@ def transform_string(s: str, k: int) -> str:
     rest = list(s[k:])
     out = []
     while window:
-        smallest = min(window)
-        window.remove(smallest)
-        out.append(smallest)
-    return ''.join(out + sorted(rest))
+        letter = min(window)
+        window.remove(letter)
+        out.append(letter)
+    for letter in sorted(rest):
+        out.append(letter)
+    return ''.join(out)
