@@ -22,7 +22,7 @@ The quotient of `x` by `d` is how many multiples of `d` are at most `x`. So all 
 
 - **Using each value once.** A repeated number makes its own pairs, both as the number divided and as the divisor. Let them run `repeat-trap`.
 - **Forgetting the copies of the divisor.** The counts already hold every copy of the number being divided. Ask: "Who multiplies for the second 3 as a divisor?" Let them run `repeat-trap`.
-- **Counting numbers above a multiple, not at least it.** A number equal to the multiple still fits one more divisor. Let them run `lone-one`.
+- **Counting numbers above a multiple, not at least it.** A number equal to the multiple still holds that last whole divisor. Let them run `lone-one`.
 - **Stopping before the largest number.** The largest number can itself be a multiple. Let them run `three-twos`.
 - **A 32-bit total.** Equal numbers alone can pass it. Let them run `large-all-max`.
 
