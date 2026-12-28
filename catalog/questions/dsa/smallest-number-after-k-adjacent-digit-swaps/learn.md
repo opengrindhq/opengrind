@@ -22,7 +22,7 @@ The price of a digit is the number of digits still waiting in front of it. Digit
 
 ## Traps
 
-- **Charging the position in the whole string.** Ask: "The 2 is already in place. Does the 3 have to pass it?" Let them run `trap-2736`, then show `overcharge`.
+- **Charging the position in the whole string.** Ask: "The 2 is already in place. Does the 3 have to pass it?" Let them run `trap-2736`, then show the overcharge picture.
 - **Taking the last copy of the smallest digit.** Ask which copy leaves more swaps for later. Let them run `repeat-digits`.
 - **Stopping when the smallest digit is too dear.** Ask whether the next smallest might still fit. Let them run `tight-budget`.
 - **Exchanging two distant digits in one go.** Ask what happens to the digits in between. Let them run `example-2`.
