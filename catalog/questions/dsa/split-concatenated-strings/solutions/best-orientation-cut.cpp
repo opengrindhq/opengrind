@@ -27,12 +27,14 @@ public:
                 string middle;
                 for (int k = 1; k < n; k++) middle += pieces[(i + k) % n];
                 string options[2] = {seq[i], reversedCopy(seq[i])};
+                string top = "";  // the largest line with the cut in piece i
                 for (const string& t : options) {
                     for (int j = 0; j <= (int)t.size(); j++) {
                         string cand = t.substr(j) + middle + t.substr(0, j);
-                        if (cand > best) best = cand;
+                        if (cand > top) top = cand;
                     }
                 }
+                if (top > best) best = top;
             }
         }
         return best;
