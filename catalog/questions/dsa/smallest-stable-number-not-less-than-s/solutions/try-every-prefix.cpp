@@ -6,16 +6,19 @@ public:
     string smallestStable(string digits, int k) {
         int n = digits.size();
         // The answer can't start with 0, so the smallest prefix is a 1 followed by zeros.
-        // An ordinary integer holds a prefix of up to 18 digits. Longer ones take far too long to try anyway.
-        unsigned long long prefix = 1;
-        for (int i = 1; i < k; i++) prefix *= 10;
+        // It can have more digits than any built-in integer holds, so keep it as text.
+        string prefix = "1" + string(k - 1, '0');
         while (true) {
-            string text = to_string(prefix);
             string repeated;
-            while ((int)repeated.size() < n) repeated += text;
-            repeated.resize(n);
+            for (int i = 0; i < n; i++) repeated += prefix[i % k];
             if (repeated >= digits) return repeated;
-            prefix++;
+            // Add one, as on paper. A prefix of all nines has already returned, so a digit below 9 is always found.
+            int j = k - 1;
+            while (prefix[j] == '9') {
+                prefix[j] = '0';
+                j--;
+            }
+            prefix[j]++;
         }
     }
 };
