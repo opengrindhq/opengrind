@@ -24,7 +24,7 @@ A city saves one road the first time a road skips it, and nothing after that. Ro
 - **Counting without moving the pointer.** Ask: "The next road passes this city too. What tells it the city is done?" Let them run `nested-roads`.
 - **Marking the road's own end.** Ask: "Does the trip still stop at the city where the road lands?" Let them run `single-road-middle`.
 - **Looking only at the newest road.** Ask: "What did the earlier roads save?" Let them run `two-separate`.
-- **Checking every city under each road.** Ask how many cities that is when long roads lie inside one another. Let them run `large-nested`.
+- **Checking every city under each road.** Ask how many cities that is when long roads lie inside one another. Let them run `large-nested` in Python, where it runs out of time. A fast compiled loop can still pass, so ask for the count too.
 - **Following the pointers without shortening them.** Ask what the chain looks like after one very long road. Let them run `large-nested`.
 
 ## Prerequisites

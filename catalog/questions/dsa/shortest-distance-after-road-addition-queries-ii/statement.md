@@ -17,4 +17,3 @@ The picture shows the first example, with all three of its new roads.
 - `queries[i].length == 2`
 - `0 <= u < v < n` and `v - u >= 2` for every query `[u, v]`
 - No road is added twice.
-- No two queries cross.
