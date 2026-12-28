@@ -24,7 +24,7 @@ Between two neighbouring edges the line cuts through the same total width. So th
 - **Counting shared area once.** Ask what the statement says about two squares that overlap. Let them run `overlapping-mix`.
 - **Climbing on when exactly half is reached.** A test for "more than half" walks through the gap. Let them run `far-apart`: it returns 100, not 1.
 - **Dividing by the wrong width.** Ask which stretch the line stops in, and what width it cuts there. Using the width of the next stretch fails on `example-2`.
-- **Halving a range of heights too few times.** This other way works, but 30 halvings of a range of two billion leave a range almost 2 wide. Let them run `huge-square`.
+- **Halving a range of heights too few times.** Halving the range of heights again and again also finds the line. But 30 halvings of a range of two billion leave a range almost 2 wide. Let them run `huge-square`.
 
 ## Prerequisites
 
