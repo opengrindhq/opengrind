@@ -34,7 +34,7 @@ In the picture below, place 5 is the pair 2 × 3. When it goes live, only two bl
 
 Block sizes are powers of two, so a place is in at most about 17 blocks, even with 100,000 places. This layout is called a Fenwick tree, or binary indexed tree.
 
-To add up the lowest pairs, try the biggest block first. If it holds no more live pairs than we still need, take it whole and go on from where it ends. If it holds too many, skip it. Either way, halve the size and try again.
+To add up the lowest pairs, try the biggest block first. If it holds no more live pairs than we still need, take it whole and go on from where it ends. If it holds too many, skip it. Either way, halve the size and try again. If a window has no more than `x` live pairs, there is nothing to leave out, so its sum is the whole total.
 
 <figure data-figure="walk-down"></figure>
 

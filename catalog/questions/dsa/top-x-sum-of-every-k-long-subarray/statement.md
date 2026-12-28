@@ -13,3 +13,4 @@ Return an array with `n - k + 1` entries, where entry `i` is the top-x sum of th
 - `1 <= x <= k <= n`
 - `1 <= n <= 10^5`
 - `1 <= nums[i] <= 10^9`
+- A sum can be larger than a 32-bit integer holds
