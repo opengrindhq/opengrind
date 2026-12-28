@@ -1,6 +1,6 @@
 ## Best earnings at each point
 
-Every passenger the taxi takes blocks others. A long ride may pay well, yet cover two short rides that pay more together.
+A passenger the taxi takes can block others. A long ride may pay well, yet cover two short rides that pay more together.
 
 The simplest way is to try every set of rides that don't overlap. Each ride can be in or out, so every new ride doubles the number of sets. Just 30 rides make about a billion, and there can be 30,000.
 
@@ -31,7 +31,7 @@ The picture below fills the boxes for the fourth example. Watch the arrows: each
 
 <figure data-figure="walk"></figure>
 
-At point 6 the ride from 4 loses, so the box keeps 7. That 7 is then what the ride from 6 to 8 builds on. The best plan carries 2 to 5, drives one point empty, and carries 6 to 8, for 7 + 6 = 13.
+At point 6 the ride from 4 loses, so the box keeps 7. That 7 is then what the ride from 6 to 8 builds on. The best plan carries 2 to 5, drives empty from point 5 to point 6, and carries 6 to 8, for 7 + 6 = 13.
 
 Building each answer from smaller answers we kept is called dynamic programming.
 
