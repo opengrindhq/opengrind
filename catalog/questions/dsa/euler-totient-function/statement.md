@@ -1,6 +1,8 @@
-Given an integer `n`, count the integers from 1 to `n`, both inclusive, that are coprime to `n`.
+Given an integer `n`, count the integers from 1 to `n`, both included, that are coprime to `n`.
 
-Two numbers are coprime when their greatest common divisor is 1. The number 1 is coprime to every number, including itself.
+Two numbers are coprime when the only positive integer that divides both is 1. So 1 is coprime to every number, itself included.
+
+<figure data-figure="question"></figure>
 
 Return that count.
 
