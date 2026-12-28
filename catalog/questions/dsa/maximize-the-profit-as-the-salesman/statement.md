@@ -1,8 +1,10 @@
-There are `n` houses in a row, numbered from 0 to n - 1. A buyer makes an offer written as `[start, end, gold]`: they want every house from `start` to `end`, both included, and they will pay `gold` for all of them together.
+There are `n` houses in a row, numbered from 0 to n - 1. Each buyer makes one offer, written as `[start, end, gold]`. They want every house from `start` to `end`, both included, and pay `gold` for all of them together.
 
-You can accept any set of offers, but no house can go to two buyers. You may turn down any offer, and some houses can stay unsold.
+You choose which offers to accept. An accepted offer gets all of its houses, and no house can go to two buyers. Houses can stay unsold.
 
-Return the most gold you can earn.
+<figure data-figure="question"></figure>
+
+Return the most gold you can earn. The offers come in any order, and two buyers can make the same offer.
 
 ## Constraints
 
