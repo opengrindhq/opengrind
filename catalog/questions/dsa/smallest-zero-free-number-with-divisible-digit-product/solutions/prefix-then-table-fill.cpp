@@ -26,17 +26,18 @@ public:
         for (int x = 0; x <= twos; x++) {
             for (int y = 0; y <= threes; y++) {
                 if (x == 0 && y == 0) continue;
-                bool found = false;
-                string choice;
+                // Try each digit in turn on the best string for what that digit leaves.
+                vector<string> options;
                 for (int d : digits23) {
                     int px = max(0, x - exp2[d]), py = max(0, y - exp3[d]);
                     if (px == x && py == y) continue;
                     string cand = best[px][py] + char('0' + d);
                     sort(cand.begin(), cand.end());
-                    if (!found || cand.size() < choice.size() || (cand.size() == choice.size() && cand < choice)) {
-                        choice = cand;
-                        found = true;
-                    }
+                    options.push_back(cand);
+                }
+                string choice = options[0];
+                for (const string& s : options) {
+                    if (s.size() < choice.size() || (s.size() == choice.size() && s < choice)) choice = s;
                 }
                 best[x][y] = choice;
             }
@@ -66,13 +67,14 @@ public:
             if (!zeroFree[i]) continue;
             int room = length - i - 1;
             for (int d = num[i] - '0' + 1; d <= 9; d++) {
-                int x = max(0, twos - got2[i] - exp2[d]);
-                int y = max(0, threes - got3[i] - exp3[d]);
-                int f5 = max(0, fives - got5[i] - (d == 5));
-                int f7 = max(0, sevens - got7[i] - (d == 7));
-                const string& base = best[x][y];
-                if ((int)base.size() + f5 + f7 <= room)
-                    return num.substr(0, i) + char('0' + d) + fill(room, base, f5, f7);
+                int left2 = max(0, twos - got2[i] - exp2[d]);
+                int left3 = max(0, threes - got3[i] - exp3[d]);
+                int left5 = max(0, fives - got5[i] - (d == 5));
+                int left7 = max(0, sevens - got7[i] - (d == 7));
+                const string& base = best[left2][left3];
+                int needed = (int)base.size() + left5 + left7;
+                if (needed <= room)
+                    return num.substr(0, i) + char('0' + d) + fill(room, base, left5, left7);
             }
         }
         const string& base = best[twos][threes];

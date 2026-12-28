@@ -21,16 +21,19 @@ class Solution {
             for (int y = 0; y <= threes; y++) {
                 best[x][y] = "";
                 if (x == 0 && y == 0) continue;
-                String choice = null;
+                // Try each digit in turn on the best string for what that digit leaves.
+                List<String> options = new ArrayList<>();
                 for (int d : digits23) {
                     int px = Math.max(0, x - exp2[d]), py = Math.max(0, y - exp3[d]);
                     if (px == x && py == y) continue;
                     char[] cs = (best[px][py] + (char) ('0' + d)).toCharArray();
                     Arrays.sort(cs);
-                    String cand = new String(cs);
-                    if (choice == null || cand.length() < choice.length()
-                            || (cand.length() == choice.length() && cand.compareTo(choice) < 0)) {
-                        choice = cand;
+                    options.add(new String(cs));
+                }
+                String choice = options.get(0);
+                for (String s : options) {
+                    if (s.length() < choice.length() || (s.length() == choice.length() && s.compareTo(choice) < 0)) {
+                        choice = s;
                     }
                 }
                 best[x][y] = choice;
@@ -58,13 +61,14 @@ class Solution {
             if (!zeroFree[i]) continue;
             int room = length - i - 1;
             for (int d = num.charAt(i) - '0' + 1; d <= 9; d++) {
-                int x = Math.max(0, twos - got2[i] - exp2[d]);
-                int y = Math.max(0, threes - got3[i] - exp3[d]);
-                int f5 = Math.max(0, fives - got5[i] - (d == 5 ? 1 : 0));
-                int f7 = Math.max(0, sevens - got7[i] - (d == 7 ? 1 : 0));
-                String base = best[x][y];
-                if (base.length() + f5 + f7 <= room) {
-                    return num.substring(0, i) + (char) ('0' + d) + fill(room, base, f5, f7);
+                int left2 = Math.max(0, twos - got2[i] - exp2[d]);
+                int left3 = Math.max(0, threes - got3[i] - exp3[d]);
+                int left5 = Math.max(0, fives - got5[i] - (d == 5 ? 1 : 0));
+                int left7 = Math.max(0, sevens - got7[i] - (d == 7 ? 1 : 0));
+                String base = best[left2][left3];
+                int needed = base.length() + left5 + left7;
+                if (needed <= room) {
+                    return num.substring(0, i) + (char) ('0' + d) + fill(room, base, left5, left7);
                 }
             }
         }

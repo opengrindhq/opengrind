@@ -23,14 +23,16 @@ function smallestNumber(num, t) {
                 best[x].push("");
                 continue;
             }
-            let choice = null;
+            // Try each digit in turn on the best string for what that digit leaves.
+            const options = [];
             for (const d of digits23) {
                 const px = Math.max(0, x - exp2[d]), py = Math.max(0, y - exp3[d]);
                 if (px === x && py === y) continue;
-                const cand = (best[px][py] + String(d)).split("").sort().join("");
-                if (choice === null || cand.length < choice.length || (cand.length === choice.length && cand < choice)) {
-                    choice = cand;
-                }
+                options.push((best[px][py] + String(d)).split("").sort().join(""));
+            }
+            let choice = options[0];
+            for (const s of options) {
+                if (s.length < choice.length || (s.length === choice.length && s < choice)) choice = s;
             }
             best[x].push(choice);
         }
@@ -59,12 +61,13 @@ function smallestNumber(num, t) {
         if (!zeroFree[i]) continue;
         const room = length - i - 1;
         for (let d = num.charCodeAt(i) - 48 + 1; d <= 9; d++) {
-            const x = Math.max(0, twos - got2[i] - exp2[d]);
-            const y = Math.max(0, threes - got3[i] - exp3[d]);
-            const f5 = Math.max(0, fives - got5[i] - (d === 5 ? 1 : 0));
-            const f7 = Math.max(0, sevens - got7[i] - (d === 7 ? 1 : 0));
-            const base = best[x][y];
-            if (base.length + f5 + f7 <= room) return num.slice(0, i) + String(d) + fill(room, base, f5, f7);
+            const left2 = Math.max(0, twos - got2[i] - exp2[d]);
+            const left3 = Math.max(0, threes - got3[i] - exp3[d]);
+            const left5 = Math.max(0, fives - got5[i] - (d === 5 ? 1 : 0));
+            const left7 = Math.max(0, sevens - got7[i] - (d === 7 ? 1 : 0));
+            const base = best[left2][left3];
+            const needed = base.length + left5 + left7;
+            if (needed <= room) return num.slice(0, i) + String(d) + fill(room, base, left5, left7);
         }
     }
     const base = best[twos][threes];
