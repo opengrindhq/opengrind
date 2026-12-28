@@ -19,8 +19,9 @@ public:
                 char front = word[k], back = word[n - 1 - k];
                 int key = front * 256 + back;
                 auto it = pool[node].next.find(key);
+                bool isNew = it == pool[node].next.end();
                 int child;
-                if (it == pool[node].next.end()) {
+                if (isNew) {
                     child = (int)pool.size();
                     pool.push_back(Node());
                     pool[node].next[key] = child;
@@ -29,7 +30,8 @@ public:
                 }
                 node = child;
                 // Each earlier word that stops here is both the start and the end of this word.
-                total += pool[node].ends;
+                long long ends = pool[node].ends;
+                total += ends;
             }
             pool[node].ends++;
         }
