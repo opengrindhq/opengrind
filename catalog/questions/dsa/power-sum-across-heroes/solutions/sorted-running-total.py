@@ -4,10 +4,11 @@ MOD = 10**9 + 7
 def sum_of_power(nums: list[int]) -> int:
     values = sorted(nums)
     total = 0
-    # running is the sum, over the weaker heroes, of each one's strength times 2 to the power of
-    # the number of heroes between it and the current hero.
-    running = 0
+    running = 0  # the weakest strength of every group of the heroes so far, added up
     for v in values:
-        total = (total + v * v % MOD * ((v + running) % MOD)) % MOD
+        square = v * v % MOD
+        weakest_sum = (running + v) % MOD  # v joins each of those groups, or stands alone
+        added = square * weakest_sum % MOD
+        total = (total + added) % MOD
         running = (2 * running + v) % MOD
     return total
