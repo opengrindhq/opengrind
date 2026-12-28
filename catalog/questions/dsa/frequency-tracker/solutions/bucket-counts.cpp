@@ -10,19 +10,21 @@ public:
 
     void add(int number) {
         int old = count[number];
+        int now = old + 1;
         if (old > 0) numbersWith[old]--;
-        count[number] = old + 1;
-        numbersWith[old + 1]++;
+        count[number] = now;
+        numbersWith[now]++;
     }
 
     void deleteOne(int number) {
         auto it = count.find(number);
         if (it == count.end()) return;
         int old = it->second;
+        int now = old - 1;
         numbersWith[old]--;
-        if (old > 1) {
-            it->second = old - 1;
-            numbersWith[old - 1]++;
+        if (now > 0) {
+            it->second = now;
+            numbersWith[now]++;
         } else {
             count.erase(it);
         }

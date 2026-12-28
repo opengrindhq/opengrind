@@ -5,19 +5,21 @@ class FrequencyTracker:
 
     def add(self, number):
         old = self.count.get(number, 0)
-        if old:
+        now = old + 1
+        if old > 0:
             self.numbers_with[old] -= 1
-        self.count[number] = old + 1
-        self.numbers_with[old + 1] = self.numbers_with.get(old + 1, 0) + 1
+        self.count[number] = now
+        self.numbers_with[now] = self.numbers_with.get(now, 0) + 1
 
     def delete_one(self, number):
         old = self.count.get(number, 0)
         if old == 0:
             return
+        now = old - 1
         self.numbers_with[old] -= 1
-        if old > 1:
-            self.count[number] = old - 1
-            self.numbers_with[old - 1] = self.numbers_with.get(old - 1, 0) + 1
+        if now > 0:
+            self.count[number] = now
+            self.numbers_with[now] = self.numbers_with.get(now, 0) + 1
         else:
             del self.count[number]
 
