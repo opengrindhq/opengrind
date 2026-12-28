@@ -34,7 +34,7 @@ The picture below does this for six digits that add up to 30. The bottom row sho
 
 ### Why this is the smallest
 
-Take any other number with `n` digits and the same sum, and find the first digit where it differs from ours. If that is the first digit, ours is already the smallest that can reach `k`.
+Take any other number with `n` digits and the same sum, and find the first digit where it differs from ours. If that is the first digit, ours is the smallest first digit that can still reach `k`, so the other one is larger.
 
 If it is a later digit, look at ours there. If it is 0, the other number's digit can only be larger. If it is above 0, every position after it in our number holds a 9. With a smaller digit there, the other number would fall short of `k`. So the other digit is larger either way, and so is the number. Making the best choice at each position and never undoing it is called a greedy method.
 
