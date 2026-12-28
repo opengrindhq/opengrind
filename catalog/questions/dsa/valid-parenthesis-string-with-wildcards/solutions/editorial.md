@@ -36,7 +36,7 @@ In any valid fill, the first bracket has one partner. We try every position it c
 
 ### Why counting isn't enough
 
-With one kind of bracket, you could track only the fewest and the most brackets that can be open. With three kinds that breaks. The picture below runs it on `(]XX`.
+With one kind of bracket and an even length, you could track only the fewest and the most brackets that can be open. With three kinds that breaks. The picture below runs it on `(]XX`.
 
 <figure data-figure="kinds-ignored"></figure>
 
