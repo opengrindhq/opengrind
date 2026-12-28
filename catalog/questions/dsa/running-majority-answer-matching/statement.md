@@ -1,10 +1,12 @@
-Each participant fills in one answer sheet covering `N` questions. Every answer is `1`, `2`, `3` or `4`, and `0` means the question was skipped. Sheets are processed in the order they are given.
+Each participant fills in one answer sheet covering `N` questions. Every answer is `1`, `2`, `3` or `4`, or `0` if the question was skipped. The sheets are added one at a time, in the order given.
 
-After each sheet is added, the correct answer for each question is the option chosen most often so far, counting every sheet added so far. Skipped answers are not choices. If two or more options are tied for most often, the correct answer is the one chosen most recently, meaning the option whose latest choice is in the latest sheet. A question with no choices yet has no correct answer.
+After each sheet is added, a question's **correct answer** is the option chosen most often in all the sheets added so far, this one included. A skip is not a choice. If several options are tied for most often, the correct answer is the one of them that was chosen most recently. A question nobody has answered yet has no correct answer.
 
-A sheet's score is the number of questions where its answer equals the correct answer at the moment that sheet has been added. A skipped question never scores.
+A sheet's **score** is the number of its answers that equal the correct answer at the moment the sheet is added. A skipped question never scores, and later sheets never change a score already given.
 
 Return the score of every sheet, in the order the sheets are given.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -14,5 +14,6 @@ def instant_scores(sheets: list[list[int]]) -> list[int]:
                 if counts[q][o] and (top == 0 or counts[q][o] > counts[q][top]):
                     top = o
             best[q] = top
-        result.append(sum(1 for q, a in enumerate(row) if a and a == best[q]))
+        score = sum(1 for q, a in enumerate(row) if a and a == best[q])
+        result.append(score)
     return result
