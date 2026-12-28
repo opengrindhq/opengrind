@@ -13,5 +13,6 @@ def sum_imbalance_numbers(nums: list[int]) -> int:
                 distinct += 1
                 if present[value + 1]:
                     adjacent += 1
-            total += distinct - 1 - adjacent
+            gaps = distinct - 1 - adjacent
+            total += gaps
     return total

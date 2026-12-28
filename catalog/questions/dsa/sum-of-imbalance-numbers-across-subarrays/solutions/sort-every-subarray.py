@@ -1,8 +1,10 @@
 def sum_imbalance_numbers(nums: list[int]) -> int:
     n = len(nums)
     total = 0
-    for i in range(n):
-        for j in range(i, n):
-            ordered = sorted(nums[i:j + 1])
-            total += sum(1 for a, b in zip(ordered, ordered[1:]) if b - a > 1)
+    for start in range(n):
+        for end in range(start, n):
+            ordered = sorted(nums[start:end + 1])
+            jumps = [b - a for a, b in zip(ordered, ordered[1:])]
+            gaps = sum(1 for jump in jumps if jump > 1)
+            total += gaps
     return total

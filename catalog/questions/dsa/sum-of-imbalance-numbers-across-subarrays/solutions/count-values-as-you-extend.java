@@ -14,7 +14,8 @@ class Solution {
                     if (present[value - 1]) adjacent++;
                     if (present[value + 1]) adjacent++;
                 }
-                total += distinct - 1 - adjacent;
+                int gaps = distinct - 1 - adjacent;
+                total += gaps;
             }
         }
         return (int) total;
