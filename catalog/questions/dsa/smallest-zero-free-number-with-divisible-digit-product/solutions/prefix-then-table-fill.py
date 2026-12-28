@@ -20,11 +20,12 @@ def smallest_number(num: str, t: int) -> str:
         for y in range(threes + 1):
             if x == 0 and y == 0:
                 continue
-            # Try each digit in turn on the best string for what that digit leaves.
+            # The digits that supply something still missing.
+            helpers = [d for d in (2, 3, 4, 6, 8, 9) if (x and exp2[d]) or (y and exp3[d])]
+            # Try each one on the best string for what it leaves.
             options = [
                 "".join(sorted(best[max(0, x - exp2[d])][max(0, y - exp3[d])] + str(d)))
-                for d in (2, 3, 4, 6, 8, 9)
-                if (x and exp2[d]) or (y and exp3[d])  # d supplies something still missing
+                for d in helpers
             ]
             choice = min(options, key=lambda s: (len(s), s))
             best[x][y] = choice
