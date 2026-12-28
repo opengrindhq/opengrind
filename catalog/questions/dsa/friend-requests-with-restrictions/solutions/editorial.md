@@ -2,7 +2,7 @@
 
 Friendships chain. Two people may be allowed to meet, yet their friends may not. So looking only at the two people in a request isn't enough.
 
-The picture below makes that mistake. Watch the last request: persons 3 and 1 are not a forbidden pair, but accepting them links 0 with 1.
+The picture below makes that mistake on a new example. Watch the last request: persons 3 and 1 are not a forbidden pair, but accepting them links 0 with 1.
 
 <figure data-figure="chain"></figure>
 

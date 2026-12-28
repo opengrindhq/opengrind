@@ -11,6 +11,8 @@ A request between two people who are already linked is accepted, because it link
 
 Return a list with one boolean per request, in order: `true` if it was accepted, `false` if it was refused.
 
+The picture shows the first example.
+
 <figure data-figure="question"></figure>
 
 ## Constraints
@@ -20,4 +22,4 @@ Return a list with one boolean per request, in order: `true` if it was accepted,
 - `restrictions[i].length == 2`, and `0 <= x, y <= n - 1` with `x != y`
 - `1 <= requests.length <= 1000`
 - `requests[j].length == 2`, and `0 <= u, v <= n - 1` with `u != v`
-- The same pair may appear more than once, in either order.
+- A pair may repeat, in either order, in both lists.
