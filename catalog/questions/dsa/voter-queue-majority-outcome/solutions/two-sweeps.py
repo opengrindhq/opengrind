@@ -1,20 +1,22 @@
 def election_outcome(queue: str) -> str:
     n = len(queue)
-    far = 2 * n + 5
+    far = float('inf')  # more than any real distance: no supporter on that side
     dist_b = [far] * n
     last_b = -1
     for i, c in enumerate(queue):
         if c == 'B':
             last_b = i
         if last_b >= 0:
-            dist_b[i] = i - last_b
+            gap_b = i - last_b
+            dist_b[i] = gap_b
     dist_a = [far] * n
     next_a = -1
     for i in range(n - 1, -1, -1):
         if queue[i] == 'A':
             next_a = i
         if next_a >= 0:
-            dist_a[i] = next_a - i
+            gap_a = next_a - i
+            dist_a[i] = gap_a
     a = b = 0
     for i, c in enumerate(queue):
         if c == 'A':

@@ -1,10 +1,16 @@
-Voters stand in a single row, numbered from 0 on the left. Each voter is `-` (neutral), `A` (a supporter of candidate A) or `B` (a supporter of candidate B). The row is given as a string `queue`.
+Voters stand in a row, numbered from 0 on the left. The string `queue` holds one character for each voter:
 
-Every second, each A supporter moves one place to the left and each B supporter moves one place to the right, all at the same time. Supporters can pass over voters and over each other, and nobody is blocked.
+- `A`: a supporter of candidate A
+- `B`: a supporter of candidate B
+- `-`: a neutral voter
 
-A neutral voter is won by whichever supporter reaches it first. The A supporter that counts is the nearest one standing to its right, and it needs as many seconds as the distance between them. The B supporter that counts is the nearest one standing to its left, and it needs the same. If only one side has a supporter, that side reaches the voter. If both arrive at the same moment, or neither side has a supporter, the voter stays neutral. Only the original supporters move; a voter who has been won does not move on.
+<figure data-figure="question"></figure>
 
-Return the outcome once every neutral voter has been decided: `A` if there are more A voters than B voters, `B` if there are more B voters, and `TIE` if the two counts are equal.
+Every second, all supporters move at the same time. Each A supporter moves one place left, and each B supporter moves one place right. They pass over other voters and each other, and walk off the end of the row.
+
+A neutral voter goes to the first supporter that reaches its position. If an A and a B reach it in the same second, it stays neutral for good. If no supporter ever reaches it, it stays neutral too. A voter that has been decided never changes, and it doesn't start moving.
+
+At the end, count the voters on each side, with the original supporters included. Return `A` if A has more, `B` if B has more, or `TIE` if the counts are equal.
 
 ## Constraints
 
