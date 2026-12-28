@@ -11,7 +11,7 @@ public:
         sort(ys.begin(), ys.end());
         ys.erase(unique(ys.begin(), ys.end()), ys.end());
         int m = ys.size();
-        // Fenwick layout over reversed ranks: a prefix of positions covers every second value at or above a threshold.
+        // Fenwick tree over places: the highest second value has place 1, so a threshold keeps places 1 to last.
         vector<int> tree(m + 1, -1);
         vector<int> byFirst(n);
         iota(byFirst.begin(), byFirst.end(), 0);
@@ -24,15 +24,17 @@ public:
         for (int i : order) {
             int x = queries[i][0], y = queries[i][1];
             while (p < n && nums1[byFirst[p]] >= x) {
-                int j = byFirst[p++];
+                int j = byFirst[p];
                 int value = nums1[j] + nums2[j];
-                int pos = m - (int)(lower_bound(ys.begin(), ys.end(), nums2[j]) - ys.begin());
-                for (; pos <= m; pos += pos & -pos) {
+                int place = m - (int)(lower_bound(ys.begin(), ys.end(), nums2[j]) - ys.begin());
+                for (int pos = place; pos <= m; pos += pos & -pos) {
                     tree[pos] = max(tree[pos], value);
                 }
+                p++;
             }
             int best = -1;
-            for (int pos = m - (int)(lower_bound(ys.begin(), ys.end(), y) - ys.begin()); pos > 0; pos -= pos & -pos) {
+            int last = m - (int)(lower_bound(ys.begin(), ys.end(), y) - ys.begin());
+            for (int pos = last; pos > 0; pos -= pos & -pos) {
                 best = max(best, tree[pos]);
             }
             answer[i] = best;
