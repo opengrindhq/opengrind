@@ -1,30 +1,39 @@
 class Solution {
     public boolean[] allUniqueInRanges(int[] nums, int[][] queries) {
         int n = nums.length;
-        int[] prev = new int[n];
-        HashMap<Integer, Integer> last = new HashMap<>();
+        Map<Integer, Integer> last = new HashMap<>();  // value -> the index it was last seen at
+        int[] prev = new int[n];  // prev[i] is the link of i: where nums[i] last appeared before i, or -1
         for (int i = 0; i < n; i++) {
-            prev[i] = last.getOrDefault(nums[i], -1);
+            int link = last.getOrDefault(nums[i], -1);
+            prev[i] = link;
             last.put(nums[i], i);
         }
-        List<int[]> table = new ArrayList<>();
+        List<int[]> table = new ArrayList<>();  // table.get(k)[i] is the largest link among the 2^k positions from i
         table.add(prev);
-        for (int k = 1; (1 << k) <= n; k++) {
-            int half = 1 << (k - 1);
-            int[] row = table.get(table.size() - 1);
-            int[] next = new int[n - (1 << k) + 1];
-            for (int i = 0; i < next.length; i++) next[i] = Math.max(row[i], row[i + half]);
-            table.add(next);
+        for (int size = 2; size <= n; size *= 2) {
+            int half = size / 2;
+            int[] below = table.get(table.size() - 1);
+            int[] row = new int[n - size + 1];
+            for (int start = 0; start < row.length; start++) {
+                int first = below[start];  // the block's first half
+                int second = below[start + half];  // its second half
+                row[start] = Math.max(first, second);
+            }
+            table.add(row);
         }
-        boolean[] res = new boolean[queries.length];
+        boolean[] answers = new boolean[queries.length];
         for (int q = 0; q < queries.length; q++) {
             int l = queries[q][0], r = queries[q][1];
-            int len = r - l + 1;
-            int j = 0;
-            while ((1 << (j + 1)) <= len) j++;
-            int top = Math.max(table.get(j)[l], table.get(j)[r - (1 << j) + 1]);
-            res[q] = top < l;
+            int length = r - l + 1;
+            int k = 0;
+            while ((1 << (k + 1)) <= length) k++;
+            int span = 1 << k;  // the largest power of two that fits
+            int tail = r - span + 1;  // the second block ends at r
+            int front = table.get(k)[l];
+            int back = table.get(k)[tail];
+            int top = Math.max(front, back);
+            answers[q] = top < l;  // every link leaves the range
         }
-        return res;
+        return answers;
     }
 }
