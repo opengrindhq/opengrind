@@ -1,10 +1,12 @@
-A one-way road has points numbered from `1` to `n`. A taxi starts at point `1` and can only move toward point `n`.
+A one-way road has points numbered from `1` to `n`. A taxi starts at point `1` and only drives toward point `n`.
 
-Passengers are listed in `rides`, where `rides[i] = [start, end, tip]`. Passenger `i` wants to travel from point `start` to point `end` and pays a tip of `tip` dollars on top of the distance. Carrying them earns `end - start + tip` dollars.
+Passengers are waiting along the road. Each entry `rides[i] = [start, end, tip]` is one passenger, going from point `start` to point `end`. Carrying them earns `end - start + tip` dollars: the distance, plus the tip.
 
-The taxi can carry only one passenger at a time. It may drop a passenger at a point and pick up another passenger at that same point. The taxi does not have to carry every passenger.
+<figure data-figure="question"></figure>
 
-Return the most money the taxi can earn.
+The taxi carries at most one passenger at a time. It can drop off one passenger and pick up another at the same point. It can turn passengers down, and drive any stretch empty for no pay.
+
+Return the most money the taxi can earn. The rides come in no particular order, and two of them may be the same. The total can be larger than a 32-bit integer holds.
 
 ## Constraints
 
