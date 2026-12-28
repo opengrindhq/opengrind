@@ -12,7 +12,7 @@ That rule asks the same question about smaller piles, so a function can call its
 
 It is correct, because every move that could matter is tried. But the same pile is reached by many orders of moves. Taking 1 and then 2 leaves the same coins as taking 2 and then 1.
 
-Here only the pile of 1 is worked out twice. But with takes of 1, 2 and 3, 20 coins need about 39,000 calls, and 40 coins need about 660 million. Each pile asks about up to three others, so the time is O(3ⁿ) at most. The calls go `n` deep, which is O(n) space.
+Here the only repeat that costs any work is the pile of 1. But with takes of 1, 2 and 3, 20 coins need about 39,000 calls, and 40 coins need about 660 million. Each pile asks about up to three others, so the time is O(3ⁿ) at most. The calls go `n` deep, which is O(n) space.
 
 ## Fill the answers from zero up
 
