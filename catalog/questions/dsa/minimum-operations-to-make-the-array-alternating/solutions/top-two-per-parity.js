@@ -4,7 +4,7 @@
  */
 function minimumOperations(nums) {
     const n = nums.length;
-    const size = [Math.ceil(n / 2), Math.floor(n / 2)];  // how many positions each parity has
+    const sizes = [Math.ceil(n / 2), Math.floor(n / 2)];  // how many positions each parity has
     const top = [];
     for (let p = 0; p < 2; p++) {
         const counts = new Map();
@@ -16,9 +16,10 @@ function minimumOperations(nums) {
     let result = n;
     for (const [evenValue, evenCount] of top[0]) {
         for (const [oddValue, oddCount] of top[1]) {
-            if (evenValue !== oddValue) {
-                result = Math.min(result, (size[0] - evenCount) + (size[1] - oddCount));
-            }
+            const evenChanges = sizes[0] - evenCount;
+            const oddChanges = sizes[1] - oddCount;
+            const changes = evenChanges + oddChanges;
+            if (evenValue !== oddValue) result = Math.min(result, changes);
         }
     }
     return result;

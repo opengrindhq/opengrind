@@ -4,7 +4,7 @@ import java.util.Map;
 class Solution {
     public int minimumOperations(int[] nums) {
         int n = nums.length;
-        int[] size = {(n + 1) / 2, n / 2};
+        int[] sizes = {(n + 1) / 2, n / 2};
         // The two most common values at each parity, and how often each occurs. Missing slots hold -1 and 0.
         int[][] topValue = new int[2][2];
         int[][] topCount = new int[2][2];
@@ -26,13 +26,15 @@ class Solution {
                 }
             }
         }
-        int best = n;
+        int result = n;
         for (int a = 0; a < 2; a++) {
             for (int b = 0; b < 2; b++) {
-                if (topValue[0][a] == topValue[1][b]) continue;
-                best = Math.min(best, (size[0] - topCount[0][a]) + (size[1] - topCount[1][b]));
+                int evenChanges = sizes[0] - topCount[0][a];
+                int oddChanges = sizes[1] - topCount[1][b];
+                int changes = evenChanges + oddChanges;
+                if (topValue[0][a] != topValue[1][b]) result = Math.min(result, changes);
             }
         }
-        return best;
+        return result;
     }
 }
