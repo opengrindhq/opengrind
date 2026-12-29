@@ -5,11 +5,14 @@ using namespace std;
 class Solution {
 public:
     long long minWindowSum(vector<int>& arr, int k) {
-        long long total = 0;
-        for (int i = 0; i < k; i++) total += arr[i];
-        long long best = total;
+        long long first = 0;  // the only group added up in full
+        for (int j = 0; j < k; j++) first += arr[j];
+        long long total = first;
+        long long best = first;
         for (int i = k; i < (int)arr.size(); i++) {
-            total += arr[i] - arr[i - k];
+            int entering = arr[i];
+            int leaving = arr[i - k];
+            total += entering - leaving;
             best = min(best, total);
         }
         return best;
