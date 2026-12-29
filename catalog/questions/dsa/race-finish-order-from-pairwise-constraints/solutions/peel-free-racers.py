@@ -1,21 +1,21 @@
 def finish_order(n: int, pairs: list[list[int]]) -> list[int]:
-    adj = [[] for _ in range(n)]
-    indeg = [0] * n
+    behind = [[] for _ in range(n)]
+    ahead = [0] * n
     for a, b in pairs:
-        adj[a].append(b)
-        indeg[b] += 1
-    free = [i for i in range(n) if indeg[i] == 0]
+        behind[a].append(b)
+        ahead[b] += 1
+    free = [i for i in range(n) if ahead[i] == 0]
     forced = True
     order = []
     while free:
         if len(free) > 1:
             forced = False
-        node = free.pop()
-        order.append(node)
-        for nxt in adj[node]:
-            indeg[nxt] -= 1
-            if indeg[nxt] == 0:
-                free.append(nxt)
+        racer = free.pop()
+        order.append(racer)
+        for later in behind[racer]:
+            ahead[later] -= 1
+            if ahead[later] == 0:
+                free.append(later)
     if len(order) < n:
         return [0, -1, -1]
     if not forced:
