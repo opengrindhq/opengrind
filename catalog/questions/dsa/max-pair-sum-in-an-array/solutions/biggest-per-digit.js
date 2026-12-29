@@ -10,8 +10,12 @@ function maxSum(nums) {
         for (let rest = x; rest > 0; rest = Math.floor(rest / 10)) {
             digit = Math.max(digit, rest % 10);
         }
-        if (biggest[digit] > 0) best = Math.max(best, biggest[digit] + x);
-        biggest[digit] = Math.max(biggest[digit], x);
+        const partner = biggest[digit];
+        if (partner > 0) {
+            const total = partner + x;
+            best = Math.max(best, total);
+        }
+        biggest[digit] = Math.max(partner, x);
     }
     return best;
 }
