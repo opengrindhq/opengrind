@@ -1,6 +1,12 @@
-Given a list of integers `arr`, you may make moves. In one move, remove a contiguous block of the current list that is a palindrome: it reads the same forwards and backwards. A single value counts as a palindrome. After a removal, the values on either side close up the gap.
+You are given a list of integers `arr`. In one move, you remove a block of neighbouring values that is a palindrome, which means it reads the same forwards and backwards. A single value counts as a palindrome.
 
-Return the fewest moves needed to remove every value of `arr`.
+After a move the gap closes, so the values on its two sides become neighbours.
+
+Return the fewest moves that remove every value of `arr`.
+
+<figure data-figure="question"></figure>
+
+Values can repeat.
 
 ## Constraints
 
