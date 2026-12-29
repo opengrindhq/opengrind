@@ -4,7 +4,7 @@ class Solution {
         int left = 0, right = directions.length();
         while (left < right && directions.charAt(left) == 'L') left++;
         while (right > left && directions.charAt(right - 1) == 'R') right--;
-        // Every moving car left in the middle takes part in exactly one collision.
+        // Every moving car left in the middle crashes once, stops, and adds 1.
         int count = 0;
         for (int i = left; i < right; i++)
             if (directions.charAt(i) != 'S') count++;
