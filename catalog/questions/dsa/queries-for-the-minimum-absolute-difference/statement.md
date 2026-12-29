@@ -1,6 +1,6 @@
 You get a list of integers, `nums`, and a list of queries. Each query is a pair `[l, r]`. It names a window of the list: the entries from index `l` to index `r`, both included.
 
-For each query, take the entries of its window that hold different values, and find the two whose values are closest. The answer is the difference between those two values, always positive.
+For each query, look at the different values in its window and find the two that are closest. The answer is their difference, which is always positive.
 
 If every entry in the window holds the same value, the answer is -1.
 
