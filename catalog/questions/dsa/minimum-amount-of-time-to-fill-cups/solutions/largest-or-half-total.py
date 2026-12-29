@@ -1,2 +1,8 @@
 def fill_cups(amount: list[int]) -> int:
-    return max(max(amount), (sum(amount) + 1) // 2)
+    biggest = max(amount)
+    total = 0
+    for cups in amount:
+        total += cups
+    half = (total + 1) // 2
+    seconds = max(biggest, half)
+    return seconds
