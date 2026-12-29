@@ -1,8 +1,12 @@
-A chessboard has 50 columns and 50 rows. A cell is named by its column `x` and its row `y`, both from `0` to `49`. A knight stands on one cell and pawns stand on other cells. You get the knight's cell as `kx` and `ky`, and `positions`, where each `[x, y]` is a pawn's cell.
+A chessboard has 50 columns and 50 rows. A cell is named by its column `x` and its row `y`, both from `0` to `49`. A knight starts at `(kx, ky)`, and each `[x, y]` in `positions` is the cell of a pawn.
 
-Two players, Ada and Ben, take turns, and Ada goes first. On a turn, the player picks any pawn still on the board and captures it. The knight moves to that pawn by the fewest knight moves possible from the knight's current cell. The knight may pass over other pawns without taking them. Only the picked pawn is removed.
+Ada and Ben take turns, and Ada goes first. On a turn, the player picks any pawn still on the board, and the knight captures it. The knight goes from its current cell to that pawn in the fewest knight moves possible, and stays there. It may pass over other pawns on the way without capturing them.
 
-The game ends when no pawns are left. Ada wants the total number of knight moves made by both players to be as large as possible. Ben wants that total to be as small as possible. Return the total that Ada can secure when both players play their best.
+The game ends when no pawns are left. Ada wants the total number of knight moves, over both players' turns, to be as large as possible. Ben wants it to be as small as possible. Return the total when both play their best.
+
+A knight move goes two cells along a row or a column and one cell to the side, and must land on the board.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
