@@ -1,8 +1,12 @@
-You are given a string `s` made of decimal digits. Reading `s` backwards gives the same string, so it is a palindrome.
+You are given a string `s` of decimal digits. It is a palindrome: it reads the same from left to right and from right to left.
 
-Find a palindrome that is greater than `s`, is built from exactly the same digits with the same repeat counts, and is as small as possible. The answer may begin with `0`.
+Rearrange its digits to make another palindrome that is greater than `s`. If there are several, return the smallest of them.
 
-When no palindrome of that kind exists, the answer is the empty string.
+<figure data-figure="question"></figure>
+
+Use every digit of `s`, each as many times as it appears in `s`. The answer has the same length as `s`, and it may begin with `0`.
+
+If no greater palindrome can be made, return the empty string.
 
 ## Constraints
 

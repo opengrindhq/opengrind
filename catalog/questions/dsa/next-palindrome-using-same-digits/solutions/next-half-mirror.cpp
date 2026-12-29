@@ -7,17 +7,22 @@ public:
     string nextPalindrome(string s) {
         int n = s.size();
         int m = n / 2;
+        string middle = (n % 2) ? s.substr(m, 1) : string();
         string left = s.substr(0, m);
-        string mid = (n % 2) ? s.substr(m, 1) : string();
-        int i = (int)left.size() - 2;
-        while (i >= 0 && left[i] >= left[i + 1]) i--;
+        int last = m - 1;
+        int tail = last;
+        int i = tail - 1;
+        while (i >= 0 && left[i] >= left[tail]) {
+            tail = i;
+            i--;
+        }
         if (i < 0) return "";
-        int j = (int)left.size() - 1;
+        int j = last;
         while (left[j] <= left[i]) j--;
         swap(left[i], left[j]);
-        reverse(left.begin() + i + 1, left.end());
+        reverse(left.begin() + tail, left.end());
         string right = left;
         reverse(right.begin(), right.end());
-        return left + mid + right;
+        return left + middle + right;
     }
 };

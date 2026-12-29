@@ -12,4 +12,7 @@ def next_palindrome(s: str) -> str:
         j -= 1
     half[i], half[j] = half[j], half[i]
     half[i + 1:] = reversed(half[i + 1:])
-    return ''.join(half) + ''.join(reversed(half[:n // 2]))
+    made = list(half)
+    for k in range(n // 2 - 1, -1, -1):
+        made.append(half[k])
+    return ''.join(made)
