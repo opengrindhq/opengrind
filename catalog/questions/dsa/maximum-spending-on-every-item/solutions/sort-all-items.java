@@ -2,13 +2,18 @@ class Solution {
     public long maxSpending(int[][] values) {
         int count = 0;
         for (int[] row : values) count += row.length;
-        long[] prices = new long[count];
+        int[] ordered = new int[count];
         int k = 0;
         for (int[] row : values)
-            for (int v : row) prices[k++] = v;
-        Arrays.sort(prices);
+            for (int value : row) ordered[k++] = value;
+        Arrays.sort(ordered);
         long total = 0;
-        for (int i = 0; i < count; i++) total += prices[i] * (i + 1);
+        long day = 0;
+        for (int value : ordered) {
+            day++; // smallest value on day 1
+            long paid = value * day;
+            total += paid;
+        }
         return total;
     }
 }
