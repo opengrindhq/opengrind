@@ -1,4 +1,4 @@
-Take a lowercase string `word`, indexed from 0.
+You are given a lowercase string `word`.
 
 Two letters clash when they are equal, or when they sit next to each other in the alphabet. So `c` clashes with `b`, `c` and `d`. The alphabet does not wrap around, so `z` never clashes with `a`.
 
