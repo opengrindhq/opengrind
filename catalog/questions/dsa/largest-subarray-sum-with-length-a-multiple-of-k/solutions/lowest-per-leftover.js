@@ -6,10 +6,12 @@ function maxSubarraySum(nums, k) {
   for (let position = 1; position <= nums.length; position++) {
     prefix += nums[position - 1];
     const leftover = position % k;
-    if (lowest[leftover] !== Infinity) {
-      best = Math.max(best, prefix - lowest[leftover]);
+    const before = lowest[leftover];
+    if (before !== Infinity) {
+      const total = prefix - before;  // the best piece that ends here
+      best = Math.max(best, total);
     }
-    lowest[leftover] = Math.min(lowest[leftover], prefix);
+    lowest[leftover] = Math.min(before, prefix);
   }
   return best;
 }
