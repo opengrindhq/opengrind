@@ -24,7 +24,7 @@ The picture below runs this on the first example. Watch hamster 2: the bucket pl
 
 If a hamster sits there, or the row ends, the bucket has to go before. If that isn't possible either, this hamster can never be fed, and the answer is `-1`.
 
-Our earlier choices can't cause that. It happens only when neither neighbour is an empty spot in the row we were given. The next picture shows both cases.
+Our earlier choices can't cause that. It happens only when neither neighbour is an empty spot in the row we were given. The next picture has a bucket that must go before its hamster, then a hamster nothing can feed.
 
 <figure data-figure="no-room"></figure>
 
