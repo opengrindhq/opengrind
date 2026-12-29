@@ -33,15 +33,17 @@ def _own_drawer():
 os.register_at_fork(after_in_child=_own_drawer)
 
 
-def sketch(fig, at=None, values=None, figures=(), wide=False, label=None, facts=None):
+def sketch(fig, at=None, values=None, figures=(), wide=False, label=None, facts=None, words=False):
     """A figure drawn as the board draws it, by the board's own engine (sketch.mjs): {svg, width, stages, problems}. Every
     stage in one SVG, an element shown at some stages only tagged with data-in and data-out (docs/mac/modules/board.md, the
     reading page); with at, a reveal group's id, the figure as it stands at that group, in the whole figure's frame; wide, for a
     page with no map beside it, lets a figure be wider than the text's column.
+    With words, the drawing is named by the figure's own caption, and the answer has its caption and alt too, their values
+    filled in as the picture's are; one that can't be filled is a problem, with no svg.
     One Node process serves the whole run; a figure drawn once is not drawn again."""
     global _drawer
     request = {"figure": fig, "id": "f" + hashlib.sha1(json.dumps([fig, at] + [True] * wide, sort_keys=True).encode()).hexdigest()[:8],
-               "label": label or text(fig, fig.get("caption") or fig.get("title") or fig["id"], (values or {}).get("estimateTexts") or {}), **({"at": at} if at else {}), **({"wide": True} if wide else {}),
+               **({"words": True} if words else {"label": label or text(fig, fig.get("caption") or fig.get("title") or fig["id"], (values or {}).get("estimateTexts") or {})}), **({"at": at} if at else {}), **({"wide": True} if wide else {}),
                **({"values": values} if values else {}), **({"figures": list(figures)} if figures else {}),
                **({"facts": facts} if facts else {})}
     key = json.dumps(request, sort_keys=True)
@@ -65,17 +67,17 @@ def sketch(fig, at=None, values=None, figures=(), wide=False, label=None, facts=
         return _sketches[key]
 
 
-def sketch_run(board, fig=None, run=None, label=None):
+def sketch_run(board, fig=None, run=None, label=None, words=False):
     """A run drawn at every step by the board's own engine (page/run.js): {svg, width, stages, problems}, each step a stage of
     one SVG as sketch gives them. board is what the board reads for the question (build.board_of: its facts, figures and
     recorded runs). fig, a written figure bound to a run (data.run); without it, run, {solution, test}: the run view code makes
-    by rule."""
+    by rule. words, for a written figure: as sketch takes it."""
     global _drawer
     if fig is None and run is None:
         raise ValueError("sketch_run needs a figure bound to a run, or a run")
     key_of = fig if fig is not None else run
     request = {"id": "r" + hashlib.sha1(json.dumps([key_of, board.get("facts", {}).get("example")], sort_keys=True).encode()).hexdigest()[:8],
-               "label": label or (fig or {}).get("caption") or (fig or {}).get("title") or (fig or run).get("id") or run["solution"],
+               **({"words": True} if words else {"label": label or (fig or {}).get("caption") or (fig or {}).get("title") or (fig or run).get("id") or run["solution"]}),
                "facts": board.get("facts") or {}, "runs": board.get("runs") or [], "figures": board.get("figures") or [],
                **({"values": board["values"]} if board.get("values") else {}),
                **({"figure": fig} if fig is not None else {"run": run})}
