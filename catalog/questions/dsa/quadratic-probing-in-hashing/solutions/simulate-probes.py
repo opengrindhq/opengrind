@@ -5,7 +5,8 @@ def quadratic_probe_table(n: int, keys: list[int]) -> list[int]:
         tried = set()
         i = 0
         while True:
-            slot = (home + i * i) % n
+            jump = i * i
+            slot = (home + jump) % n
             if slot in tried:
                 break
             tried.add(slot)
