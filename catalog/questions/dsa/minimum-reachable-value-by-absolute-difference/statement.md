@@ -1,6 +1,8 @@
-Given two integers `A` and `B`, you may apply this operation any number of times, including none: replace `A` with the absolute difference `|A - B|`.
+You are given two integers, `A` and `B`. `A` is never negative, but `B` can be. One operation replaces `A` with the absolute difference `|A - B|`. `B` never changes.
 
-Return the smallest value `A` can reach by applying the operation zero or more times.
+You may apply the operation as many times as you like, or not at all. Return the smallest value `A` can have at any point, its starting value included.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
