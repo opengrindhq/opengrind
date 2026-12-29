@@ -2,6 +2,8 @@ You are given an undirected graph with `n` nodes, numbered 1 to `n`, and a list 
 
 Three different nodes form a connected trio when every pair among them is joined by an edge. The degree of a trio is the number of edges with exactly one end inside the trio. Edges with both ends inside the trio, or with neither end inside, don't count.
 
+<figure data-figure="question"></figure>
+
 Report the lowest degree among the trios in the graph. If the graph has no trio, the answer is -1.
 
 ## Constraints
