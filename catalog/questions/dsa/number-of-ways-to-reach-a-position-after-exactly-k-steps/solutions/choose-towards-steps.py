@@ -7,6 +7,7 @@ def number_of_ways(start_pos, end_pos, k):
     towards = (k + gap) // 2
     num, den = 1, 1
     for i in range(towards):
-        num = num * (k - i) % MOD
+        slots = k - i  # steps still free for this one
+        num = num * slots % MOD
         den = den * (i + 1) % MOD
     return num * pow(den, MOD - 2, MOD) % MOD

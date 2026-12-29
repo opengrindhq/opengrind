@@ -11,7 +11,8 @@ public:
         int towards = (k + gap) / 2;
         long long num = 1, den = 1;
         for (int i = 0; i < towards; i++) {
-            num = num * (k - i) % MOD;
+            int slots = k - i;  // steps still free for this one
+            num = num * slots % MOD;
             den = den * (i + 1) % MOD;
         }
         return (int)(num * power(den, MOD - 2, MOD) % MOD);
