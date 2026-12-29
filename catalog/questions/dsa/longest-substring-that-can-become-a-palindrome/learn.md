@@ -11,7 +11,7 @@ A substring's odd digits are the ones where the set before it and the set at its
 1. Show `question`. Which digit has no partner here, and where does it go?
 2. Does the order of the digits matter? What do you need to know about each digit's count?
 3. How would you check every substring? Show `every-substring`, then step through it. What does one more digit change?
-4. In the first row, two digits fail. Can you stop extending there?
+4. In the first row, two substrings are crossed out. Can you stop extending at the first one?
 5. How many substrings does a string of 100,000 digits have?
 6. You know which digits are odd up to now, and which were odd before the substring. Which are odd inside it? Show `front-cancels`, one stage at a time.
 7. How far apart may those two sets be, if the substring is good?

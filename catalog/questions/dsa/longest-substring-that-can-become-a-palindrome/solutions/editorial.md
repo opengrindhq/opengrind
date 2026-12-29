@@ -28,7 +28,7 @@ That gives the rule. A substring is good when the set before it and the set at i
 
 So keep a map from each set to the first place it came up. For each digit read, look up the current set and the ten sets one digit apart. Take the earliest place found, and subtract it from the current place.
 
-In the picture below, each row on the left is the set after that many digits. The same row on the right holds the substrings that start there. Watch each column: rows above the green cell differ in two digits, and cells below it are shorter.
+In the picture below, each row on the left is the set after that many digits. The same row on the right holds the substrings that start there. Watch each column: rows above the green cell differ in two or more digits, and cells below it are shorter.
 
 <figure data-figure="running-odds"></figure>
 
