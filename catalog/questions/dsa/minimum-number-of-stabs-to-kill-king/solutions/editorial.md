@@ -38,7 +38,7 @@ The first stab from a health must be one of the allowed ones. After it, the best
 
 ### Why not stop at the first factor?
 
-The loop could stop as soon as some `d` divides the health. The picture below follows that rule from 30, the test `trap-30`.
+A quicker rule: divide by the first `d` that works, and take 1 away only when none does. The picture below follows it from 30, the test `trap-30`.
 
 <figure data-figure="first-factor"></figure>
 
