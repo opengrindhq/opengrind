@@ -9,8 +9,10 @@ public:
         int bestCover = 0;
         for (const vector<int>& t : transactions) {
             int cost = t[0], cashback = t[1];
-            totalLoss += max(0, cost - cashback);
-            bestCover = max(bestCover, min(cost, cashback));
+            int loss = max(0, cost - cashback);  // gone for good
+            int cover = min(cost, cashback);  // needed on hand, then paid back
+            totalLoss += loss;
+            bestCover = max(bestCover, cover);
         }
         return totalLoss + bestCover;
     }
