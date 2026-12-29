@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <vector>
 using namespace std;
 
@@ -9,15 +10,18 @@ public:
         int sizes1[2] = {0, 0}, sizes2[2] = {0, 0};
         for (int c : colour1) sizes1[c]++;
         for (int c : colour2) sizes2[c]++;
-        // Joining i to a node of the other tree counts that node's odd-distance class, so the larger class wins.
-        int bestPartner = max(sizes2[0], sizes2[1]);
+        // Joining i to a node of the second tree counts the group that node is not in. So join the smaller group.
+        int bestGain = max(sizes2[0], sizes2[1]);
         vector<int> answer(colour1.size());
-        for (size_t i = 0; i < colour1.size(); i++) answer[i] = sizes1[colour1[i]] + bestPartner;
+        for (size_t i = 0; i < colour1.size(); i++) {
+            int own = sizes1[colour1[i]];
+            answer[i] = own + bestGain;
+        }
         return answer;
     }
 
 private:
-    // Colours each node 0 or 1 so that every edge joins two different colours. Node 0 gets colour 0.
+    // Gives each node group 0 or 1 so that every edge joins the two groups. Node 0 is in group 0.
     static vector<int> colourTree(const vector<vector<int>>& edges) {
         int n = (int)edges.size() + 1;
         vector<vector<int>> adj(n);
