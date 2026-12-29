@@ -1,4 +1,10 @@
-You get `nums`, a list of strings made only of digits, and a string `target` made only of digits. Count the ordered pairs of different positions `(i, j)` where `nums[i]` followed directly by `nums[j]` spells `target`. A position cannot pair with itself, but two different positions may hold the same text.
+You get `nums`, a list of strings, and a string `target`. All of them are made only of digits.
+
+Count the ordered pairs of different positions `(i, j)` where `nums[i]` followed directly by `nums[j]` spells `target`. Return that count, or 0 when no pair works.
+
+Order matters: `(i, j)` and `(j, i)` are two pairs. A position can't pair with itself, but texts can repeat, and two positions holding the same text can form a pair.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
