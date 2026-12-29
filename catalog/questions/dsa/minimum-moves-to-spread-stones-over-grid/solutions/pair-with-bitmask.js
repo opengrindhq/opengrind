@@ -1,6 +1,6 @@
 function minimumMoves(grid) {
-    const spare = [];
-    const empty = [];
+    const spare = [];  // one entry per extra stone, at the cell it sits in
+    const empty = [];  // cells with no stone
     for (let r = 0; r < 3; r++) {
         for (let c = 0; c < 3; c++) {
             for (let extra = 1; extra < grid[r][c]; extra++) spare.push([r, c]);
@@ -8,20 +8,25 @@ function minimumMoves(grid) {
         }
     }
     const k = empty.length;
+    // best[mask]: fewest moves to fill exactly the empty cells in mask, using the first few spare stones.
     const best = new Array(1 << k).fill(Infinity);
     best[0] = 0;
     for (let mask = 0; mask < (1 << k); mask++) {
         if (best[mask] === Infinity) continue;
-        let placed = 0;
-        for (let b = mask; b; b &= b - 1) placed++;
-        if (placed >= spare.length) continue;
-        const [sr, sc] = spare[placed];
+        let i = 0;  // the next spare stone to place: one for each bit set in mask
+        for (let b = mask; b; b &= b - 1) i++;
+        if (i >= spare.length) continue;
+        const [sr, sc] = spare[i];
         for (let j = 0; j < k; j++) {
-            if (mask & (1 << j)) continue;
-            const [er, ec] = empty[j];
-            const cost = best[mask] + Math.abs(sr - er) + Math.abs(sc - ec);
-            const next = mask | (1 << j);
-            if (cost < best[next]) best[next] = cost;
+            if (!((mask >> j) & 1)) {
+                const [er, ec] = empty[j];
+                const nxt = mask | (1 << j);
+                const moves = Math.abs(sr - er) + Math.abs(sc - ec);
+                const total = best[mask] + moves;
+                const held = best[nxt];
+                const kept = Math.min(held, total);
+                best[nxt] = kept;
+            }
         }
     }
     return best[(1 << k) - 1];

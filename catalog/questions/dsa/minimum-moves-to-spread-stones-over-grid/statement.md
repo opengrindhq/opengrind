@@ -1,11 +1,15 @@
-A 3 by 3 grid holds exactly 9 stones. Cell `(r, c)` is the cell in row `r` and column `c`, counting from 0, and it holds `grid[r][c]` stones. Several stones can share a cell.
+A 3 by 3 grid holds exactly 9 stones. Rows and columns count from 0, and cell `(r, c)` holds `grid[r][c]` stones. A cell can hold several stones or none.
 
-In one move you take a single stone out of its cell and put it into a cell that shares a side with it. Each move carries one stone one cell.
+In one move, you take one stone and put it in a cell that shares a side with its own.
 
-Return the fewest moves needed so that every cell ends up with exactly one stone.
+Return the fewest moves needed so that every cell holds exactly one stone. If every cell already does, return 0.
+
+The picture shows the fourth example at the start, beside the goal.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `grid.length == 3` and `grid[i].length == 3`
 - `0 <= grid[i][j] <= 9`
-- The stones in the grid add up to 9.
+- The numbers in `grid` add up to 9

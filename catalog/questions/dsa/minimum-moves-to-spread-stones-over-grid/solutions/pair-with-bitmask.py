@@ -6,22 +6,24 @@ def minimum_moves(grid: list[list[int]]) -> int:
             spare += [(r, c)] * (grid[r][c] - 1)
             if grid[r][c] == 0:
                 empty.append((r, c))
-    # best[mask]: fewest moves to fill the empty cells in mask with the first popcount(mask) spare stones.
     k = len(empty)
-    best = [float("inf")] * (1 << k)
+    INF = float("inf")
+    # best[mask]: fewest moves to fill exactly the empty cells in mask, using the first few spare stones.
+    best = [INF] * (1 << k)
     best[0] = 0
     for mask in range(1 << k):
-        if best[mask] == float("inf"):
+        if best[mask] == INF:
             continue
         i = bin(mask).count("1")  # the next spare stone to place
         if i >= len(spare):
             continue
+        sr, sc = spare[i]
         for j in range(k):
-            if mask & (1 << j):
-                continue
-            (sr, sc), (er, ec) = spare[i], empty[j]
-            cost = best[mask] + abs(sr - er) + abs(sc - ec)
-            nxt = mask | (1 << j)
-            if cost < best[nxt]:
-                best[nxt] = cost
+            if not (mask >> j) & 1:
+                er, ec = empty[j]
+                nxt = mask | (1 << j)
+                moves = abs(sr - er) + abs(sc - ec)
+                total = best[mask] + moves
+                held = best[nxt]
+                best[nxt] = kept = min(held, total)
     return int(best[(1 << k) - 1])
