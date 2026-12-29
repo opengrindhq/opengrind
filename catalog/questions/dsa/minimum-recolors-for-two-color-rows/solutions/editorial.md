@@ -44,4 +44,4 @@ K is the most common color, but most of the K balls sit at odd positions. A coun
 
 ### Cost
 
-Reading a row takes `m` steps, and trying the pairs takes 26² steps. For `n` rows the time is O(n × (m + 26²)), about 1.5 million steps at the largest size. The counts are two lists of 26 numbers, so the space is O(26), which does not grow with the grid.
+Reading a row of `m` balls takes `m` steps, and trying the pairs takes 26² steps. For `n` rows the time is O(n × (m + 26²)), about 1.5 million steps at the largest size. The counts are two lists of 26 numbers, so the space is O(26), which does not grow with the grid.

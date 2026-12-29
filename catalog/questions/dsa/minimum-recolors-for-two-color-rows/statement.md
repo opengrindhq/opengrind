@@ -1,4 +1,4 @@
-You are given `grid`, a grid of balls with `n` rows and `m` columns. Each ball has one of 26 colors, written as a capital letter from A to Z.
+You are given `grid`, `n` rows of balls. Rows can have different lengths. Each ball has one of 26 colors, written as a capital letter from A to Z.
 
 <figure data-figure="question"></figure>
 
@@ -14,5 +14,5 @@ Return the smallest number of balls you must recolor. It is 0 when every row alr
 ## Constraints
 
 - `1 <= n <= 2000`
-- `1 <= m <= 50`
+- `1 <= balls in a row <= 50`
 - Each ball is one capital letter from A to Z.
