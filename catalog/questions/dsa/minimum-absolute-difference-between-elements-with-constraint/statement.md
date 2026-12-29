@@ -1,4 +1,4 @@
-You have a list `nums` of whole numbers and a whole number `x`.
+You have a list `nums` of whole numbers and a whole number `x`. Values can repeat.
 
 Two positions `i` and `j` form a pair when they are at least `x` apart, that is `abs(i - j) >= x`. A position never pairs with itself, even when `x` is `0`.
 
