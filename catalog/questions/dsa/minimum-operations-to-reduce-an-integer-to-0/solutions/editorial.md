@@ -2,7 +2,7 @@
 
 There are many ways down. A move can be any power of 2, up or down, and nothing on the number says which one is best.
 
-We could search. Try every move from `n`, then every move from those numbers, until one of them is 0. Each number has dozens of moves worth trying, so the search grows quickly. We want to pick each move without looking ahead.
+We could search. Try every move from `n`, then every move from those numbers, until one of them is 0. Each number has about 36 moves worth trying, and there can be a few hundred thousand numbers to try them from. That is millions of moves for one answer. We want to pick each move without looking ahead.
 
 ### The largest power wastes moves
 
