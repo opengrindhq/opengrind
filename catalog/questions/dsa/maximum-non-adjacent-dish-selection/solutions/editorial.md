@@ -6,7 +6,7 @@ Start with one type and forget the others. Walk the row from the left. Pick a di
 
 Now do that for every type, from small to large. Move to a later type only when it has strictly more picks. A tie then stays with the smaller type.
 
-The picture below runs this on the fourth example. Watch the bottom line: type `7` has three dishes together, and the middle one is left out.
+The picture below runs this on the fourth example. Each step fills one line, and a green cell is a pick. In the last line, type `7` has three dishes together, and the middle one is left out.
 
 <figure data-figure="per-type"></figure>
 
