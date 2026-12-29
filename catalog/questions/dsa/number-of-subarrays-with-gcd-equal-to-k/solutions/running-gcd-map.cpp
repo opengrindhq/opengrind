@@ -9,16 +9,15 @@ public:
         int total = 0;
         for (size_t i = 0; i < nums.size(); i++) {
             int x = nums[i];
-            map<int, int> next;
+            map<int, int> nxt;
             for (map<int, int>::iterator it = running.begin(); it != running.end(); ++it) {
-                next[gcdOf(it->first, x)] += it->second;
+                int h = gcdOf(it->first, x);
+                nxt[h] += it->second;
             }
-            next[x] += 1;
-            map<int, int>::iterator hit = next.find(k);
-            if (hit != next.end()) {
-                total += hit->second;
-            }
-            running = next;
+            nxt[x] += 1;
+            int hits = nxt.count(k) ? nxt[k] : 0;
+            total += hits;
+            running = nxt;
         }
         return total;
     }
