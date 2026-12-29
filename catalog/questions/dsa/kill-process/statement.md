@@ -1,12 +1,17 @@
-Picture a family tree of running programs. There are `n` of them, each labelled with a distinct positive integer. Exactly one program is the top of the tree and reports parent 0. Every other program reports one parent among the labels.
+A computer is running `n` processes, each with its own ID. Every process was started by one other process, its parent, except the top process, which has no parent. A process can have any number of children.
 
-Two arrays describe the tree. `pid[i]` is the label of program number i, and `ppid[i]` is the label of that program's parent. Neither array is sorted.
+You are given two lists. `pid[i]` is the ID of a process, and `ppid[i]` is the ID of its parent. The top process has parent 0. The processes can come in any order, so a child may be listed before its parent.
 
-Terminating a program also terminates everything hanging beneath it, at any depth. Given the label `kill`, return every label that ends up terminated, the target included, sorted from smallest to largest.
+Killing a process also kills all its children, their children, and so on, all the way down.
+
+<figure data-figure="question"></figure>
+
+Given the ID `kill`, return the IDs of all the processes that are killed, including `kill` itself, sorted from smallest to largest.
 
 ## Constraints
 
 - `1 <= pid.length == ppid.length <= 100000`
-- Every ID in `pid` is distinct and between 1 and 10^9.
-- Exactly one entry of `ppid` is 0, and it belongs to the top of the tree. Every other parent label appears in `pid`.
-- `kill` is one of the labels in `pid`.
+- Every ID in `pid` is different, and between 1 and 10^9.
+- Exactly one entry of `ppid` is 0. Every other entry is an ID in `pid`.
+- Every other process is somewhere below the top process.
+- `kill` is one of the IDs in `pid`.

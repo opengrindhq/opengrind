@@ -1,14 +1,15 @@
-from collections import defaultdict
-
-
 def kill_process(pid: list[int], ppid: list[int], kill: int) -> list[int]:
-    children = defaultdict(list)
-    for child, parent in zip(pid, ppid):
-        children[parent].append(child)
+    children = {}
+    for i in range(len(pid)):
+        child = pid[i]
+        parent = ppid[i]
+        siblings = children.setdefault(parent, [])
+        siblings.append(child)
     killed = []
     pile = [kill]
     while pile:
         node = pile.pop()
         killed.append(node)
-        pile.extend(children[node])
+        started = children.get(node, [])
+        pile.extend(started)
     return sorted(killed)
