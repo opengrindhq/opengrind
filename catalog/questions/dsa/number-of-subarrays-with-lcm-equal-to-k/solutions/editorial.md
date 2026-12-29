@@ -10,6 +10,8 @@ The picture below does this on the first example. Watch how each longer subarray
 
 This is correct, because no subarray is skipped. But 1,000 numbers have about 500,000 subarrays, and each one can hold hundreds of numbers. That is O(n³) combining steps, each with a gcd that takes O(log k) work. The space is O(1).
 
+An LCM never shrinks as numbers are added, so past `k` it can't come back. The C++, Java and JavaScript versions stop reading a subarray there, before the value gets too large to store.
+
 ## Extend each start, and leave early
 
 Two things are wasted here. The first is easy to fix. The subarray that ends one place further has the same numbers plus one. So keep the LCM of the current start, and take in only the new number.

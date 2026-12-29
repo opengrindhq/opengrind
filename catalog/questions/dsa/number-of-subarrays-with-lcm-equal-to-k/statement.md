@@ -5,7 +5,7 @@ Given an array `nums` of positive integers and an integer `k`, return how many s
 - Subarrays at different positions count separately, even when they hold the same numbers.
 - If no subarray has an LCM of `k`, return 0.
 
-The picture shows the first example, with a brace over each subarray that counts.
+The picture shows the first example, with a brace marking each subarray that counts.
 
 <figure data-figure="question"></figure>
 
