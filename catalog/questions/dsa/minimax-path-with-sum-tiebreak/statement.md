@@ -1,8 +1,16 @@
-You are given a weighted undirected graph with `n` nodes, numbered from `0` to `n - 1`. Each entry `[u, v, w]` in `edges` is an edge that joins nodes `u` and `v` with weight `w`. Two nodes may be joined by more than one edge.
+You are given an undirected graph with `n` nodes, numbered from `0` to `n - 1`. Each entry `[u, v, w]` in `edges` is an edge between nodes `u` and `v` with weight `w`. Two nodes may be joined by more than one edge.
 
-Find a path from `source` to `destination` whose largest edge weight is as small as possible. If several paths share that smallest largest weight, choose the one whose total weight, the sum of its edge weights, is as small as possible.
+Find a path from `source` to `destination` whose largest edge weight is as small as possible. If several paths tie on that, choose one with the smallest total weight, the sum of its edge weights.
 
-Return a list. Its first item is the largest edge weight on your chosen path. Its second item is that path's total weight. The rest of the list is the nodes on the path in order, starting with `source` and ending with `destination`. If no path joins `source` and `destination`, return an empty list. If several paths meet both rules, any of them is accepted.
+<figure data-figure="question"></figure>
+
+Return a list with these items, in order:
+
+1. the largest edge weight on your path
+2. the total weight of your path
+3. every node on the path, from `source` to `destination`
+
+If no path joins the two nodes, return an empty list. If several paths tie on both numbers, any of them is accepted.
 
 ## Constraints
 
