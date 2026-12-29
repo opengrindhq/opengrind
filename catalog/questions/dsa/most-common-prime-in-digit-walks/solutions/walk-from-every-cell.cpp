@@ -24,7 +24,10 @@ public:
                     while (y >= 0 && y < rows && x >= 0 && x < cols) {
                         value = value * 10 + mat[y][x];
                         int divisor = smallestDivisor(value);
-                        if (divisor == value) counts[value]++;
+                        if (divisor == value) {
+                            int times = counts[value] + 1;
+                            counts[value] = times;
+                        }
                         y += dr;
                         x += dc;
                     }

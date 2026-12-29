@@ -1,6 +1,6 @@
 ## Walk from every cell in every direction
 
-The grid hides far more numbers than it has cells. The same digits read the other way make a new number, and a long walk makes a number at every cell it reaches. The hard part is to make every one of them, and none twice.
+The grid hides far more numbers than it has cells. The same digits read the other way make a new number, and a long walk makes a number at every cell it reaches. The hard part is to take every walk, and each one only once.
 
 So first ask how many there are. A walk is fixed by its starting cell and its direction. The largest grid has 36 cells and 8 directions, so there are 288 walks of at most 6 cells each. That is at most 1,728 numbers, and none has more than 6 digits. We can afford to make every one.
 

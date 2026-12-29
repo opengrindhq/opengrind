@@ -20,7 +20,10 @@ class Solution {
                     while (y >= 0 && y < rows && x >= 0 && x < cols) {
                         value = value * 10 + mat[y][x];
                         int divisor = smallestDivisor(value);
-                        if (divisor == value) counts.merge(value, 1, Integer::sum);
+                        if (divisor == value) {
+                            int times = counts.getOrDefault(value, 0) + 1;
+                            counts.put(value, times);
+                        }
                         y += dr;
                         x += dc;
                     }

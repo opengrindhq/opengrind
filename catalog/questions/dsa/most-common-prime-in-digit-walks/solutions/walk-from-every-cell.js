@@ -17,7 +17,10 @@ function mostCommonPrime(mat) {
         while (y >= 0 && y < rows && x >= 0 && x < cols) {
           value = value * 10 + mat[y][x];
           const divisor = smallestDivisor(value);
-          if (divisor === value) counts.set(value, (counts.get(value) || 0) + 1);
+          if (divisor === value) {
+            const times = (counts.get(value) || 0) + 1;
+            counts.set(value, times);
+          }
           y += dr;
           x += dc;
         }
