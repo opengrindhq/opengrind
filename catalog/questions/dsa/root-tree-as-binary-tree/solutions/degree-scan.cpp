@@ -6,8 +6,9 @@ public:
     int findRoot(int n, vector<vector<int>>& edges) {
         vector<int> degree(n, 0);
         for (auto& e : edges) {
-            degree[e[0]]++;
-            degree[e[1]]++;
+            int a = e[0], b = e[1];
+            degree[a]++;
+            degree[b]++;
         }
         for (int node = 0; node < n; node++) {
             if (degree[node] <= 2) return node;
