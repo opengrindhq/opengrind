@@ -1,8 +1,16 @@
-You are given a string `s` and a whole number `k`.
+You are given a string `s` and an integer `k`.
 
-Choose as many substrings of `s` as you can, under these rules. Each chosen substring must be a palindrome, which means it reads the same forwards and backwards. Each one must be `k` characters long or longer. No two chosen substrings may share a character.
+A substring is a run of letters that sit next to each other in `s`. A palindrome reads the same forwards and backwards.
 
-Return the largest number of substrings you can choose. A substring is a run of characters that sit next to each other in `s`.
+Choose as many substrings of `s` as you can, under these rules:
+
+- Each chosen substring is a palindrome.
+- Each one has at least `k` letters.
+- No two of them share a letter of `s`. They may touch.
+
+<figure data-figure="question"></figure>
+
+Return how many you can choose. If no substring fits the rules, return 0.
 
 ## Constraints
 
