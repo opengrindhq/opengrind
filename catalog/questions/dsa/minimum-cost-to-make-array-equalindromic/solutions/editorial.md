@@ -8,7 +8,7 @@ The picture below shows a few of those bills for the first example.
 
 <figure data-figure="every-palindrome"></figure>
 
-No palindrome is skipped, so the answer is right. But there are 109,998 of them, and each needs a pass over the array. With 100,000 numbers that is about 11 billion distances. In general it is O(P × n) time for P palindromes, and O(1) extra space. Almost all of that work goes to palindromes far from the numbers.
+No palindrome is skipped, so the answer is right. But there are many. Each of the 9,999 front halves of one to four digits gives two palindromes. Each of the 90,000 with five digits gives one. That makes 109,998, and each needs a pass over the array. With 100,000 numbers that is about 11 billion distances. In general it is O(P × n) time for P palindromes, and O(1) extra space. Almost all of that work goes to palindromes far from the numbers.
 
 ## Start at the middle number and check the nearest palindromes
 
