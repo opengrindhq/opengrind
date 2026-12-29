@@ -1,6 +1,10 @@
-There are `n` cities numbered from 1 to `n`, joined by roads. Each road joins two different cities, and no two roads join the same pair of cities. Road `[a, b, t]` joins cities `a` and `b`, and taking it in either direction costs `t` time.
+There are `n` cities, numbered from 1 to `n`. Each road `[a, b, t]` joins two different cities `a` and `b`. Going along it takes `t` time in either direction.
 
-Find a walk that starts in some city, uses every road at least once, visits every city, and ends in the city where it started. A road may be used more than once, and each use costs its time. Return the least total time of such a walk, or -1 if no such walk exists.
+Find a walk that uses every road at least once, visits every city, and ends in the city where it started. It may start in any city. It may use a road more than once, and each use takes `t` again.
+
+Return the least total time such a walk can take, or -1 if there is no such walk.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
