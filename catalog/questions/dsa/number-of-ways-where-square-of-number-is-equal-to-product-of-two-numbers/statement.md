@@ -1,11 +1,15 @@
-You get two arrays of positive integers, `nums1` and `nums2`.
+You get two arrays of positive integers, `nums1` and `nums2`. Values may repeat.
 
 Count the triplets of two kinds:
 
-- A triplet of the first kind is one index `i` in `nums1` together with two different indexes `j < k` in `nums2`, where the square of `nums1[i]` equals `nums2[j]` times `nums2[k]`.
-- A triplet of the second kind is one index `i` in `nums2` together with two different indexes `j < k` in `nums1`, where the square of `nums2[i]` equals `nums1[j]` times `nums1[k]`.
+- **First kind:** an index `i` in `nums1` and two indexes `j < k` in `nums2`, where `nums1[i]` squared equals `nums2[j] * nums2[k]`.
+- **Second kind:** an index `i` in `nums2` and two indexes `j < k` in `nums1`, where `nums2[i]` squared equals `nums1[j] * nums1[k]`.
 
-Return the total number of triplets of both kinds.
+<figure data-figure="question"></figure>
+
+Triplets are told apart by their positions, not their values. Equal numbers at different positions make different triplets.
+
+Return the total number of triplets of both kinds, or `0` if there are none.
 
 ## Constraints
 

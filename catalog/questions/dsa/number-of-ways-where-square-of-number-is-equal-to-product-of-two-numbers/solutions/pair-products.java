@@ -4,15 +4,19 @@ class Solution {
     }
 
     private int countTriplets(int[] squared, int[] pairs) {
+        // product -> how many pairs of positions give it
         HashMap<Long, Integer> products = new HashMap<>();
         for (int j = 0; j < pairs.length; j++) {
             for (int k = j + 1; k < pairs.length; k++) {
-                products.merge((long) pairs[j] * pairs[k], 1, Integer::sum);
+                long product = (long) pairs[j] * pairs[k];
+                products.merge(product, 1, Integer::sum);
             }
         }
         int total = 0;
         for (int x : squared) {
-            total += products.getOrDefault((long) x * x, 0);
+            long square = (long) x * x;
+            int ways = products.getOrDefault(square, 0);
+            total += ways;
         }
         return total;
     }

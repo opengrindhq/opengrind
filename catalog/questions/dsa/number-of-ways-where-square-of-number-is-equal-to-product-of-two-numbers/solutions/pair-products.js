@@ -5,7 +5,7 @@
  */
 function numTriplets(nums1, nums2) {
     const countTriplets = (squared, pairs) => {
-        const products = new Map();
+        const products = new Map(); // product -> how many pairs of positions give it
         for (let j = 0; j < pairs.length; j++) {
             for (let k = j + 1; k < pairs.length; k++) {
                 const product = pairs[j] * pairs[k];
@@ -14,7 +14,9 @@ function numTriplets(nums1, nums2) {
         }
         let total = 0;
         for (const x of squared) {
-            total += products.get(x * x) || 0;
+            const square = x * x;
+            const ways = products.get(square) || 0;
+            total += ways;
         }
         return total;
     };
