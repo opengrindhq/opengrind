@@ -1,29 +1,36 @@
 def min_sum_square_diff(nums1, nums2, k1, k2):
-    diffs = [abs(a - b) for a, b in zip(nums1, nums2)]
+    gaps = [abs(a - b) for a, b in zip(nums1, nums2)]
     moves = k1 + k2
 
     def cost(level):
-        # Moves needed to bring every gap down to `level` (gaps already at or below it cost nothing).
-        return sum(d - level for d in diffs if d > level)
+        # Steps needed to cut every gap down to `level`. A gap at or below it costs nothing.
+        return sum(gap - level for gap in gaps if gap > level)
 
-    if cost(0) <= moves:
+    to_zero = cost(0)
+    if to_zero <= moves:
         return 0
-    # Find the lowest level the moves can reach. cost() only falls as the level rises, so binary search.
-    low, high = 1, max(diffs)
+    # Find the lowest level the steps can pay for. A higher level never costs more.
+    low, high = 1, max(gaps)
     while low < high:
         mid = (low + high) // 2
-        if cost(mid) <= moves:
+        need = cost(mid)
+        if need <= moves:
             high = mid
         else:
             low = mid + 1
     level = low
-    left = moves - cost(level)  # always less than the number of gaps at `level`
-    result = 0
+    spent = cost(level)
+    left = moves - spent  # always fewer than the gaps at `level`
     at_level = 0
-    for d in diffs:
-        if d >= level:
+    below = 0  # the squares of the gaps no step touches
+    for gap in gaps:
+        if gap >= level:
             at_level += 1
         else:
-            result += d * d
-    # Gaps at the level stay there, except `left` of them, which take one more move down.
-    return result + (at_level - left) * level * level + left * (level - 1) * (level - 1)
+            square = gap * gap
+            below += square
+    # Each step left over takes one more gap from `level` to one lower.
+    lower = level - 1
+    stay = at_level - left
+    total = below + stay * level * level + left * lower * lower
+    return total
