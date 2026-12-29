@@ -6,7 +6,7 @@ There is a way out. A shift of 26 goes once around the alphabet and changes noth
 
 So go through the positions in order. Work out the shift each one needs, from 1 to 25. Take the smallest free move that gives it. If that move is past `k`, the answer is false.
 
-The picture below runs this on the fourth example. Each column holds the moves that give one shift. Watch what happens when a column's first move is already taken.
+The picture below runs this on the fourth example. Each column holds the moves that give one shift. Move 26 has no column, since it changes nothing. Watch what happens when a column's first move is already taken.
 
 <figure data-figure="hand-out"></figure>
 
