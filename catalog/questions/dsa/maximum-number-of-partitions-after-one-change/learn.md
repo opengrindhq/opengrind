@@ -4,7 +4,7 @@ Work out both sides of a change once, a walk from the left and a table from the 
 
 ## Key insight
 
-A change can't touch the pieces finished before it. After the cut that ends the changed piece, the string is the old one and a new piece starts. So each change moves one cut, and the rest is already counted.
+A change can't touch the pieces finished before it. After the cut that ends the changed piece, the string is the old one and a new piece starts. So for each change only one cut has to be found, and the rest is already counted.
 
 ## Questions that lead there
 
