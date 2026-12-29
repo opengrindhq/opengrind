@@ -1,12 +1,13 @@
 def min_rotations(s: str) -> int:
     n = len(s)
-    pi = [0] * n
+    # border[i] is the length of the longest border of the first i + 1 letters.
+    border = [0] * n
+    same = 0
     for i in range(1, n):
-        k = pi[i - 1]
-        while k and s[i] != s[k]:
-            k = pi[k - 1]
-        if s[i] == s[k]:
-            k += 1
-        pi[i] = k
-    p = n - pi[-1]
-    return p if n % p == 0 else n
+        while same > 0 and s[i] != s[same]:
+            same = border[same - 1]
+        if s[i] == s[same]:
+            same += 1
+        border[i] = same
+    turns = n - border[-1]
+    return turns if n % turns == 0 else n
