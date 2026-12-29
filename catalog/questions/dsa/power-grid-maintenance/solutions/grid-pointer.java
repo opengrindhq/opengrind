@@ -8,7 +8,10 @@ class Solution {
         }
         List<List<Integer>> members = new ArrayList<>();
         for (int i = 0; i <= c; i++) members.add(new ArrayList<>());
-        for (int s = 1; s <= c; s++) members.get(find(parent, s)).add(s);
+        for (int s = 1; s <= c; s++) {
+            int root = find(parent, s);
+            members.get(root).add(s);
+        }
         int[] ptr = new int[c + 1];
         boolean[] online = new boolean[c + 1];
         Arrays.fill(online, true);
@@ -27,7 +30,8 @@ class Solution {
             int r = find(parent, x);
             List<Integer> group = members.get(r);
             while (ptr[r] < group.size() && !online[group.get(ptr[r])]) ptr[r]++;
-            out[k++] = ptr[r] < group.size() ? group.get(ptr[r]) : -1;
+            int answer = ptr[r] < group.size() ? group.get(ptr[r]) : -1;
+            out[k++] = answer;
         }
         return Arrays.copyOf(out, k);
     }

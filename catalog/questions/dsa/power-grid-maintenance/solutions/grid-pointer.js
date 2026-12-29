@@ -12,7 +12,10 @@ function powerGridMaintenance(c, connections, queries) {
         if (ra !== rb) parent[ra] = rb;
     }
     const members = Array.from({length: c + 1}, () => []);
-    for (let s = 1; s <= c; s++) members[find(s)].push(s);
+    for (let s = 1; s <= c; s++) {
+        const root = find(s);
+        members[root].push(s);
+    }
     const ptr = new Array(c + 1).fill(0);
     const online = new Array(c + 1).fill(true);
     const out = [];
@@ -28,7 +31,8 @@ function powerGridMaintenance(c, connections, queries) {
         const r = find(x);
         const group = members[r];
         while (ptr[r] < group.length && !online[group[ptr[r]]]) ptr[r]++;
-        out.push(ptr[r] < group.length ? group[ptr[r]] : -1);
+        const answer = ptr[r] < group.length ? group[ptr[r]] : -1;
+        out.push(answer);
     }
     return out;
 }
