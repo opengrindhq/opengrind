@@ -1,6 +1,6 @@
 def min_cost_to_reach(costs: list[int], min_weight: int) -> int:
     # Wrong on purpose: each kind may be bought only once, as in a 0/1 knapsack.
-    INF = 10 ** 18
+    INF = float("inf")
     best = [0] + [INF] * min_weight
     for i, c in enumerate(costs):
         step = 1 << i
