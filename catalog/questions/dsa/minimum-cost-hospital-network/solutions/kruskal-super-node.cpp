@@ -23,9 +23,9 @@ public:
         sort(edges.begin(), edges.end());
         int total = 0;
         for (auto& e : edges) {
-            int ra = find(e[1]), rb = find(e[2]);
-            if (ra != rb) {
-                parent[ra] = rb;
+            int rootA = find(e[1]), rootB = find(e[2]);
+            if (rootA != rootB) {
+                parent[rootA] = rootB;
                 total += e[0];
             }
         }

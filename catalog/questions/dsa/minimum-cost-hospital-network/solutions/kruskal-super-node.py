@@ -14,8 +14,8 @@ def min_hospital_cost(cities: int, roads: list[list[int]], hospital_cost: int) -
     edges.sort()
     total = 0
     for cost, a, b in edges:
-        ra, rb = find(a), find(b)
-        if ra != rb:
-            parent[ra] = rb
+        root_a, root_b = find(a), find(b)
+        if root_a != root_b:
+            parent[root_a] = root_b
             total += cost
     return total

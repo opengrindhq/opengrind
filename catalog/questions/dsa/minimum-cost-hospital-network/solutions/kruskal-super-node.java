@@ -15,10 +15,10 @@ class Solution {
         edges.sort((x, y) -> Integer.compare(x[0], y[0]));
         int total = 0;
         for (int[] e : edges) {
-            int ra = find(parent, e[1]);
-            int rb = find(parent, e[2]);
-            if (ra != rb) {
-                parent[ra] = rb;
+            int rootA = find(parent, e[1]);
+            int rootB = find(parent, e[2]);
+            if (rootA != rootB) {
+                parent[rootA] = rootB;
                 total += e[0];
             }
         }
