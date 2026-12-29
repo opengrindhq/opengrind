@@ -5,11 +5,14 @@
  * @return {string[]}
  */
 function divideString(s, k, fill) {
-    const pad = (k - (s.length % k)) % k;
+    const leftover = s.length % k;
+    // The outer % k turns a whole extra group of k into 0.
+    const pad = (k - leftover) % k;
     const padded = s + fill.repeat(pad);
     const groups = [];
     for (let i = 0; i < padded.length; i += k) {
-        groups.push(padded.slice(i, i + k));
+        const group = padded.slice(i, i + k);
+        groups.push(group);
     }
     return groups;
 }
