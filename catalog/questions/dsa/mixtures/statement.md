@@ -1,4 +1,4 @@
-A row of potions stands in a line. Potion `i`, counting from 0, has color `colors[i]`, a whole number from 0 to 99.
+Potions stand in a row. Potion `i`, counting from 0, has color `colors[i]`, a whole number from 0 to 99.
 
 You merge the potions until one is left. Each step takes two potions that stand next to each other, with colors `a` and `b`:
 
