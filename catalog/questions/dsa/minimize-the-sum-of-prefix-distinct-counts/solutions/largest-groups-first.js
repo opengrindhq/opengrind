@@ -5,7 +5,8 @@ function minPrefixDistinctSum(nums) {
     const n = nums.length;
     let total = 0, placed = 0;
     for (const c of counts) {
-        total += n - placed;
+        const counted = n - placed;
+        total += counted;
         placed += c;
     }
     return total;

@@ -13,7 +13,8 @@ public:
         sort(counts.rbegin(), counts.rend());
         long long n = nums.size(), total = 0, placed = 0;
         for (int c : counts) {
-            total += n - placed;
+            long long counted = n - placed;
+            total += counted;
             placed += c;
         }
         return total;
