@@ -1,13 +1,26 @@
 function maxDancePairs(males, females) {
-    const pick = (values, taller) => values.filter(v => (v > 0) === taller).map(v => Math.abs(v));
-    const matchCount = (small, big) => {
-        small.sort((a, b) => a - b);
-        big.sort((a, b) => a - b);
+    // Both lists are sorted. p is the shortest one still waiting in small.
+    const countPairs = (small, big) => {
         let p = 0;
-        for (const x of big) {
-            if (p < small.length && small[p] < x) p++;
+        for (const tall of big) {
+            if (p < small.length) {
+                const shortest = small[p];
+                if (shortest < tall) p++;
+            }
         }
         return p;
     };
-    return matchCount(pick(males, true), pick(females, false)) + matchCount(pick(females, true), pick(males, false));
+
+    const maleTaller = [], maleShorter = [], femaleTaller = [], femaleShorter = [];
+    for (const m of males) {
+        if (m > 0) maleTaller.push(m); else maleShorter.push(-m);
+    }
+    for (const f of females) {
+        if (f > 0) femaleTaller.push(f); else femaleShorter.push(-f);
+    }
+
+    for (const group of [maleTaller, maleShorter, femaleTaller, femaleShorter]) {
+        group.sort((a, b) => a - b);
+    }
+    return countPairs(maleTaller, femaleShorter) + countPairs(femaleTaller, maleShorter);
 }

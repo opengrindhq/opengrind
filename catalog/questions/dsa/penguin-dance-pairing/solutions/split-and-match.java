@@ -1,10 +1,18 @@
 class Solution {
     public int maxDancePairs(int[] males, int[] females) {
-        return matchCount(heights(males, true), heights(females, false))
-                + matchCount(heights(females, true), heights(males, false));
+        int[] maleTaller = heights(males, true);
+        int[] maleShorter = heights(males, false);
+        int[] femaleTaller = heights(females, true);
+        int[] femaleShorter = heights(females, false);
+
+        Arrays.sort(maleTaller);
+        Arrays.sort(maleShorter);
+        Arrays.sort(femaleTaller);
+        Arrays.sort(femaleShorter);
+        return countPairs(maleTaller, femaleShorter) + countPairs(femaleTaller, maleShorter);
     }
 
-    // Absolute heights of the entries whose sign matches `taller`.
+    // Heights of the entries whose wish matches `taller`.
     private int[] heights(int[] values, boolean taller) {
         int count = 0;
         for (int v : values) if ((v > 0) == taller) count++;
@@ -14,12 +22,14 @@ class Solution {
         return out;
     }
 
-    private int matchCount(int[] small, int[] big) {
-        Arrays.sort(small);
-        Arrays.sort(big);
+    // Both lists are sorted. p is the shortest one still waiting in small.
+    private int countPairs(int[] small, int[] big) {
         int p = 0;
-        for (int x : big) {
-            if (p < small.length && small[p] < x) p++;
+        for (int tall : big) {
+            if (p < small.length) {
+                int shortest = small[p];
+                if (shortest < tall) p++;
+            }
         }
         return p;
     }
