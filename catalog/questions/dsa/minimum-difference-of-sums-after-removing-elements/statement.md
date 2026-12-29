@@ -1,9 +1,16 @@
-You get an array `nums` with `3 * n` integers, for some whole number `n`. You must remove exactly `n` elements. The remaining `2 * n` elements keep their order, and they split into two halves: the first `n` of them form the left half and the last `n` form the right half.
+You are given an array `nums` of `3 * n` integers. Remove exactly `n` of them, from any positions. The `2 * n` that stay keep their order.
 
-Let the left sum be the total of the left half, and the right sum be the total of the right half. Return the smallest possible value of left sum minus right sum, over every choice of the `n` elements to remove.
+The first `n` that stay are the left half, and the last `n` are the right half. The difference is the sum of the left half minus the sum of the right half. It can be negative.
+
+Return the smallest difference you can get.
+
+In the picture `n` is 3, so three values go and six stay.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `nums.length == 3 * n`
 - `1 <= n <= 10^5`
 - `1 <= nums[i] <= 10^5`
+- Values may repeat.
