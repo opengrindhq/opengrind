@@ -19,8 +19,9 @@ public:
         for (size_t i = 0; i < items.size() && picked < numWanted; i++) {
             int value = items[i].first;
             int label = items[i].second;
-            if (used[label] < useLimit) {
-                used[label]++;
+            int count = used[label];
+            if (count < useLimit) {
+                used[label] = count + 1;
                 total += value;
                 picked++;
             }

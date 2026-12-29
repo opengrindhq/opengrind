@@ -6,8 +6,9 @@ def largest_vals_from_labels(values: list[int], labels: list[int], num_wanted: i
     for value, label in items:
         if picked == num_wanted:
             break
-        if used.get(label, 0) < use_limit:
-            used[label] = used.get(label, 0) + 1
+        count = used.get(label, 0)
+        if count < use_limit:
+            used[label] = count + 1
             total += value
             picked += 1
     return total
