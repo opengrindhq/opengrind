@@ -5,9 +5,11 @@ class Solution {
         for (int i = 0; i < n; i++) {
             for (int j = i + 1; j < n; j++) {
                 for (int k = j + 1; k < n; k++) {
-                    long cross = (long) (points[j][0] - points[i][0]) * (points[k][1] - points[i][1]) -
-                                 (long) (points[k][0] - points[i][0]) * (points[j][1] - points[i][1]);
-                    best = Math.max(best, Math.abs(cross) / 2.0);
+                    int dx1 = points[j][0] - points[i][0], dy1 = points[j][1] - points[i][1];
+                    int dx2 = points[k][0] - points[i][0], dy2 = points[k][1] - points[i][1];
+                    int cross = dx1 * dy2 - dx2 * dy1;
+                    double area = Math.abs(cross) / 2.0;
+                    best = Math.max(best, area);
                 }
             }
         }
