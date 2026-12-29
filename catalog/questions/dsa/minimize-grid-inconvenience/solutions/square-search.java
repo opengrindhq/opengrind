@@ -9,9 +9,11 @@ class Solution {
                 if (dist[r][c] == 0) queue.add(new int[] {r, c});
             }
         }
+        int base = 0;  // the largest distance in the grid as it stands
         while (!queue.isEmpty()) {
             int[] cur = queue.poll();
             int r = cur[0], c = cur[1];
+            if (dist[r][c] > base) base = dist[r][c];  // the queue hands out the nearest cells first
             for (int dr = -1; dr <= 1; dr++) {
                 for (int dc = -1; dc <= 1; dc++) {
                     int nr = r + dr, nc = c + dc;
@@ -22,14 +24,12 @@ class Solution {
                 }
             }
         }
-        int base = 0;
         int[] rowMax = new int[n];
         int[] colMax = new int[n];
         for (int r = 0; r < n; r++) {
             for (int c = 0; c < n; c++) {
                 rowMax[r] = Math.max(rowMax[r], dist[r][c]);
                 colMax[c] = Math.max(colMax[c], dist[r][c]);
-                base = Math.max(base, dist[r][c]);
             }
         }
         int[][] zeros = new int[n + 1][n + 1];

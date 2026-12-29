@@ -1,19 +1,15 @@
-from collections import deque
-
-
 def minimize_inconvenience(grid: list[list[int]]) -> int:
     n = len(grid)
     dist = [[0 if grid[r][c] == 1 else -1 for c in range(n)] for r in range(n)]
-    queue = deque((r, c) for r in range(n) for c in range(n) if grid[r][c] == 1)
-    while queue:
-        r, c = queue.popleft()
-        for dr in (-1, 0, 1):
-            for dc in (-1, 0, 1):
-                nr, nc = r + dr, c + dc
-                if 0 <= nr < n and 0 <= nc < n and dist[nr][nc] < 0:
-                    dist[nr][nc] = dist[r][c] + 1
-                    queue.append((nr, nc))
-    base = max(max(row) for row in dist)
+    queue = [(r, c) for r in range(n) for c in range(n) if grid[r][c] == 1]
+    base = 0  # the largest distance in the grid as it stands
+    for r, c in queue:  # the queue grows as we go, nearest cells first
+        if dist[r][c] > base:
+            base = dist[r][c]
+        rows, cols = range(max(0, r - 1), min(n, r + 2)), range(max(0, c - 1), min(n, c + 2))
+        for nr, nc in [(nr, nc) for nr in rows for nc in cols if dist[nr][nc] < 0]:
+            dist[nr][nc] = dist[r][c] + 1
+            queue.append((nr, nc))
     row_max = [max(row) for row in dist]
     col_max = [max(dist[r][c] for r in range(n)) for c in range(n)]
     zeros = [[0] * (n + 1) for _ in range(n + 1)]
