@@ -50,6 +50,6 @@ The multiple above matters as much as the one below. From 9 to 2, the best route
 
 ### Cost
 
-Every value we reach is `x` divided by some 11s and 5s, rounded down or one higher. There are O(log x) choices for each count, so O(log² x) different values. From 10,000 down to 1, that is only 23 values. From 10,000 to 5,000 it is a single one, where the search above visits about 8,000.
+Every value we reach is `x` divided by some 11s and 5s, rounded down, or at most two higher. There are O(log x) choices for how many 11s and how many 5s, so O(log² x) different values. From 10,000 down to 1, that is only 23 values. From 10,000 to 5,000 it is a single one, where the search above visits about 8,000.
 
 Each value is solved once with constant work. So this takes O(log² x) time and O(log² x) space. The calls go only O(log x) deep.
