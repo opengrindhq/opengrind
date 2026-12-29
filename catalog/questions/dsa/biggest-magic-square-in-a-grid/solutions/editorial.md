@@ -45,4 +45,4 @@ Two shortcuts break it:
 
 ### Cost
 
-The four sets of totals take one pass over the grid each, and O(m · n) space. A block of side `k` has `2k + 2` lines, and each costs one subtraction. There are at most `m · n` blocks for each side. Over all sides that is O(m · n · min(m, n)²) time. On a 50 by 50 grid that is at most about 1.2 million subtractions.
+One pass over the grid fills all four sets of totals, which take O(m · n) space. A block of side `k` has `2k + 2` lines, and each costs one subtraction. There are at most `m · n` blocks for each side. Over all sides that is O(m · n · min(m, n)²) time. On a 50 by 50 grid that is at most about 1.2 million subtractions.
