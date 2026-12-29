@@ -1,7 +1,7 @@
 def count_pairs(nums: list[int], k: int) -> int:
     count = 0
     n = len(nums)
-    for i in range(n):
+    for i in range(n - 1):
         for j in range(i + 1, n):
             xor_value = nums[i] ^ nums[j]
             total = nums[i] + nums[j]
