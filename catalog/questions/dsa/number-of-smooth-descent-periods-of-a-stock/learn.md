@@ -26,7 +26,7 @@ Count periods by their last day. When a price is exactly one below the day befor
 - **Letting an equal price through.** Testing only for a fall of 0 or 1 counts flat days. Let them run `flat-run`: it gives 10, and the answer is 4.
 - **Accepting a change of one either way.** Using the absolute difference counts rises. Let them run `rising-run`: it gives 21, and the answer is 6.
 - **Adding a run only when it breaks.** A run that reaches the last day is never added. Let them run `two-steps-down`: it gives 0, and the answer is 3.
-- **A total that is too small a type.** In C++ or Java, a 32-bit total overflows on `full-descent`.
+- **A total in too small a type.** In C++ or Java, a 32-bit total overflows on `full-descent`.
 
 ## Prerequisites
 
