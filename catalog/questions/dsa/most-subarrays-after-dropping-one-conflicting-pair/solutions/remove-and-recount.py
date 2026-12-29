@@ -1,14 +1,15 @@
 def max_subarrays(n: int, conflicting_pairs: list[list[int]]) -> int:
     best = 0
     for skip in range(len(conflicting_pairs)):
-        limit = [0] * (n + 1)
+        # With end r, the starts 1 to blocked[r] are blocked.
+        blocked = [0] * (n + 1)
         for idx, (a, b) in enumerate(conflicting_pairs):
             if idx != skip:
-                limit[max(a, b)] = max(limit[max(a, b)], min(a, b))
-        blocked_up_to = 0
+                blocked[max(a, b)] = max(blocked[max(a, b)], min(a, b))
         total = 0
         for r in range(1, n + 1):
-            blocked_up_to = max(blocked_up_to, limit[r])
-            total += r - blocked_up_to
+            # A pair complete at an earlier end is still complete at this one.
+            blocked[r] = max(blocked[r], blocked[r - 1])
+            total += r - blocked[r]
         best = max(best, total)
     return best

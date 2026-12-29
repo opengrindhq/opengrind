@@ -13,9 +13,11 @@ def max_subarrays(n: int, conflicting_pairs: list[list[int]]) -> int:
                 second, top, owner = top, low, idx
             elif low > second:
                 second = low
-        # Starts 1 to top are blocked for this end, so r - top starts are allowed.
-        base += r - top
-        # Dropping the holder of the top limit lets starts up to the second limit through.
+        # Starts 1 to top are blocked for this end, so r - top starts are open.
+        open_starts = r - top
+        base += open_starts
+        # Starts second + 1 to top are blocked by the owner alone, so dropping it opens them.
+        freed = top - second
         if owner >= 0:
-            gain[owner] += top - second
+            gain[owner] += freed
     return base + max(gain)

@@ -1,6 +1,7 @@
 class Solution {
     public long maxSubarrays(int n, int[][] conflictingPairs) {
         int p = conflictingPairs.length;
+        // A pair becomes active at its larger number and blocks every start up to its smaller number.
         List<List<int[]>> byRight = new ArrayList<>();
         for (int r = 0; r <= n; r++) byRight.add(new ArrayList<>());
         for (int i = 0; i < p; i++) {
@@ -21,8 +22,12 @@ class Solution {
                     second = low;
                 }
             }
-            base += r - top;
-            if (owner >= 0) gain[owner] += top - second;
+            // Starts 1 to top are blocked for this end, so r - top starts are open.
+            int openStarts = r - top;
+            base += openStarts;
+            // Starts second + 1 to top are blocked by the owner alone, so dropping it opens them.
+            int freed = top - second;
+            if (owner >= 0) gain[owner] += freed;
         }
         long best = 0;
         for (long g : gain) best = Math.max(best, g);
