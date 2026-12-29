@@ -17,37 +17,41 @@ function maximizeSumOfWeights(edges, k) {
     const stack = [0];
     seen[0] = true;
     while (stack.length) {
-        const v = stack.pop();
-        order.push(v);
-        for (const [u] of adj[v]) {
+        const node = stack.pop();
+        order.push(node);
+        for (const [u] of adj[node]) {
             if (!seen[u]) {
                 seen[u] = true;
-                parent[u] = v;
+                parent[u] = node;
                 stack.push(u);
             }
         }
     }
-    // freeBest[v]: the parent edge of v is removed. keptBest[v]: it is kept, so v may keep one fewer child edge.
-    const freeBest = new Array(n).fill(0);
-    const keptBest = new Array(n).fill(0);
+    // removed[v]: best total in v's part of the tree when the edge to its parent is removed.
+    // kept[v]: the same, when the edge to its parent is kept, so v has one slot fewer for its child edges.
+    const removed = new Array(n).fill(0);
+    const kept = new Array(n).fill(0);
     for (let idx = n - 1; idx >= 0; idx--) {
         const v = order[idx];
         let base = 0;
         const gains = [];
         for (const [u, w] of adj[v]) {
             if (u === parent[v]) continue;
-            base += freeBest[u];
-            gains.push(keptBest[u] + w - freeBest[u]);
+            const withEdge = kept[u] + w;
+            const withoutEdge = removed[u];
+            base += withoutEdge;
+            const gain = withEdge - withoutEdge;
+            gains.push(gain);
         }
         gains.sort((x, y) => y - x);
-        let a = base;
-        let b = base;
+        let allSlots = base;
+        let oneFewer = base;
         for (let i = 0; i < gains.length && gains[i] > 0; i++) {
-            if (i < k) a += gains[i];
-            if (i < k - 1) b += gains[i];
+            if (i < k) allSlots += gains[i];
+            if (i < k - 1) oneFewer += gains[i];
         }
-        freeBest[v] = a;
-        keptBest[v] = b;
+        removed[v] = allSlots;
+        kept[v] = oneFewer;
     }
-    return freeBest[0];
+    return removed[0];
 }

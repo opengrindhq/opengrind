@@ -1,6 +1,10 @@
-A tree has nodes numbered from 0 up to `n - 1`, joined by `n - 1` edges. Each edge is `[u, v, w]`: it joins nodes `u` and `v`, and its weight is `w`. The list `edges` holds all of them, in no particular order.
+A tree has nodes numbered from 0 to `n - 1`. The list `edges` holds its `n - 1` edges, in no particular order. Each edge is `[u, v, w]`: it joins nodes `u` and `v`, and its weight is `w`.
 
-You may remove any number of edges, including none. After the removals, every node must still touch at most `k` of the edges that remain. Return the largest total weight the remaining edges can have.
+You may remove any number of edges, including none. The edges that remain don't have to connect all the nodes, but every node must touch at most `k` of them.
+
+Return the largest total weight the remaining edges can have.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

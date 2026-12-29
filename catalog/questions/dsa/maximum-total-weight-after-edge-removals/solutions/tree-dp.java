@@ -18,39 +18,43 @@ class Solution {
         stack[top++] = 0;
         seen[0] = true;
         while (top > 0) {
-            int v = stack[--top];
-            order[count++] = v;
-            for (int[] p : adj.get(v)) {
+            int node = stack[--top];
+            order[count++] = node;
+            for (int[] p : adj.get(node)) {
                 if (!seen[p[0]]) {
                     seen[p[0]] = true;
-                    parent[p[0]] = v;
+                    parent[p[0]] = node;
                     stack[top++] = p[0];
                 }
             }
         }
-        // freeBest[v]: the parent edge of v is removed. keptBest[v]: it is kept, so v may keep one fewer child edge.
-        long[] freeBest = new long[n];
-        long[] keptBest = new long[n];
+        // removed[v]: best total in v's part of the tree when the edge to its parent is removed.
+        // kept[v]: the same, when the edge to its parent is kept, so v has one slot fewer for its child edges.
+        long[] removed = new long[n];
+        long[] kept = new long[n];
         for (int idx = n - 1; idx >= 0; idx--) {
             int v = order[idx];
             long base = 0;
             List<Long> gains = new ArrayList<>();
             for (int[] p : adj.get(v)) {
-                int u = p[0];
+                int u = p[0], w = p[1];
                 if (u == parent[v]) continue;
-                base += freeBest[u];
-                gains.add(keptBest[u] + p[1] - freeBest[u]);
+                long withEdge = kept[u] + w;
+                long withoutEdge = removed[u];
+                base += withoutEdge;
+                long gain = withEdge - withoutEdge;
+                gains.add(gain);
             }
             gains.sort(Collections.reverseOrder());
-            long a = base;
-            long b = base;
+            long allSlots = base;
+            long oneFewer = base;
             for (int i = 0; i < gains.size() && gains.get(i) > 0; i++) {
-                if (i < k) a += gains.get(i);
-                if (i < k - 1) b += gains.get(i);
+                if (i < k) allSlots += gains.get(i);
+                if (i < k - 1) oneFewer += gains.get(i);
             }
-            freeBest[v] = a;
-            keptBest[v] = b;
+            removed[v] = allSlots;
+            kept[v] = oneFewer;
         }
-        return freeBest[0];
+        return removed[0];
     }
 }

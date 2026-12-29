@@ -20,38 +20,42 @@ public:
         vector<int> stack = {0};
         seen[0] = true;
         while (!stack.empty()) {
-            int v = stack.back();
+            int node = stack.back();
             stack.pop_back();
-            order.push_back(v);
-            for (const auto& p : adj[v]) {
+            order.push_back(node);
+            for (const auto& p : adj[node]) {
                 if (!seen[p.first]) {
                     seen[p.first] = true;
-                    parent[p.first] = v;
+                    parent[p.first] = node;
                     stack.push_back(p.first);
                 }
             }
         }
-        // freeBest[v]: the parent edge of v is removed. keptBest[v]: it is kept, so v may keep one fewer child edge.
-        vector<long long> freeBest(n, 0), keptBest(n, 0);
+        // removed[v]: best total in v's part of the tree when the edge to its parent is removed.
+        // kept[v]: the same, when the edge to its parent is kept, so v has one slot fewer for its child edges.
+        vector<long long> removed(n, 0), kept(n, 0);
         for (int idx = n - 1; idx >= 0; idx--) {
             int v = order[idx];
             long long base = 0;
             vector<long long> gains;
             for (const auto& p : adj[v]) {
-                int u = p.first;
+                int u = p.first, w = p.second;
                 if (u == parent[v]) continue;
-                base += freeBest[u];
-                gains.push_back(keptBest[u] + p.second - freeBest[u]);
+                long long withEdge = kept[u] + w;
+                long long withoutEdge = removed[u];
+                base += withoutEdge;
+                long long gain = withEdge - withoutEdge;
+                gains.push_back(gain);
             }
             sort(gains.begin(), gains.end(), greater<long long>());
-            long long a = base, b = base;
+            long long allSlots = base, oneFewer = base;
             for (size_t i = 0; i < gains.size() && gains[i] > 0; i++) {
-                if ((long long)i < k) a += gains[i];
-                if ((long long)i < k - 1) b += gains[i];
+                if ((long long)i < k) allSlots += gains[i];
+                if ((long long)i < k - 1) oneFewer += gains[i];
             }
-            freeBest[v] = a;
-            keptBest[v] = b;
+            removed[v] = allSlots;
+            kept[v] = oneFewer;
         }
-        return freeBest[0];
+        return removed[0];
     }
 };
