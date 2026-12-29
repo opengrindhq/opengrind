@@ -11,11 +11,16 @@ public:
         for (int c = 0; c < n; c++) {
             if (c >= 2) {
                 int b = c - 1;
-                for (int a = 0; a < b; a++) pairSums[nums[a] + nums[b]]++;
+                for (int a = 0; a < b; a++) {
+                    int s = nums[a] + nums[b];
+                    pairSums[s]++;
+                }
             }
             for (int d = c + 1; d < n; d++) {
-                auto found = pairSums.find(nums[d] - nums[c]);
-                if (found != pairSums.end()) total += found->second;
+                int need = nums[d] - nums[c];
+                auto entry = pairSums.find(need);
+                int found = entry != pairSums.end() ? entry->second : 0;
+                total += found;
             }
         }
         return total;
