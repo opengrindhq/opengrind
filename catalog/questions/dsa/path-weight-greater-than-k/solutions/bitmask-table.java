@@ -13,13 +13,15 @@ class Solution {
         int longest = 0;
         for (int mask = 0; mask < full; mask++) {
             for (int v = 0; v < n; v++) {
+                if (best[mask][v] < 0) continue;
                 int here = best[mask][v];
-                if (here < 0) continue;
-                longest = Math.max(longest, here);
                 for (int u = 0; u < n; u++) {
                     if (weight[v][u] < 0 || ((mask >> u) & 1) == 1) continue;
+                    int length = weight[v][u];
                     int nxt = mask | (1 << u);
-                    best[nxt][u] = Math.max(best[nxt][u], here + weight[v][u]);
+                    int reached = here + length;
+                    best[nxt][u] = Math.max(best[nxt][u], reached);
+                    longest = Math.max(longest, reached);
                 }
             }
         }

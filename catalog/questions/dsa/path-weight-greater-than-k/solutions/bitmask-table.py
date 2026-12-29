@@ -9,13 +9,15 @@ def has_long_path(n: int, edges: list[list[int]], s: int, k: int) -> bool:
     longest = 0
     for mask in range(full):
         for v in range(n):
-            here = best[mask][v]
-            if here < 0:
+            if best[mask][v] < 0:
                 continue
-            longest = max(longest, here)
+            here = best[mask][v]
             for u in range(n):
                 if weight[v][u] < 0 or (mask >> u) & 1:
                     continue
+                length = weight[v][u]
                 nxt = mask | (1 << u)
-                best[nxt][u] = max(best[nxt][u], here + weight[v][u])
+                reached = here + length
+                best[nxt][u] = max(best[nxt][u], reached)
+                longest = max(longest, reached)
     return longest > k

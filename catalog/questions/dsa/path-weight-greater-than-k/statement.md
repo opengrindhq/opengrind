@@ -1,15 +1,19 @@
-You are given a graph with `n` vertices, numbered from 0 to `n - 1`, and a list `edges` of undirected edges. Edge `edges[i]` joins vertices `edges[i][0]` and `edges[i][1]`, and its length is `edges[i][2]`.
+You are given a graph with `n` vertices, numbered from 0 to `n - 1`. Each `edges[i]` is `[a, b, length]`: an edge between vertices `a` and `b` that can be used in both directions.
 
-A path starts at the source vertex `s`. It moves along edges and never visits the same vertex twice. Its length is the sum of the lengths of the edges it uses.
+A path starts at vertex `s` and moves along edges. It never visits the same vertex twice, and it may end at any vertex. Its length is the sum of the lengths of its edges.
 
-Return true if some path that starts at `s` has a length greater than `k`. Otherwise return false.
+Return true if some path from `s` is longer than `k`. Otherwise return false. A path of length exactly `k` is not enough.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `2 <= n <= 10`
-- `1 <= m <= n * (n - 1) / 2`, where `m` is the length of `edges`
-- `0 <= edges[i][0], edges[i][1] <= n - 1`, and the two ends of an edge differ
+- `1 <= edges.length <= n * (n - 1) / 2`
+- `0 <= a, b <= n - 1` and `a != b`
 - No two edges join the same pair of vertices
 - `0 <= s <= n - 1`
-- `1 <= edges[i][2] <= 1000000`
+- `1 <= length <= 1000000`
 - `1 <= k <= 1000000`
+
+Some vertices may not be reachable from `s`.
