@@ -1,21 +1,26 @@
 class Solution {
     public int minCoverSum(int[] nums) {
         int n = nums.length;
-        int chosen = nums[0] + path(nums, 1, n - 1, false, false);
-        int skipped = path(nums, 1, n - 1, true, true);
-        return Math.min(chosen, skipped);
+        // First number picked: the rest is a line with free ends.
+        int rest = path(nums, 1, n - 1, false, false);
+        int withFirst = nums[0] + rest;
+        // First number left out: both its neighbours, the ends of the line, must be picked.
+        int withoutFirst = path(nums, 1, n - 1, true, true);
+        return Math.min(withFirst, withoutFirst);
     }
 
-    // Cheapest cover of nums[from..to] as a straight line, with optional forced ends.
-    private int path(int[] nums, int from, int to, boolean firstForced, boolean lastForced) {
+    // Smallest total for nums[lo..hi] as a straight line. A forced end must be picked.
+    private int path(int[] nums, int lo, int hi, boolean firstForced, boolean lastForced) {
         final int INF = 1000000000;
-        int c = nums[from];
-        int u = firstForced ? INF : 0;
-        for (int i = from + 1; i <= to; i++) {
-            int nc = Math.min(c, u) + nums[i];
-            u = c;
-            c = nc;
+        // pick: the smallest total so far if this number is picked. leave: if it is left out.
+        int pick = nums[lo];
+        int leave = firstForced ? INF : 0;
+        for (int i = lo + 1; i <= hi; i++) {
+            int value = nums[i];
+            int cheaper = Math.min(pick, leave);
+            leave = pick;
+            pick = cheaper + value;
         }
-        return lastForced ? c : Math.min(c, u);
+        return lastForced ? pick : Math.min(pick, leave);
     }
 }

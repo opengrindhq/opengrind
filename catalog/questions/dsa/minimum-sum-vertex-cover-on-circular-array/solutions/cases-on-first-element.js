@@ -1,19 +1,24 @@
 function minCoverSum(nums) {
     const n = nums.length;
-    const chosen = nums[0] + path(nums, 1, n - 1, false, false);
-    const skipped = path(nums, 1, n - 1, true, true);
-    return Math.min(chosen, skipped);
+    // First number picked: the rest is a line with free ends.
+    const rest = path(nums, 1, n - 1, false, false);
+    const withFirst = nums[0] + rest;
+    // First number left out: both its neighbours, the ends of the line, must be picked.
+    const withoutFirst = path(nums, 1, n - 1, true, true);
+    return Math.min(withFirst, withoutFirst);
 }
 
-// Cheapest cover of nums[from..to] as a straight line, with optional forced ends.
-function path(nums, from, to, firstForced, lastForced) {
+// Smallest total for nums[lo..hi] as a straight line. A forced end must be picked.
+function path(nums, lo, hi, firstForced, lastForced) {
     const INF = 1000000000;
-    let c = nums[from];
-    let u = firstForced ? INF : 0;
-    for (let i = from + 1; i <= to; i++) {
-        const nc = Math.min(c, u) + nums[i];
-        u = c;
-        c = nc;
+    // pick: the smallest total so far if this number is picked. leave: if it is left out.
+    let pick = nums[lo];
+    let leave = firstForced ? INF : 0;
+    for (let i = lo + 1; i <= hi; i++) {
+        const value = nums[i];
+        const cheaper = Math.min(pick, leave);
+        leave = pick;
+        pick = cheaper + value;
     }
-    return lastForced ? c : Math.min(c, u);
+    return lastForced ? pick : Math.min(pick, leave);
 }
