@@ -22,7 +22,10 @@ function maximumGood(statements) {
         for (let i = 0; i < n && ok; i++) {
             if ((group >> i) & 1) {
                 // A good person's claims must all hold for this group.
-                if ((saysGood[i] & ~group) || (saysBad[i] & group)) ok = false;
+                const praised = saysGood[i], accused = saysBad[i];
+                const leftOut = praised & ~group;  // called good, but not in the group
+                const letIn = accused & group;  // called bad, but in the group
+                if (leftOut || letIn) ok = false;
             }
         }
         if (ok) best = size;
