@@ -6,7 +6,7 @@ So don't place rectangles. Place the lines between them.
 
 ### Two lines always separate them
 
-Take any three rectangles that share no cell. A straight line can always cross the whole grid without touching one of them. The picture below shows why. Watch the bars, which mark the columns and rows each rectangle uses.
+Take any three rectangles that share no cell. Some straight line across the whole grid always runs between them. It cuts through none of them and leaves rectangles on both sides. The picture below shows why. Watch the bars, which mark the columns and rows each rectangle uses.
 
 <figure data-figure="line-fits"></figure>
 
