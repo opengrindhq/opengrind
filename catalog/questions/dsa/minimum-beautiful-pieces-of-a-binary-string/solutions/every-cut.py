@@ -9,15 +9,19 @@ def is_beautiful(piece: str) -> bool:
 
 def minimum_beautiful_substrings(s: str) -> int:
     n = len(s)
-    unreachable = n + 1
+    unreachable = float("inf")  # more pieces than any cut can have
 
     def fewest_from(start: int) -> int:
+        # Fewest beautiful pieces for s[start:], trying every one that could come first.
         if start == n:
             return 0
         best = unreachable
         for end in range(start + 1, n + 1):
-            if is_beautiful(s[start:end]):
-                best = min(best, 1 + fewest_from(end))
+            piece = s[start:end]
+            if is_beautiful(piece):
+                rest = fewest_from(end)
+                count = rest + 1
+                best = min(best, count)
         return best
 
     answer = fewest_from(0)

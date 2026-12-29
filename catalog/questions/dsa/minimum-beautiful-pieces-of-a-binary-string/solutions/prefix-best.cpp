@@ -15,13 +15,16 @@ public:
 
     int minimumBeautifulSubstrings(string s) {
         int n = s.size();
-        int unreachable = n + 1;
+        int unreachable = n + 1;  // more pieces than any cut can have
+        // best[i] is the fewest beautiful pieces that cover the first i digits.
         vector<int> best(n + 1, unreachable);
         best[0] = 0;
         for (int end = 1; end <= n; end++) {
             for (int start = 0; start < end; start++) {
-                if (best[start] < unreachable && isBeautiful(s.substr(start, end - start)))
-                    best[end] = min(best[end], best[start] + 1);
+                if (best[start] < unreachable && isBeautiful(s.substr(start, end - start))) {
+                    int count = best[start] + 1;
+                    best[end] = min(best[end], count);
+                }
             }
         }
         return best[n] < unreachable ? best[n] : -1;

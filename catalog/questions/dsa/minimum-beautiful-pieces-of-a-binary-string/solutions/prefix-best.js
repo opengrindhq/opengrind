@@ -4,13 +4,15 @@
  */
 function minimumBeautifulSubstrings(s) {
     const n = s.length;
-    const unreachable = n + 1;
+    const unreachable = n + 1;  // more pieces than any cut can have
+    // best[i] is the fewest beautiful pieces that cover the first i digits.
     const best = new Array(n + 1).fill(unreachable);
     best[0] = 0;
     for (let end = 1; end <= n; end++) {
         for (let start = 0; start < end; start++) {
             if (best[start] < unreachable && isBeautiful(s.slice(start, end))) {
-                best[end] = Math.min(best[end], best[start] + 1);
+                const count = best[start] + 1;
+                best[end] = Math.min(best[end], count);
             }
         }
     }
