@@ -1,8 +1,12 @@
-Given an array `nums` of integers and a pair of numbers `x` and `k`, you may spend moves to nudge values. A single move changes one element by exactly 1, either up or down.
+You are given a list of integers `nums` and two numbers, `x` and `k`. One move raises or lowers one number by exactly 1.
 
-Call any stretch of `x` consecutive positions a block. Blocks may sit side by side, but they must never share a position.
+A block is `x` neighbouring positions in `nums`. A block is level when all its numbers are equal.
 
-Your goal is a state where at least `k` such blocks each hold one repeated value. Each block may settle on its own value, so different blocks can end up with different values. Report the least number of moves needed to reach such a state.
+Make at least `k` blocks level. No two of them may share a position, though they may touch. Each block may settle on its own value.
+
+<figure data-figure="question"></figure>
+
+Return the fewest moves needed. The limits below always leave room for `k` such blocks.
 
 ## Constraints
 

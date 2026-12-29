@@ -1,23 +1,22 @@
 import heapq
-from itertools import accumulate
 
 
-def min_moves(nums, x, k):
+def min_moves(nums: list[int], x: int, k: int) -> int:
     n = len(nums)
-    # Cost of the block starting at s: the total distance of its values from their median.
-    cost = [0] * (n - x + 1)
-    # Each block value sits in the lower half (low, a max-heap stored negated) or the upper half (high).
-    # Entries carry a version, so an old entry left behind by a move is ignored.
-    low, high = [], []
-    version = [0] * n
-    side = [0] * n
-    inside = [False] * n
-    sizes = [0, 0]
-    sums = [0, 0]
+    # Entries are (key, value, index, version), and heapq keeps the smallest key on top. low's key is the negated
+    # value, so its largest value is on top.
+    low: list[tuple[int, int, int, int]] = []   # the smaller half of the block
+    high: list[tuple[int, int, int, int]] = []  # the larger half of the block
+    side = [0] * n          # which half each index is in: 0 = low, 1 = high
+    inside = [False] * n    # whether each index is in the block now
+    version = [0] * n       # how often each index was placed: only its newest entry counts
+    sizes = [0, 0]          # how many numbers of the block are in each half
+    sums = [0, 0]           # and what they add up to
 
     def clean(heap, want):
+        # Throws away entries that no longer count, until the top is one that does.
         while heap:
-            _, idx, ver = heap[0]
+            _, _, idx, ver = heap[0]
             if inside[idx] and side[idx] == want and version[idx] == ver:
                 return
             heapq.heappop(heap)
@@ -26,48 +25,57 @@ def min_moves(nums, x, k):
         version[idx] += 1
         side[idx] = want
         if want == 0:
-            heapq.heappush(low, (-nums[idx], idx, version[idx]))
+            heapq.heappush(low, (-nums[idx], nums[idx], idx, version[idx]))
         else:
-            heapq.heappush(high, (nums[idx], idx, version[idx]))
+            heapq.heappush(high, (nums[idx], nums[idx], idx, version[idx]))
         sizes[want] += 1
         sums[want] += nums[idx]
 
     def rebalance():
+        # low holds half of the block, rounded up. Returns the index that changed halves, if one did.
+        crossed = None
         half = (sizes[0] + sizes[1] + 1) // 2
         while sizes[0] > half:
             clean(low, 0)
-            _, idx, _ = heapq.heappop(low)
+            _, value, crossed, _ = heapq.heappop(low)
             sizes[0] -= 1
-            sums[0] -= nums[idx]
-            place(idx, 1)
+            sums[0] -= value
+            place(crossed, 1)
         while sizes[0] < half:
             clean(high, 1)
-            _, idx, _ = heapq.heappop(high)
+            _, value, crossed, _ = heapq.heappop(high)
             sizes[1] -= 1
-            sums[1] -= nums[idx]
-            place(idx, 0)
+            sums[1] -= value
+            place(crossed, 0)
+        return crossed
 
+    # cost[start]: the fewest moves that make the block starting there equal.
+    cost = []
     for i in range(n):
+        gone = i - x  # the index that leaves the block
         clean(high, 1)
         inside[i] = True
-        # A new value joins the upper half only when it is above the smallest value there.
-        place(i, 1 if high and nums[i] > high[0][0] else 0)
-        if i >= x:
-            j = i - x
-            inside[j] = False
-            sizes[side[j]] -= 1
-            sums[side[j]] -= nums[j]
-        rebalance()
+        # A new value joins the larger half only when it is above the smallest value there.
+        place(i, 1 if high and nums[i] > high[0][1] else 0)
+        if gone >= 0:
+            inside[gone] = False
+            sizes[side[gone]] -= 1
+            sums[side[gone]] -= nums[gone]
+        moved = rebalance()
         if i >= x - 1:
             clean(low, 0)
-            median = -low[0][0]
-            cost[i - x + 1] = (median * sizes[0] - sums[0]) + (sums[1] - median * sizes[1])
+            median = low[0][1]
+            up = median * sizes[0] - sums[0]    # moves that raise the smaller half
+            down = sums[1] - median * sizes[1]  # moves that lower the larger half
+            cost.append(up + down)
 
-    # best[i] is the fewest moves for the blocks chosen so far inside the first i positions. One more round
-    # adds a block: it either ends at position i or is skipped, and a running minimum keeps the better one.
-    INF = 1 << 62
+    # best[end]: the fewest moves for the blocks chosen so far, all inside the first `end` numbers.
+    INF = float("inf")
     best = [0] * (n + 1)
-    for _ in range(k):
-        cand = [INF] * x + [a + b for a, b in zip(best, cost)]
-        best = list(accumulate(cand, min))
+    for used in range(1, k + 1):
+        cur = [INF] * (n + 1)
+        for end in range(x, n + 1):
+            # Leave number end - 1 out, or end a block there and put the others in front of it.
+            cur[end] = min(cur[end - 1], best[end - x] + cost[end - x])
+        best = cur
     return best[n]
