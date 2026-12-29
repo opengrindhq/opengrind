@@ -1,12 +1,13 @@
-Given a list `nums` and the numbers `k`, `op1` and `op2`, you may change its entries with two kinds of move.
+You are given a list of integers `nums` and three integers `k`, `op1` and `op2`. None of them is negative. You may change the values in `nums` with two kinds of move:
 
-Move A, halving: take one position and set its entry to the ceiling of half of it. Use this at most `op1` times overall, and no more than once on any single position.
+- **Halve.** Replace a value with half of it, rounded up. You can do this at most `op1` times in all, and at most once on each value.
+- **Subtract.** Take `k` away from a value that is at least `k` at that moment. You can do this at most `op2` times in all, and at most once on each value.
 
-Move B, taking away: take one position whose entry is at least `k`, and lower that entry by `k`. Use this at most `op2` times overall, and no more than once on any single position.
+One value may get both moves, in either order.
 
-One position may receive both moves, but each kind only once there. If it receives both, you decide which goes first. A taking-away step needs the entry to be at least `k` at the moment it happens.
+Return the smallest possible sum of `nums`. You don't have to use every move, or any.
 
-Report the least total the entries can reach after any sequence of these moves, the empty sequence included.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
