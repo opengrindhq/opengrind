@@ -1,6 +1,6 @@
 You are given a list `lengths`, where `lengths[i]` is the number of characters in word `i`, and two integers `k` and `m`.
 
-Break the words into rows. The words stay in the order given, every word goes in exactly one row, and no row is wider than `k` characters.
+Break the words into rows. The words stay in the order given, every word goes in exactly one row, every row holds at least one word, and no row is wider than `k` characters.
 
 Neighbouring words in a row are joined by one blank. So a row's width is the lengths of its words, plus one for each gap between them.
 
