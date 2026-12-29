@@ -1,8 +1,15 @@
-You get a string `s` of lowercase letters and a number `k`. Decide whether you can pick `k` pieces of `s` that do not overlap. A piece is a non-empty run of consecutive letters of `s`.
+You are given a string `s` of lowercase letters and an integer `k`.
 
-A piece is special when every letter that shows up in it appears only inside that piece. The piece must also be shorter than the whole string.
+A piece is a non-empty run of consecutive letters of `s`. A piece is special when both of these hold:
 
-Return `true` if you can pick `k` non-overlapping special pieces, and `false` otherwise. Picking zero pieces is always possible.
+- No letter in it also appears outside it. So if it holds one copy of a letter, it holds every copy of that letter in `s`.
+- It is shorter than the whole string.
+
+<figure data-figure="question"></figure>
+
+Return `true` if you can pick `k` special pieces so that no two of them share a position. Otherwise return `false`. Pieces that only touch are fine.
+
+Picking zero pieces is always possible, so `k = 0` gives `true`.
 
 ## Constraints
 

@@ -16,12 +16,12 @@ class Solution {
             int end = last[s.charAt(start) - 'a'];
             boolean valid = true;
             for (int pos = start; pos <= end; pos++) {
-                int c = s.charAt(pos) - 'a';
-                if (first[c] < start) {
+                int letter = s.charAt(pos) - 'a';
+                if (first[letter] < start) {
                     valid = false;
                     break;
                 }
-                end = Math.max(end, last[c]);
+                end = Math.max(end, last[letter]);
             }
             if (valid && !(start == 0 && end == n - 1)) pieces.add(new int[] {end, start});
         }

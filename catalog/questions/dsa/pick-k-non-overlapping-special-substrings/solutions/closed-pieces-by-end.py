@@ -15,11 +15,12 @@ def max_substring_length(s: str, k: int) -> bool:
         pos = start
         valid = True
         while pos <= end:
-            if first[s[pos]] < start:
+            letter = s[pos]
+            pos += 1
+            if first[letter] < start:  # a copy sits before the piece, so nothing special starts here
                 valid = False
                 break
-            end = max(end, last[s[pos]])
-            pos += 1
+            end = max(end, last[letter])
         if valid and not (start == 0 and end == n - 1):
             pieces.append((end, start))
     pieces.sort()

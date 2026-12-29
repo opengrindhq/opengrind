@@ -19,12 +19,12 @@ function maxSubstringLength(s, k) {
         let end = last[s.charCodeAt(start) - 97];
         let valid = true;
         for (let pos = start; pos <= end; pos++) {
-            const c = s.charCodeAt(pos) - 97;
-            if (first[c] < start) {
+            const letter = s.charCodeAt(pos) - 97;
+            if (first[letter] < start) {
                 valid = false;
                 break;
             }
-            end = Math.max(end, last[c]);
+            end = Math.max(end, last[letter]);
         }
         if (valid && !(start === 0 && end === n - 1)) pieces.push([end, start]);
     }
