@@ -1,28 +1,32 @@
 class Solution {
     public int minRepairCost(String s, String t) {
-        int[] sl = new int[26];
-        int[] tl = new int[26];
-        for (char c : s.toCharArray()) sl[c - 'a']++;
-        for (char c : t.toCharArray()) tl[c - 'a']++;
+        int[] sCount = new int[26];
+        int[] tCount = new int[26];
+        for (char letter : s.toCharArray()) sCount[letter - 'a']++;
+        for (char letter : t.toCharArray()) tCount[letter - 'a']++;
+        // A letter both strings have costs nothing, so pair those copies first.
+        int[] sLeft = new int[26];
+        int[] tLeft = new int[26];
+        int left = 0;
         for (int i = 0; i < 26; i++) {
-            int same = Math.min(sl[i], tl[i]);
-            sl[i] -= same;
-            tl[i] -= same;
+            int same = Math.min(sCount[i], tCount[i]);
+            sLeft[i] = sCount[i] - same;
+            tLeft[i] = tCount[i] - same;
+            left += sLeft[i];
         }
-        int sVow = 0, sCon = 0, tVow = 0, tCon = 0;
-        for (int i = 0; i < 26; i++) {
-            char c = (char) ('a' + i);
-            boolean vowel = (c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u');
-            if (vowel) {
-                sVow += sl[i];
-                tVow += tl[i];
-            } else {
-                sCon += sl[i];
-                tCon += tl[i];
-            }
+        int sVowels = 0, tVowels = 0;
+        for (char vowel : "aeiou".toCharArray()) {
+            sVowels += sLeft[vowel - 'a'];
+            tVowels += tLeft[vowel - 'a'];
         }
-        int m = sVow + sCon;
-        int cross = Math.min(sVow, tCon) + Math.min(sCon, tVow);
-        return 2 * m - cross;
+        int sConsonants = left - sVowels;
+        int tConsonants = left - tVowels;
+        // A vowel paired with a consonant costs 1, and it can go either way.
+        int toConsonant = Math.min(sVowels, tConsonants);
+        int toVowel = Math.min(sConsonants, tVowels);
+        int crossing = toConsonant + toVowel;
+        int allAtTwo = 2 * left;
+        int total = allAtTwo - crossing;
+        return total;
     }
 }
