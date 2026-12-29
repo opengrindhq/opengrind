@@ -6,6 +6,8 @@ First, the lengths. The third group can't be shorter than 3, and any longer grou
 
 That gives a direct method. Try 1 group, then 2, then 3. In each try, build the longest group first, because it needs the most different numbers. Give each group the numbers with the most uses left, so that as many numbers as possible still have uses for the later groups. Stop at the first try that fails.
 
+Taking the most uses left never blocks a later group. Say a plan picks one number while another, with at least as many uses left, sits out. If a later group has the second number but not the first, swap the two. If no group does, the second number has a use to spare, so it can take the place now.
+
 The picture below does this for limits 3, 1, 2, 1 and 3. Watch the uses left after each try.
 
 <figure data-figure="build-them"></figure>
