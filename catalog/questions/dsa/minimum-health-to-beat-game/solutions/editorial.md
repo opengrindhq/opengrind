@@ -38,7 +38,7 @@ Another level can save just as much. In the first example, armor 4 saves all 4 o
 
 <figure data-figure="spare-armor"></figure>
 
-Taking off all 5 gives 1, even when the result is kept from going below 1. The answer is 3.
+Taking off all 5 says a start of 1 is enough, but level 0 alone takes 2. The answer is 3.
 
 **Forgetting the 1.** Returning `total - saved` leaves health at exactly zero after the last level. On the first example it gives 12, not 13.
 
