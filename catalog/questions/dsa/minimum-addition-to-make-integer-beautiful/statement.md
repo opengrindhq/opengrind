@@ -1,8 +1,15 @@
-A whole number counts as beautiful when its digits add up to no more than `target`.
+A positive integer is **beautiful** when its digits add up to `target` or less.
 
-The input is a pair of positive integers, `n` and `target`. Find the least `x`, with zero allowed, so that adding it to `n` gives a beautiful number. Some such `x` always exists.
+You are given two positive integers, `n` and `target`. Return the smallest integer `x`, zero or more, for which `n + x` is beautiful.
+
+- If `n` is already beautiful, the answer is 0.
+- An answer always exists.
+
+The picture below shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `n` is at least 1 and at most `10^12`.
-- `target` is at least 1 and at most 150.
+- `1 <= n <= 10^12`
+- `1 <= target <= 150`
