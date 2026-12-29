@@ -1,7 +1,12 @@
-A street runs east to west. Each of its two sides has `n` plots, numbered from 1 to `n`. Any plot may get one house. The rule is that on the same side, no two houses can stand on neighboring plots. The two sides follow the rule separately, so a house on plot `i` of one side does not stop a house on plot `i` of the other side.
+A straight street has two sides, north and south. Each side has `n` plots in a row, numbered from 1 to `n`.
 
-Count every arrangement of houses across the whole street that obeys the rule. Leaving every plot empty counts as one arrangement. The count can be very large, so return it modulo `10^9 + 7`.
+You may build at most one house on each plot. On the same side, two houses can't stand on neighboring plots. The two sides don't affect each other, so houses may face each other across the street.
+
+Return the number of ways to place houses on the whole street. Leaving every plot empty is one way. The number can be very large, so return its remainder when divided by `10^9 + 7`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
+- `n` is an integer.
 - `1 <= n <= 10^4`
