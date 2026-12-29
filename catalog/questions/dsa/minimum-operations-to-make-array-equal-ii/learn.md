@@ -9,7 +9,7 @@ A move carries exactly `k` from a value that is too high to one that is too low.
 ## Questions that lead there
 
 1. Show `question`. Which values of nums1 are too high, and which are too low? By how much?
-2. What does one move do to a value that is too high and one that is too low? Show `blocks`, first stage, then step through it.
+2. What does one move do to a value that is too high and one that is too low? Show `blocks` before any move, then step through it.
 3. How many blocks were above the line at the start? How many moves did it take?
 4. Would it change the count if the first block went to a different space?
 5. Could three moves have been enough? How much can one move take off the total that is too high?
@@ -23,7 +23,7 @@ A move carries exactly `k` from a value that is too high to one that is too low.
 
 - **Never comparing the totals.** Ask: "Where does the missing 1 come from?" Let them run `sum-mismatch-trap`: the result is 0, but the answer is -1.
 - **Never checking the multiples.** Differences that cancel look safe. Let them run `balanced-but-not-multiples`: the result is 1, but the answer is -1.
-- **Forgetting that k can be 0.** The remainder test divides by zero. Let them run `zero-k-equal`: the code crashes, but the answer is 0.
+- **Forgetting that k can be 0.** The remainder test divides by zero. Let them run `zero-k-equal`: the code crashes or returns -1, but the answer is 0.
 - **Adding up every difference, high and low.** That counts both ends of each move. Let them run `example-1`: the result is 8, not 4.
 - **A 32-bit sum.** In C++ or Java, let them run `solvable-large`: the total too high is about 70 billion, so a 32-bit sum wraps around.
 
