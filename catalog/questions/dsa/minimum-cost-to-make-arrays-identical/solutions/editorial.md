@@ -17,11 +17,11 @@ Look at the payments in that picture. The first order is free, and all the other
 1. Keep the order and close every gap where it stands.
 2. Pay `k` once and use the order with the smallest gaps.
 
-Plan one is a single sum. The picture below works it out on `arr = [5, 9, 2, 6]` and `brr = [4, 2, 8, 10]`, with `k = 3`. Each line in the chart is one element's change, from its value to its target.
+Plan one is a single sum. The picture below works it out on `arr = [5, 9, 2, 6]` and `brr = [4, 2, 8, 12]`, with `k = 3`. Each line in the chart is one element's change, from its value to its target.
 
 <figure data-figure="in-place"></figure>
 
-Several lines cross: one element starts below another and ends above it. The next picture takes 6 and 9 and shows what a crossing costs.
+Several lines cross: one element starts below another and ends above it. The next picture takes 2 and 9 and shows what a crossing costs.
 
 <figure data-figure="trade"></figure>
 
@@ -31,7 +31,7 @@ Sorting `brr` is not a move. `brr` stays where it is, and the sorted copies only
 
 <figure data-figure="pay-once"></figure>
 
-Plan two costs 3 + 4 = 7 and plan one costs 18, so the answer is 7.
+Plan two costs 3 + 6 = 9 and plan one costs 20, so the answer is 9.
 
 ### Why it's correct
 
@@ -43,7 +43,7 @@ Take the cheapest matching of elements to targets. If two changes cross, trade t
 
 **Always paying.** On `arr = [3, 7, 1]` and `brr = [3, 7, 1]` with `k = 4`, plan two costs 4. The lists already match, so the answer is 0. Always compare the two plans.
 
-**Taking the nearest target.** Go through `[5, 9, 2, 6]` in order, and let each element take the nearest free target. The 9 takes 8, so the 6 is left with 10. With the payment that is 9, not 7.
+**Taking the nearest target.** Go through `[5, 9, 2, 6]` in order, and let each element take the nearest free target. The 9 takes 8, so the 6 is left with 12. With the payment that is 11, not 9.
 
 **A 32-bit total.** `k` alone can be 20,000,000,000, and so can the sum of the gaps. Use a 64-bit integer for both totals.
 
