@@ -6,7 +6,7 @@ Placed parts may overlap or touch. Together they must cover every letter of the 
 
 <figure data-figure="question"></figure>
 
-Return the least total cost that covers the whole target. If no set of placements covers it, return `-1`.
+Return the least total cost of placements that cover the whole target. If no set of placements covers it, return `-1`.
 
 The same part can appear in the list twice, with different costs.
 
