@@ -6,16 +6,22 @@ class Solution {
 public:
     long long minIncrementOperations(vector<int>& nums, int k) {
         int n = nums.size();
-        // best[i]: the least cost when entry i is raised to k and every run of three ending before it is covered.
+        // best[i]: the least total when entry i is picked and every run of three before it already has a pick.
+        // Picking an entry means raising it to exactly k, or leaving it alone if it is there already.
         vector<long long> best(n, 0);
         for (int i = 0; i < n; i++) {
             long long cost = max(0, k - nums[i]);
+            long long total;
             if (i <= 2) {
-                best[i] = cost;
+                total = cost; // no run of three fits before i, so no earlier pick is needed
             } else {
-                best[i] = cost + min({best[i - 1], best[i - 2], best[i - 3]});
+                long long cheapest = min({best[i - 3], best[i - 2], best[i - 1]});
+                total = cheapest + cost;
             }
+            best[i] = total;
         }
-        return min({best[n - 3], best[n - 2], best[n - 1]});
+        // The last run of three needs a pick too, so the last pick is in one of the last three places.
+        long long answer = min({best[n - 3], best[n - 2], best[n - 1]});
+        return answer;
     }
 };
