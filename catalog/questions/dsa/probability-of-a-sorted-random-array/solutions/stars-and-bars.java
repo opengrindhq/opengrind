@@ -16,9 +16,11 @@ class Solution {
         int[] answers = new int[nValues.length];
         for (int t = 0; t < nValues.length; t++) {
             long n = nValues[t], m = mValues[t];
+            // Sorted arrays of n values below m are rows of n stars and m - 1 bars: C(n + m - 1, n) of them.
             long ways = 1;
             for (long i = 1; i <= n; i++) {
-                ways = ways * ((m - 1 + i) % MOD) % MOD * power(i, MOD - 2) % MOD;
+                long places = m - 1 + i;  // where star i can go; each longer row is then made i times
+                ways = ways * places % MOD * power(i, MOD - 2) % MOD;
             }
             long total = power(m, n);
             answers[t] = (int) (ways * power(total, MOD - 2) % MOD);

@@ -15,9 +15,11 @@ function sortedChances(nValues, mValues) {
     const answers = [];
     for (let t = 0; t < nValues.length; t++) {
         const n = BigInt(nValues[t]), m = BigInt(mValues[t]);
+        // Sorted arrays of n values below m are rows of n stars and m - 1 bars: C(n + m - 1, n) of them.
         let ways = 1n;
         for (let i = 1n; i <= n; i++) {
-            ways = ways * ((m - 1n + i) % MOD) % MOD * power(i, MOD - 2n) % MOD;
+            const places = m - 1n + i;  // where star i can go; each longer row is then made i times
+            ways = ways * places % MOD * power(i, MOD - 2n) % MOD;
         }
         const total = power(m, n);
         answers.push(Number(ways * power(total, MOD - 2n) % MOD));
