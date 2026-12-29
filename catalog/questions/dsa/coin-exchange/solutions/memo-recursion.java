@@ -1,14 +1,22 @@
 class Solution {
+    private final Map<Long, Long> memo = new HashMap<>();
+
     public long maxCoinValue(long coin) {
-        return best(coin, new HashMap<>());
+        memo.put(0L, 0L);
+        return best(coin);
     }
 
-    private long best(long v, Map<Long, Long> memo) {
-        if (v == 0) return 0;
-        Long cached = memo.get(v);
-        if (cached != null) return cached;
-        long result = Math.max(v, best(v / 2, memo) + best(v / 3, memo) + best(v / 4, memo));
-        memo.put(v, result);
-        return result;
+    private long best(long v) {
+        if (!memo.containsKey(v)) {
+            long half = v / 2;
+            long third = v / 3;
+            long quarter = v / 4;
+            long fromHalf = best(half);
+            long fromThird = best(third);
+            long fromQuarter = best(quarter);
+            long exchanged = fromHalf + fromThird + fromQuarter;
+            memo.put(v, Math.max(v, exchanged));
+        }
+        return memo.get(v);
     }
 }
