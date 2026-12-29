@@ -3,12 +3,14 @@
 // are tested by their own suites; the bench run itself is in local.sh check.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 
 import { sheet as SHEET } from "../../src/engine/formats.js";
 import {
-  NEEDS_FILE, category, diff, fill, fillAttempt, fixTag, needLevel, outcome, pick, pickedBefore, probeOutcome, promptMisfit, shortfall, slotsOf, sorted, strata,
+  NEEDS_FILE, category, diff, fill, fillAttempt, fixTag, needLevel, outcome, pick, pickedBefore, probeOutcome, promptMisfit, scanPage, shortfall, slotsOf, sorted, strata,
   templatePattern, toldOf, typeRow, untold, valueEnd,
 } from "./needs.mjs";
 
@@ -258,5 +260,21 @@ test("needs.json names no question: every need's tags use slots or the bench's o
     ids.add(need.id);
     assert.ok(need.need && need.attempts.some((a) => a.role === "best"), `${need.id} has words and a best attempt`);
     for (const a of need.attempts) assert.ok(["best", "probe"].includes(a.role), `${need.id}: role ${a.role}`);
+  }
+});
+
+test("a page's board data is read, and a test's input called board is not taken for it", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "needs-"));
+  const read = (page) => {
+    const file = path.join(dir, `${page.id}.json`);
+    writeFileSync(file, JSON.stringify(page));
+    return scanPage(file);
+  };
+  try {
+    assert.deepEqual(read({ id: "a", domain: "dsa", board: { facts: { params: [] } } }).board, { facts: { params: [] } });
+    assert.equal(read({ id: "b", tests: [{ args: { board: [[1, 2]] }, note: "f(x) {return x}" }] }), null);
+    assert.equal(read({ id: "c", tests: [{ args: { board: { a: 1 } } }] }), null);
+  } finally {
+    rmSync(dir, { recursive: true });
   }
 });
