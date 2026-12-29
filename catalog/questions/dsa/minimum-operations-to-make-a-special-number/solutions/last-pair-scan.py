@@ -11,5 +11,6 @@ def minimum_operations(num):
         if head == -1:
             continue
         # Keep everything before head, then the pair itself.
-        best = min(best, n - 2 - head)
+        cost = n - 2 - head
+        best = min(best, cost)
     return best

@@ -6,12 +6,14 @@ class Solution {
             best = n - 1;  // keep a single 0
         }
         String[] endings = {"00", "25", "50", "75"};
-        for (String e : endings) {
-            int tail = num.lastIndexOf(e.charAt(1));
+        for (String pair : endings) {
+            int tail = num.lastIndexOf(pair.charAt(1));
             if (tail <= 0) continue;
-            int head = num.lastIndexOf(e.charAt(0), tail - 1);
-            if (head < 0) continue;
-            best = Math.min(best, n - 2 - head);
+            int head = num.lastIndexOf(pair.charAt(0), tail - 1);
+            if (head == -1) continue;
+            // Keep everything before head, then the pair itself.
+            int cost = n - 2 - head;
+            best = Math.min(best, cost);
         }
         return best;
     }
