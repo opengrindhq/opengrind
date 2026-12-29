@@ -1,16 +1,20 @@
+from collections import defaultdict
+
+
 def most_frequent_i_ds(nums, freq):
-    size = 1 << 17  # IDs go up to 10^5, so 2^17 leaves are enough
-    best = [0] * (2 * size)  # best[size + id] holds the count of that ID; each inner node holds the larger of its children
-    count = [0] * size
+    size = 1 << 17  # IDs go up to 10^5, so 2^17 boxes are enough
+    best = defaultdict(int)  # best[size + id] is that ID's count; every other place holds the larger of the two it joins
+    count = defaultdict(int)
     answer = []
     for x, f in zip(nums, freq):
         count[x] += f
+        copies = count[x]
         node = size + x
-        best[node] = count[x]
+        best[node] = copies
         node //= 2
         while node:
-            left, right = best[2 * node], best[2 * node + 1]
-            best[node] = left if left > right else right
+            best[node] = max(best[2 * node], best[2 * node + 1])
             node //= 2
-        answer.append(best[1])
+        top = best[1]
+        answer.append(top)
     return answer
