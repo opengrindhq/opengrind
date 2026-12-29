@@ -7,7 +7,7 @@ An empty list is beautiful too.
 
 <figure data-figure="question"></figure>
 
-You may delete any numbers. The rest keep their order and close up the gaps, so every number after a deleted one moves one place to the left. The pairs are read from the list that is left.
+You may delete any numbers. The rest keep their order and close up the gaps. The pairs are read from the list that is left.
 
 Return the fewest deletions that make the list beautiful.
 

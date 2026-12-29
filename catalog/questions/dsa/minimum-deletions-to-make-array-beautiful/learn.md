@@ -24,7 +24,7 @@ End each pair at the first number that differs from its first one. No pair can e
 
 - **Deleting from every two equal neighbours.** Ask: "Are these two in the same pair?" Let them run `straddle-pair`.
 - **Checking the pairs of the original list.** A deletion shifts everything after it. Ask: "After you delete the first 5, what are the pairs now?" Let them run `pairs-of-pairs`.
-- **Starting a fresh pair after a deletion.** The old first number is still waiting for its partner. This also fails `pairs-of-pairs`.
+- **Starting a fresh pair after a deletion.** The old first number is still waiting for its partner. Let them run `five-nines`.
 - **Forgetting the number left waiting at the end.** Ask: "Is the length even now?" Let them run `example-3`, or `lone-zero` for the smallest case.
 
 ## Prerequisites
