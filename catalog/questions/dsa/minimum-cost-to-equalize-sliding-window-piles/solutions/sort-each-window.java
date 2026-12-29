@@ -8,9 +8,11 @@ class Solution {
             int[] window = Arrays.copyOfRange(heights, start, start + k);
             Arrays.sort(window);
             int level = window[middle];
+            int[] moves = new int[k];
             int cost = 0;
-            for (int height : window) {
-                cost += Math.abs(height - level);
+            for (int i = 0; i < k; i++) {
+                moves[i] = Math.abs(window[i] - level);
+                cost += moves[i];
             }
             result[start] = cost;
         }

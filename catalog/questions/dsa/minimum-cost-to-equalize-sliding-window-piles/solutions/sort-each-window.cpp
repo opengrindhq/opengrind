@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstdlib>
+#include <numeric>
 #include <vector>
 using namespace std;
 
@@ -13,10 +14,11 @@ public:
             vector<int> window(heights.begin() + start, heights.begin() + start + k);
             sort(window.begin(), window.end());
             int level = window[middle];
-            int cost = 0;
+            vector<int> moves;
             for (int height : window) {
-                cost += abs(height - level);
+                moves.push_back(abs(height - level));
             }
+            int cost = accumulate(moves.begin(), moves.end(), 0);
             result.push_back(cost);
         }
         return result;
