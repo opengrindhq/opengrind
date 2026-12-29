@@ -1,6 +1,10 @@
-You are given a list of positive whole numbers. Choose a subsequence: keep some of the numbers, drop the rest, and keep the original order. Number the chosen numbers from 0 in the order they appear. A chosen number at an even position is added to the score, and a chosen number at an odd position is taken away from it.
+You are given a list of positive integers, `nums`. Choose a subsequence: keep some of the numbers, drop the rest, and leave the kept ones in their original order.
 
-Return the highest score any choice can reach. Choosing nothing scores 0.
+Number the kept ones 0, 1, 2 and so on. Those at even positions are added to the score, and those at odd positions are taken away. So keeping `6, 2, 8` scores `6 - 2 + 8 = 12`.
+
+<figure data-figure="question"></figure>
+
+Return the highest score any choice can reach. Keeping nothing scores 0.
 
 ## Constraints
 
