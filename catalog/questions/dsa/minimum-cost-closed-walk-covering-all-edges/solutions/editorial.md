@@ -16,13 +16,13 @@ If every count is even, no repeat is needed: a connected map with even counts al
 
 ### What a repeat has to look like
 
-Repeating one road only moves the trouble. It fixes one end, then the other end is wrong. A whole trip between two odd cities works, as the picture below shows.
+Repeat a road from an odd city to an even one, and you only move the trouble. One end is fixed, but the other turns odd. The extra trip must go on until it reaches another odd city. The picture below shows two such trips.
 
 <figure data-figure="extra-trips"></figure>
 
 So every way to pair up the odd cities gives a walk. The number of odd cities is always even, because each road adds one at two cities. Nobody is left without a partner.
 
-It works the other way round as well. Take any walk and look only at its repeats. Leave an odd city along them, and the only place to get stuck is another odd city. So the repeats always contain a trip for each pair, and each trip costs at least the cheapest route.
+It works the other way round as well. Take any walk and look only at its repeats. Leave an odd city along them, and the only place to get stuck is another odd city. So the repeats always contain trips that pair up all the odd cities. Each trip costs at least the cheapest route between its two ends.
 
 The question is now smaller: **pair up the odd cities so that their cheapest routes add up to the least.**
 
