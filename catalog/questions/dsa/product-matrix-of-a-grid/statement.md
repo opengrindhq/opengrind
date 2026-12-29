@@ -1,6 +1,10 @@
-A grid of whole numbers has `n` rows and `m` columns. For each cell, look at every other cell in the grid, multiply their values together, and take the result modulo 12345. That remainder is the answer for the cell. The cell's own value is left out of its product.
+You get a `grid` of positive whole numbers with `n` rows and `m` columns.
 
-Return a new grid of the same size that holds the answer for every cell.
+Return a new grid of the same size. Each cell of the new grid holds the product of every value in `grid` except the one in that same cell, taken modulo 12345. That is the remainder after dividing the product by 12345.
+
+<figure data-figure="question"></figure>
+
+Only the cell itself is left out. Another cell that holds an equal value still counts.
 
 ## Constraints
 
