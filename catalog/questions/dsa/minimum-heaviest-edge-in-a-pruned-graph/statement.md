@@ -1,4 +1,4 @@
-You are given a directed graph with `n` nodes, numbered from `0` to `n - 1`. Each edge `[a, b, w]` in `edges` goes one way, from node `a` to node `b`, and has weight `w`. You are also given an integer `threshold`.
+You are given a directed graph with `n` nodes, numbered from `0` to `n - 1`. Each edge `[a, b, w]` in `edges` goes one way, from node `a` to node `b`, and has weight `w`. Two edges may join the same pair of nodes. You are also given an integer `threshold`.
 
 Remove any number of edges, possibly none, so that:
 
