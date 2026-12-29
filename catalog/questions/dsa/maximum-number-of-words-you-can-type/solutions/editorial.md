@@ -31,7 +31,7 @@ Four near-misses break it:
 - Testing a word only when a space follows it. The last word has no space after it. On `ab cd` with `x` broken, this returns 1 instead of 2.
 - Checking only the first letter. In the picture, `go` would count.
 - Taking one away for each broken letter. The word `box` with `b` and `x` broken would give -1 instead of 0.
-- Putting the words in a set. On `aa bb aa`, the second `aa` would be lost, and the answer is 3.
+- Putting the words in a set. On `aa bb aa`, the second `aa` would be lost, and the count would be 2 instead of 3.
 
 ### Cost
 
