@@ -4,11 +4,17 @@ def min_swaps(s: str) -> int:
     best = -1
     for first in "01":
         # The alternating string of this length that starts with `first`.
-        target = "".join(first if i % 2 == 0 else ("1" if first == "0" else "0") for i in range(n))
-        if target.count("1") != ones:
+        other = "1" if first == "0" else "0"
+        target = "".join(first if i % 2 == 0 else other for i in range(n))
+        target_ones = target.count("1")
+        misplaced_ones = 0
+        # A swap never changes how many ones there are, so this form is out of reach.
+        if target_ones != ones:
             continue
-        # A swap can fix a one that sits on a zero spot and a zero on a one spot together.
-        misplaced_ones = sum(1 for a, b in zip(s, target) if a == "1" and b == "0")
+        # Every misplaced one trades with its own misplaced zero, so counting the ones is enough.
+        for i in range(n):
+            if s[i] == "1" and target[i] == "0":
+                misplaced_ones += 1
         if best < 0 or misplaced_ones < best:
             best = misplaced_ones
     return best
