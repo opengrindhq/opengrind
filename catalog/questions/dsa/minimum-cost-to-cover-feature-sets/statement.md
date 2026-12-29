@@ -5,6 +5,8 @@ You have `n` models. Model `i` costs `cost[i]`. Its features are given by a mask
 - 2 means only feature B
 - 3 means both A and B
 
+Costs and masks can repeat.
+
 For each `k` from 1 to `n`, pick exactly `k` different models that have both features between them. In other words, their masks combine with bitwise OR into 3. Find the least total cost of such a pick.
 
 Return a list of `n` answers, in order from `k = 1` to `k = n`. If no `k` models have both features between them, that answer is -1.
