@@ -4,7 +4,7 @@ Any `k` values can go, and there are far too many ways to choose them. Removing 
 
 Say we take a value out of the middle, between two values that stay. Its two gaps join into one bigger gap. Now put that value back, and remove a value from one end instead. The same number of values stay.
 
-The picture below does this on the fourth example. Watch the gap of 3.
+The picture below does this on the fourth example. Watch the red gap of 3.
 
 <figure data-figure="fill-the-hole"></figure>
 
