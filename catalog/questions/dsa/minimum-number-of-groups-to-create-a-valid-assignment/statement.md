@@ -1,9 +1,11 @@
-You have a pile of numbered balls, and you must divide all of them into boxes under two requirements:
+You have a pile of balls, and `balls[i]` is the number written on ball `i`. Put every ball into a box, following two rules:
 
-- A box can hold balls of one number only. The same number may be spread across several boxes.
-- Across all boxes, the largest box can exceed the smallest box by at most one ball.
+- A box holds balls of one number only. Balls with the same number may go into several boxes.
+- The fullest box holds at most one ball more than the emptiest box in use.
 
-What is the least number of boxes you can use? Return that count.
+Return the fewest boxes you can use.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

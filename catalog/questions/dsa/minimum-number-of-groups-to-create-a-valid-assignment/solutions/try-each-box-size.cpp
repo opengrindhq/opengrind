@@ -21,11 +21,12 @@ public:
             bool fits = true;
             for (int count : counts) {
                 int boxes = (count + size) / (size + 1);
-                if (boxes * size > count) {
+                total += boxes;
+                int spare = count - boxes * size;
+                if (spare < 0) {
                     fits = false;
                     break;
                 }
-                total += boxes;
             }
             if (fits) {
                 best = min(best, total);

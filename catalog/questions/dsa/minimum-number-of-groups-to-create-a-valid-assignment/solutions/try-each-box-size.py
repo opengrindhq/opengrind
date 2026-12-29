@@ -7,10 +7,11 @@ def min_groups_for_valid_assignment(balls: list[int]) -> int:
     for size in range(1, min(counts) + 1):
         total = 0
         for count in counts:
-            boxes = -(-count // (size + 1))  # fewest boxes this number can use
-            if boxes * size > count:
-                break
+            boxes = -(-count // (size + 1))  # fewest boxes, as none holds more than size + 1
             total += boxes
+            spare = count - boxes * size  # balls left once every box holds size
+            if spare < 0:
+                break
         else:
             best = min(best, total)
     return best

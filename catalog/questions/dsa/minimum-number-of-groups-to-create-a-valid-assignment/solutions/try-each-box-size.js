@@ -11,11 +11,12 @@ function minGroupsForValidAssignment(balls) {
         let fits = true;
         for (const count of counts) {
             const boxes = Math.floor((count + size) / (size + 1));
-            if (boxes * size > count) {
+            total += boxes;
+            const spare = count - boxes * size;
+            if (spare < 0) {
                 fits = false;
                 break;
             }
-            total += boxes;
         }
         if (fits) {
             best = Math.min(best, total);
