@@ -21,7 +21,7 @@ The nodes take turns, so the next node of the same list is always two links away
 ## Traps
 
 - **Not ending the first list.** Ask where the last node of the first list points when the loop is over. Let them run `four-nodes`, then show the picture named uncut and step through it.
-- **Testing only the even count or only the odd one.** Without the last step, `three-nodes` still passes and `two-equal` fails. Ask what is different.
+- **Trying only an odd count.** Without that last link set to nothing, `three-nodes` still passes and `two-equal` fails. Ask what is different.
 - **Reading a link of nothing.** With an odd count, the even pointer ends on nothing. Let them run `three-nodes` with a loop that tests only the node after it.
 - **Taking a second node that isn't there.** Let them run `example-3` with code that reads the node after the head without checking the head first.
 
