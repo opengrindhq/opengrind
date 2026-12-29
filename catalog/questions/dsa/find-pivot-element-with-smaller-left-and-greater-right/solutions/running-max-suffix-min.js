@@ -1,14 +1,15 @@
 function findPivot(nums) {
     const n = nums.length;
-    const suffixMin = new Array(n + 1);
-    suffixMin[n] = Infinity;
+    // Smallest value at or after each index. The extra slot at n stands for an empty right side.
+    const suffixMin = new Array(n + 1).fill(Infinity);
     for (let i = n - 1; i >= 0; i--) {
         suffixMin[i] = Math.min(nums[i], suffixMin[i + 1]);
     }
-    let leftMax = -1;
+    let leftMax = -1; // an empty left side passes, since every value is at least 0
     for (let i = 0; i < n; i++) {
         const x = nums[i];
-        if (leftMax < x && x < suffixMin[i + 1]) {
+        const rightMin = suffixMin[i + 1];
+        if (leftMax < x && x < rightMin) {
             return x;
         }
         leftMax = Math.max(leftMax, x);
