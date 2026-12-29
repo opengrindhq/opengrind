@@ -1,6 +1,12 @@
-You get an array `nums` of integers. You may make at most one move: pick a value `x` and delete every element equal to `x`. The move is allowed only if at least one element is left afterwards.
+You get an array `nums` of integers. Values may repeat.
 
-Over every array you could end up with, including the original array when you make no move, find the largest sum of a non-empty block of neighbouring elements.
+You may choose one value and delete every copy of it, or delete nothing. The elements left close up and keep their order. You may not delete a value if that would leave the array empty.
+
+A block is one or more elements in a row. Return the largest sum of a block, over every array you could end up with.
+
+A block can't be empty, so the answer can be negative. It may not fit in 32 bits.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

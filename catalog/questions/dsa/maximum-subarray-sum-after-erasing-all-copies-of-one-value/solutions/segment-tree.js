@@ -12,7 +12,8 @@ function maxSubarraySum(nums) {
         total[i] = total[l] + total[r];
         pre[i] = Math.max(pre[l], total[l] + pre[r]);
         suf[i] = Math.max(suf[r], total[r] + suf[l]);
-        best[i] = Math.max(best[l], best[r], suf[l] + pre[r]);
+        const inside = Math.max(best[l], best[r]), crossing = suf[l] + pre[r];
+        best[i] = Math.max(inside, crossing);
     };
     const setLeaf = (i, value, present) => {
         let j = size + i;
