@@ -22,7 +22,7 @@ The picture below shows this for `n = 7`. To test a number, we look for a diviso
 
 <figure data-figure="two-groups"></figure>
 
-So the order never depends on which numbers are where, only on how many are in each group. With 4 primes, the first prime position has 4 choices, the next has 3, then 2, then 1. That product is `4!`, the factorial of 4. The 3 other numbers have `3!` orderings in the same way.
+So the count doesn't depend on which numbers are in a group, only on how many are in each group. With 4 primes, the first prime position has 4 choices, the next has 3, then 2, then 1. That product is `4!`, the factorial of 4. The 3 other numbers have `3!` orderings in the same way.
 
 Any ordering of the primes goes with any ordering of the others, so we multiply the two counts. The picture below builds the product one position at a time. It goes from the last position to the first, in the same order as the loop.
 
