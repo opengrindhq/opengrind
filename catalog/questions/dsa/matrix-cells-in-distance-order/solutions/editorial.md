@@ -40,7 +40,7 @@ It is tempting to take the larger of the two gaps instead of their sum. That wou
 
 <figure data-figure="larger-gap"></figure>
 
-The gaps must also be absolute values. A cell above the center has `r - r_center` below zero, and without the absolute value it seems nearer than the center itself.
+The gaps must also be absolute values. A cell above the center has `r - r_center` below zero, and without the absolute value it seems nearer than it is.
 
 ### Cost
 
