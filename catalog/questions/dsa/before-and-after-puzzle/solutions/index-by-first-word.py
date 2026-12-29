@@ -1,11 +1,13 @@
 def before_and_after(phrases: list[str]) -> list[str]:
     words = [p.split() for p in phrases]
     by_first = {}
-    for j, w in enumerate(words):
-        by_first.setdefault(w[0], []).append(j)
+    for i, w in enumerate(words):
+        by_first.setdefault(w[0], []).append(i)
     merged = set()
-    for i, wi in enumerate(words):
-        for j in by_first.get(wi[-1], []):
+    for i, w in enumerate(words):
+        last = w[-1]
+        partners = by_first.get(last, [])
+        for j in partners:
             if j != i:
-                merged.add(' '.join(wi + words[j][1:]))
+                merged.add(" ".join(w + words[j][1:]))
     return sorted(merged)

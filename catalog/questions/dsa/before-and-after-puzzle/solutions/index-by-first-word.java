@@ -3,16 +3,17 @@ class Solution {
         int n = phrases.length;
         String[][] words = new String[n][];
         Map<String, List<Integer>> byFirst = new HashMap<>();
-        for (int j = 0; j < n; j++) {
-            words[j] = phrases[j].split(" ");
-            byFirst.computeIfAbsent(words[j][0], k -> new ArrayList<>()).add(j);
+        for (int i = 0; i < n; i++) {
+            words[i] = phrases[i].split(" ");
+            byFirst.computeIfAbsent(words[i][0], k -> new ArrayList<>()).add(i);
         }
         TreeSet<String> merged = new TreeSet<>();
         for (int i = 0; i < n; i++) {
-            String[] wi = words[i];
-            for (int j : byFirst.getOrDefault(wi[wi.length - 1], List.of())) {
+            String last = words[i][words[i].length - 1];
+            List<Integer> partners = byFirst.getOrDefault(last, List.of());
+            for (int j : partners) {
                 if (j == i) continue;
-                List<String> parts = new ArrayList<>(Arrays.asList(wi));
+                List<String> parts = new ArrayList<>(Arrays.asList(words[i]));
                 parts.addAll(Arrays.asList(words[j]).subList(1, words[j].length));
                 merged.add(String.join(" ", parts));
             }
