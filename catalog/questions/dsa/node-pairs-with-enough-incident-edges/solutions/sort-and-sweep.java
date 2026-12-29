@@ -13,15 +13,18 @@ class Solution {
             roadCounts[v - 1] = degree[v];
         }
         Arrays.sort(roadCounts);
+        // A joined pair's plain sum counts its shared roads twice. Keep the sums and the true loads, both sorted.
         int[] sums = new int[shared.size()];
         int[] trueLoads = new int[shared.size()];
         int idx = 0;
         for (Map.Entry<Long, Integer> entry : shared.entrySet()) {
             int a = (int) (entry.getKey() / (n + 1));
             int b = (int) (entry.getKey() % (n + 1));
-            int s = degree[a] + degree[b];
-            sums[idx] = s;
-            trueLoads[idx] = s - entry.getValue();
+            int both = entry.getValue();
+            int joinedSum = degree[a] + degree[b];
+            int load = joinedSum - both;
+            sums[idx] = joinedSum;
+            trueLoads[idx] = load;
             idx++;
         }
         Arrays.sort(sums);
@@ -29,18 +32,24 @@ class Solution {
         int[] answers = new int[queries.length];
         for (int i = 0; i < queries.length; i++) {
             int q = queries[i];
-            long count = 0;
+            int count = 0;
             int lo = 0, hi = n - 1;
             while (lo < hi) {
-                if (roadCounts[lo] + roadCounts[hi] > q) {
-                    count += hi - lo;
+                int partners = hi - lo;
+                int pairSum = roadCounts[lo] + roadCounts[hi];
+                if (pairSum > q) {
+                    count += partners;
                     hi--;
                 } else {
                     lo++;
                 }
             }
-            count -= countGreater(sums, q) - countGreater(trueLoads, q);
-            answers[i] = (int) count;
+            // The sweep counted joined pairs by their plain sum. Drop those whose true load is at most q.
+            int bySum = countGreater(sums, q);
+            int byLoad = countGreater(trueLoads, q);
+            int wrong = bySum - byLoad;
+            int answer = count - wrong;
+            answers[i] = answer;
         }
         return answers;
     }

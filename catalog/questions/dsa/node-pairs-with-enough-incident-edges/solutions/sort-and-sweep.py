@@ -10,20 +10,32 @@ def count_pairs(n: int, edges: list[list[int]], queries: list[int]) -> list[int]
         key = (u, v) if u < v else (v, u)
         shared[key] = shared.get(key, 0) + 1
     road_counts = sorted(degree[1:])
-    # A joined pair's degree sum counts its shared roads twice; keep the sums and the true loads, both sorted.
-    sums = sorted(degree[a] + degree[b] for a, b in shared)
-    true_loads = sorted(degree[a] + degree[b] - c for (a, b), c in shared.items())
+    # A joined pair's plain sum counts its shared roads twice. Keep the sums and the true loads, both sorted.
+    sums = []
+    true_loads = []
+    for (a, b), both in shared.items():
+        joined_sum = degree[a] + degree[b]
+        load = joined_sum - both
+        sums.append(joined_sum)
+        true_loads.append(load)
+    sums.sort()
+    true_loads.sort()
     answers = []
     for q in queries:
         count = 0
         lo, hi = 0, n - 1
         while lo < hi:
-            if road_counts[lo] + road_counts[hi] > q:
-                count += hi - lo
+            partners = hi - lo
+            pair_sum = road_counts[lo] + road_counts[hi]
+            if pair_sum > q:
+                count += partners
                 hi -= 1
             else:
                 lo += 1
-        # Joined pairs were counted by their degree sum; drop those whose true load is at most q.
-        count -= (len(sums) - bisect_right(sums, q)) - (len(true_loads) - bisect_right(true_loads, q))
-        answers.append(count)
+        # The sweep counted joined pairs by their plain sum. Drop those whose true load is at most q.
+        by_sum = len(sums) - bisect_right(sums, q)
+        by_load = len(true_loads) - bisect_right(true_loads, q)
+        wrong = by_sum - by_load
+        answer = count - wrong
+        answers.append(answer)
     return answers

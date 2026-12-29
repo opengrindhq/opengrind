@@ -11,7 +11,9 @@ def count_pairs(n: int, edges: list[list[int]], queries: list[int]) -> list[int]
         count = 0
         for a in range(1, n + 1):
             for b in range(a + 1, n + 1):
-                if degree[a] + degree[b] - shared.get((a, b), 0) > q:
+                both = shared.get((a, b), 0)
+                load = degree[a] + degree[b] - both
+                if load > q:
                     count += 1
         answers.append(count)
     return answers
