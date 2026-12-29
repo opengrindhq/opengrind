@@ -1,8 +1,10 @@
-Given an array of integers `nums`, find every triplet of values `a`, `b`, `c` from the array with `a² + b² = c²`.
+You are given an array of positive integers `nums`, in any order. Find every triplet of values `a`, `b`, `c` from the array with `a < b < c` and `a² + b² = c²`.
 
-Pick three different positions in the array and read their values. Each triplet is written `[a, b, c]` with `a < b < c`. Because the values are positive, `c` is the largest of the three. A triplet of values is listed once, even if the array holds several copies of those values.
+<figure data-figure="question"></figure>
 
-Return all triplets sorted by `c`, and then by `a`. If there are none, return an empty list.
+A value may appear several times in the array. Each triplet of values is still listed only once.
+
+Write each triplet as `[a, b, c]`. Return the triplets sorted by `c`, and those with the same `c` sorted by `a`. If there are none, return an empty list.
 
 ## Constraints
 
