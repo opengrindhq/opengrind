@@ -1,8 +1,17 @@
-You are given two arrays `a` and `b` of the same length `n`. Every value in both arrays is a positive integer. You are also given two switch costs, `a_to_b` and `b_to_a`.
+You are given two arrays `a` and `b` of the same length `n`, and two switch costs, `a_to_b` and `b_to_a`.
 
-Pick exactly one value at each index from 0 to `n - 1`: either `a[i]` or `b[i]`. Add every value you pick to your total. Whenever the array you pick at index `i` differs from the one you picked at index `i - 1`, also add a switch cost: `a_to_b` when you change from `a` to `b`, and `b_to_a` when you change from `b` to `a`. Keeping the same array costs nothing extra. No switch cost applies at index 0.
+At each index `i` from 0 to `n - 1`, pick exactly one value: `a[i]` or `b[i]`. You pay every value you pick.
 
-Return the smallest total you can get.
+You also pay each time you change arrays between one index and the next:
+
+- `a_to_b` when you go from `a` to `b`
+- `b_to_a` when you go from `b` to `a`
+
+Staying on the same array costs nothing extra. You may start on either array for free.
+
+Return the smallest total you can pay.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
