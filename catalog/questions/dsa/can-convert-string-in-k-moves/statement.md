@@ -1,8 +1,10 @@
 You are given two strings of lowercase letters, `s` and `t`, and a number `k`. You have `k` moves, numbered from 1 to `k`.
 
-In move `i`, you may pick a position that no earlier move picked, and shift the letter there forward `i` times in the alphabet. Shifting a letter forward once replaces it with the next letter, and `z` wraps around to `a`. In a move you may also do nothing.
+In move `i`, pick a position that no earlier move picked and shift its letter forward `i` times, or do nothing. One shift replaces a letter with the next one in the alphabet, and `z` becomes `a`.
 
 Return whether `s` can be turned into `t` using at most `k` moves. A position whose letter already matches `t` needs no move. If `s` and `t` have different lengths, return false.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
