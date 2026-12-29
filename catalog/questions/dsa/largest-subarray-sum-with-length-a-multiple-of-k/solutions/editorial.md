@@ -2,9 +2,9 @@
 
 The values can be negative, so a longer piece is not always better. And only some lengths are allowed.
 
-The simplest way is to try every allowed piece. To get each sum fast, first keep a running total from the front of the list. Call position 0 the place before the first value, and position `p` the place after `p` values. In `[4, -2, -6, 5, 1]` the totals at positions 0 to 5 are 0, 4, 2, -4, 1, 2.
+The simplest way is to try every allowed piece. To get each sum fast, first keep a running total from the front of the list, called a prefix sum. Call position 0 the place before the first value, and position `p` the place after `p` values. In `[4, -2, -6, 5, 1]` the totals at positions 0 to 5 are 0, 4, 2, -4, 1, 2.
 
-The sum of a piece is the total at its end minus the total at its start. This is called a prefix sum.
+The sum of a piece is the total at its end minus the total at its start.
 
 So fix a start, then step the end by `k` at a time. The picture below runs this on the first example, with `k = 2`. The grid has a cell for every piece: the row is its start, the column its end.
 
