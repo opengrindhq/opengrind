@@ -4,7 +4,8 @@ function closestTarget(words, target, startIndex) {
     for (let i = 0; i < n; i++) {
         if (words[i] === target) {
             const gap = Math.abs(i - startIndex);
-            const d = Math.min(gap, n - gap);
+            const around = n - gap;
+            const d = Math.min(gap, around);
             if (best === -1 || d < best) {
                 best = d;
             }

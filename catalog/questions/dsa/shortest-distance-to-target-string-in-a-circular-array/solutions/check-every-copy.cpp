@@ -12,7 +12,8 @@ public:
         for (int i = 0; i < n; i++) {
             if (words[i] == target) {
                 int gap = abs(i - startIndex);
-                int d = min(gap, n - gap);
+                int around = n - gap;
+                int d = min(gap, around);
                 if (best == -1 || d < best) {
                     best = d;
                 }
