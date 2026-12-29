@@ -6,14 +6,17 @@ public:
     int minDivisibleSum(int a, int b) {
         long long top = max(a, b);
         long long best = -1;
-        long long s = a;
-        while (s <= top) {
-            long long t = (b - 1) / s;
-            long long end = (t == 0) ? top : min(top, (long long)(b - 1) / t);
-            long long y = (t + 1) * s - b;
-            long long total = (s - a) + y;
+        long long newA = a;
+        while (newA <= top) {
+            long long copies = (b - 1) / newA + 1;
+            // the last new a that still needs this many copies
+            long long last = copies == 1 ? top : min(top, (b - 1) / (copies - 1));
+            long long reach = copies * newA;
+            long long x = newA - a;
+            long long y = reach - b;
+            long long total = x + y;
             if (best < 0 || total < best) best = total;
-            s = end + 1;
+            newA = last + 1;
         }
         return (int)best;
     }
