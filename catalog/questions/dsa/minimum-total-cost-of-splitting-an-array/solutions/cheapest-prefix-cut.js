@@ -14,7 +14,8 @@ function minCost(nums, k) {
                 repeated += 1;
             }
             const cost = best[start] + k + repeated;
-            if (cost < best[end + 1]) best[end + 1] = cost;
+            const soFar = best[end + 1];
+            if (cost < soFar) best[end + 1] = cost;
         }
     }
     return best[n];

@@ -16,7 +16,8 @@ class Solution {
                     repeated += 1;
                 }
                 long cost = best[start] + k + repeated;
-                if (cost < best[end + 1]) best[end + 1] = cost;
+                long soFar = best[end + 1];
+                if (cost < soFar) best[end + 1] = cost;
             }
         }
         return (int) best[n];
