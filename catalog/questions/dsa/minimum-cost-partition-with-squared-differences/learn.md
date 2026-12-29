@@ -12,7 +12,7 @@ With the end's own square left out, the total for a last group from one start is
 2. Look only at the last group. What do you need to know about the indexes before it?
 3. Does it matter how those earlier indexes were split, or only what they cost?
 4. Show `every-start`, then step through it. Before each step in the last row, ask which starts will be tried.
-5. How many cells did that price? How many would it be for a thousand indexes and a thousand groups?
+5. How many cells did that look at? How many would it be for a thousand indexes and a thousand groups?
 6. Multiply out the squared gap. Which part is the same for every start? What shape is the rest?
 7. Show `three-lines` with the first two starts. Can start 1 ever be cheaper again after the crossing?
 8. Add the third start. Is there any end where start 2 is still the lowest?
@@ -26,7 +26,7 @@ With the end's own square left out, the total for a last group from one start is
 - **Filling one row in place.** Reading totals already updated in this row lets it use more groups than it has. Let them run `example-1`.
 - **Keeping the earlier of two equal positions.** Their lines are parallel, so only the lower one matters, whichever came first. Let them run `example-4`.
 - **Dropping only from the front.** A start that can never lead stays in the way of a cheaper one behind it. Let them run `cheap-middle`.
-- **Dividing to find where two lines cross.** Two starts at the same position never cross, and the division is by zero. Let them run `all-same-position`.
+- **Dividing to find where two lines cross.** Without its own case for equal positions, two starts at the same position divide by zero. Let them run `all-same-position`.
 - **Products in 32 bits.** The compared products reach about 2 × 10¹³. Let them run `random-full`.
 
 ## Prerequisites

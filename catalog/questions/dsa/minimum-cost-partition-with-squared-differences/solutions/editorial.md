@@ -14,7 +14,7 @@ The picture below fills both rows for the fourth example. Watch the lower grid: 
 
 It is correct, because the last group must start somewhere and every start is tried. The answer is the best final box over all rows, not only the last row. Every group pays a fee, so fewer groups can win. On `exactly-k-trap`, one group costs 1 and two cost 100.
 
-Each row looks at about n²/2 cells, and there are up to `k` rows. That is O(k · n²) time. Only two rows are kept, so it is O(n) space. With 1,000 indexes and 1,000 groups, that is about 500 million prices, which is too slow.
+Each row looks at about n²/2 cells, and there are up to `k` rows. That is O(k · n²) time. Only two rows are kept, so it is O(n) space. With 1,000 indexes and 1,000 groups, that is about 500 million cells to look at, which is too slow.
 
 ## Layer by layer, with a hull of lines
 
