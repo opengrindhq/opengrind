@@ -1,18 +1,23 @@
 class Solution {
     public List<List<Integer>> partitionIntoParts(int n, int m) {
-        List<List<Integer>> out = new ArrayList<>();
-        build(n, m, 1, new ArrayList<>(), out);
-        return out;
+        List<List<Integer>> result = new ArrayList<>();
+        build(n, m, 1, new ArrayList<>(), result);
+        return result;
     }
 
-    private void build(int remaining, int partsLeft, int smallest, List<Integer> current, List<List<Integer>> out) {
+    private void build(int remaining, int partsLeft, int smallest, List<Integer> current, List<List<Integer>> result) {
         if (partsLeft == 0) {
-            if (remaining == 0) out.add(new ArrayList<>(current));
+            if (remaining == 0) {
+                List<Integer> way = new ArrayList<>(current);
+                result.add(way);
+            }
             return;
         }
-        for (int p = smallest; p <= remaining / partsLeft; p++) {
+        // The next part is the smallest of the parts left, so it is at most an even share of what remains.
+        int share = remaining / partsLeft;
+        for (int p = smallest; p <= share; p++) {
             current.add(p);
-            build(remaining - p, partsLeft - 1, p, current, out);
+            build(remaining - p, partsLeft - 1, p, current, result);
             current.remove(current.size() - 1);
         }
     }
