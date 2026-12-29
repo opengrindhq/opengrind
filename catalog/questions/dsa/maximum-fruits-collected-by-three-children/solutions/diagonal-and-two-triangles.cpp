@@ -6,13 +6,14 @@ class Solution {
 public:
     int maxCollectedFruits(vector<vector<int>>& fruits) {
         int n = (int)fruits.size();
-        long long total = 0;
-        for (int i = 0; i < n; i++) total += fruits[i][i];
-        total += bestAboveDiagonal(fruits);
+        long long diagonal = 0;
+        for (int i = 0; i < n; i++) diagonal += fruits[i][i];
+        long long above = bestAboveDiagonal(fruits);
         vector<vector<int>> transposed(n, vector<int>(n));
         for (int i = 0; i < n; i++)
             for (int j = 0; j < n; j++) transposed[j][i] = fruits[i][j];
-        total += bestAboveDiagonal(transposed);
+        long long below = bestAboveDiagonal(transposed);
+        long long total = diagonal + above + below;
         return (int)total;
     }
 
@@ -28,7 +29,8 @@ private:
                 long long reach = best[col - 1];
                 reach = max(reach, best[col]);
                 if (col + 1 < n) reach = max(reach, best[col + 1]);
-                if (reach >= 0) current[col] = reach + grid[row][col];
+                long long collected = reach >= 0 ? reach + grid[row][col] : unreachable;
+                current[col] = collected;
             }
             swap(best, current);
         }
