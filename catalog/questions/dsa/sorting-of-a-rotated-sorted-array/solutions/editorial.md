@@ -8,7 +8,7 @@ The picture below does this on the fourth example. Watch where the red pair sits
 
 <figure data-figure="every-start"></figure>
 
-It is correct, because one of the starts must give the sorted list back. But there are `n` starts, and each takes up to `n` steps to write and read. That is O(n²) time: up to 100 million steps for 10,000 values. The row being tried takes O(n) space.
+It is correct, because one of the starts must give the sorted list back. But there are `n` starts, and each takes up to `n` steps to write and read. That is O(n²) time, about 100 million steps for 10,000 values in the worst case. The row being tried takes O(n) space.
 
 The rows show the waste. It is the same fall every time, one place nearer the front. The first row already told us where it was.
 

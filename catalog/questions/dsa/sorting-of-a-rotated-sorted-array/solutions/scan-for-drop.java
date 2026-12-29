@@ -14,8 +14,8 @@ class Solution {
         for (int k = 0; k < n; k++) {
             int goal = start + k;
             int place = goal % n;
-            int value = nums[place];
-            out[k] = value;
+            int moved = nums[place];
+            out[k] = moved;
         }
         return out;
     }

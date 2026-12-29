@@ -13,8 +13,8 @@ function sortRotated(nums) {
     for (let k = 0; k < n; k++) {
         const goal = start + k;
         const place = goal % n;
-        const value = nums[place];
-        out.push(value);
+        const moved = nums[place];
+        out.push(moved);
     }
     return out;
 }

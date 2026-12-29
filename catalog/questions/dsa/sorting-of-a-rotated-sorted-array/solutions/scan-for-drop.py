@@ -11,6 +11,6 @@ def sort_rotated(nums: list[int]) -> list[int]:
     for k in range(n):
         goal = start + k
         place = goal % n
-        value = nums[place]
-        out.append(value)
+        moved = nums[place]
+        out.append(moved)
     return out
