@@ -10,7 +10,7 @@ Take the works in order of `day1`. The days given can't go backwards, so the nex
 
 Any day that is open after a later choice is also open after an earlier one. So give each work the earliest day it can take. That is `day2` when it isn't before `prev`, and `day1` otherwise.
 
-The picture below runs this on the fourth example. Each row is a work, and each column is a day. Watch the green cells: they step to the right and never back.
+The picture below runs this on the fourth example. Each row is a work, and each column is a day. Watch the green cells: they never move left.
 
 <figure data-figure="walk"></figure>
 
