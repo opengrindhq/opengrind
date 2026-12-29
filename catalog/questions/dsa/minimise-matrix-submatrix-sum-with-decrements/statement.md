@@ -1,8 +1,10 @@
-You are given a matrix `mat` with `n` rows and `m` columns, and a whole number `k`. You may make at most `k` single-unit decrements. Each decrement lowers one cell by 1, and no cell can go below 0. You may spread the decrements over any cells, and you may use fewer than `k`.
+You are given a matrix `mat` with `n` rows and `m` columns, and an integer `k`. You may make at most `k` decrements. Each one lowers a single cell by 1. You may lower the same cell many times, but no cell can go below 0.
 
-A submatrix is any block of consecutive rows and consecutive columns. Its sum is the total of its cells. Add up the sums of every submatrix to get a grand total, then choose the decrements so that this grand total is as small as possible.
+A **submatrix** is any block of consecutive rows and consecutive columns, from a single cell up to the whole matrix. Its sum is the total of its cells. The **grand total** is the sum of every submatrix, all added together.
 
-Return that smallest grand total, taken modulo `10^9 + 7`.
+Choose the decrements so that the grand total is as small as possible. Return that smallest grand total modulo `10^9 + 7`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
