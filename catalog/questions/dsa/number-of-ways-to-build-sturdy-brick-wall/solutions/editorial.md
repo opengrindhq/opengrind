@@ -2,7 +2,7 @@
 
 A row that is fine on its own can clash with the row under it. So we can't count the rows one by one and multiply.
 
-We could build every wall and check it. But a row 8 wide can be filled in 128 ways. A wall 100 rows high then has 128¹⁰⁰ possible stacks. That is far too many.
+We could build every wall and check it. But a row 8 wide can be filled in up to 128 ways. A wall 100 rows high then has up to 128¹⁰⁰ possible stacks. That is far too many.
 
 The width is the small number here. So let's list the rows first, then see how they stack.
 

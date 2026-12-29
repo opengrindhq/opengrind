@@ -9,7 +9,7 @@ A new row touches only the row right under it. So a wall can be summed up by its
 ## Questions that lead there
 
 1. Show `question`. Why is the second wall not sturdy? Do the ends of the rows count?
-2. A row 8 wide can be filled in 128 ways. How many stacks is that for 100 rows? Can we build them all?
+2. A row 8 wide can be filled in up to 128 ways. How many stacks is that for 100 rows? Can we build them all?
 3. Forget the wall. How would you list every way to fill one row?
 4. What do you need to remember about a row to know if it clashes with another?
 5. How could one number hold that? Show `one-row`, then step through it. Ask why the number doesn't change when the row is full.
