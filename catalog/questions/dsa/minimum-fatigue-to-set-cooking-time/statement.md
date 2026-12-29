@@ -4,7 +4,7 @@ Each pair of digits can be anything from 0 to 99. So a time can often be typed i
 
 Your finger starts on the key `start_at`. Moving it to a different key costs `move_cost`, however far apart the keys are. Staying on the same key costs nothing. Each press costs `push_cost`. The fatigue of a list of presses is everything its moves and presses cost.
 
-You may press `0` first. It counts as a press like any other and does not change the time.
+You may type zeros in front. Each one counts as a press like any other and does not change the time.
 
 <figure data-figure="question"></figure>
 
