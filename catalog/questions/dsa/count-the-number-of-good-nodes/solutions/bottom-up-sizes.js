@@ -30,7 +30,8 @@ function countGoodNodes(edges) {
     const size = new Array(n).fill(1);
     for (let i = n - 1; i >= 0; i--) {
         const node = order[i];
-        if (parent[node] >= 0) size[parent[node]] += size[node];
+        const above = parent[node];
+        if (above >= 0) size[above] += size[node];
     }
 
     let good = 0;

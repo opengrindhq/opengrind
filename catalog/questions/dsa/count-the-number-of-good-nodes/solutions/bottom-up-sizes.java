@@ -32,7 +32,8 @@ class Solution {
         Arrays.fill(size, 1);
         for (int i = n - 1; i >= 0; i--) {
             int node = order[i];
-            if (parent[node] >= 0) size[parent[node]] += size[node];
+            int above = parent[node];
+            if (above >= 0) size[above] += size[node];
         }
 
         int good = 0;
