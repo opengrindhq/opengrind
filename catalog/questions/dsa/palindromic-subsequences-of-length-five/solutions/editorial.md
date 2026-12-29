@@ -28,7 +28,7 @@ In the picture below, watch the order inside a step. The counts are saved for th
 
 ### Try every middle
 
-Now read from the right in the same way, counting the pairs after the middle. A digit that joins from the left becomes the first digit of its new pairs. At each position, both sides are known, so we multiply and add.
+Now read from the right in the same way, counting the pairs after the middle. At each position, both sides are known, so we multiply and add. After its turn, the middle joins the right side. There it is the first digit of a new pair with every digit after it.
 
 <figure data-figure="every-middle"></figure>
 
@@ -48,4 +48,4 @@ The count also has to be reduced modulo 10^9 + 7. In C++ and Java, use 64-bit in
 
 ### Cost
 
-Each position updates 10 counts on each read, saves 100 counts and multiplies 100 pairs. That is about 100 steps for each position, whatever the digits are, so the time is O(n × 100), linear in the length. The saved rows take O(n × 100) space.
+Each position updates 10 counts on each read, saves 100 counts and multiplies 100 pairs. That is a little over 200 steps for each position, whatever the digits are, so the time is O(n × 100), linear in the length. The saved rows take O(n × 100) space.

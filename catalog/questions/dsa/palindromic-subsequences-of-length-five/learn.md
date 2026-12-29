@@ -8,7 +8,7 @@ Once the middle is fixed, the left pick and the right pick can't affect each oth
 
 ## Questions that lead there
 
-1. Show `question`. Both rows spell the same five digits. Why do they count as two?
+1. Show `question`. The two picked rows spell the same five digits. Why do they count as two?
 2. How would you count with no cleverness? How many ways are there to pick five positions from 10,000?
 3. Write the palindrome as a b c b a. Which digit is free to be anything?
 4. Show `one-middle`, one stage at a time. If the left side spells 78, what must the right side spell?
