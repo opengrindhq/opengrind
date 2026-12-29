@@ -1,27 +1,33 @@
+const DIRECTIONS = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+
+// The smallest number from 2 up that divides value. A prime has only itself.
+function smallestDivisor(value) {
+  for (let d = 2; d * d <= value; d++) if (value % d === 0) return d;
+  return value;
+}
+
 function mostCommonPrime(mat) {
   const rows = mat.length, cols = mat[0].length;
   const counts = new Map();
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols; c++)
-      for (let dr = -1; dr <= 1; dr++)
-        for (let dc = -1; dc <= 1; dc++) {
-          if (dr === 0 && dc === 0) continue;
-          let value = 0, y = r, x = c;
-          while (y >= 0 && y < rows && x >= 0 && x < cols) {
-            value = value * 10 + mat[y][x];
-            y += dr;
-            x += dc;
-            let prime = value > 10;
-            for (let d = 2; prime && d * d <= value; d++) if (value % d === 0) prime = false;
-            if (prime) counts.set(value, (counts.get(value) || 0) + 1);
-          }
+      for (const [dr, dc] of DIRECTIONS) {
+        // A single digit is never above 10, so the first number to test has two digits.
+        let value = mat[r][c], y = r + dr, x = c + dc;
+        while (y >= 0 && y < rows && x >= 0 && x < cols) {
+          value = value * 10 + mat[y][x];
+          const divisor = smallestDivisor(value);
+          if (divisor === value) counts.set(value, (counts.get(value) || 0) + 1);
+          y += dr;
+          x += dc;
         }
-  let best = -1, bestCount = 0;
-  for (const [p, k] of counts) {
-    if (k > bestCount || (k === bestCount && p > best)) {
-      best = p;
-      bestCount = k;
+      }
+  // The most appearances first, then the larger prime.
+  let best = -1, bestTimes = 0;
+  for (const [prime, times] of counts)
+    if (times > bestTimes || (times === bestTimes && prime > best)) {
+      best = prime;
+      bestTimes = times;
     }
-  }
   return best;
 }
