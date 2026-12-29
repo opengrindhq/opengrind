@@ -1,6 +1,6 @@
 ## Try each ability from the start
 
-The thickness of one wall doesn't settle the answer. The climber can step sideways first and jump where the wall is thinner. In the fourth example the end is five rows straight up, yet a jump of 4 is enough from the next column.
+Counting the blocked rows between the start and the end doesn't settle the answer. The climber can step sideways first and jump from a better column. In the fourth example the end is five rows straight up, yet a jump of 4 is enough from the next column.
 
 So ask a smaller question: with one fixed ability `k`, can the climber reach the end?
 
@@ -29,7 +29,7 @@ Otherwise the answer is somewhere from `low = 0` to `high = rows - 1`. Check `mi
 - If `mid` works, the answer is `mid` or less. Set `high = mid`.
 - If `mid` fails, the answer is more than `mid`. Set `low = mid + 1`.
 
-Stop when `low` and `high` meet. In the picture below, watch red grow from the left and green from the right until they touch.
+Stop when `low` and `high` meet. The picture below lists the jumps each ability allows: every row holds all the jumps of the rows above it. Watch red grow from the left and green from the right until they touch.
 
 <figure data-figure="halve"></figure>
 
