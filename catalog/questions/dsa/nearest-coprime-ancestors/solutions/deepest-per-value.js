@@ -5,9 +5,9 @@ function gcd(a, b) {
 function getCoprimes(nums, edges) {
     const n = nums.length;
     const adj = Array.from({length: n}, () => []);
-    for (const [u, v] of edges) {
-        adj[u].push(v);
-        adj[v].push(u);
+    for (const [a, b] of edges) {
+        adj[a].push(b);
+        adj[b].push(a);
     }
     const coprime = [];
     for (let x = 0; x <= 50; x++) {

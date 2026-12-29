@@ -5,9 +5,9 @@ from math import gcd
 def get_coprimes(nums: list[int], edges: list[list[int]]) -> list[int]:
     n = len(nums)
     adj = [[] for _ in range(n)]
-    for u, v in edges:
-        adj[u].append(v)
-        adj[v].append(u)
+    for a, b in edges:
+        adj[a].append(b)
+        adj[b].append(a)
     parent = [-1] * n
     seen = [False] * n
     seen[0] = True
@@ -20,14 +20,13 @@ def get_coprimes(nums: list[int], edges: list[list[int]]) -> list[int]:
                 parent[w] = v
                 queue.append(w)
 
-    answer = []
+    answer = [-1] * n
     for i in range(n):
-        found = -1
         p = parent[i]
         while p != -1:
-            if gcd(nums[i], nums[p]) == 1:
-                found = p
+            shared = gcd(nums[i], nums[p])
+            if shared == 1:
+                answer[i] = p
                 break
             p = parent[p]
-        answer.append(found)
     return answer
