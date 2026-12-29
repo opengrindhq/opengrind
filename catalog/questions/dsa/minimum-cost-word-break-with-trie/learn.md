@@ -24,7 +24,7 @@ A split is a first word followed by a split of the rest. So each position needs 
 ## Traps
 
 - **Taking the cheapest word first.** Ask: "What does the rest cost after that word?" Let them run `greedy-trap`.
-- **Stopping at the first word that ends.** A longer word may lie further down the same path. Ask what `ab` would have given. Let them run `greedy-trap`.
+- **Stopping at the first word that ends.** A longer word may lie further down the same path. Ask what "ab" would have given. Let them run `greedy-trap`.
 - **Adding 1 for a tie.** Ask: "In how many cheapest ways can the rest be split?" Let them run `prefix-ties`.
 - **Keeping the old count when a lower total is found.** Those splits are no longer the cheapest. Let them run `all-equal-costs`.
 - **Counting splits that cost more.** Let them run `cheap-long-trap`.
