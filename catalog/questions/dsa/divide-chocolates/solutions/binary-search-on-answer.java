@@ -1,5 +1,6 @@
 class Solution {
     public int divideChocolates(int[] arr, int k) {
+        int need = k + 1;
         int lo = Integer.MAX_VALUE, hi = 0;
         for (int x : arr) {
             lo = Math.min(lo, x);
@@ -7,21 +8,24 @@ class Solution {
         }
         while (lo < hi) {
             int mid = lo + (hi - lo + 1) / 2;
-            if (enough(arr, k, mid)) lo = mid;
+            int made = countPieces(arr, mid);
+            if (made >= need) lo = mid;
             else hi = mid - 1;
         }
         return lo;
     }
 
-    private boolean enough(int[] arr, int k, int target) {
+    private int countPieces(int[] arr, int target) {
         int pieces = 0, run = 0;
         for (int x : arr) {
-            run += x;
-            if (run >= target) {
+            int grown = run + x;
+            if (grown >= target) {
                 pieces++;
                 run = 0;
+            } else {
+                run = grown;
             }
         }
-        return pieces >= k + 1;
+        return pieces;
     }
 }
