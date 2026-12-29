@@ -12,20 +12,24 @@ class Solution {
         int[] steps = {-2, -1, 1, 2};
         while (!queue.isEmpty()) {
             String cur = queue.poll();
-            int d0 = dist.get(cur);
-            if (cur.equals(target)) return d0;
+            int moves = dist.get(cur);
+            if (cur.equals(target)) return moves;
+            int farther = moves + 1;  // what a new string costs when reached from here
             int blank = cur.indexOf('_');
             for (int step : steps) {
                 int j = blank + step;
                 if (j < 0 || j >= n) continue;
-                if ((step == 2 || step == -2) && cur.charAt(blank + step / 2) == cur.charAt(j)) continue;
+                char land = cur.charAt(j);
+                if (Math.abs(step) == 2) {
+                    char over = cur.charAt(blank + step / 2);
+                    if (over == land) continue;  // a jump needs two different letters
+                }
                 char[] s = cur.toCharArray();
-                char t = s[blank];
-                s[blank] = s[j];
-                s[j] = t;
+                s[blank] = land;
+                s[j] = '_';
                 String nxt = new String(s);
                 if (!dist.containsKey(nxt)) {
-                    dist.put(nxt, d0 + 1);
+                    dist.put(nxt, farther);
                     queue.add(nxt);
                 }
             }
