@@ -8,13 +8,16 @@ public:
     int wordCount(vector<string>& startWords, vector<string>& targetWords) {
         unordered_set<int> starts;
         for (const string& word : startWords) {
-            starts.insert(letterMask(word));
+            int mask = letterMask(word);
+            starts.insert(mask);
         }
         int count = 0;
         for (const string& word : targetWords) {
             int mask = letterMask(word);
             for (char ch : word) {
-                if (starts.count(mask ^ (1 << (ch - 'a')))) {
+                int bit = 1 << (ch - 'a');
+                int rest = mask ^ bit;
+                if (starts.count(rest)) {
                     count++;
                     break;
                 }

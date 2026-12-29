@@ -1,8 +1,13 @@
-You are given two lists of lowercase words, `start_words` and `target_words`. No letter appears more than once in any one word.
+You are given two lists of lowercase words, `start_words` and `target_words`. No letter appears twice in the same word.
 
-A target word can be made from a start word in two steps. First, add exactly one letter that the start word does not already have, at the end of the word. Second, rearrange the letters of the new word in any order.
+You can make a new word from a start word in two steps:
 
-Count the words in `target_words` that can be made this way from at least one word in `start_words`. The start words are never changed. A target word counts once, even if more than one start word could make it.
+1. Add exactly one letter that the start word does not already have.
+2. Rearrange all the letters in any order, or leave them as they are.
+
+<figure data-figure="question"></figure>
+
+Return how many words in `target_words` can be made this way from some word in `start_words`. A target word counts once, even if more than one start word can make it. If the same word appears twice in `target_words`, each one counts. Start words are not used up, so one can make many targets.
 
 ## Constraints
 

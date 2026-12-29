@@ -6,12 +6,17 @@ def letter_mask(word: str) -> int:
 
 
 def word_count(start_words: list[str], target_words: list[str]) -> int:
-    starts = {letter_mask(word) for word in start_words}
+    starts = set()
+    for word in start_words:
+        mask = letter_mask(word)
+        starts.add(mask)
     count = 0
     for word in target_words:
         mask = letter_mask(word)
         for ch in word:
-            if (mask ^ (1 << (ord(ch) - ord("a")))) in starts:
+            bit = 1 << (ord(ch) - ord("a"))
+            rest = mask ^ bit
+            if rest in starts:
                 count += 1
                 break
     return count
