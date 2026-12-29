@@ -26,7 +26,7 @@ Now try each kind of group next. If the batch is fresh, that group is happy and 
 
 Different orders often leave the same groups. When they do, the same number of donuts has been handed out, so the open batch stands at the same place too. **The counts of the groups left decide everything that follows.** So solve each set of counts once and keep its answer. This is recursion with memoization, a form of dynamic programming.
 
-Step through the search below. The pair `2, 1` means two groups with 3 over and one with 4 over. Watch the end, where `1, 0` comes back and is read from its box.
+Step through the search below. The pair `2, 1` means two groups with 3 over and one with 4 over. The small grid has a box for each pair: go down for the first number and across for the second. Watch the end, where `1, 0` comes back and is read from its box.
 
 <figure data-figure="search"></figure>
 
