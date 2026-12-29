@@ -28,6 +28,7 @@ function maxFrequency(nums, k, numOperations) {
         return lo;
     };
 
+    // Each number, and the lowest and highest value it can be moved to.
     const targets = new Set();
     for (const v of values) {
         targets.add(v - k);
@@ -37,9 +38,14 @@ function maxFrequency(nums, k, numOperations) {
 
     let best = 0;
     for (const target of targets) {
+        const low = target - k, high = target + k;
+        const first = lowerBound(low); // where the values in reach begin
+        const past = upperBound(high); // just after the last value in reach
+        const reachable = past - first;
         const same = upperBound(target) - lowerBound(target);
-        const reachable = upperBound(target + k) - lowerBound(target - k);
-        best = Math.max(best, same + Math.min(numOperations, reachable - same));
+        const moved = Math.min(numOperations, reachable - same);
+        const total = same + moved;
+        best = Math.max(best, total);
     }
     return best;
 }

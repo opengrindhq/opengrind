@@ -1,6 +1,10 @@
-You have a list of whole numbers, `nums`, and a fixed number of operations, `num_operations`. Each operation picks an index that no earlier operation picked, and adds a whole number from `-k` to `k` (both included) to the element at that index. Carry out exactly `num_operations` operations, choosing the indices and the amounts as you like. An amount of 0 is allowed.
+You get a list of whole numbers, `nums`, and two more numbers, `k` and `num_operations`.
 
-Return the highest frequency you can reach: the largest number of elements that share one value after the operations.
+One operation picks an element and adds an integer from `-k` to `k` to it, both ends included. Adding 0 is allowed. You must do exactly `num_operations` operations, each on a different index.
+
+The frequency of a value is how many elements equal it. Return the highest frequency any value can have after all the operations.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
