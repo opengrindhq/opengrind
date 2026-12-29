@@ -8,7 +8,7 @@ The jump always starts from the home slot, not from the slot just tried. The pic
 
 <figure data-figure="jumps"></figure>
 
-A slot that is already full is called a collision. Jumping by growing squares after a collision is called quadratic probing.
+Finding the slot already full is called a collision. Jumping by growing squares after a collision is called quadratic probing.
 
 The search ends in one other way: a slot comes up twice for the same key. To notice that, write down each slot the key tries. Before each new try, read the list to see whether the slot is on it.
 
