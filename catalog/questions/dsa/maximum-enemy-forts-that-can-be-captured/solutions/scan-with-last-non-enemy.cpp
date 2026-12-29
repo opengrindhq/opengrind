@@ -11,8 +11,13 @@ public:
             if (forts[i] == 0) {
                 continue;
             }
-            if (last >= 0 && forts[last] != forts[i]) {
-                best = max(best, i - last - 1);
+            if (last >= 0) {
+                int gap = i - last - 1;
+                int captured = 0;
+                if (forts[last] != forts[i]) {
+                    captured = gap;
+                }
+                best = max(best, captured);
             }
             last = i;
         }

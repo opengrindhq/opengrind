@@ -5,8 +5,13 @@ function captureForts(forts) {
         if (forts[i] === 0) {
             continue;
         }
-        if (last >= 0 && forts[last] !== forts[i]) {
-            best = Math.max(best, i - last - 1);
+        if (last >= 0) {
+            const gap = i - last - 1;
+            let captured = 0;
+            if (forts[last] !== forts[i]) {
+                captured = gap;
+            }
+            best = Math.max(best, captured);
         }
         last = i;
     }
