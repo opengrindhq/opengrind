@@ -4,16 +4,25 @@ class Solution {
         int k = Math.min(r, n - r);
         long top = 1, bottom = 1;
         for (int i = 1; i <= k; i++) {
-            top = top * (n - k + i) % mod;
+            long factor = n - k + i;
+            long product = top * factor;
+            top = product % mod;
             bottom = bottom * i % mod;
         }
-        // mod is prime, so bottom^(mod-2) is the inverse of bottom.
-        long inv = 1, base = bottom, e = mod - 2;
+        // mod is prime, so bottom^(mod-2) undoes a multiplication by bottom.
+        long inv = 1, base = bottom;
+        long copies = mod - 2;
+        long e = copies;
         while (e > 0) {
-            if ((e & 1) == 1) inv = inv * base % mod;
-            base = base * base % mod;
-            e >>= 1;
+            if (e % 2 == 1) {
+                long joined = inv * base;
+                inv = joined % mod;
+            }
+            long square = base * base;
+            base = square % mod;
+            e /= 2;
         }
-        return (int) (top * inv % mod);
+        long undone = top * inv;
+        return (int) (undone % mod);
     }
 }
