@@ -24,7 +24,7 @@ Raising the clearance opens edges and never shuts one. So if a clearance fails, 
 - **Walking edges both ways.** Ask which way the arrow points. Let them run `one-way-trap`, where this returns 6 and the answer is -1.
 - **Taking the route with the fewest edges.** Ask whether a longer route could have lower levels. Let them run `dead-end-branch`, where this returns 10 and the answer is 7.
 - **Leaving out the check that an answer exists.** Ask what the search returns when nothing leads to the target. Let them run `disconnected`, where this returns a clearance and the answer is -1.
-- **Moving high to one below the middle when the middle works.** Ask whether the middle itself could be the answer. Let them run `chain`, where this returns 9 and the answer is 10.
+- **Moving high to one below the middle when the middle works.** Ask whether the middle itself could be the answer. Let them run `example-1`, where this returns 7 and the answer is 8.
 
 ## Prerequisites
 
