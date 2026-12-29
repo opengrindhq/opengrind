@@ -39,13 +39,15 @@ def max_value(nums: list[int], k: int) -> int:
     left = reachable(nums, k)
     right = reachable(nums[::-1], k)  # right[t]: the set for the last t + 1 elements
     best = 0
-    for p in range(n - 1):
-        a_set, b_set = left[p], right[n - p - 2]
-        if not a_set or not b_set:
-            continue
-        for a in range(128):
-            if (a_set >> a) & 1:
-                image = xor_image(b_set, a)
-                if image:
-                    best = max(best, image.bit_length() - 1)
+    for p in range(n - 1):  # the left half ends at p or before, the right half starts after p
+        sides = (left[p], right[n - p - 2])
+        if 0 in sides:
+            continue  # one side has fewer than k elements
+        a_set, b_set = sides
+        left_ors = [v for v in range(128) if (a_set >> v) & 1]
+        for a in left_ors:
+            image = xor_image(b_set, a)
+            b = a ^ (image.bit_length() - 1)  # the OR on the right that gives the largest XOR with a
+            value = a ^ b
+            best = max(best, value)
     return best

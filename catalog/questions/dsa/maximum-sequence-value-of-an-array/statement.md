@@ -1,8 +1,12 @@
-Consider an array of integers `nums` and a positive integer `k`.
+You are given an array of integers `nums` and a positive integer `k`. Values may repeat.
 
-A sequence of size `2 * x` has a value. Take its first `x` elements and find their OR. Take its last `x` elements and find their OR. The value is the first OR XOR the second OR.
+Pick exactly `2 * k` elements of `nums`, and keep them in the order they have in `nums`. They don't have to be next to each other. Each position can be picked at most once.
 
-Return the largest value of any subsequence of `nums` with exactly `2 * k` elements. A subsequence keeps the order of `nums` and may skip any elements.
+The first `k` picked elements are the first half. The other `k` are the second half. The value of the pick is the bitwise OR of the first half, XOR the bitwise OR of the second half.
+
+Return the largest value that any pick can have.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

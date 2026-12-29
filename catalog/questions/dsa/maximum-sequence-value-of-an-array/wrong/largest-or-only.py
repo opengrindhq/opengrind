@@ -18,6 +18,8 @@ def max_value(nums: list[int], k: int) -> int:
     right = largest_or(nums[::-1])
     result = 0
     for p in range(n - 1):
-        if left[p] >= 0 and right[n - p - 2] >= 0:
-            result = max(result, left[p] ^ right[n - p - 2])
+        a, b = left[p], right[n - p - 2]  # the largest OR on each side of the cut
+        if a >= 0 and b >= 0:
+            value = a ^ b
+            result = max(result, value)
     return result
