@@ -17,4 +17,3 @@ Return the reports in order, one for each step.
 - `1 <= nums[i] <= 10^5`
 - `-10^5 <= freq[i] <= 10^5`
 - `freq[i]` is never 0
-- No ID ever has a negative count
