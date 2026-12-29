@@ -1,10 +1,14 @@
-An original string of lowercase English letters can be encoded in two steps. First, cut it into pieces, where every piece is a non-empty substring. Second, choose any of the pieces, possibly none, and replace each chosen piece with its length written in digits. Joining all the pieces in order gives the encoded string. Two replaced pieces that sit next to each other show up as one run of digits, and a run of digits can be read in more than one way.
+A string of lowercase English letters, the original, can be encoded like this. Cut it into non-empty pieces. Then replace some of the pieces, or none, or all, with their lengths written in digits. Join everything in order.
 
-You are given two encoded strings `s1` and `s2`. Each one holds lowercase letters and digits from 1 to 9. Decide whether one original string could be encoded into both `s1` and `s2`. Return `true` if it could, and `false` otherwise.
+Two replaced pieces can sit side by side, so a run of digits can be read in more than one way. `12` can be one piece of 12 letters, or a piece of 1 and then a piece of 2.
+
+You are given two encoded strings, `s1` and `s2`. Return `true` if some original string could be encoded as both `s1` and `s2`, and `false` if none could.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= s1.length <= 40`
 - `1 <= s2.length <= 40`
 - `s1` and `s2` contain only lowercase English letters and the digits 1 to 9
-- A run of consecutive digits in `s1` has at most 3 digits, and the same holds for `s2`
+- A run of consecutive digits in `s1` or `s2` has at most 3 digits
