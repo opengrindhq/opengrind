@@ -10,7 +10,7 @@ The picture below does this on the first example, with `k = 4` and `x = 2`. Watc
 
 It is correct, because each pick is the most frequent value still left. But the counts don't change between two picks of the same window. We throw them away and work them out again.
 
-Counting one value reads all `k` values, and one pick may count `k` of them. With `x` picks in each window, that is O((n − k + 1) · x · k²) time. The window, the copies and the kept values take O(k) space.
+Counting one value reads all `k` values, and one pick may count `k` of them. With up to `x` picks in each window, that is O((n − k + 1) · x · k²) time. The window, the copies and the kept values take O(k) space.
 
 ## Tally each window and rank the values
 

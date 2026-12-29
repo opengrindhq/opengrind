@@ -4,7 +4,8 @@ def find_x_sum(nums: list[int], k: int, x: int) -> list[int]:
         counts = {}
         for i in range(start, start + k):
             value = nums[i]
-            counts[value] = counts.get(value, 0) + 1
+            copies = counts.get(value, 0) + 1
+            counts[value] = copies
         # Higher count first; on a tie, the bigger value first.
         ranked = sorted(counts, key=lambda v: (counts[v], v), reverse=True)
         total = 0

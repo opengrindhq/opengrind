@@ -11,9 +11,7 @@ def find_x_sum(nums: list[int], k: int, x: int) -> list[int]:
             for i in range(k):
                 if window[i] in kept:
                     continue
-                for other in window:
-                    if other == window[i]:
-                        copies[i] += 1
+                copies[i] = window.count(window[i])
                 # More copies win; on a tie, the bigger value wins.
                 if copies[i] > most or (copies[i] == most and window[i] > best):
                     best = window[i]

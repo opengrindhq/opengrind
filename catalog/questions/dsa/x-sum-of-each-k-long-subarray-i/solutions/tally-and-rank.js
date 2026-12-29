@@ -4,7 +4,8 @@ function findXSum(nums, k, x) {
     const counts = new Map();
     for (let i = start; i < start + k; i++) {
       const value = nums[i];
-      counts.set(value, (counts.get(value) || 0) + 1);
+      const copies = (counts.get(value) || 0) + 1;
+      counts.set(value, copies);
     }
     // Higher count first; on a tie, the bigger value first.
     const ranked = [...counts.keys()].sort((a, b) => (counts.get(b) - counts.get(a)) || (b - a));

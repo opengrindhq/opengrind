@@ -11,7 +11,8 @@ public:
             unordered_map<int, int> counts;
             for (int i = start; i < start + k; i++) {
                 int value = nums[i];
-                counts[value]++;
+                int copies = counts[value] + 1;
+                counts[value] = copies;
             }
             vector<int> ranked;
             for (const auto& entry : counts) {

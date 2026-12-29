@@ -5,7 +5,8 @@ class Solution {
             Map<Integer, Integer> counts = new HashMap<>();
             for (int i = start; i < start + k; i++) {
                 int value = nums[i];
-                counts.merge(value, 1, Integer::sum);
+                int copies = counts.getOrDefault(value, 0) + 1;
+                counts.put(value, copies);
             }
             List<Integer> ranked = new ArrayList<>(counts.keySet());
             // Higher count first; on a tie, the bigger value first.
