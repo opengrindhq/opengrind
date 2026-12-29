@@ -48,4 +48,4 @@ Take the remainder after every sum, so the numbers stay small. The product of tw
 
 Both passes visit every cell once and do constant work there, so the time is O(w × h). For the largest grid that is 600,000 cells in all. The two grids of counts take O(w × h) space.
 
-Each pass reads only the column next to it. So you could keep one column at a time, and save the count when you pass column `a`. That brings the space down to O(h).
+Each pass reads only the column next to it. So you could keep just two columns at a time, and save the count when you pass column `a`. That brings the space down to O(h).
