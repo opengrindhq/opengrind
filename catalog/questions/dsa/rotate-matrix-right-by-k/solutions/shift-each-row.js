@@ -1,10 +1,12 @@
 function rotateMatrixRight(mat, k) {
-    const m = mat[0].length;
+    const n = mat.length, m = mat[0].length;
     const s = k % m;
-    return mat.map(row => {
-        const out = [];
-        for (let j = 0; j < m; j++)
-            out.push(row[(j - s + m) % m]);
-        return out;
-    });
+    const out = Array.from({ length: n }, () => new Array(m));
+    for (let j = 0; j < m; j++) {
+        const target = j + s;
+        const place = target % m;
+        for (let i = 0; i < n; i++)
+            out[i][place] = mat[i][j];
+    }
+    return out;
 }
