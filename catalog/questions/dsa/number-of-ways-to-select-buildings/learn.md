@@ -24,7 +24,7 @@ The middle building's type decides what both ends must be. The end before and th
 - **Counting zeros around every middle.** Ask: "With a zero in the middle, what do two zeros around it read?" Let them run `alternating-trap`.
 - **Multiplying by the total, not by what is ahead.** Ask: "Can a building you have already passed be the last one of the pick?" Let them run `wide-gaps`.
 - **Checking only three neighbours.** Ask: "Must the three buildings stand side by side?" Let them run `wide-gaps` again.
-- **Counting only one of the two patterns.** Ask: "Which good picks have a zero in the middle?" Let them run `repeats`.
+- **Counting only one of the two patterns.** Ask: "Which good picks have a zero in the middle?" Let them run `alternating-trap` again.
 - **A 32-bit answer.** Ask: "One office with about 50,000 restaurants on each side: how many good picks?" Let them run `one-zero-max`.
 
 ## Prerequisites
