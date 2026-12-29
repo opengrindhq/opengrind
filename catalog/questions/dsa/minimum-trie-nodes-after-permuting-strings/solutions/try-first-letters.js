@@ -1,28 +1,31 @@
 function minTrieNodes(words) {
     const memo = new Map();
 
+    // The fewest nodes below one node. Each entry of state is the sorted letters
+    // one word still has to place there.
     function best(state) {
-        if (state.length === 0) return 0;
-        const key = state.join(',');
+        const key = state.join(' ');
         if (memo.has(key)) return memo.get(key);
         const n = state.length;
         const choices = state.map(w => [...new Set(w)].sort());
         const pick = new Array(n).fill(0);
-        let result = Infinity;
         while (true) {
             const groups = new Map();
             for (let i = 0; i < n; i++) {
                 const c = choices[i][pick[i]];
-                const rest = state[i].replace(c, '');
+                const left = state[i].replace(c, '');
                 if (!groups.has(c)) groups.set(c, []);
-                if (rest.length > 0) groups.get(c).push(rest);
+                if (left.length > 0) groups.get(c).push(left);
             }
+            // One node for each group, and under it the best its leftovers can do.
             let total = 0;
-            for (const members of groups.values()) {
-                members.sort();
-                total += 1 + best(members);
+            for (const rest of groups.values()) {
+                rest.sort();
+                const below = rest.length === 0 ? 0 : best(rest);
+                total += 1 + below;
             }
-            result = Math.min(result, total);
+            const kept = memo.has(key) ? memo.get(key) : total;
+            memo.set(key, Math.min(kept, total));
             let k = n - 1;
             while (k >= 0) {
                 pick[k]++;
@@ -32,8 +35,7 @@ function minTrieNodes(words) {
             }
             if (k < 0) break;
         }
-        memo.set(key, result);
-        return result;
+        return memo.get(key);
     }
 
     const state = words.map(w => w.split('').sort().join('')).sort();
