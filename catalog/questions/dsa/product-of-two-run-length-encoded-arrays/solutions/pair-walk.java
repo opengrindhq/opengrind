@@ -4,8 +4,9 @@ class Solution {
         int i = 0, j = 0;
         int ra = a[0][1], rb = b[0][1];
         while (i < a.length && j < b.length) {
+            int x = a[i][0], y = b[j][0];
             int take = Math.min(ra, rb);
-            int value = a[i][0] * b[j][0];
+            int value = x * y;
             if (!out.isEmpty() && out.get(out.size() - 1)[0] == value) {
                 out.get(out.size() - 1)[1] += take;
             } else {

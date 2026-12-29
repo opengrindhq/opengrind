@@ -9,8 +9,9 @@ public:
         size_t i = 0, j = 0;
         int ra = a[0][1], rb = b[0][1];
         while (i < a.size() && j < b.size()) {
+            int x = a[i][0], y = b[j][0];
             int take = min(ra, rb);
-            int value = a[i][0] * b[j][0];
+            int value = x * y;
             if (!out.empty() && out.back()[0] == value) {
                 out.back()[1] += take;
             } else {
