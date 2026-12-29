@@ -1,62 +1,68 @@
 class Solution {
-    public int lenOfVDiagonal(int[][] grid) {
-        // Directions in clockwise order on the screen: down-right, down-left, up-left, up-right.
-        int[] di = {1, 1, -1, -1};
-        int[] dj = {1, -1, -1, 1};
-        int n = grid.length, m = grid[0].length;
-        // arrive[k][i * m + j]: longest valid run ending at (i, j) after moving in direction k from a 1.
-        // leave[k][i * m + j]: longest valid run starting at (i, j) and moving in direction k.
-        int[][] arrive = new int[4][n * m];
-        int[][] leave = new int[4][n * m];
-        for (int k = 0; k < 4; k++) {
-            for (int step = 0; step < n; step++) {
-                int i = di[k] == 1 ? step : n - 1 - step;
-                for (int j = 0; j < m; j++) {
-                    int v = grid[i][j];
-                    if (v == 1) {
-                        arrive[k][i * m + j] = 1;
-                        continue;
-                    }
-                    int pi = i - di[k], pj = j - dj[k];
-                    if (pi >= 0 && pi < n && pj >= 0 && pj < m && arrive[k][pi * m + pj] > 0
-                            && v == next(grid[pi][pj])) {
-                        arrive[k][i * m + j] = arrive[k][pi * m + pj] + 1;
-                    }
-                }
-            }
-        }
-        for (int k = 0; k < 4; k++) {
-            for (int step = 0; step < n; step++) {
-                int i = di[k] == 1 ? n - 1 - step : step;
-                for (int j = 0; j < m; j++) {
-                    int si = i + di[k], sj = j + dj[k];
-                    if (si >= 0 && si < n && sj >= 0 && sj < m && grid[si][sj] == next(grid[i][j])) {
-                        leave[k][i * m + j] = 1 + leave[k][si * m + sj];
-                    } else {
-                        leave[k][i * m + j] = 1;
-                    }
-                }
-            }
-        }
-        int ans = 0;
-        for (int k = 0; k < 4; k++) {
-            int k2 = (k + 1) % 4;
-            for (int i = 0; i < n; i++) {
-                for (int j = 0; j < m; j++) {
-                    int a = arrive[k][i * m + j];
-                    if (a == 0) continue;
-                    ans = Math.max(ans, a);
-                    int ti = i + di[k2], tj = j + dj[k2];
-                    if (ti >= 0 && ti < n && tj >= 0 && tj < m && grid[ti][tj] == next(grid[i][j])) {
-                        ans = Math.max(ans, a + leave[k2][ti * m + tj]);
-                    }
-                }
-            }
-        }
-        return ans;
-    }
+    // Directions in clockwise order on the screen: down-right, down-left, up-left, up-right.
+    private static final int[] DI = {1, 1, -1, -1};
+    private static final int[] DJ = {1, -1, -1, 1};
+    // AFTER[v] is the value that must come right after v on a run.
+    private static final int[] AFTER = {2, 2, 0};
 
-    private static int next(int v) {
-        return v == 2 ? 0 : 2;
+    public int lenOfVDiagonal(int[][] grid) {
+        int n = grid.length, m = grid[0].length;
+        // arrive[k][i][j]: longest valid run that ends at (i, j), having moved in direction k from a 1. 0 if none does.
+        // leave[k][i][j]: longest stretch that starts at (i, j), moves in direction k and keeps the pattern.
+        int[][][] arrive = new int[4][n][m];
+        int[][][] leave = new int[4][n][m];
+        for (int k = 0; k < 4; k++) {
+            int di = DI[k], dj = DJ[k];
+            int[][] came = arrive[k];
+            // The cell behind (i, j) must be counted first.
+            for (int i = di == 1 ? 0 : n - 1; i >= 0 && i < n; i += di) {
+                int pi = i - di;
+                for (int j = 0; j < m; j++) {
+                    int pj = j - dj;
+                    if (grid[i][j] == 1) {
+                        came[i][j] = 1;
+                    } else if (pi >= 0 && pi < n && pj >= 0 && pj < m && came[pi][pj] > 0
+                            && grid[i][j] == AFTER[grid[pi][pj]]) {
+                        came[i][j] = came[pi][pj] + 1;
+                    }
+                }
+            }
+        }
+        for (int way = 0; way < 4; way++) {
+            int di = DI[way], dj = DJ[way];
+            int[][] goes = leave[way];
+            // The cell ahead of (i, j) must be counted first.
+            for (int i = di == 1 ? n - 1 : 0; i >= 0 && i < n; i -= di) {
+                int si = i + di;
+                for (int j = 0; j < m; j++) {
+                    int sj = j + dj;
+                    goes[i][j] = 1;
+                    if (si >= 0 && si < n && sj >= 0 && sj < m && grid[si][sj] == AFTER[grid[i][j]]) {
+                        goes[i][j] = 1 + goes[si][sj];
+                    }
+                }
+            }
+        }
+        int best = 0;
+        for (int k1 = 0; k1 < 4; k1++) {
+            int k2 = (k1 + 1) % 4;
+            int di = DI[k2], dj = DJ[k2];
+            // joined[i][j]: the longest run that arrives at (i, j) in direction k1 and turns there.
+            int[][] joined = new int[n][m];
+            for (int i = 0; i < n; i++) {
+                int ti = i + di;
+                for (int j = 0; j < m; j++) {
+                    if (arrive[k1][i][j] > 0) {
+                        int tj = j + dj;
+                        joined[i][j] = arrive[k1][i][j];
+                        if (ti >= 0 && ti < n && tj >= 0 && tj < m && grid[ti][tj] == AFTER[grid[i][j]]) {
+                            joined[i][j] += leave[k2][ti][tj];
+                        }
+                        best = Math.max(best, joined[i][j]);
+                    }
+                }
+            }
+        }
+        return best;
     }
 }
