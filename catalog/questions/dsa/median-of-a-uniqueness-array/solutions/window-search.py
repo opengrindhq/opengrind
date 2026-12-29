@@ -1,28 +1,29 @@
 def median_of_uniqueness_array(nums: list[int]) -> int:
     n = len(nums)
     size = max(nums) + 1
+    subarrays = n * (n + 1) // 2
     # The median's place in the sorted list, counted from 1: the smaller of two middle entries.
-    target = (n * (n + 1) // 2 - 1) // 2 + 1
-
-    def count_at_most(k: int) -> int:
-        seen = [0] * size
-        distinct = left = total = 0
-        for right, x in enumerate(nums):
-            if seen[x] == 0:
-                distinct += 1
-            seen[x] += 1
-            while distinct > k:
-                seen[nums[left]] -= 1
-                if seen[nums[left]] == 0:
-                    distinct -= 1
-                left += 1
-            total += right - left + 1
-        return total
+    place = (subarrays - 1) // 2 + 1
 
     low, high = 1, len(set(nums))
     while low < high:
         mid = (low + high) // 2
-        if count_at_most(mid) >= target:
+        # Count the subarrays with at most mid different values.
+        seen = [0] * size
+        distinct = left = count = 0
+        for right, x in enumerate(nums):
+            if seen[x] == 0:
+                distinct += 1
+            seen[x] += 1
+            while distinct > mid:
+                gone = nums[left]
+                seen[gone] -= 1
+                if seen[gone] == 0:
+                    distinct -= 1
+                left += 1
+            width = right - left + 1
+            count += width
+        if count >= place:
             high = mid
         else:
             low = mid + 1

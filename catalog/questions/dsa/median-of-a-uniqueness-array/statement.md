@@ -1,6 +1,12 @@
-Take every subarray of `nums`: a run of neighbouring elements, including single elements. For each subarray, count how many different values it contains. Collect all of those counts into one list and sort the list from smallest to largest.
+Take every subarray of `nums`. A subarray is one or more numbers that sit next to each other. For each one, count how many different values it holds: `[3, 1, 3]` holds two, 3 and 1.
 
-Return the median of that sorted list. The median is the middle entry. If the list has two middle entries, return the smaller of the two.
+Put all the counts in one list, sorted from smallest to largest. Return its median, the middle entry. When the list has two middle entries, return the smaller one.
+
+The picture below shows the counts for the second example.
+
+<figure data-figure="question"></figure>
+
+Subarrays at different places count separately, even when they hold the same numbers.
 
 ## Constraints
 
