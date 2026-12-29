@@ -34,7 +34,7 @@ The whole run takes 8 sums, where trying every pair took 20.
 
 ### Why nothing is missed
 
-A pair leaves the search in only two ways. Its sum was worked out, or one of its values had already failed with its best partner. So a pair that matches is always reached.
+A pair leaves the search in only three ways. Its sum was worked out, one of its values had already failed with its best partner, or one of them had already found its match. So a pair that matches is always reached.
 
 A match doesn't end the search for that `c`. With 7, 15, 20, 24 and 25, the value 25 is the largest in two triplets: 7, 24, 25 and 15, 20, 25. That is why `i` and `j` keep moving after a match.
 

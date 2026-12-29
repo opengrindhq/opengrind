@@ -22,7 +22,7 @@ Fix the largest value and add the smallest and the biggest square below it. If t
 
 ## Traps
 
-- **Leaving repeated values in.** The same triplet comes out once for each pair of copies. Ask where the two ends land after a match. Let them run `repeated-legs`.
+- **Leaving repeated values in.** When both smaller values repeat, or the largest does, the same triplet comes out more than once. Ask where the two ends land after a match. Let them run `repeated-legs`.
 - **Moving the wrong end.** A sum that is too small needs a bigger value, so the low end moves. Ask which value has just met its best partner. Let them run `example-1`.
 - **Fixing the smallest value instead.** Then moving either end inward shrinks the gap between the two squares, so a miss doesn't say which end to move. Let them run `example-4`.
 - **Stopping at the first match.** One largest value can belong to several triplets, as 25 does with 7, 24 and with 15, 20. Let them run `random-row`.
