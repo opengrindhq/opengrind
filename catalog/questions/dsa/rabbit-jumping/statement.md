@@ -1,6 +1,6 @@
 There are `n` carrots in a row, numbered 1 to `n`. Each rabbit has a jumping factor, and the list `factors` holds them, one for each rabbit.
 
-A rabbit with factor `a` starts just before carrot 1 and moves `a` carrots with every jump. It eats each carrot it lands on: carrot `a`, then `2a`, then `3a`, and so on, up to and including carrot `n`.
+A rabbit with factor `a` starts just before carrot 1 and moves `a` carrots with every jump. It eats each carrot it lands on: carrot `a`, then `2a`, then `3a`, and so on, as long as that number is at most `n`.
 
 Return how many carrots no rabbit eats.
 

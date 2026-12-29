@@ -21,7 +21,7 @@ Two rabbits can land on the same carrot, so remember which carrots are eaten, no
 ## Traps
 
 - **Adding up the counts.** Ask which carrots both rabbits eat. Let them run `overlap-trap`.
-- **Adding back the carrots of each pair.** Taking off `n / (a × b)` for two factors only works when they share no divisor, and three rabbits can share a carrot. Let them run `unsorted-factors`.
+- **Adding back the carrots of each pair.** Taking off `n / (a × b)` for two factors only works when they share no divisor bigger than 1, and three rabbits can share a carrot. Let them run `unsorted-factors`.
 - **Stopping before the last carrot.** Ask whether a rabbit can land on carrot n itself. Let them run `factor-equals-n`.
 - **Counting flag 0.** Ask which carrot the first flag stands for. Let them run `example-3`.
 - **Letting every repeated factor jump again.** The answer is still right. Ask how many landings 3,000 rabbits with factor 1 would make.

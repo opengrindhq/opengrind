@@ -1,6 +1,7 @@
 function remainingCarrots(n, factors) {
     const eaten = new Array(n + 1).fill(false);
-    for (const a of new Set(factors)) {
+    const distinct = new Set(factors);
+    for (const a of distinct) {
         for (let m = a; m <= n; m += a) {
             eaten[m] = true;
         }
