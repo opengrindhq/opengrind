@@ -11,7 +11,7 @@ The copied entry walks with its copy for as long as it can, so it costs one spre
 1. Show `question`. How many times must you copy, and how do you know?
 2. An entry at 2 is the one you copy, and it must become 6 and 8. When would you make the copy? Show `shared-walk`, one stage at a time.
 3. What if the entry lies between its two values? What does it cost then?
-4. Show `untangle` at its first stage. Two walks cross. What could the two entries do where they meet? Show the second stage.
+4. Show `untangle` at its first stage. Two walks cross. What could the two entries do where they meet? Step through the other two stages.
 5. So with no crossings left, which values does the lowest entry take? Which two does the copied entry take?
 6. How would you find the best entry to copy? Show `each-source`, then step through it.
 7. How many gaps is that for 100,000 entries?
