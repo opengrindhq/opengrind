@@ -6,6 +6,8 @@ class Solution {
     private int shade(String square) {
         int column = square.charAt(0) - 'a' + 1;
         int row = square.charAt(1) - '0';
-        return (column + row) % 2;
+        int total = column + row;
+        int remainder = total % 2;
+        return remainder;
     }
 }
