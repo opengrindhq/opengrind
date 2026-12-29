@@ -1,11 +1,13 @@
-Given two integers `a` and `b`, return the minimum and the maximum of the two.
+You are given two integers, `a` and `b`. Return a list of two numbers: the smaller one first, then the larger one. If they are equal, return that number twice.
 
-Do not branch. No if-else, no ternary operator and no switch-case may decide between the two numbers. Any solution that picks a result with a condition breaks this rule. The tests check only the returned list, not how you computed it, so the rule is up to you.
+There is one rule: do not branch. No `if`, ternary operator or `switch` may decide between the two numbers.
 
-Return a list with the minimum first, then the maximum. The judge calls your function once for each test case, so each call gets one pair.
+The tests check only the list you return, not how you made it, so keeping the rule is up to you.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= a <= 10^9`
 - `1 <= b <= 10^9`
-- Up to 1000 test cases in one run, each one a separate call.
+- Up to 1000 test cases in one run, each one a separate call with one pair.

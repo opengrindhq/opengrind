@@ -1,6 +1,10 @@
 function minMax(a, b) {
     const diff = a - b;
-    // All ones when a is smaller, zero otherwise.
+    // All ones (-1) when a is smaller, zero otherwise.
     const mask = diff >> 31;
-    return [b + (diff & mask), a - (diff & mask)];
+    // The whole difference when a is smaller, zero otherwise.
+    const fix = diff & mask;
+    const low = b + fix;
+    const high = a - fix;
+    return [low, high];
 }
