@@ -1,18 +1,29 @@
 class Solution {
+    private static class Pair {
+        final String trimmed;
+        final int index;
+
+        Pair(String trimmed, int index) {
+            this.trimmed = trimmed;
+            this.index = index;
+        }
+    }
+
     public int[] smallestTrimmedNumbers(String[] nums, int[][] queries) {
         int[] answer = new int[queries.length];
         for (int q = 0; q < queries.length; q++) {
-            int k = queries[q][0];
-            final int trim = queries[q][1];
-            Integer[] order = new Integer[nums.length];
-            for (int i = 0; i < nums.length; i++) order[i] = i;
-            Arrays.sort(order, (a, b) -> {
-                String sa = nums[a].substring(nums[a].length() - trim);
-                String sb = nums[b].substring(nums[b].length() - trim);
-                int cmp = sa.compareTo(sb);
-                return cmp != 0 ? cmp : Integer.compare(a, b);
+            int k = queries[q][0], trim = queries[q][1];
+            Pair[] pairs = new Pair[nums.length];
+            for (int i = 0; i < nums.length; i++) {
+                pairs[i] = new Pair(nums[i].substring(nums[i].length() - trim), i);
+            }
+            // Strings of one length compare like the numbers they stand for; equal ones fall back to the index.
+            Arrays.sort(pairs, (a, b) -> {
+                int order = a.trimmed.compareTo(b.trimmed);
+                return order != 0 ? order : Integer.compare(a.index, b.index);
             });
-            answer[q] = order[k - 1];
+            int index = pairs[k - 1].index;
+            answer[q] = index;
         }
         return answer;
     }
