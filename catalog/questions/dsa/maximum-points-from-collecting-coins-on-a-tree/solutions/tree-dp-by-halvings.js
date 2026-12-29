@@ -28,16 +28,22 @@ function maximumPoints(edges, coins, k) {
     let answer = 0;
     for (let i = n - 1; i >= 0; i--) {
         const v = order[i];
-        const row = new Array(LEVELS).fill(0);
+        const below = total[v];
+        // Each list has one entry for every number of halvings d above v.
+        const left = new Array(LEVELS).fill(0);
+        const first = new Array(LEVELS).fill(0);
+        const second = new Array(LEVELS).fill(0);
+        const best = new Array(LEVELS).fill(0);
         for (let d = 0; d < LEVELS; d++) {
-            const cur = coins[v] >> d;
-            const keep = cur - k + total[v][d];
-            const halve = (cur >> 1) + total[v][Math.min(d + 1, LEVELS - 1)];
-            row[d] = Math.max(keep, halve);
+            left[d] = coins[v] >> d;
+            first[d] = left[d] - k + below[d];
+            second[d] = (left[d] >> 1) + below[Math.min(d + 1, LEVELS - 1)];
+            best[d] = Math.max(first[d], second[d]);
         }
-        if (v === 0) answer = row[0];
+        if (v === 0) answer = best[0];
         if (parent[v] >= 0) {
-            for (let d = 0; d < LEVELS; d++) total[parent[v]][d] += row[d];
+            const up = total[parent[v]];
+            for (let d = 0; d < LEVELS; d++) up[d] += best[d];
         }
     }
     return answer;

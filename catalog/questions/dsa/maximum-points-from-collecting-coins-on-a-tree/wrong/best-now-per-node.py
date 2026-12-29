@@ -23,11 +23,13 @@ def maximum_points(edges: list[list[int]], coins: list[int], k: int) -> int:
     points = 0
     for v in order:
         cur = coins[v] >> halvings[v]
+        first = cur - k
+        second = cur // 2
         halved = 0
-        if cur - k >= cur // 2:
-            points += cur - k
+        if first >= second:
+            points += first
         else:
-            points += cur // 2
+            points += second
             halved = 1
         for w in adj[v]:
             if w != parent[v]:
