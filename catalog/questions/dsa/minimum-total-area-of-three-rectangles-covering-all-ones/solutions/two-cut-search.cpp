@@ -33,18 +33,37 @@ public:
         };
 
         int best = 3 * rows * cols;
-        for (int a = 1; a < rows; a++)
-            for (int b = a + 1; b < rows; b++)
-                best = min(best, box(0, a, 0, cols) + box(a, b, 0, cols) + box(b, rows, 0, cols));
-        for (int a = 1; a < cols; a++)
-            for (int b = a + 1; b < cols; b++)
-                best = min(best, box(0, rows, 0, a) + box(0, rows, a, b) + box(0, rows, b, cols));
+        // Both cuts run the same way: three strips.
+        for (int a = 1; a < rows; a++) {
+            for (int b = a + 1; b < rows; b++) {
+                int first = box(0, a, 0, cols);
+                int second = box(a, b, 0, cols);
+                int third = box(b, rows, 0, cols);
+                int rowStrips = first + second + third;
+                best = min(best, rowStrips);
+            }
+        }
+        for (int i = 1; i < cols; i++) {
+            for (int j = i + 1; j < cols; j++) {
+                int leftPart = box(0, rows, 0, i);
+                int midPart = box(0, rows, i, j);
+                int rightPart = box(0, rows, j, cols);
+                int columnStrips = leftPart + midPart + rightPart;
+                best = min(best, columnStrips);
+            }
+        }
+        // One straight cut, and one side of it cut again the other way: a whole side and two quarters.
         for (int r = 1; r < rows; r++) {
+            int top = box(0, r, 0, cols), bottom = box(r, rows, 0, cols);
             for (int c = 1; c < cols; c++) {
-                best = min(best, box(0, r, 0, cols) + box(r, rows, 0, c) + box(r, rows, c, cols));
-                best = min(best, box(r, rows, 0, cols) + box(0, r, 0, c) + box(0, r, c, cols));
-                best = min(best, box(0, rows, 0, c) + box(0, r, c, cols) + box(r, rows, c, cols));
-                best = min(best, box(0, rows, c, cols) + box(0, r, 0, c) + box(r, rows, 0, c));
+                int topLeft = box(0, r, 0, c), topRight = box(0, r, c, cols);
+                int bottomLeft = box(r, rows, 0, c), bottomRight = box(r, rows, c, cols);
+                int left = box(0, rows, 0, c), right = box(0, rows, c, cols);
+                int keepTop = top + bottomLeft + bottomRight;
+                int keepBottom = bottom + topLeft + topRight;
+                int keepLeft = left + topRight + bottomRight;
+                int keepRight = right + topLeft + bottomLeft;
+                best = min({best, keepTop, keepBottom, keepLeft, keepRight});
             }
         }
         return best;

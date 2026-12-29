@@ -1,13 +1,17 @@
-You are given a grid of 0s and 1s, with `grid.length` rows and `grid[i].length` columns.
+You are given a `grid` of 0s and 1s. Cover every 1 with exactly three rectangles, and make their total area as small as you can.
 
-Choose three rectangles whose sides run straight up-down or left-right. Each rectangle must cover at least one cell. No cell may belong to two rectangles, but the rectangles may touch along an edge.
+<figure data-figure="question"></figure>
 
-Every 1 in the grid must lie inside one of the three rectangles. Return the smallest possible sum of the three rectangles' areas.
+- The sides of a rectangle run straight up and down or straight across, along the edges of the cells.
+- Each rectangle covers at least one cell. It may cover 0s too.
+- No cell lies in two rectangles. They may touch along an edge.
+- A rectangle's area is the number of cells it covers.
 
-The grid always contains at least three 1s.
+Return the smallest possible sum of the three areas.
 
 ## Constraints
 
 - `1 <= grid.length, grid[i].length <= 30`
-- Each value in `grid` is `0` or `1`.
+- Every row has the same length.
+- Each cell is `0` or `1`.
 - The grid holds at least three 1s.
