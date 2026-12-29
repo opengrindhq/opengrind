@@ -25,10 +25,10 @@ So how long is the next stretch? It starts where the last one stopped, and it en
 This needs little to remember. Index `i` is the current block of `a`, and `ra` is how many of its entries are left. Index `j` and `rb` do the same for `b`. Each step does three things:
 
 1. Take `min(ra, rb)` entries.
-2. Multiply the two values once, and put the result in the answer with that count.
+2. Multiply the two values once. If the answer's last block already holds that product, add the count to it. Otherwise begin a new block.
 3. Subtract the count from both sides. A side that reaches 0 moves to its next block.
 
-In the picture below, watch the rows in the middle. The green cells are the entries both blocks still have. The shorter row is always used up, and the longer one keeps the rest for the next step.
+In the picture below, watch the rows in the middle. The green cells are the entries both blocks still have. The shorter row is used up, and the longer one keeps the rest for the next step. If they are equal, both are used up.
 
 <figure data-figure="walk"></figure>
 
