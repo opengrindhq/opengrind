@@ -9,7 +9,7 @@ You have `comics` comic books to publish. Each one is printed first, then bound.
 
 You choose which machines each comic uses. Every machine is free at minute 0.
 
-Return the smallest number of minutes after which every comic can be bound.
+Return the fewest minutes until every comic has been bound.
 
 ## Constraints
 
