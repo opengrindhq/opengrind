@@ -1,8 +1,19 @@
-Teams are numbered 1 to `n`, and a lower number means a stronger team. `n` is a power of 2, so the contest is a knockout: teams play in rounds until one champion is left.
+`n` teams play a knockout. They are numbered 1 to `n`, and a lower number means a stronger team. `n` is a power of 2.
 
-In each round, the units still in the contest are matched up. A unit is a single team at first. Take the strongest unit left and match it with the weakest, then the next strongest with the next weakest, and so on until every unit has a match. A unit's strength is the strength of its strongest team. After a match, the two sides move on to the next round together as one unit, keeping the whole bracket inside it.
+The contest is played in rounds. At first, each team is a unit of its own. A unit is as strong as its strongest team.
 
-Return the final bracket as a string. A single team is written as its number. A match between two units is written as `(a,b)`, where `a` is the unit holding the stronger team and `b` is the other unit. The string has no spaces.
+<figure data-figure="question"></figure>
+
+In each round:
+
+- Match the strongest unit left with the weakest unit left. Repeat until every unit has a match.
+- Each match becomes one unit in the next round. It holds all the teams of both sides.
+
+The rounds end when one unit is left. Return that unit as a string:
+
+- A single team is written as its number.
+- A match is written as `(a,b)`. `a` is the unit with the stronger team, and `b` is the other unit.
+- The string has no spaces.
 
 ## Constraints
 
