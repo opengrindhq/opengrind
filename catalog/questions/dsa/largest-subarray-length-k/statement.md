@@ -1,8 +1,10 @@
-You get a row of integers `nums`, none of them repeated, and a count `k`.
+You get a row of integers `nums`, none of them repeated, and a number `k`.
 
-Look at every run of exactly `k` numbers that sits side by side in the row. Read each run as a word, and compare two runs from their first spot onward: at the first spot where they disagree, the run with the bigger number is the bigger run.
+A window is `k` numbers that sit side by side in the row. To compare two windows, read both from left to right. At the first spot where they differ, the window with the bigger number is the bigger window.
 
-Return the biggest run as a list, keeping its numbers in their original order.
+<figure data-figure="question"></figure>
+
+Return the biggest window as a list, with its numbers in the order they have in `nums`.
 
 ## Constraints
 
