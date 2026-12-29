@@ -1,8 +1,10 @@
 You get a grid of 0s and 1s with `m` rows and `n` columns, given as `matrix`, and an integer `num_select`.
 
-Pick exactly `num_select` different columns. A row counts as covered when every column that holds a 1 in that row is one of the picked columns. A row with no 1s at all is always covered.
+Pick exactly `num_select` different columns. A row is covered when every 1 in it lies in a picked column. A row with no 1s is always covered.
 
-Return the largest number of rows that a choice of `num_select` columns can cover.
+Return the largest number of rows that one pick can cover.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

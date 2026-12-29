@@ -9,10 +9,12 @@ class Solution {
         }
         int best = 0;
         for (int chosen = 0; chosen < (1 << cols); chosen++) {
-            if (Integer.bitCount(chosen) != numSelect) continue;
+            int size = Integer.bitCount(chosen);
+            if (size != numSelect) continue;
             int covered = 0;
             for (int mask : rowMasks) {
-                if ((mask & ~chosen) == 0) covered++;
+                int outside = mask & ~chosen;  // the row's 1-columns that weren't picked
+                if (outside == 0) covered++;
             }
             best = Math.max(best, covered);
         }
