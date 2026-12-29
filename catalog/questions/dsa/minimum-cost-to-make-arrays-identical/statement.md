@@ -1,4 +1,4 @@
-You have two lists of integers, `arr` and `brr`, each with `n` values. Make `arr` equal to `brr`, position by position. Only `arr` can change.
+You have two lists of integers, `arr` and `brr`, each with `n` values. Values can repeat. Make `arr` equal to `brr`, position by position. Only `arr` can change.
 
 You have two kinds of move, and can use each as many times as you like, in any order:
 
