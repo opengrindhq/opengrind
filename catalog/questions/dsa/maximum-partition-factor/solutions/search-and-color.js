@@ -9,14 +9,15 @@ function maxPartitionFactor(xs, ys) {
             const stack = [start];
             while (stack.length > 0) {
                 const u = stack.pop();
+                // Too close to u, and not in the other group yet.
+                const close = [];
                 for (let v = 0; v < n; v++) {
-                    if (v === u || Math.abs(xs[u] - xs[v]) + Math.abs(ys[u] - ys[v]) >= d) continue;
-                    if (color[v] === -1) {
-                        color[v] = 1 - color[u];
-                        stack.push(v);
-                    } else if (color[v] === color[u]) {
-                        return false;
-                    }
+                    if (v !== u && Math.abs(xs[u] - xs[v]) + Math.abs(ys[u] - ys[v]) < d && color[v] !== 1 - color[u]) close.push(v);
+                }
+                for (const v of close) {
+                    if (color[v] === color[u]) return false;
+                    color[v] = 1 - color[u];
+                    stack.push(v);
                 }
             }
         }
@@ -28,5 +29,6 @@ function maxPartitionFactor(xs, ys) {
         if (splittable(mid)) lo = mid;
         else hi = mid;
     }
-    return lo;
+    const answer = lo; // lo splits, and hi = lo + 1 does not
+    return answer;
 }
