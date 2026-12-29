@@ -1,8 +1,15 @@
-You are given an array `arr` of `n` integers, indexed from 0.
+You are given an array `arr` of `n` integers. Indices start at 0, and values can be negative.
 
-For each index `i` from 0 to `n - 1`, the special sum at `i` is the sum of the first `i + 1` elements plus the sum of the last `n - i` elements. The two parts can share elements.
+Each index `i` has a special sum, made of two parts:
 
-Return the smallest special sum over all indices `i`.
+- the first part is the sum of the elements from index 0 through `i`
+- the second part is the sum of the elements from index `i` through the end
+
+Element `i` is in both parts, so it is counted twice.
+
+<figure data-figure="question"></figure>
+
+Return the smallest special sum over all indices.
 
 ## Constraints
 

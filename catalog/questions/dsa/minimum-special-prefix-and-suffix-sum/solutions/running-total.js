@@ -5,11 +5,15 @@
 function minSpecialSum(arr) {
     let total = 0;
     for (const x of arr) total += x;
-    let prefix = 0;
+    let first = 0;
     let best = Infinity;
-    for (const x of arr) {
-        prefix += x;
-        best = Math.min(best, prefix + (total - (prefix - x)));
+    for (let i = 0; i < arr.length; i++) {
+        const x = arr[i];
+        // first still holds the sum before i, so the rest of the total is the part from i onward.
+        const second = total - first;
+        first += x;
+        const special = first + second;
+        best = Math.min(best, special);
     }
     return best;
 }
