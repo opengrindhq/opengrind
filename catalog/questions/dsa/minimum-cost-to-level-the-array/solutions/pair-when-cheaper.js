@@ -1,40 +1,31 @@
 function minCostToLevel(nums, cost1, cost2) {
+  const n = nums.length;
   let low = Infinity;
   let high = -Infinity;
-  let sum = 0;
+  let total = 0;
   for (const v of nums) {
     low = Math.min(low, v);
     high = Math.max(high, v);
-    sum += v;
+    total += v;
   }
-  const n = BigInt(nums.length);
-  const total = BigInt(sum);
-  const lo = BigInt(low);
-  const hi = BigInt(high);
-  const c1 = BigInt(cost1);
-  const c2 = BigInt(cost2);
-  const levelCost = (target) => {
-    const need = n * target - total;
-    if (c2 >= 2n * c1) return need * c1;
-    const half = need / 2n;
-    const cap = need - (target - lo);
-    const pairs = half < cap ? half : cap;
-    return need * c1 - pairs * (2n * c1 - c2);
-  };
-  const targets = [hi, hi + 1n, hi + 2n];
-  if (nums.length >= 3) {
-    const k = total - 2n * lo;
-    const d = BigInt(nums.length - 2);
-    const ceil = k >= 0n ? (k + d - 1n) / d : k / d;
-    const boundary = ceil > hi ? ceil : hi;
-    for (let t = boundary - 1n; t <= boundary + 2n; t++) targets.push(t);
+  const levels = new Set([high, high + 1, high + 2]);
+  if (n >= 3) {
+    // the first level where the lowest value needs no more than all the others together
+    const boundary = Math.max(high, Math.ceil((total - 2 * low) / (n - 2)));
+    for (let level = boundary - 1; level <= boundary + 2; level++) levels.add(level);
   }
+
   let best = null;
-  for (const t of targets) {
-    if (t >= hi) {
-      const c = levelCost(t);
-      if (best === null || c < best) best = c;
-    }
+  for (const level of [...levels].sort((a, b) => a - b)) {
+    if (level < high) continue;
+    const need = n * level - total;
+    const biggest = level - low;
+    const rest = need - biggest;
+    const pairs = cost2 < 2 * cost1 ? Math.min(Math.floor(need / 2), rest) : 0;
+    const singles = need - 2 * pairs;
+    // the price can pass 2^53, so it is worked out in BigInt
+    const price = BigInt(pairs) * BigInt(cost2) + BigInt(singles) * BigInt(cost1);
+    if (best === null || price < best) best = price;
   }
   return Number(best % 1000000007n);
 }
