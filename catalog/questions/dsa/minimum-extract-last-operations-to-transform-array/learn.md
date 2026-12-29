@@ -22,6 +22,7 @@ Only the last element can be taken, so moving one element moves everything after
 
 - **Keeping elements from anywhere.** The longest run in the same order in both arrays may not start at the front. Ask: "What must come off before the 1 can move?" Let them run `rotated-five`.
 - **Skipping the check that the values are the same.** Ask what an operation can do to a value. Let them run `missing-value`.
+- **Comparing the values as sets.** Ask how many times each value must appear. Let them run `counts-differ`.
 - **Matching from the back.** Ask which end of the array never has to move. Let them run `rising-shift`.
 - **Stopping at the first difference.** Kept elements can have moved ones between them. Ask whether 1 can stay when the wanted array starts with another number. Let them run `example-1`.
 
