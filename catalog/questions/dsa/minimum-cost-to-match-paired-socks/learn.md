@@ -23,7 +23,7 @@ A group ends in one color. Its bill is the cost of repainting every sock, minus 
 ## Traps
 
 - **Keeping the color on the most socks.** Ask what it costs to repaint the one sock that is left. Let them run `count-trap`.
-- **Settling each pair alone.** Ask what happens to the first pair when the second one repaints a sock they share. Let them run `example-2`.
+- **Settling each pair alone.** Ask what happens to the first pair when the second one repaints a sock they share. Let them run `six-chain`.
 - **Keeping the color of the most expensive sock.** Ask what two cheaper socks of one color save together. Let them run `example-4`.
 - **Joining the two ends, not their roots.** Ask what happens to sock 1 when sock 0 gets a second parent. Let them run `star-hub`.
 - **Grouping by parent, not by root.** Ask whether a sock's parent is always the end of the walk. Let them run `star-hub`.
