@@ -2,6 +2,8 @@
 
 The mirror rule is the hard part. It ties the first house to the last, so a colour picked at one end matters again at the far end.
 
+The plain way is to try every colouring and keep the cheapest one that obeys the rules. With three colours for each house, that is 3ⁿ colourings: about 3.5 billion for a row of only 20 houses.
+
 ### Why left to right fails
 
 Without the mirror rule, we could walk along the row. For each house, we would keep three totals: the least cost so far if this house gets colour 1, 2 or 3. The next house builds on a total in another colour.
