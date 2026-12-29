@@ -6,7 +6,7 @@ The simplest way is to try every plan. Between two neighbouring digits you eithe
 
 ### Why a later cut is never worse
 
-Take any plan that follows the rule. Slide its first cut to the right, one digit at a time, until one more digit would take the first piece over `k`.
+Take any plan whose pieces are all at most `k`. Slide its first cut to the right, one digit at a time, until one more digit would take the first piece over `k`.
 
 The first piece is still allowed. The second piece only loses digits from its front, and that makes its number smaller. So it is still allowed too. If it loses all its digits, the plan has one piece fewer. Then do the same with the next cut.
 
