@@ -10,7 +10,9 @@ public:
         sort(values.begin(), values.end());
         int total = 0;
         for (int i = 0; i < (int)values.size(); i++) {
-            total += abs(values[i] - (i + 1));
+            int slot = i + 1;
+            int gap = abs(values[i] - slot);
+            total += gap;
         }
         return total;
     }
