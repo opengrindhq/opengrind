@@ -6,10 +6,15 @@ class Solution {
         for (int c = 0; c < n; c++) {
             if (c >= 2) {
                 int b = c - 1;
-                for (int a = 0; a < b; a++) pairSums.merge(nums[a] + nums[b], 1, Integer::sum);
+                for (int a = 0; a < b; a++) {
+                    int s = nums[a] + nums[b];
+                    pairSums.merge(s, 1, Integer::sum);
+                }
             }
             for (int d = c + 1; d < n; d++) {
-                total += pairSums.getOrDefault(nums[d] - nums[c], 0);
+                int need = nums[d] - nums[c];
+                int found = pairSums.getOrDefault(need, 0);
+                total += found;
             }
         }
         return total;

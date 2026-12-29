@@ -9,5 +9,7 @@ def count_quadruplets(nums: list[int]) -> int:
                 s = nums[a] + nums[b]
                 pair_sums[s] = pair_sums.get(s, 0) + 1
         for d in range(c + 1, len(nums)):
-            total += pair_sums.get(nums[d] - nums[c], 0)
+            need = nums[d] - nums[c]
+            found = pair_sums.get(need, 0)
+            total += found
     return total

@@ -11,7 +11,9 @@ function countQuadruplets(nums) {
       }
     }
     for (let d = c + 1; d < n; d++) {
-      total += pairSums.get(nums[d] - nums[c]) || 0;
+      const need = nums[d] - nums[c];
+      const found = pairSums.get(need) || 0;
+      total += found;
     }
   }
   return total;
