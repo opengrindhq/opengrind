@@ -1,9 +1,16 @@
 function mergeSimilarItems(items1, items2) {
+    const items = [...items1, ...items2];
     const totals = new Map();
-    for (const [value, weight] of [...items1, ...items2]) {
-        totals.set(value, (totals.get(value) || 0) + weight);
+    for (const [value, weight] of items) {
+        const before = totals.get(value) ?? 0;
+        const total = before + weight;
+        totals.set(value, total);
     }
-    return [...totals.entries()]
-        .sort((a, b) => a[0] - b[0])
-        .map(([value, weight]) => [value, weight]);
+    const order = [...totals.keys()].sort((a, b) => a - b);
+    const result = [];
+    for (const key of order) {
+        const kept = totals.get(key);
+        result.push([key, kept]);
+    }
+    return result;
 }
