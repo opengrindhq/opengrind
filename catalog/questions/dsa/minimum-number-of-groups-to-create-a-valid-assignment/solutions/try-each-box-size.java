@@ -8,10 +8,11 @@ class Solution {
         int smallest = Arrays.stream(counts).min().getAsInt();
         int best = balls.length;
         for (int size = 1; size <= smallest; size++) {
+            int most = size + 1;
             int total = 0;
             boolean fits = true;
             for (int count : counts) {
-                int boxes = (count + size) / (size + 1);
+                int boxes = (count + size) / most;
                 total += boxes;
                 int spare = count - boxes * size;
                 if (spare < 0) {

@@ -17,10 +17,11 @@ public:
         int smallest = *min_element(counts.begin(), counts.end());
         int best = balls.size();
         for (int size = 1; size <= smallest; size++) {
+            int most = size + 1;
             int total = 0;
             bool fits = true;
             for (int count : counts) {
-                int boxes = (count + size) / (size + 1);
+                int boxes = (count + size) / most;
                 total += boxes;
                 int spare = count - boxes * size;
                 if (spare < 0) {
