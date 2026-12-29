@@ -10,6 +10,7 @@ Return the least total cost of any path from the top-left cell to the bottom-rig
 
 ## Constraints
 
+- `grid` has `rows` rows, and every row has `cols` cells
 - `1 <= rows <= 300`
 - `1 <= cols <= 300`
 - `0 <= grid[r][c] <= 1000`
