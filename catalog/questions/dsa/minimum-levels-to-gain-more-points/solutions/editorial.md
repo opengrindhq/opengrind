@@ -4,7 +4,7 @@ One more level for Alice is one level fewer for Bob. So both scores change with 
 
 The direct way tries each split in turn. Give Alice 1 level, then 2, and so on up to `n - 1`. Each time, add up her levels and add up Bob's. Return the first number where she has more.
 
-The picture below runs this on the fourth example, `possible = [0, 1, 1, 1, 0, 1]`. Each row is one split. A cell shows what its level is worth: 1 if it can be cleared, -1 if not.
+The picture below runs this on the fourth example, `possible = [0, 1, 1, 1, 0, 1]`. The top row is the list. Each row under it is one split. A cell there shows what its level is worth: 1 if it can be cleared, -1 if not.
 
 <figure data-figure="recount"></figure>
 
@@ -32,9 +32,9 @@ A score kept this way is a prefix sum: the sum of everything from the start up t
 
 At split `k`, `alice` holds exactly the first `k` levels. The levels left over are Bob's, so the subtraction gives his exact score. The walk tests every split from the smallest up, so the first win is the fewest levels.
 
-Don't skip splits, though. Alice's lead can grow and then shrink, so a win at one split says nothing about the next. A binary search, which halves the range at each test, can miss the first win. On `[0, 0, 0, 0, 0]`, the test `all-impossible`, she wins only with 1 level.
+Don't skip splits, though. Alice's lead can grow and then shrink, so a win at one split says nothing about the next. A binary search, which halves the range at each test, can miss the first win. On the test `mixed-twelve`, she wins with 1, 2, 3 and 9 levels but with none in between. Halving the range there lands on 9, and the answer is 1.
 
-That test holds a second trap. Alice wins it with a score of -1, because Bob has -4. Compare her score with Bob's, never with zero.
+Alice can also win with a negative score. On `[0, 0, 0, 0, 0]`, the test `all-impossible`, she wins with 1 level: she has -1 and Bob has -4. Compare her score with Bob's, never with zero.
 
 ### When no split works
 
