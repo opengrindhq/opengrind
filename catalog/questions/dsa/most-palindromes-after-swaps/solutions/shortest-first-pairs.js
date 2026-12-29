@@ -9,16 +9,18 @@ function maxPalindromesAfterOperations(words) {
     }
     let pairs = 0;
     for (const count of letters) {
-        pairs += Math.floor(count / 2);
+        const made = Math.floor(count / 2);
+        pairs += made;
     }
     lengths.sort((a, b) => a - b);
+    let left = pairs;
     let best = 0;
     for (const length of lengths) {
-        const need = Math.floor(length / 2);
-        if (need > pairs) {
-            break;
+        const need = Math.floor(length / 2); // the middle letter of an odd length needs no partner
+        if (need > left) {
+            break; // every later word needs at least as many
         }
-        pairs -= need;
+        left -= need;
         best++;
     }
     return best;
