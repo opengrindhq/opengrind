@@ -22,7 +22,11 @@ Watch the rows it passes. They slide down one place and keep their order.
 
 ### Why the first row that fits is right
 
-Say another row that fits, further down, ends up in this place in the best order. Exchange the two rows in that order. The first one fits here. The other has enough zeros for this place, so it fits every place below. The new order works, and it needs fewer swaps, because the first row was already above the other.
+Say the best order puts another row here, one that fits but started further down. Exchange the two rows in that order. The picture below does it for the top place.
+
+<figure data-figure="nearest"></figure>
+
+Both rows still fit, so the new order works. It needs fewer swaps, because the first row was already above the other.
 
 So there is always a best order with the first fitting row here. Bringing it up costs one swap for each row it passes, and no swap is wasted. Then the same choice comes back for the places below. Taking the best choice at each place and never going back is called **greedy**.
 
