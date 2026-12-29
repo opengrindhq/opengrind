@@ -1,8 +1,10 @@
-A rooted tree has `n` nodes numbered from `0` to `n - 1`, and node `0` is the root. `parent[i]` is the parent of node `i`, and `parent[0]` is `-1`. Node `i` carries the lowercase letter `s[i]`.
+You are given a rooted tree with `n` nodes, numbered `0` to `n - 1`. Node `0` is the root. `parent[i]` is the parent of node `i`, and `parent[0]` is `-1`. Node `i` holds the lowercase letter `s[i]`.
 
-For a node `x`, build a string this way. First build the string for each child of `x`, taking the children in increasing order of their numbers, and put those strings one after another. Then add the letter of `x` at the end. A leaf's string is just its own letter.
+Every node has a string. To build it, take the strings of its children, in increasing order of child number, and join them. Then add the node's own letter at the end. A node with no children has just its own letter.
 
-For every node, decide whether its string is a palindrome, meaning it reads the same forwards and backwards. Return a list of booleans, where entry `i` is true when the string for node `i` is a palindrome.
+<figure data-figure="question"></figure>
+
+Return a list of `n` booleans. Entry `i` is `true` if the string of node `i` is a palindrome, meaning it reads the same forwards and backwards, and `false` if not.
 
 ## Constraints
 
