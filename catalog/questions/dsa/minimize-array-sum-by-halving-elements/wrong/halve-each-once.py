@@ -7,4 +7,5 @@ def min_sum_after_halving(nums: list[int], k: int) -> int:
         half = size // 2
         saved = size - half
         values[i] = half
-    return sum(values)
+    total = sum(values)
+    return total

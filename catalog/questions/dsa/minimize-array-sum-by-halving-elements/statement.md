@@ -2,11 +2,11 @@ You are given an array of positive integers `nums` and an integer `k`. Values ca
 
 One operation picks an element and replaces it with its half, rounded down. So 10 becomes 5, 5 becomes 2, and 1 becomes 0. The other elements stay as they are.
 
+You may perform at most `k` operations, and you may pick the same element more than once.
+
 The picture below shows the first example.
 
 <figure data-figure="question"></figure>
-
-You may perform at most `k` operations, and you may pick the same element more than once.
 
 Return the smallest possible sum of the array.
 
