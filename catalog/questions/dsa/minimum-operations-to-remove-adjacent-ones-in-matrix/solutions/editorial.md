@@ -55,8 +55,8 @@ This equality, the most pairs that share no cell and the fewest cells that touch
 
 ### Cost
 
-Let V be the number of cells and E the number of touching pairs. In one turn each light cell is asked for at most once, so each touching pair is looked at once at most. With at most V turns, that is O(V × E) time. A cell has at most four neighbours, so E is below 2V.
+Let V be the number of cells and E the number of touching pairs. In one turn each light cell is asked for at most once, so each touching pair is looked at once at most. Only dark cells take a turn, about half of V, so that is O(V × E) time. A cell has at most four neighbours, so E is below 2V.
 
-On a full 100 × 100 grid the bound is about 100 million steps. Most searches end after a few cells, so real runs stay far below it.
+On a full 100 × 100 grid, 5,000 dark cells take a turn and there are about 20,000 touching pairs. So the bound is about 100 million steps. Most searches end after a few cells, so real runs stay far below it.
 
 `match`, `seen` and the nested calls take O(V) space.
