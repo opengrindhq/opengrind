@@ -1,8 +1,9 @@
 class Solution {
     public int countSmallerLeft(int[] arr, int k) {
+        int target = arr[k];
         int count = 0;
         for (int i = 0; i < k; i++) {
-            if (arr[i] < arr[k]) {
+            if (arr[i] < target) {
                 count++;
             }
         }
