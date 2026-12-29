@@ -1,20 +1,28 @@
 function minTotalCost(xs, ys, num_people) {
-    return axisCost(xs, num_people) + axisCost(ys, num_people);
-}
-
-function axisCost(coords, weights) {
-    const pairs = coords.map((c, i) => [c, weights[i]]).sort((a, b) => a[0] - b[0]);
-    const total = weights.reduce((s, w) => s + w, 0);
-    let running = 0;
-    let best = pairs[0][0];
-    for (const [c, w] of pairs) {
-        running += w;
-        if (2 * running >= total) {
-            best = c;
-            break;
+    const total = num_people.reduce((sum, weight) => sum + weight, 0);
+    const x_pairs = xs.map((x, i) => [x, num_people[i]]).sort((a, b) => a[0] - b[0]);
+    const y_pairs = ys.map((y, i) => [y, num_people[i]]).sort((a, b) => a[0] - b[0]);
+    const spot = [];
+    for (const pairs of [x_pairs, y_pairs]) {
+        let behind = 0;
+        for (const [coord, weight] of pairs) {
+            behind += weight; // the weight at or before this coordinate
+            const ahead = total - behind; // the weight after it
+            // One step further would cost `behind` more and save `ahead`.
+            if (behind >= ahead) {
+                spot.push(coord);
+                break;
+            }
         }
     }
+    const [best_x, best_y] = spot;
     let cost = 0;
-    for (const [c, w] of pairs) cost += w * Math.abs(c - best);
+    for (let i = 0; i < xs.length; i++) {
+        const across = Math.abs(xs[i] - best_x);
+        const down = Math.abs(ys[i] - best_y);
+        const distance = across + down;
+        const piece = num_people[i] * distance;
+        cost += piece;
+    }
     return cost;
 }

@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstdlib>
 #include <utility>
 #include <vector>
 using namespace std;
@@ -6,32 +7,37 @@ using namespace std;
 class Solution {
 public:
     long long minTotalCost(vector<int>& xs, vector<int>& ys, vector<int>& num_people) {
-        return axisCost(xs, num_people) + axisCost(ys, num_people);
+        long long total = 0;
+        vector<pair<int, int>> x_pairs, y_pairs;
+        for (size_t i = 0; i < xs.size(); i++) {
+            total += num_people[i];
+            x_pairs.push_back({xs[i], num_people[i]});
+            y_pairs.push_back({ys[i], num_people[i]});
+        }
+        sort(x_pairs.begin(), x_pairs.end());
+        sort(y_pairs.begin(), y_pairs.end());
+        int best_x = middle(x_pairs, total);
+        int best_y = middle(y_pairs, total);
+        long long cost = 0;
+        for (size_t i = 0; i < xs.size(); i++) {
+            long long across = abs(xs[i] - best_x);
+            long long down = abs(ys[i] - best_y);
+            long long distance = across + down;
+            long long piece = num_people[i] * distance;
+            cost += piece;
+        }
+        return cost;
     }
 
 private:
-    long long axisCost(const vector<int>& coords, const vector<int>& weights) {
-        vector<pair<int, int>> pairs;
-        long long total = 0;
-        for (size_t i = 0; i < coords.size(); i++) {
-            pairs.push_back({coords[i], weights[i]});
-            total += weights[i];
+    int middle(const vector<pair<int, int>>& pairs, long long total) {
+        long long behind = 0;
+        for (auto& [coord, weight] : pairs) {
+            behind += weight;                 // the weight at or before this coordinate
+            long long ahead = total - behind; // the weight after it
+            // One step further would cost `behind` more and save `ahead`.
+            if (behind >= ahead) return coord;
         }
-        sort(pairs.begin(), pairs.end());
-        long long running = 0;
-        int best = pairs[0].first;
-        for (auto &p : pairs) {
-            running += p.second;
-            if (2 * running >= total) {
-                best = p.first;
-                break;
-            }
-        }
-        long long cost = 0;
-        for (auto &p : pairs) {
-            long long d = p.first > best ? p.first - best : best - p.first;
-            cost += (long long)p.second * d;
-        }
-        return cost;
+        return pairs.back().first;
     }
 };
