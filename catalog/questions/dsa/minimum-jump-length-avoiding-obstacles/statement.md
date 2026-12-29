@@ -1,4 +1,10 @@
-You start at position 0 on a straight line. Some positions hold obstacles, given as `obstacles`. Every jump you make has the same length, `jump`, a positive whole number, so your landing spots are `jump`, then `jump` plus `jump`, then three times `jump`, and so on. You may never land on an obstacle. The last jump may overshoot, so once a landing spot is past the largest obstacle you have got past them all.
+You stand at position 0 on a straight line. The list `obstacles` gives the positions that hold an obstacle.
+
+Pick one jump length, a positive whole number, and jump forward again and again. Every jump has that same length. With a length of 3 you land on 3, 6, 9 and so on.
+
+You may jump over an obstacle, but you may never land on one. You are done once you land past the largest obstacle.
+
+<figure data-figure="question"></figure>
 
 Return the smallest jump length that gets you past every obstacle without landing on one.
 
