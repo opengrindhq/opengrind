@@ -1,34 +1,42 @@
 def min_max_subarray_sum(nums: list[int], k: int) -> int:
     n = len(nums)
-    K = k - 1
+    room = k - 1  # a part may hold this many values besides the one we count for
 
-    def tri(m):
-        # Pairs (x, y) with x, y >= 0 and x + y <= m.
-        return (m + 1) * (m + 2) // 2 if m >= 0 else 0
+    # Ways to go x steps left and y steps right with x + y <= m.
+    pairs = lambda m: (m + 1) * (m + 2) // 2 if m >= 0 else 0
 
-    def extent(is_max):
-        # For each position: how far its range reaches left (L) and right (R) before a value that would take over.
-        L, R = [-1] * n, [n] * n
+    def reach(role):
+        # For each position: how many starts and how many ends keep its value the largest (or smallest).
+        # An equal value stops the reach on the left only, so each part belongs to its leftmost one.
+        is_max = role == "largest"
+        starts, ends = [0] * n, [0] * n
         stack = []
         for i in range(n):
             while stack and (nums[stack[-1]] < nums[i] if is_max else nums[stack[-1]] > nums[i]):
                 stack.pop()
-            L[i] = stack[-1] if stack else -1
+            before = stack[-1] if stack else -1
             stack.append(i)
+            left = i - before
+            starts[i] = left
         stack = []
         for i in range(n - 1, -1, -1):
             while stack and (nums[stack[-1]] <= nums[i] if is_max else nums[stack[-1]] >= nums[i]):
                 stack.pop()
-            R[i] = stack[-1] if stack else n
+            after = stack[-1] if stack else n
             stack.append(i)
-        return L, R
+            right = after - i
+            ends[i] = right
+        return starts, ends
 
+    every = pairs(room)
     total = 0
-    for is_max in (True, False):
-        L, R = extent(is_max)
+    for role in ("largest", "smallest"):
+        starts, ends = reach(role)
         for i in range(n):
-            # The left end sits in A places and the right end in B places; x + y <= K keeps the part within k elements.
-            A, B = i - L[i], R[i] - i
-            cnt = tri(K) - tri(K - A) - tri(K - B) + tri(K - A - B)
-            total += nums[i] * cnt
+            value, a, b = nums[i], starts[i], ends[i]
+            too_left, too_right = pairs(room - a), pairs(room - b)
+            both = pairs(room - a - b)  # taken away twice, so added back once
+            count = every - too_left - too_right + both
+            added = value * count
+            total += added
     return total
