@@ -1,8 +1,13 @@
-You are given a list of strings, one per test case. Return a list with the reverse of each string, in the same order.
+You are given a list of words, `strings`. Return a list with each word reversed, letter by letter. Keep the words in the same order.
 
-Reverse each string with a stack: push its letters in order, then take them back off one at a time to build the reversed word. The tests check only the returned list, not how you build it. Every string uses only English letters, upper and lower case.
+<figure data-figure="question"></figure>
+
+Build each reversed word with a stack: put the letters on it one at a time, then take them back off. The tests check only the list you return.
+
+Letters keep their case. A word may repeat, and a word that reads the same both ways comes back unchanged.
 
 ## Constraints
 
-- `1 <= T <= 10`, where `T` is the number of strings in the list
-- `1 <= |S| <= 10^4` for every string `S` in the list
+- `1 <= strings.length <= 10`
+- `1 <= strings[i].length <= 10^4`
+- Every word holds only English letters, upper and lower case.

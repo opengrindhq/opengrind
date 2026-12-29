@@ -3,8 +3,8 @@ class Solution {
         List<String> result = new ArrayList<>();
         for (String s : strings) {
             Stack<Character> stack = new Stack<>();
-            for (char c : s.toCharArray()) stack.push(c);
             StringBuilder out = new StringBuilder();
+            for (char ch : s.toCharArray()) stack.push(ch);
             while (!stack.isEmpty()) out.append(stack.pop());
             result.add(out.toString());
         }
