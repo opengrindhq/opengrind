@@ -4,15 +4,15 @@ def count_collisions(directions):
     total = 0
     changed = True
     while changed:
-        changed = False
+        found = 0
         for i in range(len(cars) - 1):
-            pair = cars[i] + cars[i + 1]
-            if pair == "RL":
-                total += 2
-            elif pair in ("RS", "SL"):
-                total += 1
+            if cars[i] == "R" and cars[i + 1] == "L":
+                found += 2
+            elif (cars[i] == "R" and cars[i + 1] == "S") or (cars[i] == "S" and cars[i + 1] == "L"):
+                found += 1
             else:
                 continue
             cars[i] = cars[i + 1] = "S"
-            changed = True
+        total += found
+        changed = found > 0
     return total

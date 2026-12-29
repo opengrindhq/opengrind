@@ -3,7 +3,7 @@ function countCollisions(directions) {
     let left = 0, right = directions.length;
     while (left < right && directions[left] === 'L') left++;
     while (right > left && directions[right - 1] === 'R') right--;
-    // Every moving car left in the middle takes part in exactly one collision.
+    // Every moving car left in the middle crashes once, stops, and adds 1.
     let count = 0;
     for (let i = left; i < right; i++) {
         if (directions[i] !== 'S') count++;
