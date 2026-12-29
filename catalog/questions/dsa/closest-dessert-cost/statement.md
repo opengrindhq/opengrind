@@ -1,9 +1,13 @@
-You are planning a dessert. The shop has `base_costs`, a list of ice cream bases, and `topping_costs`, a list of toppings, each with its price. Build one dessert with these rules:
+You are planning a dessert. The shop has `base_costs`, the prices of its ice cream bases, and `topping_costs`, the prices of its toppings. Build one dessert:
 
 - Pick exactly one base.
-- Pick any number of toppings, including none. Each topping can be taken zero, one or two times.
+- Take each topping zero, one or two times. Taking no toppings at all is fine.
 
-The cost of the dessert is the price of the base plus the price of every topping taken. Given the number `target`, return the total cost that is closest to `target`. If two totals are equally close, return the lower one.
+The dessert costs the price of its base plus the price of every topping taken.
+
+<figure data-figure="question"></figure>
+
+Return the total cost closest to `target`. It can be below or above the target. If two totals are equally close, return the lower one.
 
 ## Constraints
 

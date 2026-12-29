@@ -1,33 +1,33 @@
 class Solution {
     public int closestCost(int[] baseCosts, int[] toppingCosts, int target) {
-        // The closest single base is d away from target. A topping total past target + d
-        // is strictly worse than that base, so the table stops there.
+        // The closest single base is d away from target. A topping sum past target + d makes a
+        // dessert strictly worse than that base, so the table stops there.
         int d = Integer.MAX_VALUE;
-        for (int b : baseCosts) d = Math.min(d, Math.abs(b - target));
+        for (int base : baseCosts) d = Math.min(d, Math.abs(base - target));
         int cap = target + d;
-        boolean[] reach = new boolean[cap + 1];
+        boolean[] reach = new boolean[cap + 1]; // reach[x]: the toppings so far can add up to exactly x
         reach[0] = true;
-        for (int c : toppingCosts) {
-            boolean[] next = new boolean[cap + 1];
+        for (int i = 0; i < toppingCosts.length; i++) {
+            int cost = toppingCosts[i];
+            boolean[] after = new boolean[cap + 1];
             for (int x = 0; x <= cap; x++) {
                 if (!reach[x]) continue;
-                for (int j = 0; j <= 2; j++) {
-                    int y = x + j * c;
-                    if (y <= cap) next[y] = true;
+                for (int count = 0; count <= 2; count++) {
+                    int y = x + count * cost;
+                    if (y <= cap) after[y] = true;
                 }
             }
-            reach = next;
+            reach = after;
         }
-        int best = -1;
-        for (int b : baseCosts) {
-            for (int t = 0; t <= cap; t++) {
-                if (!reach[t]) continue;
-                int total = b + t;
+        int best = baseCosts[0];
+        for (int base : baseCosts) {
+            for (int x = 0; x <= cap; x++) {
+                if (!reach[x]) continue;
+                int total = base + x;
+                int bestGap = Math.abs(best - target);
+                int gap = Math.abs(total - target);
                 // Closest to target first; on a tie, the lower total.
-                if (best < 0 || Math.abs(total - target) < Math.abs(best - target)
-                        || (Math.abs(total - target) == Math.abs(best - target) && total < best)) {
-                    best = total;
-                }
+                if (gap < bestGap || (gap == bestGap && total < best)) best = total;
             }
         }
         return best;

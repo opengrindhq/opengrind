@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <climits>
 #include <cstdlib>
 #include <vector>
 using namespace std;
@@ -6,34 +7,34 @@ using namespace std;
 class Solution {
 public:
     int closestCost(vector<int>& baseCosts, vector<int>& toppingCosts, int target) {
-        // The closest single base is d away from target. A topping total past target + d
-        // is strictly worse than that base, so the table stops there.
+        // The closest single base is d away from target. A topping sum past target + d makes a
+        // dessert strictly worse than that base, so the table stops there.
         int d = INT_MAX;
-        for (int b : baseCosts) d = min(d, abs(b - target));
+        for (int base : baseCosts) d = min(d, abs(base - target));
         int cap = target + d;
-        vector<bool> reach(cap + 1, false);
+        vector<bool> reach(cap + 1, false);  // reach[x]: the toppings so far can add up to exactly x
         reach[0] = true;
-        for (int c : toppingCosts) {
-            vector<bool> next(cap + 1, false);
+        for (int i = 0; i < (int)toppingCosts.size(); i++) {
+            int cost = toppingCosts[i];
+            vector<bool> after(cap + 1, false);
             for (int x = 0; x <= cap; x++) {
                 if (!reach[x]) continue;
-                for (int j = 0; j <= 2; j++) {
-                    int y = x + j * c;
-                    if (y <= cap) next[y] = true;
+                for (int count = 0; count <= 2; count++) {
+                    int y = x + count * cost;
+                    if (y <= cap) after[y] = true;
                 }
             }
-            reach = next;
+            reach = after;
         }
-        int best = -1;
-        for (int b : baseCosts) {
-            for (int t = 0; t <= cap; t++) {
-                if (!reach[t]) continue;
-                int total = b + t;
+        int best = baseCosts[0];
+        for (int base : baseCosts) {
+            for (int x = 0; x <= cap; x++) {
+                if (!reach[x]) continue;
+                int total = base + x;
+                int bestGap = abs(best - target);
+                int gap = abs(total - target);
                 // Closest to target first; on a tie, the lower total.
-                if (best < 0 || abs(total - target) < abs(best - target) ||
-                    (abs(total - target) == abs(best - target) && total < best)) {
-                    best = total;
-                }
+                if (gap < bestGap || (gap == bestGap && total < best)) best = total;
             }
         }
         return best;
