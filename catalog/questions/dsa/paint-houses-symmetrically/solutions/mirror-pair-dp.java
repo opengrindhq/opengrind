@@ -1,31 +1,28 @@
 class Solution {
+    // The six ways to colour a pair: {colour of the left house, colour of the right house}, never the same.
+    private static final int[][] WAYS = {{0, 1}, {0, 2}, {1, 0}, {1, 2}, {2, 0}, {2, 1}};
+
     public long minCost(int n, int[][] cost) {
-        // State a * 3 + b: colour a on the left house of the pair, colour b on the right house, a != b.
-        final long INF = Long.MAX_VALUE / 4;
-        long[] best = new long[9];
-        Arrays.fill(best, INF);
-        for (int a = 0; a < 3; a++)
-            for (int b = 0; b < 3; b++)
-                if (a != b) best[a * 3 + b] = cost[0][a] + cost[n - 1][b];
+        // best[way]: the least total so far when the newest pair is coloured that way. Start with the outer pair.
+        long[] best = new long[6];
+        for (int way = 0; way < 6; way++) best[way] = cost[0][WAYS[way][0]] + cost[n - 1][WAYS[way][1]];
         for (int i = 1; i < n / 2; i++) {
             int j = n - 1 - i;
-            long[] next = new long[9];
-            Arrays.fill(next, INF);
-            for (int a = 0; a < 3; a++)
-                for (int b = 0; b < 3; b++) {
-                    if (a == b) continue;
-                    long cheapest = INF;
-                    for (int pa = 0; pa < 3; pa++)
-                        for (int pb = 0; pb < 3; pb++)
-                            if (pa != pb && pa != a && pb != b) cheapest = Math.min(cheapest, best[pa * 3 + pb]);
-                    next[a * 3 + b] = cheapest + cost[i][a] + cost[j][b];
-                }
-            best = next;
+            long[] previous = best;
+            best = new long[6];
+            for (int way = 0; way < 6; way++) {
+                int left = WAYS[way][0], right = WAYS[way][1];
+                int paint = cost[i][left] + cost[j][right];
+                // House i - 1 can't share house i's colour, and house j + 1 can't share house j's.
+                long cheapest = Long.MAX_VALUE;
+                for (int w = 0; w < 6; w++)
+                    if (WAYS[w][0] != left && WAYS[w][1] != right) cheapest = Math.min(cheapest, previous[w]);
+                long total = paint + cheapest;
+                best[way] = total;
+            }
         }
-        long answer = INF;
-        for (int a = 0; a < 3; a++)
-            for (int b = 0; b < 3; b++)
-                if (a != b) answer = Math.min(answer, best[a * 3 + b]);
+        long answer = Long.MAX_VALUE;
+        for (long total : best) answer = Math.min(answer, total);
         return answer;
     }
 }

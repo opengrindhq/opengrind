@@ -1,31 +1,29 @@
+// The six ways to colour a pair: [colour of the left house, colour of the right house], never the same.
+const WAYS = [[0, 1], [0, 2], [1, 0], [1, 2], [2, 0], [2, 1]];
+
 /**
  * @param {number} n
  * @param {number[][]} cost
  * @return {number}
  */
 function minCost(n, cost) {
-    // State a * 3 + b: colour a on the left house of the pair, colour b on the right house, a != b.
-    let best = new Array(9).fill(Infinity);
-    for (let a = 0; a < 3; a++)
-        for (let b = 0; b < 3; b++)
-            if (a !== b) best[a * 3 + b] = cost[0][a] + cost[n - 1][b];
+    // best[way]: the least total so far when the newest pair is coloured that way. Start with the outer pair.
+    let best = WAYS.map(([left, right]) => cost[0][left] + cost[n - 1][right]);
     for (let i = 1; i < n / 2; i++) {
         const j = n - 1 - i;
-        const next = new Array(9).fill(Infinity);
-        for (let a = 0; a < 3; a++)
-            for (let b = 0; b < 3; b++) {
-                if (a === b) continue;
-                let cheapest = Infinity;
-                for (let pa = 0; pa < 3; pa++)
-                    for (let pb = 0; pb < 3; pb++)
-                        if (pa !== pb && pa !== a && pb !== b) cheapest = Math.min(cheapest, best[pa * 3 + pb]);
-                next[a * 3 + b] = cheapest + cost[i][a] + cost[j][b];
-            }
-        best = next;
+        const previous = best;
+        best = [];
+        for (let way = 0; way < 6; way++) {
+            const [left, right] = WAYS[way];
+            const paint = cost[i][left] + cost[j][right];
+            // House i - 1 can't share house i's colour, and house j + 1 can't share house j's.
+            let cheapest = Infinity;
+            for (let w = 0; w < 6; w++)
+                if (WAYS[w][0] !== left && WAYS[w][1] !== right) cheapest = Math.min(cheapest, previous[w]);
+            const total = paint + cheapest;
+            best.push(total);
+        }
     }
-    let answer = Infinity;
-    for (let a = 0; a < 3; a++)
-        for (let b = 0; b < 3; b++)
-            if (a !== b) answer = Math.min(answer, best[a * 3 + b]);
+    const answer = Math.min(...best);
     return answer;
 }
