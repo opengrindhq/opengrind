@@ -1,14 +1,18 @@
 class Solution {
-    private static final int LIMIT = 10000;
     private static final long INF = 1000000000000000000L;
-    private final long[] slope = new long[4 * (LIMIT + 1)];
-    private final long[] icept = new long[4 * (LIMIT + 1)];
+    private int LIMIT;
+    // Box 1 covers heights 0 to LIMIT. Boxes 2 * node and 2 * node + 1 cover its two halves.
+    // Each box keeps one line, slope * x + icept.
+    private long[] slope;
+    private long[] icept;
 
     private void addLine(long m, long c) {
         int node = 1, lo = 0, hi = LIMIT;
         while (true) {
             int mid = (lo + hi) / 2;
-            if (m * mid + c < slope[node] * mid + icept[node]) {
+            long held = slope[node] * mid + icept[node];
+            long fresh = m * mid + c;
+            if (fresh < held) {
                 long tm = slope[node];
                 slope[node] = m;
                 m = tm;
@@ -16,11 +20,14 @@ class Solution {
                 icept[node] = c;
                 c = tc;
             }
+            // m, c is now the line that lost at mid. It can still win on one side only.
             if (lo == hi) return;
-            if (m * lo + c < slope[node] * lo + icept[node]) {
+            boolean winsLeft = m * lo + c < slope[node] * lo + icept[node];
+            boolean winsRight = m * hi + c < slope[node] * hi + icept[node];
+            if (winsLeft) {
                 node = 2 * node;
                 hi = mid;
-            } else if (m * hi + c < slope[node] * hi + icept[node]) {
+            } else if (winsRight) {
                 node = 2 * node + 1;
                 lo = mid + 1;
             } else {
@@ -47,21 +54,28 @@ class Solution {
     }
 
     public long minJumpCost(int[] a, int[] b, int k) {
+        LIMIT = 0;  // the greatest height: nobody asks above it
+        for (int value : a) LIMIT = Math.max(LIMIT, value);
+        slope = new long[4 * (LIMIT + 1)];
+        icept = new long[4 * (LIMIT + 1)];
         int n = a.length;
         long[] best = new long[n];
         Arrays.fill(best, INF);
         best[0] = 0;
-        for (int t = 0; t < k; t++) {
+        for (int jump = 1; jump <= k; jump++) {
             Arrays.fill(slope, 0);
             Arrays.fill(icept, INF);
             long[] nxt = best.clone();
             for (int j = 0; j < n; j++) {
-                long aj = a[j];
+                long height = a[j];
                 if (j > 0) {
-                    long q = lowestAt(aj);
-                    if (q < INF) nxt[j] = Math.min(nxt[j], q + aj * aj + b[j]);
+                    long lowest = lowestAt(height);
+                    if (lowest < INF) {
+                        long cost = lowest + height * height + b[j];
+                        nxt[j] = Math.min(nxt[j], cost);
+                    }
                 }
-                if (best[j] < INF) addLine(-2 * aj, best[j] + aj * aj);
+                if (best[j] < INF) addLine(-2 * height, best[j] + height * height);
             }
             best = nxt;
         }

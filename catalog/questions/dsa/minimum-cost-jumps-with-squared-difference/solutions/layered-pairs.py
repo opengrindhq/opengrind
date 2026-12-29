@@ -1,13 +1,13 @@
 def min_jump_cost(a: list[int], b: list[int], k: int) -> int:
-    INF = 10 ** 18
+    INF = float("inf")
     n = len(a)
-    best = [INF] * n
+    best = [INF] * n  # best[i]: cheapest way to stand on i with the jumps allowed so far
     best[0] = 0
-    for _ in range(k):
-        nxt = best[:]
+    for jump in range(1, k + 1):
+        nxt = best[:]  # using fewer jumps is still allowed
         for j in range(1, n):
-            for i in range(j):
-                if best[i] < INF:
-                    nxt[j] = min(nxt[j], best[i] + (a[i] - a[j]) ** 2 + b[j])
+            gaps = [(a[i] - a[j]) ** 2 for i in range(j)]
+            offers = [best[i] + gaps[i] + b[j] for i in range(j)]
+            nxt[j] = min(best[j], min(offers))
         best = nxt
     return best[n - 1]
