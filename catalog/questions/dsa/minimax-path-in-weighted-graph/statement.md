@@ -1,8 +1,10 @@
-You are given an undirected weighted graph with `n` vertices, numbered from `0` to `n - 1`. Each edge is `[a, b, w]`: it joins vertices `a` and `b`, and its weight is `w`. Two vertices may be joined by more than one edge, and an edge may join a vertex to itself.
+You are given a graph with `n` vertices, numbered from `0` to `n - 1`, and a list of two-way edges. Each edge `[a, b, w]` joins vertices `a` and `b` and has weight `w`. Two vertices may be joined by more than one edge, and an edge may join a vertex to itself.
 
-A path from `source` to `target` is a sequence of edges that joins them. The score of a path is the largest weight among its edges.
+A path from `source` to `target` is a chain of edges that leads from one to the other. Its score is the largest weight among its edges.
 
 Return the smallest score that any path from `source` to `target` can have. If no path joins them, return `-1`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
