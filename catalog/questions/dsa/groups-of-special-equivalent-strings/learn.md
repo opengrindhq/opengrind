@@ -10,7 +10,7 @@ A swap never moves a letter between an even position and an odd one, and inside 
 
 1. Show `question`. Which letters of mate can trade places, and which can't?
 2. How would you check, by hand, whether one word can become another? Show `swapping`, then step through it.
-3. The word yxz has an x. Why can't it bring that x to the front?
+3. In that picture, aabb and abab have the same letters. Why can't the last a get to where it's needed?
 4. How would you count the groups with that check alone? Show `every-group`, then step through it.
 5. Why is it enough to try the first word of a group?
 6. How many tries could there be for 1,000 words with no two alike?

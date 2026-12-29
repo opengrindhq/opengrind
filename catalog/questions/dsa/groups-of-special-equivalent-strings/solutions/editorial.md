@@ -4,13 +4,13 @@ Two words can use exactly the same letters and still not be alike. The position 
 
 Start with one question: can this word become that one? Go through the positions from the left. If a position needs a letter, look for it there, then two further on, then four, and so on. Those are the only places a swap can bring it from. If we find the letter, swap it in. If we don't, the answer is no.
 
-The picture below runs this on the first example. The first word tried works. The others fail at once: the x they need is in the word, but at an odd position.
+The picture below tries to turn aabb into abab. One swap helps, and then the try fails. The word still has the a it needs, but at an odd position.
 
 <figure data-figure="swapping"></figure>
 
 To count the groups, keep the first word of each group. Try to turn each new word into those first words, one after another. If a try works, the word joins that group. If none does, it opens a new one.
 
-One try for each group is enough. If a word can become the group's first word, it can go through it to any other word of the group.
+One try for each group is enough. If a word can become the group's first word, it can go on from there to any other word of the group. The picture below walks the fourth example. A cross is a try that failed.
 
 <figure data-figure="every-group"></figure>
 
