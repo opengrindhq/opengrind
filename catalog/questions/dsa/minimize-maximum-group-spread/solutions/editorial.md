@@ -2,11 +2,11 @@
 
 The photos can be grouped in a huge number of ways, and every group depends on what the others took. We need a reason to look at only a few of those ways.
 
-Sorting gives one. Suppose two groups overlap when their photos are laid out in order. Pool the photos of both. Give the smallest ones to one group and the rest to the other, keeping both sizes. The picture below does this with four photos of the first example.
+Sorting gives one. Suppose two groups overlap when their photos are laid out in order. Pool the photos of both. Give the smallest ones to the group that had the smallest photo, and the rest to the other, keeping both sizes. The picture below does this with four photos of the first example.
 
 <figure data-figure="untangle"></figure>
 
-The larger of the two errors never grows. The first group took the smallest photos, so its top can only come down. The second took the largest, so its bottom can only go up. Its top may go up too, but then that photo was in the group with the smallest one, whose error was already at least as large.
+The larger of the two errors never grows. The group with the smallest photo keeps it and takes the next smallest ones, so its top can only come down. The other group takes the largest photos, so its bottom can only go up. Its top may go up too. But then the largest photo was in the same group as the smallest, and that group's error was already at least as large.
 
 So some best split takes its groups as runs of neighbours in sorted order.
 
