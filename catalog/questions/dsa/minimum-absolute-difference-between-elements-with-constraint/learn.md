@@ -21,7 +21,7 @@ For one number, only two of the values let in can win: the nearest one below it,
 
 ## Traps
 
-- **Comparing only positions exactly `x` apart.** Ask: "Is a pair further apart than that allowed?" Let them run `exact-gap-trap`.
+- **Comparing only positions exactly x apart.** Ask: "Is a pair further apart than that allowed?" Let them run `exact-gap-trap`.
 - **Letting a position in too early.** Ask which positions are far enough at this moment. Let them run `example-4`, where the neighbours 4 and 5 give a wrong 1.
 - **Looking only at the nearest value below.** Ask what is on the other side. Let them run `example-4`, where 18 needs the 20 above it.
 - **Letting a position pair with itself when x is 0.** Ask what the smallest allowed distance really is. Let them run `no-gap-zero`, where the wrong answer is 0.
