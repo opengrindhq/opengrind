@@ -11,11 +11,21 @@ function minimumSeconds(nums) {
     });
     let best = Infinity;
     for (const where of positions.values()) {
-        let widest = where[0] + n - where[where.length - 1];
+        // The stretch across the join: from the last copy round to the first, whose slot counts as n further on.
+        let left = where[where.length - 1];
+        let right = where[0] + n;
+        let gap = right - left;
+        let widest = gap;
+        // The stretches between neighbouring copies.
         for (let k = 1; k < where.length; k++) {
-            widest = Math.max(widest, where[k] - where[k - 1]);
+            left = where[k - 1];
+            right = where[k];
+            gap = right - left;
+            widest = Math.max(widest, gap);
         }
-        best = Math.min(best, Math.floor(widest / 2));
+        // The widest stretch fills from both ends, so its slowest slot waits half the steps, rounded down.
+        const seconds = Math.floor(widest / 2);
+        best = Math.min(best, seconds);
     }
     return best;
 }

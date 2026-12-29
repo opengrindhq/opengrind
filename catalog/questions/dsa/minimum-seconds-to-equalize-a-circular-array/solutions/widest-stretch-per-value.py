@@ -4,12 +4,16 @@ def minimum_seconds(nums: list[int]) -> int:
     for i, x in enumerate(nums):
         positions.setdefault(x, []).append(i)
     best = None
-    for where in positions.values():
-        # The stretch from the last copy round the circle back to the first, then the stretches between copies.
-        widest = where[0] + n - where[-1]
-        for a, b in zip(where, where[1:]):
-            widest = max(widest, b - a)
-        # A stretch of `widest` steps holds `widest - 1` other slots, which fill from both ends: ceil((widest - 1) / 2).
+    for value, where in positions.items():
+        # The stretch across the join: from the last copy round to the first, whose slot counts as `n` further on.
+        left, right = where[-1], where[0] + n
+        gap = right - left
+        widest = gap
+        # The stretches between neighbouring copies.
+        for left, right in zip(where, where[1:]):
+            gap = right - left
+            widest = max(widest, gap)
+        # The widest stretch fills from both ends, so its slowest slot waits half the steps, rounded down.
         seconds = widest // 2
         best = seconds if best is None else min(best, seconds)
     return best
