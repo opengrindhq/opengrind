@@ -4,12 +4,16 @@
  * @return {number}
  */
 function minimumOperations(nums, target) {
-    let total = 0, prev = 0;
-    for (let i = 0; i < nums.length; i++) {
-        const d = target[i] - nums[i];
-        total += Math.abs(d - prev);
-        prev = d;
+    const n = nums.length;
+    let total = 0;
+    let prev = 0; // before the first entry nothing has to move
+    for (let i = 0; i <= n; i++) {
+        // How far this entry must move. Past the last entry nothing has to move, so the need is zero again.
+        const need = i < n ? target[i] - nums[i] : 0;
+        const change = Math.abs(need - prev);
+        total += change;
+        prev = need;
     }
-    total += Math.abs(prev);
+    // One move takes at most two off the total, and there is always a move that takes two.
     return total / 2;
 }
