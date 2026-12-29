@@ -2,7 +2,7 @@
 
 Any number can be split into two factors, because 1 times the number always works. That pair has the widest gap, though. The closest pair is somewhere in between, and nothing says where.
 
-The simplest way is to try every smaller number `a`: 1, 2, 3 and so on. When `a` divides the number, its partner is the number divided by `a`. Work out each gap and keep the smallest. With `num` near a billion, that can take a billion divisions for each of the two numbers. We need to know where the closest pair sits.
+The simplest way is to try every number `a` from 1 up: 1, 2, 3 and so on. When `a` divides the number, its partner is the number divided by `a`. Work out each gap and keep the smallest. With `num` near a billion, that can take a billion divisions for each of the two numbers. We need to know where the closest pair sits.
 
 The picture below draws every pair for 24 as a bar, from the smaller number to the larger. Watch the bars get shorter.
 
