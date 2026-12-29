@@ -1,12 +1,15 @@
-You get `nums`, a list of digit strings that all have the same length, and `queries`, a list of pairs `[k, trim]`. Each query is answered on its own, and no query changes `nums`.
+You get `nums`, a list of digit strings that all have the same length, and `queries`, a list of pairs `[k, trim]`.
 
-For one query:
+Answer each query on its own, starting from the original strings:
 
-1. Cut every string down to its rightmost `trim` digits, dropping the digits on its left.
-2. Find the `k`-th smallest of the cut strings, comparing them as numbers. Leading zeros do not change a value.
-3. If two cut strings are equal, the one that comes first in `nums` is the smaller.
+1. Cut every string down to its rightmost `trim` digits.
+2. Put the cut strings in order as numbers, smallest first. Leading zeros do not change a value.
+3. If two cut strings are equal, the one with the lower index in `nums` comes first.
+4. The answer is the index in `nums` of the `k`-th one, counting from 1.
 
-The answer to the query is the index in `nums` of the string that was found in step 2. Return one answer per query, in the same order as `queries`.
+<figure data-figure="question"></figure>
+
+Return the answers as a list, in the same order as `queries`. Indices in `nums` count from 0.
 
 ## Constraints
 

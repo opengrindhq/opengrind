@@ -1,6 +1,6 @@
 #include <algorithm>
-#include <numeric>
 #include <string>
+#include <utility>
 #include <vector>
 using namespace std;
 
@@ -10,15 +10,14 @@ public:
         vector<int> answer;
         for (auto& query : queries) {
             int k = query[0], trim = query[1];
-            vector<int> order(nums.size());
-            iota(order.begin(), order.end(), 0);
-            sort(order.begin(), order.end(), [&](int a, int b) {
-                string sa = nums[a].substr(nums[a].size() - trim);
-                string sb = nums[b].substr(nums[b].size() - trim);
-                if (sa != sb) return sa < sb;
-                return a < b;
-            });
-            answer.push_back(order[k - 1]);
+            vector<pair<string, int>> pairs;
+            for (int i = 0; i < (int)nums.size(); i++) {
+                pairs.push_back({nums[i].substr(nums[i].size() - trim), i});
+            }
+            // Strings of one length compare like the numbers they stand for; equal ones fall back to the index.
+            sort(pairs.begin(), pairs.end());
+            auto [trimmed, index] = pairs[k - 1];
+            answer.push_back(index);
         }
         return answer;
     }
