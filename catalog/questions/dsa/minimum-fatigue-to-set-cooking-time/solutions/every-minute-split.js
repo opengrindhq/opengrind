@@ -10,11 +10,11 @@ function minFatigueToSetTime(startAt, moveCost, pushCost, targetSeconds) {
         let finger = startAt;
         let cost = 0;
         for (let i = first; i < 4; i++) {
-            if (digits[i] !== finger) {
-                cost += moveCost;
-                finger = digits[i];
-            }
-            cost += pushCost;
+            const key = digits[i];
+            const move = key === finger ? 0 : moveCost;
+            const spent = move + pushCost;
+            cost += spent;
+            finger = key;
         }
         if (best < 0 || cost < best) best = cost;
     }

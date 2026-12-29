@@ -14,11 +14,11 @@ public:
             int finger = startAt;
             long long cost = 0;
             for (int i = first; i < 4; i++) {
-                if (digits[i] != finger) {
-                    cost += moveCost;
-                    finger = digits[i];
-                }
-                cost += pushCost;
+                int key = digits[i];
+                int move = key == finger ? 0 : moveCost;
+                int spent = move + pushCost;
+                cost += spent;
+                finger = key;
             }
             if (best < 0 || cost < best) best = cost;
         }
