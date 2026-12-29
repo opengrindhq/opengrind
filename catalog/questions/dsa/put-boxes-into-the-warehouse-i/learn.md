@@ -24,7 +24,7 @@ A room's limit is the lowest height from the mouth to that room. With limits in 
 - **Using each room's own height.** Ask: "Can a box of height 3 get past a room of height 1?" Let them run `short-room-blocks`.
 - **Leaving the limits in room order, with the smallest box first.** Ask: "Which box takes the roomy space at the mouth, and what is left for the tall one?" Let them run `example-4`.
 - **Moving to the next box when one doesn't fit.** Ask: "Could a later room still hold this box?" Let them run `example-4`, where the box of height 4 is too tall for one room and fits the next.
-- **Reading past the last box.** Ask what the code compares with once every box is stored. Let them run `falling-rooms`.
+- **Reading past the last box.** Ask what the code compares with once every box is stored. Let them run `falling-rooms` in Python or Java, where it crashes.
 
 ## Prerequisites
 

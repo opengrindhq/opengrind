@@ -33,7 +33,7 @@ The picture below runs this on example 4. Limits never rise as you go deeper, so
 
 ### Why no box is missed
 
-An empty room loses nothing, because no box left could go there. A stored box loses nothing either. Suppose a best plan puts a bigger box in this room. Swap it with our smallest box: the bigger one fits wherever the smaller one was going, because every later limit is at least as high. If the smaller one was staying outside, the two change places and the count is the same.
+An empty room loses nothing, because no box left could go there. A stored box loses nothing either. Suppose a best plan puts a bigger box in this room. Swap it with our smallest box: the bigger one fits wherever the smaller one was going, because every later limit is at least as high. If the smaller one was staying outside, the two change places and the count is the same. If the best plan leaves this room empty, move our box into it, and the count is the same or higher.
 
 Always taking the choice that looks best now, and never undoing it, is called a **greedy** algorithm.
 
