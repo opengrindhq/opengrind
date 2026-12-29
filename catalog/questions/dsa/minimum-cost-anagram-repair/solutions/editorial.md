@@ -16,7 +16,7 @@ Make the pairs in three rounds:
 2. Pair a leftover vowel with a leftover consonant, at 1.
 3. Pair whatever is left, at 2.
 
-In each round, every letter of `s` that still waits scans `t` for a partner nobody has used. The picture below runs the rounds on the same words. Watch `t`: it waits twice before it finds a partner.
+In each round, every letter of `s` that still waits scans `t` for a partner nobody has used. The picture below runs the rounds on the same words. Watch the last letter of planet: it waits twice before it finds a partner.
 
 <figure data-figure="cheapest-first"></figure>
 
