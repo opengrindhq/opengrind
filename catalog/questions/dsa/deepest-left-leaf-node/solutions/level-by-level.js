@@ -7,16 +7,16 @@ function deepestLeftLeaf(root) {
     let level = [[root, false]];
     while (level.length > 0) {
         let levelBest = -1;
-        const next = [];
+        const nextLevel = [];
         for (const [node, isLeft] of level) {
             if (isLeft && !node.left && !node.right) {
                 levelBest = Math.max(levelBest, node.val);
             }
-            if (node.left) next.push([node.left, true]);
-            if (node.right) next.push([node.right, false]);
+            if (node.left) nextLevel.push([node.left, true]);
+            if (node.right) nextLevel.push([node.right, false]);
         }
         if (levelBest !== -1) best = levelBest;
-        level = next;
+        level = nextLevel;
     }
     return best;
 }
