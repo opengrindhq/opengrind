@@ -1,6 +1,10 @@
-Given a string `s` of lowercase letters, write it using the pattern `k[encoded]`, which means `encoded` repeated exactly `k` times. Here `k` is a positive whole number written in digits. Patterns can be nested inside one another, and an encoding can mix plain letters with patterns, such as `3[qr]xyz`.
+You are given a string `s` of lowercase letters. Write it in as few characters as you can.
 
-Find an encoding of `s` that is as short as possible, counted in characters. If no encoding is shorter than `s`, return `s` unchanged. If several encodings are equally short, return any one of them.
+You may write `k[part]`, which means `part` repeated exactly `k` times. Here `k` is a positive whole number, written in digits. Plain letters and repeats can be mixed, as in `3[qr]xyz`. A repeat can also sit inside another, as in `2[5[a]b]`.
+
+Every character counts, including digits and brackets. Return the shortest way to write `s`. If nothing is shorter than `s` itself, return `s` unchanged. If several answers are equally short, return any of them.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 - `1 <= len(s) <= 100`

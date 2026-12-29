@@ -1,25 +1,27 @@
 class Solution {
     public String encodeString(String s) {
         int n = s.length();
-        String[][] memo = new String[n + 1][n + 1];
-        return best(s, 0, n, memo);
-    }
-
-    private String best(String s, int i, int j, String[][] memo) {
-        if (memo[i][j] != null) return memo[i][j];
-        String sub = s.substring(i, j);
-        String result = sub;
-        for (int k = i + 1; k < j; k++) {
-            String cand = best(s, i, k, memo) + best(s, k, j, memo);
-            if (cand.length() < result.length()) result = cand;
+        // best[i][j] is the shortest encoding of s[i..j].
+        String[][] best = new String[n][n];
+        for (int j = 0; j < n; j++) {
+            best[j][j] = s.substring(j, j + 1);
+            for (int i = j - 1; i >= 0; i--) {
+                String piece = s.substring(i, j + 1);
+                int size = piece.length();
+                String form = piece;
+                for (int k = i; k < j; k++) {
+                    String join = best[i][k] + best[k + 1][j]; // cut after place k
+                    if (join.length() < form.length()) form = join;
+                }
+                // Where the piece first shows up again in itself written twice: its shortest repeating part.
+                int part = (piece + piece).indexOf(piece, 1);
+                if (part < size) {
+                    String repeated = (size / part) + "[" + best[i][i + part - 1] + "]";
+                    if (repeated.length() < form.length()) form = repeated;
+                }
+                best[i][j] = form;
+            }
         }
-        int length = j - i;
-        int p = (sub + sub).indexOf(sub, 1);
-        if (p < length) {
-            String cand = (length / p) + "[" + best(s, i, i + p, memo) + "]";
-            if (cand.length() < result.length()) result = cand;
-        }
-        memo[i][j] = result;
-        return result;
+        return best[0][n - 1];
     }
 }
