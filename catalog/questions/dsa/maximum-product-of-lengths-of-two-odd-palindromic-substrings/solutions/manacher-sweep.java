@@ -7,34 +7,51 @@ class Solution {
         long[] right = bestPrefix(new StringBuilder(s).reverse().toString());
         long best = 0;
         for (int j = 0; j + 1 < n; j++) {
-            best = Math.max(best, left[j] * right[n - 2 - j]);
+            // The first piece stays in s[0..j]. The second stays in s[j+1..n-1], the first n - 1 - j letters read backwards.
+            int back = n - 2 - j;
+            long product = left[j] * right[back];
+            best = Math.max(best, product);
         }
         return best;
     }
 
-    // out[i]: longest odd palindrome lying entirely inside text[0..i]
+    // out[e]: the longest odd palindrome lying entirely inside text[0..e]
     private long[] bestPrefix(String text) {
         int m = text.length();
-        int[] spread = new int[m];  // odd palindromes centred at c; the longest has radius spread[c] - 1
+        // spread[c]: how many odd palindromes are centred at c. The longest covers spread[c] - 1 letters on each side.
+        int[] spread = new int[m];
+        // text[lo..hi]: the palindrome found so far that ends furthest right
         int lo = 0, hi = -1;
         for (int i = 0; i < m; i++) {
-            int k = i > hi ? 1 : Math.min(spread[lo + hi - i], hi - i + 1);
+            int known = 1;
+            if (i <= hi) {
+                int mirror = lo + hi - i;
+                int copied = spread[mirror], room = hi - i + 1;
+                known = Math.min(copied, room);
+            }
+            int k = known;
             while (i - k >= 0 && i + k < m && text.charAt(i - k) == text.charAt(i + k)) k++;
             spread[i] = k;
-            if (i + k - 1 > hi) {
-                lo = i - k + 1;
-                hi = i + k - 1;
+            int first = i - k + 1, last = i + k - 1;
+            if (last > hi) {
+                lo = first;
+                hi = last;
             }
         }
+
+        // reach[c]: the last place that a palindrome centred at c covers
         int[] reach = new int[m];
         for (int c = 0; c < m; c++) reach[c] = c + spread[c] - 1;
-        long[] out = new long[m];
+        // The smallest centre that still reaches e gives the longest palindrome ending at e.
         ArrayDeque<Integer> window = new ArrayDeque<>();
-        long top = 0;
+        long[] out = new long[m];
         for (int e = 0; e < m; e++) {
             window.addLast(e);
             while (reach[window.peekFirst()] < e) window.pollFirst();
-            top = Math.max(top, 2L * (e - window.peekFirst()) + 1);
+            int center = window.peekFirst();
+            int start = 2 * center - e;
+            long length = e - start + 1;
+            long top = e > 0 ? Math.max(out[e - 1], length) : length;
             out[e] = top;
         }
         return out;
