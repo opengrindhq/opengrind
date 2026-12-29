@@ -24,7 +24,7 @@ The list is always 1 to `n`, so only `n` matters. No result reaches the smallest
 - **No check for a list of one or two.** The rule needs a 3 in the list. Ask what comes out of a list with one number. Let them run `single`.
 - **Three different positions.** Starting j after i drops the picks that repeat a position. Ask how the list 1, 2, 3 can give 1. Let them run `example-1`.
 - **A limit that equals n.** When n is itself a power of two, the limit is the next one up. Ask how to make 5 from 1 to 4. Let them run `example-2`.
-- **Counting only the list and zero.** Results can be larger than every value in the list. Ask for 4 XOR 3. Let them run `example-4`.
+- **Counting only the list and zero.** Results can be larger than every value in the list. Ask for three picks from 1 to 9 that make 13. Let them run `example-4`.
 
 ## Prerequisites
 
