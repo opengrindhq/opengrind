@@ -6,28 +6,31 @@ using namespace std;
 class Solution {
 public:
     int minRepairCost(string s, string t) {
-        vector<int> sl(26, 0), tl(26, 0);
-        for (char c : s) sl[c - 'a']++;
-        for (char c : t) tl[c - 'a']++;
+        vector<int> sCount(26, 0), tCount(26, 0);
+        for (char letter : s) sCount[letter - 'a']++;
+        for (char letter : t) tCount[letter - 'a']++;
+        // A letter both strings have costs nothing, so pair those copies first.
+        vector<int> sLeft(26), tLeft(26);
+        int left = 0;
         for (int i = 0; i < 26; i++) {
-            int same = min(sl[i], tl[i]);
-            sl[i] -= same;
-            tl[i] -= same;
+            int same = min(sCount[i], tCount[i]);
+            sLeft[i] = sCount[i] - same;
+            tLeft[i] = tCount[i] - same;
+            left += sLeft[i];
         }
-        int sVow = 0, sCon = 0, tVow = 0, tCon = 0;
-        for (int i = 0; i < 26; i++) {
-            char c = 'a' + i;
-            bool vowel = (c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u');
-            if (vowel) {
-                sVow += sl[i];
-                tVow += tl[i];
-            } else {
-                sCon += sl[i];
-                tCon += tl[i];
-            }
+        int sVowels = 0, tVowels = 0;
+        for (char vowel : string("aeiou")) {
+            sVowels += sLeft[vowel - 'a'];
+            tVowels += tLeft[vowel - 'a'];
         }
-        int m = sVow + sCon;
-        int cross = min(sVow, tCon) + min(sCon, tVow);
-        return 2 * m - cross;
+        int sConsonants = left - sVowels;
+        int tConsonants = left - tVowels;
+        // A vowel paired with a consonant costs 1, and it can go either way.
+        int toConsonant = min(sVowels, tConsonants);
+        int toVowel = min(sConsonants, tVowels);
+        int crossing = toConsonant + toVowel;
+        int allAtTwo = 2 * left;
+        int total = allAtTwo - crossing;
+        return total;
     }
 };
