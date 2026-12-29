@@ -4,6 +4,7 @@ def max_increasing_groups(usage_limits: list[int]) -> int:
     groups = 0
     for limit in usage_limits:
         total += limit
-        if total >= (groups + 1) * (groups + 2) // 2:
+        needed = (groups + 1) * (groups + 2) // 2
+        if total >= needed:
             groups += 1
     return groups
