@@ -1,14 +1,18 @@
-You are given a grid of balls with `n` rows and `m` columns. Each ball has one of 26 colors, written as a capital letter from A to Z.
+You are given `grid`, `n` rows of balls. Rows can have different lengths. Each ball has one of 26 colors, written as a capital letter from A to Z.
 
-You may recolor any ball to any of the 26 colors. Each recolored ball counts as one replacement. Afterward, every row must satisfy both rules:
+<figure data-figure="question"></figure>
 
-- the row uses at most two distinct colors
-- no two neighboring balls in the same row share a color
+You may recolor any ball to any of the 26 colors. When you are done, every row must follow both rules:
 
-Return the minimum number of replacements needed.
+- the row uses at most two different colors
+- no two balls next to each other in the row have the same color
+
+Different rows may use different colors. Balls above and below each other don't matter.
+
+Return the smallest number of balls you must recolor. It is 0 when every row already follows the rules.
 
 ## Constraints
 
 - `1 <= n <= 2000`
-- `1 <= m <= 50`
+- `1 <= balls in a row <= 50`
 - Each ball is one capital letter from A to Z.
