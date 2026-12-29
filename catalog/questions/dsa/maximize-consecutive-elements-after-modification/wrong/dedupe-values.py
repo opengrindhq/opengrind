@@ -1,9 +1,14 @@
 def max_selected_elements(nums: list[int]) -> int:
     # Wrong on purpose: equal values are merged, so two elements of the same value count as one.
+    ordered = sorted(set(nums))
     best = {}
-    for value in sorted(set(nums)):
-        keep = 1 + best.get(value - 1, 0)
-        bump = 1 + best.get(value, 0)
-        best[value] = max(best.get(value, 0), keep)
-        best[value + 1] = max(best.get(value + 1, 0), bump)
+    for value in ordered:
+        raised = value + 1
+        below = best.get(value - 1, 0)
+        here = best.get(value, 0)
+        above = best.get(raised, 0)
+        keep = 1 + below
+        bump = 1 + here
+        best[value] = max(here, keep)
+        best[raised] = max(above, bump)
     return max(best.values())

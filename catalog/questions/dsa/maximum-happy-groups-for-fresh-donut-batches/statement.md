@@ -1,6 +1,10 @@
-A donut shop bakes donuts in batches of `batch_size`. It serves every donut of one batch before it starts on the next batch. Each customer takes exactly one donut.
+A donut shop bakes donuts in batches of `batch_size`. It must serve every donut of one batch before it opens the next. Each customer takes exactly one donut.
 
-Customers come in groups. `groups[i]` is the number of customers in group `i`. Groups are served one after another, and each group is fully served before the next one starts. A group is happy when its first customer gets a donut from a batch that was just opened, not one left over from the group before it.
+Customers come in groups, and `groups[i]` is the number of customers in group `i`. Once the shop starts on a group, it serves the whole group before the next one.
+
+A group is happy when its first customer gets the first donut of a batch. If donuts are left over from the group before, the group starts with those and is not happy.
+
+<figure data-figure="question"></figure>
 
 You may serve the groups in any order. Return the largest number of happy groups you can reach.
 

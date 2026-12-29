@@ -1,8 +1,11 @@
 def min_sum_after_halving(nums: list[int], k: int) -> int:
-    nums = list(nums)
-    for _ in range(k):
-        i = max(range(len(nums)), key=lambda j: nums[j])
-        if nums[i] == 0:
-            break
-        nums[i] //= 2
-    return sum(nums)
+    values = list(nums)
+    for op in range(k):
+        i = max(range(len(values)), key=values.__getitem__)  # the largest element now, the first one on a tie
+        largest = values[i]
+        half = largest // 2
+        saved = largest - half  # what this halving takes off the sum
+        if saved == 0:
+            break  # every element is 0
+        values[i] = half
+    return sum(values)

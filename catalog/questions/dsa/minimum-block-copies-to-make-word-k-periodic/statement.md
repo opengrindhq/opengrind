@@ -1,10 +1,12 @@
-You have a word `word` and a number `k` that divides the length of `word`. Cut the word into blocks of `k` letters: block 0 is the first `k` letters, block 1 is the next `k` letters, and so on.
+You are given a word `word` and an integer `k` that divides its length. Cut the word into blocks of `k` letters: block 0 is the first `k` letters, block 1 is the next `k` letters, and so on.
 
-In one operation you pick two blocks, `i` and `j`, and copy the letters of block `j` over block `i`. Block `j` itself does not change.
+<figure data-figure="question"></figure>
 
-A word is k-periodic when one string of length `k` repeats to make it up. Equivalently, every block is the same as every other block.
+In one operation, you pick two blocks `i` and `j` and copy the letters of block `j` over block `i`. Block `j` does not change.
 
-Return the fewest operations that make `word` k-periodic.
+A word is **k-periodic** when all its blocks are the same.
+
+Return the fewest operations that make `word` k-periodic. If it already is, return 0.
 
 ## Constraints
 

@@ -1,8 +1,11 @@
-You get a list of values sorted in non-decreasing order, and a number k. Remove exactly k values from the list. The values that remain keep their order.
+You get a list `values`, sorted from smallest to largest, and a number `k`. Remove exactly `k` values from the list, from anywhere in it. The values that stay keep their order.
 
-Look at each pair of neighbours that remain and take the difference between them. Return the smallest possible value of the largest of those differences.
+<figure data-figure="question"></figure>
 
-The list always keeps at least two values, so an answer always exists.
+Now take the difference between each two neighbours that are left. Return the smallest possible value of the largest of those differences.
+
+- Values may repeat, and two equal neighbours have a difference of 0.
+- At least two values always stay, so there is always an answer.
 
 ## Constraints
 

@@ -11,13 +11,13 @@ function maxPower(stations, r, k) {
         let extra = 0, used = 0;
         for (let i = 0; i < n; i++) {
             extra += added[i];
-            const shortBy = target - power[i] - extra;
-            if (shortBy > 0) {
-                used += shortBy;
-                if (used > k) return false;
-                extra += shortBy;
-                added[Math.min(n, i + 2 * r + 1)] -= shortBy;
-            }
+            const now = power[i] + extra;
+            const shortBy = Math.max(0, target - now);
+            const end = Math.min(n, i + 2 * r + 1);  // the first city the new stations don't reach
+            extra += shortBy;
+            added[end] -= shortBy;
+            used += shortBy;
+            if (used > k) return false;
         }
         return true;
     };
@@ -26,7 +26,8 @@ function maxPower(stations, r, k) {
     let hi = lo + k;
     while (lo < hi) {
         const mid = Math.floor((lo + hi + 1) / 2);
-        if (enough(mid)) lo = mid;
+        const fits = enough(mid);
+        if (fits) lo = mid;
         else hi = mid - 1;
     }
     return lo;

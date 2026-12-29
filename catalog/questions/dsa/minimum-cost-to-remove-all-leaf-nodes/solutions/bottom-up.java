@@ -12,14 +12,17 @@ class Solution {
         }
         Map<TreeNode, Integer> cost = new IdentityHashMap<>();
         for (int i = order.size() - 1; i >= 0; i--) {
-            TreeNode node = order.get(i);
-            int total = 0;
-            for (TreeNode child : new TreeNode[]{node.left, node.right}) {
+            TreeNode parent = order.get(i);
+            cost.put(parent, 0);
+            for (TreeNode child : new TreeNode[]{parent.left, parent.right}) {
                 if (child == null) continue;
-                if (child.left == null && child.right == null) total += child.val;
-                else total += Math.min(child.val, cost.get(child));
+                int soFar = cost.get(parent);
+                boolean leaf = child.left == null && child.right == null;
+                int below = leaf ? Integer.MAX_VALUE : cost.get(child);
+                int price = Math.min(child.val, below);
+                int total = soFar + price;
+                cost.put(parent, total);
             }
-            cost.put(node, total);
         }
         return cost.get(root);
     }

@@ -1,8 +1,12 @@
-There are `n` socks, numbered from 0 to `n - 1`. Sock `i` has color `colors[i]` right now.
+There are `n` socks, numbered from 0 to `n - 1`. Sock `i` has color `colors[i]`. Colors are numbers, and two socks match when their colors are equal.
 
-Each pair `[a, b]` in `pairs` says that sock `a` and sock `b` must end up the same color. A sock can be repainted to any color, and repainting sock `i` costs `costs[i]`. A sock that keeps its color costs nothing.
+Each pair `[a, b]` in `pairs` says that socks `a` and `b` must end up the same color. You can repaint sock `i` to any color for `costs[i]`. A sock that keeps its color costs nothing.
 
-Return the least total repainting cost that makes every pair match.
+Return the least total cost that makes every pair match.
+
+A sock may be in several pairs, or in none. The same pair may be listed more than once.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

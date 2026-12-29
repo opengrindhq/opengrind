@@ -1,58 +1,63 @@
 #include <algorithm>
+#include <utility>
 #include <vector>
 using namespace std;
 
 class Solution {
+    // The latest line stored at the places lo up to hi - 1 of the tree's bottom row.
+    int latestBetween(vector<int>& tree, int lo, int hi) {
+        int latest = -1;
+        while (lo < hi) {
+            if (lo & 1) latest = max(latest, tree[lo++]);
+            if (hi & 1) latest = max(latest, tree[--hi]);
+            lo >>= 1;
+            hi >>= 1;
+        }
+        return latest;
+    }
+
 public:
     long long maxRectangleArea(vector<int>& x_coord, vector<int>& y_coord) {
         int n = x_coord.size();
+        vector<pair<int, int>> points(n);
+        for (int k = 0; k < n; k++) points[k] = {x_coord[k], y_coord[k]};
+        sort(points.begin(), points.end());
         vector<int> ys(y_coord);
         sort(ys.begin(), ys.end());
         ys.erase(unique(ys.begin(), ys.end()), ys.end());
-        int m = ys.size();
+        auto place = [&](int y) { return (int)(lower_bound(ys.begin(), ys.end(), y) - ys.begin()); };
         int size = 1;
-        while (size < m) size *= 2;
-        // tree holds, for each range of heights, the latest x line where a point sat there (-1 for none).
-        vector<long long> tree(2 * size, -1);
-        vector<long long> last(m, -1);
-        vector<int> order(n);
-        for (int k = 0; k < n; k++) order[k] = k;
-        sort(order.begin(), order.end(), [&](int a, int b) {
-            if (x_coord[a] != x_coord[b]) return x_coord[a] < x_coord[b];
-            return y_coord[a] < y_coord[b];
-        });
-        auto indexOf = [&](int y) {
-            return (int)(lower_bound(ys.begin(), ys.end(), y) - ys.begin());
-        };
+        while (size < (int)ys.size()) size *= 2;
+        // last holds, for each height, the latest line with a point there (-1 for none).
+        // tree holds the same for each range of heights.
+        vector<int> last(ys.size(), -1);
+        vector<int> tree(2 * size, -1);
         long long best = -1;
-        int i = 0;
-        while (i < n) {
-            int X = x_coord[order[i]];
-            int j = i;
-            while (j < n && x_coord[order[j]] == X) j++;
-            for (int t = i; t + 1 < j; t++) {
-                int a = order[t], b = order[t + 1];
-                int ia = indexOf(y_coord[a]), ib = indexOf(y_coord[b]);
-                long long left = last[ia];
-                if (left < 0 || last[ib] != left) continue;
-                long long top = -1;
-                int lo = ia + 1 + size, hi = ib + size;
-                while (lo < hi) {
-                    if (lo & 1) top = max(top, tree[lo++]);
-                    if (hi & 1) top = max(top, tree[--hi]);
-                    lo >>= 1;
-                    hi >>= 1;
-                }
-                if (top >= left) continue;
-                long long area = (long long)(X - left) * (y_coord[b] - y_coord[a]);
+        int start = 0;
+        while (start < n) {
+            int line = points[start].first;
+            int end = start;
+            while (end < n && points[end].first == line) end++;
+            // Only neighbours on this line can form a right side.
+            for (int k = start; k + 1 < end; k++) {
+                int bottom = points[k].second, top = points[k + 1].second;
+                int low = place(bottom), high = place(top);
+                int left = last[low], leftTop = last[high];
+                // Both left corners must be the latest points at their heights.
+                if (left < 0 || leftTop != left) continue;
+                // No height strictly between may have a point on the left line or after it.
+                int between = latestBetween(tree, low + 1 + size, high + size);
+                if (between >= left) continue;
+                long long area = (long long)(line - left) * (top - bottom);
                 best = max(best, area);
             }
-            for (int t = i; t < j; t++) {
-                int idx = indexOf(y_coord[order[t]]);
-                last[idx] = X;
-                for (int node = idx + size; node > 0; node >>= 1) tree[node] = X;
+            // Store the line only after its own pairs are checked.
+            for (int k = start; k < end; k++) {
+                int at = place(points[k].second);
+                last[at] = line;
+                for (int node = at + size; node > 0; node >>= 1) tree[node] = line;
             }
-            i = j;
+            start = end;
         }
         return best;
     }

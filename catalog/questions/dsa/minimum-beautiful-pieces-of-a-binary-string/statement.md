@@ -1,6 +1,13 @@
-A binary string is beautiful when it has no leading zero and its value is a power of 5. For example, `1` is 5 to the power 0, `101` is 5, and `11001` is 25.
+A binary string holds only the digits `0` and `1`. It is **beautiful** when both of these are true:
 
-Cut `s` into one or more pieces. Every piece is a contiguous part of `s`, and every piece must be beautiful. Return the fewest pieces you can use, or -1 when no cut into beautiful pieces exists.
+- It starts with `1`, so it has no leading zero.
+- Read as a binary number, its value is a power of 5: 1, 5, 25, 125 and so on.
+
+You are given a binary string `s`. Cut it into one or more pieces, side by side, that together use every digit. Every piece must be beautiful.
+
+<figure data-figure="question"></figure>
+
+Return the fewest pieces you can use. If no cut makes every piece beautiful, return `-1`.
 
 ## Constraints
 

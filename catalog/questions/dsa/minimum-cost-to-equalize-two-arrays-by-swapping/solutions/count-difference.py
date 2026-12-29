@@ -8,5 +8,8 @@ def min_equalize_cost(a: list[int], b: list[int]) -> int:
     for value, diff in counts.items():
         if diff % 2:
             return -1
-        total += abs(diff) // 2 * value
+        gap = abs(diff)
+        crossing = gap // 2
+        cost = crossing * value
+        total += cost
     return total

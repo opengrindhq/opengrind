@@ -26,23 +26,28 @@ def min_absolute_difference(nums: list[int], x: int) -> int:
         p = 0
         step = top
         while step:
-            if p + step <= m and tree[p + step] < k:
-                p += step
-                k -= tree[p]
+            block = p + step
+            if block <= m and tree[block] < k:
+                # All of this block comes before the one we want: skip it whole.
+                p = block
+                k -= tree[block]
             step //= 2
         return p + 1
 
     best = float("inf")
     stored = 0
     for i in range(gap, len(nums)):
-        # nums[i - gap] has just become far enough from nums[i] to pair with it.
-        add(pos_of[nums[i - gap]])
+        ready = i - gap  # this position is now far enough away to pair with i
+        add(pos_of[nums[ready]])
         stored += 1
         value = nums[i]
-        q = pos_of[value]
-        at_or_below = count_upto(q)
-        if at_or_below:
-            best = min(best, value - vals[kth(at_or_below) - 1])
+        at_or_below = count_upto(pos_of[value])
+        if at_or_below > 0:
+            below = vals[kth(at_or_below) - 1]
+            down = value - below
+            best = min(best, down)
         if at_or_below < stored:
-            best = min(best, vals[kth(at_or_below + 1) - 1] - value)
+            above = vals[kth(at_or_below + 1) - 1]
+            up = above - value
+            best = min(best, up)
     return int(best)

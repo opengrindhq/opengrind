@@ -51,3 +51,8 @@ def max_alternating(rng):
 def max_wide(rng):
     # One full white house at one end, one full black house at the other: the widest possible move.
     return {"houses": [10000] + [0] * (N - 2) + [-10000]}
+
+
+def max_halves(rng):
+    # Every full white house, then every full black one: the largest possible cost, far past 32 bits.
+    return {"houses": [10000] * (N // 2) + [-10000] * (N // 2)}

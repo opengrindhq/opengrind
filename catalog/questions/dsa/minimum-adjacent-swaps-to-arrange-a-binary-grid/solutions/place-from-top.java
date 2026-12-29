@@ -21,9 +21,10 @@ class Solution {
                 return -1;
             }
             // Move the row up one neighbour at a time; each move is one swap, and the rows it passes shift down.
-            swaps += j - i;
-            int moved = zeros.remove(j);
-            zeros.add(i, moved);
+            int moves = j - i;
+            swaps += moves;
+            int row = zeros.remove(j);
+            zeros.add(i, row);
         }
         return swaps;
     }

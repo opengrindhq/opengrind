@@ -1,25 +1,30 @@
 class Solution {
     public int[] minimaxPath(int n, int[][] edges, int source, int destination) {
+        // First pass: add edges, lightest first, until source and destination are joined.
         int[] uf = new int[n];
         for (int i = 0; i < n; i++) uf[i] = i;
         int[][] byWeight = edges.clone();
-        Arrays.sort(byWeight, (a, b) -> Integer.compare(a[2], b[2]));
+        Arrays.sort(byWeight, (e, f) -> Integer.compare(e[2], f[2]));
         int bottleneck = -1;
         for (int[] e : byWeight) {
-            int ru = root(uf, e[0]), rv = root(uf, e[1]);
-            if (ru != rv) uf[ru] = rv;
+            int a = e[0], b = e[1], weight = e[2];
+            int ra = root(uf, a), rb = root(uf, b);
+            if (ra != rb) uf[ra] = rb;
             if (root(uf, source) == root(uf, destination)) {
-                bottleneck = e[2];
+                bottleneck = weight;
                 break;
             }
         }
         if (bottleneck < 0) return new int[0];
+
+        // Second pass: the smallest total, using only edges no heavier than the bottleneck.
         List<List<int[]>> graph = new ArrayList<>();
         for (int i = 0; i < n; i++) graph.add(new ArrayList<>());
         for (int[] e : edges) {
-            if (e[2] <= bottleneck) {
-                graph.get(e[0]).add(new int[]{e[1], e[2]});
-                graph.get(e[1]).add(new int[]{e[0], e[2]});
+            int i = e[0], j = e[1], cost = e[2];
+            if (cost <= bottleneck) {
+                graph.get(i).add(new int[]{j, cost});
+                graph.get(j).add(new int[]{i, cost});
             }
         }
         long[] dist = new long[n];
@@ -27,24 +32,26 @@ class Solution {
         int[] parent = new int[n];
         Arrays.fill(parent, -1);
         dist[source] = 0;
-        PriorityQueue<long[]> pq = new PriorityQueue<>((x, y) -> Long.compare(x[0], y[0]));
-        pq.add(new long[]{0, source});
-        while (!pq.isEmpty()) {
-            long[] cur = pq.poll();
-            int u = (int) cur[1];
-            if (cur[0] != dist[u]) continue;
+        PriorityQueue<long[]> heap = new PriorityQueue<>((x, y) -> Long.compare(x[0], y[0]));
+        heap.add(new long[]{0, source});
+        while (!heap.isEmpty()) {
+            long[] entry = heap.poll();
+            long d = entry[0];
+            int u = (int) entry[1];
+            if (d != dist[u]) continue;
             for (int[] e : graph.get(u)) {
-                int v = e[0];
-                long nd = cur[0] + e[1];
-                if (dist[v] < 0 || nd < dist[v]) {
-                    dist[v] = nd;
+                int v = e[0], w = e[1];
+                long reached = d + w;
+                if (dist[v] < 0 || reached < dist[v]) {
+                    dist[v] = reached;
                     parent[v] = u;
-                    pq.add(new long[]{nd, v});
+                    heap.add(new long[]{reached, v});
                 }
             }
         }
+
         List<Integer> path = new ArrayList<>();
-        for (int v = destination; v != -1; v = parent[v]) path.add(v);
+        for (int node = destination; node != -1; node = parent[node]) path.add(node);
         Collections.reverse(path);
         int[] result = new int[path.size() + 2];
         result[0] = bottleneck;

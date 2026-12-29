@@ -10,14 +10,17 @@ function minLeafCut(root) {
     }
     const cost = new Map();
     for (let i = order.length - 1; i >= 0; i--) {
-        const node = order[i];
-        let total = 0;
-        for (const child of [node.left, node.right]) {
+        const parent = order[i];
+        cost.set(parent, 0);
+        for (const child of [parent.left, parent.right]) {
             if (!child) continue;
-            if (!child.left && !child.right) total += child.val;
-            else total += Math.min(child.val, cost.get(child));
+            const soFar = cost.get(parent);
+            const leaf = !child.left && !child.right;
+            const below = leaf ? Infinity : cost.get(child);
+            const price = Math.min(child.val, below);
+            const total = soFar + price;
+            cost.set(parent, total);
         }
-        cost.set(node, total);
     }
     return cost.get(root);
 }

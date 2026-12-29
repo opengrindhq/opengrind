@@ -1,50 +1,58 @@
 class Solution {
     public int minClimbingAbility(char[][] grid, int startRow, int startCol, int endRow, int endCol) {
         int rows = grid.length;
-        if (!reachable(grid, startRow, startCol, endRow, endCol, rows - 1)) {
+        // No jump in this grid can be longer than rows - 1. If that fails, every ability does.
+        boolean[][] reached = reach(grid, startRow, startCol, endRow, endCol, rows - 1);
+        if (!reached[endRow][endCol]) {
             return -1;
         }
-        int lo = 0, hi = rows - 1;
-        while (lo < hi) {
-            int mid = (lo + hi) / 2;
-            if (reachable(grid, startRow, startCol, endRow, endCol, mid)) {
-                hi = mid;
+        int low = 0, high = rows - 1;
+        while (low < high) {
+            int mid = (low + high) / 2;
+            reached = reach(grid, startRow, startCol, endRow, endCol, mid);
+            boolean works = reached[endRow][endCol];
+            if (works) {
+                high = mid; // every larger ability works too
             } else {
-                lo = mid + 1;
+                low = mid + 1; // every smaller ability fails too
             }
         }
-        return lo;
+        return low;
     }
 
-    private boolean reachable(char[][] grid, int sr, int sc, int er, int ec, int k) {
+    // Marks the cells the climber can get to with ability k. It stops once it takes the end.
+    private boolean[][] reach(char[][] grid, int startRow, int startCol, int endRow, int endCol, int k) {
         int rows = grid.length, cols = grid[0].length;
-        boolean[][] seen = new boolean[rows][cols];
-        ArrayDeque<int[]> queue = new ArrayDeque<>();
-        seen[sr][sc] = true;
-        queue.add(new int[]{sr, sc});
-        int[] dr = {1, -1, 0, 0};
-        int[] dc = {0, 0, 1, -1};
-        while (!queue.isEmpty()) {
-            int[] cur = queue.poll();
-            int r = cur[0], c = cur[1];
-            if (r == er && c == ec) {
-                return true;
+        boolean[][] reached = new boolean[rows][cols];
+        ArrayDeque<int[]> waiting = new ArrayDeque<>();
+        visit(grid, reached, waiting, startRow, startCol);
+        while (!waiting.isEmpty()) {
+            int[] cell = waiting.poll();
+            int r = cell[0], c = cell[1];
+            if (r == endRow && c == endCol) {
+                break;
             }
-            for (int i = 0; i < 4; i++) {
-                int nr = r + dr[i], nc = c + dc[i];
-                if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !seen[nr][nc] && grid[nr][nc] == '.') {
-                    seen[nr][nc] = true;
-                    queue.add(new int[]{nr, nc});
-                }
-            }
-            for (int d = 1; d <= Math.min(k, r); d++) {
-                int nr = r - d;
-                if (!seen[nr][c] && grid[nr][c] == '.') {
-                    seen[nr][c] = true;
-                    queue.add(new int[]{nr, c});
-                }
+            visit(grid, reached, waiting, r + 1, c);
+            visit(grid, reached, waiting, r - 1, c);
+            visit(grid, reached, waiting, r, c + 1);
+            visit(grid, reached, waiting, r, c - 1);
+            // A jump of 1 is the step up, so jumps land from row r - 2 up to row top.
+            int top = Math.max(r - k, 0);
+            for (int nr = top; nr < r - 1; nr++) {
+                visit(grid, reached, waiting, nr, c);
             }
         }
-        return false;
+        return reached;
+    }
+
+    private void visit(char[][] grid, boolean[][] reached, ArrayDeque<int[]> waiting, int nr, int nc) {
+        if (nr < 0 || nr >= grid.length || nc < 0 || nc >= grid[0].length) {
+            return;
+        }
+        if (grid[nr][nc] != '.' || reached[nr][nc]) {
+            return;
+        }
+        reached[nr][nc] = true;
+        waiting.add(new int[]{nr, nc});
     }
 }

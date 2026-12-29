@@ -1,18 +1,19 @@
 class Solution {
     public int maxCollectedFruits(int[][] fruits) {
         int n = fruits.length;
-        long total = 0;
+        long diagonal = 0;
         for (int i = 0; i < n; i++) {
-            total += fruits[i][i];
+            diagonal += fruits[i][i];
         }
-        total += bestAboveDiagonal(fruits);
+        long above = bestAboveDiagonal(fruits);
         int[][] transposed = new int[n][n];
         for (int i = 0; i < n; i++) {
             for (int j = 0; j < n; j++) {
                 transposed[j][i] = fruits[i][j];
             }
         }
-        total += bestAboveDiagonal(transposed);
+        long below = bestAboveDiagonal(transposed);
+        long total = diagonal + above + below;
         return (int) total;
     }
 
@@ -31,9 +32,8 @@ class Solution {
                 if (col + 1 < n) {
                     reach = Math.max(reach, best[col + 1]);
                 }
-                if (reach >= 0) {
-                    current[col] = reach + grid[row][col];
-                }
+                long collected = reach >= 0 ? reach + grid[row][col] : unreachable;
+                current[col] = collected;
             }
             best = current;
         }

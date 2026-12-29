@@ -8,14 +8,17 @@ class Solution {
 
     public int minimumBeautifulSubstrings(String s) {
         int n = s.length();
-        int unreachable = n + 1;
+        int unreachable = n + 1;  // more pieces than any cut can have
+        // best[i] is the fewest beautiful pieces that cover the first i digits.
         int[] best = new int[n + 1];
         Arrays.fill(best, unreachable);
         best[0] = 0;
         for (int end = 1; end <= n; end++) {
             for (int start = 0; start < end; start++) {
-                if (best[start] < unreachable && isBeautiful(s.substring(start, end)))
-                    best[end] = Math.min(best[end], best[start] + 1);
+                if (best[start] < unreachable && isBeautiful(s.substring(start, end))) {
+                    int count = best[start] + 1;
+                    best[end] = Math.min(best[end], count);
+                }
             }
         }
         return best[n] < unreachable ? best[n] : -1;

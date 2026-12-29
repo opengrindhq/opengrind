@@ -13,16 +13,17 @@ public:
             adj[r[1]].push_back({r[0], cost});
         }
         vector<long long> dist(appleCost.begin(), appleCost.end());
-        priority_queue<pair<long long, int>, vector<pair<long long, int>>, greater<pair<long long, int>>> pq;
-        for (int i = 0; i < n; i++) pq.push({dist[i], i});
-        while (!pq.empty()) {
-            auto [d, u] = pq.top();
-            pq.pop();
+        priority_queue<pair<long long, int>, vector<pair<long long, int>>, greater<pair<long long, int>>> heap;
+        for (int i = 0; i < n; i++) heap.push({dist[i], i});
+        while (!heap.empty()) {
+            auto [d, u] = heap.top();
+            heap.pop();
             if (d > dist[u]) continue;
             for (auto [v, cost] : adj[u]) {
-                if (d + cost < dist[v]) {
-                    dist[v] = d + cost;
-                    pq.push({dist[v], v});
+                long long total = d + cost;
+                if (total < dist[v]) {
+                    dist[v] = total;
+                    heap.push({total, v});
                 }
             }
         }

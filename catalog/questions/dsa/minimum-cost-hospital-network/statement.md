@@ -1,8 +1,11 @@
-There are `cities` cities, numbered from 0 to `cities - 1`. You are given a list of candidate roads. Each road is `[a, b, cost]`: it joins cities `a` and `b`, works in both directions, and costs `cost` to build.
+There are `cities` cities, numbered 0 to `cities - 1`. Every city must be able to reach a hospital, either its own or one in another city, by travelling along roads you build.
 
-Building a hospital in any city costs `hospital_cost`.
+- **A hospital** can go in any city, and costs `hospital_cost`.
+- **A road** comes from the list `roads`. Each entry `[a, b, cost]` is a road you may build between cities `a` and `b`. It works in both directions. The same two cities may appear in several entries, with different costs.
 
-Choose some hospitals and some roads so that every city can reach a hospital by travelling along the chosen roads. A city with a hospital reaches it at no cost. Return the smallest total cost of the hospitals and roads you choose.
+No roads or hospitals exist yet. Return the smallest total cost of hospitals and roads that lets every city reach a hospital.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

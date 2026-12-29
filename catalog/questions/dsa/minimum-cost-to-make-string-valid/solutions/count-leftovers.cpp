@@ -11,6 +11,8 @@ public:
             else if (openers > 0) openers--;
             else closers++;
         }
-        return (openers + 1) / 2 + (closers + 1) / 2;
+        int closerFlips = (closers + 1) / 2;
+        int openerFlips = (openers + 1) / 2;
+        return closerFlips + openerFlips;
     }
 };

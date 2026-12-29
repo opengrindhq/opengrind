@@ -1,12 +1,16 @@
 A square dungeon has `n` rows and `n` columns of rooms. `fruits[i][j]` is the amount of fruit in the room at row `i`, column `j`.
 
-Three children start in three different corners: the top-left, the top-right and the bottom-left. Each takes exactly `n - 1` steps and must finish in the bottom-right room. Each child's steps are:
+Three children start in three corners: top-left, top-right and bottom-left. Each child takes exactly `n - 1` steps, stays inside the grid, and must finish in the bottom-right room. The steps they may take differ:
 
-- the top-left child moves one row down and one column right, one row down, or one column right;
-- the top-right child moves one row down and one column left, one row down, or one row down and one column right;
-- the bottom-left child moves one row up and one column right, one column right, or one row down and one column right.
+- **From the top-left:** one row down, one column right, or both at once.
+- **From the top-right:** always one row down. In the same step the child may also shift one column left or right.
+- **From the bottom-left:** always one column right. In the same step the child may also shift one row up or down.
 
-A child collects all the fruit in every room it enters, including its starting room. When more than one child enters a room, that room's fruit is counted only once, and the room is empty afterwards.
+A child collects all the fruit in every room it enters, its starting room included. If more than one child enters a room, its fruit counts only once.
+
+The picture shows the first example and where each child starts.
+
+<figure data-figure="question"></figure>
 
 Return the most fruit the three children can collect together.
 

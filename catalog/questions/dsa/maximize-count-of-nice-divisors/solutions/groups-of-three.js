@@ -6,23 +6,27 @@ function maxNiceDivisors(primeFactors) {
     const mod = 1000000007n;
     const k = primeFactors;
     if (k <= 3) return k;
-    // The exponent for the groups of threes, and the factor from a leftover one or two.
-    let e, factor;
+    // threes: how many primes get the power 3. last: what the leftover factors multiply the count by.
+    let threes, last;
     if (k % 3 === 0) {
-        e = Math.floor(k / 3);
-        factor = 1n;
+        threes = k / 3;
+        last = 1n;
     } else if (k % 3 === 1) {
-        e = Math.floor((k - 4) / 3);
-        factor = 4n;
+        // One left over: with one of the threes it makes 4, which beats 3 * 1.
+        threes = (k - 4) / 3;
+        last = 4n;
     } else {
-        e = Math.floor(k / 3);
-        factor = 2n;
+        threes = Math.floor(k / 3);
+        last = 2n;
     }
-    let result = 1n, base = 3n, exp = BigInt(e);
-    while (exp > 0n) {
-        if (exp & 1n) result = result * base % mod;
+    // Fast power: 3 to the power threes, modulo mod.
+    let result = 1n, base = 3n;
+    let copies = threes;
+    while (copies > 0) {
+        if (copies % 2 === 1) result = result * base % mod;
         base = base * base % mod;
-        exp >>= 1n;
+        copies = Math.floor(copies / 2);
     }
-    return Number(factor * result % mod);
+    const total = result * last % mod;
+    return Number(total);
 }

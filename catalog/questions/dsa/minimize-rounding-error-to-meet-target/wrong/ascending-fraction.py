@@ -5,14 +5,19 @@ def min_rounding_error(prices: list[str], target: int) -> str:
     for p in prices:
         whole, dec = p.split(".")
         units = int(whole) * 1000 + int(dec)
-        floor_sum += units // 1000
-        if units % 1000:
-            fracs.append(units % 1000)
+        floor = units // 1000
+        frac = units % 1000
+        floor_sum += floor
+        if frac:
+            fracs.append(frac)
     k = target - floor_sum
     if k < 0 or k > len(fracs):
-        return '-1'
+        return "-1"
     fracs.sort()
+    ups = [1000 - down for down in fracs]
     total = sum(fracs)
-    for f in fracs[:k]:
-        total += 1000 - 2 * f
+    for i in range(k):
+        down = fracs[i]
+        up = ups[i]
+        total += up - down
     return f"{total // 1000}.{total % 1000:03d}"

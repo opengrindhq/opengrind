@@ -18,7 +18,10 @@ class Solution {
             for (int i = 0; i < n && ok; i++) {
                 if (((group >> i) & 1) == 1) {
                     // A good person's claims must all hold for this group.
-                    if ((saysGood[i] & ~group) != 0 || (saysBad[i] & group) != 0) ok = false;
+                    int praised = saysGood[i], accused = saysBad[i];
+                    int leftOut = praised & ~group;  // called good, but not in the group
+                    int letIn = accused & group;  // called bad, but in the group
+                    if (leftOut != 0 || letIn != 0) ok = false;
                 }
             }
             if (ok) best = size;

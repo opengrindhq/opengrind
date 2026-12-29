@@ -1,8 +1,10 @@
-Given an array of integers `nums`, the cost is the sum of `(nums[i] - nums[i - 1])^2` for every index `i` from 1 to `nums.length - 1`.
+You are given a list of integers `nums`. Its cost is the sum of the squared differences between neighbours: `(nums[i] - nums[i - 1])^2`, added up for every `i` from 1 to `nums.length - 1`.
 
-You may make exactly one move: insert any integer at any position in the array, including before the first element or after the last. The cost is then computed on the new array.
+<figure data-figure="question"></figure>
 
-Return the smallest cost you can reach with that one insertion.
+You must insert exactly one integer, of any value, at any position. It may go before the first number or after the last. The cost is then worked out on the longer list.
+
+Return the smallest cost you can reach.
 
 ## Constraints
 

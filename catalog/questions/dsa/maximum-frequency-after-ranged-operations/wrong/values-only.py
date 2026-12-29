@@ -6,7 +6,9 @@ def max_frequency(nums: list[int], k: int, num_operations: int) -> int:
     values = sorted(nums)
     best = 0
     for target in set(values):
+        low, high = target - k, target + k
         same = bisect_right(values, target) - bisect_left(values, target)
-        reachable = bisect_right(values, target + k) - bisect_left(values, target - k)
-        best = max(best, same + min(num_operations, reachable - same))
+        reachable = bisect_right(values, high) - bisect_left(values, low)
+        total = same + min(num_operations, reachable - same)
+        best = max(best, total)
     return best

@@ -15,7 +15,8 @@ def min_cost_from_each_city(n: int, roads: list[list[int]], apple_cost: list[int
         if d > dist[u]:
             continue
         for v, cost in adj[u]:
-            if d + cost < dist[v]:
-                dist[v] = d + cost
-                heapq.heappush(heap, (dist[v], v))
+            total = d + cost
+            if total < dist[v]:
+                dist[v] = total
+                heapq.heappush(heap, (total, v))
     return dist

@@ -14,14 +14,15 @@ public:
             }
             return x;
         };
-        vector<vector<int>> sorted_edges = edges;
-        sort(sorted_edges.begin(), sorted_edges.end(),
+        vector<vector<int>> ordered = edges;
+        sort(ordered.begin(), ordered.end(),
              [](const vector<int>& p, const vector<int>& q) { return p[2] < q[2]; });
-        for (const vector<int>& e : sorted_edges) {
-            int ra = root(e[0]);
-            int rb = root(e[1]);
-            if (ra != rb) parent[ra] = rb;
-            if (root(source) == root(target)) return e[2];
+        for (const vector<int>& e : ordered) {
+            int a = e[0], b = e[1], w = e[2];
+            int rootA = root(a), rootB = root(b);
+            if (rootA != rootB) parent[rootA] = rootB;
+            int rootSource = root(source), rootTarget = root(target);
+            if (rootSource == rootTarget) return w;
         }
         return -1;
     }

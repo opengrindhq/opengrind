@@ -8,10 +8,14 @@ public:
     int minBlockCopiesToMakeKPeriodic(string word, int k) {
         unordered_map<string, int> counts;
         for (int i = 0; i < (int)word.size(); i += k) {
-            counts[word.substr(i, k)]++;
+            string block = word.substr(i, k);
+            int count = counts[block] + 1;
+            counts[block] = count;
         }
+        // Keep the blocks that hold the most common text. Every other block is overwritten once.
         int most = 0;
         for (const auto& entry : counts) most = max(most, entry.second);
-        return (int)word.size() / k - most;
+        int total = (int)word.size() / k;
+        return total - most;
     }
 };

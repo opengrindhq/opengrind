@@ -1,53 +1,57 @@
 class Solution {
+    // The latest line stored at the places lo up to hi - 1 of the tree's bottom row.
+    private int latestBetween(int[] tree, int lo, int hi) {
+        int latest = -1;
+        while (lo < hi) {
+            if ((lo & 1) == 1) latest = Math.max(latest, tree[lo++]);
+            if ((hi & 1) == 1) latest = Math.max(latest, tree[--hi]);
+            lo >>= 1;
+            hi >>= 1;
+        }
+        return latest;
+    }
+
     public long maxRectangleArea(int[] x_coord, int[] y_coord) {
         int n = x_coord.length;
-        int[] ys = y_coord.clone();
-        Arrays.sort(ys);
-        int m = 0;
-        for (int v : ys) {
-            if (m == 0 || ys[m - 1] != v) ys[m++] = v;
-        }
+        // Each point as one number, x first, so sorting orders by x and then by y.
+        long[] points = new long[n];
+        for (int k = 0; k < n; k++) points[k] = ((long) x_coord[k] << 32) | y_coord[k];
+        Arrays.sort(points);
+        int[] ys = Arrays.stream(y_coord).sorted().distinct().toArray();
         int size = 1;
-        while (size < m) size *= 2;
-        // tree holds, for each range of heights, the latest x line where a point sat there (-1 for none).
-        long[] tree = new long[2 * size];
-        Arrays.fill(tree, -1);
-        long[] last = new long[m];
+        while (size < ys.length) size *= 2;
+        // last holds, for each height, the latest line with a point there (-1 for none).
+        // tree holds the same for each range of heights.
+        int[] last = new int[ys.length];
         Arrays.fill(last, -1);
-        Integer[] order = new Integer[n];
-        for (int k = 0; k < n; k++) order[k] = k;
-        final int[] xs = x_coord, heights = y_coord;
-        Arrays.sort(order, (a, b) -> xs[a] != xs[b] ? Integer.compare(xs[a], xs[b]) : Integer.compare(heights[a], heights[b]));
+        int[] tree = new int[2 * size];
+        Arrays.fill(tree, -1);
         long best = -1;
-        int i = 0;
-        while (i < n) {
-            int X = x_coord[order[i]];
-            int j = i;
-            while (j < n && x_coord[order[j]] == X) j++;
-            for (int t = i; t + 1 < j; t++) {
-                int a = order[t], b = order[t + 1];
-                int ia = Arrays.binarySearch(ys, 0, m, y_coord[a]);
-                int ib = Arrays.binarySearch(ys, 0, m, y_coord[b]);
-                long left = last[ia];
-                if (left < 0 || last[ib] != left) continue;
-                long top = -1;
-                int lo = ia + 1 + size, hi = ib + size;
-                while (lo < hi) {
-                    if ((lo & 1) == 1) top = Math.max(top, tree[lo++]);
-                    if ((hi & 1) == 1) top = Math.max(top, tree[--hi]);
-                    lo >>= 1;
-                    hi >>= 1;
-                }
-                if (top >= left) continue;
-                long area = (long) (X - left) * (y_coord[b] - y_coord[a]);
+        int start = 0;
+        while (start < n) {
+            int line = (int) (points[start] >> 32);
+            int end = start;
+            while (end < n && (int) (points[end] >> 32) == line) end++;
+            // Only neighbours on this line can form a right side.
+            for (int k = start; k + 1 < end; k++) {
+                int bottom = (int) points[k], top = (int) points[k + 1];
+                int low = Arrays.binarySearch(ys, bottom), high = Arrays.binarySearch(ys, top);
+                int left = last[low], leftTop = last[high];
+                // Both left corners must be the latest points at their heights.
+                if (left < 0 || leftTop != left) continue;
+                // No height strictly between may have a point on the left line or after it.
+                int between = latestBetween(tree, low + 1 + size, high + size);
+                if (between >= left) continue;
+                long area = (long) (line - left) * (top - bottom);
                 best = Math.max(best, area);
             }
-            for (int t = i; t < j; t++) {
-                int idx = Arrays.binarySearch(ys, 0, m, y_coord[order[t]]);
-                last[idx] = X;
-                for (int node = idx + size; node > 0; node >>= 1) tree[node] = X;
+            // Store the line only after its own pairs are checked.
+            for (int k = start; k < end; k++) {
+                int at = Arrays.binarySearch(ys, (int) points[k]);
+                last[at] = line;
+                for (int node = at + size; node > 0; node >>= 1) tree[node] = line;
             }
-            i = j;
+            start = end;
         }
         return best;
     }

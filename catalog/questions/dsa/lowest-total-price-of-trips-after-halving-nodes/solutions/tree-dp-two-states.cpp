@@ -30,6 +30,8 @@ public:
             }
             for (int v = t[1]; v != -1; v = back[v]) count[v]++;
         }
+        vector<long long> cost(n);
+        for (int v = 0; v < n; v++) cost[v] = count[v] * price[v];
         // Root the tree at 0 and visit children before parents.
         vector<int> parent(n, -1), order, stack = {0};
         vector<bool> seen(n, false);
@@ -46,19 +48,21 @@ public:
                 }
             }
         }
-        // keep[u]: least total for u's subtree when u is not halved. halved[u]: the same when u is halved.
-        vector<long long> keep(n, 0), halved(n, 0);
+        // full[u]: least total for u's subtree when u pays full price. halved[u]: the same when u is halved.
+        vector<long long> full(n, 0), halved(n, 0);
         for (int i = n - 1; i >= 0; i--) {
             int u = order[i];
-            keep[u] = count[u] * price[u];
-            halved[u] = count[u] * price[u] / 2;
+            long long atFull = cost[u], atHalf = cost[u] / 2;
             for (int w : adj[u]) {
                 if (w != parent[u]) {
-                    keep[u] += min(keep[w], halved[w]);
-                    halved[u] += keep[w];
+                    long long cheaper = min(full[w], halved[w]);
+                    atFull += cheaper;
+                    atHalf += full[w];
                 }
             }
+            full[u] = atFull;
+            halved[u] = atHalf;
         }
-        return (int)min(keep[0], halved[0]);
+        return (int)min(full[0], halved[0]);
     }
 };

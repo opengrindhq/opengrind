@@ -28,9 +28,11 @@ function minAbsoluteDifference(nums, x) {
     const kth = (k) => {
         let p = 0;
         for (let step = top; step > 0; step = Math.floor(step / 2)) {
-            if (p + step <= m && tree[p + step] < k) {
-                p += step;
-                k -= tree[p];
+            const block = p + step;
+            if (block <= m && tree[block] < k) {
+                // All of this block comes before the one we want: skip it whole.
+                p = block;
+                k -= tree[block];
             }
         }
         return p + 1;
@@ -39,13 +41,21 @@ function minAbsoluteDifference(nums, x) {
     let best = Infinity;
     let stored = 0;
     for (let i = gap; i < n; i++) {
-        // nums[i - gap] is now far enough away to pair with nums[i].
-        add(posOf.get(nums[i - gap]));
+        const ready = i - gap; // this position is now far enough away to pair with i
+        add(posOf.get(nums[ready]));
         stored++;
-        const q = posOf.get(nums[i]);
-        const atOrBelow = countUpto(q);
-        if (atOrBelow > 0) best = Math.min(best, nums[i] - vals[kth(atOrBelow) - 1]);
-        if (atOrBelow < stored) best = Math.min(best, vals[kth(atOrBelow + 1) - 1] - nums[i]);
+        const value = nums[i];
+        const atOrBelow = countUpto(posOf.get(value));
+        if (atOrBelow > 0) {
+            const below = vals[kth(atOrBelow) - 1];
+            const down = value - below;
+            best = Math.min(best, down);
+        }
+        if (atOrBelow < stored) {
+            const above = vals[kth(atOrBelow + 1) - 1];
+            const up = above - value;
+            best = Math.min(best, up);
+        }
     }
     return best;
 }

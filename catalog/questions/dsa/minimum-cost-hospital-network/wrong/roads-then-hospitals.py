@@ -9,9 +9,9 @@ def min_hospital_cost(cities: int, roads: list[list[int]], hospital_cost: int) -
 
     total = 0
     for a, b, cost in sorted(roads, key=lambda r: r[2]):
-        ra, rb = find(a), find(b)
-        if ra != rb:
-            parent[ra] = rb
+        root_a, root_b = find(a), find(b)
+        if root_a != root_b:
+            parent[root_a] = root_b
             total += cost
     groups = len({find(c) for c in range(cities)})
     return total + groups * hospital_cost

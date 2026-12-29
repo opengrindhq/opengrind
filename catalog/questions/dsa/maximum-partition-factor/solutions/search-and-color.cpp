@@ -16,14 +16,15 @@ public:
                 while (!stack.empty()) {
                     int u = stack.back();
                     stack.pop_back();
+                    // Too close to u, and not in the other group yet.
+                    vector<int> close;
                     for (int v = 0; v < n; v++) {
-                        if (v == u || abs(xs[u] - xs[v]) + abs(ys[u] - ys[v]) >= d) continue;
-                        if (color[v] == -1) {
-                            color[v] = 1 - color[u];
-                            stack.push_back(v);
-                        } else if (color[v] == color[u]) {
-                            return false;
-                        }
+                        if (v != u && abs(xs[u] - xs[v]) + abs(ys[u] - ys[v]) < d && color[v] != 1 - color[u]) close.push_back(v);
+                    }
+                    for (int v : close) {
+                        if (color[v] == color[u]) return false;
+                        color[v] = 1 - color[u];
+                        stack.push_back(v);
                     }
                 }
             }
@@ -35,6 +36,7 @@ public:
             if (splittable(mid)) lo = mid;
             else hi = mid;
         }
-        return lo;
+        int answer = lo; // lo splits, and hi = lo + 1 does not
+        return answer;
     }
 };

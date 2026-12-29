@@ -1,43 +1,46 @@
-NEG = -(1 << 62)
+NONE = float("-inf")  # a pick that isn't possible
 
 
 def max_score(points, m):
     n = len(points)
-    cap = m + 1  # a cell needing more than m visits can never be satisfied; capping keeps sums small
+    cap = m + 1  # a cell needing more than m landings can never get them; capping keeps sums small
     top = max(points)
-    pm1 = [p - 1 for p in points]
 
-    def feasible(target):
-        # visits each cell needs: its target score divided by its points, rounded up
-        need = [min(cap, (target + q) // p) for p, q in zip(points, pm1)]
-        # bounces still needed per cell: a cell at or after the end also gets one visit from the
-        # walk coming back (the last cell never does), and the walk's first visit covers one more
-        wgt = [v - 2 if v > 2 else 0 for v in need]
-        wgt[n - 1] = need[n - 1] - 1 if need[n - 1] > 1 else 0
-        # su[i]: heaviest independent set on [i, n-1] when cell i is not chosen; sc[i]: when it is
-        su = [0] * (n + 1)
-        sc = [NEG] * (n + 1)
-        nu, nc = 0, NEG
+    def fits(target):
+        # landings each cell needs: the target divided by its points, rounded up
+        need = [min(cap, (target + p - 1) // p) for p in points]
+        # what the straight walk leaves short: it lands once on a cell before the end, and twice from
+        # the end on, except on the last cell, where it turns round
+        short_before = [v - 1 if v > 1 else 0 for v in need]
+        short_after = [v - 2 if v > 2 else 0 for v in need]
+        short_after[n - 1] = short_before[n - 1]
+        # the heaviest pick with no two neighbours, on cells i to n - 1, with cell i skipped or taken
+        right_skip = [0] * (n + 1)
+        right_take = [NONE] * (n + 1)
         for i in range(n - 1, -1, -1):
-            nu, nc = (nu if nu > nc else nc), wgt[i] + nu
-            su[i] = nu
-            sc[i] = nc
-        # the walk ends at cell e: moves = (2n - 1 - e) + 2 * (bounces), bounces = heaviest set
-        pu, pc = 0, NEG  # prefix [0, e-1] with weights need - 1, cell e-1 not chosen / chosen
-        base = 2 * n - 1
-        for e in range(n):
-            mw = max(pu + max(su[e], sc[e]), pc + su[e])
-            if base - e + 2 * mw <= m:
+            right_skip[i] = max(right_skip[i + 1], right_take[i + 1])
+            right_take[i] = short_after[i] + right_skip[i + 1]
+        # the same for cells 0 to end - 1, with cell end - 1 skipped or taken
+        left_skip, left_take = 0, NONE
+        for end in range(n):
+            straight = 2 * n - 1 - end
+            # neighbours end - 1 and end are never both taken
+            none_taken = left_skip + right_skip[end]
+            left_taken = left_take + right_skip[end]
+            right_taken = left_skip + right_take[end]
+            bounces = max(none_taken, left_taken, right_taken)
+            moves = straight + 2 * bounces
+            if moves <= m:
                 return True
-            v = need[e]
-            ae = v - 1 if v > 1 else 0
-            pu, pc = max(pu, pc), pu + ae
+            own = short_before[end]  # the cell at the end joins the left side
+            left_skip, left_take = max(left_skip, left_take), left_skip + own
         return False
 
-    lo, hi = 0, m * top // n + 1  # the lowest score never exceeds the average, so hi is out of reach
+    lo, hi = 0, m * top // n + 1  # the lowest score never beats the average, so hi is out of reach
     while hi - lo > 1:
         mid = (lo + hi) // 2
-        if feasible(mid):
+        ok = fits(mid)
+        if ok:
             lo = mid
         else:
             hi = mid

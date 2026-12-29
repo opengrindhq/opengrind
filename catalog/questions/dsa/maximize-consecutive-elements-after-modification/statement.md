@@ -1,10 +1,12 @@
-You are given an array `nums` of positive integers.
+You are given an array `nums` of positive integers. Values may repeat.
 
-Before picking anything, you may raise each element by at most 1. You choose separately for every element whether to raise it.
+First, you may raise elements. Each element either keeps its value or goes up by exactly 1, and you choose separately for each one.
 
-After that, pick one or more elements of the changed array so that their values, sorted from smallest to largest, each go up by exactly 1 from the one before. For example, 2, 3, 4 counts, while 2, 3, 5 and 6, 6, 7 do not.
+Then pick one or more elements, from any positions. Sorted from smallest to largest, their final values must go up by exactly 1 each time. So 2, 3, 4 is allowed, but 2, 3, 5 and 6, 6, 7 are not.
 
 Return the largest number of elements you can pick.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

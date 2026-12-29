@@ -28,6 +28,7 @@ function minimumTotalPrice(n, edges, price, trips) {
         }
         for (let v = end; v !== -1; v = back[v]) count[v]++;
     }
+    const cost = count.map((times, v) => times * price[v]);
     // Root the tree at 0 and visit children before parents.
     const parent = new Array(n).fill(-1);
     const seen = new Array(n).fill(false);
@@ -45,19 +46,22 @@ function minimumTotalPrice(n, edges, price, trips) {
             }
         }
     }
-    // keep[u]: least total for u's subtree when u is not halved. halved[u]: the same when u is halved.
-    const keep = new Array(n).fill(0);
+    // full[u]: least total for u's subtree when u pays full price. halved[u]: the same when u is halved.
+    const full = new Array(n).fill(0);
     const halved = new Array(n).fill(0);
     for (let i = order.length - 1; i >= 0; i--) {
         const u = order[i];
-        keep[u] = count[u] * price[u];
-        halved[u] = (count[u] * price[u]) / 2;
+        let atFull = cost[u];
+        let atHalf = cost[u] / 2;
         for (const w of adj[u]) {
             if (w !== parent[u]) {
-                keep[u] += Math.min(keep[w], halved[w]);
-                halved[u] += keep[w];
+                const cheaper = Math.min(full[w], halved[w]);
+                atFull += cheaper;
+                atHalf += full[w];
             }
         }
+        full[u] = atFull;
+        halved[u] = atHalf;
     }
-    return Math.min(keep[0], halved[0]);
+    return Math.min(full[0], halved[0]);
 }
