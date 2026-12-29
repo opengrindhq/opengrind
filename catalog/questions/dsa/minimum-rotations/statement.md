@@ -1,6 +1,8 @@
 You are given a lowercase string `s` of length `n`. One rotation moves the first letter of the string to the end, so `abcd` becomes `bcda`.
 
-Return the fewest rotations that bring the string back to exactly `s`. At least one rotation is counted, so the answer is always at least 1. Doing `n` rotations always brings the string back, so the answer never goes above `n`.
+Return the fewest rotations, at least one, after which the string reads exactly like `s` again. After `n` rotations it always does, so the answer is never more than `n`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -6,14 +6,15 @@ class Solution {
 public:
     int minRotations(string s) {
         int n = s.size();
-        vector<int> pi(n, 0);
+        // border[i] is the length of the longest border of the first i + 1 letters.
+        vector<int> border(n, 0);
+        int same = 0;
         for (int i = 1; i < n; i++) {
-            int k = pi[i - 1];
-            while (k > 0 && s[i] != s[k]) k = pi[k - 1];
-            if (s[i] == s[k]) k++;
-            pi[i] = k;
+            while (same > 0 && s[i] != s[same]) same = border[same - 1];
+            if (s[i] == s[same]) same++;
+            border[i] = same;
         }
-        int p = n - pi[n - 1];
-        return n % p == 0 ? p : n;
+        int turns = n - border[n - 1];
+        return n % turns == 0 ? turns : n;
     }
 };
