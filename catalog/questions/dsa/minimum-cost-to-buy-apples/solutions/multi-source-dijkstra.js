@@ -40,9 +40,10 @@ function minCostFromEachCity(n, roads, appleCost, k) {
         const [d, u] = pop();
         if (d > dist[u]) continue;
         for (const [v, cost] of adj[u]) {
-            if (d + cost < dist[v]) {
-                dist[v] = d + cost;
-                push(dist[v], v);
+            const total = d + cost;
+            if (total < dist[v]) {
+                dist[v] = total;
+                push(total, v);
             }
         }
     }
