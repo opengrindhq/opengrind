@@ -40,7 +40,7 @@ A partner starting at `p` ends at `p + k`. To end before the later window, it ne
 
 ### Why nothing is missed
 
-Some best pair shares no position, and each of its windows can start at a prize. When its later window has its turn, `best` covers every partner that fits, so the total is at least as large. No total is too large, because the two windows never share a prize.
+Some best pair shares no position, and each of its windows that wins anything can start at a prize. If one window wins everything, the other just adds 0. When its later window has its turn, `best` covers every partner that fits, so the total is at least as large. No total is too large, because the two windows never share a prize.
 
 ### The traps
 
