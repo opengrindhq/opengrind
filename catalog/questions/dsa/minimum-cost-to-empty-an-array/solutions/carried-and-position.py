@@ -14,9 +14,13 @@ def min_cost(nums: list[int]) -> int:
                     v = max(nums[j:])
                 else:
                     r3 = later[j + 3]
-                    v = min(max(nums[j + 1], nums[j + 2]) + r3[j + 1],
-                            max(nums[j], nums[j + 2]) + r3[j + 2],
-                            max(nums[j], nums[j + 1]) + r3[j + 3])
+                    pay_front = max(nums[j + 1], nums[j + 2])
+                    pay_middle = max(nums[j], nums[j + 2])
+                    pay_last = max(nums[j], nums[j + 1])
+                    leave_front = pay_front + r3[j + 1]
+                    leave_middle = pay_middle + r3[j + 2]
+                    leave_last = pay_last + r3[j + 3]
+                    v = min(leave_front, leave_middle, leave_last)
             else:
                 if tail == 0:
                     v = nums[c]
@@ -24,9 +28,13 @@ def min_cost(nums: list[int]) -> int:
                     v = max(nums[c], nums[j])
                 else:
                     r2 = later[j + 2]
-                    v = min(max(nums[c], nums[j]) + r2[j + 2],
-                            max(nums[c], nums[j + 1]) + r2[j + 1],
-                            max(nums[j], nums[j + 1]) + r2[c + 1])
+                    pay_front = max(nums[j], nums[j + 1])
+                    pay_middle = max(nums[c], nums[j + 1])
+                    pay_last = max(nums[c], nums[j])
+                    leave_front = pay_front + r2[c + 1]
+                    leave_middle = pay_middle + r2[j + 1]
+                    leave_last = pay_last + r2[j + 2]
+                    v = min(leave_front, leave_middle, leave_last)
             row[c + 1] = v
         later[j] = row
     return later[0][0]

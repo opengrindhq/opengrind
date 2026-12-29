@@ -1,3 +1,5 @@
+// later[j][c + 1]: the cheapest total for the rest, when the untouched elements start at j
+// and the carried element is at index c (-1 for none).
 function minCost(nums) {
     const n = nums.length;
     const later = new Array(n + 4).fill(null);
@@ -13,10 +15,13 @@ function minCost(nums) {
                     v = Math.max(...nums.slice(j));
                 } else {
                     const r3 = later[j + 3];
-                    v = Math.min(
-                        Math.max(nums[j + 1], nums[j + 2]) + r3[j + 1],
-                        Math.max(nums[j], nums[j + 2]) + r3[j + 2],
-                        Math.max(nums[j], nums[j + 1]) + r3[j + 3]);
+                    const payFront = Math.max(nums[j + 1], nums[j + 2]);
+                    const payMiddle = Math.max(nums[j], nums[j + 2]);
+                    const payLast = Math.max(nums[j], nums[j + 1]);
+                    const leaveFront = payFront + r3[j + 1];
+                    const leaveMiddle = payMiddle + r3[j + 2];
+                    const leaveLast = payLast + r3[j + 3];
+                    v = Math.min(leaveFront, leaveMiddle, leaveLast);
                 }
             } else {
                 if (tail === 0) {
@@ -25,10 +30,13 @@ function minCost(nums) {
                     v = Math.max(nums[c], nums[j]);
                 } else {
                     const r2 = later[j + 2];
-                    v = Math.min(
-                        Math.max(nums[c], nums[j]) + r2[j + 2],
-                        Math.max(nums[c], nums[j + 1]) + r2[j + 1],
-                        Math.max(nums[j], nums[j + 1]) + r2[c + 1]);
+                    const payFront = Math.max(nums[j], nums[j + 1]);
+                    const payMiddle = Math.max(nums[c], nums[j + 1]);
+                    const payLast = Math.max(nums[c], nums[j]);
+                    const leaveFront = payFront + r2[c + 1];
+                    const leaveMiddle = payMiddle + r2[j + 1];
+                    const leaveLast = payLast + r2[j + 2];
+                    v = Math.min(leaveFront, leaveMiddle, leaveLast);
                 }
             }
             row[c + 1] = v;

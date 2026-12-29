@@ -1,7 +1,9 @@
-You have an array `nums`. Empty it in rounds. Each round looks at the array as it is at that moment, and does one of these:
+You have an array of integers, `nums`. Empty it in rounds. Each round looks at the array as it is at that moment, and does one of these:
 
-- If at least three elements remain, choose any two of the first three elements, remove them, and pay the larger of the two.
-- If fewer than three elements remain, remove all of them and pay the largest of them.
+- If at least three elements remain, choose any two of the first three, remove them, and pay the larger of the two. The others stay in order.
+- If one or two elements remain, remove them all and pay the largest of them.
+
+<figure data-figure="question"></figure>
 
 Return the least total you can pay to empty the array.
 
