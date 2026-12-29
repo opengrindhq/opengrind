@@ -1,8 +1,10 @@
 You are given an array `arr` of length `N`. It holds every integer from 1 to `N` exactly once, in some order.
 
-In one move you take any single element out of the array and put it at the beginning or at the end of the array. The other elements keep their order.
+In one move, take any single element out of the array and put it back at the front or at the end. The other elements keep their order.
 
-Return the fewest moves needed to make the array sorted in increasing order.
+<figure data-figure="question"></figure>
+
+Return the fewest moves needed to sort the array in increasing order. If it is already sorted, return 0.
 
 ## Constraints
 
