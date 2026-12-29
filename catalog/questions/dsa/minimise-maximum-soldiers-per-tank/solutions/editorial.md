@@ -41,7 +41,7 @@ The last row needs 1, 4, 2 and 1 tanks, the same split that sending them one by 
 
 ### When to stop
 
-A ratio can be a fraction, so `lo` and `hi` never have to meet. Stop when the range is too narrow to matter. After six rounds `hi` is 7.125, which is still 0.125 too high.
+A ratio can be a fraction, so `lo` and `hi` never have to meet. Stop when the range is too narrow to matter. After six rounds `hi` is 7.125, and the answer is 7, so it is still 0.125 too high.
 
 The first range is at most a million wide. About 40 halvings bring that under one millionth. The code always runs 100 rounds, which is more than enough and needs no stopping test.
 
@@ -51,7 +51,7 @@ The first range is at most a million wide. About 40 halvings bring that under on
 
 ### A trap
 
-Round the tank count up, never down. In `soldiers-first-trap`, the soldiers are 10 and 9 and there are 4 tanks. At a target of 4, the 10 needs three tanks and the 9 needs three. Rounding down counts two each, so 4 looks possible. The answer is 5.
+Round the tank count up, never down. Take 10 and 9 soldiers, and 4 tanks. At a target of 4, the 10 needs three tanks and the 9 needs three. Rounding down counts two each, so 4 looks possible. The answer is 5.
 
 ### Cost
 
