@@ -1,8 +1,12 @@
-You are given two lists of the same length. Entry `i` describes one street lamp: `positions[i]` is the spot where it stands, and `ranges[i]` is how far its light reaches.
+A street has some lamps, given as two lists of the same length. Lamp `i` stands at spot `positions[i]`, and its light reaches `ranges[i]` spots to each side.
 
-Lamp `i` lights every integer spot from `positions[i] - ranges[i]` up to `positions[i] + ranges[i]`, both ends included. Lit spots can be negative.
+So lamp `i` lights every integer spot from `positions[i] - ranges[i]` to `positions[i] + ranges[i]`, both ends included. A lit spot can be negative.
 
-Return the smallest spot that is lit by the most lamps.
+Return the spot that is lit by the most lamps. If several spots tie, return the smallest one.
+
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
