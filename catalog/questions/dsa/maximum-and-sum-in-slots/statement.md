@@ -1,12 +1,16 @@
-You have `num_slots` slots, numbered from 1 to `num_slots`. Each slot can hold at most two numbers. You must place every number of `nums` into a slot. A slot does not have to be filled.
+You are given a list of integers `nums` and an integer `num_slots`. There are `num_slots` slots, numbered from 1 to `num_slots`.
 
-The score of one number is its bitwise AND with the number of the slot it is placed in. The score of a placement is the sum of the scores of all its numbers.
+Place every number of `nums` into a slot. Each slot holds at most two numbers, and a slot may stay empty.
 
-Return the largest score possible.
+A number scores the bitwise AND of itself and the number of its slot. For example, 7 in slot 2 scores `7 AND 2 = 2`.
+
+Return the largest total score of all the numbers.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `n == nums.length`
 - `1 <= num_slots <= 9`
-- `1 <= n <= 2 * num_slots`
-- `1 <= nums[i] <= 15`
+- `1 <= n <= 2 * num_slots`, so there is always room for every number
+- `1 <= nums[i] <= 15`, and values may repeat
