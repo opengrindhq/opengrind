@@ -1,8 +1,13 @@
-You get two arrays, `nums` and `cost`, of equal length, and a number `k`. Cut `nums` into consecutive, non-empty pieces, and number the pieces 1, 2, 3, ... from left to right.
+You get two lists of the same length, `nums` and `cost`, and an integer `k`. Cut the lists at the same places into consecutive, non-empty pieces, and number the pieces 1, 2, 3 and so on from left to right.
 
-Let the piece with number `p` cover positions `l` through `r`. Its price is the running total of `nums` up to position `r`, counted from the very start of the array, plus `k` times `p`. That price is multiplied by the sum of `cost` over positions `l` through `r`.
+The price of a piece is its rate times its cost:
 
-Return the lowest total price over all ways of cutting the array.
+- **The rate:** the sum of `nums` from the very start of the list to the end of this piece, plus `k` times the piece's number.
+- **The cost:** the sum of `cost` over this piece only.
+
+Return the lowest total price over all ways to cut. You may use one piece or as many as there are numbers.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

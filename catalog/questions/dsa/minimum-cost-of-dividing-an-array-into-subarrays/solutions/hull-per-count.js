@@ -6,52 +6,58 @@
  */
 function minimumCost(nums, cost, k) {
     const n = nums.length;
+    // prefix[b]: the sum of the first b numbers. total[b]: the sum of the first b costs.
     const prefix = new Array(n + 1).fill(0);
     const total = new Array(n + 1).fill(0);
     for (let j = 0; j < n; j++) {
         prefix[j + 1] = prefix[j] + nums[j];
         total[j + 1] = total[j] + cost[j];
     }
-    // best[b]: the cheapest split of the first b numbers into exactly `pieces` pieces, -1 when impossible.
-    let best = new Array(n + 1).fill(-1);
+    // best[b]: the cheapest way to cut the first b numbers into exactly `pieces` pieces, Infinity when there is none.
+    let best = new Array(n + 1).fill(Infinity);
     best[0] = 0;
-    let answer = -1;
+    let answer = Infinity;
     for (let pieces = 1; pieces <= n; pieces++) {
-        // Each earlier cut a is a line with slope -total[a] and height best[a], read at x = prefix[b] + k * pieces.
-        const slope = [];
-        const height = [];
+        const before = best;
+        best = new Array(n + 1).fill(Infinity);
+        // kept from head on holds the cuts that can still win, earliest first. Seen as a line over the rate, cut a
+        // starts at before[a] and climbs by the cost after it, so a later cut climbs more slowly.
+        const kept = [];
         let head = 0;
-        const fresh = new Array(n + 1).fill(-1);
         for (let b = pieces; b <= n; b++) {
             const a = b - 1;
-            if (best[a] >= 0) {
-                const m = -total[a];
-                const q = best[a];
-                while (slope.length - head >= 2) {
-                    const s = slope.length;
-                    const m1 = slope[s - 2];
-                    const q1 = height[s - 2];
-                    const m2 = slope[s - 1];
-                    const q2 = height[s - 1];
-                    // BigInt keeps this product exact, since it can pass 2^53.
-                    if (BigInt(q - q2) * BigInt(m1 - m2) <= BigInt(q2 - q1) * BigInt(m2 - m)) {
-                        slope.pop();
-                        height.pop();
-                    } else {
-                        break;
-                    }
+            if (before[a] < Infinity) {
+                while (kept.length - head >= 2) {
+                    const first = kept[kept.length - 2];
+                    const middle = kept[kept.length - 1];
+                    const extraMiddle = before[middle] - before[first];
+                    const savedMiddle = total[middle] - total[first];
+                    const extraNew = before[a] - before[middle];
+                    const savedNew = total[a] - total[middle];
+                    // Middle beats first from rate extraMiddle / savedMiddle, and a beats middle from
+                    // extraNew / savedNew. Multiplied out, so nothing is rounded. BigInt keeps the products
+                    // exact, since they can pass 2^53.
+                    if (BigInt(extraNew) * BigInt(savedMiddle) > BigInt(extraMiddle) * BigInt(savedNew)) break;
+                    kept.pop();
                 }
-                slope.push(m);
-                height.push(q);
+                kept.push(a);
             }
-            const x = prefix[b] + k * pieces;
-            while (slope.length - head >= 2 && slope[head] * x + height[head] >= slope[head + 1] * x + height[head + 1]) {
+            // The rate only rises with b, so a cut that falls behind never leads again.
+            const rate = prefix[b] + k * pieces;
+            while (kept.length - head >= 2) {
+                const first = kept[head];
+                const second = kept[head + 1];
+                const firstTotal = before[first] + rate * (total[b] - total[first]);
+                const secondTotal = before[second] + rate * (total[b] - total[second]);
+                if (secondTotal > firstTotal) break;
                 head++;
             }
-            fresh[b] = slope[head] * x + height[head] + x * total[b];
+            const cut = kept[head];
+            const covered = total[b] - total[cut];
+            const price = before[cut] + rate * covered;
+            best[b] = price;
         }
-        best = fresh;
-        if (best[n] >= 0 && (answer < 0 || best[n] < answer)) answer = best[n];
+        answer = Math.min(answer, best[n]);
     }
     return answer;
 }
