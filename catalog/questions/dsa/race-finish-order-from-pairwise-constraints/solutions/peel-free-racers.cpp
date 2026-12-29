@@ -4,23 +4,23 @@ using namespace std;
 class Solution {
 public:
     vector<int> finishOrder(int n, vector<vector<int>>& pairs) {
-        vector<vector<int>> adj(n);
-        vector<int> indeg(n, 0);
+        vector<vector<int>> behind(n);
+        vector<int> ahead(n, 0);
         for (auto& p : pairs) {
-            adj[p[0]].push_back(p[1]);
-            indeg[p[1]]++;
+            behind[p[0]].push_back(p[1]);
+            ahead[p[1]]++;
         }
-        vector<int> ready;
-        for (int i = 0; i < n; i++) if (indeg[i] == 0) ready.push_back(i);
+        vector<int> free;
+        for (int i = 0; i < n; i++) if (ahead[i] == 0) free.push_back(i);
         bool forced = true;
         vector<int> order;
-        while (!ready.empty()) {
-            if (ready.size() > 1) forced = false;
-            int node = ready.back();
-            ready.pop_back();
-            order.push_back(node);
-            for (int nxt : adj[node]) {
-                if (--indeg[nxt] == 0) ready.push_back(nxt);
+        while (!free.empty()) {
+            if (free.size() > 1) forced = false;
+            int racer = free.back();
+            free.pop_back();
+            order.push_back(racer);
+            for (int later : behind[racer]) {
+                if (--ahead[later] == 0) free.push_back(later);
             }
         }
         if ((int)order.size() < n) return {0, -1, -1};
