@@ -24,7 +24,7 @@ Counting those directly is hard. Counting the pairs that share a divisor `d` is 
 
 But a pair that shares `d` may have a bigger gcd: `2d`, `3d` and so on. **If we already know how many pairs have each of those, we can take them away, and only gcd `d` is left.** So we start from the largest `d` and work down to 1.
 
-In the picture below, watch the step for `d = 2`. Nine pairs share 2, and boxes 4 and 6 say which two to take away.
+In the picture below, watch the step for `d = 2`. Nine pairs share 2, and boxes 4 and 6 hold the two we must take away.
 
 <figure data-figure="settle"></figure>
 
