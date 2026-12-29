@@ -5,7 +5,8 @@ def min_max_ratio(soldiers: list[int], tanks: int) -> float:
     lo, hi = 0.0, float(max(soldiers))
     for _ in range(100):
         mid = (lo + hi) / 2
-        if sum(math.ceil(s / mid) for s in soldiers) <= tanks:
+        need = sum(math.ceil(s / mid) for s in soldiers)
+        if need <= tanks:
             hi = mid
         else:
             lo = mid
