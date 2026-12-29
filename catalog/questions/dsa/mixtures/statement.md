@@ -1,8 +1,15 @@
-A row of potions stands in a line. Potion `i` has color `colors[i]`, a whole number from 0 to 99.
+Potions stand in a row. Potion `i`, counting from 0, has color `colors[i]`, a whole number from 0 to 99.
 
-You merge the potions down to a single potion. Each step, pick two potions that stand next to each other in the row, with colors `a` and `b`. They turn into one potion of color `(a + b) % 100`, placed where the two stood. That merge makes `a * b` smoke, using the colors before the merge.
+You merge the potions until one is left. Each step takes two potions that stand next to each other, with colors `a` and `b`:
 
-Return the least total smoke needed to merge all the potions into one. If there is only one potion, no merging is needed.
+- They turn into one potion of color `(a + b) % 100`, standing where the two stood.
+- The merge makes `a * b` smoke, from the colors before the merge.
+
+Return the least total smoke needed to merge the whole row into one potion. A single potion needs no merging, so it makes 0 smoke.
+
+<figure data-figure="question"></figure>
+
+Colors can repeat. The potions can't be reordered.
 
 ## Constraints
 
