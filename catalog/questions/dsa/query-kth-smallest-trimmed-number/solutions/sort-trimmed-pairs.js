@@ -7,7 +7,7 @@ function smallestTrimmedNumbers(nums, queries) {
       if (a[0] !== b[0]) return a[0] < b[0] ? -1 : 1;
       return a[1] - b[1];
     });
-    const [, index] = pairs[k - 1];
+    const [trimmed, index] = pairs[k - 1];
     answer.push(index);
   }
   return answer;

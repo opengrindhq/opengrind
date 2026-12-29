@@ -16,7 +16,7 @@ public:
             }
             // Strings of one length compare like the numbers they stand for; equal ones fall back to the index.
             sort(pairs.begin(), pairs.end());
-            int index = pairs[k - 1].second;
+            auto [trimmed, index] = pairs[k - 1];
             answer.push_back(index);
         }
         return answer;
