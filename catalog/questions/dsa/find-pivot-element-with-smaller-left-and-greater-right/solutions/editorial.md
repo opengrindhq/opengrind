@@ -18,11 +18,11 @@ Each test needs only two numbers: the largest value on the left and the smallest
 
 The left number is easy. Walk forward and keep `left_max`, the largest value passed so far.
 
-The right number is about values we haven't reached yet. So collect it first, by walking backward. The smallest value from index `i` to the end is either `nums[i]` or the smallest from `i + 1` to the end. Watch each box take the smaller of those two.
+The right number is about values we haven't reached yet. So collect it first, by walking backward. The smallest value from index `j` to the end is either `nums[j]` or the smallest from `j + 1` to the end. Watch each box take the smaller of those two.
 
 <figure data-figure="smallest-from-here"></figure>
 
-Now walk forward. In the picture below, blue reaches up to `left_max` and orange up to the smallest value on the right. A pivot must rise above the blue and stay below the orange.
+Now walk forward. In the picture below, each value is a pile of squares. The blue line is `left_max`, and the orange line is the smallest value on the right. A pivot must rise above blue and stop below orange.
 
 <figure data-figure="walk"></figure>
 
