@@ -5,26 +5,30 @@
  */
 function minimumTotalCost(nums1, nums2) {
     const n = nums1.length;
-    const matching = [];
-    for (let i = 0; i < n; i++) {
-        if (nums1[i] === nums2[i]) matching.push(i);
-    }
-    if (matching.length === 0) return 0;
+    // Every matching index has to change, so its index is paid. Count which value the matches hold.
     const counts = new Map();
-    for (const i of matching) counts.set(nums1[i], (counts.get(nums1[i]) || 0) + 1);
-    let common = -1, most = 0;
-    for (const [value, count] of counts) {
-        if (count > most) {
-            most = count;
-            common = value;
+    let total = 0;
+    let matches = 0, common = 0, most = 0;
+    for (let i = 0; i < n; i++) {
+        const value = nums1[i];
+        if (value === nums2[i]) {
+            total += i;
+            matches++;
+            counts.set(value, (counts.get(value) || 0) + 1);
+            if (counts.get(value) > most) {
+                common = value;
+                most = counts.get(value);
+            }
         }
     }
-    let total = 0;
-    for (const i of matching) total += i;
-    let needed = 2 * most - matching.length;
+    // Each match holding the common value needs a place for it. The other matches are such places.
+    const others = matches - most;
+    let needed = most - others;
     if (needed <= 0) return total;
+    // A helper gives another value away and takes the common one, so neither row may hold it there.
     for (let j = 0; j < n; j++) {
-        if (nums1[j] !== nums2[j] && nums1[j] !== common && nums2[j] !== common) {
+        const value = nums1[j];
+        if (value !== nums2[j] && value !== common && nums2[j] !== common) {
             total += j;
             needed--;
             if (needed === 0) return total;
