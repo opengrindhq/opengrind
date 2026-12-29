@@ -10,7 +10,7 @@ The overlap rule is what makes the problem manageable. Two operations share all 
 
 **What does one stretch cost?** It starts as one text, ends as another, and may pass through others. That is the cheapest chain of rules between two texts. The texts are the points, and each rule is a one-way arrow with a cost.
 
-There are at most 200 different texts, so price every pair at once. Let each text take a turn as a stop, and keep any sum that is cheaper. This is Floyd-Warshall. In the picture below, look at `bc` to `xy` in the last step.
+There are at most 200 different texts, so price every pair at once. Let each text take a turn as a stop, and keep any sum that is cheaper. This is Floyd-Warshall. In the picture below, watch the price of `bc` to `xy` when `pq` is the stop.
 
 <figure data-figure="chains"></figure>
 
@@ -24,7 +24,7 @@ From each start, a letter that already matches is free. Otherwise cut out a stre
 
 Every allowed set of operations is a row of stretches, each with its own chain. The scan tries every stretch that ends at a place, on top of the best cost at its start. So the best row is among those it compares. A box still at ∞ can't be reached, and if the last box is ∞, the answer is `-1`.
 
-Pricing a stretch by a single rule breaks this. On `single-letter-chain`, no rule goes from `a` to `c`, but two rules in a row do it for 2.
+Pricing a stretch by a single rule breaks this. Say `a` must become `c`, and the rules are `a` to `b` and `b` to `c`, for 1 each. No single rule fits, but two in a row do it for 2.
 
 ### Cost
 
@@ -50,4 +50,4 @@ The chains and the boxes are the same as before, so the answer is too. Only the 
 
 The chains still take O(m³) time. Each start now reads at most `L` letters, where `L` is the longest rule text, so the scan is O(n · L). That is at most about 500,000 letters of each string. Building the tree adds O(T) time.
 
-Space is O(m² + T) for the prices and the tree, plus `n + 1` boxes. The total can reach billions: `max-size-long-chain` costs 3,000,000,000. Use a 64-bit integer in C++ and Java.
+Space is O(m² + T) for the prices and the tree, plus `n + 1` boxes. The total can reach billions: 1,000 letters, each changed three times at the top price, cost 3,000,000,000. Use a 64-bit integer in C++ and Java.

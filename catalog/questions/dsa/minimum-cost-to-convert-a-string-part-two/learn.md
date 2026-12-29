@@ -13,7 +13,7 @@ Two operations share all their positions or none. So the string splits into stre
 3. Look at the last two rows. Which positions did each rule write, and is that pair allowed?
 4. So if two operations can't partly overlap, what does the string look like once all of them are drawn on it?
 5. Take one stretch alone. It starts as `bc` and must end as `xy`. How many ways are there to do that? Show `chains`, then step through it.
-6. In the last step, why does the first price drop?
+6. Why does the first price drop when `pq` is the stop? Why does nothing change when `d` is?
 7. Every stretch now has a price. Say you know the least cost to put the first 3 letters right. How does that help with 4 letters?
 8. Show `cuts`, then step through it. What does one box hold, and where does its number come from?
 9. Why does nothing start from box 2?
