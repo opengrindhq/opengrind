@@ -38,4 +38,4 @@ Stepping back lands on the last window, whatever it holds. Here it returns `[5, 
 
 ### Cost
 
-The scan makes `n - k` comparisons, and the final copy takes `k` steps. Together that is O(n) time. It stores two positions, so it needs O(1) space besides the O(k) answer.
+The scan makes `n - k` comparisons, and the final copy takes `k` steps. Together that is O(n) time. It stores only a few positions, so it needs O(1) space besides the O(k) answer.
