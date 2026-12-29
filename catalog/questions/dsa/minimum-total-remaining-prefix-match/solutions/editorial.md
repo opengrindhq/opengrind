@@ -30,4 +30,4 @@ If every string is shorter than N, the table is empty and every `S` deletes noth
 
 ### Cost
 
-Each string is read once to cut and hash its prefix. Comparing two tied prefixes reads at most N letters, and there are at most N of them. Both fit in O(total length) time, counting all the letters of the input. The table stores each prefix at most once, so it takes O(total length) space.
+Each string is read once to cut and hash its prefix. Only strings at least N letters long put a prefix in the table, so comparing tied prefixes reads no more letters than the input holds. The time is O(total length), counting all the letters of the input. The table stores each prefix at most once, so it takes O(total length) space.
