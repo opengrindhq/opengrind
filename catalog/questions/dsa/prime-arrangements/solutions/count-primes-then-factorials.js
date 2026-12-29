@@ -15,8 +15,13 @@ function numPrimeArrangements(n) {
         }
         if (prime) primeCount++;
     }
+    const otherCount = n - primeCount;
     let result = 1;
-    for (let i = 1; i <= primeCount; i++) result = (result * i) % MOD;
-    for (let i = 1; i <= n - primeCount; i++) result = (result * i) % MOD;
+    for (let primesLeft = 1; primesLeft <= primeCount; primesLeft++) {
+        result = (result * primesLeft) % MOD;
+    }
+    for (let othersLeft = 1; othersLeft <= otherCount; othersLeft++) {
+        result = (result * othersLeft) % MOD;
+    }
     return result;
 }
