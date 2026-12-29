@@ -1,8 +1,10 @@
-Given two strings `s` and `t`, decide whether `t` is a substring of some rotation of `s`.
+You are given two strings, `s` and `t`. Return `true` if `t` is a substring of at least one rotation of `s`, and `false` if it isn't.
 
-A rotation of `s` moves some prefix of `s` to its end. For example, the rotations of `abc` are `abc`, `bca` and `cab`. A substring is a run of consecutive characters inside a string.
+A rotation of `s` moves some of its first letters, in order, to the end. Moving none counts too, so the rotations of `abc` are `abc`, `bca` and `cab`. A substring is a run of neighbouring letters inside a string.
 
-Return true if `t` appears inside at least one rotation of `s`, otherwise return false.
+`t` may be shorter than `s`, the same length or longer.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
