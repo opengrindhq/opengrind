@@ -16,12 +16,13 @@ Removing one letter from a count of c saves 2c − 1. That saving shrinks as the
 6. After you remove that letter, is it still the best one to take from?
 7. Show `savings` at its start. Why must each column be taken from the top?
 8. Step through `savings`. Could any other four numbers from this grid add up to more?
-9. Each step takes the largest count and puts back a smaller one. What structure makes that quick?
-10. What should happen when no letters are left but removals are?
+9. Show `drained`. What did this version never look at again?
+10. Each step takes the largest count and puts back a smaller one. What structure makes that quick?
+11. What should happen when no letters are left but removals are?
 
 ## Traps
 
-- **Staying with the first letter.** The largest count can change after each removal. Show `drained`, then let them run `drain-trap` and compare the costs.
+- **Staying with the first letter.** The largest count can change after each removal. Let them run `drain-trap`, then show the picture of the drained letter.
 - **Clearing the rare letters first.** Fewer different letters feels cheaper, but each rare letter saves only 1. Let them run `example-1`.
 - **Letting a count go below zero.** A count of −1 still squares to 1, so the cost climbs again. Let them run `over-removal`.
 - **A 32-bit cost.** One letter repeated to the limit costs ten billion. In a language with fixed-size integers, let them run `full-text`.
