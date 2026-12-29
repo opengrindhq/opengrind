@@ -17,10 +17,11 @@ class Solution {
             int best = allowed.remove(at);
             int value = values[best];
             int label = labels[best];
-            used.merge(label, 1, Integer::sum);
+            int count = used.getOrDefault(label, 0) + 1;
+            used.put(label, count);
             total += value;
             picked++;
-            if (used.get(label) == useLimit) {
+            if (count == useLimit) {
                 allowed.removeIf(i -> labels[i] == label);
             }
         }

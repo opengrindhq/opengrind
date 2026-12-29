@@ -11,10 +11,11 @@ function largestValsFromLabels(values, labels, numWanted, useLimit) {
         const value = values[best];
         const label = labels[best];
         allowed = allowed.filter((i) => i !== best);
-        used.set(label, (used.get(label) || 0) + 1);
+        const count = (used.get(label) || 0) + 1;
+        used.set(label, count);
         total += value;
         picked++;
-        if (used.get(label) === useLimit) {
+        if (count === useLimit) {
             allowed = allowed.filter((i) => labels[i] !== label);
         }
     }

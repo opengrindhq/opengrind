@@ -7,11 +7,12 @@ def largest_vals_from_labels(values: list[int], labels: list[int], num_wanted: i
         best = max(allowed, key=lambda i: values[i])
         value, label = values[best], labels[best]
         allowed.remove(best)
-        used[label] = used.get(label, 0) + 1
+        count = used.get(label, 0) + 1
+        used[label] = count
         total += value
         picked += 1
         blocked = []
-        if used[label] == use_limit:
+        if count == use_limit:
             blocked = [i for i in allowed if labels[i] == label]
             allowed = [i for i in allowed if labels[i] != label]
     return total

@@ -8,7 +8,7 @@ The picture below runs this with room for four items, two for each label. Watch 
 
 <figure data-figure="pick-best"></figure>
 
-The total is right, but the same items are looked at again in every round. There are up to `num_wanted` rounds, each over up to `n` items. That is O(num_wanted × n) time, about 400 million looks at the largest sizes. The list of allowed items and the counts take O(n) space.
+The total is right, but the same items are looked at again in every round. There are up to `num_wanted` rounds, each over up to `n` items. That is O(num_wanted × n) time. Picking all of 20,000 items takes about 200 million looks. The list of allowed items and the counts take O(n) space.
 
 ## Take the largest values first, within the label caps
 

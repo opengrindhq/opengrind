@@ -19,10 +19,11 @@ public:
             int value = values[best];
             int label = labels[best];
             allowed.erase(at);
-            used[label]++;
+            int count = used[label] + 1;
+            used[label] = count;
             total += value;
             picked++;
-            if (used[label] == useLimit) {
+            if (count == useLimit) {
                 allowed.erase(remove_if(allowed.begin(), allowed.end(),
                                         [&](int i) { return labels[i] == label; }),
                               allowed.end());
