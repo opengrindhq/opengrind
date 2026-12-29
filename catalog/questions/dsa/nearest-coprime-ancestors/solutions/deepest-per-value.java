@@ -1,4 +1,16 @@
 class Solution {
+    // COPRIME[x] lists the values from 1 to 50 that are coprime with x.
+    private static final int[][] COPRIME = new int[51][];
+    static {
+        for (int x = 1; x <= 50; x++) {
+            int count = 0;
+            for (int y = 1; y <= 50; y++) if (gcd(x, y) == 1) count++;
+            COPRIME[x] = new int[count];
+            count = 0;
+            for (int y = 1; y <= 50; y++) if (gcd(x, y) == 1) COPRIME[x][count++] = y;
+        }
+    }
+
     public int[] getCoprimes(int[] nums, int[][] edges) {
         int n = nums.length;
         List<List<Integer>> adj = new ArrayList<>();
@@ -6,14 +18,6 @@ class Solution {
         for (int[] e : edges) {
             adj.get(e[0]).add(e[1]);
             adj.get(e[1]).add(e[0]);
-        }
-        int[][] coprime = new int[51][];
-        for (int x = 1; x <= 50; x++) {
-            int count = 0;
-            for (int y = 1; y <= 50; y++) if (gcd(x, y) == 1) count++;
-            coprime[x] = new int[count];
-            count = 0;
-            for (int y = 1; y <= 50; y++) if (gcd(x, y) == 1) coprime[x][count++] = y;
         }
 
         int[] answer = new int[n];
@@ -33,14 +37,11 @@ class Solution {
                 continue;
             }
             int x = nums[v];
-            int best = -1, bestDepth = -1;
-            for (int y : coprime[x]) {
-                int u = deepest[y];
-                if (u != -1 && depth[u] > bestDepth) {
-                    best = u;
-                    bestDepth = depth[u];
-                }
-            }
+            int[] coprime = COPRIME[x];
+            List<Integer> near = new ArrayList<>();
+            for (int y : coprime) if (deepest[y] != -1) near.add(deepest[y]);
+            int best = -1;
+            for (int u : near) if (best == -1 || depth[u] > depth[best]) best = u;
             answer[v] = best;
             saved[v] = deepest[x];
             deepest[x] = v;
