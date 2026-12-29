@@ -16,10 +16,12 @@ public:
         }
         int best = 0;
         for (int chosen = 0; chosen < (1 << cols); chosen++) {
-            if (__builtin_popcount(chosen) != numSelect) continue;
+            int size = __builtin_popcount(chosen);
+            if (size != numSelect) continue;
             int covered = 0;
             for (int mask : rowMasks) {
-                if ((mask & ~chosen) == 0) covered++;
+                int outside = mask & ~chosen;  // the row's 1-columns that weren't picked
+                if (outside == 0) covered++;
             }
             best = max(best, covered);
         }

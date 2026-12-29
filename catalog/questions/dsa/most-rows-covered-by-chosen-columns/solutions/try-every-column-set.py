@@ -9,8 +9,10 @@ def max_covered_rows(matrix: list[list[int]], num_select: int) -> int:
         row_masks.append(mask)
     best = 0
     for chosen in range(1 << cols):
-        if bin(chosen).count("1") != num_select:
+        size = bin(chosen).count("1")
+        if size != num_select:
             continue
-        covered = sum(1 for mask in row_masks if (mask & ~chosen) == 0)
+        outside = [mask & ~chosen for mask in row_masks]  # each row's 1-columns that weren't picked
+        covered = outside.count(0)
         best = max(best, covered)
     return best

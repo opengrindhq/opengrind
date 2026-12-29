@@ -14,12 +14,13 @@ function maxCoveredRows(matrix, numSelect) {
     });
     let best = 0;
     for (let chosen = 0; chosen < (1 << cols); chosen++) {
-        let bits = 0;
-        for (let c = chosen; c !== 0; c &= c - 1) bits++;
-        if (bits !== numSelect) continue;
+        let size = 0;
+        for (let c = chosen; c !== 0; c &= c - 1) size++;
+        if (size !== numSelect) continue;
         let covered = 0;
         for (const mask of rowMasks) {
-            if ((mask & ~chosen) === 0) covered++;
+            const outside = mask & ~chosen; // the row's 1-columns that weren't picked
+            if (outside === 0) covered++;
         }
         best = Math.max(best, covered);
     }

@@ -4,4 +4,9 @@ def max_covered_rows(matrix: list[list[int]], num_select: int) -> int:
     counts = [sum(matrix[i][j] for i in range(rows)) for j in range(cols)]
     order = sorted(range(cols), key=lambda j: (-counts[j], j))
     chosen = set(order[:num_select])
-    return sum(1 for row in matrix if all(row[j] == 0 or j in chosen for j in range(cols)))
+    covered = 0
+    for i in range(rows):
+        outside = [j for j in range(cols) if matrix[i][j] == 1 and j not in chosen]
+        if not outside:
+            covered += 1
+    return covered
