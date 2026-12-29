@@ -1,6 +1,8 @@
-Hens and grains stand on a straight line, and all positions are whole numbers. Hen `i` stands at `hens[i]`, and grain `j` lies at `grains[j]`.
+Hens and grains are on a straight line, at whole-number positions. Hen `i` starts at `hens[i]`, and grain `j` lies at `grains[j]`. Neither list is in any particular order, and positions can repeat.
 
-Every hen can move one unit left or right per second, and all hens move at the same time. A hen eats any grain at its position the moment it gets there. Several hens may eat the same grain, and one hen may eat many grains.
+<figure data-figure="question"></figure>
+
+All the hens move at the same time. In each second, a hen can walk one unit left or right. It may turn round at any time. A hen eats a grain the moment it gets to it, and one hen can eat many grains.
 
 Return the least number of seconds in which every grain can be eaten.
 
