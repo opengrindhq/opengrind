@@ -32,9 +32,9 @@ The picture below checks all three on the first example.
 
 <figure data-figure="clear-line"></figure>
 
-For the row and column, the bishop is in the way when it is on the same line and its position is between the other two. The diagonal needs the same two checks for the rook. Its row must be between the bishop's and the queen's. It must also be on that diagonal, which means going from the bishop to the rook is the same direction as going from the bishop to the queen.
+For the row and column, the bishop is in the way when it is on the same line and its position is between the other two. The diagonal needs the same two checks for the rook. Its row must be between the bishop's and the queen's. It must also be on that diagonal, so the line from the bishop to the rook has the same slope as the line from the bishop to the queen.
 
-The code tests that by multiplying: `(a - c) * (f - d) == (b - d) * (e - c)`. It compares rows per column for the two directions, without dividing. The fourth example has a rook in the way:
+The code compares the two slopes by multiplying: `(a - c) * (f - d) == (b - d) * (e - c)`. A slope is rows divided by columns, and multiplying avoids dividing by zero. The fourth example has a rook in the way:
 
 <figure data-figure="line-blocked"></figure>
 

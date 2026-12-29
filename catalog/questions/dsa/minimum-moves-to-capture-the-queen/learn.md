@@ -8,7 +8,7 @@ Two moves are always enough. The rook has two routes to the queen, and the bisho
 
 ## Questions that lead there
 
-1. Show `question`. Which squares can the rook reach in one move? What stops it on this board?
+1. Show `question`. Which squares can the rook reach in one move? Which can the bishop? What would stop either of them?
 2. How would you solve it with no cleverness, by trying moves? How many boards can one move lead to?
 3. Show `two-routes` at its start. How can the rook reach the queen in two moves? Step through the two routes.
 4. Where would you put the bishop to stop the rook? Can it stop both routes? Step to the end.
