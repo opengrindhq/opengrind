@@ -8,12 +8,12 @@ public:
     vector<string> reverseStrings(vector<string>& strings) {
         vector<string> result;
         for (const string& s : strings) {
-            stack<char> st;
-            for (char c : s) st.push(c);
+            stack<char> stack;
             string out;
-            while (!st.empty()) {
-                out += st.top();
-                st.pop();
+            for (char ch : s) stack.push(ch);
+            while (!stack.empty()) {
+                out += stack.top();
+                stack.pop();
             }
             result.push_back(out);
         }
