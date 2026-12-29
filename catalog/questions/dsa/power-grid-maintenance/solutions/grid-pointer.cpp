@@ -18,7 +18,10 @@ public:
             if (ra != rb) parent[ra] = rb;
         }
         vector<vector<int>> members(c + 1);
-        for (int s = 1; s <= c; s++) members[find(s)].push_back(s);
+        for (int s = 1; s <= c; s++) {
+            int root = find(s);
+            members[root].push_back(s);
+        }
         vector<int> ptr(c + 1, 0);
         vector<bool> online(c + 1, true);
         vector<int> out;
@@ -35,7 +38,8 @@ public:
             int r = find(x);
             auto& group = members[r];
             while (ptr[r] < (int)group.size() && !online[group[ptr[r]]]) ptr[r]++;
-            out.push_back(ptr[r] < (int)group.size() ? group[ptr[r]] : -1);
+            int answer = ptr[r] < (int)group.size() ? group[ptr[r]] : -1;
+            out.push_back(answer);
         }
         return out;
     }

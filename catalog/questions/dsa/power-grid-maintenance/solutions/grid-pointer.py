@@ -13,7 +13,8 @@ def power_grid_maintenance(c: int, connections: list[list[int]], queries: list[l
             parent[ra] = rb
     members = [[] for _ in range(c + 1)]
     for s in range(1, c + 1):
-        members[find(s)].append(s)
+        root = find(s)
+        members[root].append(s)
     ptr = [0] * (c + 1)
     online = [True] * (c + 1)
     out = []
@@ -28,5 +29,6 @@ def power_grid_maintenance(c: int, connections: list[list[int]], queries: list[l
         group = members[r]
         while ptr[r] < len(group) and not online[group[ptr[r]]]:
             ptr[r] += 1
-        out.append(group[ptr[r]] if ptr[r] < len(group) else -1)
+        answer = group[ptr[r]] if ptr[r] < len(group) else -1
+        out.append(answer)
     return out

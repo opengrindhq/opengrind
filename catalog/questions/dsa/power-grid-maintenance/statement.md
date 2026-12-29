@@ -1,10 +1,17 @@
-The network has `c` nodes labelled 1 through `c`. Each listed pair is a two-way link between two nodes. Nodes that are linked, directly or through other nodes, belong to the same cluster. A pair may appear more than once.
+A power network has `c` stations, numbered 1 to `c`. Each pair in `connections` is a two-way link between two stations. Stations linked directly, or through other stations, are in the same grid.
 
-Operations are processed in order. Each operation is `[t, x]`:
-- `[1, x]` is a lookup. If node `x` is still active, the reply is `x`. Otherwise the reply is the lowest-labelled active node in x's cluster, or `-1` when that cluster has no active node left.
-- `[2, x]` deactivates node `x` for every later operation.
+Every station starts online. Go through `queries` in order. Each query is `[t, x]`:
 
-Return one reply per lookup, in input order. Deactivation operations produce nothing.
+- `[1, x]` looks up station `x`. If `x` is online, the reply is `x`. Otherwise the reply is the smallest-numbered online station in x's grid, or `-1` if none is online.
+- `[2, x]` takes station `x` offline. It never comes back.
+
+An offline station still holds its links, so a grid never splits.
+
+Return the replies to the lookups, in order.
+
+<figure data-figure="question"></figure>
+
+The same pair may be listed more than once, and a station with no links is a grid of its own. Taking a station offline again changes nothing.
 
 ## Constraints
 
