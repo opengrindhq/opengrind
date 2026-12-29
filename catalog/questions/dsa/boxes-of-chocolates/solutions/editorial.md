@@ -26,7 +26,7 @@ Keep a table from each leftover to the first running total that left it. It star
 2. If the table has that leftover, take the stored total away from the running total. Keep the largest result.
 3. If not, store the running total under that leftover.
 
-The picture below runs this on the same boxes. Each row of the grid is now labelled with the leftover before its runs. Watch the last step: two rows match, and the table points at the run that holds more.
+The picture below runs this on the same boxes. Each row of the grid is now labelled with the leftover before its runs, and each column with the leftover at their end. Watch the last step: two rows match, and the table points at the run that holds more.
 
 <figure data-figure="first-totals"></figure>
 
