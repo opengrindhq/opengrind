@@ -1,6 +1,10 @@
-Hamsters sit in a row. The string `hamsters` has an `H` at each spot with a hamster, and a `.` at each empty spot. You may put food buckets on empty spots, as many as you like. A hamster is fed when a bucket sits right beside it, on its left or on its right.
+Hamsters sit in a row. In the string `hamsters`, an `H` is a spot with a hamster and a `.` is an empty spot.
 
-Return the fewest buckets that feed every hamster, or `-1` if no placement feeds them all.
+You may put food buckets on empty spots. A hamster is fed when a bucket is on the spot right next to it, on its left or on its right. One bucket feeds the hamsters on both sides of it.
+
+<figure data-figure="question"></figure>
+
+Return the fewest buckets that feed every hamster, or `-1` if no placement feeds them all. A row with no hamsters needs `0` buckets.
 
 ## Constraints
 
