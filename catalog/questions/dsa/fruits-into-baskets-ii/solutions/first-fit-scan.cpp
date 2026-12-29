@@ -6,10 +6,14 @@ public:
     int numOfUnplacedFruits(vector<int>& fruits, vector<int>& baskets) {
         vector<bool> taken(baskets.size(), false);
         int unplaced = 0;
-        for (int fruit : fruits) {
+        for (int i = 0; i < (int)fruits.size(); i++) {
+            int fruit = fruits[i];
             bool placed = false;
-            for (size_t j = 0; j < baskets.size(); j++) {
-                if (!taken[j] && baskets[j] >= fruit) {
+            for (int j = 0; j < (int)baskets.size(); j++) {
+                int capacity = baskets[j];
+                bool free = !taken[j];
+                bool fits = capacity >= fruit;
+                if (free && fits) {
                     taken[j] = true;
                     placed = true;
                     break;
