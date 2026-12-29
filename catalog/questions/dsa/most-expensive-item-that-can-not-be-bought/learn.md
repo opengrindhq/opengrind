@@ -13,7 +13,7 @@ Adding `first` never changes the remainder. So each remainder is out of reach on
 3. How would you decide every price in order? Show `in-order`, then step through it as far as 7.
 4. When is it safe to stop? If 8, 9 and 10 can be made, what about 11, 12 and 13? Step to the end.
 5. Would stopping at the sum of the two prices be enough? Show `too-early`, then step through it.
-6. Two primes near 10,000 give almost 100 million prices. What stays the same about a price when you add 7 to it?
+6. Two primes near 10,000 give almost 100 million prices. So look for a pattern in smaller prices, 7 and 5. What stays the same about a price when you add 7 to it?
 7. Write the prices in rows, 7 apart. Show `each-row` at its start. Which row is all green already, and why?
 8. Where does the first 5 land? What does that say about the rest of its row? Step through it, and ask for the next row before each step.
 9. Why does a row never get two of these multiples of 5?
