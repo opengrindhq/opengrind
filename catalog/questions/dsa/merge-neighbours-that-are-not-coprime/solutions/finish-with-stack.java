@@ -2,10 +2,14 @@ class Solution {
     public int[] mergeNeighbours(int[] nums) {
         int[] stack = new int[nums.length];
         int size = 0;
-        for (int value : nums) {
-            while (size > 0 && gcd(stack[size - 1], value) > 1) {
-                int top = stack[--size];
-                value = top / gcd(top, value) * value;
+        for (int num : nums) {
+            int value = num;
+            while (size > 0) {
+                int top = stack[size - 1];
+                int shared = gcd(top, value);
+                if (shared == 1) break;
+                value = top / shared * value;
+                size--;
             }
             stack[size++] = value;
         }
