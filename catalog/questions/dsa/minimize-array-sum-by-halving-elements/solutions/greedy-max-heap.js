@@ -1,4 +1,5 @@
 function minSumAfterHalving(nums, k) {
+    // A max-heap stored in a plain array: the largest element is in front.
     const heap = [];
     const push = (value) => {
         heap.push(value);
@@ -30,9 +31,13 @@ function minSumAfterHalving(nums, k) {
         return top;
     };
     for (const value of nums) push(value);
-    for (let i = 0; i < k && heap[0] > 0; i++) {
-        const largest = pop();
-        push(Math.floor(largest / 2));
+    for (let op = 0; op < k; op++) {
+        const largest = heap[0];
+        const half = Math.floor(largest / 2);
+        const saved = largest - half; // what this halving takes off the sum
+        if (saved === 0) break; // every element is 0
+        pop();
+        push(half);
     }
     return heap.reduce((sum, value) => sum + value, 0);
 }
