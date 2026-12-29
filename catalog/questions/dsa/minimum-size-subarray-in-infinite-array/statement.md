@@ -1,6 +1,10 @@
-Picture `nums` repeated forever, one copy after another. Find the shortest run of values, all next to each other in that endless sequence, whose sum is exactly `target`.
+Repeat the array `nums` forever, one copy after another. In that endless sequence, find the shortest run of neighbouring values whose sum is exactly `target`.
 
-Return the number of values in that run, or `-1` if no run adds up to `target`.
+<figure data-figure="question"></figure>
+
+Return the number of values in that run. Return `-1` if no run adds up to `target`.
+
+A run can start anywhere, cross from one copy into the next, and use as many copies as it needs.
 
 ## Constraints
 
