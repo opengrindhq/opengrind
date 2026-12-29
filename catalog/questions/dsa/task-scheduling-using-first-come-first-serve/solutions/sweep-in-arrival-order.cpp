@@ -12,10 +12,11 @@ public:
             return starts[a] != starts[b] ? starts[a] < starts[b] : a < b;
         });
         vector<int> finish(n);
-        long long freeAt = 0;
+        int freeAt = 0;  // when the processor can take another task
         for (int i : order) {
-            freeAt = max(freeAt, (long long)starts[i]) + durations[i];
-            finish[i] = (int)freeAt;
+            int begin = max(freeAt, starts[i]);  // wait for the processor, or for the task to arrive
+            freeAt = begin + durations[i];
+            finish[i] = freeAt;
         }
         return finish;
     }
