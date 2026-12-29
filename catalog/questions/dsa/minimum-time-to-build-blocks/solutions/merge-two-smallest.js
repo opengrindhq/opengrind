@@ -32,7 +32,8 @@ function minTime(blocks, split) {
     while (heap.length > 1) {
         const a = pop();
         const b = pop();
-        push(Math.max(a, b) + split);
+        const joined = Math.max(a, b) + split;  // one split, then the slower of the two
+        push(joined);
     }
     return heap[0];
 }
