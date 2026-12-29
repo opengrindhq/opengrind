@@ -1,8 +1,12 @@
-You have an array `nums` and a target value `k`. In one operation you can add 1 to any element or subtract 1 from any element.
+You have an array of integers `nums` and an integer `k`. In one operation, you add 1 to any element or subtract 1 from any element.
 
-The median of an array is its middle value after sorting. For an array of odd length that is the middle element. For an array of even length there are two middle values, and the larger of the two counts as the median.
+The median is the middle value once the array is sorted. When the length is even there are two middle values, and the median is the larger of the two.
 
-Return the fewest operations needed so that the median of `nums` equals `k`.
+Return the fewest operations that make the median of `nums` equal to `k`. If it already equals `k`, return 0.
+
+The array can come in any order, and values can repeat.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
