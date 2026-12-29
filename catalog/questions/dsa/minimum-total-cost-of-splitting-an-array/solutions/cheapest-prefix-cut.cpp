@@ -19,7 +19,8 @@ public:
                     repeated += 1;
                 }
                 long long cost = best[start] + k + repeated;
-                if (cost < best[end + 1]) best[end + 1] = cost;
+                long long soFar = best[end + 1];
+                if (cost < soFar) best[end + 1] = cost;
             }
         }
         return (int)best[n];
