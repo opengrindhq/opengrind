@@ -1,4 +1,10 @@
 def min_elements(nums: list[int], limit: int, goal: int) -> int:
-    gap = abs(goal - sum(nums))
-    # Each new value closes at most `limit` of the gap, so round the number of values up.
-    return (gap + limit - 1) // limit
+    total = 0
+    for x in nums:
+        total += x
+    gap = abs(goal - total)
+    # Dividing counts only full steps of `limit`. The spare fills up a last step that is only partly used.
+    spare = limit - 1
+    padded = gap + spare
+    count = padded // limit
+    return count
