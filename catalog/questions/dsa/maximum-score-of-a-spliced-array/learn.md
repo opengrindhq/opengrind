@@ -19,7 +19,7 @@ Swapping a stretch adds its differences to one sum and takes the same amount fro
 9. What do you need to remember while you walk once? Show `lift-first`, then step through it.
 10. At position 2 in `lift-first` the change falls from 7 to 5. Why keep the stretch open?
 11. What has to change to lift the other array? Show `lift-second`, then step through it.
-12. In `lift-second` the best stretch is dropped at position 1. Why is its gain still safe to use?
+12. In `lift-second` the open stretch is dropped at position 1, though it holds the best one. Why is the best gain still safe to use?
 
 ## Traps
 

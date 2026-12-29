@@ -1,4 +1,4 @@
-You have two integer arrays, `nums1` and `nums2`, of the same length `n`.
+You have two integer arrays, `nums1` and `nums2`, of the same length `n`. Positions are numbered from 0, and values may repeat.
 
 You may make one swap, or none. To swap, pick a stretch: one or more positions next to each other. At every position in the stretch, `nums1` and `nums2` trade their values.
 
