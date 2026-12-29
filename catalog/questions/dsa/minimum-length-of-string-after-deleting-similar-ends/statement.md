@@ -1,8 +1,12 @@
-You have a string `s` made only of the letters `a`, `b` and `c`. You may repeat the move below as many times as you like, including not at all.
+You have a string `s` made only of the letters `a`, `b` and `c`. One move deletes two pieces of it: one from the front and one from the back.
 
-In one move, pick a non-empty prefix of `s` in which every letter is the same, and a non-empty suffix of `s` in which every letter is the same. Both must use the same letter, and they must not share any position. Delete both.
+- Each piece has at least one letter.
+- Every letter in both pieces is the same letter.
+- The two pieces can have different lengths, but they can't overlap.
 
-Return the shortest length that `s` can reach.
+<figure data-figure="question"></figure>
+
+Make as many moves as you like, or none. Return the shortest length `s` can reach. It can be 0.
 
 ## Constraints
 
