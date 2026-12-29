@@ -63,4 +63,4 @@ Building in the short city itself breaks this. With stations 5, 0, 5, range 1 an
 
 Each check walks the row once. The range of targets has `k + 1` values, so halving takes about 30 checks when `k` is a billion. That is O(n log k) time. The powers and the notes take O(n) space.
 
-Powers pass 10 billion on the largest tests, so C++ and Java need 64-bit integers.
+Powers pass 10 billion on the largest test, so C++ and Java need 64-bit integers.
