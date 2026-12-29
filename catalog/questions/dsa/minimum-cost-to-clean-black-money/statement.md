@@ -1,13 +1,19 @@
-A row of houses stands in a line, numbered from 0. The distance between each pair of neighbouring houses is 1 unit, so the distance between houses i and j is the absolute difference of their numbers.
+Houses stand in a row, numbered from 0. Neighbours are 1 apart, so houses `i` and `j` are `|i - j|` apart. `houses[i]` is the money at house `i`:
 
-Each house holds an amount of money. A positive amount is white money, and the house can receive up to that many units of black money. A negative amount is black money that must be moved. A zero house holds nothing.
+- A positive number is white money. It is a white house, with room for that many units of black money.
+- A negative number is black money. All of it must be moved to white houses.
+- Zero means the house has no black money and no room.
 
-Moving one unit of black money from one house to another costs the distance between the two houses. Every unit of black money must end up in a white house, and no white house may take more than its amount. The total black money equals the total white capacity, so all of it can be moved.
+<figure data-figure="question"></figure>
 
-Return the minimum total cost of moving all the black money into white houses.
+Moving one unit of black money costs the distance between the two houses. You may split a house's black money between several white houses. A white house can't take more than its room.
+
+The black money and the room add up to the same amount, so everything fits exactly.
+
+Return the smallest total cost of moving all the black money into white houses.
 
 ## Constraints
 
 - `2 <= houses.length <= 10^5`
 - `-10^4 <= houses[i] <= 10^4`
-- The sum of the negative values is exactly the negative of the sum of the positive values.
+- `houses` adds up to 0.
