@@ -1,6 +1,10 @@
-You have two arrays, `a` and `b`, of the same length. A swap takes one index `i` in `a` and one index `j` in `b` and exchanges `a[i]` with `b[j]`. Each swap costs the sum of the two values it exchanges, `a[i] + b[j]`, measured before the swap.
+You have two arrays, `a` and `b`, of the same length. One swap picks any index `i` in `a` and any index `j` in `b`, and exchanges `a[i]` with `b[j]`. It costs `a[i] + b[j]`, using the values just before the swap.
 
-Return the smallest total cost of swaps that leaves both arrays holding the same values with the same counts, in any order. Return -1 if no set of swaps can do that.
+You may make any number of swaps, including none. In the end, both arrays must hold the same values, each the same number of times. The order inside an array doesn't matter.
+
+Return the smallest total cost, or `-1` if no swaps can do it.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
