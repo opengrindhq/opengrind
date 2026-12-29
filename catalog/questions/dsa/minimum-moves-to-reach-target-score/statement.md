@@ -1,6 +1,11 @@
-A counter starts at `1`. In one move you either add `1` to the counter, or double it. Adding is unlimited, but doubling may be used at most `max_doubles` times in total.
+A counter starts at `1`. In one move you can do one of two things:
 
-Return the fewest moves that make the counter equal to `target`.
+- add 1 to the counter, as often as you like, or
+- double the counter, at most `max_doubles` times in total.
+
+Return the fewest moves that make the counter show exactly `target`. If `target` is `1`, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
