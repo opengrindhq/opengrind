@@ -43,7 +43,7 @@ Building long stretches from short ones like this is called interval dynamic pro
 
 The first value leaves in some move, and that move ends at some place. No earlier move can cross that place, because the value there is still standing. So the part before it and the part after it never mix, and their counts add up. We try every such place.
 
-Between two ends the same argument holds for each value that stays. Nothing is missed, because every choice of what stays has a first value and a mate for it.
+Between two ends the same argument holds for each value that stays. Nothing is missed, because every choice of what stays has a first value. That value is either alone, as the centre, or has a mate, the last value that stays.
 
 A common slip is to clear everything between the ends before pairing them. On `[4, 9, 4]` that gives 2, but the 9 can stay in the centre, so the answer is 1.
 
