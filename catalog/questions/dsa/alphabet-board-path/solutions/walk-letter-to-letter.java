@@ -5,11 +5,12 @@ class Solution {
         for (char ch : target.toCharArray()) {
             int i = ch - 'a';
             int tr = i / 5, tc = i % 5;
-            String vert = repeat(tr > r ? 'D' : 'U', Math.abs(tr - r));
-            String horiz = repeat(tc > c ? 'R' : 'L', Math.abs(tc - c));
+            int rows = Math.abs(tr - r), cols = Math.abs(tc - c);
+            String vert = repeat(tr > r ? 'D' : 'U', rows);
+            String horiz = repeat(tc > c ? 'R' : 'L', cols);
             // z is alone in the sixth row under the first column, so reach its column before going down.
-            out.append(tr == 5 ? horiz + vert : vert + horiz);
-            out.append('!');
+            String route = tr == 5 ? horiz + vert : vert + horiz;
+            out.append(route).append('!');
             r = tr;
             c = tc;
         }
