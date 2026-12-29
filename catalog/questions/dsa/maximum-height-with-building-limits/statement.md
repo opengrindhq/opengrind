@@ -1,13 +1,16 @@
-There are `n` buildings in a row, numbered from 1 to `n`. Each one has a height, a whole number that is never negative.
+There are `n` buildings in a row, numbered from 1 to `n`. Each has a height, a whole number that is never negative.
 
 The row must follow these rules:
 
-- The first building has height 0.
+- Building 1 has height 0.
 - Two buildings next to each other differ in height by at most 1.
+- Some buildings have a limit. `restrictions[j] = [id, limit]` means building `id` is at most `limit` tall.
 
-Some buildings have a limit. `restrictions[j] = [id, limit]` means building `id` must be no taller than `limit`. A building is in at most one restriction, and building 1 is in none. The restrictions can come in any order.
+A building has at most one limit, and building 1 has none. The limits can come in any order.
 
-Return the tallest height any building can reach in a row that follows every rule.
+Return the tallest height any building can have in a row that follows every rule.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
