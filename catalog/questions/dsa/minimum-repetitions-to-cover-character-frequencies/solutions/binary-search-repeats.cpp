@@ -19,8 +19,12 @@ public:
         int lo = 1;
         while (lo < hi) {
             int mid = (lo + hi) / 2;
+            // With mid equal copies, one copy needs each letter's count divided by mid, rounded up.
             long long length = 0;
-            for (int c : counts) length += (c + mid - 1) / mid;
+            for (int c : counts) {
+                int share = (c + mid - 1) / mid;
+                length += share;
+            }
             if (length <= n) hi = mid; else lo = mid + 1;
         }
         return lo;

@@ -6,7 +6,9 @@ def min_repeats(s: str, n: int) -> int:
     lo, hi = 1, max(counts)
     while lo < hi:
         mid = (lo + hi) // 2
-        length = sum((c + mid - 1) // mid for c in counts)
+        # With mid equal copies, one copy needs each letter's count divided by mid, rounded up.
+        shares = [(c + mid - 1) // mid for c in counts]
+        length = sum(shares)
         if length <= n:
             hi = mid
         else:
