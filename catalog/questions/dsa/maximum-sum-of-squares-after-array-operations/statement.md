@@ -1,8 +1,12 @@
-You are given an array `nums` of `n` positive integers. You may make any number of moves. In one move, pick two different positions `i` and `j`. Let `a` be the value at `i` and `b` the value at `j`, both taken before the move. Then the value at `i` becomes `a AND b`, and the value at `j` becomes `a OR b`, where AND and OR are bitwise operations.
+You are given a list `nums` of positive integers, which may repeat, and an integer `k`. You may make any number of moves, including none.
 
-After making any number of moves, pick exactly `k` positions and add up the squares of their values.
+In one move, choose two different positions `i` and `j`. Let `a` be the value at `i` and `b` the value at `j`, both before the move. The value at `i` becomes `a AND b`, and the value at `j` becomes `a OR b`. Both operations are bitwise: they work on the binary digits of the two numbers.
 
-Return the largest sum you can get, taken modulo `10^9 + 7`.
+After your moves, pick exactly `k` positions and add up the squares of their values.
+
+<figure data-figure="question"></figure>
+
+Return the largest sum you can get, modulo `10^9 + 7`. Find the largest true sum first, and take the remainder only at the end.
 
 ## Constraints
 
