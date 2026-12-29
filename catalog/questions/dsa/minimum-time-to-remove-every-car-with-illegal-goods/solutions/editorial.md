@@ -35,7 +35,7 @@ A cut after `cut` cars leaves `n - cut` cars on the right. Add the two times and
 
 <figure data-figure="every-cut"></figure>
 
-The totals start at 7 and drop to 6 at the third car. They stay there while the cut moves through the middle, because a middle car costs the same in either part.
+The totals start at 7 and drop to 6 at the third car. The third car adds only 1 to the left part, because the whole part now leaves by the left end. Moving it took 2 off the right part. The total stays at 6 up to the cut after car 7. The last cut is 7 again: car 8 costs 1 in the right part, but 2 in the left.
 
 ### Why nothing is missed
 
