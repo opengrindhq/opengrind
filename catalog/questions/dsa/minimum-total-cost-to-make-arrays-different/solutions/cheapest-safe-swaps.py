@@ -1,19 +1,23 @@
 def minimum_total_cost(nums1: list[int], nums2: list[int]) -> int:
     n = len(nums1)
-    matching = [i for i in range(n) if nums1[i] == nums2[i]]
-    if not matching:
-        return 0
-    # The matching positions must each receive a value that nums2 does not hold there. Swapping two
-    # matching positions fixes both, but if one value fills more than half of them, the rest need helpers.
+    # Every matching index has to change, so its index is paid. Count which value the matches hold.
     counts: dict[int, int] = {}
-    for i in matching:
-        counts[nums1[i]] = counts.get(nums1[i], 0) + 1
-    common, most = max(counts.items(), key=lambda kv: kv[1])
-    total = sum(matching)
-    needed = 2 * most - len(matching)
+    total = matches = 0
+    common = most = 0
+    for i in range(n):
+        value = nums1[i]
+        if value == nums2[i]:
+            total += i
+            matches += 1
+            counts[value] = counts.get(value, 0) + 1
+            if counts[value] > most:
+                common, most = value, counts[value]
+    # Each match holding the common value needs a place for it. The other matches are such places.
+    others = matches - most
+    needed = most - others
     if needed <= 0:
         return total
-    # A helper must hold neither the common value in nums1 nor in nums2, so it can take the common value.
+    # A helper gives another value away and takes the common one, so neither row may hold it there.
     for j in range(n):
         if nums1[j] != nums2[j] and nums1[j] != common and nums2[j] != common:
             total += j

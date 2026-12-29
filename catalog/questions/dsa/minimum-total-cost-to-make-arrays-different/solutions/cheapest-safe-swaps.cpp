@@ -1,4 +1,4 @@
-#include <map>
+#include <unordered_map>
 #include <vector>
 using namespace std;
 
@@ -6,24 +6,27 @@ class Solution {
 public:
     long long minimumTotalCost(vector<int>& nums1, vector<int>& nums2) {
         int n = nums1.size();
-        vector<int> matching;
+        // Every matching index has to change, so its index is paid. Count which value the matches hold.
+        unordered_map<int, int> counts;
+        long long total = 0;
+        int matches = 0, common = 0, most = 0;
         for (int i = 0; i < n; i++) {
-            if (nums1[i] == nums2[i]) matching.push_back(i);
-        }
-        if (matching.empty()) return 0;
-        map<int, int> counts;
-        for (int i : matching) counts[nums1[i]]++;
-        int common = -1, most = 0;
-        for (auto& kv : counts) {
-            if (kv.second > most) {
-                most = kv.second;
-                common = kv.first;
+            int value = nums1[i];
+            if (value == nums2[i]) {
+                total += i;
+                matches++;
+                counts[value]++;
+                if (counts[value] > most) {
+                    common = value;
+                    most = counts[value];
+                }
             }
         }
-        long long total = 0;
-        for (int i : matching) total += i;
-        long long needed = 2LL * most - (long long)matching.size();
+        // Each match holding the common value needs a place for it. The other matches are such places.
+        int others = matches - most;
+        int needed = most - others;
         if (needed <= 0) return total;
+        // A helper gives another value away and takes the common one, so neither row may hold it there.
         for (int j = 0; j < n; j++) {
             if (nums1[j] != nums2[j] && nums1[j] != common && nums2[j] != common) {
                 total += j;
