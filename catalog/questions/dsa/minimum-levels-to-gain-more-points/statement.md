@@ -1,10 +1,14 @@
-Alice and Bob play a game of `n` levels, always in the same order from level 0 to level `n - 1`. `possible[i]` says whether level `i` can be cleared: `1` means it can, `0` means it cannot.
+Alice and Bob share a game with `n` levels, numbered 0 to `n - 1`. `possible[i]` is `1` if level `i` can be cleared and `0` if it cannot.
 
-Clearing a level earns the player who clears it 1 point. Failing a level costs that player 1 point. A clearable level is always cleared and an impossible level is always failed, whoever plays it.
+A level marked `1` is always cleared, and earns its player 1 point. A level marked `0` is always failed, and costs its player 1 point. It makes no difference who plays it.
 
-Alice plays the levels from level 0 up to some level, and Bob plays every level after that. Each player must play at least one level.
+Alice plays the first levels, starting at level 0. Bob plays all the levels after hers. Each of them must play at least one level.
 
-Find the fewest levels Alice can play so that her points are strictly more than Bob's points. Return that number of levels, or `-1` if no split gives Alice more points than Bob.
+Return the fewest levels Alice can play and still finish with strictly more points than Bob. Return `-1` if no split gives her more. Scores can be negative.
+
+The picture below shows one split of the first example. Alice has 1 point and Bob has -1, so she wins here. But she might win with fewer levels.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

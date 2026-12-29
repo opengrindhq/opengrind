@@ -1,8 +1,14 @@
 def minimum_levels(possible):
     n = len(possible)
-    for alice_levels in range(1, n):
-        alice = sum(1 if x else -1 for x in possible[:alice_levels])
-        bob = sum(1 if x else -1 for x in possible[alice_levels:])
+    for played in range(1, n):
+        # Alice plays levels 0 to played - 1.
+        alice = 0
+        for i in range(played):
+            alice += 1 if possible[i] else -1
+        # Bob plays the rest.
+        bob = 0
+        for j in range(played, n):
+            bob += 1 if possible[j] else -1
         if alice > bob:
-            return alice_levels
+            return played
     return -1
