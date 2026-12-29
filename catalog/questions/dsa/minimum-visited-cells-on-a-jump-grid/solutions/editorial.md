@@ -22,7 +22,7 @@ A big number says how far you can go next, not how close the finish is. So no si
 
 Every move adds exactly one cell. So give each cell a number, the cells on its shortest path, and work in order of those numbers.
 
-Keep a queue, a line where cells join at the back and leave from the front. It begins with the start, numbered 1. Take the front cell off. Each cell in its range with no number yet gets one more, and joins the back. This is breadth-first search.
+Keep a queue, a line where cells join at the back and leave from the front. It begins with the start, numbered 1. Take the front cell off. Each cell in its range with no number yet gets the front cell's number plus one, and joins the back. This is breadth-first search.
 
 The picture below runs it on the first example. Watch the numbers in the queue: they never go down from front to back.
 
