@@ -24,7 +24,7 @@ class Solution {
         long half = Long.parseLong(digits.substring(0, (length + 1) / 2));
         long p10 = 1;
         for (int i = 1; i < length; i++) p10 *= 10;
-        // The neighbours with one digit fewer or one more: 99, 999 and 1001 for a target of three digits.
+        // The palindromes where the number of digits changes: 99, 999 and 1001 for a target of three digits.
         Set<Long> found = new TreeSet<>(Arrays.asList(p10 - 1, p10 * 10 - 1, p10 * 10 + 1));
         for (long h = half - 1; h <= half + 1; h++) {
             if (h <= 0) continue;

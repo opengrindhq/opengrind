@@ -25,7 +25,7 @@ function palindromesNear(target) {
     const odd = length % 2 === 1;
     const half = Number(digits.slice(0, Math.ceil(length / 2)));
     const p10 = 10 ** (length - 1);
-    // The neighbours with one digit fewer or one more: 99, 999 and 1001 for a target of three digits.
+    // The palindromes where the number of digits changes: 99, 999 and 1001 for a target of three digits.
     const found = new Set([p10 - 1, p10 * 10 - 1, p10 * 10 + 1]);
     for (let h = half - 1; h <= half + 1; h++) {
         if (h <= 0) continue;

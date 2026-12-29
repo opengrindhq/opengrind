@@ -30,7 +30,7 @@ The front half of a palindrome fixes the rest. So take the front half of the med
 
 The median's own half gives a palindrome on one side of it, or the median itself. The half next to it gives the neighbour on the other side.
 
-One case is left: the neighbour may have fewer digits. Below 100 comes 99. But the front half of 100 is 10, and one less is 9, which mirrors to just 9. So the code also adds the largest palindrome that is one digit shorter. It adds two longer ones for safety, and drops anything outside 1 to 10^9 − 1.
+One case is left: the neighbour may have fewer digits. Below 100 comes 99. But the front half of 100 is 10, and one less is 9, which mirrors to just 9. So the code also adds the largest palindrome that is one digit shorter. For safety it adds the two palindromes where the next length begins, such as 999 and 1001, and drops anything outside 1 to 10^9 − 1.
 
 ### Comparing them
 

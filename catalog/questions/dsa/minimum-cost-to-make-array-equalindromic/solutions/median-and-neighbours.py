@@ -7,7 +7,7 @@ def palindromes_near(target: int) -> list[int]:
     length = len(digits)
     odd = length % 2 == 1
     half = int(digits[: (length + 1) // 2])
-    # The neighbours with one digit fewer or one more: 99, 999 and 1001 for a target of three digits.
+    # The palindromes where the number of digits changes: 99, 999 and 1001 for a target of three digits.
     found = {10 ** (length - 1) - 1, 10 ** length - 1, 10 ** length + 1}
     for h in (half - 1, half, half + 1):
         if h > 0:
