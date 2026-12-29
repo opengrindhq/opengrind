@@ -2,51 +2,40 @@ def max_partitions_after_operations(s: str, k: int) -> int:
     n = len(s)
     codes = [ord(ch) - 97 for ch in s]
     # nxt[i][c]: first index >= i holding letter c, or n when there is none
-    nxt = [None] * (n + 1)
-    nxt[n] = [n] * 26
+    nxt = [None] * n + [[n] * 26]
     for i in range(n - 1, -1, -1):
         row = nxt[i + 1][:]
         row[codes[i]] = i
         nxt[i] = row
-    # fresh[i]: pieces in s[i:] when a piece starts at i and nothing changes
+    # fresh[start]: pieces in s[start:] when a piece starts there and nothing changes
     fresh = [0] * (n + 1)
-    for i in range(n - 1, -1, -1):
-        cut = sorted(nxt[i])[k] if k < 26 else n
-        fresh[i] = 1 + fresh[cut] if cut < n else 1
+    for start in range(n - 1, -1, -1):
+        cut = sorted(nxt[start])[k] if k < 26 else n
+        fresh[start] = 1 + fresh[cut]
     best = fresh[0]
-    # The unchanged string's open piece before position p: its letters, its size, and the pieces before it.
-    mask, size, cnt = 0, 0, 0
+    # The open piece just before position p: its letters, how many there are, and the pieces done before it.
+    mask, size, done = 0, 0, 0
     for p in range(n):
-        row = nxt[p + 1]
-        vals = sorted(row[c] for c in range(26) if not mask >> c & 1)
-        m = k - size
-        a = p if m == 0 else (vals[m - 1] if m - 1 < len(vals) else n)
-        f = vals[m] if m < len(vals) else n
-        for x in range(26):
-            if mask >> x & 1:
-                e = f
-            elif a < n and a < row[x]:
-                e = a
-            else:
-                e = f
-            if e == p:
-                # The changed letter starts a new piece, which then holds x and up to k more letters.
-                others = sorted(row[c] for c in range(26) if c != x)
-                e2 = others[k - 1] if k - 1 < len(others) else n
-                total = cnt + 2 + (fresh[e2] if e2 < n else 0)
-            elif e < n:
-                total = cnt + 1 + fresh[e]
-            else:
-                total = cnt + 1
-            if total > best:
-                best = total
+        ahead = nxt[p + 1]
+        absent = sorted(ahead[c] for c in range(26) if not mask >> c & 1) + [n]
+        late = absent[k - size]  # the cut when the changed letter takes no extra place
+        if size < k:
+            # A new letter takes one place, so the cut comes one new letter sooner.
+            early, later, before = absent[k - size - 1], late, done
+        else:
+            # No place is left: a letter the open piece lacks starts the next piece at p.
+            nearest = sorted(ahead) + [n]
+            early, later, before = nearest[k - 1], nearest[k], done + 1
+        joins = done + 1 + fresh[late]
+        splits = before + 1 + fresh[early]
+        slower = before + 1 + fresh[later]
+        # x is held already, or is new up to the cut, or comes again before it.
+        totals = [joins if mask >> x & 1 else splits if early < ahead[x] else slower for x in range(26)]
+        best = max(best, max(totals))
         c = codes[p]
         if mask >> c & 1:
-            pass
-        elif size == k:
-            cnt += 1
-            mask, size = 1 << c, 1
-        else:
-            mask |= 1 << c
-            size += 1
+            continue
+        if size == k:
+            done, mask, size = done + 1, 0, 0
+        mask, size = mask | 1 << c, size + 1
     return best
