@@ -23,7 +23,7 @@ Fix how `k` splits between x and y, and only one spot fits. XOR undoes itself, s
 ## Traps
 
 - **Recording the point before its lookups.** Ask: "When k is 0, which spot does a point ask about?" Let them run `zero-k-distinct`.
-- **Counting both orders, then halving.** Ask: "When k is 0, does every match come in twos?" Let them run `zero-k-same-spot`.
+- **Counting each point against every point, itself included, then halving.** Ask: "When k is 0, does a point match itself?" Let them run `zero-k-same-spot`.
 - **Remembering only that a spot is taken.** Ask: "What if two earlier points share that spot?" Let them run `mixed-duplicates`.
 - **Using ordinary subtraction for the distance.** Ask: "What is 1 XOR 2?" Let them run `diagonal-line`.
 - **Missing the last split.** Ask: "Can the whole of k come from x?" Let them run `mixed-duplicates`.
