@@ -24,7 +24,7 @@ The picture below starts after that walk. Watch the two numbers beside each leaf
 
 ### The leaf that holds 1
 
-Positive integers start at 1, so nothing can ever go on the left of a 1. Its left side counts as full. Without that rule the code looks for 0, never finds it, and says there is room. On `leaf-one-trap`, the tree `[2, 1, 3]`, that returns false. The answer is true.
+Positive integers start at 1, so nothing can ever go on the left of a 1. Its left side counts as full. Without that rule the code looks for 0, never finds it, and says there is room. On the tree `[2, 1, 3]` that returns false. The answer is true.
 
 ### Cost
 
@@ -46,7 +46,7 @@ A new child of a leaf must obey the same nodes above it, so its value must be in
 
 The leaf holding 1 needs no special rule, because the root's range starts at 1.
 
-The near-miss is to give a child only its parent's limit. Leaf 4 in the first example would get 4 to ∞ from its parent 3, forgetting the 5 at the root. `example-1` then returns false.
+The near-miss is to give a child only its parent's limit. Leaf 4 in the first example would get 4 to ∞ from its parent 3, forgetting the 5 at the root. The first example then returns false.
 
 ### Cost
 
