@@ -3,7 +3,8 @@ class Solution {
         long total = 0, balance = 0;
         for (int h : houses) {
             balance += h;
-            total += Math.abs(balance);
+            long crossing = Math.abs(balance);
+            total += crossing;
         }
         return total;
     }

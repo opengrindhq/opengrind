@@ -7,7 +7,8 @@ public:
         long long total = 0, balance = 0;
         for (int h : houses) {
             balance += h;
-            total += balance < 0 ? -balance : balance;
+            long long crossing = balance < 0 ? -balance : balance;
+            total += crossing;
         }
         return total;
     }
