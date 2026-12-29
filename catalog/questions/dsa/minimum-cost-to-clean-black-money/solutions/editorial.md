@@ -6,7 +6,7 @@ The tempting rule is to send each amount to the nearest house with room. On `hou
 
 Look at two moves that pass each other: one goes right and one goes left over the same gap. If they trade destinations, neither has to cross that gap any more, so the cost goes down. **So in a best plan, no two moves pass each other.**
 
-Two moves going the same way can trade destinations for free: together they cover the same distance. So we may always pair in order. The leftmost black money takes the leftmost room, and so on along the row. An amount may be split between houses.
+Two moves that cross the same gap the same way can trade destinations for free: together they cover the same distance. So we may always pair in order. The leftmost black money takes the leftmost room, and so on along the row. An amount may be split between houses.
 
 The picture below runs this on `houses = [1, -4, 5, 0, -2]`. Watch the gaps between the houses: a move writes its units in every gap it crosses.
 

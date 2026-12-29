@@ -24,6 +24,7 @@ A gap is the only way between the houses on its left and the houses on its right
 - **Sending money to the nearest room.** Ask: "Who else needs that room?" Let them run `example-1`.
 - **Skipping houses that hold 0.** Ask: "Does the money pay to walk past an empty house?" Let them run `far-apart`.
 - **Adding the amounts and not the sums.** Ask: "Does this see how far the money goes?" Let them run `rising-black-then-white`.
+- **A total too small for the answer.** In C++ and Java, ask: "How large can the total get with 50,000 full white houses, then 50,000 full black ones?" Let them run `max-halves`.
 
 ## Prerequisites
 
