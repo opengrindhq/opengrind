@@ -1,6 +1,14 @@
-You get an array of positive integers, indexed from 0. Call the array alternating when all of its values at even indexes are the same, all of its values at odd indexes are the same, and the two values differ. An array with a single element counts as alternating.
+You get an array `nums` of positive integers, indexed from 0. The array is **alternating** when all three of these hold:
 
-In one operation you can overwrite any one element with any positive integer. Find the fewest overwrites needed to make the array alternating.
+- every value at an even index is the same;
+- every value at an odd index is the same;
+- those two values are different.
+
+An array with one element is always alternating.
+
+One operation overwrites one element with any positive integer you like. Return the fewest operations that make the array alternating.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
