@@ -38,7 +38,7 @@ After a round, only the green slots count. Halve the number of pairs and start a
 
 Each pair sees the same two numbers it would have seen with a separate list. It keeps the same one, so every round ends with the same list as before.
 
-The order matters. Go from right to left on the same eight numbers, and pair 3 writes 6 into slot 3. Pair 1 has not read slot 3 yet, so the 2 there is lost. Pair 1 now keeps 6 instead of 4, and the game ends on 5 instead of 1.
+The order matters. Go from right to left on the same eight numbers, and pair 3 writes 6 into slot 3. Pair 2 then writes 7 into slot 2. Pair 1 has not read slots 2 and 3 yet, so the 4 and 2 there are lost. It now keeps 7 instead of 4, and the game ends on 5 instead of 1.
 
 For `i = 0`, slot 0 is one of the two slots being read. The code reads both numbers before it stores one, so this is safe too.
 
