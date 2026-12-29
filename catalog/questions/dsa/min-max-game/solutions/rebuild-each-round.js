@@ -1,12 +1,14 @@
 function minMaxGame(nums) {
-  let current = nums;
-  while (current.length > 1) {
-    const next = [];
-    for (let i = 0; i < current.length / 2; i++) {
-      const a = current[2 * i], b = current[2 * i + 1];
-      next.push(i % 2 === 0 ? Math.min(a, b) : Math.max(a, b));
+  let kept = nums;
+  while (kept.length > 1) {
+    const current = kept;
+    kept = [];
+    const pairs = current.length / 2;
+    for (let i = 0; i < pairs; i++) {
+      const left = current[2 * i], right = current[2 * i + 1];
+      const parity = i % 2;
+      kept.push(parity === 0 ? Math.min(left, right) : Math.max(left, right));
     }
-    current = next;
   }
-  return current[0];
+  return kept[0];
 }
