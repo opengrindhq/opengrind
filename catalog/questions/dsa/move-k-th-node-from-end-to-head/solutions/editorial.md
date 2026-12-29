@@ -4,7 +4,7 @@ The node is counted from the end, but the links only go forward. Once you reach 
 
 If we knew the length, we could count from the start instead. The node to move and everything after it make `k` nodes. So `length - k` nodes stand in front of it.
 
-Moving a node also needs the node before it, because that node's link has to change. That is the last of the `length - k` nodes in front.
+Moving a node also needs the node before it, because that node's link has to change. That is the last of the `length - k` nodes in front. If that number is 0, the node is already first: return `head`.
 
 The picture below walks the fourth example. It counts the list first, then starts again and stops on the node before the one to move.
 
@@ -14,7 +14,7 @@ Two link changes then put the node in front. They are the same in both approache
 
 The time is O(n) and the space is O(1). The price is a second walk from the start. An interviewer will often ask for one walk.
 
-## Two markers, one walk
+## Lead ahead, then trail
 
 The length was only a way to find out how far we are from the end. A second marker can tell us that directly.
 
