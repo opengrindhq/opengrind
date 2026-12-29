@@ -28,7 +28,7 @@ Three checks do the work of thirteen.
 
 Take the jump from 290 to 300. Every number skipped still starts with 2. Its tens digit is 9, and its ones digit is more than 0. Place by place, no digit is smaller than 290's, so no sum is smaller than 11.
 
-The same holds for any jump. Until the next multiple of `10 * p`, the digits to the left can't change. The digit at place `p` can only grow, and the places to its right were already 0.
+The same holds for any jump. Say the number just rejected is a multiple of `p` (1, 10, 100 and so on), and the next step rounds up to a multiple of `10 * p`. Until that next multiple, the digits to the left can't change. The digit at place `p` can only grow, and the places to its right were already 0.
 
 Sometimes a jump goes nowhere. 4100 is already a multiple of 100, so rounding to 100 gives 4100 again, and the next power is tried.
 
