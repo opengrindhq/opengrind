@@ -14,7 +14,7 @@ Two blocks under one split act like a single block that takes `split` plus the s
 4. Show the first half of `pair-as-one`. When are both blocks done? Does the quicker one matter?
 5. So what single block could stand in for the pair? Show the other half.
 6. Show the first plan of `trade`. Which two blocks wait for the most splits? What happens if they trade places with the two quickest?
-7. Could that trade ever make a plan end later? Show the second plan, and check each block that moved.
+7. Could that trade ever make a plan end later? Show the second plan, and check each block that moved. Then show the table under it.
 8. After one pair is joined, what question is left? What do we need to find quickly, again and again?
 9. Show `join-quickest`, then step through it. At the third step, ask where the 6 and the 9 came from.
 10. What is the answer when there is only one block?

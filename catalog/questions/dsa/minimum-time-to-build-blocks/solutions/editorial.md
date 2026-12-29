@@ -10,7 +10,7 @@ The picture below shows two plans for `blocks = [3, 12, 1, 5, 2]` with `split = 
 
 <figure data-figure="two-plans"></figure>
 
-Both plans use four splits. Only the places of the blocks changed, and the total fell from 20 to 17. Trying every plan would find the best one, but the number of plans explodes as blocks are added. We need a rule for the places.
+Both plans use four splits. What changed is who splits next, and so how long each block waits. The total fell from 20 to 17. Trying every plan would find the best one, but the number of plans explodes as blocks are added. We need a rule for which blocks wait.
 
 ### A pair acts like one block
 
