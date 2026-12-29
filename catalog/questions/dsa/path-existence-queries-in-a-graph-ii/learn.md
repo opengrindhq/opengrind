@@ -4,7 +4,7 @@ Binary lifting over greedy jumps. The farthest jump from each node is fixed and 
 
 ## Key insight
 
-A node further right never reaches less far, so the farthest jump is always safe. Find the most farthest jumps that still stop before the target, largest size first. One more jump reaches it.
+A node further right never reaches less far, so the farthest jump is always safe. Find the largest number of farthest jumps that still stops before the target, trying the largest size first. One more jump reaches it.
 
 ## Questions that lead there
 
