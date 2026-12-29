@@ -6,7 +6,7 @@ def min_closed_walk(n: int, roads: list[list[int]]) -> int:
     for i, (x, y, w) in enumerate(roads):
         adj[x].append((y, w, i))
         adj[y].append((x, w, i))
-    inf = 10 ** 18
+    inf = float("inf")
     best = -1
     for skip, (u, v, w) in enumerate(roads):
         dist = [inf] * n
@@ -17,13 +17,11 @@ def min_closed_walk(n: int, roads: list[list[int]]) -> int:
             if d > dist[x]:
                 continue
             for y, cost, i in adj[x]:
-                if i == skip:
-                    continue
-                if d + cost < dist[y]:
+                if i != skip and d + cost < dist[y]:
                     dist[y] = d + cost
                     heapq.heappush(heap, (dist[y], y))
-        if dist[v] < inf:
-            total = w + dist[v]
-            if best == -1 or total < best:
-                best = total
+        way_back = dist[v]
+        total = w + way_back
+        if way_back < inf and (best == -1 or total < best):
+            best = total
     return best
