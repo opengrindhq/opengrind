@@ -5,6 +5,12 @@ def min_anagram_length(s):
             continue
         # Sort each piece and compare it with the sorted first piece.
         first = sorted(s[:length])
-        if all(sorted(s[i:i + length]) == first for i in range(length, n, length)):
+        ok = True
+        for start in range(length, n, length):
+            piece = sorted(s[start:start + length])
+            if piece != first:
+                ok = False
+                break
+        if ok:
             return length
     return n

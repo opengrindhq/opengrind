@@ -1,8 +1,12 @@
-You are given a string `s`. Cut `s` into pieces, one after another, so that every piece is a rearrangement of the same string `t`. Such a `t` always exists, since the whole of `s` can be a single piece.
+You are given a string `s`. Cut `s` into pieces, one after another, so that every piece is a rearrangement (an anagram) of the same string `t`. Every letter of `s` belongs to exactly one piece.
 
 Return the smallest possible length of `t`.
 
-A rearrangement uses exactly the same letters, in any order. For example, `cat`, `act` and `tac` are rearrangements of `cat`.
+<figure data-figure="question"></figure>
+
+A rearrangement uses the same letters, each the same number of times, in any order. For example, `cat`, `act` and `tac` are rearrangements of `cat`.
+
+The whole of `s` can be a single piece, so there is always an answer.
 
 ## Constraints
 
