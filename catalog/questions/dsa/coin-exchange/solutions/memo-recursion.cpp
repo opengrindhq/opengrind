@@ -5,17 +5,24 @@ using namespace std;
 class Solution {
 public:
     long long maxCoinValue(long long coin) {
-        unordered_map<long long, long long> memo;
         memo[0] = 0;
-        return best(coin, memo);
+        return best(coin);
     }
 
 private:
-    long long best(long long v, unordered_map<long long, long long>& memo) {
-        auto it = memo.find(v);
-        if (it != memo.end()) return it->second;
-        long long result = max(v, best(v / 2, memo) + best(v / 3, memo) + best(v / 4, memo));
-        memo[v] = result;
-        return result;
+    unordered_map<long long, long long> memo;
+
+    long long best(long long v) {
+        if (memo.count(v) == 0) {
+            long long half = v / 2;
+            long long third = v / 3;
+            long long quarter = v / 4;
+            long long fromHalf = best(half);
+            long long fromThird = best(third);
+            long long fromQuarter = best(quarter);
+            long long exchanged = fromHalf + fromThird + fromQuarter;
+            memo[v] = max(v, exchanged);
+        }
+        return memo[v];
     }
 };
