@@ -24,7 +24,7 @@ One of the six works, so the fewest is 1. If none had worked, the answer would b
 
 ### Cost
 
-Say the outer stones are `d` apart. The long game takes about `d` moves, and there are about `2d` first moves to try. That is O(d) time. The Python code keeps the first moves in a list, which takes O(d) space.
+Say the outer stones are `d` apart. The long game takes about `d` moves, and there are about `2d` first moves to try. That is O(d) time. The Python code keeps the first moves in a list, which takes O(d) space. The other languages try them one by one, in O(1) space.
 
 That is fast enough here. But both answers can be read off the start, without playing at all.
 
