@@ -2,9 +2,11 @@ def remove_almost_equal_characters(word: str) -> int:
     count = 0
     i = 1
     while i < len(word):
-        if abs(ord(word[i]) - ord(word[i - 1])) <= 1:
-            # Change this letter to one that clashes with neither neighbor. The letter after it is then
-            # compared with the untouched letter beside it, so the next position starts fresh.
+        left, right = word[i - 1], word[i]
+        gap = abs(ord(right) - ord(left))
+        if gap <= 1:
+            # Change the right letter to one that clashes with neither neighbor. That settles the pair
+            # after it too, so the next pair to check starts at the untouched letter beyond.
             count += 1
             i += 2
         else:

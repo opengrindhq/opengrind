@@ -8,8 +8,11 @@ public:
         int count = 0;
         size_t i = 1;
         while (i < word.size()) {
-            if (abs(word[i] - word[i - 1]) <= 1) {
-                // Change this letter to one that clashes with neither neighbor, then skip the letter after it.
+            char left = word[i - 1], right = word[i];
+            int gap = abs(right - left);
+            if (gap <= 1) {
+                // Change the right letter to one that clashes with neither neighbor. That settles the pair
+                // after it too, so the next pair to check starts at the untouched letter beyond.
                 count++;
                 i += 2;
             } else {
