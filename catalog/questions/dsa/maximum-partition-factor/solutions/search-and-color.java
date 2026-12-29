@@ -8,7 +8,8 @@ class Solution {
             if (splittable(xs, ys, mid)) lo = mid;
             else hi = mid;
         }
-        return lo;
+        int answer = lo; // lo splits, and hi = lo + 1 does not
+        return answer;
     }
 
     private boolean splittable(int[] xs, int[] ys, int d) {
@@ -22,14 +23,15 @@ class Solution {
             stack.push(start);
             while (!stack.isEmpty()) {
                 int u = stack.pop();
+                // Too close to u, and not in the other group yet.
+                List<Integer> close = new ArrayList<>();
                 for (int v = 0; v < n; v++) {
-                    if (v == u || Math.abs(xs[u] - xs[v]) + Math.abs(ys[u] - ys[v]) >= d) continue;
-                    if (color[v] == -1) {
-                        color[v] = 1 - color[u];
-                        stack.push(v);
-                    } else if (color[v] == color[u]) {
-                        return false;
-                    }
+                    if (v != u && Math.abs(xs[u] - xs[v]) + Math.abs(ys[u] - ys[v]) < d && color[v] != 1 - color[u]) close.add(v);
+                }
+                for (int v : close) {
+                    if (color[v] == color[u]) return false;
+                    color[v] = 1 - color[u];
+                    stack.push(v);
                 }
             }
         }
