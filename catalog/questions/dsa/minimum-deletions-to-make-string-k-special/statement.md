@@ -1,4 +1,4 @@
-A string's letter counts are the number of copies it has of each letter. A letter with no copies left in the string has no count and takes no part.
+Count the copies of each letter in a string. Letters that don't appear aren't counted.
 
 A string is k-special when its largest letter count minus its smallest letter count is at most `k`. The empty string is k-special.
 
