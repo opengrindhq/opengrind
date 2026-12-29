@@ -1,6 +1,6 @@
 #include <algorithm>
 #include <climits>
-#include <map>
+#include <unordered_map>
 #include <vector>
 using namespace std;
 
@@ -8,18 +8,27 @@ class Solution {
 public:
     int minimumSeconds(vector<int>& nums) {
         int n = nums.size();
-        map<int, vector<int>> positions;
+        unordered_map<int, vector<int>> positions;
         for (int i = 0; i < n; i++) {
             positions[nums[i]].push_back(i);
         }
         int best = INT_MAX;
-        for (map<int, vector<int>>::iterator it = positions.begin(); it != positions.end(); ++it) {
-            const vector<int>& where = it->second;
-            int widest = where[0] + n - where.back();
+        for (const auto& [value, where] : positions) {
+            // The stretch across the join: from the last copy round to the first, whose slot counts as n further on.
+            int left = where.back();
+            int right = where[0] + n;
+            int gap = right - left;
+            int widest = gap;
+            // The stretches between neighbouring copies.
             for (size_t k = 1; k < where.size(); k++) {
-                widest = max(widest, where[k] - where[k - 1]);
+                left = where[k - 1];
+                right = where[k];
+                gap = right - left;
+                widest = max(widest, gap);
             }
-            best = min(best, widest / 2);
+            // The widest stretch fills from both ends, so its slowest slot waits half the steps, rounded down.
+            int seconds = widest / 2;
+            best = min(best, seconds);
         }
         return best;
     }
