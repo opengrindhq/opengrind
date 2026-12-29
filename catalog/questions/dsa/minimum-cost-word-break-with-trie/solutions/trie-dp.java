@@ -1,7 +1,7 @@
 class Solution {
     static class Node {
         Map<Character, Node> next = new HashMap<>();
-        int cost = -1;
+        int cost = -1; // -1 where no word ends
     }
 
     public int[] minCostSplit(String s, String[] words, int[] costs) {
@@ -16,6 +16,7 @@ class Solution {
         }
         int n = s.length();
         long inf = Long.MAX_VALUE / 4;
+        // best[i] and ways[i]: the lowest cost of splitting s from i on, and how many splits reach it.
         long[] best = new long[n + 1];
         long[] ways = new long[n + 1];
         Arrays.fill(best, inf);
@@ -24,15 +25,19 @@ class Solution {
         for (int i = n - 1; i >= 0; i--) {
             Node node = root;
             for (int j = i; j < n; j++) {
-                node = node.next.get(s.charAt(j));
-                if (node == null) break;
-                if (node.cost >= 0 && best[j + 1] != inf) {
-                    long cand = node.cost + best[j + 1];
-                    if (cand < best[i]) {
-                        best[i] = cand;
-                        ways[i] = ways[j + 1];
-                    } else if (cand == best[i]) {
-                        ways[i] = (ways[i] + ways[j + 1]) % mod;
+                Node child = node.next.get(s.charAt(j));
+                if (child == null) break;
+                node = child;
+                int cost = node.cost;
+                int end = j + 1;
+                long rest = best[end];
+                if (cost >= 0 && rest != inf) {
+                    long total = cost + rest;
+                    if (total < best[i]) {
+                        best[i] = total;
+                        ways[i] = ways[end];
+                    } else if (total == best[i]) {
+                        ways[i] = (ways[i] + ways[end]) % mod;
                     }
                 }
             }
