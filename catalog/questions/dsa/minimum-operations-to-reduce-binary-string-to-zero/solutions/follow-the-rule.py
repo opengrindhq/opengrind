@@ -9,5 +9,5 @@ def min_operations(s: str) -> int:
         else:
             x //= 2
         steps += 1
-        digits = bin(x)[2:]  # not needed for the count: x in binary, to see what the step changed
+        digits = bin(x)[2:]  # x in binary, so you can watch each step change it
     return steps
