@@ -38,7 +38,7 @@ Keeping a count for each kind of item is called frequency counting. Python keeps
 
 ### Why it is correct
 
-In the second pass, every count is final. The characters are met in the order they first appear in `s`. The first one with the largest count takes over from anything smaller. After that, nothing is larger, so nothing replaces it.
+In the second pass, every count is final. The characters are met in the order they first appear in `s`. The first one with the largest count is the starting best, or it takes over from a smaller count. After that, nothing is larger, so nothing replaces it.
 
 ### The traps
 
