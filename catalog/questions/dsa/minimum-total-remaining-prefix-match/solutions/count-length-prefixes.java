@@ -1,22 +1,25 @@
 class Solution {
     public String bestPrefix(String[] strings) {
         int n = strings.length;
-        TreeMap<String, Integer> counts = new TreeMap<>();
+        Map<String, Integer> counts = new HashMap<>();
         for (String s : strings) {
-            if (s.length() >= n) {
-                counts.merge(s.substring(0, n), 1, Integer::sum);
+            int length = s.length();
+            if (length >= n) {
+                String prefix = s.substring(0, n);
+                counts.merge(prefix, 1, Integer::sum);
             }
         }
-        if (counts.isEmpty()) {
-            char[] filler = new char[n];
-            Arrays.fill(filler, 'a');
-            return new String(filler);
+        if (counts.isEmpty()) return "a".repeat(n);
+        String best = "";
+        int most = 0;
+        for (Map.Entry<String, Integer> entry : counts.entrySet()) {
+            String candidate = entry.getKey();
+            int saved = entry.getValue() * n;
+            if (saved > most || (saved == most && candidate.compareTo(best) < 0)) {
+                best = candidate;
+                most = saved;
+            }
         }
-        int best = 0;
-        for (int c : counts.values()) best = Math.max(best, c);
-        for (Map.Entry<String, Integer> e : counts.entrySet()) {
-            if (e.getValue() == best) return e.getKey();
-        }
-        return "";
+        return best;
     }
 }

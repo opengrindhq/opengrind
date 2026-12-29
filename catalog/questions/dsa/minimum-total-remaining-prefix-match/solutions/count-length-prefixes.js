@@ -6,14 +6,21 @@ function bestPrefix(strings) {
     const n = strings.length;
     const counts = new Map();
     for (const s of strings) {
-        if (s.length >= n) {
-            const p = s.slice(0, n);
-            counts.set(p, (counts.get(p) || 0) + 1);
+        const length = s.length;
+        if (length >= n) {
+            const prefix = s.slice(0, n);
+            counts.set(prefix, (counts.get(prefix) || 0) + 1);
         }
     }
     if (counts.size === 0) return 'a'.repeat(n);
-    let best = 0;
-    for (const c of counts.values()) best = Math.max(best, c);
-    const top = [...counts.keys()].filter(p => counts.get(p) === best).sort();
-    return top[0];
+    let best = '';
+    let most = 0;
+    for (const [candidate, count] of counts) {
+        const saved = count * n;
+        if (saved > most || (saved === most && candidate < best)) {
+            best = candidate;
+            most = saved;
+        }
+    }
+    return best;
 }
