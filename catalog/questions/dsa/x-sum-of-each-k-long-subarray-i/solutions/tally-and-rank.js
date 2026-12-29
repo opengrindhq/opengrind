@@ -3,7 +3,8 @@ function findXSum(nums, k, x) {
   for (let start = 0; start + k <= nums.length; start++) {
     const counts = new Map();
     for (let i = start; i < start + k; i++) {
-      counts.set(nums[i], (counts.get(nums[i]) || 0) + 1);
+      const value = nums[i];
+      counts.set(value, (counts.get(value) || 0) + 1);
     }
     // Higher count first; on a tie, the bigger value first.
     const ranked = [...counts.keys()].sort((a, b) => (counts.get(b) - counts.get(a)) || (b - a));
