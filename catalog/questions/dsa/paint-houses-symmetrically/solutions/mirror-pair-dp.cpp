@@ -5,30 +5,26 @@ using namespace std;
 class Solution {
 public:
     long long minCost(int n, vector<vector<int>>& cost) {
-        // State a * 3 + b: colour a on the left house of the pair, colour b on the right house, a != b.
-        const long long INF = 1LL << 60;
-        vector<long long> best(9, INF);
-        for (int a = 0; a < 3; a++)
-            for (int b = 0; b < 3; b++)
-                if (a != b) best[a * 3 + b] = cost[0][a] + cost[n - 1][b];
+        // The six ways to colour a pair: {colour of the left house, colour of the right house}, never the same.
+        const int WAYS[6][2] = {{0, 1}, {0, 2}, {1, 0}, {1, 2}, {2, 0}, {2, 1}};
+        // best[way]: the least total so far when the newest pair is coloured that way. Start with the outer pair.
+        vector<long long> best(6);
+        for (int way = 0; way < 6; way++) best[way] = cost[0][WAYS[way][0]] + cost[n - 1][WAYS[way][1]];
         for (int i = 1; i < n / 2; i++) {
             int j = n - 1 - i;
-            vector<long long> next(9, INF);
-            for (int a = 0; a < 3; a++)
-                for (int b = 0; b < 3; b++) {
-                    if (a == b) continue;
-                    long long cheapest = INF;
-                    for (int pa = 0; pa < 3; pa++)
-                        for (int pb = 0; pb < 3; pb++)
-                            if (pa != pb && pa != a && pb != b) cheapest = min(cheapest, best[pa * 3 + pb]);
-                    next[a * 3 + b] = cheapest + cost[i][a] + cost[j][b];
-                }
-            best = next;
+            vector<long long> previous = best;
+            for (int way = 0; way < 6; way++) {
+                int left = WAYS[way][0], right = WAYS[way][1];
+                int paint = cost[i][left] + cost[j][right];
+                // House i - 1 can't share house i's colour, and house j + 1 can't share house j's.
+                long long cheapest = 1LL << 60;
+                for (int w = 0; w < 6; w++)
+                    if (WAYS[w][0] != left && WAYS[w][1] != right) cheapest = min(cheapest, previous[w]);
+                long long total = paint + cheapest;
+                best[way] = total;
+            }
         }
-        long long answer = INF;
-        for (int a = 0; a < 3; a++)
-            for (int b = 0; b < 3; b++)
-                if (a != b) answer = min(answer, best[a * 3 + b]);
+        long long answer = *min_element(best.begin(), best.end());
         return answer;
     }
 };
