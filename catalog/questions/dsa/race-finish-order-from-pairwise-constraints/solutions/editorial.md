@@ -10,7 +10,7 @@ So call a racer **free** when everyone who must finish ahead is already placed. 
 
 To know who is free, keep a count for each racer: how many pairs still have an unplaced racer ahead. Placing a racer lowers the count of everyone behind. A count that reaches zero means a new free racer.
 
-The picture below fills the order for the first example. Watch the counts: each placement brings exactly one of them to zero.
+The picture below fills the order for the first example. Watch the counts: each placement before the last brings exactly one of them to zero.
 
 <figure data-figure="forced-line"></figure>
 
@@ -22,7 +22,7 @@ Checking only the start is not enough. In the next picture racer 0 must finish f
 
 <figure data-figure="two-free"></figure>
 
-Neither of the two waits for the other, not even through a chain of other racers. So either can go next. If the pairs don't contradict each other, each choice leads to a full order, and at least two orders fit.
+Neither of the two waits for the other, not even through a chain of other racers. So either can go next. The same holds when three or more are free. If the pairs don't contradict each other, each choice leads to a full order, and at least two orders fit.
 
 ### Why we don't stop at a choice
 
