@@ -10,13 +10,15 @@ function hasLongPath(n, edges, s, k) {
     let longest = 0;
     for (let mask = 0; mask < full; mask++) {
         for (let v = 0; v < n; v++) {
+            if (best[mask][v] < 0) continue;
             const here = best[mask][v];
-            if (here < 0) continue;
-            longest = Math.max(longest, here);
             for (let u = 0; u < n; u++) {
                 if (weight[v][u] < 0 || ((mask >> u) & 1)) continue;
+                const length = weight[v][u];
                 const nxt = mask | (1 << u);
-                best[nxt][u] = Math.max(best[nxt][u], here + weight[v][u]);
+                const reached = here + length;
+                best[nxt][u] = Math.max(best[nxt][u], reached);
+                longest = Math.max(longest, reached);
             }
         }
     }
