@@ -10,17 +10,14 @@ public:
         int best = -1;
         for (char first : string("01")) {
             // The alternating string of this length that starts with `first`.
-            string target(n, '0');
-            for (int i = 0; i < n; i++) {
-                if (i % 2 == 0) {
-                    target[i] = first;
-                } else {
-                    target[i] = (first == '0') ? '1' : '0';
-                }
-            }
-            if (count(target.begin(), target.end(), '1') != ones) continue;
-            // A swap can fix a one that sits on a zero spot and a zero on a one spot together.
+            char other = (first == '0') ? '1' : '0';
+            string target(n, first);
+            for (int i = 1; i < n; i += 2) target[i] = other;
+            int targetOnes = count(target.begin(), target.end(), '1');
             int misplacedOnes = 0;
+            // A swap never changes how many ones there are, so this form is out of reach.
+            if (targetOnes != ones) continue;
+            // Every misplaced one trades with its own misplaced zero, so counting the ones is enough.
             for (int i = 0; i < n; i++) {
                 if (s[i] == '1' && target[i] == '0') misplacedOnes++;
             }
