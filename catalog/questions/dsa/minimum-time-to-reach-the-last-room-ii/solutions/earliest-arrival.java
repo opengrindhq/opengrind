@@ -1,6 +1,7 @@
 class Solution {
     public int minTimeToReach(int[][] moveTime) {
         int rows = moveTime.length, cols = moveTime[0].length;
+        // best[r][c][p]: earliest second in room (r, c) after p moves, counted mod 2, where p = 0 means the next step costs 1.
         long[][][] best = new long[rows][cols][2];
         for (long[][] row : best) {
             for (long[] cell : row) Arrays.fill(cell, Long.MAX_VALUE);
@@ -21,11 +22,13 @@ class Solution {
             for (int d = 0; d < 4; d++) {
                 int nr = r + dr[d], nc = c + dc[d];
                 if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
-                long arrive = Math.max(time, moveTime[nr][nc]) + step;
-                int np = 1 - parity;
-                if (arrive < best[nr][nc][np]) {
-                    best[nr][nc][np] = arrive;
-                    heap.add(new long[]{arrive, nr, nc, np});
+                long opens = moveTime[nr][nc];
+                long start = Math.max(time, opens); // wait for the room to open
+                long arrive = start + step;
+                int nparity = 1 - parity;
+                if (arrive < best[nr][nc][nparity]) {
+                    best[nr][nc][nparity] = arrive;
+                    heap.add(new long[]{arrive, nr, nc, nparity});
                 }
             }
         }
