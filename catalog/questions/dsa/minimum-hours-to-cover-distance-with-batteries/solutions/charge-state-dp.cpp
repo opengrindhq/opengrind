@@ -7,30 +7,37 @@ public:
     int minHours(int distance, int battery) {
         const int INF = 1000000000;
         int m = distance;
-        // layer[r][c]: least total drop so far, with a walking run of r and c charges made.
+        // Every charge adds one unit, so c charges leave budget[c] units to spend in all.
+        vector<int> budget(m + 1);
+        for (int c = 0; c <= m; c++) budget[c] = battery + c;
+        // layer[r][c]: least total drop so far, when the current run has r walks and c charges were made.
         vector<vector<int>> layer(m + 1, vector<int>(m + 1, INF));
         layer[0][0] = 0;
-        for (int step = 0; step < m; step++) {
-            // A charge ends the run: move each state to run 0 with one more charge.
+        for (int mile = 1; mile <= m; mile++) {
+            // A charge ends the run: the least drop of each column goes to run 0, one column on.
+            vector<int> rested = layer[0];
             for (int c = 0; c < m; c++) {
-                int best = INF;
-                for (int r = 0; r <= m; r++) best = min(best, layer[r][c]);
-                layer[0][c + 1] = min(layer[0][c + 1], best);
+                int least = INF;
+                for (int r = 0; r <= m; r++) least = min(least, layer[r][c]);
+                rested[c + 1] = min({rested[c + 1], rested[c], least});
             }
+            layer[0] = rested;
+            // Walk the mile: a run of r drops the battery by r, and becomes a run of r + 1.
             vector<vector<int>> nxt(m + 1, vector<int>(m + 1, INF));
-            for (int r = 0; r <= m; r++)
+            for (int r = 0; r < m; r++) {
                 for (int c = 0; c <= m; c++) {
-                    int s = layer[r][c];
-                    // The next walk drops the battery by r; the battery must stay at 0 or more.
-                    if (s < INF && battery + c - s >= r)
-                        nxt[r + 1][c] = min(nxt[r + 1][c], s + r);
+                    int total = layer[r][c] + r;
+                    if (total <= budget[c]) nxt[r + 1][c] = total;
                 }
+            }
             layer = nxt;
         }
-        int fewest = INF;
-        for (int r = 0; r <= m; r++)
-            for (int c = 0; c <= m; c++)
+        int fewest = m;
+        for (int r = 0; r <= m; r++) {
+            for (int c = 0; c <= m; c++) {
                 if (layer[r][c] < INF) fewest = min(fewest, c);
+            }
+        }
         return m + fewest;
     }
 };
