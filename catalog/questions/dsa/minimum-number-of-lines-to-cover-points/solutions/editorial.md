@@ -4,6 +4,8 @@ One line can pass through many points. But a point can be on several of those li
 
 Start with the lines worth drawing. Two points fix a line, and that line covers every other point on it too. So take each pair of points, collect all the points on its line, and keep each different line once.
 
+A line that holds one point is never needed here. Turn it to pass through a second point, and it covers at least as much.
+
 Then check every group of these lines: each line alone, then every two, then every three. Stop at the first group that misses no point. The picture below does this on the first example, with the points named A to D in order.
 
 <figure data-figure="every-group"></figure>
@@ -24,7 +26,7 @@ Look at one point instead. Take the first point in the list that no line covers 
 
 Two different starts may cover the same points. What is left to cover is then the same, so only the smaller count matters. We keep one number for each set of covered points: the fewest lines that reach it.
 
-In the picture below, each step takes one set and draws every line through its first missing point. Only seven of the 16 sets can come up, because A is always covered first. Watch the last column. All four points are first covered with 3 lines, and then with 2.
+In the picture below, each step takes one set and draws every line through its first missing point. Only seven of the 16 sets can come up, because A is always covered first, and any line through A and C also holds B. Watch the last column. All four points are first covered with 3 lines, and then with 2.
 
 <figure data-figure="covered-sets"></figure>
 
