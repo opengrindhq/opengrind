@@ -1,9 +1,13 @@
 function mergeNeighbours(nums) {
   const stack = [];
-  for (let value of nums) {
-    while (stack.length > 0 && gcd(stack[stack.length - 1], value) > 1) {
-      const top = stack.pop();
-      value = (top / gcd(top, value)) * value;
+  for (const num of nums) {
+    let value = num;
+    while (stack.length > 0) {
+      const top = stack[stack.length - 1];
+      const shared = gcd(top, value);
+      if (shared === 1) break;
+      value = (top / shared) * value;
+      stack.pop();
     }
     stack.push(value);
   }
