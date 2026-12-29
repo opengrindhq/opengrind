@@ -7,17 +7,18 @@ class Solution {
         int[] best = new int[n];
         Arrays.fill(best, INF);
         best[0] = 0;
-        PriorityQueue<int[]> pq = new PriorityQueue<>((x, y) -> Integer.compare(x[0], y[0]));
-        pq.add(new int[]{0, 0});
-        while (!pq.isEmpty()) {
-            int[] top = pq.poll();
+        PriorityQueue<int[]> heap = new PriorityQueue<>((x, y) -> Integer.compare(x[0], y[0]));
+        heap.add(new int[]{0, 0});
+        while (!heap.isEmpty()) {
+            int[] top = heap.poll();
             int cost = top[0], node = top[1];
             if (cost > best[node]) continue;
             for (int[] edge : reverse.get(node)) {
-                int prev = edge[0], cand = Math.max(cost, edge[1]);
+                int prev = edge[0], w = edge[1];
+                int cand = Math.max(cost, w);
                 if (cand < best[prev]) {
                     best[prev] = cand;
-                    pq.add(new int[]{cand, prev});
+                    heap.add(new int[]{cand, prev});
                 }
             }
         }

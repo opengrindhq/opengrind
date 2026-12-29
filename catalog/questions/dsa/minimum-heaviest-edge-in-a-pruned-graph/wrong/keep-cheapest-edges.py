@@ -7,9 +7,10 @@ def min_max_weight(n, edges, threshold):
     for a, b, w in edges:
         outgoing[a].append((w, b))
     reverse = [[] for _ in range(n)]
-    for a in range(n):
-        for w, b in sorted(outgoing[a])[:threshold]:
-            reverse[b].append((a, w))
+    for start in range(n):
+        kept = sorted(outgoing[start])[:threshold]
+        for w, b in kept:
+            reverse[b].append((start, w))
     INF = 10 ** 18
     best = [INF] * n
     best[0] = 0
