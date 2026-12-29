@@ -36,7 +36,7 @@ If no road has a way back, the map has no cycle. Then `best` is still `-1`, and 
 
 **Counting roads instead of adding weights.** Breadth-first search finds the way back with the fewest roads. That can be the expensive one. In the first example the heavy road is a shortcut, so the search takes it every time it can. It never measures the round of four light roads, and returns 13 instead of 10. On `hub-shortcuts` it returns 1001, and the answer is 4.
 
-**Leaving the road in.** Then the search goes straight along it, and every road looks like a closed walk of twice its weight. `two-cities` has a single road of weight 1000 and no closed walk. This mistake returns 2000.
+**Leaving the road in.** Then a road can be its own way back. If no other way round is cheaper, it counts as a closed walk of twice its weight. `two-cities` has a single road of weight 1000 and no closed walk. This mistake returns 2000.
 
 ### Cost
 
