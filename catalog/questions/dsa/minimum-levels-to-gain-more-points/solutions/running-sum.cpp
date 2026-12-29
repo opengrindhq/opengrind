@@ -5,17 +5,18 @@ class Solution {
 public:
     int minimumLevels(vector<int>& possible) {
         int n = (int)possible.size();
-        vector<int> points(n);
         int total = 0;
-        for (int i = 0; i < n; i++) {
-            points[i] = possible[i] ? 1 : -1;
-            total += points[i];
+        for (int x : possible) {
+            total += x ? 1 : -1;
         }
-        // Bob's score is total - alice, so Alice is ahead when 2 * alice > total.
         int alice = 0;
+        // Alice plays at most n - 1 levels, so Bob always has one left.
         for (int played = 1; played < n; played++) {
-            alice += points[played - 1];
-            if (2 * alice > total) return played;
+            int point = possible[played - 1] ? 1 : -1;
+            alice += point;
+            // The two scores always add up to total.
+            int bob = total - alice;
+            if (alice > bob) return played;
         }
         return -1;
     }
