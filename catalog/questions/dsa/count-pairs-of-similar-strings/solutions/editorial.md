@@ -8,7 +8,7 @@ Now the simplest way is to test every pair of positions. The picture below does 
 
 <figure data-figure="every-pair"></figure>
 
-It is correct, because no pair is skipped and none is counted twice: `j` always starts after `i`. The code works out the letters of the second word again for each pair. With `n` words of at most `L` letters, that is O(n² · L) time. It needs O(1) extra space, since a form never holds more than 26 letters.
+It is correct, because no pair is skipped and none is counted twice: `j` always starts after `i`. The code works out the letters of both words again for each pair. With `n` words of at most `L` letters, that is O(n² · L) time. It needs O(1) extra space, since a form never holds more than 26 letters.
 
 With 100 words that is 4,950 pairs, which still runs in time. But the work grows with the square of the list, and most of the comparisons find nothing.
 

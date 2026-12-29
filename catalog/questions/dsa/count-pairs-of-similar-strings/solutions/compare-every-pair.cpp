@@ -16,9 +16,9 @@ public:
     int similarPairs(vector<string>& words) {
         int n = words.size();
         int pairs = 0;
-        for (int i = 0; i < n; i++) {
-            int left = lettersOf(words[i]);
+        for (int i = 0; i < n - 1; i++) {
             for (int j = i + 1; j < n; j++) {
+                int left = lettersOf(words[i]);
                 int right = lettersOf(words[j]);
                 if (left == right) {
                     pairs++;
