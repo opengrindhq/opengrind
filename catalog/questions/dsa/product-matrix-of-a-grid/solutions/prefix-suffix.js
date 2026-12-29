@@ -1,28 +1,34 @@
 function constructProductMatrix(grid) {
   const MOD = 12345;
   const n = grid.length, m = grid[0].length;
-  const total = n * m;
+  const size = n * m;
 
-  const flat = new Array(total);
-  for (let r = 0; r < n; r++)
-    for (let c = 0; c < m; c++)
-      flat[r * m + c] = grid[r][c] % MOD;
+  const flat = [];
+  for (const row of grid)
+    for (const v of row) flat.push(v % MOD);
 
-  const prefix = new Array(total + 1).fill(1);
-  const suffix = new Array(total + 1).fill(1);
-  for (let k = 0; k < total; k++)
-    prefix[k + 1] = prefix[k] * flat[k] % MOD;
-  for (let k = total - 1; k >= 0; k--)
-    suffix[k] = suffix[k + 1] * flat[k] % MOD;
+  // prefix[k] is the product of the k values before position k, modulo MOD.
+  const prefix = new Array(size + 1).fill(1);
+  for (let i = 0; i < size; i++) {
+    const end = i + 1;
+    const left = prefix[i] * flat[i];
+    prefix[end] = left % MOD;
+  }
 
-  const answer = [];
-  for (let r = 0; r < n; r++) {
-    const row = [];
-    for (let c = 0; c < m; c++) {
-      const k = r * m + c;
-      row.push(prefix[k] * suffix[k + 1] % MOD);
-    }
-    answer.push(row);
+  // suffix[k] is the product of the values from position k to the end, modulo MOD.
+  const suffix = new Array(size + 1).fill(1);
+  for (let j = size - 1; j >= 0; j--) {
+    const start = j + 1;
+    const right = suffix[start] * flat[j];
+    suffix[j] = right % MOD;
+  }
+
+  const answer = Array.from({ length: n }, () => new Array(m).fill(0));
+  for (let k = 0; k < size; k++) {
+    const r = Math.floor(k / m), c = k % m;
+    const before = prefix[k], after = suffix[k + 1];
+    const product = before * after;
+    answer[r][c] = product % MOD;
   }
   return answer;
 }
