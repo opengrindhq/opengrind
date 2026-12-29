@@ -4,20 +4,20 @@ def maximum_bob_points(num_arrows: int, alice_arrows: list[int]) -> list[int]:
     for mask in range(1 << 12):
         arrows = 0
         points = 0
-        for section in range(12):
-            if (mask >> section) & 1:
+        for target in range(12):
+            if (mask >> target) & 1:
                 # Winning a target takes one more arrow than Alice put there.
-                arrows += alice_arrows[section] + 1
-                points += section
+                arrows += alice_arrows[target] + 1
+                points += target
         if arrows <= num_arrows and points > best_points:
             best_points = points
             best_mask = mask
     bob = [0] * 12
-    arrows = 0
-    for section in range(12):
-        if (best_mask >> section) & 1:
-            bob[section] = alice_arrows[section] + 1
-            arrows += bob[section]
+    used = 0
+    for target in range(12):
+        if (best_mask >> target) & 1:
+            bob[target] = alice_arrows[target] + 1
+            used += bob[target]
     # Spare arrows go to target 0, which is worth no points.
-    bob[0] += num_arrows - arrows
+    bob[0] += num_arrows - used
     return bob

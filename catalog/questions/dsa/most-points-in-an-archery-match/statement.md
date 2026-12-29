@@ -1,10 +1,14 @@
-Alice and Bob are opponents in an archery match with 12 targets, numbered `0` to `11`. Target `k` is worth `k` points.
+Alice and Bob shoot arrows at 12 targets, numbered `0` to `11`. Target `k` is worth `k` points.
 
-Alice shoots `num_arrows` arrows first, and then Bob shoots `num_arrows` arrows. Alice's counts are given as `alice_arrows`, where `alice_arrows[k]` is how many she put on target `k`.
+Alice shoots first and uses `num_arrows` arrows. `alice_arrows[k]` is how many of them she put on target `k`. Then Bob shoots `num_arrows` arrows too.
 
-Scoring for each target `k` works like this. If Bob shot more arrows at target `k` than Alice did, Bob takes its `k` points. Otherwise Alice takes them. If neither shot at target `k`, nobody scores there.
+Bob takes the points of target `k` only if he has **more** arrows there than Alice. On a tie, he gets nothing for it.
 
-Bob wants as many points as he can. Return `bob_arrows`, a list of 12 counts where `bob_arrows[k]` is how many arrows Bob puts on target `k`. The counts must add up to `num_arrows`. If several allocations give Bob the most points, any one of them is accepted.
+<figure data-figure="question"></figure>
+
+Choose Bob's shots so that he scores as many points as possible. Return a list of 12 counts, where entry `k` is how many arrows he puts on target `k`. The counts must add up to exactly `num_arrows`.
+
+If several lists give Bob the most points, return any one of them.
 
 ## Constraints
 
