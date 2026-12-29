@@ -4,28 +4,31 @@ class Solution {
         for (int time : workerTimes) {
             fastest = Math.min(fastest, time);
         }
+        // The fastest worker clearing the whole mountain alone is always enough.
         long low = 0;
         long high = (long) fastest * mountainHeight * (mountainHeight + 1) / 2;
         while (low < high) {
             long mid = low + (high - low) / 2;
-            if (canFinish(mid, mountainHeight, workerTimes)) {
-                high = mid;
+            long cleared = metresCleared(mid, mountainHeight, workerTimes);
+            if (cleared >= mountainHeight) {
+                high = mid;  // mid is enough, so every later second is too; mid may still be the least
             } else {
-                low = mid + 1;
+                low = mid + 1;  // mid is too early, so every earlier second is too
             }
         }
         return low;
     }
 
-    private boolean canFinish(long seconds, int mountainHeight, int[] workerTimes) {
-        long cleared = 0;
+    // The metres the crew clears by then. Stops early once they cover the mountain.
+    private long metresCleared(long seconds, int mountainHeight, int[] workerTimes) {
+        long total = 0;
         for (int time : workerTimes) {
-            cleared += mostMetres(seconds, time, mountainHeight);
-            if (cleared >= mountainHeight) {
-                return true;
+            total += mostMetres(seconds, time, mountainHeight);
+            if (total >= mountainHeight) {
+                break;
             }
         }
-        return false;
+        return total;
     }
 
     // The largest block x with time * (1 + 2 + ... + x) <= seconds, capped at the mountain height.

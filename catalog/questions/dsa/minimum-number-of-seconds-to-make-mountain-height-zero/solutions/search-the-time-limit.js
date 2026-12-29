@@ -22,25 +22,28 @@ function minNumberOfSeconds(mountainHeight, workerTimes) {
         return x;
     };
 
-    const canFinish = (seconds) => {
-        let cleared = 0;
+    // The metres the crew clears by then. Stops early once they cover the mountain.
+    const metresCleared = (seconds) => {
+        let total = 0;
         for (const time of workerTimes) {
-            cleared += mostMetres(seconds, time);
-            if (cleared >= mountainHeight) {
-                return true;
+            total += mostMetres(seconds, time);
+            if (total >= mountainHeight) {
+                break;
             }
         }
-        return false;
+        return total;
     };
 
+    // The fastest worker clearing the whole mountain alone is always enough.
     let low = 0;
     let high = Math.min(...workerTimes) * fullBlock;
     while (low < high) {
         const mid = low + Math.floor((high - low) / 2);
-        if (canFinish(mid)) {
-            high = mid;
+        const cleared = metresCleared(mid);
+        if (cleared >= mountainHeight) {
+            high = mid;  // mid is enough, so every later second is too; mid may still be the least
         } else {
-            low = mid + 1;
+            low = mid + 1;  // mid is too early, so every earlier second is too
         }
     }
     return low;

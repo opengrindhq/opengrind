@@ -1,10 +1,12 @@
-A mountain is `mountain_height` metres tall. A crew of workers flattens it at the same time, and each worker takes one block of metres off the top. Worker `i` needs `worker_times[i]` seconds for the first metre, and the cost of a block grows with each metre added to it.
+A mountain is `mountain_height` metres tall. A crew of workers brings it down to 0. They all start at the same time and work side by side.
 
-If worker `i` removes `x` metres in one block, that block takes `worker_times[i] * 1 + worker_times[i] * 2 + ... + worker_times[i] * x` seconds. For example, removing 1 metre takes `worker_times[i]` seconds, and removing 2 metres takes `worker_times[i] + worker_times[i] * 2` seconds.
+Each metre a worker removes takes longer than its last. Worker `i` needs `worker_times[i]` seconds for its first metre, twice that for its second, three times that for its third, and so on. So removing `x` metres takes it `worker_times[i] × (1 + 2 + ... + x)` seconds. With a worker time of 3, three metres take 3 + 6 + 9 = 18 seconds.
 
-Every metre must be removed by exactly one worker's block, and a worker may take no metres at all. The crew finishes when the slowest worker finishes.
+Each metre is removed by one worker, and a worker may remove none.
 
-Return the least number of seconds in which the mountain can be brought down to height 0.
+Share out the metres so that the last worker to finish is done as early as possible. Return that time in seconds.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

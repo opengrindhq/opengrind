@@ -10,19 +10,22 @@ def min_number_of_seconds(mountain_height: int, worker_times: list[int]) -> int:
             return mountain_height
         return min(mountain_height, (isqrt(8 * budget + 1) - 1) // 2)
 
-    def can_finish(seconds: int) -> bool:
-        cleared = 0
+    def metres_cleared(seconds: int) -> int:
+        # The metres the crew clears by then. Stops early once they cover the mountain.
+        total = 0
         for time in worker_times:
-            cleared += most_metres(seconds, time)
-            if cleared >= mountain_height:
-                return True
-        return False
+            total += most_metres(seconds, time)
+            if total >= mountain_height:
+                break
+        return total
 
+    # The fastest worker clearing the whole mountain alone is always enough.
     low, high = 0, min(worker_times) * mountain_height * (mountain_height + 1) // 2
     while low < high:
         mid = (low + high) // 2
-        if can_finish(mid):
-            high = mid
+        cleared = metres_cleared(mid)
+        if cleared >= mountain_height:
+            high = mid  # mid is enough, so every later second is too; mid may still be the least
         else:
-            low = mid + 1
+            low = mid + 1  # mid is too early, so every earlier second is too
     return low
