@@ -1,39 +1,38 @@
 class Solution {
     public int largestMagicSquare(int[][] grid) {
         int m = grid.length, n = grid[0].length;
-        // rowSum[i][j]: total of row i before column j. colSum[i][j]: total of column j before row i.
+        // rowSum[r][c]: total of row r before column c. colSum[r][c]: total of column c before row r.
         int[][] rowSum = new int[m][n + 1];
         int[][] colSum = new int[m + 1][n];
-        for (int i = 0; i < m; i++) {
-            for (int j = 0; j < n; j++) {
-                rowSum[i][j + 1] = rowSum[i][j] + grid[i][j];
-                colSum[i + 1][j] = colSum[i][j] + grid[i][j];
-            }
-        }
-        // downRight[i][j] and downLeft[i][j] total the diagonals that end just above and left of (i, j).
+        // downRight[r][c]: total of the diagonal that runs down and right and ends at cell (r - 1, c - 1).
+        // downLeft[r][c]: total of the diagonal that runs down and left and ends at cell (r - 1, c).
         int[][] downRight = new int[m + 1][n + 1];
         int[][] downLeft = new int[m + 1][n + 1];
-        for (int i = 0; i < m; i++) {
-            for (int j = 0; j < n; j++) {
-                downRight[i + 1][j + 1] = downRight[i][j] + grid[i][j];
-            }
-            for (int j = n - 1; j >= 0; j--) {
-                downLeft[i + 1][j] = downLeft[i][j + 1] + grid[i][j];
+        for (int r = 0; r < m; r++) {
+            int below = r + 1;
+            for (int c = 0; c < n; c++) {
+                rowSum[r][c + 1] = rowSum[r][c] + grid[r][c];
+                colSum[below][c] = colSum[r][c] + grid[r][c];
+                downRight[below][c + 1] = downRight[r][c] + grid[r][c];
+                downLeft[below][c] = downLeft[r][c + 1] + grid[r][c];
             }
         }
 
-        for (int k = Math.min(m, n); k >= 2; k--) {
-            for (int i = 0; i + k <= m; i++) {
-                for (int j = 0; j + k <= n; j++) {
-                    int target = rowSum[i][j + k] - rowSum[i][j];
-                    boolean ok = true;
-                    for (int t = 0; t < k && ok; t++) {
-                        ok = rowSum[i + t][j + k] - rowSum[i + t][j] == target
-                                && colSum[i + k][j + t] - colSum[i][j + t] == target;
+        for (int side = Math.min(m, n); side >= 2; side--) {
+            for (int top = 0; top + side <= m; top++) {
+                for (int left = 0; left + side <= n; left++) {
+                    int bottom = top + side, right = left + side;
+                    int target = rowSum[top][right] - rowSum[top][left];
+                    int mainTotal = downRight[bottom][right] - downRight[top][left];
+                    int otherTotal = downLeft[bottom][left] - downLeft[top][right];
+                    boolean ok = mainTotal == target && otherTotal == target;
+                    for (int step = 0; ok && step < side; step++) {
+                        int r = top + step, c = left + step;
+                        int rowTotal = rowSum[r][right] - rowSum[r][left];
+                        int colTotal = colSum[bottom][c] - colSum[top][c];
+                        ok = rowTotal == target && colTotal == target;
                     }
-                    ok = ok && downRight[i + k][j + k] - downRight[i][j] == target;
-                    ok = ok && downLeft[i + k][j] - downLeft[i][j + k] == target;
-                    if (ok) return k;
+                    if (ok) return side;
                 }
             }
         }
