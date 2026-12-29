@@ -10,12 +10,17 @@ function maxTargetNodes(edges1, edges2) {
     const sizes2 = [0, 0];
     for (const c of colour1) sizes1[c]++;
     for (const c of colour2) sizes2[c]++;
-    // Joining i to a node of the other tree counts that node's odd-distance class, so the larger class wins.
-    const bestPartner = Math.max(sizes2[0], sizes2[1]);
-    return colour1.map((c) => sizes1[c] + bestPartner);
+    // Joining i to a node of the second tree counts the group that node is not in. So join the smaller group.
+    const bestGain = Math.max(sizes2[0], sizes2[1]);
+    const answer = [];
+    for (let i = 0; i < colour1.length; i++) {
+        const own = sizes1[colour1[i]];
+        answer.push(own + bestGain);
+    }
+    return answer;
 }
 
-// Colours each node 0 or 1 so that every edge joins two different colours. Node 0 gets colour 0.
+// Gives each node group 0 or 1 so that every edge joins the two groups. Node 0 is in group 0.
 function colourTree(edges) {
     const n = edges.length + 1;
     const adj = Array.from({ length: n }, () => []);

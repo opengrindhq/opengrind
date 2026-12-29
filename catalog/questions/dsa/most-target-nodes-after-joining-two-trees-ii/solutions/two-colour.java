@@ -6,14 +6,17 @@ class Solution {
         int[] sizes2 = new int[2];
         for (int c : colour1) sizes1[c]++;
         for (int c : colour2) sizes2[c]++;
-        // Joining i to a node of the other tree counts that node's odd-distance class, so the larger class wins.
-        int bestPartner = Math.max(sizes2[0], sizes2[1]);
+        // Joining i to a node of the second tree counts the group that node is not in. So join the smaller group.
+        int bestGain = Math.max(sizes2[0], sizes2[1]);
         int[] answer = new int[colour1.length];
-        for (int i = 0; i < colour1.length; i++) answer[i] = sizes1[colour1[i]] + bestPartner;
+        for (int i = 0; i < colour1.length; i++) {
+            int own = sizes1[colour1[i]];
+            answer[i] = own + bestGain;
+        }
         return answer;
     }
 
-    // Colours each node 0 or 1 so that every edge joins two different colours. Node 0 gets colour 0.
+    // Gives each node group 0 or 1 so that every edge joins the two groups. Node 0 is in group 0.
     private static int[] colourTree(int[][] edges) {
         int n = edges.length + 1;
         List<List<Integer>> adj = new ArrayList<>();
