@@ -12,16 +12,16 @@ class Solution {
     // Fewest merges that leave every value using only allowed bits; a piece closes as soon as its AND fits.
     private static boolean fits(int[] nums, int k, int allowed) {
         int n = nums.length;
-        int segments = 0;
+        int pieces = 0;
         int cur = -1;  // all bits set
         for (int x : nums) {
             cur &= x;
             if ((cur & ~allowed) == 0) {
-                segments++;
+                pieces++;
                 cur = -1;
             }
         }
-        if (segments == 0) return false;
-        return n - segments <= k;
+        if (pieces == 0) return false;
+        return n - pieces <= k;
     }
 }
