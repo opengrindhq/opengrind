@@ -4,8 +4,6 @@ Find the largest AND that any pick can give, and how many picks give it. Return 
 
 <figure data-figure="question"></figure>
 
-When `k` is 1, the AND of a pick is the one value in it.
-
 ## Constraints
 
 - `1 <= k <= nums.length <= 100000`
