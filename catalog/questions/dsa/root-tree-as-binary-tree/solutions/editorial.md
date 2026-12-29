@@ -4,7 +4,7 @@ The tree comes with no root. Pick one, and every link gets a direction: one end 
 
 The simplest way is to try them all. Take a node as the root and walk the whole tree from it. A node's children are all its neighbours except its parent. If no node has more than two children, return that root. If one has, start again from the next node.
 
-The picture below tries the fourth example. Each row holds the number of children of every node, for one root. Watch where the red number falls.
+The picture below tries the fourth example. Each row holds the number of children of every node, for one root. Watch where the red cell falls.
 
 <figure data-figure="every-root"></figure>
 
@@ -12,7 +12,7 @@ This is correct, because it checks the rule itself. But one walk visits all `n` 
 
 ## Count neighbours and take a node with at most two
 
-Every red number in that picture belongs to the root itself. No other node ever had three children. That is no accident.
+Every red cell in that picture belongs to the root itself. No other node ever had three children. That is no accident.
 
 Follow one walk to see why. The picture below hangs the tree of the third example from node 0. At each node, compare its neighbours with its children.
 

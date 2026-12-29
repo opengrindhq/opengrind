@@ -12,7 +12,7 @@ Every node except the root has its parent among its neighbours, so at most two o
 2. Now make node 3 the root. What is node 0's parent, and how many children does it have left?
 3. How would you find a good root with no cleverness at all? Show `every-root`, then step through it.
 4. How many nodes does one walk visit? How many walks might you need?
-5. Look at the red numbers in that picture. Whose number of children is it each time?
+5. Look at the red cells in that picture. Whose number of children is it each time?
 6. Why does no other node ever have three? Show `one-link-up`, then step through it.
 7. So which one number tells you whether a node can be the root?
 8. How do you get that number for every node, when all you have is the edges? Show `count-ends`, then step through it.
