@@ -1,8 +1,15 @@
-There are `comics` comic books to publish. You have printing machines and binding machines. `printing[i]` is the number of minutes printing machine `i` takes to print one comic. There are `binders` binding machines, and each one takes `minutes` minutes to bind one comic.
+You have `comics` comic books to publish. Each one is printed first, then bound.
 
-Each comic goes through two steps, in order. It is printed on one printing machine. Once printing is finished, it is bound on one binding machine. A machine handles one comic at a time, and it can start the next comic as soon as the previous one leaves it. Moving a comic from one machine to another takes no time.
+<figure data-figure="question"></figure>
 
-Return the minimum total time, in minutes, until every comic has been bound.
+- **Printing.** There are `printing.length` printing machines. Machine `i` takes `printing[i]` minutes to print one comic.
+- **Binding.** There are `binders` binding machines. Each takes `minutes` minutes to bind one comic.
+- **Order.** A comic can be bound only after it is printed. It may wait in between. Moving it between machines takes no time.
+- **Machines.** A machine works on one comic at a time. It can start the next one at the minute it finishes the last.
+
+You choose which machines each comic uses. Every machine is free at minute 0.
+
+Return the smallest number of minutes after which every comic can be bound.
 
 ## Constraints
 
