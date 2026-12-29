@@ -10,3 +10,4 @@ You can make as many moves as you like, and pick the same positions again. Retur
 
 - `2 <= nums.length <= 50`
 - `1 <= nums[i] <= 10^6`
+- Values may repeat.
