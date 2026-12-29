@@ -12,7 +12,7 @@ No range is skipped, so the answer is right. But `n` numbers have `n × (n + 1) 
 
 ## Keep the AND values of ranges ending here
 
-Look at the last column of that grid: all the ranges that end at the 11. From the bottom up, the ANDs are 11, 8, 8 and 0. The picture below shows them in binary.
+Look at the last column of that grid: all the ranges that end at the 11. From the bottom up, the ANDs are 11, 8, 8 and 0. The picture below lists them in that order from the top down, in binary.
 
 <figure data-figure="last-column"></figure>
 
