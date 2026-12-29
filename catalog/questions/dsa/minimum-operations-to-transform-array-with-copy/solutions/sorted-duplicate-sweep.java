@@ -3,14 +3,24 @@ class Solution {
         Arrays.sort(a);
         Arrays.sort(b);
         int n = a.length;
-        long[] pre = new long[n + 1];
-        long[] suf = new long[n + 1];
-        for (int t = 0; t < n; t++) pre[t + 1] = pre[t] + Math.abs((long) a[t] - b[t]);
-        for (int t = n - 2; t >= 0; t--) suf[t] = suf[t + 1] + Math.abs((long) a[t + 1] - b[t + 2]);
+        // before[k]: gaps of the entries before a[k]. after[k]: gaps of those after it.
+        long[] before = new long[n + 1];
+        long[] after = new long[n + 1];
+        for (int i = 0; i < n; i++) {
+            long gap = Math.abs((long) a[i] - b[i]);
+            before[i + 1] = before[i] + gap;
+        }
+        for (int j = n - 2; j >= 0; j--) {
+            int right = j + 1;
+            long gap = Math.abs((long) a[right] - b[right + 1]);
+            after[j] = after[right] + gap;
+        }
         long best = Long.MAX_VALUE;
         for (int k = 0; k < n; k++) {
-            long cost = pre[k] + suf[k] + Math.max(a[k], b[k + 1]) - Math.min(a[k], b[k]);
-            best = Math.min(best, cost);
+            int source = a[k], small = b[k], large = b[k + 1];
+            long spread = Math.max(source, large) - Math.min(source, small);
+            long total = before[k] + spread + after[k];
+            best = Math.min(best, total);
         }
         return best + 1;
     }

@@ -10,13 +10,23 @@ public:
         sort(a.begin(), a.end());
         sort(b.begin(), b.end());
         int n = a.size();
-        vector<long long> pre(n + 1, 0), suf(n + 1, 0);
-        for (int t = 0; t < n; t++) pre[t + 1] = pre[t] + llabs((long long)a[t] - b[t]);
-        for (int t = n - 2; t >= 0; t--) suf[t] = suf[t + 1] + llabs((long long)a[t + 1] - b[t + 2]);
+        // before[k]: gaps of the entries before a[k]. after[k]: gaps of those after it.
+        vector<long long> before(n + 1, 0), after(n + 1, 0);
+        for (int i = 0; i < n; i++) {
+            long long gap = llabs((long long)a[i] - b[i]);
+            before[i + 1] = before[i] + gap;
+        }
+        for (int j = n - 2; j >= 0; j--) {
+            int right = j + 1;
+            long long gap = llabs((long long)a[right] - b[right + 1]);
+            after[j] = after[right] + gap;
+        }
         long long best = LLONG_MAX;
         for (int k = 0; k < n; k++) {
-            long long cost = pre[k] + suf[k] + max(a[k], b[k + 1]) - min(a[k], b[k]);
-            best = min(best, cost);
+            int source = a[k], small = b[k], large = b[k + 1];
+            long long spread = max(source, large) - min(source, small);
+            long long total = before[k] + spread + after[k];
+            best = min(best, total);
         }
         return best + 1;
     }
