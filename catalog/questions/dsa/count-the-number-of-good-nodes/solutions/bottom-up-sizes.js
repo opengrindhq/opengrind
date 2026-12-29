@@ -35,11 +35,11 @@ function countGoodNodes(edges) {
     }
 
     let good = 0;
-    for (let node = 0; node < n; node++) {
+    for (let v = 0; v < n; v++) {
         let first = -1;
         let ok = true;
-        for (const c of adj[node]) {
-            if (c === parent[node]) continue;
+        for (const c of adj[v]) {
+            if (c === parent[v]) continue;
             if (first < 0) {
                 first = size[c];
             } else if (size[c] !== first) {

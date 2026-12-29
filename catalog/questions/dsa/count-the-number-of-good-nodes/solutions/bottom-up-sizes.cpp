@@ -35,11 +35,11 @@ public:
         }
 
         int good = 0;
-        for (int node = 0; node < n; node++) {
+        for (int v = 0; v < n; v++) {
             int first = -1;
             bool ok = true;
-            for (int c : adj[node]) {
-                if (c == parent[node]) continue;
+            for (int c : adj[v]) {
+                if (c == parent[v]) continue;
                 if (first < 0) {
                     first = size[c];
                 } else if (size[c] != first) {
