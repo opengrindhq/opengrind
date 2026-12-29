@@ -22,7 +22,7 @@ This is correct but can be slow. With 100,000 numbers, each group can hold tens 
 
 A clash is the only reason to give up a group's best value. The other group ends on a single value, so it can block only one of ours. If we hold two, one of them is always free.
 
-That rules out most of the grid. Take the third value of a group, or any after it. It has no more copies than the first two, and at least one of those two is allowed. Swapping to that one never costs more. The picture below drops those values.
+That rules out most of the grid. Rank a group's values by how many copies it holds. The third, or any after it, has no more copies than the first two, and at least one of those two is allowed. Swapping to that one never costs more. The picture below drops those values.
 
 <figure data-figure="keep-two"></figure>
 
