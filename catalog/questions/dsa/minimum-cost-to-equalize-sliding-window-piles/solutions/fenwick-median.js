@@ -1,42 +1,56 @@
 function minCostWindows(heights, k) {
-    const size = 100000;
-    const count = new Array(size + 1).fill(0);
-    const total = new Array(size + 1).fill(0);
-    const result = [];
+    let size = 0;
+    for (const height of heights) {
+        size = Math.max(size, height);
+    }
+    const count = new Array(size + 1).fill(0);  // Fenwick tree: how many of the window's piles each block holds
+    const total = new Array(size + 1).fill(0);  // Fenwick tree: how many dominoes those piles have
     let windowSum = 0;
-    const targetRank = Math.floor((k + 1) / 2);
+    const rank = Math.floor((k + 1) / 2);
+    let topStep = 1;
+    while (topStep * 2 <= size) topStep *= 2;
+    const result = [];
     for (let i = 0; i < heights.length; i++) {
-        const h = heights[i];
-        for (let j = h; j <= size; j += j & -j) {
+        const entering = heights[i];
+        for (let j = entering; j <= size; j += j & -j) {
             count[j]++;
-            total[j] += h;
+            total[j] += entering;
         }
-        windowSum += h;
-        if (i >= k) {
-            const old = heights[i - k];
-            for (let j = old; j <= size; j += j & -j) {
+        windowSum += entering;
+        const start = i - k + 1;
+        if (start > 0) {
+            const leaving = heights[start - 1];
+            for (let j = leaving; j <= size; j += j & -j) {
                 count[j]--;
-                total[j] -= old;
+                total[j] -= leaving;
             }
-            windowSum -= old;
+            windowSum -= leaving;
         }
-        if (i >= k - 1) {
-            let rank = targetRank;
+        if (start >= 0) {
+            // Skip every block that ends before the middle pile.
+            let need = rank;
             let pos = 0;
-            for (let step = 1 << 16; step > 0; step >>= 1) {
+            for (let step = topStep; step > 0; step >>= 1) {
                 const nxt = pos + step;
-                if (nxt <= size && count[nxt] < rank) {
+                if (nxt <= size && count[nxt] < need) {
                     pos = nxt;
-                    rank -= count[nxt];
+                    need -= count[nxt];
                 }
             }
-            const m = pos + 1;
-            let c = 0, s = 0;
-            for (let j = m; j > 0; j -= j & -j) {
-                c += count[j];
-                s += total[j];
+            const level = pos + 1;
+            // Price the piles at or below the level, then the piles above it.
+            let lowCount = 0;
+            let lowSum = 0;
+            for (let j = level; j > 0; j -= j & -j) {
+                lowCount += count[j];
+                lowSum += total[j];
             }
-            result.push(m * c - s + (windowSum - s) - m * (k - c));
+            const highCount = k - lowCount;
+            const highSum = windowSum - lowSum;
+            const raiseCost = level * lowCount - lowSum;
+            const lowerCost = highSum - level * highCount;
+            const cost = raiseCost + lowerCost;
+            result.push(cost);
         }
     }
     return result;

@@ -1,44 +1,56 @@
 class Solution {
     public int[] minCostWindows(int[] heights, int k) {
-        int size = 100000;
-        int[] count = new int[size + 1];
-        long[] total = new long[size + 1];
         int n = heights.length;
-        int[] result = new int[n - k + 1];
+        int size = 0;
+        for (int height : heights) {
+            size = Math.max(size, height);
+        }
+        int[] count = new int[size + 1];    // Fenwick tree: how many of the window's piles each block holds
+        long[] total = new long[size + 1];  // Fenwick tree: how many dominoes those piles have
         long windowSum = 0;
-        int targetRank = (k + 1) / 2;
+        int rank = (k + 1) / 2;
+        int topStep = Integer.highestOneBit(size);
+        int[] result = new int[n - k + 1];
         for (int i = 0; i < n; i++) {
-            int h = heights[i];
-            for (int j = h; j <= size; j += j & -j) {
+            int entering = heights[i];
+            for (int j = entering; j <= size; j += j & -j) {
                 count[j]++;
-                total[j] += h;
+                total[j] += entering;
             }
-            windowSum += h;
-            if (i >= k) {
-                int old = heights[i - k];
-                for (int j = old; j <= size; j += j & -j) {
+            windowSum += entering;
+            int start = i - k + 1;
+            if (start > 0) {
+                int leaving = heights[start - 1];
+                for (int j = leaving; j <= size; j += j & -j) {
                     count[j]--;
-                    total[j] -= old;
+                    total[j] -= leaving;
                 }
-                windowSum -= old;
+                windowSum -= leaving;
             }
-            if (i >= k - 1) {
-                int rank = targetRank;
+            if (start >= 0) {
+                // Skip every block that ends before the middle pile.
+                int need = rank;
                 int pos = 0;
-                for (int step = 1 << 16; step > 0; step >>= 1) {
+                for (int step = topStep; step > 0; step >>= 1) {
                     int nxt = pos + step;
-                    if (nxt <= size && count[nxt] < rank) {
+                    if (nxt <= size && count[nxt] < need) {
                         pos = nxt;
-                        rank -= count[nxt];
+                        need -= count[nxt];
                     }
                 }
-                long m = pos + 1;
-                long c = 0, s = 0;
-                for (int j = (int) m; j > 0; j -= j & -j) {
-                    c += count[j];
-                    s += total[j];
+                long level = pos + 1;
+                // Price the piles at or below the level, then the piles above it.
+                long lowCount = 0, lowSum = 0;
+                for (int j = (int) level; j > 0; j -= j & -j) {
+                    lowCount += count[j];
+                    lowSum += total[j];
                 }
-                result[i - k + 1] = (int) (m * c - s + (windowSum - s) - m * (k - c));
+                long highCount = k - lowCount;
+                long highSum = windowSum - lowSum;
+                long raiseCost = level * lowCount - lowSum;
+                long lowerCost = highSum - level * highCount;
+                long cost = raiseCost + lowerCost;
+                result[start] = (int) cost;
             }
         }
         return result;
