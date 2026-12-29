@@ -14,7 +14,7 @@ public:
         for (int i = 0; i < (int)tools.size(); i++)
             for (const string& fmt : tools[i]) holders[fmt].push_back(i);
         // For each format reached: the format before it and the tool that reached it.
-        map<string, pair<string, int>> parent;
+        map<string, pair<string, int>> reached;
         set<string> known = {source};
         vector<bool> used(tools.size(), false);
         queue<string> q;
@@ -28,7 +28,7 @@ public:
                 for (const string& nxt : tools[i]) {
                     if (!known.count(nxt)) {
                         known.insert(nxt);
-                        parent[nxt] = {cur, i};
+                        reached[nxt] = {cur, i};
                         q.push(nxt);
                     }
                 }
@@ -36,9 +36,9 @@ public:
         }
         vector<int> path;
         string fmt = target;
-        while (parent.count(fmt)) {
-            path.push_back(parent[fmt].second);
-            fmt = parent[fmt].first;
+        while (reached.count(fmt)) {
+            path.push_back(reached[fmt].second);
+            fmt = reached[fmt].first;
         }
         reverse(path.begin(), path.end());
         return path;

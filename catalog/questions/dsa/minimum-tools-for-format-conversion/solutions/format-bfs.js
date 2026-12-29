@@ -8,7 +8,7 @@ function minTools(tools, source, target) {
         }
     });
     // For each format reached: [the format before it, the tool that reached it].
-    const parent = new Map();
+    const reached = new Map();
     const known = new Set([source]);
     const used = new Array(tools.length).fill(false);
     const queue = [source];
@@ -20,7 +20,7 @@ function minTools(tools, source, target) {
             for (const nxt of tools[i]) {
                 if (!known.has(nxt)) {
                     known.add(nxt);
-                    parent.set(nxt, [cur, i]);
+                    reached.set(nxt, [cur, i]);
                     queue.push(nxt);
                 }
             }
@@ -28,8 +28,8 @@ function minTools(tools, source, target) {
     }
     const path = [];
     let fmt = target;
-    while (parent.has(fmt)) {
-        const [prev, via] = parent.get(fmt);
+    while (reached.has(fmt)) {
+        const [prev, via] = reached.get(fmt);
         path.push(via);
         fmt = prev;
     }
