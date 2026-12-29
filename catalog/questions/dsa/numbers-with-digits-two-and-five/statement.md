@@ -1,6 +1,11 @@
-Find every positive integer that is less than `limit` and whose decimal digits are each either 2 or 5. A number may use only 2s, only 5s, or a mix of both.
+Given a positive integer `limit`, return every positive integer less than `limit` whose digits are all 2 or 5. List them in increasing order.
 
-Return these numbers as a list in ascending order. If there are none, return an empty list.
+A number may use only 2s, only 5s, or both. So 2, 55 and 252 can be in the answer, but 56 can't.
+
+If no number fits, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
+
 - `1 <= limit <= 10^16`
