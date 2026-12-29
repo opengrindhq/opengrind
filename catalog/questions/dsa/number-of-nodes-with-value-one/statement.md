@@ -1,8 +1,12 @@
-There is a binary tree of nodes labelled 1 to `n`, with node 1 at the top. The children of node `v` are nodes `2v` and `2v + 1`, provided those labels are at most `n`. Every node starts at 0.
+A binary tree has `n` nodes, numbered 1 to `n`, with node 1 at the top. The children of node `v` are nodes `2v` and `2v + 1`. A child whose number is above `n` doesn't exist. Every node starts with the value 0.
 
-You get a list of queries, applied in order. A query on node `q` inverts node `q` and every node beneath it. Inverting a node changes 0 to 1 and 1 to 0.
+You get a list `queries`, applied in order. A query `q` flips node `q` and every node below it. To flip a node is to turn its 0 into 1, or its 1 into 0.
 
-After all queries are applied, return how many nodes are 1.
+The same node can be queried more than once, and the list can be empty.
+
+Return how many nodes have the value 1 after all the queries.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
