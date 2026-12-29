@@ -4,7 +4,7 @@ The rule tells us exactly what to do, so there is no clever choice to find. The 
 
 So we keep a mark for each basket, saying whether it is taken. For each fruit type, check every basket and list the ones that are unmarked and big enough. We build the list from left to right, so its first entry is the leftmost basket that works. Take that one and mark it. If the list is empty, the fruit type is unplaced.
 
-The picture below walks the fourth example, one fruit type at a time. The line across the columns is the quantity to place: a basket has room when its column reaches the line. The grid has a cell for every check, and each step fills a whole row.
+The picture below walks the fourth example, one fruit type at a time. The blue band is the quantity to place: a basket has room when its column reaches the top of the band. The grid has a cell for every check, and each step fills a whole row.
 
 <figure data-figure="every-option"></figure>
 
@@ -24,7 +24,7 @@ For each fruit type, go through the baskets from the left:
 
 If the scan passes over every basket, count the fruit type as unplaced.
 
-The picture below runs this on the same example, one check per step. Watch the reason each basket is passed over. The blank cells at the end are the checks we never made: 10 checks do the work of 16.
+The picture below runs this on the same example, one check per step. Watch the reason each basket is passed over: the 8 would fit in the basket of 9, but the 4 already has it. The blank cells at the end are the checks we never made: 10 checks do the work of 16.
 
 <figure data-figure="scan"></figure>
 
