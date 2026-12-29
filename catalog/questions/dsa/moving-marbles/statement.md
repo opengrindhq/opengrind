@@ -1,8 +1,10 @@
-Marbles sit on positions along a line. Several marbles can share one position. The starting positions are given in `positions`.
+Marbles sit on positions along a line. `positions` gives the starting position of each marble. It is in no particular order, and several marbles can share a position.
 
-You also get two lists of the same length, `sources` and `targets`. Work through the steps in order. At step `i`, every marble on `sources[i]` moves to `targets[i]`, as one group. Each step's source position holds at least one marble when that step happens.
+`sources` and `targets` have the same length and list the moves to make, in order. Each step makes one move: step `i` takes every marble on `sources[i]` to `targets[i]`. The source always holds at least one marble when its step happens. The target may already hold marbles, and it can be the same position as the source.
 
-When all the steps are done, return the positions that still hold at least one marble. List them in increasing order, each position once, however many marbles it holds.
+<figure data-figure="question"></figure>
+
+After the last step, return the positions that hold at least one marble. List them in increasing order, each position once.
 
 ## Constraints
 
