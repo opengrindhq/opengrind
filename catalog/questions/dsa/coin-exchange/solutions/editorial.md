@@ -32,7 +32,7 @@ A box is filled only after the three boxes it reads. Each box holds the larger o
 
 Adding the face values of one exchange is the near miss. On a coin of 24 it returns 26, and the answer is 27.
 
-Keep the total in a 64-bit integer. A coin of a billion can bring 4,243,218,150, which doesn't fit in 32 bits.
+Keep the total in a 64-bit integer. A coin of a billion can bring 4,243,218,150, which doesn't fit in a signed 32-bit integer.
 
 ### Cost
 

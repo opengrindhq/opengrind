@@ -24,7 +24,7 @@ The most a coin can bring is the larger of its own value and the best totals of 
 - **Always exchanging.** Without the choice to keep a coin, everything ends as zeros. Let them run `two-coin`.
 - **No stopping case for 0.** A coin of 0 exchanges for three more zeros, forever. Let them run `zero-coin`.
 - **Working out repeats again.** Let them run `billion-coin` and ask how many different values there really are.
-- **An array with a place forevery value.** Almost all of a billion places stay empty. Let them run `near-limit-coin`.
+- **An array with a place for every value.** Almost all of a billion places stay empty. Let them run `near-limit-coin`.
 - **A 32-bit total.** The answer can pass 4 billion. Let them run `billion-coin` in a language with fixed-size integers.
 
 ## Prerequisites
