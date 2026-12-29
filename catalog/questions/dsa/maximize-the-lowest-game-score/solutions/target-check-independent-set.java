@@ -44,7 +44,8 @@ class Solution {
             long moves = straight + 2 * bounces;
             if (moves <= m) return true;
             long nextSkip = Math.max(leftSkip, leftTake);
-            long nextTake = leftSkip + shortBefore[end];
+            long own = shortBefore[end];  // the cell at the end joins the left side
+            long nextTake = leftSkip + own;
             leftSkip = nextSkip;
             leftTake = nextTake;
         }

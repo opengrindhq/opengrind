@@ -37,7 +37,8 @@ public:
                 long long moves = straight + 2 * bounces;
                 if (moves <= m) return true;
                 long long nextSkip = max(leftSkip, leftTake);
-                long long nextTake = leftSkip + shortBefore[end];
+                long long own = shortBefore[end];  // the cell at the end joins the left side
+                long long nextTake = leftSkip + own;
                 leftSkip = nextSkip;
                 leftTake = nextTake;
             }

@@ -1,4 +1,4 @@
-A row has `n` cells, numbered from `0` to `n - 1`. Every cell starts with a score of 0.
+A row has `n` cells, numbered from `0` to `n - 1`. You are given a list `points` of `n` integers, one for each cell, and an integer `m`. Every cell starts with a score of 0.
 
 A player starts just before cell `0`. Each move is one step to the right or to the left. The first move lands on cell `0`, and after that the player never leaves the row. Every time the player lands on cell `i`, that cell's score goes up by `points[i]`.
 

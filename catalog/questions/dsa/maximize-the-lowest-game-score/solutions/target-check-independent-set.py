@@ -32,7 +32,8 @@ def max_score(points, m):
             moves = straight + 2 * bounces
             if moves <= m:
                 return True
-            left_skip, left_take = max(left_skip, left_take), left_skip + short_before[end]
+            own = short_before[end]  # the cell at the end joins the left side
+            left_skip, left_take = max(left_skip, left_take), left_skip + own
         return False
 
     lo, hi = 0, m * top // n + 1  # the lowest score never beats the average, so hi is out of reach

@@ -39,7 +39,8 @@ function maxScore(points, m) {
             const moves = straight + 2 * bounces;
             if (moves <= m) return true;
             const nextSkip = Math.max(leftSkip, leftTake);
-            const nextTake = leftSkip + shortBefore[end];
+            const own = shortBefore[end]; // the cell at the end joins the left side
+            const nextTake = leftSkip + own;
             leftSkip = nextSkip;
             leftTake = nextTake;
         }
