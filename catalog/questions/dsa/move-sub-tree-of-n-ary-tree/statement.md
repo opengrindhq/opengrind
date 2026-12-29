@@ -1,16 +1,19 @@
-Each node of a rooted tree has a unique number from 0 to `n - 1`. The tree is given as a parent list: `parent[v]` is the parent of node `v`, and -1 marks the root. The order of children is not part of the answer.
+A rooted tree has `n` nodes, numbered from 0 to `n - 1`. It is given as a list: `parent[v]` is the parent of node `v`, and the root has -1.
 
-You are given two different nodes, `p` and `q`. Re-attach `p` to `q` so that `p` becomes the newest child of `q`, placed after all of `q`'s existing children.
+You are also given two different nodes, `p` and `q`. Move `p`, with everything below it, so that `p` becomes the last child of `q`.
 
-Two situations need care:
+- If `p` is already a child of `q`, nothing changes.
+- If `q` is not below `p`, only `p` gets a new parent.
+- If `q` is somewhere below `p`, first move `q` to `p`'s old place, under `p`'s old parent. If `p` was the root, `q` becomes the root. Then hang `p` under `q`.
 
-- If `p` already hangs directly off `q`, return the list unchanged.
-- If `q` is somewhere below `p`, attaching `p` straight to `q` would create a loop. So first `q` takes over `p`'s spot under `p`'s former parent (if `p` was the root, `q` becomes the new root). Then `p` is attached beneath `q`.
+A node that moves keeps its other children. The picture shows the last case, with `p = 1` and `q = 5`.
 
-Return the resulting parent list, in the same layout, with -1 for the root.
+<figure data-figure="question"></figure>
+
+Return the new parent list. It doesn't show the order of children, so only the parents matter.
 
 ## Constraints
 
 - `2 <= parent.length <= 10^5`
-- `parent` describes one tree: exactly one entry is -1, and following parents never loops
-- `0 <= p < parent.length`, `0 <= q < parent.length`, and `p != q`
+- `parent` describes one tree: exactly one entry is -1, and following parents always leads to the root
+- `0 <= p, q < parent.length`, and `p != q`
