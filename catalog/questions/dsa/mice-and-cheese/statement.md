@@ -4,7 +4,7 @@ Each cheese is eaten by exactly one mouse. The first mouse must eat exactly `k` 
 
 <figure data-figure="question"></figure>
 
-Return the most points the two mice can get together. When `k` is `0` or `n`, one mouse eats everything.
+Return the most points the two mice can get together.
 
 ## Constraints
 
