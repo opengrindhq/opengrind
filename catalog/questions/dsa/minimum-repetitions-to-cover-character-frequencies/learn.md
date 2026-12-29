@@ -13,7 +13,7 @@ For a fixed number of copies, the shortest block needs each letter's count divid
 3. Show `one-count`, then step through it. Why can't the spare letters be left out?
 4. So how do you check one number of copies?
 5. With no cleverness at all, how would you find the smallest one that works? Show `try-each`, then step through it.
-6. How many tries could that take for 100,000 equal letters?
+6. How many tries could that take for 100,000 equal letters and a limit of one?
 7. Add one more copy. Can any letter need more places in the block than before?
 8. What does that say about the block's length for every number of copies? Show `one-block`, one stage at a time.
 9. You try one number and it is enough. Which numbers are settled? What if it is too few?
