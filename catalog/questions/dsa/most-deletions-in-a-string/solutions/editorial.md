@@ -50,7 +50,7 @@ So each place has to compare every block that works. That is also why nothing is
 
 ### The traps
 
-A match must be at least as long as the block. Checking only that the two first letters are equal gives 4 on `aabaab`, not 3. A longer match is fine too: asking for exactly `size` gives 3 on `aaaa`, not 4.
+A match must be at least as long as the block. Checking only that both copies start with the same letter gives 4 on `aabaab`, not 3. A longer match is fine too: asking for exactly `size` gives 3 on `aaaa`, not 4.
 
 ### The cost
 
