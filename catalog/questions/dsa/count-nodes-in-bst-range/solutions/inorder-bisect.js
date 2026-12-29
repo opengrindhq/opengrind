@@ -1,4 +1,5 @@
 function countInRange(root, lows, highs) {
+    // Read the tree smallest value first: left side, node, right side.
     const values = [];
     const stack = [];
     let node = root;
@@ -7,25 +8,48 @@ function countInRange(root, lows, highs) {
             stack.push(node);
             node = node.left;
         }
-        node = stack.pop();
-        values.push(node.val);
-        node = node.right;
+        const current = stack.pop();
+        values.push(current.val);
+        node = current.right;
     }
-    function countBelow(x) {
+
+    // How many values are below start.
+    function countBelow(start) {
         let lo = 0, hi = values.length;
         while (lo < hi) {
             const mid = (lo + hi) >> 1;
-            if (values[mid] < x) lo = mid + 1; else hi = mid;
+            const value = values[mid];
+            if (value < start) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
         }
         return lo;
     }
-    function countAtMost(x) {
+
+    // How many values are at or below end.
+    function countAtMost(end) {
         let lo = 0, hi = values.length;
         while (lo < hi) {
             const mid = (lo + hi) >> 1;
-            if (values[mid] <= x) lo = mid + 1; else hi = mid;
+            const value = values[mid];
+            if (value <= end) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
         }
         return lo;
     }
-    return lows.map((lo, i) => countAtMost(highs[i]) - countBelow(lo));
+
+    const out = [];
+    for (let i = 0; i < lows.length; i++) {
+        const low = lows[i], high = highs[i];
+        const below = countBelow(low);
+        const upto = countAtMost(high);
+        const count = upto - below;
+        out.push(count);
+    }
+    return out;
 }
