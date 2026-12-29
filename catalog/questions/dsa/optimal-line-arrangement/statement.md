@@ -1,10 +1,14 @@
-You are given `lengths`, where `lengths[i]` is the length of word `i`, and two integers `k` and `m`. The words must stay in the order given. Break them into contiguous groups, where each group becomes one printed row. No row may use more than `k` characters.
+You are given a list `lengths`, where `lengths[i]` is the number of characters in word `i`, and two integers `k` and `m`.
 
-Inside a row, each pair of neighbouring words is joined by exactly one blank character. So a row holding words `i` through `j` uses the lengths of those words plus one blank for each gap between them.
+Break the words into rows. The words stay in the order given, every word goes in exactly one row, and no row is wider than `k` characters.
 
-The unused room at the end of a row is `k` minus the width it uses. If that unused room is no more than `m`, the row scores +1. Otherwise it scores -1.
+Neighbouring words in a row are joined by one blank. So a row's width is the lengths of its words, plus one for each gap between them.
 
-Find the maximum total score you can reach when every word is placed in exactly one row.
+The room left over in a row is `k` minus its width. A row that leaves at most `m` scores +1. A row that leaves more scores -1. The last row counts like any other.
+
+<figure data-figure="question"></figure>
+
+Return the largest total score you can reach. It may be negative.
 
 ## Constraints
 
