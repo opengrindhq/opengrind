@@ -1,8 +1,10 @@
 You have a list of integers `nums` and two integers `x` and `y`, where `x` is greater than `y`.
 
-In one operation, pick one index `i`. Subtract `x` from `nums[i]`, and subtract `y` from every other element. You can repeat operations, and the same index can be picked again each time.
+In one operation, choose one index `i`. Subtract `x` from `nums[i]`, and subtract `y` from every other number. Numbers may go below zero, and you may choose the same index again.
 
-Return the fewest operations needed so that every element is less than or equal to zero. If every element already is, return 0.
+<figure data-figure="question"></figure>
+
+Return the fewest operations that leave every number at zero or below. If every number is already zero, return 0.
 
 ## Constraints
 
