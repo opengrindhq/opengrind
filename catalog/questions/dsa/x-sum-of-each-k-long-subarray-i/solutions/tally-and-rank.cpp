@@ -1,6 +1,5 @@
 #include <algorithm>
-#include <map>
-#include <utility>
+#include <unordered_map>
 #include <vector>
 using namespace std;
 
@@ -9,20 +8,24 @@ public:
     vector<int> findXSum(vector<int>& nums, int k, int x) {
         vector<int> answer;
         for (int start = 0; start + k <= (int)nums.size(); start++) {
-            map<int, int> counts;
+            unordered_map<int, int> counts;
             for (int i = start; i < start + k; i++) {
-                counts[nums[i]]++;
+                int value = nums[i];
+                int copies = counts[value] + 1;
+                counts[value] = copies;
             }
-            vector<pair<int, int>> ranked(counts.begin(), counts.end());  // (value, count)
-            sort(ranked.begin(), ranked.end(), [](const pair<int, int>& a, const pair<int, int>& b) {
-                if (a.second != b.second) {
-                    return a.second > b.second;
-                }
-                return a.first > b.first;
+            vector<int> ranked;
+            for (const auto& entry : counts) {
+                ranked.push_back(entry.first);
+            }
+            // Higher count first; on a tie, the bigger value first.
+            sort(ranked.begin(), ranked.end(), [&](int a, int b) {
+                return counts[a] != counts[b] ? counts[a] > counts[b] : a > b;
             });
             int total = 0;
-            for (int i = 0; i < x && i < (int)ranked.size(); i++) {
-                total += ranked[i].first * ranked[i].second;
+            for (int i = 0; i < min(x, (int)ranked.size()); i++) {
+                int value = ranked[i];
+                total += value * counts[value];
             }
             answer.push_back(total);
         }
