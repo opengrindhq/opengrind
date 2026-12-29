@@ -28,7 +28,7 @@ Going through numbers one length at a time like this is called breadth-first sea
 
 ### Why nothing is missed, and nothing needs sorting
 
-A skipped number is at or above the limit, and every number grown from it is bigger still. So skipping loses nothing. Any valid number below the limit has a smaller parent, which was kept first and added it.
+A skipped number is at or above the limit, and every number grown from it is bigger still. So skipping loses nothing. Any longer valid number below the limit has a smaller parent, which was kept first and added it.
 
 The order holds too. The children of `x` lie between `10x` and `10x + 9`. Those of a larger number start at `10x + 10` or later. So if numbers leave the queue in increasing order, their children join in increasing order.
 
@@ -37,7 +37,7 @@ This also means the first skipped number could end the loop, since everything be
 ### Small slips
 
 - `limit` itself is not allowed. Testing `x > limit` instead of `x >= limit` keeps it. `exact-limit-trap` catches this.
-- Following the children of 2 before keeping 5 gives 2, 22, 25, 5. `example-1` catches it.
+- Following the children of 2 before keeping 5 gives a list that starts 2, 22, 25, 5. `example-1` catches it.
 - 2 and 5 need the limit test too. Putting them straight in the answer fails `example-2`, where the limit is 1.
 
 ### Cost

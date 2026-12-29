@@ -2,7 +2,7 @@ Given a positive integer `limit`, return every positive integer less than `limit
 
 A number may use only 2s, only 5s, or both. So 2, 55 and 252 can be in the answer, but 56 can't.
 
-The answer never includes `limit` itself. If no number fits, return an empty list.
+If no number fits, return an empty list.
 
 <figure data-figure="question"></figure>
 
