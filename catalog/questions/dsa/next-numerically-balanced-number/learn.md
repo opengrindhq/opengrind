@@ -22,9 +22,9 @@ For any `n` up to 1,000,000, a balanced number is at most 557,778 away. So testi
 ## Traps
 
 - **Leaving the digit 0 out of the check.** Ask how many times a 0 should appear. Let them run `zero-digit-trap`.
-- **Testing `n` itself.** Ask what "strictly greater" means when `n` is already balanced. Let them run `after-22`.
+- **Testing n itself.** Ask what "strictly greater" means when n is already balanced. Let them run `after-22`.
 - **Thinking only of 1, 22, 333 and 4444.** Ask whether a balanced number can mix digits. Let them run `example-2`.
-- **Stopping at 1,000,000.** That is the limit on `n`, not on the answer. Let them run `longest-gap`.
+- **Stopping at 1,000,000.** That is the limit on n, not on the answer. Let them run `longest-gap`.
 
 ## Prerequisites
 
