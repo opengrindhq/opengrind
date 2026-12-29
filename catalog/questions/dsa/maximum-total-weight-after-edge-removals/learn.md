@@ -25,7 +25,7 @@ The edge above a node affects the part below it in one way only: it takes a slot
 - **Forgetting that the edge above takes a slot.** Ask: "How many edges does this node touch now?" Let them run `example-2`.
 - **Filling every slot.** A gain can be negative even though every weight is positive. Let them run `example-1`.
 - **Taking the nodes in number order, from the last to the first.** A parent can have a larger number than its child. Let them run `random-tree-small-a`.
-- **Sorting the child edges by weight.** Ask: "Which edge below the child is lost if we keep this one?" The gain counts that loss; the weight doesn't.
+- **Sorting the child edges by weight.** Ask: "Which edge below the child is lost if we keep this one?" The gain counts that loss; the weight doesn't. Let them run `heavy-edge-small-gain`.
 - **Adding in 32 bits.** In C++ and Java the total can pass two billion. Let them run `big-star-large`.
 - **Walking the tree with recursion.** Ask how deep the calls go when the tree is one path of 100,000 nodes.
 

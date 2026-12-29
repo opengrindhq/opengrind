@@ -52,7 +52,7 @@ Three slips are easy to make:
 
 - **Forgetting the slot above.** If `kept` also uses `k` slots, `path-trap` returns 28 instead of 18.
 - **Keeping an edge that loses weight.** Without the check for a positive gain, `example-1` returns 16 instead of 17.
-- **Choosing by weight.** A heavy edge can have a small gain, because keeping it may push out a good edge just below. Sort by gain.
+- **Choosing by weight.** A heavy edge can have a small gain, because keeping it may push out a good edge just below. Sorted by weight, `heavy-edge-small-gain` returns 10 instead of 17. Sort by gain.
 
 ### Cost
 
