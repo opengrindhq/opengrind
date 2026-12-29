@@ -7,11 +7,11 @@ public:
         int bestPoints = -1, bestMask = 0;
         for (int mask = 0; mask < (1 << 12); mask++) {
             int arrows = 0, points = 0;
-            for (int s = 0; s < 12; s++) {
-                if ((mask >> s) & 1) {
+            for (int target = 0; target < 12; target++) {
+                if ((mask >> target) & 1) {
                     // Winning a target takes one more arrow than Alice put there.
-                    arrows += aliceArrows[s] + 1;
-                    points += s;
+                    arrows += aliceArrows[target] + 1;
+                    points += target;
                 }
             }
             if (arrows <= numArrows && points > bestPoints) {
@@ -21,10 +21,10 @@ public:
         }
         vector<int> bob(12, 0);
         int used = 0;
-        for (int s = 0; s < 12; s++) {
-            if ((bestMask >> s) & 1) {
-                bob[s] = aliceArrows[s] + 1;
-                used += bob[s];
+        for (int target = 0; target < 12; target++) {
+            if ((bestMask >> target) & 1) {
+                bob[target] = aliceArrows[target] + 1;
+                used += bob[target];
             }
         }
         // Spare arrows go to target 0, which is worth no points.
