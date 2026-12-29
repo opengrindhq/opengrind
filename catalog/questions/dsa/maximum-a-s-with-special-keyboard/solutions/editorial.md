@@ -16,7 +16,7 @@ Nothing is missed, because every place is tried. The trouble is how often each q
 
 <figure data-figure="repeats"></figure>
 
-Seven presses need only 6 questions. Fifty presses need 83,316,385. Each extra press multiplies the work by about 1.47, so the time is O(1.47^n). The calls go at most about `n / 3` deep, which is O(n) space.
+Seven presses ask only 6 questions, one of them twice. Fifty presses need 83,316,385. Each extra press multiplies the work by about 1.47, so the time is O(1.47^n). The calls go at most about `n / 3` deep, which is O(n) space.
 
 ## Best count for each press total
 
