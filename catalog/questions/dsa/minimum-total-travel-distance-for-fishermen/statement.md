@@ -1,13 +1,23 @@
-There are `n` fishing spots in a row, numbered 1 through `n`. Three gates sit at the spots given by `gates`, and gate `i` has `fishermen[i]` fishermen waiting at it. Two gates may share a spot.
+A river bank has `n` fishing spots in a row, numbered 1 to `n`. There are three gates. Gate `i` stands at spot `gates[i]`, and `fishermen[i]` people wait behind it. Two gates may share a spot, and a gate may have nobody waiting.
 
-You open the three gates one at a time, each exactly once, in an order you choose. When a gate opens, its fishermen are placed one by one. Each person walks to the closest spot that is not yet claimed and claims it. Claimed spots stay claimed. If two unclaimed spots are equally close, the person takes the lower-numbered one. A fisherman's walk is the absolute difference between their gate's spot and the spot they claim. A gate's whole group must claim its spots before the next gate opens.
+You open the gates one at a time, each once, in any order you like. When a gate opens, its fishermen go in one by one:
 
-Return the least total walking across all people, using the best sequence.
+- Each one walks to the nearest spot that nobody has taken yet, and keeps it.
+- If two free spots are equally near, they take the lower-numbered one.
+- Walking from the gate at spot `g` to spot `s` costs `|g - s|`.
+
+Everyone at a gate must have a spot before the next gate opens.
+
+Return the smallest total distance walked, over every order you could choose.
+
+The picture shows the last example, with the gates named A, B and C in the order they are listed.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= n <= 100000`
 - `gates` has exactly three values, each `1 <= gates[i] <= n`
 - `fishermen` has exactly three values, each `0 <= fishermen[i]`
-- The fishermen total at most `n`: `fishermen[0] + fishermen[1] + fishermen[2] <= n`
+- There is a spot for everyone: `fishermen[0] + fishermen[1] + fishermen[2] <= n`
 - The answer fits in a 64-bit integer.

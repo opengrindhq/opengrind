@@ -1,28 +1,31 @@
+import java.util.Arrays;
+
 class Solution {
     public long minTotalDistance(int n, int[] gates, int[] fishermen) {
         int[][] orders = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
         long best = -1;
         for (int[] order : orders) {
             int[] free = new int[n];
-            for (int i = 0; i < n; i++) free[i] = i + 1;
+            for (int spot = 1; spot <= n; spot++) free[spot - 1] = spot;
             int size = n;
-            long total = 0;
-            for (int idx : order) {
-                int g = gates[idx], k = fishermen[idx];
+            int[][] taken = new int[3][];
+            for (int i : order) {
+                int g = gates[i];
                 int hi = lowerBound(free, size, g);
                 int lo = hi - 1;
-                for (int s = 0; s < k; s++) {
-                    if (lo >= 0 && (hi >= size || g - free[lo] <= free[hi] - g)) {
-                        total += g - free[lo];
-                        lo--;
-                    } else {
-                        total += free[hi] - g;
-                        hi++;
-                    }
+                for (int person = 0; person < fishermen[i]; person++) {
+                    // The nearer of the two wins. A tie, or nothing left above, goes to the lower spot.
+                    if (lo >= 0 && (hi >= size || g - free[lo] <= free[hi] - g)) lo--;
+                    else hi++;
                 }
-                int removed = hi - (lo + 1);
+                // The group filled one unbroken stretch of the free list: copy it, then close the gap.
+                taken[i] = Arrays.copyOfRange(free, lo + 1, hi);
                 System.arraycopy(free, hi, free, lo + 1, size - hi);
-                size -= removed;
+                size -= taken[i].length;
+            }
+            long total = 0;
+            for (int i = 0; i < 3; i++) {
+                for (int spot : taken[i]) total += Math.abs(spot - gates[i]);
             }
             if (best < 0 || total < best) best = total;
         }

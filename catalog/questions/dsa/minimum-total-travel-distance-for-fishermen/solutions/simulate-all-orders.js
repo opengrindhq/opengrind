@@ -12,22 +12,23 @@ function minTotalDistance(n, gates, fishermen) {
     let best = null;
     for (const order of orders) {
         const free = [];
-        for (let i = 1; i <= n; i++) free.push(i);
-        let total = 0;
-        for (const idx of order) {
-            const g = gates[idx], k = fishermen[idx];
+        for (let spot = 1; spot <= n; spot++) free.push(spot);
+        const taken = [[], [], []];
+        for (const i of order) {
+            const g = gates[i];
             let hi = lowerBound(free, g);
             let lo = hi - 1;
-            for (let s = 0; s < k; s++) {
-                if (lo >= 0 && (hi >= free.length || g - free[lo] <= free[hi] - g)) {
-                    total += g - free[lo];
-                    lo--;
-                } else {
-                    total += free[hi] - g;
-                    hi++;
-                }
+            for (let person = 0; person < fishermen[i]; person++) {
+                // The nearer of the two wins. A tie, or nothing left above, goes to the lower spot.
+                if (lo >= 0 && (hi >= free.length || g - free[lo] <= free[hi] - g)) lo--;
+                else hi++;
             }
-            free.splice(lo + 1, hi - lo - 1);
+            // The group filled one unbroken stretch of the free list: cut it out.
+            taken[i] = free.splice(lo + 1, hi - lo - 1);
+        }
+        let total = 0;
+        for (let i = 0; i < 3; i++) {
+            for (const spot of taken[i]) total += Math.abs(spot - gates[i]);
         }
         if (best === null || total < best) best = total;
     }
