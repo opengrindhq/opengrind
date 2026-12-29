@@ -24,7 +24,7 @@ The picture below runs this on the same example. The values left are always one 
 
 <figure data-figure="ends"></figure>
 
-The sums are 10, 10 and 8. Two of them differ, so the answer is 2, the same as before.
+The sums are 10, 10 and 8. That is two different sums, so the answer is 2, the same as before.
 
 ### Why it is correct
 
