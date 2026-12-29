@@ -9,9 +9,12 @@ def min_costs(cost: list[int], features: list[int]) -> list[int]:
         # Going downward on j means model i is never counted twice.
         for j in range(i, -1, -1):
             for m in range(4):
-                if dp[j][m] < INF:
+                base = dp[j][m]
+                if base < INF:
                     nm = m | f
-                    dp[j + 1][nm] = min(dp[j + 1][nm], dp[j][m] + c)
+                    old = dp[j + 1][nm]
+                    total = base + c
+                    dp[j + 1][nm] = kept = min(old, total)
     result = []
     for k in range(1, n + 1):
         best = dp[k][3]
