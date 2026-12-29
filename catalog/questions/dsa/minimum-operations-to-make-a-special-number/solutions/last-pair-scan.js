@@ -4,12 +4,14 @@ function minimumOperations(num) {
     if (num.includes("0")) {
         best = n - 1;  // keep a single 0
     }
-    for (const ending of ["00", "25", "50", "75"]) {
-        const tail = num.lastIndexOf(ending[1]);
+    for (const pair of ["00", "25", "50", "75"]) {
+        const tail = num.lastIndexOf(pair[1]);
         if (tail <= 0) continue;
-        const head = num.lastIndexOf(ending[0], tail - 1);
-        if (head < 0) continue;
-        best = Math.min(best, n - 2 - head);
+        const head = num.lastIndexOf(pair[0], tail - 1);
+        if (head === -1) continue;
+        // Keep everything before head, then the pair itself.
+        const cost = n - 2 - head;
+        best = Math.min(best, cost);
     }
     return best;
 }

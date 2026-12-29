@@ -10,13 +10,15 @@ public:
         if (num.find('0') != string::npos) {
             best = n - 1;  // keep a single 0
         }
-        const char endings[4][2] = {{'0', '0'}, {'2', '5'}, {'5', '0'}, {'7', '5'}};
-        for (auto &e : endings) {
-            int tail = (int)num.rfind(e[1]);
+        const string endings[] = {"00", "25", "50", "75"};
+        for (const string& pair : endings) {
+            int tail = (int)num.rfind(pair[1]);  // -1 when the digit is missing
             if (tail <= 0) continue;
-            int head = (int)num.rfind(e[0], tail - 1);
-            if (head < 0) continue;
-            best = min(best, n - 2 - head);
+            int head = (int)num.rfind(pair[0], tail - 1);
+            if (head == -1) continue;
+            // Keep everything before head, then the pair itself.
+            int cost = n - 2 - head;
+            best = min(best, cost);
         }
         return best;
     }

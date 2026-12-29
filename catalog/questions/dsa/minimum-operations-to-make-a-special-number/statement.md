@@ -1,11 +1,15 @@
-You are given a string `num` of digits. It stands for a non-negative whole number with no leading zeros, except that `num` may be just `0`. You may delete any digits you like, and each deletion costs one step. The digits that remain, read in their original order, form a number. If every digit is deleted, nothing is left, and that counts as the number `0`.
+You are given a string `num` of digits, which spells a number. One step deletes any one digit. The digits you keep stay in their order and spell a new number.
 
-Leading zeros in what remains are fine: `025` reads as `25`.
+Return the fewest steps that leave a number divisible by 25.
 
-Find the fewest deletions that leave a number divisible by `25`.
+- 0 is divisible by 25.
+- Deleting every digit is allowed, and counts as leaving 0.
+- The number left may start with zeros: `025` is read as 25.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= num.length <= 100`
 - `num` contains only the digits `0` to `9`.
-- `num` has no leading zeros, unless `num` is just `0`.
+- `num` doesn't start with `0`, unless it is just `0`.
