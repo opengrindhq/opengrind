@@ -12,7 +12,8 @@ class Solution {
         long lo = weakest, hi = weakest + k;
         while (lo < hi) {
             long mid = (lo + hi + 1) / 2;
-            if (enough(mid, power, r, k)) lo = mid;
+            boolean fits = enough(mid, power, r, k);
+            if (fits) lo = mid;
             else hi = mid - 1;
         }
         return lo;
@@ -25,13 +26,13 @@ class Solution {
         long extra = 0, used = 0;
         for (int i = 0; i < n; i++) {
             extra += added[i];
-            long shortBy = target - power[i] - extra;
-            if (shortBy > 0) {
-                used += shortBy;
-                if (used > k) return false;
-                extra += shortBy;
-                added[Math.min(n, i + 2 * r + 1)] -= shortBy;
-            }
+            long now = power[i] + extra;
+            long shortBy = Math.max(0, target - now);
+            int end = Math.min(n, i + 2 * r + 1);  // the first city the new stations don't reach
+            extra += shortBy;
+            added[end] -= shortBy;
+            used += shortBy;
+            if (used > k) return false;
         }
         return true;
     }

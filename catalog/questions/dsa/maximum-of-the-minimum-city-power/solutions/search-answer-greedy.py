@@ -12,19 +12,21 @@ def max_power(stations: list[int], r: int, k: int) -> int:
         extra = used = 0
         for i in range(n):
             extra += added[i]
-            short = target - power[i] - extra
-            if short > 0:
-                used += short
-                if used > k:
-                    return False
-                extra += short
-                added[min(n, i + 2 * r + 1)] -= short
+            now = power[i] + extra
+            short = max(0, target - now)
+            end = min(n, i + 2 * r + 1)  # the first city the new stations don't reach
+            extra += short
+            added[end] -= short
+            used += short
+            if used > k:
+                return False
         return True
 
     lo, hi = min(power), min(power) + k
     while lo < hi:
         mid = (lo + hi + 1) // 2
-        if enough(mid):
+        fits = enough(mid)
+        if fits:
             lo = mid
         else:
             hi = mid - 1
