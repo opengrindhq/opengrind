@@ -1,4 +1,4 @@
-You are given a string `s`, with places numbered from 0.
+You are given a string `s`.
 
 Choose two pieces of `s`. Each piece is a run of neighbouring letters that is a palindrome of odd length. A palindrome reads the same forwards and backwards, and a single letter counts as one. The two pieces must not overlap: the first ends before the second starts.
 
