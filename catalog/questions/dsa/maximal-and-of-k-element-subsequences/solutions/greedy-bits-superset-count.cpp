@@ -7,7 +7,7 @@ public:
         const long long MOD = 1000000007LL;
         long long ans = 0;
         for (int b = 30; b >= 0; b--) {
-            long long cand = ans | (1LL << b);
+            long long cand = ans | (1LL << b);  // the bits kept so far, plus this one
             int cnt = 0;
             for (int x : nums) {
                 if ((x & cand) == cand) cnt++;
@@ -18,9 +18,11 @@ public:
         for (int x : nums) {
             if ((x & ans) == ans) m++;
         }
+        // Picks of k out of m: the picks in order, divided by the orders of one pick.
         long long num = 1, den = 1;
         for (long long i = 0; i < k; i++) {
-            num = num * ((m - i) % MOD) % MOD;
+            long long left = m - i;  // values still free for the next place
+            num = num * (left % MOD) % MOD;
             den = den * ((i + 1) % MOD) % MOD;
         }
         long long count = num * power(den, MOD - 2, MOD) % MOD;

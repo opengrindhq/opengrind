@@ -3,7 +3,7 @@ class Solution {
         final long MOD = 1000000007L;
         long ans = 0;
         for (int b = 30; b >= 0; b--) {
-            long cand = ans | (1L << b);
+            long cand = ans | (1L << b);  // the bits kept so far, plus this one
             int cnt = 0;
             for (int x : nums) {
                 if ((x & cand) == cand) cnt++;
@@ -14,9 +14,11 @@ class Solution {
         for (int x : nums) {
             if ((x & ans) == ans) m++;
         }
+        // Picks of k out of m: the picks in order, divided by the orders of one pick.
         long num = 1, den = 1;
         for (long i = 0; i < k; i++) {
-            num = num * ((m - i) % MOD) % MOD;
+            long left = m - i;  // values still free for the next place
+            num = num * (left % MOD) % MOD;
             den = den * ((i + 1) % MOD) % MOD;
         }
         long count = num * power(den, MOD - 2, MOD) % MOD;
