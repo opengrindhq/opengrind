@@ -9,27 +9,24 @@ class Solution {
             high = Math.max(high, v);
             total += v;
         }
-        List<Long> targets = new ArrayList<>(Arrays.asList(high, high + 1, high + 2));
+        Set<Long> levels = new TreeSet<>(Arrays.asList(high, high + 1, high + 2));
         if (n >= 3) {
-            long boundary = Math.max(high, ceilDiv(total - 2 * low, n - 2));
-            for (long t = boundary - 1; t <= boundary + 2; t++) targets.add(t);
+            // the first level where the lowest value needs no more than all the others together
+            long boundary = Math.max(high, (total - 2 * low + n - 3) / (n - 2));
+            for (long level = boundary - 1; level <= boundary + 2; level++) levels.add(level);
         }
+
         long best = Long.MAX_VALUE;
-        for (long t : targets) {
-            if (t >= high) best = Math.min(best, levelCost(t, n, total, low, cost1, cost2));
+        for (long level : levels) {
+            if (level < high) continue;
+            long need = n * level - total;
+            long biggest = level - low;
+            long rest = need - biggest;
+            long pairs = cost2 < 2L * cost1 ? Math.min(need / 2, rest) : 0;
+            long singles = need - 2 * pairs;
+            long price = pairs * cost2 + singles * cost1;
+            best = Math.min(best, price);
         }
         return (int) (best % 1_000_000_007L);
-    }
-
-    private static long ceilDiv(long a, long b) {
-        return a >= 0 ? (a + b - 1) / b : a / b;
-    }
-
-    private static long levelCost(long target, long n, long total, long low, long cost1, long cost2) {
-        long need = n * target - total;
-        long biggest = target - low;
-        if (cost2 >= 2 * cost1) return need * cost1;
-        long pairs = Math.min(need / 2, need - biggest);
-        return need * cost1 - pairs * (2 * cost1 - cost2);
     }
 }
