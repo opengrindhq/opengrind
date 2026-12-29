@@ -13,15 +13,22 @@ public:
         long long total = 0;
         size_t i = 0, j = 0;
         while (i < horizontal.size() || j < vertical.size()) {
+            long long price, pieces;
             if (j == vertical.size() || (i < horizontal.size() && horizontal[i] >= vertical[j])) {
-                total += horizontal[i] * vStrips;
+                // A horizontal line is cut once in every vertical strip.
+                price = horizontal[i];
+                pieces = vStrips;
                 hStrips++;
                 i++;
             } else {
-                total += vertical[j] * hStrips;
+                // A vertical line is cut once in every horizontal strip.
+                price = vertical[j];
+                pieces = hStrips;
                 vStrips++;
                 j++;
             }
+            long long cost = price * pieces;
+            total += cost;
         }
         return total;
     }
