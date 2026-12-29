@@ -6,12 +6,19 @@ class Solution {
         long best = Long.MAX_VALUE;
         TreeMap<Integer, Integer> seen = new TreeMap<>();
         for (int i = gap; i < n; i++) {
-            // nums[i - gap] is now far enough away to pair with nums[i].
-            seen.merge(nums[i - gap], 1, Integer::sum);
-            Integer below = seen.floorKey(nums[i]);
-            if (below != null) best = Math.min(best, (long) nums[i] - below);
-            Integer above = seen.ceilingKey(nums[i]);
-            if (above != null) best = Math.min(best, (long) above - nums[i]);
+            int ready = i - gap; // this position is now far enough away to pair with i
+            seen.merge(nums[ready], 1, Integer::sum);
+            int value = nums[i];
+            Integer below = seen.floorKey(value);
+            if (below != null) {
+                long down = (long) value - below;
+                best = Math.min(best, down);
+            }
+            Integer above = seen.ceilingKey(value);
+            if (above != null) {
+                long up = (long) above - value;
+                best = Math.min(best, up);
+            }
         }
         return (int) best;
     }

@@ -13,11 +13,20 @@ public:
         int best = 2000000000;
         multiset<int> seen;
         for (int i = gap; i < n; i++) {
-            // nums[i - gap] is now far enough away to pair with nums[i].
-            seen.insert(nums[i - gap]);
-            auto it = seen.lower_bound(nums[i]);
-            if (it != seen.end()) best = min(best, *it - nums[i]);
-            if (it != seen.begin()) best = min(best, nums[i] - *prev(it));
+            int ready = i - gap;  // this position is now far enough away to pair with i
+            seen.insert(nums[ready]);
+            int value = nums[i];
+            auto it = seen.lower_bound(value);
+            if (it != seen.end()) {
+                int above = *it;
+                int up = above - value;
+                best = min(best, up);
+            }
+            if (it != seen.begin()) {
+                int below = *prev(it);
+                int down = value - below;
+                best = min(best, down);
+            }
         }
         return best;
     }
