@@ -1,8 +1,12 @@
-Two distinct prime numbers, `first` and `second`, are the only two prices that exist. There is an unlimited quantity of items at each of the two prices.
+A shop sells two kinds of item. One kind costs `first` and the other costs `second`, and the two prices are different prime numbers. You can buy as many of each kind as you like, including none.
 
-A price is reachable if it can be written as a non-negative whole number of `first` plus a non-negative whole number of `second`.
+A total can be made if some number of items at `first` plus some number of items at `second` adds up to exactly that total.
 
-Return the largest positive whole-number price that is not reachable.
+<figure data-figure="question"></figure>
+
+Return the largest positive integer that can't be made.
+
+There is always such an integer. The two prices can come in either order.
 
 ## Constraints
 
