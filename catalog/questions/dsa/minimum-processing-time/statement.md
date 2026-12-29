@@ -1,8 +1,12 @@
-You have some processors, and each processor has four cores. Every processor gets exactly four tasks, and each task runs on its own core, so no core runs two tasks.
+You have some processors, and each one has four cores. There are exactly four tasks for each processor. Give every processor four tasks, one to a core.
 
-`processor_time[i]` is the moment processor `i` becomes free. A processor starts all four of its tasks at that moment, in parallel. Its finish time is its free time plus the length of its longest task.
+`processor_time[i]` is the moment processor `i` becomes free. All four of its tasks start at that moment and run side by side. So the processor finishes at its free time plus the length of its longest task.
 
-Each task has a fixed length. Assign the tasks to the cores, and return the smallest possible moment at which every task has finished.
+`tasks[j]` is the length of task `j`. Both lists can come in any order, and values can repeat.
+
+Share out the tasks so that the last one ends as early as possible. Return the moment it ends.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
