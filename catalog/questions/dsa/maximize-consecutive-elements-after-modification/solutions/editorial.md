@@ -41,4 +41,4 @@ Take the best run there is, and add its elements in sorted order. Each one ends 
 
 Sorting takes O(n log n) time. The walk does a few lookups for each element, so sorting decides the total.
 
-Each element writes at most two numbers, so a hash map needs O(n) space. The C++, Java and JavaScript code uses an array with a slot for every value up to the largest plus one. That is about a million slots here, however short `nums` is.
+Each element writes at most two numbers, so a hash map needs O(n) space. The C++, Java and JavaScript code uses an array with a slot for every value up to the largest plus one. With values up to a million, that can be about a million slots, however short `nums` is.
