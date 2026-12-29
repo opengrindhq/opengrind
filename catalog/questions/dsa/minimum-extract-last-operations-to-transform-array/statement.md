@@ -1,4 +1,8 @@
-You have two arrays, `current` and `desired`. One operation takes the last element of `current` out and inserts it at any position of `current`, including back at the end.
+You have two arrays of integers, `current` and `desired`. Values can repeat, and the two arrays can have different lengths.
+
+One operation takes the last element out of `current` and puts it back at any position of `current`, the end included.
+
+<figure data-figure="question"></figure>
 
 Return the fewest operations that turn `current` into `desired`. If no sequence of operations can do it, return -1.
 
