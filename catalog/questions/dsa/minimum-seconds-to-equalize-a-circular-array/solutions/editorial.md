@@ -10,7 +10,7 @@ The simplest way is to act it out. Pick a value, spread it one slot to each side
 
 A value moves at most one slot a second. So a slot waits as many seconds as there are steps to its nearest copy.
 
-The picture below lets two values spread through the last example. Watch where the largest number lands in each row.
+The picture below lets two values spread through the last example. Watch which slot gets 30 last, and why.
 
 <figure data-figure="spread"></figure>
 

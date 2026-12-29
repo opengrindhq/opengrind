@@ -13,8 +13,7 @@ public:
             positions[nums[i]].push_back(i);
         }
         int best = INT_MAX;
-        for (const auto& entry : positions) {
-            const vector<int>& where = entry.second;
+        for (const auto& [value, where] : positions) {
             // The stretch across the join: from the last copy round to the first, whose slot counts as n further on.
             int left = where.back();
             int right = where[0] + n;

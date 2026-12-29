@@ -6,7 +6,9 @@ class Solution {
             positions.computeIfAbsent(nums[i], key -> new ArrayList<>()).add(i);
         }
         int best = Integer.MAX_VALUE;
-        for (List<Integer> where : positions.values()) {
+        for (Map.Entry<Integer, List<Integer>> entry : positions.entrySet()) {
+            int value = entry.getKey();
+            List<Integer> where = entry.getValue();
             // The stretch across the join: from the last copy round to the first, whose slot counts as n further on.
             int left = where.get(where.size() - 1);
             int right = where.get(0) + n;

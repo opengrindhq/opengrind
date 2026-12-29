@@ -10,7 +10,7 @@ function minimumSeconds(nums) {
         positions.get(x).push(i);
     });
     let best = Infinity;
-    for (const where of positions.values()) {
+    for (const [value, where] of positions) {
         // The stretch across the join: from the last copy round to the first, whose slot counts as n further on.
         let left = where[where.length - 1];
         let right = where[0] + n;
