@@ -5,29 +5,35 @@ using namespace std;
 class Solution {
 public:
     int minSwitchingPathSum(vector<vector<int>>& grid1, vector<vector<int>>& grid2, int switch_cost) {
-        const long long INF = 1LL << 62;
         int rows = grid1.size(), cols = grid1[0].size();
-        vector<long long> prev0(cols, INF), prev1(cols, INF), cur0(cols, INF), cur1(cols, INF);
+        const int INF = 1000000000;  // more than any path can cost
+        // The cheapest totals for the row above, standing in grid 1 and in grid 2.
+        vector<int> above1(cols, INF), above2(cols, INF);
         for (int r = 0; r < rows; r++) {
+            vector<int> best1(cols, INF), best2(cols, INF);
             for (int c = 0; c < cols; c++) {
-                long long h0, h1;
+                int arrive1, arrive2;
                 if (r == 0 && c == 0) {
-                    h0 = grid1[0][0];
-                    h1 = INF;
+                    arrive1 = grid1[0][0];  // the path starts in grid 1
+                    arrive2 = INF;
                 } else {
-                    long long up0 = r > 0 ? prev0[c] : INF;
-                    long long up1 = r > 0 ? prev1[c] : INF;
-                    long long left0 = c > 0 ? cur0[c - 1] : INF;
-                    long long left1 = c > 0 ? cur1[c - 1] : INF;
-                    h0 = min(up0, left0) + grid1[r][c];
-                    h1 = min(up1, left1) + grid2[r][c];
+                    int up1 = above1[c], up2 = above2[c];
+                    int left1 = c > 0 ? best1[c - 1] : INF;
+                    int left2 = c > 0 ? best2[c - 1] : INF;
+                    int before1 = min(up1, left1);
+                    int before2 = min(up2, left2);
+                    arrive1 = before1 + grid1[r][c];
+                    arrive2 = before2 + grid2[r][c];
                 }
-                cur0[c] = min(h0, h1 + switch_cost);
-                cur1[c] = min(h1, h0 + switch_cost);
+                // Switching on this cell costs switch_cost and charges nothing more.
+                int switch1 = arrive2 + switch_cost;
+                int switch2 = arrive1 + switch_cost;
+                best1[c] = min(arrive1, switch1);
+                best2[c] = min(arrive2, switch2);
             }
-            swap(prev0, cur0);
-            swap(prev1, cur1);
+            above1 = best1;
+            above2 = best2;
         }
-        return (int)min(prev0[cols - 1], prev1[cols - 1]);
+        return min(above1[cols - 1], above2[cols - 1]);
     }
 };

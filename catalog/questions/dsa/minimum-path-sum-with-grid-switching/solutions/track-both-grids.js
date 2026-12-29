@@ -5,29 +5,36 @@
  * @return {number}
  */
 function minSwitchingPathSum(grid1, grid2, switch_cost) {
-    const INF = 1e15;
     const rows = grid1.length, cols = grid1[0].length;
-    let prev0 = new Array(cols).fill(INF), prev1 = new Array(cols).fill(INF);
-    let cur0 = new Array(cols).fill(INF), cur1 = new Array(cols).fill(INF);
+    const INF = 1e9;  // more than any path can cost
+    // The cheapest totals for the row above, standing in grid 1 and in grid 2.
+    let above1 = new Array(cols).fill(INF);
+    let above2 = new Array(cols).fill(INF);
     for (let r = 0; r < rows; r++) {
+        const best1 = new Array(cols).fill(INF);
+        const best2 = new Array(cols).fill(INF);
         for (let c = 0; c < cols; c++) {
-            let h0, h1;
+            let arrive1, arrive2;
             if (r === 0 && c === 0) {
-                h0 = grid1[0][0];
-                h1 = INF;
+                arrive1 = grid1[0][0];  // the path starts in grid 1
+                arrive2 = INF;
             } else {
-                const up0 = r > 0 ? prev0[c] : INF;
-                const up1 = r > 0 ? prev1[c] : INF;
-                const left0 = c > 0 ? cur0[c - 1] : INF;
-                const left1 = c > 0 ? cur1[c - 1] : INF;
-                h0 = Math.min(up0, left0) + grid1[r][c];
-                h1 = Math.min(up1, left1) + grid2[r][c];
+                const up1 = above1[c], up2 = above2[c];
+                const left1 = c > 0 ? best1[c - 1] : INF;
+                const left2 = c > 0 ? best2[c - 1] : INF;
+                const before1 = Math.min(up1, left1);
+                const before2 = Math.min(up2, left2);
+                arrive1 = before1 + grid1[r][c];
+                arrive2 = before2 + grid2[r][c];
             }
-            cur0[c] = Math.min(h0, h1 + switch_cost);
-            cur1[c] = Math.min(h1, h0 + switch_cost);
+            // Switching on this cell costs switch_cost and charges nothing more.
+            const switch1 = arrive2 + switch_cost;
+            const switch2 = arrive1 + switch_cost;
+            best1[c] = Math.min(arrive1, switch1);
+            best2[c] = Math.min(arrive2, switch2);
         }
-        [prev0, cur0] = [cur0, prev0];
-        [prev1, cur1] = [cur1, prev1];
+        above1 = best1;
+        above2 = best2;
     }
-    return Math.min(prev0[cols - 1], prev1[cols - 1]);
+    return Math.min(above1[cols - 1], above2[cols - 1]);
 }
