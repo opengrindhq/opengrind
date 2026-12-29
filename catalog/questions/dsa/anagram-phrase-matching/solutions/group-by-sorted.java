@@ -2,14 +2,17 @@ class Solution {
     public int countAnagramPhrases(String[] words, String[][] phrases) {
         final long MOD = 1000000007L;
         Map<String, Integer> counts = new HashMap<>();
-        for (String w : words) {
-            counts.merge(sortedKey(w), 1, Integer::sum);
+        for (String word : words) {
+            String key = sortedKey(word);
+            counts.put(key, counts.getOrDefault(key, 0) + 1);
         }
         long total = 0;
         for (String[] phrase : phrases) {
             long ways = 1;
             for (String w : phrase) {
-                ways = ways * counts.getOrDefault(sortedKey(w), 0) % MOD;
+                String wanted = sortedKey(w);
+                int choices = counts.getOrDefault(wanted, 0);
+                ways = ways * choices % MOD;
             }
             total = (total + ways) % MOD;
         }
