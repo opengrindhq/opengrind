@@ -8,7 +8,9 @@ What each key does:
 - Ctrl-C copies the whole screen into the clipboard, replacing what was there, but only when it comes right after Ctrl-A. Otherwise it does nothing. The screen does not change.
 - Ctrl-V adds the clipboard's text to the end of the screen. With an empty clipboard it adds nothing.
 
-You may press the keys in any order, as long as the total number of presses is exactly `n`.
+You may press the keys in any order, as long as the total number of presses is exactly `n`. Selecting never makes a paste replace the text.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
