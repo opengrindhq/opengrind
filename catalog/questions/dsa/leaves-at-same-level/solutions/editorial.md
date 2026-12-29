@@ -10,7 +10,7 @@ The picture below climbs from each leaf of the fourth example. Watch the last tw
 
 <figure data-figure="climb"></figure>
 
-It is correct, but it climbs the same links again and again. Picture a chain of 50,000 nodes with a full tree of 50,000 more at its end. About 25,000 leaves would each climb 50,000 steps or more. That is over a billion steps, so the worst case is O(n²) time.
+It is correct, but it climbs the same links again and again. Picture a chain of 50,000 nodes with a full tree of 49,999 more at its end. About 25,000 leaves would each climb 50,000 steps or more. That is over a billion steps, so the worst case is O(n²) time.
 
 ## Depth from the parent
 
