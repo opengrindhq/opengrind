@@ -1,6 +1,8 @@
 Given a string `password` and an integer `k`, return how many different substrings of length exactly `k` the password contains.
 
-A substring is a run of letters that sit next to each other in the password. Two substrings are the same when they have the same letters in the same order, so each different one counts once, however many times it appears.
+A substring is a run of letters that sit next to each other in the password. Substrings may overlap. Two substrings with the same letters in the same order are the same, so they count once.
+
+<figure data-figure="question"></figure>
 
 If `k` is longer than the password, return 0.
 
