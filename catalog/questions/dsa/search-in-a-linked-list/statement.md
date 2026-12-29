@@ -1,6 +1,8 @@
-A singly linked list of integers is given by its head node. Check whether some node in the list holds the value `k`.
+You are given the head of a singly linked list of integers, and an integer `k`. Check whether any node in the list holds the value `k`.
 
-Return 1 if at least one node holds `k`, otherwise return 0.
+Return 1 if at least one node holds `k`, and 0 if none does. The list has at least one node. Its values are in no particular order, and a value may appear more than once.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
