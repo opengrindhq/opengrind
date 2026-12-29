@@ -16,7 +16,7 @@ Cutting a gap near its middle saves half its square, rounded down. A wider gap h
 6. Think of a gap's cost as the area of a square. Show `gap-square` up to the uncut square. What do you still pay after a cut?
 7. Show the cut near the end, then the cut near the middle. What makes the strips bigger?
 8. So how much does the best cut of a gap of 7 save? And of any gap?
-9. If you may cut only one gap, which one, and why is that safe?
+9. If you may cut only one gap, which one, and why is that safe? Let them say, then show the last step of `gap-square`, with the narrower gap.
 10. What do you need to remember in one walk over the list? Show `widest-gap`, then step through it.
 
 ## Traps

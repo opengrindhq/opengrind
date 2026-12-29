@@ -26,7 +26,7 @@ Each strip is one piece times the other. For a fixed gap, that product is larges
 
 The saving is then half the gap's square, rounded down. For 7, half of 49 rounded down is 24, the two strips of 12.
 
-A wider gap has a bigger square, so half of it is never smaller. That is the greedy choice: cut the widest gap, and no other cut can beat it.
+A wider gap has a bigger square, so half of it is never smaller. The last step of the picture sets a gap of 4 beside the gap of 7. That is the greedy choice: cut the widest gap, and no other cut can beat it.
 
 So one pass is enough. Add up the squares, remember the widest gap, and take off its saving at the end. Watch the green mark in the picture below: it is the gap we would cut if the list stopped there.
 
