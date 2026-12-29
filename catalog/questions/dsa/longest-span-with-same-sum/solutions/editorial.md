@@ -46,4 +46,4 @@ The third is skipping positions where the two values are equal. Their gain is 0,
 
 ### Cost
 
-Each position costs one lookup and at most one new entry, which take constant time on average. So this is O(n) time. The table can hold up to `n + 1` different totals, when one array is ahead at every position. So it is O(n) space.
+Each position costs one lookup and at most one new entry, which take constant time on average. So this is O(n) time. The table can hold up to `n + 1` different totals, when `a1` holds 1 and `a2` holds 0 at every position, or the reverse. So it is O(n) space.
