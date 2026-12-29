@@ -4,11 +4,11 @@ Several guests can want the same slot, and only one of them gets it. So one gues
 
 Trying every assignment would work, but 10 guests already have over 3 million of them, and `n` can be 1000.
 
-A tempting shortcut is to let each guest in turn take the nearest free slot. The picture below tries it on the fourth example. Watch slot 1.
+A tempting shortcut is to let each guest in turn take the nearest free slot, the lower one on a tie. The picture below tries it on the fourth example. Watch slot 1.
 
 <figure data-figure="nearest"></figure>
 
-A guest with value 2 took slot 1, and the guest who wanted it had to go to slot 3. An early guest never knows who comes later.
+A guest with value 2 took slot 1, and the guest who wanted it had to go to slot 3. An early guest never knows who comes later. Taking the higher slot on a tie doesn't help: on `[2, 2, 3]` the guest with value 3 then ends up at slot 1.
 
 So start from any assignment, and improve it. Take two neighbouring slots where the higher guest comes first, and let those two trade. Each of them moves by exactly one slot, so each gap changes by exactly 1.
 

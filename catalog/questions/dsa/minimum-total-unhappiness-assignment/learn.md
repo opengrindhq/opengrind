@@ -21,7 +21,7 @@ When a higher guest sits just before a lower one, trading their slots never rais
 
 ## Traps
 
-- **Nearest free slot, guest by guest.** Ask: "Does the first guest know who else wants that slot?" Let them run `greedy-trap`.
+- **Nearest free slot, guest by guest,** the lower one on a tie. Ask: "Does the first guest know who else wants that slot?" Let them run `greedy-trap`.
 - **Keeping the order given.** Ask: "Why should the first guest in the list get slot 1?" Let them run `reverse-pairs`.
 - **Counting slots from 0.** Ask: "What number is the first slot, and what is the first position in your list?" Let them run `increasing`.
 - **Dropping repeated values,** for example with a set. Ask: "Two guests share a value. How many slots do they need?" Let them run `two-guests-same`.
