@@ -1,12 +1,14 @@
-You have the numbers `0` to `n - 1`. `usage_limits[i]` is the most times number `i` may appear, counting every group together.
+You have the numbers `0` to `n - 1`, where `n` is the length of `usage_limits`. Number `i` can be used at most `usage_limits[i]` times, counted over all the groups.
 
-Build groups from these numbers under three rules:
+Build a list of groups from these numbers:
 
 - Every group has at least one number.
 - No number appears twice in the same group.
-- Each group after the first is longer than the group before it.
+- Each group after the first is longer than the one before it.
 
-You may leave some numbers unused, and no number may be used more times than its limit.
+You don't have to use every number, or all of a number's uses.
+
+<figure data-figure="question"></figure>
 
 Return the most groups you can build.
 
