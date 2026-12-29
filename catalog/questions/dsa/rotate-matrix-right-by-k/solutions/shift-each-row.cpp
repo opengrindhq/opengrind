@@ -7,9 +7,12 @@ public:
         int n = mat.size(), m = mat[0].size();
         int s = k % m;
         vector<vector<int>> out(n, vector<int>(m));
-        for (int i = 0; i < n; i++)
-            for (int j = 0; j < m; j++)
-                out[i][j] = mat[i][(j - s + m) % m];
+        for (int j = 0; j < m; j++) {
+            int target = j + s;
+            int place = target % m;
+            for (int i = 0; i < n; i++)
+                out[i][place] = mat[i][j];
+        }
         return out;
     }
 };

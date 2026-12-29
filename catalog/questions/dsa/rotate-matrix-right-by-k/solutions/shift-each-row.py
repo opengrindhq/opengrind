@@ -1,4 +1,10 @@
 def rotate_matrix_right(mat: list[list[int]], k: int) -> list[list[int]]:
-    m = len(mat[0])
+    n, m = len(mat), len(mat[0])
     s = k % m
-    return [row[m - s:] + row[:m - s] for row in mat]
+    out = [[None] * m for _ in range(n)]
+    for j in range(m):
+        target = j + s
+        place = target % m
+        for i in range(n):
+            out[i][place] = mat[i][j]
+    return out
