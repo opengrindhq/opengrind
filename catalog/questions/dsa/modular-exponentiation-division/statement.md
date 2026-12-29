@@ -1,9 +1,12 @@
-Compute the value of `A` raised to the power `B`, divided by `C`, and then taken modulo `M`.
+You are given four positive integers `A`, `B`, `C` and `M`. Raise `A` to the power `B`, then divide by `C`. The division is exact: nothing is left over.
 
-The division is exact: `C` divides `A` to the power `B` with no remainder. Return `(A^B / C) mod M`.
+Return the remainder when that result is divided by `M`, which is `(A^B / C) mod M`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= A, B, C, M <= 10^9`
-- `gcd(C, M) = 1`
 - `C` divides `A^B` exactly
+- `gcd(C, M) = 1`: no integer above 1 divides both `C` and `M`
+- `M` need not be prime
