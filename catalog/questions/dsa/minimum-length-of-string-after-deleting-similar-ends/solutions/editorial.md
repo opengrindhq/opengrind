@@ -4,7 +4,7 @@ A move needs the same letter at both ends. When the ends match, you still have t
 
 Start with the simplest plan. If the ends match, delete every letter of that kind from the front and from the back. Write what is left as a new string. Repeat until the ends differ, or one letter or none is left.
 
-One case needs care. If the whole string is one letter repeated, such as `aaa`, one move can split it into a front piece and a back piece. Nothing is left, so the answer is 0.
+One case needs care. If what is left is two or more of the same letter, such as `aaa`, one move can split it into a front piece and a back piece. Nothing is left, so the answer is 0.
 
 The picture below runs this on `aabcbacbba`. Watch how much of each row was already in the row above.
 
