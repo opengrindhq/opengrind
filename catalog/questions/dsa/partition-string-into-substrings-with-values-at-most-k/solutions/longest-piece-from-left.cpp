@@ -8,11 +8,15 @@ public:
         while (i < n) {
             long long value = 0;
             int j = i;
-            while (j < n && value * 10 + (s[j] - '0') <= k) {
-                value = value * 10 + (s[j] - '0');
+            // Grow the piece while its value stays at most k. One more digit always makes it bigger.
+            while (j < n) {
+                int digit = s[j] - '0';
+                long long longer = value * 10 + digit;
+                if (longer > k) break;
+                value = longer;
                 j++;
             }
-            if (j == i) return -1;
+            if (j == i) return -1;  // this digit alone is above k
             pieces++;
             i = j;
         }
