@@ -9,7 +9,7 @@ The cost of finishing depends only on which numbers are left, not on how the oth
 ## Questions that lead there
 
 1. Show `question`. Which groups of these numbers could go in one operation?
-2. Is it always right to remove the biggest group you can? Show `biggest-first`, then step through it. What did the 3 need that the first group took?
+2. Is it always right to remove the biggest group you can? Show `biggest-first`, then step through it. What did the 7 need that the first group took?
 3. How would you be sure to find the fewest operations? How many ways are there to split twelve numbers into groups?
 4. Before any choosing, which sets are allowed at all? Show `group-sums`, then step through it. Where does each blue sum come from?
 5. What is the sum for 0 on its own, and is that a power of 2?
@@ -22,7 +22,7 @@ The cost of finishing depends only on which numbers are left, not on how the oth
 
 ## Traps
 
-- **Always removing the biggest group.** Ask what the numbers left behind can still do. Let them run `biggest-first-trap`: the rule gives -1, and the answer is 2.
+- **Always removing the biggest group.** Ask what the numbers left behind can still do. Let them run `biggest-first-trap`: the rule gives -1, and the answer is 3.
 - **Counting 0 as a power of 2.** The usual bit test also passes for 0. Let them run `zeros-only`: it gives 1, and the answer is -1.
 - **Adding the numbers, not their squares.** Let them run `example-1`: 1 + 3 = 4 looks allowed, so it gives 2, and the answer is -1.
 - **Stopping before the first number alone is tried.** The loop over the other numbers must also try none of them. Let them run `example-2`: it gives -1, and the answer is 2.

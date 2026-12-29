@@ -2,11 +2,11 @@
 
 A big group clears many numbers at once. But it can take a number that another one needs.
 
-The tempting rule is to remove the biggest allowed group every time. The picture below runs it on `[1, 1, 1, 1, 2, 3]`. Watch what the first group leaves behind.
+The tempting rule is to remove the biggest allowed group every time. The picture below runs it on `[1, 1, 1, 2, 3, 4, 7]`. Watch what the first group leaves behind.
 
 <figure data-figure="biggest-first"></figure>
 
-The rule gets stuck and answers -1, but two operations are enough. So we can't judge a group by its size alone. We also need to know what it costs to clear the numbers it leaves.
+The rule gets stuck and answers -1, but three operations are enough. The 7 needed four of the numbers the first group took. So we can't judge a group by its size alone. We also need to know what it costs to clear the numbers it leaves.
 
 ### Which sets can go in one operation?
 
