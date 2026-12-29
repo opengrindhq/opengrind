@@ -7,12 +7,12 @@ class Solution {
         boolean[][] right = reachable(rev, k);
         int best = 0;
         for (int p = 0; p + 1 < n; p++) {
-            boolean[] a = left[p];
-            boolean[] b = right[n - p - 2];
-            for (int x = 0; x < 128; x++) {
-                if (!a[x]) continue;
-                for (int y = 0; y < 128; y++)
-                    if (b[y]) best = Math.max(best, x ^ y);
+            boolean[] aSet = left[p];
+            boolean[] bSet = right[n - p - 2];
+            for (int a = 0; a < 128; a++) {
+                if (!aSet[a]) continue;
+                for (int b = 0; b < 128; b++)
+                    if (bSet[b]) best = Math.max(best, a ^ b);
             }
         }
         return best;

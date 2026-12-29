@@ -9,12 +9,12 @@ function maxValue(nums, k) {
     const right = reachable(nums.slice().reverse(), k);
     let best = 0;
     for (let p = 0; p + 1 < n; p++) {
-        const a = left[p];
-        const b = right[n - p - 2];
-        for (let x = 0; x < 128; x++) {
-            if (!a[x]) continue;
-            for (let y = 0; y < 128; y++) {
-                if (b[y]) best = Math.max(best, x ^ y);
+        const aSet = left[p];
+        const bSet = right[n - p - 2];
+        for (let a = 0; a < 128; a++) {
+            if (!aSet[a]) continue;
+            for (let b = 0; b < 128; b++) {
+                if (bSet[b]) best = Math.max(best, a ^ b);
             }
         }
     }
