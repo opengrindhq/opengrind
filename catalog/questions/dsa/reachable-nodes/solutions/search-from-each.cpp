@@ -13,17 +13,17 @@ public:
         for (int start = 0; start < n; start++) {
             vector<bool> seen(n, false);
             seen[start] = true;
-            queue<int> q;
-            q.push(start);
+            queue<int> queue;
+            queue.push(start);
             int count = 0;
-            while (!q.empty()) {
-                int node = q.front();
-                q.pop();
+            while (!queue.empty()) {
+                int node = queue.front();
+                queue.pop();
                 count++;
                 for (int nxt : adj[node]) {
                     if (!seen[nxt]) {
                         seen[nxt] = true;
-                        q.push(nxt);
+                        queue.push(nxt);
                     }
                 }
             }
