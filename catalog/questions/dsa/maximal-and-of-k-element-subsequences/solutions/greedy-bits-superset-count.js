@@ -14,7 +14,7 @@ function power(base, exp) {
 function maxAndCount(nums, k) {
     let ans = 0;
     for (let b = 30; b >= 0; b--) {
-        const cand = ans | (1 << b);
+        const cand = ans | (1 << b); // the bits kept so far, plus this one
         let cnt = 0;
         for (const x of nums) {
             if ((x & cand) === cand) cnt++;
@@ -25,9 +25,11 @@ function maxAndCount(nums, k) {
     for (const x of nums) {
         if ((x & ans) === ans) m++;
     }
+    // Picks of k out of m: the picks in order, divided by the orders of one pick.
     let num = 1n, den = 1n;
     for (let i = 0; i < k; i++) {
-        num = num * BigInt(m - i) % MOD;
+        const left = m - i; // values still free for the next place
+        num = num * BigInt(left) % MOD;
         den = den * BigInt(i + 1) % MOD;
     }
     const count = num * power(den, MOD - 2n) % MOD;
