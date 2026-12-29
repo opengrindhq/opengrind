@@ -20,7 +20,7 @@ The picture below runs the code on 28. Watch the blue 1s: the addition wipes the
 
 <figure data-figure="carry"></figure>
 
-This trick is known as Gosper's hack. The code shifts by 2 before it divides by `c`. The result is the same in either order.
+This trick is known as Gosper's hack. The shift is always 2, however many 1s are side by side. `r ^ n` holds the new 1 and every 1 the carry wiped out. The new 1 stands in for one of those, so exactly two are extra. The code shifts before it divides by `c`, but either order gives the same result.
 
 ### The previous number
 
@@ -36,7 +36,7 @@ If no 1 has room, all the 1s already sit at the right end, as in 7, or 111. Noth
 
 ### Why nothing closer is missed
 
-Take the next number. Any larger number with the same count must raise a 0 that has a 1 on its right. We raise the lowest such 0, so any other choice changes a higher place and gives a larger number. Once that 0 is a 1, only the digits on its right are free. Putting the 1s in the lowest places makes them as small as possible. The previous number follows the same way, with low and high swapped.
+Take the next number. Any larger number with the same count must raise a 0 that has a 1 on its right. We raise the lowest such 0, so any other choice changes a higher place and gives a larger number. Once that 0 is a 1, only the digits on its right are free. Putting the 1s in the lowest places makes them as small as possible. The previous number follows the same way, with 0s and 1s swapped, and the 1s packed high.
 
 ### A near miss
 
