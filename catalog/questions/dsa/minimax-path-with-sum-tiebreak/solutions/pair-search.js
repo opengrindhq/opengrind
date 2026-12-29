@@ -1,4 +1,5 @@
 function minimaxPath(n, edges, source, destination) {
+    // First pass: add edges, lightest first, until source and destination are joined.
     const uf = Array.from({length: n}, (_, i) => i);
     const root = (x) => {
         while (uf[x] !== x) {
@@ -7,22 +8,24 @@ function minimaxPath(n, edges, source, destination) {
         }
         return x;
     };
-    const byWeight = [...edges].sort((a, b) => a[2] - b[2]);
+    const byWeight = [...edges].sort((e, f) => e[2] - f[2]);
     let bottleneck = -1;
-    for (const [u, v, w] of byWeight) {
-        const ru = root(u), rv = root(v);
-        if (ru !== rv) uf[ru] = rv;
+    for (const [a, b, weight] of byWeight) {
+        const ra = root(a), rb = root(b);
+        if (ra !== rb) uf[ra] = rb;
         if (root(source) === root(destination)) {
-            bottleneck = w;
+            bottleneck = weight;
             break;
         }
     }
     if (bottleneck < 0) return [];
+
+    // Second pass: the smallest total, using only edges no heavier than the bottleneck.
     const graph = Array.from({length: n}, () => []);
-    for (const [u, v, w] of edges) {
-        if (w <= bottleneck) {
-            graph[u].push([v, w]);
-            graph[v].push([u, w]);
+    for (const [i, j, cost] of edges) {
+        if (cost <= bottleneck) {
+            graph[i].push([j, cost]);
+            graph[j].push([i, cost]);
         }
     }
     const heap = [];
@@ -62,16 +65,17 @@ function minimaxPath(n, edges, source, destination) {
         const [d, u] = pop();
         if (d !== dist[u]) continue;
         for (const [v, w] of graph[u]) {
-            const nd = d + w;
-            if (dist[v] < 0 || nd < dist[v]) {
-                dist[v] = nd;
+            const reached = d + w;
+            if (dist[v] < 0 || reached < dist[v]) {
+                dist[v] = reached;
                 parent[v] = u;
-                push([nd, v]);
+                push([reached, v]);
             }
         }
     }
+
     const path = [];
-    for (let v = destination; v !== -1; v = parent[v]) path.push(v);
+    for (let node = destination; node !== -1; node = parent[node]) path.push(node);
     path.reverse();
     return [bottleneck, dist[destination], ...path];
 }
