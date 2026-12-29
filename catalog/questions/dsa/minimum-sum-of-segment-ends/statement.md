@@ -1,8 +1,10 @@
-You get two arrays, `nums` and `targets`. Cut `nums` into exactly as many pieces as `targets` has values. The pieces are runs of neighbouring numbers, they go in order, they do not overlap, and together they use every number.
+You get two lists of integers, `nums` and `targets`. Cut `nums` into exactly as many pieces as `targets` has values. Each piece is a run of neighbouring numbers with at least one number in it, and every number belongs to exactly one piece.
 
-The piece at position `t`, counting from the left starting at 0, must have a bitwise AND of its numbers equal to `targets[t]`. A piece is worth its last number.
+Count the pieces from the left, starting at 0. The bitwise AND of all the numbers in piece `t` must equal `targets[t]`. The AND of a single number is the number itself.
 
-Return the least total worth of the pieces. If no cut works, return -1.
+A piece is worth its last number. Return the least total worth of the pieces, or -1 if no cut works. The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
