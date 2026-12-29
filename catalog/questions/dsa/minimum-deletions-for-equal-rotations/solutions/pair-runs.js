@@ -1,22 +1,28 @@
 function minDeletions(s) {
     const n = s.length;
-    let best = 0;
     const count = new Array(10).fill(0);
-    for (let i = 0; i < n; i++) count[s.charCodeAt(i) - 48]++;
-    for (let d = 0; d < 10; d++) best = Math.max(best, count[d]);
-    for (let x = 0; x < 10; x++) {
-        for (let y = x + 1; y < 10; y++) {
-            let runs = 0;
-            let last = -1;
+    for (const c of s) count[Number(c)]++;
+    let digits = "";
+    for (let d = 0; d < 10; d++) if (count[d] > 0) digits += d;
+    let best = Math.max(...count); // one digit, repeated
+    for (let a = 0; a < digits.length; a++) {
+        for (let b = a + 1; b < digits.length; b++) {
+            const x = digits[a];
+            const y = digits[b];
+            let turns = 0;
+            let last = "";
             for (let i = 0; i < n; i++) {
-                const d = s.charCodeAt(i) - 48;
-                if ((d === x || d === y) && d !== last) {
-                    runs++;
-                    last = d;
+                const c = s[i];
+                if (c !== x && c !== y) continue;
+                if (c !== last) { // the other digit: it takes its turn
+                    turns++;
+                    last = c;
                 }
             }
-            best = Math.max(best, runs - runs % 2);
+            const even = turns - turns % 2; // an odd length fails, so drop one
+            best = Math.max(best, even);
         }
     }
-    return n - best;
+    const fewest = n - best;
+    return fewest;
 }

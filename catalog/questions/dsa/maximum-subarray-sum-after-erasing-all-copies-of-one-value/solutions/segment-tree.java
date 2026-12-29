@@ -8,7 +8,8 @@ class Solution {
         total[i] = total[l] + total[r];
         pre[i] = Math.max(pre[l], total[l] + pre[r]);
         suf[i] = Math.max(suf[r], total[r] + suf[l]);
-        best[i] = Math.max(Math.max(best[l], best[r]), suf[l] + pre[r]);
+        long inside = Math.max(best[l], best[r]), crossing = suf[l] + pre[r];
+        best[i] = Math.max(inside, crossing);
     }
 
     private void setLeaf(int i, long value, boolean present) {

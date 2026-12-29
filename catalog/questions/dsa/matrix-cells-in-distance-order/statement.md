@@ -1,8 +1,10 @@
-A grid has `rows` rows and `cols` columns. Rows and columns are counted from 0. You are given the position of a center cell, `r_center` and `c_center`.
+A grid has `rows` rows and `cols` columns, both counted from 0. One of its cells is the center: row `r_center`, column `c_center`.
 
-The distance between two cells is the number of steps needed to walk from one to the other, moving one cell up, down, left or right at a time. So the distance from `(r1, c1)` to `(r2, c2)` is the row gap plus the column gap.
+The distance between two cells is the number of steps it takes to walk from one to the other. Each step moves one cell up, down, left or right. So the distance from `(r1, c1)` to `(r2, c2)` is the row gap plus the column gap: `|r1 - r2| + |c1 - c2|`.
 
-Return every cell of the grid as a pair `[row, col]`, ordered by distance from the center, nearest first. Cells at the same distance may appear in any order.
+Return every cell of the grid once, as a pair `[row, col]`, nearest to the center first. The center itself is included, at distance 0. Cells at the same distance may come in any order.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

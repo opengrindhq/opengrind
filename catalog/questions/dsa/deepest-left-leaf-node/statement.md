@@ -1,10 +1,12 @@
-You are given the root of a binary tree. Every node holds a positive whole number.
+You are given the root of a binary tree. Every node holds a positive whole number, and values may repeat.
 
-The root is at depth 1, its children at depth 2, and so on. A leaf is a node with no children. A left leaf is a leaf that is the left child of its parent.
+The root is at depth 1, its children are at depth 2, and so on. A leaf is a node with no children. A left leaf is a leaf that is the left child of its parent.
 
 Return the value of the deepest left leaf. If several left leaves share the greatest depth, return the largest of their values.
 
-The input is a list giving the tree in level order: the root first, then each level from left to right. A `null` marks a missing child, and the children of a missing node are not listed. Trailing `null`s may be left off.
+<figure data-figure="question"></figure>
+
+In the examples the tree is written as a list, one level at a time from the top, each level left to right. `null` marks a missing child. A missing node has no entries of its own, and `null` entries at the end may be left out.
 
 ## Constraints
 

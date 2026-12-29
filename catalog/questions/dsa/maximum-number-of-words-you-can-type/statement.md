@@ -1,8 +1,12 @@
-A keyboard has some letter keys that no longer work. Every other key still works.
+Some letter keys on a keyboard are broken. All the other keys still work.
 
-You are given `text`, a sentence made of words. Words are separated by a single space, with no space at the start or the end. You are also given `broken_letters`, a string listing the letter keys that are broken. Each broken letter appears only once in it.
+You are given a sentence, `text`, and a string, `broken_letters`, that lists the broken keys. The words in `text` are separated by single spaces.
 
-A word can be typed only if none of its letters is a broken key. Return the number of words in `text` that can be typed in full. A word that appears more than once counts each time it appears.
+A word can be typed only if none of its letters is a broken key. Return how many words in `text` can be typed.
+
+<figure data-figure="question"></figure>
+
+If the same word appears more than once, count it each time. `broken_letters` may be empty, and then every word can be typed.
 
 ## Constraints
 

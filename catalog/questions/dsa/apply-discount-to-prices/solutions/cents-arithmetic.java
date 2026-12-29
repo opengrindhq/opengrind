@@ -1,12 +1,14 @@
 class Solution {
     public String discountPrices(String sentence, int discount) {
-        long keep = 100 - discount;
+        long keep = 100 - discount; // cents left of every dollar
         String[] words = sentence.split(" ", -1);
         for (int i = 0; i < words.length; i++) {
             String word = words[i];
             if (isPrice(word)) {
                 long cents = Long.parseLong(word.substring(1)) * keep;
-                words[i] = String.format("$%d.%02d", cents / 100, cents % 100);
+                long dollars = cents / 100;
+                long rest = cents % 100;
+                words[i] = "$" + dollars + (rest < 10 ? ".0" : ".") + rest;
             }
         }
         return String.join(" ", words);

@@ -1,6 +1,10 @@
-Given an array `arr` of `n` integers and a positive integer `k`, find the smallest sum of any `k` values that sit next to each other in the array.
+You are given an array of `n` integers, `arr`, and an integer `k`. A group is exactly `k` values that sit next to each other in the array.
 
-Return that smallest sum. The sum can be negative.
+Find the group with the smallest sum, and return that sum.
+
+<figure data-figure="question"></figure>
+
+The sum can be negative, and it may not fit in a 32-bit integer.
 
 ## Constraints
 

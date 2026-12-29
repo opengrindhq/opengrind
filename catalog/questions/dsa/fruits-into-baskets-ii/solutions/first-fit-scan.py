@@ -1,11 +1,15 @@
 def num_of_unplaced_fruits(fruits: list[int], baskets: list[int]) -> int:
     taken = [False] * len(baskets)
     unplaced = 0
-    for fruit in fruits:
+    for i, fruit in enumerate(fruits):
+        placed = False
         for j, capacity in enumerate(baskets):
-            if not taken[j] and capacity >= fruit:
+            free = not taken[j]
+            fits = capacity >= fruit
+            if free and fits:
                 taken[j] = True
+                placed = True
                 break
-        else:
+        if not placed:
             unplaced += 1
     return unplaced

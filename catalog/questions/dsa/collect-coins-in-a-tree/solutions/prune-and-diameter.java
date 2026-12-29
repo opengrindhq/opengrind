@@ -2,64 +2,65 @@ class Solution {
     public int collectCoins(int[] coins, int[][] edges) {
         int n = coins.length;
         boolean hasCoin = false;
-        for (int c : coins) {
-            if (c == 1) hasCoin = true;
+        for (int coin : coins) {
+            if (coin == 1) hasCoin = true;
         }
         if (!hasCoin) return 0;
         List<List<Integer>> adj = new ArrayList<>();
         for (int i = 0; i < n; i++) adj.add(new ArrayList<>());
-        int[] deg = new int[n];
         for (int[] e : edges) {
             adj.get(e[0]).add(e[1]);
             adj.get(e[1]).add(e[0]);
-            deg[e[0]]++;
-            deg[e[1]]++;
         }
-        boolean[] alive = new boolean[n];
-        Arrays.fill(alive, true);
+        int[] links = new int[n];
+        for (int node = 0; node < n; node++) links[node] = adj.get(node).size();
+        boolean[] kept = new boolean[n];
+        Arrays.fill(kept, true);
         Deque<Integer> stack = new ArrayDeque<>();
-        for (int i = 0; i < n; i++) {
-            if (deg[i] <= 1 && coins[i] == 0) stack.push(i);
+        for (int node = 0; node < n; node++) {
+            if (links[node] == 1 && coins[node] == 0) stack.push(node);
         }
         while (!stack.isEmpty()) {
-            int u = stack.pop();
-            alive[u] = false;
-            for (int v : adj.get(u)) {
-                if (alive[v]) {
-                    deg[v]--;
-                    if (deg[v] == 1 && coins[v] == 0) stack.push(v);
+            int leaf = stack.pop();
+            kept[leaf] = false;
+            for (int near : adj.get(leaf)) {
+                if (kept[near]) {
+                    links[near]--;
+                    if (links[near] == 1 && coins[near] == 0) stack.push(near);
                 }
             }
         }
-        int start = -1, count = 0;
-        for (int i = 0; i < n; i++) {
-            if (alive[i]) {
-                if (start < 0) start = i;
-                count++;
+        // What is left is the smallest connected part that holds every coin.
+        int edgesLeft = -1;
+        int first = -1;
+        for (int node = 0; node < n; node++) {
+            if (kept[node]) {
+                if (first < 0) first = node;
+                edgesLeft++;
             }
         }
-        int[] first = farthest(adj, alive, start, n);
-        int[] second = farthest(adj, alive, first[0], n);
-        return 2 * (count - 1) - second[1];
+        int end = farthest(adj, kept, first)[0];
+        int diameter = farthest(adj, kept, end)[1];
+        return 2 * edgesLeft - diameter;
     }
 
-    private int[] farthest(List<List<Integer>> adj, boolean[] alive, int src, int n) {
-        int[] dist = new int[n];
+    private int[] farthest(List<List<Integer>> adj, boolean[] kept, int start) {
+        int[] dist = new int[kept.length];
         Arrays.fill(dist, -1);
-        int[] queue = new int[n];
-        int head = 0, tail = 0;
-        queue[tail++] = src;
-        dist[src] = 0;
-        while (head < tail) {
-            int x = queue[head++];
-            for (int y : adj.get(x)) {
-                if (alive[y] && dist[y] < 0) {
-                    dist[y] = dist[x] + 1;
-                    queue[tail++] = y;
+        dist[start] = 0;
+        Deque<Integer> queue = new ArrayDeque<>();
+        queue.add(start);
+        int far = start;
+        while (!queue.isEmpty()) {
+            int node = queue.poll();
+            far = node;  // nearest nodes come first, so the last one taken is a farthest
+            for (int near : adj.get(node)) {
+                if (kept[near] && dist[near] < 0) {
+                    dist[near] = dist[node] + 1;
+                    queue.add(near);
                 }
             }
         }
-        int last = queue[tail - 1];
-        return new int[]{last, dist[last]};
+        return new int[]{far, dist[far]};
     }
 }

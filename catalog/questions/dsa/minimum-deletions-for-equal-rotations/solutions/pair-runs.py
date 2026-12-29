@@ -1,15 +1,19 @@
-from itertools import groupby
-
-DIGITS = "0123456789"
+from itertools import combinations
 
 
 def min_deletions(s: str) -> int:
-    best = max(s.count(d) for d in DIGITS)
-    for x in DIGITS:
-        for y in DIGITS:
-            if x < y:
-                drop = "".join(d for d in DIGITS if d != x and d != y)
-                kept = s.translate(str.maketrans("", "", drop))
-                runs = sum(1 for _ in groupby(kept))
-                best = max(best, runs - runs % 2)
-    return len(s) - best
+    digits = sorted(set(s))
+    best = max(s.count(d) for d in digits)    # one digit, repeated
+    for x, y in combinations(digits, 2):
+        places = [i for i, c in enumerate(s) if c == x or c == y]
+        turns = 0
+        last = ""
+        for i in places:
+            c = s[i]
+            if c != last:    # the other digit: it takes its turn
+                turns += 1
+                last = c
+        even = turns - turns % 2    # an odd length fails, so drop one
+        best = max(best, even)
+    fewest = len(s) - best
+    return fewest

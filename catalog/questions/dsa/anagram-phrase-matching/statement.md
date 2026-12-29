@@ -1,15 +1,20 @@
 You get a list of words and a list of phrases. Each phrase is itself a list of words.
 
-Two words are anagrams when one can be made by rearranging the letters of the other, so they use the same letters the same number of times. A word is an anagram of itself.
+Two words are anagrams when they use the same letters, each the same number of times. A word is an anagram of itself.
 
-For one phrase, look at its words one at a time. For each phrase word, choose one entry from the `words` list that is an anagram of it. Entries are counted by position, so a word that appears three times in the list gives three separate choices. The choices for different phrase words do not affect each other.
+To build a phrase, choose one entry of `words` for each of its words. The entry must be an anagram of that phrase word.
 
-The number of ways to build one phrase is the number of ways to make all of its choices. A phrase word with no anagram in the list gives zero ways for that phrase.
+- Entries are told apart by position. A word that appears three times in `words` gives three separate choices.
+- One entry may be used for more than one phrase word.
+- If a phrase word has no anagram in `words`, that phrase can be built in 0 ways.
 
-Return the total number of ways over all phrases, modulo 1000000007.
+<figure data-figure="question"></figure>
+
+Two ways to build a phrase are different when at least one of its words uses a different entry. Add up the number of ways over all the phrases, and return the total modulo `1000000007`.
 
 ## Constraints
+
 - `1 <= words.length <= 10^5`
-- every word in `words` and in `phrases` has 1 to 10 lowercase English letters
 - `1 <= phrases.length <= 10^4`
-- every phrase has 1 to 10 words
+- Every phrase has 1 to 10 words.
+- Every word in `words` and in `phrases` has 1 to 10 lowercase English letters.

@@ -16,23 +16,25 @@ public:
         int m = coords.size();
         vector<int> parent(m);
         for (int i = 0; i < m; i++) parent[i] = i;
-        auto findRoot = [&](int k) {
-            while (parent[k] != k) {
-                parent[k] = parent[parent[k]];
-                k = parent[k];
+        auto find = [&](int cell) {
+            while (parent[cell] != cell) {
+                parent[cell] = parent[parent[cell]];
+                cell = parent[cell];
             }
-            return k;
+            return cell;
         };
         vector<int> result(n);
         for (int day = 0; day < n; day++) {
-            int start = lower_bound(coords.begin(), coords.end(), intervals[day][0]) - coords.begin();
-            int end = lower_bound(coords.begin(), coords.end(), intervals[day][1]) - coords.begin();
+            int first = lower_bound(coords.begin(), coords.end(), intervals[day][0]) - coords.begin();
+            int last = lower_bound(coords.begin(), coords.end(), intervals[day][1]) - coords.begin();
             int total = 0;
-            int k = findRoot(start);
-            while (k < end) {
-                total += coords[k + 1] - coords[k];
-                parent[k] = k + 1;
-                k = findRoot(k + 1);
+            int k = find(first);
+            while (k < last) {
+                int gained = coords[k + 1] - coords[k];
+                total += gained;
+                int after = k + 1;
+                parent[k] = after;
+                k = find(after);
             }
             result[day] = total;
         }

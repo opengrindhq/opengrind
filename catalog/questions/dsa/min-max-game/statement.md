@@ -1,8 +1,15 @@
-You get a list of whole numbers. Its length is a power of 2.
+You get a list of positive integers, `nums`. Its length is a power of 2, and values may repeat.
 
-Shrink the list in rounds until one number is left. Each round cuts the list into neighbouring pairs: the first two numbers, then the next two, and so on. The round builds a new list half as long. Pair number `i`, counting from 0, leaves behind its smaller number when `i` is even, and its larger number when `i` is odd. The new list replaces the old one, and the next round starts from it.
+Play in rounds until one number is left. Each round cuts the current list into neighbouring pairs: the first two numbers, then the next two, and so on. Number the pairs from 0, starting again in each round.
 
-Return the single number that is left at the end. A list that starts with one number is already finished.
+- An even-numbered pair keeps its smaller number.
+- An odd-numbered pair keeps its larger number.
+
+The kept numbers, in the same order, are the list for the next round.
+
+<figure data-figure="question"></figure>
+
+Return the last number left. If `nums` starts with one number, return that number.
 
 ## Constraints
 

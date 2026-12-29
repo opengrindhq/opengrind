@@ -1,8 +1,10 @@
-You are given an array of positive integers `nums`.
+You are given an array of positive integers `nums`. Values may repeat.
 
-The greatest proper divisor of `x` is the largest divisor of `x` that is smaller than `x`. In one operation you pick any element `x` and replace it with `x` divided by its greatest proper divisor. The number 1 has no proper divisor, so it can't be operated on.
+The greatest proper divisor of `x` is the largest divisor of `x` that is smaller than `x`. In one operation, pick any element `x` and replace it with `x` divided by its greatest proper divisor. For example, 8 becomes 8 / 4 = 2. The number 1 has no proper divisor, so you can't pick it.
 
-You may run operations as many times as you like, on any elements. Return the fewest operations that leave the array non-decreasing, meaning each element is at most the element after it. If no number of operations can do that, return `-1`.
+<figure data-figure="question"></figure>
+
+You may use any number of operations, on any elements, and pick the same element more than once. Return the fewest operations that make the array non-decreasing, meaning each element is at most the one after it. If that is impossible, return `-1`.
 
 ## Constraints
 

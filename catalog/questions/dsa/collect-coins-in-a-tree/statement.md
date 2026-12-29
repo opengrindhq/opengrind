@@ -1,8 +1,10 @@
-You are given a tree with `n` nodes, numbered from `0` to `n - 1`. Some nodes hold a coin: `coins[i]` is `1` if node `i` holds a coin and `0` if it does not. The tree is given by `edges`, where each pair `[u, v]` is a path between nodes `u` and `v`.
+You are given a tree of `n` nodes, numbered from `0` to `n - 1`. `coins[i]` is `1` if node `i` holds a coin, and `0` if it doesn't. Each pair `[u, v]` in `edges` joins nodes `u` and `v`, and you can cross it in either direction.
 
-You may start at any node. Each move walks along one edge and costs one operation. Visit every node that holds a coin. You do not have to end where you started.
+Start at any node. Each move crosses one edge, and you may cross an edge more than once. Visit every node that holds a coin; a coin on the node you start from counts as visited. You may stop at any node.
 
-Return the fewest operations needed to visit every coin node.
+<figure data-figure="question"></figure>
+
+Return the fewest moves needed. If no node holds a coin, return `0`.
 
 ## Constraints
 

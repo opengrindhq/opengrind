@@ -6,4 +6,8 @@ def sum_four_divisors(nums: list[int]) -> int:
         for multiple in range(d, limit + 1, d):
             divisor_count[multiple] += 1
             divisor_sum[multiple] += d
-    return sum(divisor_sum[value] for value in nums if divisor_count[value] == 4)
+    total = 0
+    for value in nums:
+        if divisor_count[value] == 4:
+            total += divisor_sum[value]
+    return total

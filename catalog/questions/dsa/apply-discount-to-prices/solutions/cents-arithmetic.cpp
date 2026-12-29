@@ -6,18 +6,16 @@ using namespace std;
 class Solution {
 public:
     string discountPrices(string sentence, int discount) {
-        long long keep = 100 - discount;
+        long long keep = 100 - discount;  // cents left of every dollar
         istringstream in(sentence);
         string word, result;
-        bool first = true;
         while (in >> word) {
-            if (!first) result += ' ';
-            first = false;
+            if (!result.empty()) result += ' ';
             if (isPrice(word)) {
                 long long cents = stoll(word.substr(1)) * keep;
-                string digits = to_string(cents % 100);
-                if (digits.size() < 2) digits = "0" + digits;
-                result += "$" + to_string(cents / 100) + "." + digits;
+                long long dollars = cents / 100;
+                long long rest = cents % 100;
+                result += "$" + to_string(dollars) + (rest < 10 ? ".0" : ".") + to_string(rest);
             } else {
                 result += word;
             }

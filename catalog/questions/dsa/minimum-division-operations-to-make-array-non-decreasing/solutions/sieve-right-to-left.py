@@ -3,18 +3,23 @@ from math import isqrt
 
 def min_operations(nums):
     top = max(nums)
-    # spf[x] is the smallest prime factor of x; primes and 1 map to themselves.
+    root = isqrt(top)
+    # spf[v] is the smallest prime factor of v; primes and 1 map to themselves.
     spf = list(range(top + 1))
-    for p in range(isqrt(top), 1, -1):
-        spf[p * p::p] = [p] * len(range(p * p, top + 1, p))
+    # Largest p first, so the smallest factor is written last and stays.
+    for p in range(root, 1, -1):
+        square = p * p
+        spf[square::p] = [p] * len(range(square, top + 1, p))
     ops = 0
-    nxt = top
-    for x in reversed(nums):
-        if x <= nxt:
-            nxt = x
-        elif spf[x] <= nxt:
+    limit = top
+    for i in range(len(nums) - 1, -1, -1):
+        x = nums[i]
+        small = spf[x]
+        if x <= limit:
+            limit = x
+        elif small <= limit:
             ops += 1
-            nxt = spf[x]
+            limit = small
         else:
             return -1
     return ops

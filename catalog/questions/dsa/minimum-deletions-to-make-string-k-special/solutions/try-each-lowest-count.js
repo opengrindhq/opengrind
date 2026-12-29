@@ -11,11 +11,17 @@ function minimumDeletions(word, k) {
     let best = word.length;
     for (const low of freq) {
         if (low === 0) continue;
-        let cost = 0;
+        const cap = low + k; // the most copies any letter may keep
+        let removed = 0;
+        let trimmed = 0;
         for (const c of freq) {
-            if (c === 0) continue;
-            cost += c < low ? c : Math.max(0, c - low - k);
+            if (c < low) {
+                removed += c; // too rare to keep: delete the whole letter
+            } else {
+                trimmed += Math.max(0, c - cap); // trim down to the cap
+            }
         }
+        const cost = removed + trimmed;
         best = Math.min(best, cost);
     }
     return best;

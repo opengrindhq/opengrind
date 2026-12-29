@@ -1,7 +1,11 @@
 def sum_four_divisors(nums: list[int]) -> int:
     total = 0
     for value in nums:
-        divisors = [d for d in range(1, value + 1) if value % d == 0]
+        divisors = []
+        for d in range(1, value + 1):
+            if value % d == 0:
+                divisors.append(d)
+        divisor_sum = sum(divisors)
         if len(divisors) == 4:
-            total += sum(divisors)
+            total += divisor_sum
     return total

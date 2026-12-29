@@ -3,20 +3,22 @@ def paint_new_area(intervals: list[list[int]]) -> list[int]:
     index = {v: i for i, v in enumerate(coords)}
     parent = list(range(len(coords)))
 
-    def find(k: int) -> int:
-        while parent[k] != k:
-            parent[k] = parent[parent[k]]
-            k = parent[k]
-        return k
+    def find(cell: int) -> int:
+        while parent[cell] != cell:
+            parent[cell] = parent[parent[cell]]
+            cell = parent[cell]
+        return cell
 
     result = []
-    for start, end in intervals:
+    for day, (start, end) in enumerate(intervals):
+        first, last = index[start], index[end]
         total = 0
-        last = index[end]
-        k = find(index[start])
+        k = find(first)
         while k < last:
-            total += coords[k + 1] - coords[k]
-            parent[k] = k + 1
-            k = find(k + 1)
+            gained = coords[k + 1] - coords[k]
+            total += gained
+            after = k + 1
+            parent[k] = after
+            k = find(after)
         result.append(total)
     return result

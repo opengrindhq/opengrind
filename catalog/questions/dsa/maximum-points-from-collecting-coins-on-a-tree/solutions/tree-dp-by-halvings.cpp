@@ -29,21 +29,26 @@ public:
             }
         }
 
+        // Coins are at most 10^4 < 2^14, so after 14 halvings a node holds nothing and the cap is exact.
         const int LEVELS = 15;
         vector<array<long long, LEVELS>> total(n);
         long long answer = 0;
         for (int i = n - 1; i >= 0; i--) {
             int v = order[i];
-            array<long long, LEVELS> row{};
+            auto& below = total[v];
+            // Each array has one entry for every number of halvings d above v.
+            array<long long, LEVELS> left{}, first{}, second{}, best{};
             for (int d = 0; d < LEVELS; d++) {
-                long long cur = coins[v] >> d;
-                long long keep = cur - k + total[v][d];
-                long long halve = (cur >> 1) + total[v][min(d + 1, LEVELS - 1)];
-                row[d] = max(keep, halve);
+                left[d] = coins[v] >> d;
+                first[d] = left[d] - k + below[d];
+                second[d] = (left[d] >> 1) + below[min(d + 1, LEVELS - 1)];
+                best[d] = max(first[d], second[d]);
             }
-            if (v == 0) answer = row[0];
-            if (parent[v] >= 0)
-                for (int d = 0; d < LEVELS; d++) total[parent[v]][d] += row[d];
+            if (v == 0) answer = best[0];
+            if (parent[v] >= 0) {
+                auto& up = total[parent[v]];
+                for (int d = 0; d < LEVELS; d++) up[d] += best[d];
+            }
         }
         return (int)answer;
     }

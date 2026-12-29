@@ -1,45 +1,28 @@
 function maximumScore(grid) {
     const n = grid.length;
-    // prefix[c][r] is the sum of grid[0..r-1][c], the cells of column c above row r.
-    const prefix = [];
-    for (let c = 0; c < n; c++) {
-        const sums = [0];
-        for (let r = 0; r < n; r++) sums.push(sums[r] + grid[r][c]);
-        prefix.push(sums);
-    }
     const NEG = -Infinity;
     // best[b][a]: the best total so far, where column c is painted to height b and column c - 1 to height a.
-    let best = Array.from({ length: n + 1 }, () => new Array(n + 1).fill(NEG));
-    for (let b = 0; b <= n; b++) best[b][0] = 0;
+    // Columns before c - 1 are already scored. Heights run from 0 (nothing painted) to n (all painted).
+    let best = Array.from({ length: n + 1 }, () => [0, ...new Array(n).fill(NEG)]);
     for (let c = 0; c < n; c++) {
-        const pc = prefix[c];
-        const nxt = Array.from({ length: n + 1 }, () => new Array(n + 1).fill(NEG));
+        // prefix[r] is the sum of grid[0..r-1][c], the cells of column c above row r.
+        const prefix = [0];
+        for (let r = 0; r < n; r++) prefix.push(prefix[r] + grid[r][c]);
+        const nxt = Array.from({ length: n + 1 }, () => new Array(n + 1).fill(0));
         for (let b = 0; b <= n; b++) {
             const row = best[b];
-            // Column c's white cells from row b up to max(a, d) score, with a the left height and d the right.
-            const suffix = new Array(n + 2).fill(NEG);
-            for (let a = n; a >= 0; a--) {
-                let v = row[a];
-                if (v > NEG) {
-                    if (a > b) v += pc[a] - pc[b];
-                    suffix[a] = Math.max(suffix[a + 1], v);
-                } else {
-                    suffix[a] = suffix[a + 1];
-                }
-            }
-            let run = NEG;
-            for (let d = 0; d <= n; d++) {
-                if (row[d] > run) run = row[d];
-                let value = NEG;
-                if (run > NEG) value = run + (d > b ? pc[d] - pc[b] : 0);
-                if (suffix[d + 1] > value) value = suffix[d + 1];
-                nxt[d][b] = value;
-            }
+            // gain[h]: what column c scores when its taller neighbour has height h, its white cells from row b to h - 1.
+            const gain = prefix.map((total) => Math.max(0, total - prefix[b]));
+            // shorter[d]: the best total before column c over left heights a <= d. The right height d decides the gain.
+            const shorter = row.slice();
+            for (let d = 1; d <= n; d++) shorter[d] = Math.max(shorter[d - 1], row[d]);
+            // taller[d + 1]: the best total with column c, over left heights a > d. The left height decides the gain.
+            const taller = new Array(n + 2).fill(NEG);
+            for (let a = n; a >= 0; a--) taller[a] = Math.max(taller[a + 1], row[a] + gain[a]);
+            for (let d = 0; d <= n; d++) nxt[d][b] = Math.max(shorter[d] + gain[d], taller[d + 1]);
         }
         best = nxt;
     }
-    // After the last column the current height must be 0, the empty column past the grid.
-    let answer = 0;
-    for (let a = 0; a <= n; a++) answer = Math.max(answer, best[0][a]);
-    return answer;
+    // The empty column past the grid can't be painted, so only next height 0 counts.
+    return Math.max(...best[0]);
 }

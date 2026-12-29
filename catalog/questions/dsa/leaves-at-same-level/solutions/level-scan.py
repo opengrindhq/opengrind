@@ -1,13 +1,17 @@
 def leaves_same_level(values: list[int]) -> bool:
     n = len(values)
     reals = [j for j in range(n) if values[j] != -1]
-    depth = [0] * n
+    depth = [0]
     for k in range(1, len(reals)):
         j = reals[k]
-        depth[j] = depth[reals[(j - 1) // 2]] + 1
+        parent = (j - 1) // 2
+        depth.append(depth[parent] + 1)
     leaf_depths = set()
-    for k, j in enumerate(reals):
+    for k in range(len(reals)):
         left, right = 2 * k + 1, 2 * k + 2
-        if (left >= n or values[left] == -1) and (right >= n or values[right] == -1):
-            leaf_depths.add(depth[j])
+        no_left = left >= n or values[left] == -1
+        no_right = right >= n or values[right] == -1
+        is_leaf = no_left and no_right
+        if is_leaf:
+            leaf_depths.add(depth[k])
     return len(leaf_depths) == 1

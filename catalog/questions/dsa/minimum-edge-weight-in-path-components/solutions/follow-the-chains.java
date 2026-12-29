@@ -14,7 +14,8 @@ class Solution {
             if (nxt[start] == -1 || hasIn[start]) continue;
             int node = start, low = wt[start];
             while (nxt[node] != -1) {
-                low = Math.min(low, wt[node]);
+                int toll = wt[node];
+                low = Math.min(low, toll);
                 node = nxt[node];
             }
             result.add(new int[]{start, node, low});

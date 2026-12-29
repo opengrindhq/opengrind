@@ -1,10 +1,12 @@
-You have a list of fruit types, where each entry is the quantity of that type, and a list of baskets, where each entry is a capacity. A basket holds at most one fruit type, and a fruit type needs a basket with at least its quantity of room.
+You are given two lists of positive integers of the same length. `fruits[i]` is the quantity of the `i`-th fruit type, and `baskets[j]` is the capacity of the `j`-th basket. Quantities may repeat, and so may capacities.
 
-Process the fruit types from left to right. Each one goes into the leftmost basket that is still empty and has a capacity of at least its quantity. A fruit type with no such basket stays unplaced.
+Place the fruit types one at a time, from left to right. Each goes into the leftmost empty basket whose capacity is at least its quantity. A basket holds only one fruit type, even if there is room to spare. A fruit type with no such basket stays unplaced.
 
-Return the number of fruit types that stay unplaced.
+Return how many fruit types stay unplaced.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= fruits.length == baskets.length <= 100`
-- `1 <= fruits[i], baskets[i] <= 1000`
+- `1 <= fruits[i], baskets[j] <= 1000`

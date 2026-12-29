@@ -5,6 +5,9 @@ def count_collisions(directions):
         left += 1
     while right > left and directions[right - 1] == "R":
         right -= 1
-    middle = directions[left:right]
-    # Every moving car left in the middle takes part in exactly one collision.
-    return len(middle) - middle.count("S")
+    # Every moving car left in the middle crashes once, stops, and adds 1.
+    count = 0
+    for i in range(left, right):
+        if directions[i] != "S":
+            count += 1
+    return count

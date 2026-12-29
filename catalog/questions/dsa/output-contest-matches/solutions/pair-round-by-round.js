@@ -1,11 +1,15 @@
 function contestBracket(n) {
-    let teams = [];
-    for (let i = 1; i <= n; i++) teams.push(String(i));
-    while (teams.length > 1) {
-        const m = teams.length;
-        const next = [];
-        for (let i = 0; i < m / 2; i++) next.push(`(${teams[i]},${teams[m - 1 - i]})`);
-        teams = next;
+    let units = [];
+    for (let team = 1; team <= n; team++) units.push(String(team));
+    while (units.length > 1) {
+        const m = units.length;
+        const matches = [];
+        for (let i = 0; i < m / 2; i++) {
+            const j = m - 1 - i;
+            const match = `(${units[i]},${units[j]})`;
+            matches.push(match);
+        }
+        units = matches;
     }
-    return teams[0];
+    return units[0];
 }

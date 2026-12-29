@@ -1,9 +1,7 @@
 def shift_string(s: str, shifts: list[list[int]]) -> str:
+    n = len(s)
     for direction, amount in shifts:
-        n = len(s)
-        k = amount % n
-        if direction == 1:
-            s = s[n - k:] + s[:n - k]
-        else:
-            s = s[k:] + s[:k]
+        k = amount % n  # full turns change nothing
+        cut = n - k if direction == 1 else k
+        s = s[cut:] + s[:cut]
     return s

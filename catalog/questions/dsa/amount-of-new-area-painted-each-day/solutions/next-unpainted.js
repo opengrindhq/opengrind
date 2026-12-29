@@ -9,22 +9,25 @@ function paintNewArea(intervals) {
     const coords = pts.filter((v, i) => i === 0 || v !== pts[i - 1]);
     const index = new Map(coords.map((v, i) => [v, i]));
     const parent = Array.from({length: coords.length}, (_, i) => i);
-    const find = (k) => {
-        while (parent[k] !== k) {
-            parent[k] = parent[parent[k]];
-            k = parent[k];
+    const find = (cell) => {
+        while (parent[cell] !== cell) {
+            parent[cell] = parent[parent[cell]];
+            cell = parent[cell];
         }
-        return k;
+        return cell;
     };
     const result = [];
     for (const [start, end] of intervals) {
+        const first = index.get(start);
         const last = index.get(end);
         let total = 0;
-        let k = find(index.get(start));
+        let k = find(first);
         while (k < last) {
-            total += coords[k + 1] - coords[k];
-            parent[k] = k + 1;
-            k = find(k + 1);
+            const gained = coords[k + 1] - coords[k];
+            total += gained;
+            const after = k + 1;
+            parent[k] = after;
+            k = find(after);
         }
         result.push(total);
     }

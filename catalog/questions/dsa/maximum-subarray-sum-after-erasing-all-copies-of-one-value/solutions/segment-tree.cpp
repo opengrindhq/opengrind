@@ -16,7 +16,8 @@ public:
             total[i] = total[l] + total[r];
             pre[i] = max(pre[l], total[l] + pre[r]);
             suf[i] = max(suf[r], total[r] + suf[l]);
-            best[i] = max(max(best[l], best[r]), suf[l] + pre[r]);
+            long long inside = max(best[l], best[r]), crossing = suf[l] + pre[r];
+            best[i] = max(inside, crossing);
         };
         auto setLeaf = [&](int i, long long value, bool present) {
             int j = size + i;

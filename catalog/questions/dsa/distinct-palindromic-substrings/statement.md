@@ -1,8 +1,10 @@
-Given a string `s` of lowercase letters, return every distinct palindromic substring of `s` as a list of strings.
+You are given a string `s` of lowercase letters. Return every distinct palindromic substring of `s`, as a list of strings.
 
-A substring is a contiguous piece of `s`. A palindrome reads the same forwards and backwards, so a single letter counts as a palindrome. If the same palindrome appears in several places, it appears only once in the result.
+A substring is a run of neighbouring letters. A palindrome reads the same forwards and backwards, so a single letter is one. List a palindrome once, even if it appears at several places.
 
-Sort the result in ordinary dictionary order, so a shorter word that is a prefix of a longer one comes first.
+<figure data-figure="question"></figure>
+
+Return the list in dictionary order. A word that starts a longer word comes before it: `a`, then `aa`, then `aba`, then `b`.
 
 ## Constraints
 

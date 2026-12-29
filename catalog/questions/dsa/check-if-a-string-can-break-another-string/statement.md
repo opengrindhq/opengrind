@@ -1,8 +1,10 @@
 You are given two strings, `s1` and `s2`, of the same length.
 
-Either string may be rearranged into any order of its letters. Say that a string `x` can break a string `y` (both of the same length) when, comparing them position by position in alphabetical order, every letter of `x` is at least as late in the alphabet as the letter of `y` at that position.
+A string `x` breaks a string `y` of the same length when, at every position, the letter of `x` is the same as the letter of `y` or later in the alphabet.
 
-Return `true` if some rearrangement of `s1` can break some rearrangement of `s2`, or some rearrangement of `s2` can break some rearrangement of `s1`. Otherwise return `false`.
+You may rearrange the letters of either string in any way. Return `true` if some rearrangement of `s1` breaks some rearrangement of `s2`, or some rearrangement of `s2` breaks some rearrangement of `s1`. Otherwise return `false`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -8,8 +8,10 @@ public:
         vector<TreeNode*> nodes(n);
         for (int i = 0; i < n; i++) nodes[i] = new TreeNode(values[i]);
         for (int i = 0; i < n; i++) {
-            if (2 * i + 1 < n) nodes[i]->left = nodes[2 * i + 1];
-            if (2 * i + 2 < n) nodes[i]->right = nodes[2 * i + 2];
+            int left = 2 * i + 1;  // position i's children, when those positions exist
+            int right = 2 * i + 2;
+            if (left < n) nodes[i]->left = nodes[left];
+            if (right < n) nodes[i]->right = nodes[right];
         }
         return nodes[0];
     }

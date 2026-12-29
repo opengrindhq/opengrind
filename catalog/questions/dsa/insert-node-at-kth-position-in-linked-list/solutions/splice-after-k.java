@@ -3,7 +3,7 @@ class Solution {
         ListNode dummy = new ListNode(0);
         dummy.next = head;
         ListNode prev = dummy;
-        for (int i = 0; i < k; i++) prev = prev.next;
+        for (int step = 1; step <= k; step++) prev = prev.next;
         ListNode node = new ListNode(value);
         node.next = prev.next;
         prev.next = node;

@@ -4,4 +4,9 @@ def minimum_deletions(word: str, k: int) -> int:
     for ch in word:
         freq[ch] = freq.get(ch, 0) + 1
     low = min(freq.values())
-    return sum(max(0, c - low - k) for c in freq.values())
+    cap = low + k
+    cost = 0
+    for letter, count in freq.items():
+        cut = max(0, count - cap)
+        cost += cut
+    return cost

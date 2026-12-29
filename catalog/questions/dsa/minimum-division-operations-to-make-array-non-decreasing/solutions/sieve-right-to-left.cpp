@@ -6,21 +6,25 @@ class Solution {
 public:
     int minOperations(vector<int>& nums) {
         int top = *max_element(nums.begin(), nums.end());
-        // spf[x] is the smallest prime factor of x; primes and 1 map to themselves.
+        // spf[v] is the smallest prime factor of v; primes and 1 map to themselves.
         vector<int> spf(top + 1);
-        for (int x = 0; x <= top; x++) spf[x] = x;
+        for (int v = 0; v <= top; v++) spf[v] = v;
         int root = 1;
         while ((root + 1) * (root + 1) <= top) root++;
-        for (int p = root; p >= 2; p--)
-            for (int j = p * p; j <= top; j += p) spf[j] = p;
-        int ops = 0, nxt = top;
+        // Largest p first, so the smallest factor is written last and stays.
+        for (int p = root; p >= 2; p--) {
+            int square = p * p;
+            for (int j = square; j <= top; j += p) spf[j] = p;
+        }
+        int ops = 0, limit = top;
         for (int i = (int)nums.size() - 1; i >= 0; i--) {
             int x = nums[i];
-            if (x <= nxt) {
-                nxt = x;
-            } else if (spf[x] <= nxt) {
+            int small = spf[x];
+            if (x <= limit) {
+                limit = x;
+            } else if (small <= limit) {
                 ops++;
-                nxt = spf[x];
+                limit = small;
             } else {
                 return -1;
             }

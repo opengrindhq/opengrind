@@ -3,7 +3,12 @@ def max_coin_value(coin: int) -> int:
 
     def best(v: int) -> int:
         if v not in memo:
-            memo[v] = max(v, best(v // 2) + best(v // 3) + best(v // 4))
+            half, third, quarter = v // 2, v // 3, v // 4
+            from_half = best(half)
+            from_third = best(third)
+            from_quarter = best(quarter)
+            exchanged = from_half + from_third + from_quarter
+            memo[v] = max(v, exchanged)
         return memo[v]
 
     return best(coin)

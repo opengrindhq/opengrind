@@ -1,8 +1,10 @@
-You have two arrays, `nums1` and `nums2`, of the same length `n`. Positions are numbered from 0.
+You have two integer arrays, `nums1` and `nums2`, of the same length `n`. Positions are numbered from 0, and values may repeat.
 
-You may make one swap or none. A swap picks two positions `left` and `right`, with `left <= right`, and exchanges the values in every position from `left` to `right`, inclusive, between the two arrays. The positions in the chosen stretch must be next to each other, with no gaps.
+You may make one swap, or none. To swap, pick a stretch: one or more positions next to each other. At every position in the stretch, `nums1` and `nums2` trade their values.
 
-After the swap (or without one), the score is the larger of the two arrays' sums.
+The score is the larger of the two arrays' sums after that.
+
+<figure data-figure="question"></figure>
 
 Return the largest score you can reach.
 

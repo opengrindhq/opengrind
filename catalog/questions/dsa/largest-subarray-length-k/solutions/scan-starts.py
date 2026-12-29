@@ -1,7 +1,8 @@
 def largest_subarray(nums: list[int], k: int) -> list[int]:
-    n = len(nums)
+    last = len(nums) - k  # the last start with room for k numbers
     best = 0
-    for i in range(1, n - k + 1):
-        if nums[i] > nums[best]:
-            best = i
+    for start in range(1, last + 1):
+        # No value repeats, so the first numbers of two windows always differ.
+        if nums[start] > nums[best]:
+            best = start
     return nums[best:best + k]

@@ -4,13 +4,14 @@
  */
 function numSpecialEquivGroups(words) {
     const keys = new Set();
-    for (const w of words) {
+    for (const word of words) {
         const even = [];
         const odd = [];
-        for (let i = 0; i < w.length; i++) {
-            (i % 2 === 0 ? even : odd).push(w[i]);
+        for (let i = 0; i < word.length; i++) {
+            (i % 2 === 0 ? even : odd).push(word[i]);
         }
-        keys.add(even.sort().join("") + "|" + odd.sort().join(""));
+        const key = even.sort().join("") + "|" + odd.sort().join("");
+        keys.add(key);
     }
     return keys.size;
 }
