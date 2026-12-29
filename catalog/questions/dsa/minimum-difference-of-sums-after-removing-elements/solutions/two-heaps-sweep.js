@@ -40,25 +40,35 @@ class MinHeap {
 
 function minimumDifference(nums) {
     const n = nums.length / 3;
+    // A cut k puts the first k values on its left and the rest on its right, for k from n to 2n.
+    // left[k]: sum of the n smallest values before the cut.
     const left = new Array(2 * n + 1).fill(0);
-    const keep = new MinHeap(nums.slice(0, n).map((x) => -x));
-    let total = nums.slice(0, n).reduce((s, x) => s + x, 0);
-    left[n] = total;
-    for (let k = n; k < 2 * n; k++) {
-        keep.push(-nums[k]);
-        total += nums[k] + keep.pop();
-        left[k + 1] = total;
+    const keep = new MinHeap(nums.slice(0, n).map((x) => -x)); // negated, so the largest value held is in front
+    let low = nums.slice(0, n).reduce((s, x) => s + x, 0);
+    left[n] = low;
+    for (let k = n + 1; k <= 2 * n; k++) {
+        const value = nums[k - 1];
+        keep.push(-value);
+        const dropped = -keep.pop();
+        low += value - dropped;
+        left[k] = low;
     }
+    // right[k]: sum of the n largest values after the cut.
     const right = new Array(2 * n + 1).fill(0);
     const big = new MinHeap(nums.slice(2 * n));
-    total = nums.slice(2 * n).reduce((s, x) => s + x, 0);
-    right[2 * n] = total;
+    let high = nums.slice(2 * n).reduce((s, x) => s + x, 0);
+    right[2 * n] = high;
     for (let k = 2 * n - 1; k >= n; k--) {
-        big.push(nums[k]);
-        total += nums[k] - big.pop();
-        right[k] = total;
+        const value = nums[k];
+        big.push(value);
+        const dropped = big.pop();
+        high += value - dropped;
+        right[k] = high;
     }
     let best = Infinity;
-    for (let k = n; k <= 2 * n; k++) best = Math.min(best, left[k] - right[k]);
+    for (let k = n; k <= 2 * n; k++) {
+        const gap = left[k] - right[k];
+        best = Math.min(best, gap);
+    }
     return best;
 }
