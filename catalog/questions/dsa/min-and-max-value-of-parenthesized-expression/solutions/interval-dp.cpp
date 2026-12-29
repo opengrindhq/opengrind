@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <initializer_list>
 #include <limits>
 #include <string>
 #include <vector>
@@ -10,23 +9,27 @@ public:
     vector<long long> minAndMax(string exp) {
         int n = (exp.size() + 1) / 2;
         vector<vector<long long>> low(n, vector<long long>(n, 0)), high(n, vector<long long>(n, 0));
-        for (int i = 0; i < n; i++) low[i][i] = high[i][i] = exp[2 * i] - '0';
-        for (int length = 2; length <= n; length++) {
-            for (int i = 0; i + length - 1 < n; i++) {
-                int j = i + length - 1;
-                long long lo = numeric_limits<long long>::max();
-                long long hi = numeric_limits<long long>::min();
+        for (int d = 0; d < n; d++) low[d][d] = high[d][d] = exp[2 * d] - '0';
+        for (int size = 2; size <= n; size++) {
+            for (int i = 0; i + size - 1 < n; i++) {
+                int j = i + size - 1;
+                long long least = numeric_limits<long long>::max();
+                long long greatest = numeric_limits<long long>::min();
                 for (int k = i; k < j; k++) {
                     char op = exp[2 * k + 1];
-                    for (long long a : {low[i][k], high[i][k]})
-                        for (long long b : {low[k + 1][j], high[k + 1][j]}) {
-                            long long v = op == '+' ? a + b : a * b;
-                            lo = min(lo, v);
-                            hi = max(hi, v);
-                        }
+                    long long leftLow = low[i][k], leftHigh = high[i][k];
+                    long long rightLow = low[k + 1][j], rightHigh = high[k + 1][j];
+                    vector<long long> values;
+                    for (long long a : {leftLow, leftHigh})
+                        for (long long b : {rightLow, rightHigh})
+                            values.push_back(op == '+' ? a + b : a * b);
+                    long long splitLow = *min_element(values.begin(), values.end());
+                    long long splitHigh = *max_element(values.begin(), values.end());
+                    least = min(least, splitLow);
+                    greatest = max(greatest, splitHigh);
                 }
-                low[i][j] = lo;
-                high[i][j] = hi;
+                low[i][j] = least;
+                high[i][j] = greatest;
             }
         }
         return {low[0][n - 1], high[0][n - 1]};
