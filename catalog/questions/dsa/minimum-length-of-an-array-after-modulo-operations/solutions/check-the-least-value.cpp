@@ -8,10 +8,12 @@ public:
         int least = *min_element(nums.begin(), nums.end());
         int copies = 0;
         for (int x : nums) {
-            // A value that leaves a remainder can keep shrinking the list until one value is left.
-            if (x % least != 0) return 1;
+            int left = x % least;
+            // A remainder is less than every value here, so it can clear the whole list by itself.
+            if (left != 0) return 1;
             if (x == least) copies++;
         }
+        // Every value is a multiple of the least one, so only its copies matter: they pair up.
         return (copies + 1) / 2;
     }
 };
