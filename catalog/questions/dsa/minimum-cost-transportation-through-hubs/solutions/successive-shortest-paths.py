@@ -1,3 +1,6 @@
+from collections import deque
+
+
 def min_transport_cost(supply, demand, hub_capacity, to_hub, from_hub):
     n, h, m = len(supply), len(hub_capacity), len(demand)
     N = 2 + n + 2 * h + m
@@ -20,8 +23,9 @@ def min_transport_cost(supply, demand, hub_capacity, to_hub, from_hub):
     while flow < need:
         # Bellman-Ford with a queue: dist[v] is the least cost found to reach v, and prev[v] the link that reached it.
         dist, prev = {S: 0}, {}
-        queue, waiting = [S], {S}
-        for u in queue:
+        queue, waiting = deque([S]), {S}
+        while queue:
+            u = queue.popleft()
             waiting.remove(u)
             closer = {e[0]: e for e in graph[u] if e[2] > 0 and dist[u] + e[3] < dist.get(e[0], INF)}
             dist.update({v: dist[u] + e[3] for v, e in closer.items()})

@@ -2,10 +2,10 @@ function minTransportCost(supply, demand, hubCapacity, toHub, fromHub) {
   const n = supply.length, h = hubCapacity.length, m = demand.length;
   const N = 2 + n + 2 * h + m, S = 0, T = N - 1;
   const BIG = 1e15, INF = 1e18;
-  const g = Array.from({ length: N }, () => []);
+  const graph = Array.from({ length: N }, () => []);
   const add = (u, v, cap, cost) => {
-    g[u].push({ to: v, rev: g[v].length, cap: cap, cost: cost });
-    g[v].push({ to: u, rev: g[u].length - 1, cap: 0, cost: -cost });
+    graph[u].push({ to: v, rev: graph[v].length, cap: cap, cost: cost });
+    graph[v].push({ to: u, rev: graph[u].length - 1, cap: 0, cost: -cost });
   };
   for (let i = 0; i < n; i++) {
     add(S, 1 + i, supply[i], 0);
@@ -31,8 +31,8 @@ function minTransportCost(supply, demand, hubCapacity, toHub, fromHub) {
     while (head < q.length) {
       const u = q[head++];
       inq[u] = false;
-      for (let e = 0; e < g[u].length; e++) {
-        const ed = g[u][e];
+      for (let e = 0; e < graph[u].length; e++) {
+        const ed = graph[u][e];
         if (ed.cap > 0 && dist[u] + ed.cost < dist[ed.to]) {
           dist[ed.to] = dist[u] + ed.cost;
           pv[ed.to] = u;
@@ -47,11 +47,11 @@ function minTransportCost(supply, demand, hubCapacity, toHub, fromHub) {
     const price = dist[T];
     if (price >= INF) break;
     let push = need - flow;
-    for (let v = T; v !== S; v = pv[v]) push = Math.min(push, g[pv[v]][pe[v]].cap);
+    for (let v = T; v !== S; v = pv[v]) push = Math.min(push, graph[pv[v]][pe[v]].cap);
     for (let v = T; v !== S; v = pv[v]) {
-      const ed = g[pv[v]][pe[v]];
+      const ed = graph[pv[v]][pe[v]];
       ed.cap -= push;
-      g[v][ed.rev].cap += push;
+      graph[v][ed.rev].cap += push;
     }
     flow += push;
     total += push * price;
