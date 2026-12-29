@@ -4,7 +4,8 @@ def closest_target(words: list[str], target: str, start_index: int) -> int:
     for i, word in enumerate(words):
         if word == target:
             gap = abs(i - start_index)
-            d = min(gap, n - gap)
+            around = n - gap
+            d = min(gap, around)
             if best == -1 or d < best:
                 best = d
     return best
