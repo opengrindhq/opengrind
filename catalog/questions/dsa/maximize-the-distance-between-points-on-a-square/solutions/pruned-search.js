@@ -4,17 +4,19 @@ function maxMinDistance(side, points, k) {
   let best = 0;
   const chosen = [];
   function search(start, current) {
-    if (chosen.length === k) {
+    const size = chosen.length;
+    if (size === k) {
       best = Math.max(best, current);
       return;
     }
     for (let i = start; i < n; i++) {
-      if (n - i < k - chosen.length) break;
-      let next = current;
-      for (const j of chosen) next = Math.min(next, dist[i][j]);
-      if (next <= best) continue;
+      if (n - i < k - size) break; // too few points left to fill the set
+      let closest = Infinity;
+      for (const j of chosen) closest = Math.min(closest, dist[i][j]);
+      const score = Math.min(current, closest);
+      if (score <= best) continue; // more points can't raise this score
       chosen.push(i);
-      search(i + 1, next);
+      search(i + 1, score);
       chosen.pop();
     }
   }

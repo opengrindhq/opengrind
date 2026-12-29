@@ -16,17 +16,19 @@ public:
         int best = 0;
         vector<int> chosen;
         function<void(int, int)> search = [&](int start, int current) {
-            if ((int)chosen.size() == k) {
+            int size = chosen.size();
+            if (size == k) {
                 best = max(best, current);
                 return;
             }
             for (int i = start; i < n; i++) {
-                if (n - i < k - (int)chosen.size()) break;
-                int next = current;
-                for (int j : chosen) next = min(next, dist[i][j]);
-                if (next <= best) continue;
+                if (n - i < k - size) break;  // too few points left to fill the set
+                int closest = INT_MAX;
+                for (int j : chosen) closest = min(closest, dist[i][j]);
+                int score = min(current, closest);
+                if (score <= best) continue;  // more points can't raise this score
                 chosen.push_back(i);
-                search(i + 1, next);
+                search(i + 1, score);
                 chosen.pop_back();
             }
         };
