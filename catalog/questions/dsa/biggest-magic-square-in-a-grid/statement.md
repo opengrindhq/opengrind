@@ -1,8 +1,12 @@
-A `k` by `k` magic square is a block of `k` rows and `k` columns in which every row sum, every column sum, and the sums of both diagonals are all equal. Values may repeat. Every single cell counts as a magic square of size 1.
+You get a `grid` of integers with `m` rows and `n` columns.
 
-You get an `m` by `n` grid of integers. A magic square has to be a block that already sits in the grid: it is taken as it stands, and it may not be rotated or flipped.
+A block of `k` rows and `k` columns is a **magic square** when every row, every column and both diagonals of the block have the same sum. Numbers may repeat. A single cell is always a magic square, with `k = 1`.
 
-Return the largest `k` for which the grid contains a `k` by `k` magic square.
+A block takes `k` rows and `k` columns that are next to each other, exactly as they stand in the grid. You can't rotate it, flip it or move its numbers.
+
+<figure data-figure="question"></figure>
+
+Return the largest `k` for which the grid holds a magic square of `k` rows and `k` columns.
 
 ## Constraints
 
