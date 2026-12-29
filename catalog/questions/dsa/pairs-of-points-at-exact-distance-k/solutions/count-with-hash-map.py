@@ -3,9 +3,13 @@ def count_pairs(coordinates, k):
     total = 0
     for x, y in coordinates:
         for a in range(k + 1):
-            # The XOR parts of the distance are a and k - a, so the partner sits at (x ^ a, y ^ (k - a)).
-            total += counts.get(((x ^ a) << 20) | (y ^ (k - a)), 0)
-        # Both coordinates are at most 10^6, so each fits in 20 bits and a point packs into one key.
+            # The x part of the distance is a, so the y part is b. Only one spot is that far away.
+            b = k - a
+            partner_x = x ^ a
+            partner_y = y ^ b
+            found = counts.get((partner_x << 20) | partner_y, 0)
+            total += found
+        # Every coordinate fits in 20 bits, so x and y pack into one key. Record the point after its lookups.
         key = (x << 20) | y
         counts[key] = counts.get(key, 0) + 1
     return total
