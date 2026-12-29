@@ -46,7 +46,7 @@ A prime's square is divided only by 1, `p` and `p × p`, so everything we keep h
 
 **Squaring every number.** 16 is 4 × 4, but it has five divisors. For `n = 30` this mistake returns 4, 9, 16 and 25, and the answer is 4, 9 and 25.
 
-**Starting at 1.** 1 × 1 is 1, which has one divisor. For `n = 4` this returns 1 and 4, and the answer is only 4.
+**Starting at 1.** 1 × 1 is 1, which has one divisor. Worse, every number is a multiple of 1, so 1 strikes out all the others. For `n = 4` this returns only 1, and the answer is 4.
 
 ### Cost
 
