@@ -6,19 +6,19 @@ class Solution {
     // Stands in for "no such choice"; far below any real sum, and clamped so it never overflows.
     static const long long NEG = -1000000000000000LL;
 
-    // Fields a, b, c, d hold the best sums for (first picked?, last picked?) = (0,0), (0,1), (1,0), (1,1).
+    // The best sums for one stretch, by which of its two ends are picked.
     struct Node {
-        long long a, b, c, d;
+        long long none, last, first, both;
     };
 
-    static Node merge(const Node& L, const Node& R) {
-        Node res;
-        // The two ends meeting at the seam may not both be picked.
-        res.a = max({NEG, L.a + R.a, L.a + R.c, L.b + R.a});
-        res.b = max({NEG, L.a + R.b, L.a + R.d, L.b + R.b});
-        res.c = max({NEG, L.c + R.a, L.c + R.c, L.d + R.a});
-        res.d = max({NEG, L.c + R.b, L.c + R.d, L.d + R.b});
-        return res;
+    static Node merge(const Node& left, const Node& right) {
+        Node merged;
+        // At the cut, left's last and right's first may not both be picked.
+        merged.none = max({NEG, left.none + right.none, left.none + right.first, left.last + right.none});
+        merged.last = max({NEG, left.none + right.last, left.none + right.both, left.last + right.last});
+        merged.first = max({NEG, left.first + right.none, left.first + right.first, left.both + right.none});
+        merged.both = max({NEG, left.first + right.last, left.first + right.both, left.both + right.last});
+        return merged;
     }
 
 public:
@@ -27,6 +27,7 @@ public:
         int n = (int)nums.size();
         int size = 1;
         while (size < n) size *= 2;
+        // The children of a node are at 2 * node and 2 * node + 1; the leaves start at size.
         // Padding leaves hold 0, which never changes the best sum.
         vector<Node> tree(2 * size, Node{0, NEG, NEG, 0});
         for (int i = 0; i < n; i++) tree[size + i] = Node{0, NEG, NEG, nums[i]};
@@ -36,8 +37,11 @@ public:
         for (auto& q : queries) {
             int node = size + q[0];
             tree[node] = Node{0, NEG, NEG, q[1]};
-            for (node /= 2; node >= 1; node /= 2) tree[node] = merge(tree[2 * node], tree[2 * node + 1]);
-            long long best = max({tree[1].a, tree[1].b, tree[1].c, tree[1].d});
+            while (node > 1) {
+                node /= 2;
+                tree[node] = merge(tree[2 * node], tree[2 * node + 1]);
+            }
+            long long best = max({tree[1].none, tree[1].last, tree[1].first, tree[1].both});
             total = (total + best) % MOD;
         }
         return (int)total;

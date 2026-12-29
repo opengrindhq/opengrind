@@ -1,6 +1,11 @@
-You get an array `nums` of integers and a list of `queries`. Each query is a pair `[pos, x]`. Process the queries in order. For each query, set `nums[pos]` to `x`, and then find the largest total you can get by picking some elements of `nums` so that no two picked elements sit next to each other in the array. Picking nothing is allowed, so the best total is never below 0.
+You get a list of integers `nums` and a list of updates, `queries`. Each query is a pair `[pos, x]`. Process the queries in order. For each one:
 
-Return the sum of the best totals for all the queries, taken modulo `10^9 + 7`.
+1. Set `nums[pos]` to `x`. The change stays for all later queries.
+2. Find the largest sum you can get by picking values of `nums` so that no two picked values are next to each other in the list. You may pick nothing, which gives 0.
+
+Add up the largest sums of all the queries. Return that total modulo `10^9 + 7`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
