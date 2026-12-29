@@ -1,10 +1,14 @@
-You are given a string `s` made only of the characters `{` and `}`. The string is valid when its braces balance: every `{` has a matching `}` after it, and the pairs nest properly.
+You are given a string `s` made only of curly braces, `{` and `}`.
 
-One operation flips a single character: `{` becomes `}`, or `}` becomes `{`. Each flip costs 1.
+The string is valid when the braces pair up: each `{` pairs with one `}` somewhere after it, and every brace is in exactly one pair. The empty string is valid.
 
-Return the least total cost of flips that makes `s` valid. Return -1 if no set of flips can do it.
+One flip changes a single brace into the other kind: `{` becomes `}`, or `}` becomes `{`.
+
+<figure data-figure="question"></figure>
+
+Return the least cost, which is the fewest flips that make `s` valid. If no flips can, return `-1`.
 
 ## Constraints
 
-- `0 <= len(s) <= 10^5`
-- Each character of `s` is `{` or `}`.
+- `0 <= s.length <= 10^5`
+- `s[i]` is `{` or `}`.
