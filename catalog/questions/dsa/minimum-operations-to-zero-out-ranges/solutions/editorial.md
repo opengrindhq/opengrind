@@ -18,7 +18,7 @@ Can we always reach that number? The only danger is a number left on its own, st
 
 Fill the top line from left to right, then the bottom line. One number's boxes are side by side in this order. It can meet itself in a column only if it needs more divisions than there are columns, which is more than half the total.
 
-That never happens. The largest number in the range needs the most, and the number just before it needs the same or one fewer. So no number needs more than half the total, rounded up.
+That never happens. The largest number in the range needs the most, and the number just before it needs the same or one fewer. Say the largest needs `d`. Then the two together need at least `2d - 1`, and half of that, rounded up, is `d`. So there are always at least `d` columns, one for each of its boxes.
 
 If the total is odd, one box is left empty. That operation goes last and also picks a number that is already 0.
 
