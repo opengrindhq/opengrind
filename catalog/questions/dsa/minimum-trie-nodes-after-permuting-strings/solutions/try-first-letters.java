@@ -1,8 +1,9 @@
 class Solution {
     private Map<List<String>, Integer> memo = new HashMap<>();
 
+    // The fewest nodes below one node. Each entry of state is the sorted letters
+    // one word still has to place there.
     private int best(List<String> state) {
-        if (state.isEmpty()) return 0;
         if (memo.containsKey(state)) return memo.get(state);
         int n = state.size();
         List<List<Character>> choices = new ArrayList<>();
@@ -12,22 +13,24 @@ class Solution {
             choices.add(new ArrayList<>(letters));
         }
         int[] pick = new int[n];
-        int result = Integer.MAX_VALUE;
         while (true) {
             TreeMap<Character, List<String>> groups = new TreeMap<>();
             for (int i = 0; i < n; i++) {
                 char c = choices.get(i).get(pick[i]);
-                StringBuilder rest = new StringBuilder(state.get(i));
-                rest.deleteCharAt(rest.indexOf(String.valueOf(c)));
-                List<String> members = groups.computeIfAbsent(c, key -> new ArrayList<>());
-                if (rest.length() > 0) members.add(rest.toString());
+                StringBuilder left = new StringBuilder(state.get(i));
+                left.deleteCharAt(left.indexOf(String.valueOf(c)));
+                List<String> rest = groups.computeIfAbsent(c, key -> new ArrayList<>());
+                if (left.length() > 0) rest.add(left.toString());
             }
+            // One node for each group, and under it the best its leftovers can do.
             int total = 0;
-            for (List<String> members : groups.values()) {
-                Collections.sort(members);
-                total += 1 + best(members);
+            for (List<String> rest : groups.values()) {
+                Collections.sort(rest);
+                int below = rest.isEmpty() ? 0 : best(rest);
+                total += 1 + below;
             }
-            result = Math.min(result, total);
+            int kept = memo.getOrDefault(state, total);
+            memo.put(state, Math.min(kept, total));
             int k = n - 1;
             while (k >= 0) {
                 pick[k]++;
@@ -37,8 +40,7 @@ class Solution {
             }
             if (k < 0) break;
         }
-        memo.put(state, result);
-        return result;
+        return memo.get(state);
     }
 
     public int minTrieNodes(String[] words) {

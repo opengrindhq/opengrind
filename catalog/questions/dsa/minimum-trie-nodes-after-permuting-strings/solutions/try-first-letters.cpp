@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <climits>
 #include <map>
 #include <set>
 #include <string>
@@ -10,8 +9,9 @@ class Solution {
 public:
     map<vector<string>, int> memo;
 
+    // The fewest nodes below one node. Each entry of state is the sorted letters
+    // one word still has to place there.
     int best(const vector<string>& state) {
-        if (state.empty()) return 0;
         auto found = memo.find(state);
         if (found != memo.end()) return found->second;
         int n = state.size();
@@ -21,23 +21,26 @@ public:
             choices[i] = vector<char>(letters.begin(), letters.end());
         }
         vector<int> pick(n, 0);
-        int result = INT_MAX;
         while (true) {
             map<char, vector<string>> groups;
             for (int i = 0; i < n; i++) {
                 char c = choices[i][pick[i]];
-                string rest = state[i];
-                rest.erase(rest.find(c), 1);
-                vector<string>& members = groups[c];
-                if (!rest.empty()) members.push_back(rest);
+                string left = state[i];
+                left.erase(left.find(c), 1);
+                vector<string>& rest = groups[c];
+                if (!left.empty()) rest.push_back(left);
             }
+            // One node for each group, and under it the best its leftovers can do.
             int total = 0;
             for (auto& entry : groups) {
-                vector<string>& members = entry.second;
-                sort(members.begin(), members.end());
-                total += 1 + best(members);
+                vector<string>& rest = entry.second;
+                sort(rest.begin(), rest.end());
+                int below = rest.empty() ? 0 : best(rest);
+                total += 1 + below;
             }
-            result = min(result, total);
+            found = memo.find(state);
+            int kept = found == memo.end() ? total : found->second;
+            memo[state] = min(kept, total);
             int k = n - 1;
             while (k >= 0) {
                 pick[k]++;
@@ -47,8 +50,7 @@ public:
             }
             if (k < 0) break;
         }
-        memo[state] = result;
-        return result;
+        return memo[state];
     }
 
     int minTrieNodes(vector<string>& words) {

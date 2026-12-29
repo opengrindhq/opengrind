@@ -3,10 +3,13 @@ def min_trie_nodes(words: list[str]) -> int:
     root = {}
     count = 1
     for word in words:
+        letters = ''.join(sorted(word))
         node = root
-        for ch in sorted(word):
+        added = 0
+        for ch in letters:
             if ch not in node:
                 node[ch] = {}
-                count += 1
+                added += 1
             node = node[ch]
+        count += added
     return count
