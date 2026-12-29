@@ -24,7 +24,7 @@ Pairs that share `d` are easy to count: square the number of multiples of `d`. E
 - **Counting every pair of multiples of g.** Ask: "Can two multiples of g share something bigger?" Let them run `trap-small-range`, which gives 9 and not 4.
 - **Going from the smallest d up.** The bigger boxes are still empty, so nothing is taken away. Let them run `trap-small-range` again.
 - **Taking away shared counts, not exact ones.** Subtracting every pair that shares 2, then 3, then 4 removes some pairs more than once. Let them run `example-4`, which gives 9 and not 12.
-- **Rounding low / g down.** That lets in a number below the range. Let them run `example-3`, which gives 5 and not 3.
+- **Rounding low / g down.** That lets in a number below the range. Let them run `example-3`, which no longer gives 3.
 - **Counting each pair once, whatever its order.** (2, 3) and (3, 2) are two pairs. Let them run `trap-small-range`, which gives 2 and not 4.
 - **A 32-bit count.** In C++ or Java the square of 100,000 doesn't fit. Let them run `all-coprime-full`.
 
