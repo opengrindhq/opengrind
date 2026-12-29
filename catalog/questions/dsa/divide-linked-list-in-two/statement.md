@@ -1,6 +1,13 @@
-You are given a singly linked list of integers. Split it into two lists. The first list takes the 1st, 3rd, 5th and so on nodes of the original list, in their original order. The second list takes the 2nd, 4th, 6th and so on.
+You are given the head of a singly linked list of integers. The list may be empty. Split it into two lists:
 
-Return the two lists, first list then second list. If a list would have no nodes, return it as an empty list. The tests check only the values of each returned list, in order.
+- The first list takes the 1st, 3rd, 5th and so on nodes, in their original order.
+- The second list takes the 2nd, 4th, 6th and so on nodes, in their original order.
+
+A node's place decides its list, never its value. Values may repeat.
+
+<figure data-figure="question"></figure>
+
+Return the two lists, first list then second list. If a list has no nodes, return it as an empty list. The tests check only the values of each returned list, in order.
 
 ## Constraints
 
