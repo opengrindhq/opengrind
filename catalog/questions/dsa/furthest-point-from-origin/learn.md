@@ -20,7 +20,7 @@ A left step and a right step undo each other, so the fixed steps alone finish as
 
 ## Traps
 
-- **Sending every wildcard right.** Ask which way the fixed steps lean. Let them run `left-then-wildcard`, and show `wrong-way`.
+- **Sending every wildcard right.** Ask which way the fixed steps lean. Let them run `left-then-wildcard`, and show the picture of a wildcard sent the wrong way.
 - **Adding the wildcards to the larger count.** Ask where one left step and one right step leave the walker. Let them run `left-right-cancel`.
 - **Leaving the wildcards out.** Ask what a walk of one wildcard can reach. Let them run `single-wildcard`.
 - **Returning the finish and not the distance.** Ask how far a finish left of 0 is. Let them run `single-left`.
