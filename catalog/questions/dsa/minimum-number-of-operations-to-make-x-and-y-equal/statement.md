@@ -1,11 +1,13 @@
-You have two positive integers, `x` and `y`. You may change `x` with these operations, one at a time:
+You have two positive integers, `x` and `y`. One operation changes `x` in one of these ways:
 
 - Add 1 to `x`.
 - Subtract 1 from `x`.
-- If `x` is a multiple of 11, replace `x` with `x` divided by 11.
-- If `x` is a multiple of 5, replace `x` with `x` divided by 5.
+- Divide `x` by 11, if `x` is a multiple of 11.
+- Divide `x` by 5, if `x` is a multiple of 5.
 
-Return the fewest operations that turn `x` into `y`. Only `x` changes; `y` stays the same.
+Return the fewest operations that turn `x` into `y`. If they are already equal, return `0`. Only `x` changes; `y` stays the same.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

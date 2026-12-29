@@ -16,13 +16,18 @@ private:
         if (value <= y) return y - value;
         auto it = memo.find(value);
         if (it != memo.end()) return it->second;
-        int best = value - y;
+        int walk = value - y;
+        int best = walk;
         for (int d : {11, 5}) {
             int low = value / d;
             for (int target : {low, low + 1}) {
                 if (target == 0) continue;
-                int steps = abs(value - target * d) + 1;
-                best = min(best, steps + fewest(target, y, memo));
+                int multiple = target * d;
+                int steps = abs(value - multiple);
+                int reach = steps + 1;  // walk to the multiple, then divide
+                int after = fewest(target, y, memo);
+                int total = reach + after;
+                best = min(best, total);
             }
         }
         memo[value] = best;
