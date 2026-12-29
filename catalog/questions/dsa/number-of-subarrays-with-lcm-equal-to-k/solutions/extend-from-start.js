@@ -8,10 +8,11 @@ function countSubarraysWithLcm(nums, k) {
     let count = 0;
     for (let start = 0; start < nums.length; start++) {
         let value = 1;
-        for (let j = start; j < nums.length; j++) {
-            value = (value / gcd(value, nums[j])) * nums[j];
-            // Longer subarrays from this start have a least common multiple that is a multiple of value.
-            if (k % value !== 0) break;
+        for (let end = start; end < nums.length; end++) {
+            value = (value / gcd(value, nums[end])) * nums[end];  // the LCM of nums[start..end]
+            const remainder = k % value;
+            // Every longer subarray from this start has an LCM that is a multiple of value.
+            if (remainder !== 0) break;
             if (value === k) count++;
         }
     }

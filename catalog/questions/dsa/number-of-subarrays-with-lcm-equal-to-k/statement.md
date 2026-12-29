@@ -1,8 +1,13 @@
-Given an array `nums` and an integer `k`, count the subarrays whose least common multiple is exactly `k`.
+Given an array `nums` of positive integers and an integer `k`, return how many subarrays have a least common multiple of exactly `k`.
 
-A subarray is a run of neighbouring elements, one element or more. The least common multiple of a list of numbers is the smallest positive integer that every number in the list divides into evenly.
+- A subarray is one or more neighbouring elements of the array.
+- The least common multiple (LCM) of some numbers is the smallest positive integer that every one of them divides evenly. The LCM of a single number is the number itself.
+- Subarrays at different positions count separately, even when they hold the same numbers.
+- If no subarray has an LCM of `k`, return 0.
 
-Subarrays that start at different positions are counted separately, even when they hold the same numbers.
+The picture shows the first example, with a brace marking each subarray that counts.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
