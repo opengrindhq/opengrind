@@ -21,17 +21,16 @@ class Solution {
                 int d = top[0], x = top[1];
                 if (d > dist[x]) continue;
                 for (int[] e : adj[x]) {
-                    if (e[2] == skip) continue;
-                    if (d + e[1] < dist[e[0]]) {
-                        dist[e[0]] = d + e[1];
-                        heap.add(new int[]{dist[e[0]], e[0]});
+                    int y = e[0], cost = e[1], i = e[2];
+                    if (i != skip && d + cost < dist[y]) {
+                        dist[y] = d + cost;
+                        heap.add(new int[]{dist[y], y});
                     }
                 }
             }
-            if (dist[v] < INF) {
-                int total = w + dist[v];
-                if (best == -1 || total < best) best = total;
-            }
+            int wayBack = dist[v];
+            int total = w + wayBack;
+            if (wayBack < INF && (best == -1 || total < best)) best = total;
         }
         return best;
     }

@@ -14,31 +14,29 @@ public:
         const long long INF = 1000000000000000000LL;
         long long best = -1;
         for (int skip = 0; skip < (int)roads.size(); skip++) {
-            int u = roads[skip][0], v = roads[skip][1];
+            int u = roads[skip][0], v = roads[skip][1], w = roads[skip][2];
             vector<long long> dist(n, INF);
             dist[u] = 0;
-            priority_queue<pair<long long, int>, vector<pair<long long, int>>, greater<pair<long long, int>>> pq;
-            pq.push({0, u});
-            while (!pq.empty()) {
-                auto top = pq.top();
-                pq.pop();
+            priority_queue<pair<long long, int>, vector<pair<long long, int>>, greater<pair<long long, int>>> heap;
+            heap.push({0, u});
+            while (!heap.empty()) {
+                auto top = heap.top();
+                heap.pop();
                 long long d = top.first;
                 int x = top.second;
                 if (d > dist[x]) continue;
                 for (auto &e : adj[x]) {
-                    if (e.second == skip) continue;
-                    int y = e.first;
-                    long long nd = d + roads[e.second][2];
-                    if (nd < dist[y]) {
-                        dist[y] = nd;
-                        pq.push({nd, y});
+                    int y = e.first, i = e.second;
+                    int cost = roads[i][2];
+                    if (i != skip && d + cost < dist[y]) {
+                        dist[y] = d + cost;
+                        heap.push({dist[y], y});
                     }
                 }
             }
-            if (dist[v] < INF) {
-                long long total = roads[skip][2] + dist[v];
-                if (best == -1 || total < best) best = total;
-            }
+            long long wayBack = dist[v];
+            long long total = w + wayBack;
+            if (wayBack < INF && (best == -1 || total < best)) best = total;
         }
         return (int)best;
     }

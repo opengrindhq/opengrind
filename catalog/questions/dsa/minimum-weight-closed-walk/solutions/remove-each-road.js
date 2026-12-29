@@ -50,17 +50,15 @@ function minClosedWalk(n, roads) {
             const [d, x] = heap.pop();
             if (d > dist[x]) continue;
             for (const [y, cost, i] of adj[x]) {
-                if (i === skip) continue;
-                if (d + cost < dist[y]) {
+                if (i !== skip && d + cost < dist[y]) {
                     dist[y] = d + cost;
                     heap.push([dist[y], y]);
                 }
             }
         }
-        if (dist[v] < INF) {
-            const total = w + dist[v];
-            if (best === -1 || total < best) best = total;
-        }
+        const wayBack = dist[v];
+        const total = w + wayBack;
+        if (wayBack < INF && (best === -1 || total < best)) best = total;
     });
     return best;
 }
