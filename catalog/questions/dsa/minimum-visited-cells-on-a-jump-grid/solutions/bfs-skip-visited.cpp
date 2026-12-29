@@ -35,11 +35,15 @@ public:
             q.pop();
             if (i == m - 1 && j == n - 1) return cells;
             int jump = grid[i][j];
-            for (int k = find(rowNext[i], j + 1); k <= min(n - 1, j + jump); k = find(rowNext[i], k + 1)) {
+            int farRight = min(n - 1, j + jump);
+            int firstRight = find(rowNext[i], j + 1);
+            for (int k = firstRight; k <= farRight; k = find(rowNext[i], k + 1)) {
                 reach(i, k);
                 q.push({i, k, cells + 1});
             }
-            for (int r = find(colNext[j], i + 1); r <= min(m - 1, i + jump); r = find(colNext[j], r + 1)) {
+            int farDown = min(m - 1, i + jump);
+            int firstDown = find(colNext[j], i + 1);
+            for (int r = firstDown; r <= farDown; r = find(colNext[j], r + 1)) {
                 reach(r, j);
                 q.push({r, j, cells + 1});
             }

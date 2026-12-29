@@ -18,24 +18,28 @@ function minimumVisitedCells(grid) {
         }
         return root;
     };
-    const mark = (i, j) => {
+    const reach = (i, j) => {
         rowNext[i][j] = j + 1;
         colNext[j][i] = i + 1;
     };
 
-    mark(0, 0);
+    reach(0, 0);
     // A plain array with a read pointer works as the queue: each cell is pushed once.
     const queue = [[0, 0, 1]];
     for (let head = 0; head < queue.length; head++) {
         const [i, j, cells] = queue[head];
         if (i === m - 1 && j === n - 1) return cells;
         const jump = grid[i][j];
-        for (let k = find(rowNext[i], j + 1); k <= Math.min(n - 1, j + jump); k = find(rowNext[i], k + 1)) {
-            mark(i, k);
+        const farRight = Math.min(n - 1, j + jump);
+        const firstRight = find(rowNext[i], j + 1);
+        for (let k = firstRight; k <= farRight; k = find(rowNext[i], k + 1)) {
+            reach(i, k);
             queue.push([i, k, cells + 1]);
         }
-        for (let r = find(colNext[j], i + 1); r <= Math.min(m - 1, i + jump); r = find(colNext[j], r + 1)) {
-            mark(r, j);
+        const farDown = Math.min(m - 1, i + jump);
+        const firstDown = find(colNext[j], i + 1);
+        for (let r = firstDown; r <= farDown; r = find(colNext[j], r + 1)) {
+            reach(r, j);
             queue.push([r, j, cells + 1]);
         }
     }
