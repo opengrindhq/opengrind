@@ -1,4 +1,6 @@
-You have an array of positive integers. One move picks two neighbouring values that are equal, removes both, and puts their sum in their place. Keep making moves, in any order, until no two neighbours are equal.
+You are given an array of positive integers, `values`. One move takes two neighbouring numbers that are equal and puts their sum in their place. Keep making moves, in any order you like, until no two neighbours are equal.
+
+<figure data-figure="question"></figure>
 
 Return the fewest numbers the array can end with.
 
