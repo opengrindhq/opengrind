@@ -1,8 +1,14 @@
-You are given a target string and a list of parts. Each part is a string with a cost. You may place any part on the target as many times as you like, and every placement costs that part's price.
+You are given a string `target` and a list of `parts`. Using part `parts[i]` once costs `costs[i]`.
 
-A placement is valid only where the part matches the target exactly. Placed parts may overlap, and they may touch, but together they must cover every character of the target. Parts that never match the target are simply unusable, and so are parts longer than the target.
+You can place a part on the target wherever its letters match the target's letters exactly. A part must lie fully inside the target. You can place the same part as many times as you like, and you pay its cost each time.
 
-Return the least total cost of placements that covers the whole target. If no set of placements covers it, return -1.
+Placed parts may overlap or touch. Together they must cover every letter of the target.
+
+<figure data-figure="question"></figure>
+
+Return the least total cost of placements that cover the whole target. If no set of placements covers it, return `-1`.
+
+The same part can appear in the list twice, with different costs.
 
 ## Constraints
 
@@ -10,3 +16,4 @@ Return the least total cost of placements that covers the whole target. If no se
 - `1 <= len(parts) == len(costs) <= 50`
 - `1 <= len(parts[i]) <= 20`
 - `0 <= costs[i] <= 10^4`
+- All strings use lowercase English letters.
