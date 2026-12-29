@@ -10,4 +10,4 @@ You buy every item, so this takes `m * n` days. Return the largest total you can
 - `1 <= m <= 10`
 - `1 <= n <= 10^4`
 - `1 <= values[i][j] <= 10^6`
-- Every row of `values` has the same length and never increases from left to right.
+- Every row of `values` has the same length.

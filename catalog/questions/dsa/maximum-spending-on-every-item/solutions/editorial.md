@@ -14,7 +14,9 @@ The day number says how many times a value is counted. The 10 was bought on day 
 
 One extra 10 is counted in place of one 3, and nothing else changes. So a larger value just before a smaller one is always worth trading.
 
-Is the trade always allowed? Yes. Within one shop, you buy from right to left, so the values never drop. A drop from one day to the next means the two items come from different shops. Neither has to wait for the other.
+Is the trade always allowed? Yes. Within one shop, you buy from right to left, so the values never drop. A drop from one day to the next means the two items come from different shops. The picture below shows both shops on day 3, just before the trade. Neither item has to wait for the other.
+
+<figure data-figure="neither-waits"></figure>
 
 That gives the best order: the one with no drops. Buy every value from smallest to largest, whatever its shop. The picture below does that. Watch how each shop still empties from its right end.
 

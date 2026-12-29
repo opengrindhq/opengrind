@@ -13,7 +13,7 @@ The day number says how many times a value is counted. If a larger value is boug
 3. What if you empty one shop, then the next? Show `one-shop-first`, then step through it. What happens on day 4?
 4. In 10 × 3, how many times is the 10 counted? So what does a day number do to a value?
 5. Suppose the 10 and the 3 trade days. Show `trade` one stage at a time. How much does the total change, and why?
-6. Could the shop rule ever forbid that trade? What if both items were in the same shop?
+6. Could the shop rule ever forbid that trade? What if both items were in the same shop? Show `neither-waits`.
 7. So what does an order look like when no trade is left to make?
 8. Does that order respect every shop? Show `smallest-first`, then step through it.
 9. Does the code need to know which shop a value came from?
