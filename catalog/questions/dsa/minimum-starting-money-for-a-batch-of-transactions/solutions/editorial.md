@@ -12,7 +12,7 @@ It is correct, because no order is skipped. But `n` transactions have n! orders,
 
 ## Check each one after the other losses
 
-The orders that needed the most had the loss early. A loss done first leaves less money for what follows. A gain done first leaves more.
+The order that needed the most had the loss right before the large cost, and the gain last. A loss done first leaves less money for what follows. A gain done first leaves more.
 
 So pick one transaction and ask when it is hardest to do. That is after every other loss and before any gain. If the start covers that moment, it covers this transaction in every order.
 
