@@ -24,7 +24,7 @@ The answer asks which positions hold a marble, not how many. A move empties its 
 - **Forgetting that a pile can move again.** Keeping the starting positions nobody leaves, and adding every target, looks right. Ask: "Is every target still occupied at the end?" Let them run `trap-chain`.
 - **Adding the target before removing the source.** It works until a move ends where it starts. Ask what is left on 7 after a move from 7 to 7. Let them run `stay-put`.
 - **Moving one marble instead of the pile.** Changing only the first marble found leaves the others behind. Ask how many marbles leave the source. Let them run `example-1`.
-- **Returning the set as it is.** A hash set has no useful order. Ask what order the answer must be in. Let them run `example-1`.
+- **Returning the set as it is.** A hash set has no useful order. Ask what order the answer must be in. Let them run `scattered`.
 
 ## Prerequisites
 
