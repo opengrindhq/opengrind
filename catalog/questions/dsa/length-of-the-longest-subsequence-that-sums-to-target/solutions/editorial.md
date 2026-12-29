@@ -23,7 +23,7 @@ Now add the values one at a time. For a value `x` and a total `s`, there are two
 
 Keep the larger. If nothing makes `s - x`, the second choice isn't there. We mark such a total with -1, because 0 is a real count: picking nothing makes a total of 0.
 
-The picture below runs this on `[2, 5, 1, 4, 3]` with target 6. Each arrow picks the new value. Watch the last column.
+The picture below runs this on `[2, 5, 1, 4, 3]` with target 6. The old row is copied down, and each arrow picks the new value. Watch the last box.
 
 <figure data-figure="counts"></figure>
 
@@ -33,7 +33,7 @@ This is dynamic programming, and this form of it is called 0/1 knapsack: each va
 
 ### One row is enough
 
-Each row reads only the row above it. So we can keep one row and update it in place, but then the order matters. The picture below uses `[2, 5]` with a target of 4, and shows the pass for the 2. It visits the totals from the target down.
+The new row reads only the old one. So we can keep a single row and update it in place, but then the order matters. The picture below uses `[2, 5]` with a target of 4, and shows the pass for the 2. It visits the totals from the target down.
 
 <figure data-figure="down"></figure>
 

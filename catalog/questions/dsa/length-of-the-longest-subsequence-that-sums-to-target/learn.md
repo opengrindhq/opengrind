@@ -16,12 +16,12 @@ For the values still to come, only the total so far and its number of picks matt
 6. So what do we need to remember for each total? Show `counts` at its start. What does -1 mean, and why isn't it 0?
 7. A new value can stay out or be picked. Where does each choice read its count? Step through `counts`.
 8. At the last step, what are the two choices for the target, and which wins?
-9. Each row reads only the one above. Could a single row do? Which totals should we visit first? Let them guess, then step through `up`, then `down`.
+9. The new row reads only the old one. Could a single row do? Which totals should we visit first? Let them guess, then step through `up`, then `down`.
 10. How much work is that for 1,000 values and a target of 1,000?
 
 ## Traps
 
-- **Visiting the totals from small to large.** Ask which value filled the box they just read. Step through `up`, then let them run `reuse-trap-pair`.
+- **Visiting the totals from small to large.** Ask which value filled the box they just read. Step through the picture that goes up, then let them run `reuse-trap-pair`.
 - **Starting every total at 0.** Then a total nothing makes looks like one that needs no picks. Let them run `single-miss`.
 - **Stopping the inner loop one short, before the total equal to the value.** Ask whether one value can be the whole answer. Let them run `single-hit`.
 - **Taking the smallest values first.** Ask whether small values can use up room that a needed large value must have. Let them run `wide-gaps`.
