@@ -1,8 +1,12 @@
-You have a binary string `s` made of `0` and `1`, and an integer `k`.
+You are given a string `s` in which every letter is `0` or `1`, and an integer `k`.
 
-In one operation, choose any substring of length `k` and flip every bit in it: each `0` becomes `1`, and each `1` becomes `0`. You may do this any number of times, with any windows.
+In one operation, choose any `k` neighbouring letters of `s` and flip each of them: `0` becomes `1`, and `1` becomes `0`. You may do any number of operations, including none, and choose the same place more than once.
 
-Return the number of different strings that can be obtained from `s` this way, modulo `10^9 + 7`. Doing nothing counts, so `s` itself is always one of them.
+Count the different strings you can end up with. The original `s` is one of them.
+
+Return the count modulo `10^9 + 7`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
