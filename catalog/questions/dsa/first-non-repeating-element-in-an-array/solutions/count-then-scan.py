@@ -1,8 +1,10 @@
 def first_unique(nums: list[int]) -> int:
     counts: dict[int, int] = {}
-    for x in nums:
-        counts[x] = counts.get(x, 0) + 1
-    for x in nums:
-        if counts[x] == 1:
-            return x
+    for value in nums:
+        count = counts.get(value, 0) + 1
+        counts[value] = count
+    for value in nums:  # the list again, to keep its order
+        count = counts[value]
+        if count == 1:
+            return value
     return -1
