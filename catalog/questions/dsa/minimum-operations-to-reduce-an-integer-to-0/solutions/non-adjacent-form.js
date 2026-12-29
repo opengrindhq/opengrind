@@ -9,7 +9,8 @@ function minOperations(n) {
             n /= 2;
         } else {
             // Pick the move that leaves a multiple of 4, so the next bit is 0 and no move is wasted.
-            n -= 2 - (n % 4);
+            const down = n - 1, up = n + 1;
+            n = down % 4 === 0 ? down : up;
             ops++;
         }
     }

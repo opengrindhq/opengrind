@@ -1,8 +1,10 @@
-You are given a positive whole number `n`. Each move changes the current number by a power of 2: you may add a power of 2 to it or take a power of 2 away from it. The powers of 2 are 1, 2, 4, 8, and so on.
+You are given a positive integer `n`. One move adds a power of 2 to the number, or takes a power of 2 away from it. The powers of 2 are 1, 2, 4, 8, and so on.
 
-The number may go above or below its starting value while you work.
+You may use the same power more than once. On the way, the number may go above its starting value or below 0.
 
 Return the fewest moves that bring the number to exactly 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
