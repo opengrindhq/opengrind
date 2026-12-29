@@ -37,7 +37,7 @@ Each trip is as short as it can be, and the trips can't share keys, because ever
 
 Every square on the way exists too. A route between full rows stays inside them. The route to `z` runs along a full row and then down the first column, which has all six rows. The route from `z` goes up that same column first.
 
-Two near-misses break this. Always going up or down first fails on `bz`. Always going sideways first fails on `zebra`, where the first move from `z` to `e` would be right.
+Two near-misses break this. Always going up or down first fails on `bz`. Always going sideways first fails on `zebra`, where the first key from `z` to `e` would be `R`, and no square is there.
 
 ### Cost
 
