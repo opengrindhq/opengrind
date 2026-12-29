@@ -32,7 +32,7 @@ Only the cells farther than `limit` need help. Call them the far cells. The new 
 
 Take the rows alone. Only the first and last far rows matter. A center that reaches both also reaches every row between them. So it must sit from `last far row - limit` to `first far row + limit`. The columns work the same way.
 
-In the picture below, watch the red cells leave less room as the guess gets smaller. It tries 2, then 4, then 3.
+In the picture below, watch how a smaller guess makes more red cells and leaves less room. It tries 2, then 4, then 3.
 
 <figure data-figure="guess"></figure>
 
