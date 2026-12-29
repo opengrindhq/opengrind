@@ -1,19 +1,31 @@
-Fit a multiclass linear model by gradient descent on a small table of examples. Each example is a row of numbers plus the index of its true class, out of `classes` options. Every weight begins at zero. A class's score for a row is the sum of products of the row's values with that class's weights. There is no intercept.
+Train a small classifier and report how its loss changes.
 
-For each row, turn its scores into a distribution: the probability of a class is e raised to that class's score, divided by the sum of e raised to every class's score. The loss of one row is minus the natural log of the probability given to its true class. The batch loss is the average over all rows.
+Row `i` of `features` is one example, and `labels[i]` is its true class, from `0` to `classes - 1`. The model has one weight for each class and each feature. Every weight starts at 0.
 
-Run `steps` rounds of this procedure:
-1. With the current weights, find the derivative of the batch loss with respect to each weight. For class `c` and feature `k`, it is the average over rows of (the row's probability for `c`, minus 1 if `c` is the row's true class and 0 otherwise) times the row's value at `k`.
-2. Move every weight by `rate` times the negative of its derivative.
-3. Recompute the batch loss at the moved weights and append it to the output.
+**Scores.** A class's score for a row is the sum of each value in the row times that class's weight for it. Nothing else is added.
 
-Return the recorded batch losses in order, one per round. Compute each row's distribution so that no intermediate value overflows, even when scores are in the tens of thousands. The tests check only the returned losses, so a solution that overflows is caught through its output.
+**Shares.** A class's share of a row is e to the power of its score, divided by the sum of e to the power of every class's score. The shares of a row add up to 1.
+
+**Loss.** A row's loss is minus the natural log of its true class's share. The batch loss is the average over all rows.
+
+Run `steps` rounds. In each round:
+
+1. With the current weights, find the derivative of the batch loss for every weight. For class `c` and feature `k`, it is the average over all rows of `(share of c - t) * features[i][k]`. Here `t` is 1 if `c` is the row's true class, and 0 otherwise.
+2. Subtract `rate` times its derivative from every weight, all at once.
+3. Work out the batch loss at the new weights and record it.
+
+Return the recorded losses in order, one per round. If `steps` is 0, return an empty list.
+
+Scores can go past 100,000, and your code must still return the right losses. Each loss may be off by one part in a million, or by 0.000000001 when it is close to 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= features.length <= 500`
 - `1 <= features[i].length <= 10`, and every row has the same length
 - `-1000 <= features[i][k] <= 1000`
+- `labels.length == features.length`
 - `2 <= classes <= 10`
 - `0 <= labels[i] < classes`
 - `0 <= steps <= 100`
