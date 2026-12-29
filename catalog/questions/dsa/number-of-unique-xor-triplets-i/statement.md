@@ -1,8 +1,10 @@
-You have a list `nums` that holds each whole number from 1 up to `n` exactly once, in some order, where `n` is the length of the list.
+You have a list `nums` that holds every integer from 1 to `n` exactly once, in some order. `n` is the length of the list.
 
-Look at every way to pick three positions `i`, `j`, `k` with `i <= j <= k`. For each pick, compute the bitwise exclusive-or (XOR) of the three values at those positions. A position may be picked more than once, so the same value can be used for all three picks.
+Pick three positions `i`, `j` and `k` with `i <= j <= k`. The same position may be picked two or three times. Then take the bitwise XOR (exclusive or) of the three values: `nums[i] XOR nums[j] XOR nums[k]`.
 
-Return how many different XOR results come out.
+<figure data-figure="question"></figure>
+
+Return how many different results you can get over all such picks.
 
 ## Constraints
 
