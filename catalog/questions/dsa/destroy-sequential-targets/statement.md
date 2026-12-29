@@ -1,8 +1,10 @@
-You are given a list `nums` of positive integers. Each value is a target on a number line. You are also given a step size `space`.
+You are given a list `nums` of positive integers and a step size `space`. Each integer is a target standing at that value on a number line. Several targets may stand at the same value.
 
-A machine is seeded with one of the targets, say `x`. Once seeded, it destroys `x` itself, then `x + space`, then `x + 2 * space`, and so on. Every target it reaches is destroyed. Two targets with the same value are two separate targets, so both are destroyed when the machine reaches that value.
+<figure data-figure="question"></figure>
 
-Choose the seed that destroys the largest number of targets. Among all seeds that tie for the largest number, return the smallest seed value.
+A machine is seeded with the value of one target, say `x`. It destroys every target at `x`, then at `x + space`, then at `x + 2 * space`, and so on. It never moves down the line, so a target below `x` is safe.
+
+Return the seed that destroys the most targets. If several seeds tie for the most, return the smallest of them.
 
 ## Constraints
 
