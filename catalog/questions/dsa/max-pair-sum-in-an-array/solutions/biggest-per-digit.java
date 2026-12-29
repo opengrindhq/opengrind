@@ -7,10 +7,12 @@ class Solution {
             for (int rest = x; rest > 0; rest /= 10) {
                 digit = Math.max(digit, rest % 10);
             }
-            if (biggest[digit] > 0) {
-                best = Math.max(best, biggest[digit] + x);
+            int partner = biggest[digit];
+            if (partner > 0) {
+                int total = partner + x;
+                best = Math.max(best, total);
             }
-            biggest[digit] = Math.max(biggest[digit], x);
+            biggest[digit] = Math.max(partner, x);
         }
         return best;
     }

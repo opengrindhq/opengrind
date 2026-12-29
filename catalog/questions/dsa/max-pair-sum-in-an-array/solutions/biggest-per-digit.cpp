@@ -12,10 +12,12 @@ public:
             for (int rest = x; rest > 0; rest /= 10) {
                 digit = max(digit, rest % 10);
             }
-            if (biggest[digit] > 0) {
-                best = max(best, biggest[digit] + x);
+            int partner = biggest[digit];
+            if (partner > 0) {
+                int total = partner + x;
+                best = max(best, total);
             }
-            biggest[digit] = max(biggest[digit], x);
+            biggest[digit] = max(partner, x);
         }
         return best;
     }

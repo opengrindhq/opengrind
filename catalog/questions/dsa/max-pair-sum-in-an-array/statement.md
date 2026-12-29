@@ -1,6 +1,10 @@
-You get an array of positive integers, `nums`. Choose two different positions in the array and add the two numbers found there. The pair is valid when both numbers have the same largest digit. The largest digit of a number is the biggest of its decimal digits.
+You get an array of positive integers, `nums`. The largest digit of a number is the biggest of its decimal digits: for 263 it is 6.
 
-Return the greatest sum of a valid pair. If no valid pair exists, return `-1`.
+Choose two different positions whose numbers have the same largest digit, and add the two numbers. The two numbers may be equal.
+
+<figure data-figure="question"></figure>
+
+Return the greatest sum you can get. If no two numbers share a largest digit, return `-1`.
 
 ## Constraints
 
