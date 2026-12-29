@@ -11,12 +11,13 @@ class Solution {
         long best = 0;
         for (long left : lefts) {
             long right = left + k - 1;
-            long total = 0;
-            for (int[] stretch : coins) {
-                long start = stretch[0], end = stretch[1], count = stretch[2];
+            long[] held = new long[n];  // held[j]: the coins this run takes from stretch j
+            for (int j = 0; j < n; j++) {
+                long start = coins[j][0], end = coins[j][1], count = coins[j][2];
                 long shared = Math.min(right, end) - Math.max(left, start) + 1;
-                if (shared > 0) total += count * shared;
+                held[j] = count * Math.max(0, shared);
             }
+            long total = Arrays.stream(held).sum();
             best = Math.max(best, total);
         }
         return best;

@@ -7,10 +7,10 @@ def maximum_coins(coins, k):
     best = 0
     for left in lefts:
         right = left + k - 1
-        total = 0
+        held = []  # held[j]: the coins this run takes from stretch j
         for start, end, count in coins:
             shared = min(right, end) - max(left, start) + 1
-            if shared > 0:
-                total += count * shared
+            held.append(count * max(0, shared))
+        total = sum(held)
         best = max(best, total)
     return best

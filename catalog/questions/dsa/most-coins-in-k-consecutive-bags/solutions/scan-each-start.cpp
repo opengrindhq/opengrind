@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <numeric>
 #include <vector>
 using namespace std;
 
@@ -14,12 +15,13 @@ public:
         long long best = 0;
         for (long long left : lefts) {
             long long right = left + k - 1;
-            long long total = 0;
+            vector<long long> held;  // held[j]: the coins this run takes from stretch j
             for (auto& stretch : coins) {
                 long long start = stretch[0], end = stretch[1], count = stretch[2];
                 long long shared = min(right, end) - max(left, start) + 1;
-                if (shared > 0) total += count * shared;
+                held.push_back(count * max(0LL, shared));
             }
+            long long total = accumulate(held.begin(), held.end(), 0LL);
             best = max(best, total);
         }
         return best;

@@ -18,7 +18,7 @@ To total a run, look at every stretch. Count the bags the two share, and multipl
 
 <figure data-figure="scan"></figure>
 
-There are up to `2n + 1` runs, and each one checks all `n` stretches. That is O(n²) time. Counting the shared bags needs O(1) space, but the list of runs to try takes O(n). With 100,000 stretches it is about 20 billion checks, which is too slow.
+There are up to `2n + 1` runs, and each one checks all `n` stretches. That is O(n²) time. The list of runs to try, and the coins one run takes from each stretch, need O(n) space. With 100,000 stretches it is about 20 billion checks, which is too slow.
 
 Trying only the runs that start on a stretch is a tempting shortcut. The test `ends-trap` breaks it. Bags 1 to 10 hold 1 coin each, bag 12 holds 5, and `k` is 3. The best run is bags 10 to 12, with 6 coins. Runs that start on a stretch reach only 5.
 
