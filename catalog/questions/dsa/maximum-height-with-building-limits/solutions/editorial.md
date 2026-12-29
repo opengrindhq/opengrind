@@ -22,7 +22,7 @@ Sort the limited buildings by number, with building 1 first. Then walk from left
 
 <figure data-figure="from-left"></figure>
 
-That walk never looks right. The cap of 5 on building 7 can be reached from the left, but the row can't get back down to 1 by building 9. So walk back, and check each cap against the one after it.
+That walk never checks a cap against the ones to its right. The cap of 5 on building 7 can be reached from the left, but the row can't get back down to 1 by building 9. So walk back, and check each cap against the one after it.
 
 <figure data-figure="from-right"></figure>
 
