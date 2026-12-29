@@ -1,9 +1,10 @@
 class Solution {
     public boolean isMirror(String s) {
-        String mirror = "AHIMOTUVWXY";
+        String mirror = "AHIMOTUVWXY"; // the letters that look the same in a mirror
         int left = 0, right = s.length() - 1;
         while (left <= right) {
-            if (mirror.indexOf(s.charAt(left)) < 0 || s.charAt(left) != s.charAt(right)) return false;
+            char first = s.charAt(left), last = s.charAt(right);
+            if (mirror.indexOf(first) < 0 || first != last) return false;
             left++;
             right--;
         }
