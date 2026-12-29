@@ -23,8 +23,8 @@ public:
             for (int u : level) row.push_back(value[u]);
             levels.push_back(row);
             vector<int> next;
-            for (int u : level)
-                for (int c : children[u])
+            for (int parent : level)
+                for (int c : children[parent])
                     if (!children[c].empty()) next.push_back(c);
             level = next;
         }

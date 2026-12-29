@@ -16,8 +16,8 @@ function removeLeaves(tree) {
     while (level.length > 0) {
         levels.push(level.map(u => value[u]));
         const next = [];
-        for (const u of level) {
-            for (const c of children[u]) {
+        for (const parent of level) {
+            for (const c of children[parent]) {
                 if (children[c].length > 0) next.push(c);
             }
         }

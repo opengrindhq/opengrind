@@ -21,8 +21,8 @@ class Solution {
             for (int u : level) row.add(value.get(u));
             levels.add(row);
             List<Integer> next = new ArrayList<>();
-            for (int u : level)
-                for (int c : children.get(u))
+            for (int parent : level)
+                for (int c : children.get(parent))
                     if (!children.get(c).isEmpty()) next.add(c);
             level = next;
         }

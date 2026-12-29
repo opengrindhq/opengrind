@@ -14,13 +14,13 @@ def remove_leaves(tree: list[int]) -> list[list[int]]:
             children[u].append(len(value) - 1)
         u += 1
     n = len(value)
-    once = [len(children[u]) > 0 for u in range(n)]
-    twice = [once[u] and any(once[c] for c in children[u]) for u in range(n)]
-    if not twice[0]:
+    gone = {u for u in range(n) if not children[u]}
+    again = {u for u in range(n) if u not in gone and all(c in gone for c in children[u])}
+    if 0 in gone or 0 in again:
         return []
     levels = []
     level = [0]
     while level:
         levels.append([value[u] for u in level])
-        level = [c for u in level for c in children[u] if twice[c]]
+        level = [c for u in level for c in children[u] if c not in gone and c not in again]
     return levels
