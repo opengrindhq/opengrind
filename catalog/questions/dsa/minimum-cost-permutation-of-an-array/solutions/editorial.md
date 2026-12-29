@@ -35,11 +35,11 @@ The code stores a set as a number called a bitmask: bit `k` is 1 when `k` is pla
 - `(placed >> k) & 1` asks whether `k` is placed.
 - `placed | (1 << k)` places `k`.
 
-Every set holds 0, so the loop visits only odd numbers. The code also fills boxes with 0 last in larger sets. No loop uses them, so the picture shows dots there.
+Every set holds 0, so the code goes through odd numbers only. The code also fills boxes with 0 last in larger sets. No loop uses them, so the picture shows dots there.
 
 ### Why it's correct
 
-Placing a value makes the set's number larger. The loop runs from large to small, so every box it reads is already final. Each box tries every next value, so it can't miss the cheapest finish.
+Placing a value makes the set's number larger. The code goes from large to small, so every box it reads is already final. Each box tries every next value, so it can't miss the cheapest finish.
 
 The walk moves only where the cheapest cost stays reachable, so it ends on a cheapest loop. It takes the smallest such value at every position. That is exactly the lexicographically smallest answer.
 
