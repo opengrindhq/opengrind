@@ -11,7 +11,7 @@ Every query that flips a parent flips its child too. So a child's value is its p
 1. Show `question`. Which nodes does the first query flip? Which nodes would a query on node 3 flip?
 2. How would you get the answer with no cleverness at all? Show `every-flip`, then step through it.
 3. How many flips could that take with 100,000 nodes and 100,000 queries?
-4. At its last step, count the orange boxes above node 5 and above node 4. What decides whether a node ends at 1?
+4. At its last step, count the orange boxes in node 5's column and in node 4's column. What decides whether a node ends at 1?
 5. Does the order of the queries matter?
 6. What is the least we could write down for one query? Show `own-flips`, then step through it. Before the second query on node 3, ask what will happen to its flip.
 7. Think of the queries that reached node 2. Which of them reached node 5? Which other queries can reach node 5?
