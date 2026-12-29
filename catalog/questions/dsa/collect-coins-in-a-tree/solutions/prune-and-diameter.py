@@ -38,5 +38,5 @@ def collect_coins(coins: list[int], edges: list[list[int]]) -> int:
         return far, dist[far]
 
     end, _ = farthest(kept.index(True))
-    _, diameter = farthest(end)
+    far, diameter = farthest(end)  # a longest path runs from end to far
     return 2 * edges_left - diameter
