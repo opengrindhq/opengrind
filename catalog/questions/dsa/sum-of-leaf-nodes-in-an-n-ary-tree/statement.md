@@ -1,8 +1,13 @@
-Given the root of an n-ary tree, return the sum of the values of all leaf nodes.
+Given the `root` of a tree, return the sum of the values of all its leaves.
 
-A node is a leaf when it has no children. Each node holds one integer value. The tree has at least one node, and a single node with no children is itself a leaf.
+Each node holds one integer and can have any number of children. A leaf is a node with no children. If the root has no children, it is itself a leaf.
+
+The picture below shows the tree of the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- The number of nodes is at least 1 and at most 10^4.
+- The tree has at least 1 and at most 10^4 nodes.
 - Each node's value is at least -10^4 and at most 10^4.
+- Values can repeat.
