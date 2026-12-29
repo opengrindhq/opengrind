@@ -34,7 +34,7 @@ In the picture below, a row is a set and a column is where the path stands. Each
 
 <figure data-figure="visited-sets"></figure>
 
-Row {0, 1, 2} holds 6 and 7 before that. The 7 looks better, but the path of length 6 stands beside the longest edge, and it wins. Paths that stand at different vertices must both be kept.
+Earlier in the picture, row {0, 1, 2} holds 6 and 7. The 7 looks better, but the path of length 6 stands beside the longest edge, and it wins. Paths that stand at different vertices must both be kept.
 
 ### A set as a number
 
