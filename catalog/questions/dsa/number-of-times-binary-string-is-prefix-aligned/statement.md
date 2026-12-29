@@ -1,6 +1,10 @@
-A row of `n` bits is numbered from 1 to `n`, and every bit starts at 0. The array `flips` lists the bits in the order they are switched on: at step `i`, the bit at position `flips[i - 1]` turns to 1. A bit never turns back to 0.
+A row has `n` bits, numbered 1 to `n`. Every bit starts at 0.
 
-After a step, the row is lined up when its first `i` bits are all 1 and every bit after them is 0, where `i` is the number of steps taken so far.
+The array `flips` gives the order in which the bits are switched on. Step `i` turns the bit at position `flips[i - 1]` to 1, for `i` from 1 to `n`. A bit that is on stays on.
+
+The row is lined up after step `i` when its first `i` bits are all 1 and every bit after them is 0.
+
+<figure data-figure="question"></figure>
 
 Return how many steps leave the row lined up.
 
