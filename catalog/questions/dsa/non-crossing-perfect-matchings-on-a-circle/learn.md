@@ -23,7 +23,7 @@ The rope of point 0 closes off two sides, and no other rope can go from one to t
 
 - **Starting the empty side at 0.** Every product becomes 0. Ask: "How many ways are there to tie nothing?" Let them run `example-1`.
 - **Adding the two sides.** Ask: "Can each blue way go with each orange way?" Let them run `example-1`.
-- **Forgetting that the first rope uses up two points.** With `k` ropes on one side, the other side has `pairs - 1 - k`, not `pairs - k`. Let them run `example-1`.
+- **Forgetting the rope of point 0 itself.** The other side has the total, minus one, minus the ropes on the first side. Without the minus one, the code reads a box that isn't filled yet. Ask: "With 3 ropes and 1 on the blue side, how many are on the orange side?" Let them run `example-1`.
 - **Letting point 0 take any partner.** Counting a lone point as one way gives 3 instead of 2. Ask: "Who does the lone point pair with?" Let them run `example-1`.
 - **Dividing after the remainder.** Ask: "Does the remainder still divide evenly by the number of ropes plus one?" Let them run `mod-division-trap`.
 - **Leaving out the remainder.** The answer is right until the count passes 1000000007. Let them run `forty-points`.
