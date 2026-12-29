@@ -7,7 +7,10 @@ class Solution {
 
     // How many groupings of operands i through j are true, and how many are false.
     pair<long long, long long> ways(const string& exp, int i, int j) {
-        if (i == j) return exp[2 * i] == 'T' ? makePair(1LL, 0LL) : makePair(0LL, 1LL);
+        if (i == j) {
+            if (exp[2 * i] == 'T') return {1, 0};
+            return {0, 1};
+        }
         long long trueWays = 0, falseWays = 0;
         for (int k = i; k < j; k++) {
             // The operator after operand k is evaluated last.
