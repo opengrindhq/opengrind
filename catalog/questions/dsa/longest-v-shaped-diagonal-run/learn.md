@@ -24,7 +24,7 @@ The value you stand on says what must come next, so a leg's length doesn't depen
 - **Counting the corner twice.** Ask: "Both counts include their own cell. Which cell should the second leg start from?" Let them run `one-row`.
 - **Starting the pattern again after the turn.** The cell after the corner follows the corner's value, not always a 2. Let them run `short-v`.
 - **Going through the rows in one order for all directions.** For the upward directions, the cell behind has no count yet. Let them run `corner-to-corner`.
-- **Counting a run that has no 1.** A cell with no run behind it must count 0 on arrival. Let them run `lone-two`.
+- **Counting a run that has no 1.** A cell with no run behind it must count 0 on arrival. Let them run `mixed-three`: it returns 2, and the answer is 1.
 
 ## Prerequisites
 

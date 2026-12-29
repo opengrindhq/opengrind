@@ -13,5 +13,4 @@ Return the number of cells in the longest V-shaped run. A single `1` is a run of
 ## Constraints
 
 - `1 <= n, m <= 500`
-- `n` is the number of rows and `m` is the number of columns of `grid`.
 - Each `grid[i][j]` is `0`, `1` or `2`.
