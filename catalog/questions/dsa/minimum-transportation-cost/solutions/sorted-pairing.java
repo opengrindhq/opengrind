@@ -17,8 +17,11 @@ class Solution {
         Arrays.sort(zeros);
         Arrays.sort(ones);
         long total = 0;
-        for (int i = 0; i < zeroCount; i++) {
-            total += Math.max(zeros[i], ones[i]);
+        // The heaviest item left always sets a cost, so give it the heaviest partner left.
+        for (int i = zeroCount - 1; i >= 0; i--) {
+            int a = zeros[i], b = ones[i];
+            int cost = Math.max(a, b);
+            total += cost;
         }
         return total;
     }

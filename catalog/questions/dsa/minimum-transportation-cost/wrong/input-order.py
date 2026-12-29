@@ -4,4 +4,9 @@ def min_transport_cost(weights: list[int], categories: list[int]) -> int:
     ones = [w for w, c in zip(weights, categories) if c == 1]
     if len(zeros) != len(ones):
         return -1
-    return sum(max(a, b) for a, b in zip(zeros, ones))
+    total = 0
+    for i in range(len(zeros)):
+        a, b = zeros[i], ones[i]
+        cost = max(a, b)
+        total += cost
+    return total
