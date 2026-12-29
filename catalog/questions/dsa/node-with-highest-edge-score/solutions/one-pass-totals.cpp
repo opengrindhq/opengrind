@@ -12,7 +12,8 @@ public:
         }
         int best = 0;
         for (int node = 1; node < n; node++) {
-            if (score[node] > score[best]) best = node;
+            long long top = score[best];
+            if (score[node] > top) best = node;
         }
         return best;
     }

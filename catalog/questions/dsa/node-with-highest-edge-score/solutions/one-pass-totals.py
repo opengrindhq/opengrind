@@ -4,6 +4,7 @@ def edge_score(edges: list[int]) -> int:
         score[target] += label
     best = 0
     for node in range(1, len(edges)):
-        if score[node] > score[best]:
+        top = score[best]
+        if score[node] > top:
             best = node
     return best

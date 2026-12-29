@@ -7,7 +7,8 @@ class Solution {
         }
         int best = 0;
         for (int node = 1; node < edges.length; node++) {
-            if (score[node] > score[best]) best = node;
+            long top = score[best];
+            if (score[node] > top) best = node;
         }
         return best;
     }
