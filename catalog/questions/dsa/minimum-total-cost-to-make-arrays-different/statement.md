@@ -1,6 +1,6 @@
 You have two integer arrays, `nums1` and `nums2`, of the same length `n`. Values can repeat.
 
-One swap picks two indices `i` and `j` and exchanges the values of `nums1` there. It costs `i + j`. You can make any number of swaps, in any order, and `nums2` never changes.
+One swap picks two indices `i` and `j`, counted from 0, and exchanges the values of `nums1` there. It costs `i + j`. You can make any number of swaps, in any order, and `nums2` never changes.
 
 <figure data-figure="question"></figure>
 

@@ -28,7 +28,8 @@ public:
         if (needed <= 0) return total;
         // A helper gives another value away and takes the common one, so neither row may hold it there.
         for (int j = 0; j < n; j++) {
-            if (nums1[j] != nums2[j] && nums1[j] != common && nums2[j] != common) {
+            int value = nums1[j];
+            if (value != nums2[j] && value != common && nums2[j] != common) {
                 total += j;
                 needed--;
                 if (needed == 0) return total;

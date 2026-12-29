@@ -19,7 +19,8 @@ def minimum_total_cost(nums1: list[int], nums2: list[int]) -> int:
         return total
     # A helper gives another value away and takes the common one, so neither row may hold it there.
     for j in range(n):
-        if nums1[j] != nums2[j] and nums1[j] != common and nums2[j] != common:
+        value = nums1[j]
+        if value != nums2[j] and value != common and nums2[j] != common:
             total += j
             needed -= 1
             if needed == 0:

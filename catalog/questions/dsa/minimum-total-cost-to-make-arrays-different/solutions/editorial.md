@@ -8,7 +8,7 @@ The simplest way is to try every order of `nums1`, with the cheapest swaps that 
 
 A match has to change, so its index is in at least one swap. So we pay that index at least once. The indices of all the matches, added up, are the least we could ever pay.
 
-Often that is all we pay. Two matches with different values fix each other in one swap. If no value fills more than half of the matches, we can pair them off this way. Always use the value with the most matches left. In the end none are left, or three with three different values.
+Often that is all we pay. Two matches with different values fix each other in one swap. If no value fills more than half of the matches, we can pair them off this way. Always pair the two values with the most matches left. In the end none are left, or three with three different values.
 
 Those three can't be paired off. But index 0 costs nothing, so we can swap through it. The picture below pays for each of the three once. If the values at index 0 get in the way, taking the three in another order avoids it.
 
@@ -27,7 +27,7 @@ We call the extra places **helpers**. A helper is an index that doesn't match an
 - With a 9 in `nums1`, it has no other value to give back.
 - With a 9 in `nums2`, the 9 we move there would match.
 
-A helper costs its own index, once. So we take the smallest ones. The picture below asks the indices from left to right. A green column can help, and a red 9 rules its column out.
+A helper costs its own index, once. So we take the smallest ones. The picture below asks the indices from left to right. A green column can help, and a red 9 rules its column out. The lower grid shows where each 9 goes and which value comes back for it.
 
 <figure data-figure="find-helpers"></figure>
 
@@ -45,7 +45,7 @@ If the helpers run out, no swaps can work. The third example shows it: two copie
 
 ### The check that is easy to miss
 
-A helper must be checked in both arrays. The picture below runs a rule that looks only at `nums1`, on `nums1 = [7, 6, 2]` and `nums2 = [7, 7, 4]`.
+A helper must be checked in both arrays. The picture below runs a rule that looks for the crowded value in `nums1` only, on `nums1 = [7, 6, 2]` and `nums2 = [7, 7, 4]`.
 
 <figure data-figure="wrong-helper"></figure>
 
