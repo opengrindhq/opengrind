@@ -8,7 +8,7 @@ The picture below runs this on the first example. Each cell of the grid is one p
 
 <figure data-figure="every-pair"></figure>
 
-It is correct, because each pair is a different cell and no cell that fits is skipped. But it takes one step for each pair it counts. With a `total` of a million and both prices 1, that is about 500 billion steps. The time is O(total² / (cost1 × cost2)), and the space is O(1).
+It is correct, because each pair is a different cell and no cell that fits is skipped. But it takes one step for each pair it counts. With a `total` of a million and both prices 1, that is about 500 billion steps. The time is O((total / cost1 + 1) × (total / cost2 + 1)), and the space is O(1).
 
 ## Loop over the pricier item and fill with the cheaper one
 
