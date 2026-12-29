@@ -26,7 +26,7 @@ A board that covers two or more darts can be moved until two of them are on its 
 - **Trying only the spot halfway between two darts.** The best board may have to lean to one side to reach a third. Let them run `clustered-box`, where this finds one dart too few.
 - **Leaving out darts on the edge.** The two darts of the pair are always there. Let them run `twelve-on-edge`.
 - **No allowance for rounding.** A dart on the edge can measure a hair outside. The tests don't catch this, so give them two darts at (33, 21) and (33, 22) with radius 3. The plain comparison answers 1, not 2.
-- **Forgetting to skip a pair that is too far apart.** The square root gets a negative number. Let them run `far-pair`.
+- **Forgetting to skip a pair that is too far apart.** The square root gets a negative number. In Python, let them run `far-pair`, which stops with an error. In the other languages the root is not a number, both boards count 0, and the answer still comes out right. There, ask what the centre would be.
 - **Starting the best at 0.** When no pair is close enough, no board is ever counted. Let them run `lone-dart`.
 
 ## Prerequisites
