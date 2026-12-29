@@ -4,14 +4,17 @@ using namespace std;
 class Solution {
 public:
     vector<int> numbersWithThreeDivisors(int n) {
+        // The largest number whose square still fits in n.
         int limit = 0;
         while ((limit + 1) * (limit + 1) <= n) limit++;
         vector<bool> isPrime(limit + 1, true);
         vector<int> result;
         for (int p = 2; p <= limit; p++) {
             if (!isPrime[p]) continue;
-            result.push_back(p * p);
-            for (long long j = (long long)p * p; j <= limit; j += p) isPrime[j] = false;
+            int square = p * p;
+            result.push_back(square);
+            // Smaller multiples of p have a smaller prime factor, so they are struck out already.
+            for (int j = square; j <= limit; j += p) isPrime[j] = false;
         }
         return result;
     }
