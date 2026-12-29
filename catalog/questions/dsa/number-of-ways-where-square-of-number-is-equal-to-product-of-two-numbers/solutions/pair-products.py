@@ -1,10 +1,15 @@
 def num_triplets(nums1: list[int], nums2: list[int]) -> int:
-    def count(squared_side, pair_side):
-        products = {}
-        for j in range(len(pair_side)):
-            for k in range(j + 1, len(pair_side)):
-                product = pair_side[j] * pair_side[k]
+    def count_triplets(squared, pairs):
+        products = {}  # product -> how many pairs of positions give it
+        for j in range(len(pairs)):
+            for k in range(j + 1, len(pairs)):
+                product = pairs[j] * pairs[k]
                 products[product] = products.get(product, 0) + 1
-        return sum(products.get(x * x, 0) for x in squared_side)
+        total = 0
+        for x in squared:
+            square = x * x
+            ways = products.get(square, 0)
+            total += ways
+        return total
 
-    return count(nums1, nums2) + count(nums2, nums1)
+    return count_triplets(nums1, nums2) + count_triplets(nums2, nums1)
