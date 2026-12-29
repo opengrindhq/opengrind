@@ -1,49 +1,59 @@
 class Solution {
     public long minimumCost(int[] nums, int[] cost, int k) {
+        final long INF = Long.MAX_VALUE;
         int n = nums.length;
+        // prefix[b]: the sum of the first b numbers. total[b]: the sum of the first b costs.
         long[] prefix = new long[n + 1];
         long[] total = new long[n + 1];
         for (int j = 0; j < n; j++) {
             prefix[j + 1] = prefix[j] + nums[j];
             total[j + 1] = total[j] + cost[j];
         }
-        // best[b]: the cheapest split of the first b numbers into exactly `pieces` pieces, -1 when impossible.
+        // best[b]: the cheapest way to cut the first b numbers into exactly `pieces` pieces, INF when there is none.
         long[] best = new long[n + 1];
-        Arrays.fill(best, -1);
+        Arrays.fill(best, INF);
         best[0] = 0;
-        long answer = -1;
-        // Each earlier cut a is a line with slope -total[a] and height best[a], read at x = prefix[b] + k * pieces.
-        // Every value stays below 2 * 10^12, so the 64-bit products in the hull test cannot overflow.
-        long[] slope = new long[n + 1];
-        long[] height = new long[n + 1];
+        long answer = INF;
         for (int pieces = 1; pieces <= n; pieces++) {
-            int size = 0;
+            long[] before = best;
+            best = new long[n + 1];
+            Arrays.fill(best, INF);
+            // kept from head to size holds the cuts that can still win, earliest first. Seen as a line over the rate, cut a
+            // starts at before[a] and climbs by the cost after it, so a later cut climbs more slowly.
+            int[] kept = new int[n + 1];
             int head = 0;
-            long[] fresh = new long[n + 1];
-            Arrays.fill(fresh, -1);
+            int size = 0;
             for (int b = pieces; b <= n; b++) {
                 int a = b - 1;
-                if (best[a] >= 0) {
-                    long m = -total[a];
-                    long q = best[a];
+                if (before[a] < INF) {
                     while (size - head >= 2) {
-                        long m1 = slope[size - 2], q1 = height[size - 2];
-                        long m2 = slope[size - 1], q2 = height[size - 1];
-                        if ((q - q2) * (m1 - m2) <= (q2 - q1) * (m2 - m)) size--;
-                        else break;
+                        int first = kept[size - 2], middle = kept[size - 1];
+                        long extraMiddle = before[middle] - before[first], savedMiddle = total[middle] - total[first];
+                        long extraNew = before[a] - before[middle], savedNew = total[a] - total[middle];
+                        // Middle beats first from rate extraMiddle / savedMiddle, and a beats middle from
+                        // extraNew / savedNew. Multiplied out, so nothing is rounded. Every total stays below
+                        // 2 * 10^12 and every saving below 10^6 + 1, so the products fit in 64 bits.
+                        if (extraNew * savedMiddle > extraMiddle * savedNew) break;
+                        size--;
                     }
-                    slope[size] = m;
-                    height[size] = q;
+                    kept[size] = a;
                     size++;
                 }
-                long x = prefix[b] + (long) k * pieces;
-                while (size - head >= 2 && slope[head] * x + height[head] >= slope[head + 1] * x + height[head + 1]) {
+                // The rate only rises with b, so a cut that falls behind never leads again.
+                long rate = prefix[b] + (long) k * pieces;
+                while (size - head >= 2) {
+                    int first = kept[head], second = kept[head + 1];
+                    long firstTotal = before[first] + rate * (total[b] - total[first]);
+                    long secondTotal = before[second] + rate * (total[b] - total[second]);
+                    if (secondTotal > firstTotal) break;
                     head++;
                 }
-                fresh[b] = slope[head] * x + height[head] + x * total[b];
+                int cut = kept[head];
+                long covered = total[b] - total[cut];
+                long price = before[cut] + rate * covered;
+                best[b] = price;
             }
-            best = fresh;
-            if (best[n] >= 0 && (answer < 0 || best[n] < answer)) answer = best[n];
+            answer = Math.min(answer, best[n]);
         }
         return answer;
     }
