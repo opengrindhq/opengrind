@@ -1,55 +1,53 @@
 class Solution {
+    private static final long NONE = -(1L << 62);  // a pick that isn't possible
+
     public long maxScore(int[] points, int m) {
         int n = points.length;
-        final long NEG = -(1L << 62);
-        long cap = (long) m + 1;
         long top = 0;
         for (int p : points) top = Math.max(top, p);
-        long lo = 0, hi = (long) m * top / n + 1;
+        long lo = 0, hi = (long) m * top / n + 1;  // the lowest score never beats the average
         while (hi - lo > 1) {
-            long target = (lo + hi) / 2;
-            // Feasibility of the target: visits needed per cell, then the heaviest independent set per end.
-            long[] need = new long[n];
-            long[] wgt = new long[n];
-            for (int i = 0; i < n; i++) {
-                long visits = (target + points[i] - 1) / points[i];
-                need[i] = Math.min(cap, visits);
-            }
-            for (int i = 0; i < n; i++) wgt[i] = need[i] > 2 ? need[i] - 2 : 0;
-            wgt[n - 1] = need[n - 1] > 1 ? need[n - 1] - 1 : 0;
-            // su[i]: heaviest independent set on [i, n-1] with cell i not chosen; sc[i]: with it chosen.
-            long[] su = new long[n + 1];
-            long[] sc = new long[n + 1];
-            sc[n] = NEG;
-            long nu = 0, nc = NEG;
-            for (int i = n - 1; i >= 0; i--) {
-                long newU = Math.max(nu, nc);
-                long newC = wgt[i] + nu;
-                nu = newU;
-                nc = newC;
-                su[i] = nu;
-                sc[i] = nc;
-            }
-            // pu, pc: the same for the prefix [0, e-1] with the weights need - 1
-            boolean ok = false;
-            long pu = 0, pc = NEG;
-            long base = 2L * n - 1;
-            for (int e = 0; e < n; e++) {
-                long mw = Math.max(pu + Math.max(su[e], sc[e]), pc + su[e]);
-                if (base - e + 2 * mw <= m) {
-                    ok = true;
-                    break;
-                }
-                long v = need[e];
-                long ae = v > 1 ? v - 1 : 0;
-                long newU = Math.max(pu, pc);
-                long newC = pu + ae;
-                pu = newU;
-                pc = newC;
-            }
-            if (ok) lo = target;
-            else hi = target;
+            long mid = (lo + hi) / 2;
+            if (fits(points, m, mid)) lo = mid;
+            else hi = mid;
         }
         return lo;
+    }
+
+    private boolean fits(int[] points, int m, long target) {
+        int n = points.length;
+        long cap = (long) m + 1;  // a cell needing more than m landings can never get them
+        // landings each cell needs, then what the straight walk leaves short before the end and from it on
+        long[] need = new long[n], shortBefore = new long[n], shortAfter = new long[n];
+        for (int i = 0; i < n; i++) {
+            need[i] = Math.min(cap, (target + points[i] - 1) / points[i]);
+            shortBefore[i] = need[i] > 1 ? need[i] - 1 : 0;
+            shortAfter[i] = need[i] > 2 ? need[i] - 2 : 0;
+        }
+        shortAfter[n - 1] = shortBefore[n - 1];
+        // the heaviest pick with no two neighbours, on cells i to n - 1, with cell i skipped or taken
+        long[] rightSkip = new long[n + 1], rightTake = new long[n + 1];
+        rightTake[n] = NONE;
+        for (int i = n - 1; i >= 0; i--) {
+            rightSkip[i] = Math.max(rightSkip[i + 1], rightTake[i + 1]);
+            rightTake[i] = shortAfter[i] + rightSkip[i + 1];
+        }
+        // the same for cells 0 to end - 1, with cell end - 1 skipped or taken
+        long leftSkip = 0, leftTake = NONE;
+        for (int end = 0; end < n; end++) {
+            long straight = 2L * n - 1 - end;
+            // neighbours end - 1 and end are never both taken
+            long noneTaken = leftSkip + rightSkip[end];
+            long leftTaken = leftTake + rightSkip[end];
+            long rightTaken = leftSkip + rightTake[end];
+            long bounces = Math.max(noneTaken, Math.max(leftTaken, rightTaken));
+            long moves = straight + 2 * bounces;
+            if (moves <= m) return true;
+            long nextSkip = Math.max(leftSkip, leftTake);
+            long nextTake = leftSkip + shortBefore[end];
+            leftSkip = nextSkip;
+            leftTake = nextTake;
+        }
+        return false;
     }
 }
