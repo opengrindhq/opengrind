@@ -1,6 +1,10 @@
-Given an array of integers `nums`, you may repeat this operation any number of times: pick three neighbouring elements that form an arithmetic progression, meaning the middle one is exactly halfway between the other two, and delete all three. The elements on either side then become neighbours.
+You are given a list of integers `nums`. In one move, pick three neighbouring values that form an arithmetic progression, and delete all three. Three values form one when the middle value is exactly halfway between the other two, so three equal values count.
 
-Return the smallest length the array can be left with, over all sequences of operations.
+The gap then closes, and the values on its two sides become neighbours. You can make any number of moves, in any order.
+
+<figure data-figure="question"></figure>
+
+Return the smallest length the list can be left with.
 
 ## Constraints
 

@@ -1,30 +1,41 @@
 function minRemainingLength(nums) {
     const n = nums.length;
-    const rem = Array.from({ length: n + 1 }, () => new Array(n + 1).fill(false));
-    const g = Array.from({ length: n + 1 }, () => new Array(n + 1).fill(false));
-    for (let l = 0; l <= n; l++) rem[l][l] = true;
-    for (let len = 3; len <= n; len++) {
-        for (let l = 0; l + len <= n; l++) {
-            const r = l + len;
-            const a = nums[l], b = nums[r - 1];
-            let ok = false;
-            for (let m = l + 1; m < r - 1 && !ok; m++) {
-                ok = 2 * nums[m] === a + b && rem[l + 1][m] && rem[m + 1][r - 1];
+    // A stretch [l][r] is the values at places l to r - 1. It is empty when l === r.
+    // clears[l][r]: the whole stretch can be deleted. An empty stretch always can.
+    // triple[l][r]: the stretch clears with its first and last value in the same triple.
+    const clears = Array.from({ length: n + 1 }, () => new Array(n + 1).fill(false));
+    const triple = Array.from({ length: n + 1 }, () => new Array(n + 1).fill(false));
+    for (let l = 0; l <= n; l++) clears[l][l] = true;
+    for (let length = 3; length <= n; length++) {
+        for (let l = 0; l + length <= n; l++) {
+            const r = l + length;
+            const first = nums[l], last = nums[r - 1];
+            for (let m = l + 1; m < r - 1; m++) {
+                if (2 * nums[m] === first + last) {
+                    const emptied = clears[l + 1][m] && clears[m + 1][r - 1]; // both gaps go before the triple
+                    if (emptied) {
+                        triple[l][r] = true;
+                        break;
+                    }
+                }
             }
-            g[l][r] = ok;
         }
-        for (let l = 0; l + len <= n; l++) {
-            const r = l + len;
-            let ok = false;
-            for (let p = l + 3; p <= r && !ok; p++) ok = g[l][p] && rem[p][r];
-            rem[l][r] = ok;
+        for (let l = 0; l + length <= n; l++) {
+            const r = l + length;
+            for (let p = l + 3; p <= r; p++) {
+                if (triple[l][p] && clears[p][r]) { // the first value's triple, then the rest
+                    clears[l][r] = true;
+                    break;
+                }
+            }
         }
     }
-    const kept = new Array(n + 1).fill(0);
+    // kept[i]: the fewest values left from the first i.
+    const kept = [0];
     for (let i = 1; i <= n; i++) {
-        kept[i] = kept[i - 1] + 1;
+        kept.push(kept[i - 1] + 1); // the value at place i - 1 stays
         for (let j = 0; j < i; j++) {
-            if (rem[j][i]) kept[i] = Math.min(kept[i], kept[j]);
+            if (clears[j][i]) kept[i] = Math.min(kept[i], kept[j]);
         }
     }
     return kept[n];
