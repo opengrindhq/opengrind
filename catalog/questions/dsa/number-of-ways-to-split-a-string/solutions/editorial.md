@@ -8,7 +8,7 @@ The picture below does this on the first example. Each row of the grid is one fi
 
 <figure data-figure="every-pair"></figure>
 
-No pair is skipped, so the count is right. But there are about n²/2 pairs, and each one reads the string again. That is O(n³) time, far too slow for a long string. The pieces copied on the way take O(n) space.
+No pair is skipped, so the count is right. But there are about n²/2 pairs, and each one reads the string again. That is O(n³) time, far too slow for a long string. The list of second cuts that work takes O(n) space.
 
 ## Multiply the two gaps between the ones
 
