@@ -14,8 +14,11 @@ function maxBoxes(boxes, warehouse) {
     const sortedBoxes = [...boxes].sort((a, b) => a - b);
     let placed = 0;
     for (const cap of caps) {
-        if (placed < sortedBoxes.length && sortedBoxes[placed] <= cap) {
-            placed++;
+        if (placed < sortedBoxes.length) {
+            const box = sortedBoxes[placed];  // the smallest box left
+            if (box <= cap) {
+                placed++;
+            }
         }
     }
     return placed;

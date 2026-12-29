@@ -1,13 +1,18 @@
-You have a row of warehouse rooms and a set of boxes. The warehouse has one entrance, called the mouth, in front of room 0. Room `j` is `warehouse[j]` high, and box `i` is `boxes[i]` high.
+A warehouse is a row of rooms with one entrance, called the mouth, in front of room 0. Room `j` is `warehouse[j]` high, and box `i` is `boxes[i]` high.
 
-Boxes are pushed in from the mouth one at a time and travel deeper through the rooms. A box can only pass a room that is at least as tall as the box, so a box can stop in room `j` only if it is no taller than every room from the mouth up to and including room `j`. Each room holds at most one box, and boxes cannot be stacked.
+Boxes are pushed in from the mouth, one at a time. A box can enter or pass a room only if it is no taller than that room. So to stop in room `j`, a box must be no taller than any room from room 0 to room `j`.
 
-You may choose the order in which the boxes are pushed in, and you may choose where each box stops. You don't have to use every box or every room.
+Each room holds at most one box. You choose the order of the boxes and the room where each one stops. Some boxes may be left outside, and some rooms may stay empty.
 
-Return the most boxes that can be stored in the warehouse.
+Return the largest number of boxes that can be stored.
+
+The picture below shows the first example from the side.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= boxes.length <= 10^5`
 - `1 <= warehouse.length <= 10^5`
 - `1 <= boxes[i], warehouse[i] <= 10^9`
+- Heights may repeat, and neither list is in any special order.
