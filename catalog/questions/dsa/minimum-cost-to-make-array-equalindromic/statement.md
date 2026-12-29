@@ -1,10 +1,16 @@
-You have an array `nums` of positive integers. You may repeat this move as often as you like: pick a position, choose any positive integer `x`, pay the distance between the value currently there and `x`, and write `x` into that position.
+You have an array `nums` of positive integers. Make every number equal to the same palindrome.
 
-A palindrome is a positive integer that reads the same backwards, such as 77 or 818. The goal is to make every value in the array equal to one shared palindrome, and that shared value must be less than 10^9.
+A palindrome is a positive integer that reads the same backwards, such as 7, 77 or 818. You choose which one, but it must be less than 10^9.
 
-Return the least total payment that does this.
+You may change any number to any other positive integer. Changing `a` to `b` costs `|a - b|`, the distance between them. A number that already equals the palindrome costs nothing.
+
+<figure data-figure="question"></figure>
+
+Return the least total cost.
 
 ## Constraints
 
 - `1 <= nums.length <= 10^5`
 - `1 <= nums[i] <= 10^9`
+- Values can repeat, and `nums` is in no particular order.
+- The total can be larger than a 32-bit integer holds.
