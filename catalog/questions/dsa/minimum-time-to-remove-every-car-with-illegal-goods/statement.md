@@ -1,12 +1,16 @@
-You are given a binary string `s`. Each character is one train car: `1` means the car holds illegal goods, and `0` means it does not.
+You are given a binary string `s` that describes a train. Each character is one car: `1` means the car holds illegal goods, and `0` means it is clean.
 
-You want every car with illegal goods removed. You may repeat any of these moves as often as you like:
+You want to remove every car that holds illegal goods. You may use these moves as often as you like, in any order:
 
-- Remove the car at the left end. This takes 1 unit of time.
-- Remove the car at the right end. This takes 1 unit of time.
-- Remove any car from the middle of the train, wherever it stands. This takes 2 units of time.
+- Remove the car at the left end of the train. This takes 1 unit of time.
+- Remove the car at the right end of the train. This takes 1 unit of time.
+- Remove any one car, wherever it stands. This takes 2 units of time.
 
-Return the least total time needed to remove every car that holds illegal goods. Clean cars may be removed as well if that helps. A train with no cars holding illegal goods needs no time at all.
+You may remove clean cars too, at the same prices. The cars that stay don't have to be next to each other.
+
+Return the least total time that removes every `1`. If the train has no `1`, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
