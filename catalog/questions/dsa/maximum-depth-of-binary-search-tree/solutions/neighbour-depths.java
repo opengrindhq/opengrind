@@ -8,16 +8,18 @@ class Solution {
             nxt[v] = v + 1;
         }
         for (int i = n - 1; i >= 0; i--) {
-            int x = arr[i];
-            before[x] = prv[x];
-            after[x] = nxt[x];
-            nxt[prv[x]] = nxt[x];
-            prv[nxt[x]] = prv[x];
+            int last = arr[i];
+            int lo = prv[last], hi = nxt[last];
+            before[last] = lo;
+            after[last] = hi;
+            nxt[lo] = hi;
+            prv[hi] = lo;
         }
         int best = 0;
         for (int i = 0; i < n; i++) {
             int x = arr[i];
-            depth[x] = 1 + Math.max(depth[before[x]], depth[after[x]]);
+            int small = before[x], large = after[x];
+            depth[x] = 1 + Math.max(depth[small], depth[large]);
             best = Math.max(best, depth[x]);
         }
         return best;
