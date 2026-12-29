@@ -1,8 +1,12 @@
-Two arrays of integers, `a` and `b`, each have `n` elements.
+Two lists of integers, `a` and `b`, each have `n` numbers.
 
-A split at `k` cuts `a` into the part from index 0 through `k` and the part from index `k + 1` through the end. It cuts `b` the same way. The split is fair when all four parts have the same sum: the left part of `a`, the right part of `a`, the left part of `b` and the right part of `b`.
+A split at index `k` cuts both lists right after index `k`. The left part is index 0 through `k`, and the right part is index `k + 1` through the end.
 
-Both parts of each array must be non-empty, so `k` runs from 0 to `n - 2`.
+<figure data-figure="question"></figure>
+
+The split is fair when all four parts have the same sum: the left and right parts of `a`, and the left and right parts of `b`.
+
+No part may be empty, so `k` runs from 0 to `n - 2`.
 
 Return the number of fair splits.
 
