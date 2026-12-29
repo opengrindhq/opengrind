@@ -22,5 +22,6 @@ def max_average(root: TreeNode) -> float:
             count += sizes[id(node.right)]
         sums[id(node)] = total
         sizes[id(node)] = count
-        best = max(best, total / count)
+        average = total / count
+        best = max(best, average)
     return best

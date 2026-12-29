@@ -32,7 +32,8 @@ public:
             }
             sums[node] = total;
             sizes[node] = count;
-            best = max(best, (double)total / count);
+            double average = (double)total / count;
+            best = max(best, average);
         }
         return best;
     }

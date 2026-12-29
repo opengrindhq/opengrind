@@ -26,7 +26,8 @@ class Solution {
                 count += child[1];
             }
             info.put(node, new long[] {total, count});
-            best = Math.max(best, (double) total / count);
+            double average = (double) total / count;
+            best = Math.max(best, average);
         }
         return best;
     }
