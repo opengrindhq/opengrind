@@ -1,8 +1,15 @@
-You are running a building project with workers. Each block needs exactly one worker, and that worker stays on it until the block is finished.
+A building project has a list of blocks to build. `blocks[i]` is the time it takes to build block `i`. Times can repeat, and the blocks can be built in any order.
 
-The blocks are given as `blocks`, where `blocks[i]` is the time needed to build block `i`. The project starts with one worker. A worker does one of two things: it splits into two workers, or it builds one block and then goes home. A split takes `split` time for that worker before its two new workers can start. Several workers may split at the same time, and each split costs `split`.
+The project starts with one worker. A worker can do one of two things:
 
-Return the minimum total time needed to build all the blocks.
+- **Split** into two workers. This takes `split` time, and then both new workers are free to start.
+- **Build** one block, then go home. Each block is built by exactly one worker.
+
+Any number of workers can split or build at the same time.
+
+Return the least total time needed to finish all the blocks.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

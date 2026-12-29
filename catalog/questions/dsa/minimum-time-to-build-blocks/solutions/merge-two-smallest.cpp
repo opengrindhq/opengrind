@@ -12,7 +12,8 @@ public:
         while (heap.size() > 1) {
             long long a = heap.top(); heap.pop();
             long long b = heap.top(); heap.pop();
-            heap.push(max(a, b) + split);
+            long long joined = max(a, b) + split;  // one split, then the slower of the two
+            heap.push(joined);
         }
         return (int)heap.top();
     }

@@ -5,7 +5,8 @@ class Solution {
         while (heap.size() > 1) {
             long a = heap.poll();
             long b = heap.poll();
-            heap.add(Math.max(a, b) + split);
+            long joined = Math.max(a, b) + split;  // one split, then the slower of the two
+            heap.add(joined);
         }
         return heap.peek().intValue();
     }

@@ -7,5 +7,6 @@ def min_time(blocks: list[int], split: int) -> int:
     while len(heap) > 1:
         a = heapq.heappop(heap)
         b = heapq.heappop(heap)
-        heapq.heappush(heap, max(a, b) + split)
+        joined = max(a, b) + split  # one split, then the slower of the two
+        heapq.heappush(heap, joined)
     return heap[0]
