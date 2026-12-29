@@ -4,7 +4,7 @@ Find the group with the smallest sum, and return that sum.
 
 <figure data-figure="question"></figure>
 
-The sum can be negative, and it can be too large for a 32-bit integer.
+The sum can be negative, and it may not fit in a 32-bit integer.
 
 ## Constraints
 
