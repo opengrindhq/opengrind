@@ -18,22 +18,21 @@ def maximum_beauty(flowers: list[int], new_flowers: int, target: int, full: int,
         if cost_complete > new_flowers:
             break
         if c == n:
-            best = max(best, n * full)
+            score = n * full
+            best = max(best, score)
             break
         budget = new_flowers - cost_complete
         rest = n - c  # the smallest gardens stay incomplete
-
-        def cost_to_level(x: int) -> int:
-            # Flowers needed to lift the first `rest` gardens up to level x.
-            cnt = min(rest, bisect_left(flowers, x))
-            return x * cnt - prefix[cnt]
-
         low, high = flowers[0], target - 1
         while low < high:
             mid = (low + high + 1) // 2
-            if cost_to_level(mid) <= budget:
+            # The gardens below mid that stay incomplete, and what lifting them all to mid costs.
+            cnt = min(rest, bisect_left(flowers, mid))
+            cost = mid * cnt - prefix[cnt]
+            if cost <= budget:
                 low = mid
             else:
                 high = mid - 1
-        best = max(best, c * full + low * partial)
+        score = c * full + low * partial
+        best = max(best, score)
     return best

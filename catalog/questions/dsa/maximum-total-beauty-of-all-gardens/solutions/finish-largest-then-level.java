@@ -11,7 +11,8 @@ class Solution {
             if (c > 0) costComplete += Math.max(0L, (long) target - sorted[n - c]);
             if (costComplete > newFlowers) break;
             if (c == n) {
-                best = Math.max(best, (long) n * full);
+                long score = (long) n * full;
+                best = Math.max(best, score);
                 break;
             }
             long budget = newFlowers - costComplete;
@@ -27,7 +28,8 @@ class Solution {
                     high = mid - 1;
                 }
             }
-            best = Math.max(best, (long) c * full + low * partial);
+            long score = (long) c * full + low * partial;
+            best = Math.max(best, score);
         }
         return best;
     }

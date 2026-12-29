@@ -1,10 +1,13 @@
-Alice tends `n` gardens. She wants to plant flowers so that her gardens together score as high as possible.
+Alice tends `n` gardens. `flowers[i]` is the number of flowers growing in garden `i`. She may plant at most `new_flowers` more, in any gardens she likes. Flowers already growing can't be removed or moved.
 
-`flowers[i]` is the number of flowers already growing in garden `i`. Flowers that are already planted cannot be removed. In total she may add no more than `new_flowers` flowers, spread over any gardens she likes.
+A garden is **finished** when it holds at least `target` flowers. The score has two parts:
 
-A garden counts as finished once it holds at least `target` flowers. The score adds up the finished gardens times `full`, plus the smallest flower count among the unfinished gardens times `partial`. When no garden is unfinished, that second part is 0.
+- each finished garden adds `full`;
+- the unfinished garden with the fewest flowers adds that number of flowers times `partial`. If every garden is finished, this part is 0.
 
-Return the best score she can reach, given that she may plant no more than `new_flowers` flowers.
+Return the highest score she can reach.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
