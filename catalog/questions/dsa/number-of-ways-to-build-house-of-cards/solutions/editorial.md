@@ -29,7 +29,7 @@ The picture below runs `n = 13`. Each step allows one more row size and writes a
 
 <figure data-figure="counts"></figure>
 
-The first line has a 1 at 0 cards, for "build nothing". It is what the bottom row stands for when nothing is on top of it. Without that 1, every count would stay 0.
+The first line has a 1 at 0 cards, for "build nothing". A row with nothing on it reads this 1: that is the house made of that row alone. Without that 1, every count would stay 0.
 
 Building each count from smaller ones already worked out is called dynamic programming. When each item is used at most once, like each row size here, it is known as the 0/1 knapsack.
 
@@ -53,4 +53,4 @@ A row may cost exactly `n`, and then it is a house by itself. For `n = 11`, the 
 
 ### Cost
 
-There are about `n / 3` row sizes, and each visits at most `n` counts. That is O(n²) time, under 84,000 small steps for `n = 500`. The row of counts takes O(n) space.
+There are about `n / 3` row sizes, and each visits at most `n` counts. That is O(n²) time, about 42,000 small steps for `n = 500`. The row of counts takes O(n) space.

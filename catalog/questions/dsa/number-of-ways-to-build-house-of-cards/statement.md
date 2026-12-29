@@ -2,7 +2,7 @@ A house of cards is built from rows of triangles. A triangle is two leaning card
 
 Rows stack upward. Each row must have fewer triangles than the row below it. A house has one or more rows.
 
-Two houses are different when the numbers of triangles in their rows differ. The picture shows two different houses.
+Two houses are different when their lists of row sizes differ. The picture shows two different houses.
 
 <figure data-figure="question"></figure>
 
