@@ -5,6 +5,7 @@ def number_of_beautiful_integers(low: int, high: int, k: int) -> int:
     for x in range(low, high + 1):
         digits = str(x).zfill(width)
         even = sum(1 for ch in digits if ch in "02468")
-        if 2 * even == width and x % k == 0:
+        odd = width - even
+        if even == odd and x % k == 0:
             count += 1
     return count

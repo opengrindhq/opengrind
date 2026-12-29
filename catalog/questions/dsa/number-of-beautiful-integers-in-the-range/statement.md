@@ -1,9 +1,13 @@
-A whole number is beautiful when both of these hold:
+A positive integer is **beautiful** when both of these hold:
 
-- Among its digits, the count of even digits equals the count of odd digits.
-- It divides evenly by `k`.
+- It has as many even digits as odd digits.
+- It is divisible by `k`.
 
-You are given the positive whole numbers `low`, `high` and `k`. Return how many beautiful numbers lie in the range from `low` to `high`, both included.
+Given the integers `low`, `high` and `k`, return how many beautiful integers lie in the range from `low` to `high`, both included. If there are none, return 0.
+
+<figure data-figure="question"></figure>
+
+The digit 0 is even. Numbers are written without leading zeros, so 7 has one digit, not two.
 
 ## Constraints
 
