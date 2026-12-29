@@ -32,9 +32,9 @@ Both directions count. Player 1 is ahead of nobody, but its rank is known: last.
 
 ### Why no chain is missed
 
-After some players have had their turn, the table holds every chain whose middle players are all among them. At the start, that is just the matches.
+Take any chain. At the start, each of its steps is a match, so each step is a true cell.
 
-When `mid` takes its turn, a new chain through it splits into a half that ends at `mid` and a half that starts there. Both halves use only earlier middles, so both are already in the table. This turn joins them. After the last turn, every chain is there.
+When one of its middle players takes its turn as `mid`, the player just before it and the player just after it are joined. So the chain can skip `mid`, and every step left is still a true cell. This works in any order of turns. After the last turn, every middle player is skipped. Only the two ends are left, and their cell is true.
 
 This is why `mid` must be the outermost loop. Suppose we pick a pair first and try every middle for it. In the fourth example, the pair 0 and 1 comes up before 3 is known to be ahead of 1, and before 0 is known to be ahead of 2. No middle works, and the pair is never tried again. That version returns 2 instead of 3.
 
