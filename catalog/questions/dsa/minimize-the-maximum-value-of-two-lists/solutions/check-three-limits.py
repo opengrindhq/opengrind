@@ -2,17 +2,15 @@ from math import gcd
 
 
 def minimize_set(divisor1: int, divisor2: int, unique_cnt1: int, unique_cnt2: int) -> int:
-    lcm = divisor1 * divisor2 // gcd(divisor1, divisor2)
-
-    def feasible(limit: int) -> bool:
-        return (limit - limit // divisor1 >= unique_cnt1
-                and limit - limit // divisor2 >= unique_cnt2
-                and limit - limit // lcm >= unique_cnt1 + unique_cnt2)
-
-    lo, hi = 1, 2 * (unique_cnt1 + unique_cnt2)
+    lcm = divisor1 // gcd(divisor1, divisor2) * divisor2
+    needed = unique_cnt1 + unique_cnt2
+    lo, hi = 1, 2 * needed
     while lo < hi:
         mid = (lo + hi) // 2
-        if feasible(mid):
+        first = mid - mid // divisor1  # numbers up to mid that list 1 can hold
+        second = mid - mid // divisor2  # numbers up to mid that list 2 can hold
+        together = mid - mid // lcm  # numbers up to mid that at least one list can hold
+        if first >= unique_cnt1 and second >= unique_cnt2 and together >= needed:
             hi = mid
         else:
             lo = mid + 1
