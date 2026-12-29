@@ -1,6 +1,10 @@
-Given a string `s`, you may repeatedly remove a subsequence of its characters that reads the same forwards and backwards. The characters need not be next to each other in `s`. Removing a subsequence of length `k` scores `k * k`. After each removal, the characters that remain close up, and you can keep removing from what is left.
+You are given a string `s`. In one removal, you pick some of its letters and take them out. The picked letters, read in order, must be a palindrome: the same forwards and backwards. They need not be next to each other.
 
-Return the largest total score you can reach, over every order of removals.
+Removing `k` letters scores `k * k`. The letters that remain close up and keep their order. You keep removing until the string is empty.
+
+<figure data-figure="question"></figure>
+
+Return the highest total score you can reach.
 
 ## Constraints
 

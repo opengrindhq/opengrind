@@ -13,14 +13,16 @@ function maxRemovalScore(s) {
     }
     const best = new Array(full).fill(0);
     for (let mask = 1; mask < full; mask++) {
-        const low = mask & -mask;
+        const low = mask & -mask;  // the first letter still here: some piece has to take it
         const rest = mask ^ low;
         let result = 0;
         let sub = rest;
         while (true) {
             const piece = sub | low;
+            const left = mask ^ piece;
             if (pal[piece]) {
-                result = Math.max(result, size[piece] * size[piece] + best[mask ^ piece]);
+                const total = size[piece] * size[piece] + best[left];
+                result = Math.max(result, total);
             }
             if (sub === 0) break;
             sub = (sub - 1) & rest;
