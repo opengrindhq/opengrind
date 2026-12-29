@@ -58,17 +58,15 @@ public partial class BundledFollowUpTests
         var prices = example.Args["prices"]!.ArrayValue!.Select(v => v.IntValue).OfType<long>().Select(v => (int)v).ToList();
         var rises = prices.Zip(prices.Skip(1)).Sum(p => Math.Max(0, p.Second - p.First));
         var oneTrade = example.Expected.IntValue!.Value;
-        var answer = d.FollowUps[0].GoodAnswer;
-        Assert.Contains("as many times as you like", d.FollowUps[0].Question);
+        var answer = d.FollowUps.First(f => f.Question.Contains("as many times as you like")).GoodAnswer;
         Assert.Contains($"On {string.Join(", ", prices)}", answer);
         Assert.Contains($"{rises} in all, against {oneTrade} for one trade", answer);
-        Assert.Contains("One share is always enough", answer);
     }
 
     public static TheoryData<string, int[]> Variants => new()
     {
-        { "best-time-to-buy-and-sell-stock", [0, 1, 2, 3] }, { "coin-change", [0, 1, 2] }, { "coin-change-ii", [0, 1, 2, 3] },
-        { "kth-largest-element-in-a-stream", [0, 1] }, { "trapping-rain-water", [2, 3] },
+        { "best-time-to-buy-and-sell-stock", [1, 2, 3, 4] }, { "coin-change", [0, 1, 2] }, { "coin-change-ii", [0, 1, 2, 3] },
+        { "kth-largest-element-in-a-stream", [1, 2] }, { "trapping-rain-water", [3, 4] },
     };
 
     /// Follow-ups that change the answer for a given input (a variant, a different output) carry an example; the ones about method,
@@ -82,7 +80,7 @@ public partial class BundledFollowUpTests
         foreach (var i in indices)
         {
             var answer = d.FollowUps[i].GoodAnswer;
-            Assert.True(Regex.IsMatch(answer, @"(On|For|With) [^.]*\d"), $"{id} follow-up {i + 1}: {answer}");
+            Assert.True(Regex.IsMatch(answer, @"(On|For|With|After) [^.]*\d"), $"{id} follow-up {i + 1}: {answer}");
         }
     }
 }

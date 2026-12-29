@@ -25,6 +25,12 @@ extension LocalCodeRunner.Configuration {
     }
 }
 
+extension TraceRecorder.Limits {
+    /// The recorder's limits far above need, so a busy Mac never ends a correct record. The wall is a hang catcher: the app's own 2 s is
+    /// less than Python or Node takes to start on GitHub's Mac with other suites' compilers running. A test about a limit sets its own.
+    static let forTests = Self(seconds: 10, wall: .seconds(60))
+}
+
 /// How long a wait may take before the test is failed as hung. It is not a budget: a healthy run never comes near it, on a Mac with
 /// every core busy too (docs/mac/testing.md). Wait for the thing itself; never pass a shorter deadline.
 let hangLimit: Duration = .seconds(240)

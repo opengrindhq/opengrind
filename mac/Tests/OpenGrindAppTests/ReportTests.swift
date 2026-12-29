@@ -97,7 +97,7 @@ struct ReportTests {
             #expect(markdown.contains(heading), "\(heading)")
         }
         #expect(!markdown.contains("Cost and latency"), "the debug drawer has those, not the report")
-        #expect(markdown.contains("**0:00 Sam:** Hi, I'm Sam"))
+        #expect(markdown.contains(#/\*\*\d+:\d\d Sam:\*\* Hi, I'm Sam/#), "his first line, at the time it was said (a busy Mac is seconds in by then)")
         #expect(markdown.contains("You:** Candidate turn 1."))
         #expect(markdown.contains("```python\ndef has_pair_with_gap"))
         #expect(ReportMarkdown.suggestedFileName(document).hasSuffix(" Pair With Gap.md"))

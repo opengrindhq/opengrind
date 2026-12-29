@@ -7,7 +7,7 @@ import Testing
 /// runner's sandbox. Cancelled on a Mac without the C++ toolchain; a Mac whose lldb can't start programs fails canRecord.
 @Suite("Trace recorder, C++", .serialized)
 struct TraceRecorderCppTests {
-    let recorder = TraceRecorder(runner: sharedRunner)
+    let recorder = TraceRecorder(runner: sharedRunner, limits: .forTests)
     let dossier = makeDossier("total", function("total", [("nums", "list<int>")], returns: "int"))
     let nums: [JSONValue] = [.array([.int(1), .int(2), .int(3)])]
 

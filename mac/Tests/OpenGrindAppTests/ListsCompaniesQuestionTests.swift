@@ -235,7 +235,7 @@ struct ListsCompaniesQuestionTests {
         let model = SetupModel(app: app, entry: entry, isRandom: false)
         model.kind = .practice
         let start = Task { await model.start() }
-        await Task.yield()  // it has reached the wait for the dossier
+        while model.stage == .choosing { await Task.yield() }  // until it has reached the wait for the dossier
         #expect(model.stage == .loading)
         await model.cancel()
         #expect(model.stage == .choosing)
