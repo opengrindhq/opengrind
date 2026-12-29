@@ -5,31 +5,48 @@ def max_product(s: str) -> int:
     n = len(s)
 
     def best_prefix(text: str) -> list[int]:
-        # best_prefix[i]: longest odd palindrome lying entirely inside text[0..i]
+        # best_prefix[e]: the longest odd palindrome lying entirely inside text[0..e]
         m = len(text)
-        spread = [0] * m  # Manacher: spread[c] odd palindromes are centred at c, the longest has radius spread[c] - 1
+        # spread[c]: how many odd palindromes are centred at c. The longest covers spread[c] - 1 letters on each side.
+        spread = [0] * m
+        # text[lo..hi]: the palindrome found so far that ends furthest right
         lo, hi = 0, -1
         for i in range(m):
-            k = 1 if i > hi else min(spread[lo + hi - i], hi - i + 1)
+            known = 1
+            if i <= hi:
+                mirror = lo + hi - i
+                copied, room = spread[mirror], hi - i + 1
+                known = min(copied, room)
+            k = known
             while i - k >= 0 and i + k < m and text[i - k] == text[i + k]:
                 k += 1
             spread[i] = k
-            if i + k - 1 > hi:
-                lo, hi = i - k + 1, i + k - 1
-        # reach[c]: the last index the palindrome centred at c covers
+            first, last = i - k + 1, i + k - 1
+            if last > hi:
+                lo, hi = first, last
+
+        # reach[c]: the last place that a palindrome centred at c covers
         reach = [c + spread[c] - 1 for c in range(m)]
         # The smallest centre that still reaches e gives the longest palindrome ending at e.
         window = deque()
-        out, top = [], 0
+        out = []
         for e in range(m):
             window.append(e)
             while reach[window[0]] < e:
                 window.popleft()
-            top = max(top, 2 * (e - window[0]) + 1)
+            center = window[0]
+            start = 2 * center - e
+            length = e - start + 1
+            top = max(out[-1], length) if out else length
             out.append(top)
         return out
 
     left = best_prefix(s)
     right = best_prefix(s[::-1])
-    # Cut after index j: left side is s[0..j], right side is s[j+1..n-1], read backwards in the reversed string.
-    return max(left[j] * right[n - 2 - j] for j in range(n - 1))
+    best = 0
+    for j in range(n - 1):
+        # The first piece stays in s[0..j]. The second stays in s[j+1..n-1], the first n - 1 - j letters read backwards.
+        back = n - 2 - j
+        product = left[j] * right[back]
+        best = max(best, product)
+    return best
