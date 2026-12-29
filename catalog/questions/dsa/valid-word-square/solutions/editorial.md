@@ -34,7 +34,7 @@ A partner is missing in two cases: word `j` is too short, or there is no word `j
 
 ### Why it's correct
 
-If each letter of row `i` has an equal partner, column `i` starts with all of row `i`. Could the column hold more? An extra letter there belongs to a lower row. When the walk reaches it, its partner would be past the end of row `i`, so the check fails.
+If each letter of row `i` has an equal partner, column `i` starts with all of row `i`. The column could still hold more. But an extra letter there belongs to a lower row. When the walk reaches it, its partner would be past the end of row `i`, so the check fails.
 
 That is why the walk visits every letter, not only those right of the diagonal. On `go`, `oz`, `zz`, a walk of that half sees one letter, finds its match and returns `true`. The answer is `false`.
 
