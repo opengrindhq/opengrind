@@ -16,34 +16,43 @@ public:
         }
         vector<int> roadCounts(degree.begin() + 1, degree.end());
         sort(roadCounts.begin(), roadCounts.end());
+        // A joined pair's plain sum counts its shared roads twice. Keep the sums and the true loads, both sorted.
         vector<int> sums, trueLoads;
         for (auto& entry : shared) {
-            int s = degree[entry.first.first] + degree[entry.first.second];
-            sums.push_back(s);
-            trueLoads.push_back(s - entry.second);
+            int a = entry.first.first, b = entry.first.second, both = entry.second;
+            int joinedSum = degree[a] + degree[b];
+            int load = joinedSum - both;
+            sums.push_back(joinedSum);
+            trueLoads.push_back(load);
         }
         sort(sums.begin(), sums.end());
         sort(trueLoads.begin(), trueLoads.end());
         vector<int> answers;
         for (int q : queries) {
-            long long count = 0;
+            int count = 0;
             int lo = 0, hi = n - 1;
             while (lo < hi) {
-                if (roadCounts[lo] + roadCounts[hi] > q) {
-                    count += hi - lo;
+                int partners = hi - lo;
+                int pairSum = roadCounts[lo] + roadCounts[hi];
+                if (pairSum > q) {
+                    count += partners;
                     hi--;
                 } else {
                     lo++;
                 }
             }
-            count -= countGreater(sums, q) - countGreater(trueLoads, q);
-            answers.push_back((int)count);
+            // The sweep counted joined pairs by their plain sum. Drop those whose true load is at most q.
+            int bySum = countGreater(sums, q);
+            int byLoad = countGreater(trueLoads, q);
+            int wrong = bySum - byLoad;
+            int answer = count - wrong;
+            answers.push_back(answer);
         }
         return answers;
     }
 
 private:
-    static long long countGreater(const vector<int>& sorted, int q) {
-        return (long long)(sorted.end() - upper_bound(sorted.begin(), sorted.end(), q));
+    static int countGreater(const vector<int>& sorted, int q) {
+        return (int)(sorted.end() - upper_bound(sorted.begin(), sorted.end(), q));
     }
 };

@@ -14,12 +14,14 @@ function countPairs(n, edges, queries) {
         shared.set(key, (shared.get(key) || 0) + 1);
     }
     const roadCounts = degree.slice(1).sort((x, y) => x - y);
+    // A joined pair's plain sum counts its shared roads twice. Keep the sums and the true loads, both sorted.
     const sums = [], trueLoads = [];
-    for (const [key, c] of shared) {
+    for (const [key, both] of shared) {
         const a = Math.floor(key / (n + 1)), b = key % (n + 1);
-        const s = degree[a] + degree[b];
-        sums.push(s);
-        trueLoads.push(s - c);
+        const joinedSum = degree[a] + degree[b];
+        const load = joinedSum - both;
+        sums.push(joinedSum);
+        trueLoads.push(load);
     }
     sums.sort((x, y) => x - y);
     trueLoads.sort((x, y) => x - y);
@@ -39,14 +41,20 @@ function countPairs(n, edges, queries) {
         let count = 0;
         let lo = 0, hi = n - 1;
         while (lo < hi) {
-            if (roadCounts[lo] + roadCounts[hi] > q) {
-                count += hi - lo;
+            const partners = hi - lo;
+            const pairSum = roadCounts[lo] + roadCounts[hi];
+            if (pairSum > q) {
+                count += partners;
                 hi--;
             } else {
                 lo++;
             }
         }
-        count -= countGreater(sums, q) - countGreater(trueLoads, q);
-        return count;
+        // The sweep counted joined pairs by their plain sum. Drop those whose true load is at most q.
+        const bySum = countGreater(sums, q);
+        const byLoad = countGreater(trueLoads, q);
+        const wrong = bySum - byLoad;
+        const answer = count - wrong;
+        return answer;
     });
 }
