@@ -1,8 +1,15 @@
-You get `nums`, a list of integers. Call the list good when its length is even and, for every pair of positions 0 and 1, 2 and 3, 4 and 5, and so on, the two values in the pair differ. An empty list counts as good.
+You get `nums`, a list of integers. Its numbers are read in pairs: positions 0 and 1, then 2 and 3, then 4 and 5, and so on. The list is beautiful when both of these hold:
 
-You may delete any elements. Each deletion shifts the elements to its right one place to the left, while the elements to its left stay where they are.
+- Its length is even.
+- The two numbers in each pair are different.
 
-Return the fewest deletions that make the list good.
+An empty list is beautiful too.
+
+<figure data-figure="question"></figure>
+
+You may delete any numbers. The rest keep their order and close up the gaps, so every number after a deleted one moves one place to the left. The pairs are read from the list that is left.
+
+Return the fewest deletions that make the list beautiful.
 
 ## Constraints
 
