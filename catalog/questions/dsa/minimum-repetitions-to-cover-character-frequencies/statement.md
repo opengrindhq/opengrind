@@ -1,8 +1,12 @@
 You are given a string `s` of lowercase English letters and an integer `n`.
 
-Find a string `block` of length at most `n`. Write `block` back to back `x` times, so the result is `block` repeated `x` times. Every letter must appear in that result at least as often as it appears in `s`. The string `block` must contain every letter that appears in `s`.
+Choose a string `block` of at most `n` letters, and write it `x` times in a row. The result must contain every letter at least as many times as `s` does. The order of the letters doesn't matter.
 
-Return the smallest possible `x`.
+<figure data-figure="question"></figure>
+
+Return the smallest `x` for which some `block` works.
+
+Every letter of `s` must appear in `block`. There is always an answer, because `n` leaves room for one of each.
 
 ## Constraints
 
