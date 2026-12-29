@@ -1,17 +1,19 @@
 class Solution {
     public int countPermutations(int n) {
-        long MOD = 1000000007L;
-        long[] dp = new long[n + 1];
-        dp[0] = 1;
+        final long MOD = 1_000_000_007L;
+        long[] ways = new long[n + 1];  // ways[k]: how many permutations of k items count
+        ways[0] = 1;                    // no items: one way, do nothing
         for (int i = 1; i <= n; i++) {
-            long total = dp[i - 1];
-            if (i >= 2) total = (total + (long) (i - 1) * dp[i - 2]) % MOD;
-            if (i >= 3) {
-                long coef = ((long) (i - 1) * (i - 2)) % MOD;
-                total = (total + coef * dp[i - 3]) % MOD;
-            }
-            dp[i] = total;
+            long partners = i - 1;                   // where item i can move to
+            long orders = partners * (i - 2) % MOD;  // and then where that item can move to
+            long less1 = ways[i - 1];
+            long less2 = i >= 2 ? ways[i - 2] : 0;
+            long less3 = i >= 3 ? ways[i - 3] : 0;
+            long pairs = partners * less2 % MOD;
+            long threes = orders * less3 % MOD;
+            long total = (less1 + pairs + threes) % MOD;
+            ways[i] = total;
         }
-        return (int) dp[n];
+        return (int) ways[n];
     }
 }
