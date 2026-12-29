@@ -15,6 +15,7 @@ public:
             }
         }
         sort(sums.begin(), sums.end());
-        return sums[sums.size() - k];
+        int place = sums.size() - k;
+        return sums[place];
     }
 };

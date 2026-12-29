@@ -11,6 +11,7 @@ class Solution {
             }
         }
         Arrays.sort(sums);
-        return sums[sums.length - k];
+        int place = sums.length - k;
+        return sums[place];
     }
 }

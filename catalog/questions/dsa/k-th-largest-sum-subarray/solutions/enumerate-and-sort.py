@@ -7,4 +7,5 @@ def kth_largest_subarray_sum(nums: list[int], k: int) -> int:
             total += nums[end]
             sums.append(total)
     sums.sort()
-    return sums[len(sums) - k]
+    place = len(sums) - k
+    return sums[place]
