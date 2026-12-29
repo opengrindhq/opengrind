@@ -1,6 +1,6 @@
 You are given a list of prices and an integer `target`. Each price is a string with exactly three digits after the point, such as `7.125`.
 
-Round every price down or up to a whole number, so that the rounded values add up to exactly `target`. A price that is already whole stays as it is.
+Round every price down or up to a whole number, so that the rounded values add up to exactly `target`. A price that is already whole stays as it is. The same price can appear more than once.
 
 The error of a price is the distance between the price and its rounded value. The total error is the sum of these.
 
