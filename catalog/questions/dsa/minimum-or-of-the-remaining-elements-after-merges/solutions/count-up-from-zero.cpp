@@ -31,7 +31,8 @@ private:
             }
         }
         // Values still open at the end join the piece before them, one merge each.
-        int total = merges + n - start;
+        int stillOpen = n - start;
+        int total = merges + stillOpen;
         return total;
     }
 };

@@ -18,7 +18,7 @@ Closing early is always right. A longer piece costs more merges, and it takes va
 
 Values still open when the array ends can't stay as they are. They join the piece before them, one merge each. That piece still fits, because an AND never gains a bit.
 
-Now try targets 0, 1, 2 and so on. The first one that needs at most `k` merges is the answer. The picture below does this on the first example.
+Now try targets 0, 1, 2 and so on. The first one that needs at most `k` merges is the answer. The picture below does this on the first example. Side by side in one colour is one piece, and red values are left open at the end.
 
 <figure data-figure="every-target"></figure>
 
@@ -35,7 +35,7 @@ Decide the bits one at a time, from the top. For each bit, forbid it and allow e
 - If it needs at most `k` merges, the bit can go. Every number that has it is larger than this target.
 - If it needs more, the bit must stay. Any other number that matches the choices so far and lacks this bit allows fewer bits, so it fails too.
 
-Either way, one scan rules out half of the numbers left. The picture below runs this on the first example, on the same board of targets. Counting up tested eight of them. Here four tests are enough, once the high bits that no value has are gone. Beside the board, each colour is one piece, and red values were still open at the end.
+Either way, one scan rules out half of the numbers left. The picture below runs this on the first example, on the same board of targets. Counting up tested eight of them. Here four tests are enough, once the high bits that no value has are gone. Beside the board, the colours mean the same as before.
 
 <figure data-figure="one-test-per-bit"></figure>
 

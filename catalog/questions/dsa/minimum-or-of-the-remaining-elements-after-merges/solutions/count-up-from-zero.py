@@ -13,7 +13,8 @@ def merges_needed(nums: list[int], target: int) -> int:
         else:
             cur = joined
     # Values still open at the end join the piece before them, one merge each.
-    total = merges + len(nums) - start
+    still_open = len(nums) - start
+    total = merges + still_open
     return total
 
 

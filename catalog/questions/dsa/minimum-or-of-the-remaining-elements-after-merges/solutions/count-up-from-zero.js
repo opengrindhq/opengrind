@@ -29,6 +29,7 @@ function mergesNeeded(nums, target) {
         }
     }
     // Values still open at the end join the piece before them, one merge each.
-    const total = merges + nums.length - start;
+    const stillOpen = nums.length - start;
+    const total = merges + stillOpen;
     return total;
 }
