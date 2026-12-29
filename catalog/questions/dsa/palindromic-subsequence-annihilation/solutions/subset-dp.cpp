@@ -19,14 +19,17 @@ public:
         }
         vector<int> best(full, 0);
         for (int mask = 1; mask < full; mask++) {
-            int low = mask & -mask;
+            int low = mask & -mask;  // the first letter still here: some piece has to take it
             int rest = mask ^ low;
             int result = 0;
             int sub = rest;
             while (true) {
                 int piece = sub | low;
-                if (pal[piece])
-                    result = max(result, size[piece] * size[piece] + best[mask ^ piece]);
+                int left = mask ^ piece;
+                if (pal[piece]) {
+                    int total = size[piece] * size[piece] + best[left];
+                    result = max(result, total);
+                }
                 if (sub == 0) break;
                 sub = (sub - 1) & rest;
             }

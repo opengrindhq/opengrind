@@ -9,14 +9,16 @@ def max_removal_score(s: str) -> int:
         pal[mask] = chars == chars[::-1]
     best = [0] * full
     for mask in range(1, full):
-        low = mask & -mask
+        low = mask & -mask  # the first letter still here: some piece has to take it
         rest = mask ^ low
         result = 0
         sub = rest
         while True:
             piece = sub | low
+            left = mask ^ piece
             if pal[piece]:
-                result = max(result, size[piece] ** 2 + best[mask ^ piece])
+                total = size[piece] ** 2 + best[left]
+                result = max(result, total)
             if sub == 0:
                 break
             sub = (sub - 1) & rest
