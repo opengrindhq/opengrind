@@ -19,10 +19,11 @@ public:
             while (j < n && zeros[j] < need) j++;
             if (j == n) return -1;
             // Move the row up one neighbour at a time; each move is one swap, and the rows it passes shift down.
-            swaps += j - i;
-            int moved = zeros[j];
+            int moves = j - i;
+            swaps += moves;
+            int row = zeros[j];
             zeros.erase(zeros.begin() + j);
-            zeros.insert(zeros.begin() + i, moved);
+            zeros.insert(zeros.begin() + i, row);
         }
         return swaps;
     }
