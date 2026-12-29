@@ -21,11 +21,11 @@ It is tempting to build from the left and double the moment it fits. The picture
 
 <figure data-figure="too-early"></figure>
 
-It jumps from two letters to four and never stops at three. The boxes avoid this, because each length looks back at the best way to reach its own half.
+It jumps from two letters to four and never stops at three. The best way does. The boxes avoid this, because each length looks back at the best way to reach its own half.
 
 ### Cost
 
-Comparing two halves can read half the string. On one letter repeated 100,000 times, no comparison stops early, and that is about 2.5 billion comparisons. The time is O(n²), and the boxes take O(n) space.
+Comparing two halves can read half the string. On one letter repeated 100,000 times, no comparison stops early, and that is about 1.25 billion comparisons. The time is O(n²), and the boxes take O(n) space.
 
 ## Know every match length first
 
@@ -43,9 +43,13 @@ Go from left to right, and keep the match that reaches furthest right. Call it t
 
 <figure data-figure="matches"></figure>
 
+That string never needs the middle case. The next one, `aaab`, does. Watch position 2, where the twin's number is too large to copy.
+
+<figure data-figure="box-end"></figure>
+
 This list of match lengths is the **Z-array**, and the method that fills it is the **Z-function**.
 
-The cap at the end of the box matters. On `aaab`, the box at position 1 holds two letters. Position 2 has a twin with match length 2, but only one letter of the box is left. Copying the 2 would claim that `aa` and `ab` are equal, and the answer would be 3 instead of 4.
+Stopping at the end of the box matters. On `aaab`, copying the twin's 2 would claim that `aa` and `ab` are equal, and the answer would be 3 instead of 4.
 
 ### Fill the boxes again
 

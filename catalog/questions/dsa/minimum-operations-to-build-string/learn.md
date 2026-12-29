@@ -18,7 +18,8 @@ Moves only add letters at the end, so every string on the way is the front of th
 8. How many letters do all those comparisons read when every letter is the same?
 9. What one number per position would answer every comparison?
 10. Say the letters from position 3 match the front for three letters. What do you know about position 4 without reading it? Show `matches`, then step through it.
-11. For an even length, which match length do you look at, and how large must it be? Show `one-look`, then step through it.
+11. What if the twin's match is longer than what is left of the box? Show `box-end` and stop at position 2.
+12. For an even length, which match length do you look at, and how large must it be? Show `one-look`, then step through it.
 
 ## Traps
 
