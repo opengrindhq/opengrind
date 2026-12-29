@@ -12,7 +12,7 @@ A slot that is already full is called a collision. Jumping by growing squares af
 
 The search ends in one other way: a slot comes up twice for the same key. To notice that, write down each slot the key tries. Before each new try, read the list to see whether the slot is on it.
 
-This is correct, but the list is read again on every try. When `n` is 997, a key can try 499 slots before one repeats. Its list is then read about 124,000 entries deep in total. For `k` keys and `n` slots, that is O(k × n²) time in the worst case. The table and the list take O(n) space.
+This is correct, but the list is read again on every try. When `n` is 997, a key can try 499 slots before one repeats. Checking its list then takes about 124,000 reads for that one key. For `k` keys and `n` slots, that is O(k × n²) time in the worst case. The table and the list take O(n) space.
 
 ## Mark the slots tried
 
