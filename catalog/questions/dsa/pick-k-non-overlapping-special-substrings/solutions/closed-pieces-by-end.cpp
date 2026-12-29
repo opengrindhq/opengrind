@@ -21,12 +21,12 @@ public:
             int end = last[s[start] - 'a'];
             bool valid = true;
             for (int pos = start; pos <= end; pos++) {
-                int c = s[pos] - 'a';
-                if (first[c] < start) {
+                int letter = s[pos] - 'a';
+                if (first[letter] < start) {
                     valid = false;
                     break;
                 }
-                end = max(end, last[c]);
+                end = max(end, last[letter]);
             }
             if (valid && !(start == 0 && end == n - 1)) pieces.push_back({end, start});
         }
