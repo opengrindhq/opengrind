@@ -1,8 +1,10 @@
-Tickets for a concert are on sale. Each ticket has a price.
+Tickets for a concert are on sale, and `prices` holds the price of each one. Prices may repeat.
 
-Customers arrive one at a time, in order. Each one names a budget, the most they are willing to pay. A customer buys the most expensive unsold ticket that costs no more than their budget, and that ticket is then sold. If no unsold ticket fits the budget, the customer gets nothing.
+Customers arrive one at a time, in the order of `budgets`. Each one buys the most expensive unsold ticket that costs no more than their budget. That ticket is then sold. If no unsold ticket fits the budget, the customer buys nothing.
 
-Return one entry per customer, in arrival order: the price that customer paid, or -1 if they bought nothing.
+<figure data-figure="question"></figure>
+
+Return one number per customer, in arrival order: the price they paid, or `-1` if they bought nothing.
 
 ## Constraints
 
