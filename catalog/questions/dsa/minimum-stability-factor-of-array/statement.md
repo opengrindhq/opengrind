@@ -1,6 +1,10 @@
-You are given a list of integers `nums` and a budget `max_c`. You may overwrite up to `max_c` entries with any values you choose. A contiguous slice of the list is called good when the greatest common divisor of its entries is 2 or more. The stability factor is the length of the longest good slice, or 0 when no slice is good.
+You are given a list of integers `nums` and a budget `max_c`. You may overwrite at most `max_c` entries, each with any integer you choose.
 
-Return the smallest stability factor you can reach using at most `max_c` overwrites.
+A slice is a run of neighbouring entries. It is good when the greatest common divisor (GCD) of its entries is 2 or more. A single entry is a slice too, and its GCD is the entry itself.
+
+<figure data-figure="question"></figure>
+
+The stability factor is the length of the longest good slice, or 0 when no slice is good. Return the smallest stability factor you can reach.
 
 ## Constraints
 
