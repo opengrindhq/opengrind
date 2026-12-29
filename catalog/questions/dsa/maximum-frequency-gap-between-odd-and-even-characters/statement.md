@@ -1,10 +1,12 @@
 You get a string `s` made only of the digits `0` to `4`, and an integer `k`.
 
-Take a substring `t` of `s` whose length is at least `k`. For each digit, count how often it appears in `t`. A digit that does not appear in `t` has count 0, which is even.
+Take a piece of `s`: any run of neighbouring digits whose length is at least `k`. Count how often each of the five digits appears in it. A digit that does not appear has count 0, which is even.
 
-Pick two different digits `a` and `b` so that the count of `a` in `t` is odd and the count of `b` in `t` is even. The value of that pick is the count of `a` minus the count of `b`.
+Then pick two different digits: `a`, whose count is odd, and `b`, whose count is even. The gap is the count of `a` minus the count of `b`.
 
-Return the largest value over all substrings `t` and all valid picks. The input always has at least one valid pick.
+<figure data-figure="question"></figure>
+
+Return the largest gap over all pieces and all such picks. It can be negative. The input always allows at least one pick.
 
 ## Constraints
 

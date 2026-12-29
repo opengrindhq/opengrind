@@ -8,9 +8,10 @@ def max_difference(s: str, k: int) -> int:
             if end - start + 1 < k:
                 continue
             # Every odd-count digit against every even-count digit (a zero count is even).
-            for a in range(5):
-                if counts[a] % 2 == 1:
-                    for b in range(5):
-                        if counts[b] % 2 == 0:
-                            best = max(best, counts[a] - counts[b])
+            gaps = [
+                counts[a] - counts[b]
+                for a in range(5) if counts[a] % 2 == 1
+                for b in range(5) if counts[b] % 2 == 0
+            ]
+            best = max([best, *gaps])
     return best

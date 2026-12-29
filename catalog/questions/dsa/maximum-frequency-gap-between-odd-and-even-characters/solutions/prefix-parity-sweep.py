@@ -1,12 +1,10 @@
+from itertools import accumulate
+
+
 def max_difference(s: str, k: int) -> int:
     n = len(s)
     # counts[c][i] is how many times digit c appears in s[:i].
-    counts = []
-    for c in "01234":
-        row = [0] * (n + 1)
-        for i, ch in enumerate(s):
-            row[i + 1] = row[i] + (ch == c)
-        counts.append(row)
+    counts = [list(accumulate([int(ch == c) for ch in s], initial=0)) for c in "01234"]
     never = 10**9
     best = -never
     for a in range(5):
@@ -20,8 +18,7 @@ def max_difference(s: str, k: int) -> int:
             for j in range(k, n + 1):
                 i = j - k
                 start_state = (ca[i] & 1) * 2 + (cb[i] & 1)
-                if ca[i] - cb[i] < lowest[start_state]:
-                    lowest[start_state] = ca[i] - cb[i]
+                lowest[start_state] = min(lowest[start_state], ca[i] - cb[i])
                 # The piece from i to j has an odd count of a and an even count of b exactly when
                 # the start has the opposite parity for a and the same parity for b.
                 need = (1 - (ca[j] & 1)) * 2 + (cb[j] & 1)
