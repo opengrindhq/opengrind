@@ -1,8 +1,12 @@
-Plan sleep for `n` nights, where `n` is the length of `sleeps`. A day has `hours` hours, numbered 0 to `hours - 1`. You wake up at hour 0 before the first night.
+A day has `hours` hours, numbered `0` to `hours - 1`. After the last hour, the count goes round to hour 0 again.
 
-Each night you may sleep either `sleeps[i]` hours, or one hour less (when `sleeps[i]` is 1, that means sleeping 0 hours, which is allowed). Your wake-up time is your start time plus the hours you slept, counted around the day, so it is always between 0 and `hours - 1`.
+`sleeps` holds one number for each night, in order. On night `i` you sleep either `sleeps[i]` hours or `sleeps[i] - 1` hours. When `sleeps[i]` is 1, the shorter choice is 0 hours, and you wake at the hour you started from.
 
-Each night ends with one wake-up, so there are `n` wake-ups in all. A wake-up is good if it falls in the window from `low` to `high`, both included. Choose each night's sleep to make the number of good wake-ups as large as possible, and return that number.
+The first night starts at hour 0. Every later night starts at the hour you last woke. Each night ends with one wake-up, even after 0 hours of sleep.
+
+A wake-up is good if its hour is from `low` to `high`, both included. Choose each night's sleep, and return the largest number of good wake-ups you can have.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

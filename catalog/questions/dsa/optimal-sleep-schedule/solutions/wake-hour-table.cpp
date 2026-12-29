@@ -5,20 +5,23 @@ using namespace std;
 class Solution {
 public:
     int maxGoodWakeups(int hours, int low, int high, vector<int>& sleeps) {
+        // best[hour] is the most good wake-ups among the plans so far that end at this hour, or -1 if none does.
         vector<int> best(hours, -1);
         best[0] = 0;
-        for (int a : sleeps) {
-            vector<int> next(hours, -1);
-            for (int w = 0; w < hours; w++) {
-                if (best[w] < 0) continue;
-                int options[2] = {a, a - 1};
-                for (int s : options) {
-                    int nw = (w + s) % hours;
-                    int gain = (nw >= low && nw <= high) ? 1 : 0;
-                    next[nw] = max(next[nw], best[w] + gain);
+        for (int night = 0; night < (int)sleeps.size(); night++) {
+            int full = sleeps[night];
+            vector<int> before = best;
+            best.assign(hours, -1);
+            for (int hour = 0; hour < hours; hour++) {
+                if (before[hour] < 0) continue;
+                for (int sleep : {full, full - 1}) {
+                    int wake = (hour + sleep) % hours;
+                    int gain = (wake >= low && wake <= high) ? 1 : 0;
+                    int total = before[hour] + gain;
+                    int held = best[wake];
+                    best[wake] = max(held, total);
                 }
             }
-            best = next;
         }
         return *max_element(best.begin(), best.end());
     }
