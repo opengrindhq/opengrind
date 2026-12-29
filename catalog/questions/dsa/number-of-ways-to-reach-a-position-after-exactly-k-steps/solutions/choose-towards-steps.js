@@ -13,7 +13,8 @@ function numberOfWays(startPos, endPos, k) {
     let num = 1n;
     let den = 1n;
     for (let i = 0; i < towards; i++) {
-        num = (num * BigInt(k - i)) % MOD;
+        const slots = k - i; // steps still free for this one
+        num = (num * BigInt(slots)) % MOD;
         den = (den * BigInt(i + 1)) % MOD;
     }
     return Number((num * modPow(den, MOD - 2n, MOD)) % MOD);

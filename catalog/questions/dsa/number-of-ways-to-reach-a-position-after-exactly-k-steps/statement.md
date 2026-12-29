@@ -1,9 +1,13 @@
-You stand on position `startPos` of an endless number line that runs in both directions. Each step moves you exactly one position to the left or exactly one position to the right.
+You stand at `start_pos` on a number line that goes on forever both ways. Each step moves you exactly one position left or one position right.
 
-Given `startPos`, `endPos` and `k`, count the walks that start at `startPos`, take exactly `k` steps, and finish on `endPos`. Two walks are different when their sequences of left and right moves differ.
+Return how many walks take exactly `k` steps from `start_pos` and finish on `end_pos`. Two walks are different if they go different ways at some step. If no walk finishes there, return 0.
 
-Return the count modulo `10^9 + 7`.
+<figure data-figure="question"></figure>
+
+A walk may go below position 1, and it may pass over `end_pos` before its last step.
+
+The count can be very large, so return it modulo `10^9 + 7`.
 
 ## Constraints
 
-- `1 <= startPos, endPos, k <= 1000`
+- `1 <= start_pos, end_pos, k <= 1000`
