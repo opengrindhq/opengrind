@@ -3,7 +3,11 @@ function distinctAverages(nums) {
     const n = ordered.length;
     const sums = new Set();
     for (let i = 0; i < n / 2; i++) {
-        sums.add(ordered[i] + ordered[n - 1 - i]);
+        const j = n - 1 - i;
+        const low = ordered[i];
+        const high = ordered[j];
+        const total = low + high;
+        sums.add(total);
     }
     return sums.size;
 }

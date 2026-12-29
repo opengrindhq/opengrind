@@ -3,5 +3,8 @@ def distinct_averages(nums: list[int]) -> int:
     n = len(ordered)
     sums = set()
     for i in range(n // 2):
-        sums.add(ordered[i] + ordered[n - 1 - i])
+        j = n - 1 - i
+        low, high = ordered[i], ordered[j]
+        total = low + high
+        sums.add(total)
     return len(sums)

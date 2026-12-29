@@ -11,7 +11,10 @@ public:
         int n = ordered.size();
         set<int> sums;
         for (int i = 0; i < n / 2; i++) {
-            sums.insert(ordered[i] + ordered[n - 1 - i]);
+            int j = n - 1 - i;
+            int low = ordered[i], high = ordered[j];
+            int total = low + high;
+            sums.insert(total);
         }
         return sums.size();
     }
