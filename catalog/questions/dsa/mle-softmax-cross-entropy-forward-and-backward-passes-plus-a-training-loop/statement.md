@@ -16,7 +16,7 @@ Run `steps` rounds. In each round:
 
 Return the recorded losses in order, one per round. If `steps` is 0, return an empty list.
 
-Scores can go past 100,000, and your code must still return the right losses. Each loss may be off by one part in a million.
+Scores can go past 100,000, and your code must still return the right losses. Each loss may be off by one part in a million, or by 0.000000001 when it is close to 0.
 
 <figure data-figure="question"></figure>
 

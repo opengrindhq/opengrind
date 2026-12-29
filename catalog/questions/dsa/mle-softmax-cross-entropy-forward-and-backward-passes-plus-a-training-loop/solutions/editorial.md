@@ -38,7 +38,7 @@ The picture below runs three rounds on the second example. Compare how far the g
 
 <figure data-figure="rounds"></figure>
 
-As the true class's share nears 1, its error nears 0, so the moves shrink by themselves. With many rows or a large rate the loss can also go up for a round. That is not a bug, and we record it as it is.
+As the true class's share nears 1, its error nears 0, so the moves shrink by themselves. With large values or a large rate the loss can also go up for a round. That is not a bug, and we record it as it is.
 
 ### Cost
 
