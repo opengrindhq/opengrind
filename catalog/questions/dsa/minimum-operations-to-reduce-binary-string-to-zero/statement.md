@@ -1,10 +1,15 @@
-Treat the binary string `s` as a whole number, most significant digit first.
+You are given a string `s` of binary digits, with the most significant digit first. Read it as a whole number. It may start with zeros, which don't change its value.
 
-Repeat these steps until the number is 0: if it is odd, subtract 1; if it is even, divide it by 2.
+Bring the number down to 0, one step at a time:
 
-Return how many steps this takes.
+- If the number is odd, subtract 1 from it.
+- If the number is even, divide it by 2.
+
+Return how many steps it takes. If the number is already 0, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= s.length <= 500`
-- Each character of `s` is `0` or `1`
+- Each character of `s` is `0` or `1`.
