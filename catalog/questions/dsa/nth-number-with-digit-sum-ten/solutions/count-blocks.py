@@ -1,16 +1,16 @@
 def nth_number(n: int) -> str:
     # ways[k][s]: strings of k digits (leading zeros allowed) whose digits add up to s
-    ways = [[0] * 11 for _ in range(40)]
-    ways[0][0] = 1
-    for k in range(1, 40):
-        for s in range(11):
-            ways[k][s] = sum(ways[k - 1][s - d] for d in range(10) if d <= s)
+    ways = [[1] + [0] * 10]
+    place = n  # where the answer stands among the numbers not skipped yet
     length = 1
     while True:
+        # The first digit d is 1 to 9; the other length - 1 digits add up to 10 - d.
         count = sum(ways[length - 1][10 - d] for d in range(1, 10))
-        if n <= count:
+        if place <= count:
             break
-        n -= count
+        place -= count
+        # The next row: put a digit d in front of a string that is one digit shorter.
+        ways.append([sum(ways[length - 1][s - d] for d in range(10) if d <= s) for s in range(11)])
         length += 1
     digits = []
     rem = 10
@@ -20,10 +20,11 @@ def nth_number(n: int) -> str:
         for d in range(start, 10):
             if d > rem:
                 break
-            c = ways[left][rem - d]
-            if n <= c:
+            rest = rem - d  # what the digits after this one must add up to
+            block = ways[left][rest]
+            if place <= block:
                 digits.append(str(d))
-                rem -= d
+                rem = rest
                 break
-            n -= c
+            place -= block
     return ''.join(digits)
