@@ -1,8 +1,10 @@
-You get a binary search tree with `N` nodes. Every node holds a different integer.
+You are given the root of a binary search tree with `N` nodes. Every node holds a different integer. Smaller values are on a node's left, and larger ones are on its right.
 
-You also get `Q` queries. Query `i` is a range from `lows[i]` to `highs[i]`, and both ends count. For each query, count the nodes whose value lies inside that range.
+You also get `Q` queries. Query `i` is the range from `lows[i]` to `highs[i]`, and both ends count. For each query, count the nodes whose value lies inside that range.
 
-Return one count per query, in the same order as the queries.
+<figure data-figure="question"></figure>
+
+Return one count per query, in the same order as the queries. A range that holds no node gives `0`. The tree may be very unbalanced: it can be a single long chain.
 
 ## Constraints
 
