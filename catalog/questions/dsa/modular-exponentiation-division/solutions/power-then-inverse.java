@@ -1,24 +1,34 @@
 class Solution {
     public int powerThenDivide(int a, int b, int c, int m) {
         if (m == 1) return 0;
-        long result = 1, base = a % m, e = b;
-        while (e > 0) {
-            if ((e & 1) == 1) result = result * base % m;
-            base = base * base % m;
-            e >>= 1;
+        // Repeated squaring: A to the power B, keeping only what is left over after whole Ms.
+        long power = 1, base = a % m;
+        int n = b;
+        while (n > 0) {
+            if ((n & 1) == 1) {
+                long product = power * base;
+                power = product % m;
+            }
+            long square = base * base;
+            base = square % m;
+            n >>= 1;
         }
-        // Extended Euclid on (m, c): the tracked coefficient for c ends up as its inverse modulo m.
-        long r0 = m, r1 = c % m, t0 = 0, t1 = 1;
-        while (r1 != 0) {
-            long q = r0 / r1;
-            long tmp = r0 - q * r1;
-            r0 = r1;
-            r1 = tmp;
-            tmp = t0 - q * t1;
-            t0 = t1;
-            t1 = tmp;
+        // Extended Euclid: each count says how many Cs make that length, when whole Ms are free.
+        long longer = m, shorter = c % m;
+        long longerCount = 0, shorterCount = 1;
+        while (shorter != 0) {
+            long fits = longer / shorter;
+            long rest = longer - fits * shorter;
+            long restCount = longerCount - fits * shorterCount;
+            longer = shorter;
+            longerCount = shorterCount;
+            shorter = rest;
+            shorterCount = restCount;
         }
-        long inv = ((t0 % m) + m) % m;
-        return (int) (result * inv % m);
+        // The last length above 0 is 1. A negative count becomes positive by adding one M.
+        long inverse = (longerCount % m + m) % m;
+        long undone = power * inverse;
+        long answer = undone % m;
+        return (int) answer;
     }
 }
