@@ -1,4 +1,4 @@
-You get a list `nums` of positive integers and a list `queries` of positions.
+You get a list `nums` of positive integers and a list `queries` of positions. Numbers in `nums` can repeat.
 
 Every two positions `i < j` in `nums` make a pair. Take the greatest common divisor (gcd) of the two numbers in each pair: the largest integer that divides both. Put these values in one list, sorted in ascending order. Equal values stay, so the list has one entry for every pair.
 
