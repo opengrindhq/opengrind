@@ -12,7 +12,7 @@ class Solution {
             adj.get(e[1]).add(e[0]);
         }
         // Root the tree at node 0. Each subtree is one contiguous block of this visiting order.
-        int[] parent = new int[n], position = new int[n], order = new int[n], size = new int[n];
+        int[] parent = new int[n], position = new int[n], order = new int[n], size = new int[n], end = new int[n];
         int[] subtreeXor = nums.clone();
         boolean[] seen = new boolean[n];
         Arrays.fill(parent, -1);
@@ -33,41 +33,46 @@ class Solution {
                 }
             }
         }
+        // Backwards, so every node below has already been folded in when a node's turn comes.
         for (int i = n - 1; i >= 0; i--) {
-            int u = order[i], p = parent[u];
+            int node = order[i], p = parent[node];
+            end[node] = position[node] + size[node];
             if (p >= 0) {
-                size[p] += size[u];
-                subtreeXor[p] ^= subtreeXor[u];
+                size[p] += size[node];
+                subtreeXor[p] ^= subtreeXor[node];
             }
         }
         int total = subtreeXor[0];
 
         int best = Integer.MAX_VALUE;
-        for (int u = 1; u < n; u++) {
+        for (int u = 1; u < n - 1; u++) {
             for (int v = u + 1; v < n; v++) {
-                int x, y, z;
-                if (below(position, size, u, v)) {
-                    x = subtreeXor[v];
-                    y = subtreeXor[u] ^ subtreeXor[v];
-                    z = total ^ subtreeXor[u];
-                } else if (below(position, size, v, u)) {
-                    x = subtreeXor[u];
-                    y = subtreeXor[v] ^ subtreeXor[u];
-                    z = total ^ subtreeXor[v];
+                int pieceU, pieceV, rest;
+                if (below(position, end, u, v)) {
+                    // v hangs below u, so u's piece is its subtree without v's.
+                    pieceU = subtreeXor[u] ^ subtreeXor[v];
+                    pieceV = subtreeXor[v];
+                    rest = total ^ subtreeXor[u];
+                } else if (below(position, end, v, u)) {
+                    pieceU = subtreeXor[u];
+                    pieceV = subtreeXor[v] ^ subtreeXor[u];
+                    rest = total ^ subtreeXor[v];
                 } else {
-                    x = subtreeXor[u];
-                    y = subtreeXor[v];
-                    z = total ^ subtreeXor[u] ^ subtreeXor[v];
+                    pieceU = subtreeXor[u];
+                    pieceV = subtreeXor[v];
+                    rest = total ^ subtreeXor[u] ^ subtreeXor[v];
                 }
-                int hi = Math.max(x, Math.max(y, z)), lo = Math.min(x, Math.min(y, z));
-                best = Math.min(best, hi - lo);
+                int high = Math.max(pieceU, Math.max(pieceV, rest));
+                int low = Math.min(pieceU, Math.min(pieceV, rest));
+                int score = high - low;
+                best = Math.min(best, score);
             }
         }
         return best;
     }
 
     // True when node v lies inside the subtree of node u.
-    private static boolean below(int[] position, int[] size, int u, int v) {
-        return position[u] <= position[v] && position[v] < position[u] + size[u];
+    private static boolean below(int[] position, int[] end, int u, int v) {
+        return position[u] <= position[v] && position[v] < end[u];
     }
 }

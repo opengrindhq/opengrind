@@ -1,13 +1,14 @@
-The input is an undirected tree on `n` nodes. The nodes are numbered from `0` up to `n - 1`, and the tree has `n - 1` edges. Node `i` holds the value `nums[i]`. The list `edges` gives each edge as a pair of node labels.
+You are given a tree of `n` nodes, numbered `0` to `n - 1`. Node `i` holds the value `nums[i]`. Each entry `[a, b]` of `edges` is an edge joining nodes `a` and `b`, and edges have no direction.
 
-Remove two different edges. That leaves three connected pieces of the tree. Take the bitwise XOR of the values in each piece. The score of this pair of removals is the largest of those three XOR values minus the smallest.
+Remove two different edges. The tree falls into three connected pieces. For each piece, take the bitwise XOR of all the values in it. The **score** is the largest of the three XORs minus the smallest.
 
-Return the smallest score that any pair of edge removals can give.
+Return the smallest score that any pair of removed edges can give.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `3 <= n == nums.length <= 1000`
-- `1 <= nums[i] <= 10^8`
-- `edges.length == n - 1`
-- each edge is `[a, b]` with `0 <= a, b < n` and `a != b`
-- `edges` forms a valid tree
+- `3 <= n <= 1000`, and `nums` has `n` values
+- `0 <= nums[i] <= 10^8`, and values may repeat
+- `edges` has `n - 1` entries, and they form a valid tree
+- `0 <= a, b < n` and `a != b` for each edge `[a, b]`

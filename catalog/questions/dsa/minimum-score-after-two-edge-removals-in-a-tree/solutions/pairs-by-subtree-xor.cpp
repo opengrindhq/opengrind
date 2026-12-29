@@ -13,7 +13,7 @@ public:
             adj[e[1]].push_back(e[0]);
         }
         // Root the tree at node 0. Each subtree is one contiguous block of this visiting order.
-        vector<int> parent(n, -1), position(n), order, size(n, 1), subtreeXor(nums);
+        vector<int> parent(n, -1), position(n), order, size(n, 1), end(n), subtreeXor(nums);
         vector<bool> seen(n, false);
         seen[0] = true;
         vector<int> stack = {0};
@@ -30,36 +30,43 @@ public:
                 }
             }
         }
+        // Backwards, so every node below has already been folded in when a node's turn comes.
         for (int i = n - 1; i >= 0; i--) {
-            int u = order[i], p = parent[u];
+            int node = order[i], p = parent[node];
+            end[node] = position[node] + size[node];
             if (p >= 0) {
-                size[p] += size[u];
-                subtreeXor[p] ^= subtreeXor[u];
+                size[p] += size[node];
+                subtreeXor[p] ^= subtreeXor[node];
             }
         }
         int total = subtreeXor[0];
+        // True when node v lies inside the subtree of node u.
         auto below = [&](int u, int v) {
-            return position[u] <= position[v] && position[v] < position[u] + size[u];
+            return position[u] <= position[v] && position[v] < end[u];
         };
 
         int best = INT_MAX;
-        for (int u = 1; u < n; u++) {
+        for (int u = 1; u < n - 1; u++) {
             for (int v = u + 1; v < n; v++) {
-                int x, y, z;
+                int pieceU, pieceV, rest;
                 if (below(u, v)) {
-                    x = subtreeXor[v];
-                    y = subtreeXor[u] ^ subtreeXor[v];
-                    z = total ^ subtreeXor[u];
+                    // v hangs below u, so u's piece is its subtree without v's.
+                    pieceU = subtreeXor[u] ^ subtreeXor[v];
+                    pieceV = subtreeXor[v];
+                    rest = total ^ subtreeXor[u];
                 } else if (below(v, u)) {
-                    x = subtreeXor[u];
-                    y = subtreeXor[v] ^ subtreeXor[u];
-                    z = total ^ subtreeXor[v];
+                    pieceU = subtreeXor[u];
+                    pieceV = subtreeXor[v] ^ subtreeXor[u];
+                    rest = total ^ subtreeXor[v];
                 } else {
-                    x = subtreeXor[u];
-                    y = subtreeXor[v];
-                    z = total ^ subtreeXor[u] ^ subtreeXor[v];
+                    pieceU = subtreeXor[u];
+                    pieceV = subtreeXor[v];
+                    rest = total ^ subtreeXor[u] ^ subtreeXor[v];
                 }
-                best = min(best, max({x, y, z}) - min({x, y, z}));
+                int high = max({pieceU, pieceV, rest});
+                int low = min({pieceU, pieceV, rest});
+                int score = high - low;
+                best = min(best, score);
             }
         }
         return best;

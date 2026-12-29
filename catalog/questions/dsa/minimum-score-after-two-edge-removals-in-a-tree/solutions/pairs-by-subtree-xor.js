@@ -15,6 +15,7 @@ function minimumScore(nums, edges) {
     const position = new Array(n).fill(0);
     const order = [];
     const size = new Array(n).fill(1);
+    const end = new Array(n).fill(0);
     const subtreeXor = nums.slice();
     const seen = new Array(n).fill(false);
     seen[0] = true;
@@ -31,28 +32,41 @@ function minimumScore(nums, edges) {
             }
         }
     }
+    // Backwards, so every node below has already been folded in when a node's turn comes.
     for (let i = n - 1; i >= 0; i--) {
-        const u = order[i], p = parent[u];
+        const node = order[i], p = parent[node];
+        end[node] = position[node] + size[node];
         if (p >= 0) {
-            size[p] += size[u];
-            subtreeXor[p] ^= subtreeXor[u];
+            size[p] += size[node];
+            subtreeXor[p] ^= subtreeXor[node];
         }
     }
     const total = subtreeXor[0];
-    const below = (u, v) => position[u] <= position[v] && position[v] < position[u] + size[u];
+    // True when node v lies inside the subtree of node u.
+    const below = (u, v) => position[u] <= position[v] && position[v] < end[u];
 
     let best = Infinity;
-    for (let u = 1; u < n; u++) {
+    for (let u = 1; u < n - 1; u++) {
         for (let v = u + 1; v < n; v++) {
-            let parts;
+            let pieceU, pieceV, rest;
             if (below(u, v)) {
-                parts = [subtreeXor[v], subtreeXor[u] ^ subtreeXor[v], total ^ subtreeXor[u]];
+                // v hangs below u, so u's piece is its subtree without v's.
+                pieceU = subtreeXor[u] ^ subtreeXor[v];
+                pieceV = subtreeXor[v];
+                rest = total ^ subtreeXor[u];
             } else if (below(v, u)) {
-                parts = [subtreeXor[u], subtreeXor[v] ^ subtreeXor[u], total ^ subtreeXor[v]];
+                pieceU = subtreeXor[u];
+                pieceV = subtreeXor[v] ^ subtreeXor[u];
+                rest = total ^ subtreeXor[v];
             } else {
-                parts = [subtreeXor[u], subtreeXor[v], total ^ subtreeXor[u] ^ subtreeXor[v]];
+                pieceU = subtreeXor[u];
+                pieceV = subtreeXor[v];
+                rest = total ^ subtreeXor[u] ^ subtreeXor[v];
             }
-            best = Math.min(best, Math.max(...parts) - Math.min(...parts));
+            const high = Math.max(pieceU, pieceV, rest);
+            const low = Math.min(pieceU, pieceV, rest);
+            const score = high - low;
+            best = Math.min(best, score);
         }
     }
     return best;
