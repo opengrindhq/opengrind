@@ -142,7 +142,8 @@ extension AppModel {
 
     /// Whether this launch keeps the catalog in step with the server. A tour photographs the catalog it was given (`sample_catalog.py`'s
     /// rows included) and the demo is scripted: neither syncs over it. Two launches in a row that stopped early (`bundledCatalog`) don't.
-    var syncsCatalog: Bool { !options.demo && !options.shellTour && !options.clickTour && !options.titleBarCheck && launchDecision == .normal }
+    /// Nor does a test's app: it would download and unpack the live catalog on the threads the tests run on.
+    var syncsCatalog: Bool { !LaunchOptions.isTestProcess && !options.demo && !options.shellTour && !options.clickTour && !options.titleBarCheck && launchDecision == .normal }
 
     /// Asks whether the signed pointer changed and applies what did, in the background; never in front of a page.
     func syncCatalog() async {

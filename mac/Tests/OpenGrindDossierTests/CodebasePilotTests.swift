@@ -157,8 +157,9 @@ struct CodebasePilotTests {
         let passed = await Self.runner.run(project: reference, dossier: dossier, tests: [chain])
         #expect(passed.status == .passed, "\(passed.summary) \(passed.message ?? "")")
 
-        // The same recursion survives on the harness's own stack: the phase's stackMb is what stops it.
-        let (open, roomy) = try Self.longChain(stackMb: nil)
+        // The same recursion survives on a roomy stack: the phase's stackMb is what stops it. Not on the harness's own 64 MB, which it
+        // only just fits: a machine slow to compile the methods runs more of them interpreted, on bigger frames, and overflows it.
+        let (open, roomy) = try Self.longChain(stackMb: 256)
         let survives = await Self.runner.run(project: recursive, dossier: open, tests: [roomy])
         #expect(survives.status == .passed, "\(survives.summary) \(survives.message ?? "")")
     }

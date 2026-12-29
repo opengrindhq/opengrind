@@ -48,13 +48,13 @@ import Testing
     /// "bigger than 64 bits" aside) needn't.
     @Test(.enabled(if: BundledFollowUpTests.built, "run mac/scripts/bundle-catalog.sh first"), arguments: [
         ("best-time-to-buy-and-sell-stock", [1, 2, 3, 4]), ("coin-change", [0, 1, 2]), ("coin-change-ii", [0, 1, 2, 3]),
-        ("kth-largest-element-in-a-stream", [0, 1]), ("trapping-rain-water", [2, 3]),
+        ("kth-largest-element-in-a-stream", [1, 2]), ("trapping-rain-water", [3, 4]),
     ])
     func variantsCarryAWorkedExample(id: String, indices: [Int]) throws {
         let d = try Self.question(id)
         for i in indices {
             let answer = d.followUps[i].goodAnswer
-            #expect(answer.contains(/(On|For|With) [^.]*\d/), "\(id) follow-up \(i + 1): \(answer)")
+            #expect(answer.contains(/(On|For|With|After) [^.]*\d/), "\(id) follow-up \(i + 1): \(answer)")
         }
     }
 }

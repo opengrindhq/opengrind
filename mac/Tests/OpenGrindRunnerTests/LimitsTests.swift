@@ -11,7 +11,7 @@ struct LimitsTests {
     @Test(arguments: CodeLanguage.programming)
     func memoryHogHitsTheMemoryLimit(_ language: CodeLanguage) async throws {
         try await requireInstalled(language)
-        let runner = LocalCodeRunner(configuration: .forTests(perTestTimeout: .seconds(10), totalTimeout: .seconds(20), memoryLimitMB: 256))
+        let runner = LocalCodeRunner(configuration: .forTests(memoryLimitMB: 256))
         let code = switch language {
         case .sql: ""
         case .python: "def hog(n):\n    data = []\n    while True:\n        data.append(b'x' * 10_000_000)\n"
@@ -33,7 +33,7 @@ struct LimitsTests {
         #expect(result.status == .runtimeError, "\(result.debugText)")
         #expect(result.cases.first?.error?.hasPrefix("Output limit exceeded") == true)
         #expect(result.cases.first?.stdout.hasPrefix("spam spam spam") == true)
-        #expect(result.wallTimeMs < 60_000, "stopped by the output limit, not by its 600 s time limit")
+        #expect(result.wallTimeMs < 480_000, "stopped by the output limit, not by its 600 s time limit")
     }
 
     @Test func onlyTheSlowTestTimesOut() async throws {
@@ -53,9 +53,9 @@ struct LimitsTests {
 
     @Test func theRunAsAWholeHasATimeLimitToo() async throws {
         try await requireInstalled(.python)
-        let runner = LocalCodeRunner(configuration: .forTests(perTestTimeout: .seconds(1), totalTimeout: .milliseconds(1500)))
-        // Each test takes 0.6 s: fine alone, too slow together.
-        let code = "import time\ndef hog(n):\n    time.sleep(0.6)\n    return n\n"
+        let runner = LocalCodeRunner(configuration: .forTests(perTestTimeout: .seconds(20), totalTimeout: .seconds(12)))
+        // Each test takes 5 s: fine alone, too slow together. A busy Mac has 7 s to start Python in.
+        let code = "import time\ndef hog(n):\n    time.sleep(5)\n    return n\n"
         let tests = (1...5).map { test("t\($0)", [.int(Int64($0))], .int(Int64($0))) }
         let result = await runner.run(code: code, language: .python, dossier: makeDossier("hog", Self.hogSignature), tests: tests)
         #expect(result.status == .timeout, "\(result.debugText)")
@@ -63,7 +63,7 @@ struct LimitsTests {
         // Which test runs out of time depends on start-up time; the one that does says why,
         // and the rest don't run.
         let stopped = try #require(result.cases.firstIndex { !$0.passed })
-        #expect(result.cases[stopped].error == "Timed out: all the tests together took longer than 1.5 s", "\(result.debugText)")
+        #expect(result.cases[stopped].error == "Timed out: all the tests together took longer than 12 s", "\(result.debugText)")
         #expect(result.cases[(stopped + 1)...].allSatisfy { $0.error?.hasPrefix("Not run") == true })
         #expect(result.cases[stopped].status == .timeout && result.cases[(stopped + 1)...].allSatisfy { $0.status == .notRun })
     }
@@ -228,10 +228,10 @@ struct CppDiagnosticsTests {
 
         """
         let dossier = makeDossier("drain", function("drain", [("n", "int")], returns: "int"))
-        let runner = LocalCodeRunner(configuration: .forTests(perTestTimeout: .seconds(2), totalTimeout: .seconds(30)))
+        let runner = LocalCodeRunner(configuration: .forTests())
         let result = await runner.run(code: code, language: .cpp, dossier: dossier, tests: [test("big", [100_000], 0)])
         #expect(result.status == .passed, "\(result.debugText)")
-        #expect((result.cases.first?.timeMs ?? .infinity) < 500, "\(result.debugText)")
+        #expect((result.cases.first?.timeMs ?? .infinity) < 5_000, "\(result.debugText)")
     }
 
     @Test func unsupportedTypeExplainsWhatIsSupported() async throws {

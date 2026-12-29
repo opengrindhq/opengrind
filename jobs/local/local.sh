@@ -169,12 +169,15 @@ swift_tests() {
   # read that same build instead of making their own.
   PYTHON="$PY" mac/scripts/bundle-catalog.sh
   export OPENGRIND_SQL_DIST="${OPENGRIND_SQL_DIST:-$PWD/mac/build/catalog}"
-  # The dev shards are the Publisher's dry run. With no signing key there is no bundle, so tests may skip rather than fail for want of it.
-  OPENGRIND_CATALOG_DIR="$PWD/mac/build/catalog" PYTHON="$PY" mac/scripts/bundle-shards.sh
+  # The dev shards are the Publisher's dry run. With no signing key it makes no bundle, and every test that reads what it leaves needs the
+  # bundle too, so those tests skip and the dry run (over 40 minutes on CI's Mac) isn't made.
   local no_skips=1
-  if [ ! -f mac/Sources/OpenGrindData/Resources/Shards/latest.json ]; then
+  if [ -n "${OPENGRIND_SIGNING_KEY:-}${OPENGRIND_SIGNING_KEYCHAIN:-}" ]; then
+    OPENGRIND_CATALOG_DIR="$PWD/mac/build/catalog" PYTHON="$PY" mac/scripts/bundle-shards.sh
+  else
+    find mac/Sources/OpenGrindData/Resources/Shards -mindepth 1 ! -name .gitkeep -delete  # an older bundle isn't this checkout's
     no_skips=""
-    echo "tests: no bundled shards (no signing key), so OPENGRIND_NO_SKIPS is off: a test missing its input skips and says why"
+    echo "tests: no signing key, so no bundled shards, and OPENGRIND_NO_SKIPS is off: a test missing its input skips and says why"
   fi
   local tmp; tmp=$(mktemp -d)
   PYTHONHASHSEED=0 "$PY" jobs/build/build.py "$tmp" --ids="$(ls catalog/questions/codebase | xargs | tr ' ' ',')"

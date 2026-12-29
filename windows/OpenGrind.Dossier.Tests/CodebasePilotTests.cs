@@ -190,8 +190,9 @@ public class CodebasePilotTests
         var passed = await Runner.Run(reference, dossier, [chain]);
         Assert.True(passed.Status == RunResult.StatusType.Passed, $"{passed.Summary} {passed.Message}");
 
-        // The same recursion survives on the harness's own stack: the phase's stackMb is what stops it.
-        var (open, roomy) = LongChain(null);
+        // The same recursion survives on a roomy stack: the phase's stackMb is what stops it. Not on the harness's own 64 MB, which it
+        // only just fits: a machine slow to compile the methods runs more of them interpreted, on bigger frames, and overflows it.
+        var (open, roomy) = LongChain(256);
         var survives = await Runner.Run(recursive, open, [roomy]);
         Assert.True(survives.Status == RunResult.StatusType.Passed, $"{survives.Summary} {survives.Message}");
     }

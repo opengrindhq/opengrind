@@ -6,7 +6,7 @@ import Testing
 /// The JavaScript recorder, on small code written for these tests, under the runner's sandbox.
 @Suite("Trace recorder, JavaScript", .serialized)
 struct TraceRecorderJavaScriptTests {
-    let recorder = TraceRecorder(runner: sharedRunner)
+    let recorder = TraceRecorder(runner: sharedRunner, limits: .forTests)
     let dossier = makeDossier("total", function("total", [("nums", "list<int>")], returns: "int"))
     let nums: [JSONValue] = [.array([.int(1), .int(2), .int(3)])]
 

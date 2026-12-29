@@ -99,12 +99,13 @@ function readTail(file, bytes) {
 }
 
 /** A page's board data and the fields picking reads: {id, domain, track, board}, or null for a page with no board. */
-function scanPage(file) {
+export function scanPage(file) {
   for (let bytes = 1 << 16; ; bytes *= 4) {
     const { text, whole } = readTail(file, bytes);
     const at = text.lastIndexOf('"board":');
     if (at >= 0) {
-      const start = text.indexOf("{", at);
+      // Only an object can be board data: a test's input may be called "board" too, and the next brace after a grid is anything's.
+      const start = /^"board":\s*\{/.test(text.slice(at, at + 64)) ? text.indexOf("{", at) : -1;
       const end = start < 0 ? -1 : valueEnd(text, start);
       const board = end > 0 ? JSON.parse(text.slice(start, end)) : null;
       // The board is the page's last key; a "board" found anywhere else is no board data, so the page is read whole.
