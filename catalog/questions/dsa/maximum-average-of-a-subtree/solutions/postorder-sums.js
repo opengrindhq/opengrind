@@ -24,7 +24,8 @@ function maxAverage(root) {
         }
         sums.set(node, total);
         sizes.set(node, count);
-        best = Math.max(best, total / count);
+        const average = total / count;
+        best = Math.max(best, average);
     }
     return best;
 }
