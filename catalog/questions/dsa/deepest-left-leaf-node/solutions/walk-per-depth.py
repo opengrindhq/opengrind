@@ -17,7 +17,7 @@ def deepest_left_leaf(root: TreeNode) -> int:
                     stack.append((node.left, d + 1, True))
                 if node.right is not None:
                     stack.append((node.right, d + 1, False))
-        # No node is this deep, so the walk before this one was the last useful one.
+        # No node is this deep, so every layer has been searched.
         if not reached:
             return best
         if level_best != -1:

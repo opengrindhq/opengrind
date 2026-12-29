@@ -25,7 +25,7 @@ class Solution {
                     if (node.right != null) stack.push(new Entry(node.right, d + 1, false));
                 }
             }
-            // No node is this deep, so the walk before this one was the last useful one.
+            // No node is this deep, so every layer has been searched.
             if (reached.isEmpty()) return best;
             if (levelBest != -1) best = levelBest;
         }
