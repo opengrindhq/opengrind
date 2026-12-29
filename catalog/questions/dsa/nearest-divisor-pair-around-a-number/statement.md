@@ -1,6 +1,10 @@
-Given a positive integer `num`, look at the two numbers `num + 1` and `num + 2`. For each of those two numbers, find two positive integers `a` and `b` whose product is that number and whose gap, the difference between them, is as small as possible.
+You are given a positive integer `num`. Look at the two numbers just above it, `num + 1` and `num + 2`.
 
-Of the two pairs found, return the one with the smaller gap. The two numbers can be given in either order, and they may be equal when the product is a perfect square.
+Find two positive integers whose product is one of those two numbers. Their gap, the larger minus the smaller, must be as small as possible.
+
+Return the two integers in any order. They may be equal, which makes the gap 0. There is always exactly one best pair.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
