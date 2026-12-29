@@ -39,8 +39,9 @@ def max_value(nums: list[int], k: int) -> int:
     left = reachable(nums, k)
     right = reachable(nums[::-1], k)  # right[t]: the set for the last t + 1 elements
     best = 0
+    sides = (0, 0)  # the ORs that the left and the right side of the cut can make
     for p in range(n - 1):  # the left half ends at p or before, the right half starts after p
-        sides = (left[p], right[n - p - 2])
+        cut, sides = p + 1, (left[p], right[n - p - 2])  # cut: how many elements are left of it
         if 0 in sides:
             continue  # one side has fewer than k elements
         a_set, b_set = sides
