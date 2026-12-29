@@ -36,7 +36,7 @@ The counts get huge, so we keep only their remainders after dividing by 10^9 + 7
 
 The number that undoes a multiplication is called its modular inverse. It exists here because 10^9 + 7 is prime and larger than every `i` and M.
 
-To find it without a search, use Fermat's little theorem: for a prime P, `a^(P-2)` undoes `a`. With 7, 3^5 = 243, which leaves 5. The exponent is about a billion, but squaring again and again gets there in about 30 rounds.
+To find it without a search, use Fermat's little theorem: for a prime P, `a^(P-2)` undoes `a`. The picture's last step does this with 7: 3^5 = 243, which leaves 5. The exponent is about a billion, but squaring again and again gets there in about 30 rounds.
 
 The answer is the count times the inverse of M^N. For 10 / 27 the inverse of 27 is 370370373, and the result is 703703709. The fraction needn't be reduced first, because a shared factor cancels with its own inverse.
 
