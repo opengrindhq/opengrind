@@ -18,7 +18,9 @@ Each value asks the same question: do I divide all of these numbers? One number 
 
 Take 24 and 36. A value that divides both also divides what is left when we take one from the other, 36 − 24 = 12. And 24 and 36 are both made of whole 12s, so a value that divides 12 divides both. So "divides 24 and 36" and "divides 12" mean the same thing.
 
-12 is the largest number that divides both, their greatest common divisor, or GCD. Combine it with the next number in the same way, and one number ends up standing for the whole list. The picture below reads the list, keeping track of every number that still divides everything read. Watch the largest one, in green.
+12 is the largest number that divides both, their greatest common divisor, or GCD. One subtraction isn't always enough. In general, keep taking the smaller number from the larger until the two are equal, and that number is the GCD. The code does the same faster, with remainders.
+
+Combine it with the next number in the same way, and one number ends up standing for the whole list. The picture below reads the list, keeping track of every number that still divides everything read. Watch the largest one, in green.
 
 <figure data-figure="shared"></figure>
 
