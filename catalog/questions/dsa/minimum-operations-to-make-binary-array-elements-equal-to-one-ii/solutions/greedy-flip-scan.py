@@ -1,8 +1,9 @@
 def min_operations(nums: list[int]) -> int:
     ops = 0
-    flipped = 0  # 1 while the flips so far have turned the values here over
+    flipped = 0  # 1 when an odd number of flips reach the value we are at
     for x in nums:
-        if x == flipped:  # the value reads 0 now, so a flip has to start here
+        value = x ^ flipped  # what this value reads after the flips so far
+        if value == 0:  # only a flip starting here can mend it
             ops += 1
             flipped ^= 1
     return ops
