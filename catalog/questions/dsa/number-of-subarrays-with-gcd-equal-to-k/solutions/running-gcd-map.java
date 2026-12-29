@@ -3,15 +3,15 @@ class Solution {
         Map<Integer, Integer> running = new HashMap<>();
         int total = 0;
         for (int x : nums) {
-            Map<Integer, Integer> next = new HashMap<>();
+            Map<Integer, Integer> nxt = new HashMap<>();
             for (Map.Entry<Integer, Integer> e : running.entrySet()) {
                 int h = gcd(e.getKey(), x);
-                next.merge(h, e.getValue(), Integer::sum);
+                nxt.merge(h, e.getValue(), Integer::sum);
             }
-            next.merge(x, 1, Integer::sum);
-            int hits = next.getOrDefault(k, 0);
+            nxt.merge(x, 1, Integer::sum);
+            int hits = nxt.getOrDefault(k, 0);
             total += hits;
-            running = next;
+            running = nxt;
         }
         return total;
     }

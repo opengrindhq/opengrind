@@ -11,7 +11,7 @@ Each time a run's GCD changes, it falls to half or less. So the runs that end at
 1. Show `question`. Why does the run with only the 18 not count, when 18 is a multiple of 6?
 2. How would you count the runs with no cleverness at all? Show `every-run`, then step through it.
 3. When the run grows by one number, do you have to look at its older numbers again?
-4. How many runs does an array of 1,000 numbers have? How many cells of our small grid repeat a value?
+4. How many runs does an array of 1,000 numbers have? How many different GCDs are in each column of our small grid?
 5. Take only the runs that end at the last number. Show `lost-factors` up to the runs. Make a run longer: can a factor it lost come back?
 6. Now show the factors that go. How much smaller must the GCD get each time it changes? So how many different GCDs can one end position have?
 7. A new number arrives. Which runs end at it? How does each one relate to a run that ended just before?
