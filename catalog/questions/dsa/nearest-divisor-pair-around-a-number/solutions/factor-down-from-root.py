@@ -3,11 +3,16 @@ from math import isqrt
 
 def closest_divisors(num):
     best = None
+    best_gap = None
     for target in (num + 1, num + 2):
         a = isqrt(target)
-        while target % a:
+        remainder = target % a
+        while remainder > 0:
             a -= 1
-        pair = [a, target // a]
-        if best is None or pair[1] - pair[0] < best[1] - best[0]:
-            best = pair
+            remainder = target % a
+        b = target // a
+        gap = b - a
+        if best is None or gap < best_gap:
+            best = [a, b]
+            best_gap = gap
     return best

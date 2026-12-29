@@ -4,11 +4,20 @@
  */
 function closestDivisors(num) {
     let best = null;
+    let bestGap = 0;
     for (const target of [num + 1, num + 2]) {
         let a = Math.floor(Math.sqrt(target));
-        while (target % a !== 0) a--;
-        const pair = [a, target / a];
-        if (best === null || pair[1] - pair[0] < best[1] - best[0]) best = pair;
+        let remainder = target % a;
+        while (remainder > 0) {
+            a--;
+            remainder = target % a;
+        }
+        const b = target / a;
+        const gap = b - a;
+        if (best === null || gap < bestGap) {
+            best = [a, b];
+            bestGap = gap;
+        }
     }
     return best;
 }
