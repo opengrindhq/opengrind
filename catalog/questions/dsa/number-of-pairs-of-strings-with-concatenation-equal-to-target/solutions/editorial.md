@@ -18,7 +18,7 @@ The picture below tries each word of the first example as the first half. Blue i
 
 <figure data-figure="forced-half"></figure>
 
-So one question remains for each word: how many positions hold exactly the text that is left? Scanning the list for it would bring back the slow version. Instead, we count every text once, before we start. A table from each text to how often it appears is called a hash map, and it answers with one lookup.
+So one question remains for each word: how many positions hold exactly the text that is left? Scanning the list for it would bring back the slow version. Instead, we count every text once, before we start. The counts go in a hash map from each text to how often it appears, which answers with one lookup.
 
 The next picture runs on the fourth example, where texts repeat. Watch the grid: one lookup settles a whole row, instead of one join for every cell. The current row is blue.
 
@@ -34,4 +34,4 @@ Forgetting this breaks on `nums = ["3", "4"]` with target `33`. The rest is `3`,
 
 ### Cost
 
-Counting the texts reads each word once. After that, each word costs one comparison with the start of the target, one cut and one lookup. Each of these reads at most about `L` digits. With `n` words, that is O(n × L) time. The table holds up to `n` texts, so it takes O(n × L) space.
+Let `T` be the length of the target. Counting the texts reads each word once, up to `L` digits each. After that, each word costs one comparison with the start of the target, one cut and one lookup. What is left can be almost as long as the target, so cutting it and looking it up reads up to `T` digits. With `n` words, that is O(n × (L + T)) time. The table holds up to `n` texts and we keep one cut at a time, so it takes O(n × L + T) space.

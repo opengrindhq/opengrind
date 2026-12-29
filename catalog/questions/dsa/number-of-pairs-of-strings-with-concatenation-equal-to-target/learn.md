@@ -8,7 +8,7 @@ Once a word is chosen as the first half, the second half can only be what is lef
 
 ## Questions that lead there
 
-1. Show `question`. Which two words spell the target, and does their order matter?
+1. Show `question`. Which pairs of words spell the target, and does their order matter?
 2. How would you count the pairs with no cleverness at all? Show `every-pair`, then step through it.
 3. Why do the cells with a dot stay out, even when the text would fit?
 4. How many joins is that for a hundred words?
