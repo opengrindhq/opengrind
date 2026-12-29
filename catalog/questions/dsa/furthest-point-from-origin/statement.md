@@ -1,10 +1,12 @@
-A walker starts at point `0` on a number line. The walk is a string `moves` of length `n`, and the character at position `i` sets step `i`:
+A walker starts at point `0` on a number line and takes one step for each character of the string `moves`, in order:
 
-- `L` means the step must go one point to the left.
-- `R` means the step must go one point to the right.
-- `_` means the step may go one point to the left or one point to the right, whichever the walker picks.
+- `L` is a step one point to the left.
+- `R` is a step one point to the right.
+- `_` is a wildcard: a step one point to the left or one point to the right. You choose, separately for each `_`.
 
-Choose the direction of every `_` step, then take all the steps in order. Return the greatest distance from `0` that the walker can finish at.
+<figure data-figure="question"></figure>
+
+Return the greatest distance from `0` at which the walker can finish. Only the finish counts, not points passed on the way. Finishing to the left or to the right of `0` is equally good.
 
 ## Constraints
 

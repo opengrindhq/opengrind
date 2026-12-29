@@ -1,9 +1,11 @@
 function furthestDistanceFromOrigin(moves) {
     let left = 0, right = 0, wildcards = 0;
-    for (const c of moves) {
-        if (c === 'L') left++;
-        else if (c === 'R') right++;
+    for (const move of moves) {
+        if (move === 'L') left++;
+        else if (move === 'R') right++;
         else wildcards++;
     }
-    return Math.abs(left - right) + wildcards;
+    const gap = Math.abs(left - right);  // how far from 0 the fixed steps alone finish
+    const furthest = gap + wildcards;
+    return furthest;
 }
