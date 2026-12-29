@@ -1,10 +1,12 @@
-You have two strings `source` and `target` of the same length `n`. You also have three lists `original`, `changed` and `cost` of the same length. Rule `i` says that the text `original[i]` can be replaced by the text `changed[i]` at a price of `cost[i]`. The two texts of a rule have the same length.
+You have two strings `source` and `target` of the same length, and a list of rules. Rule `i` replaces the text `original[i]` with the text `changed[i]`, which has the same length, for a price of `cost[i]`. The same pair of texts may be listed more than once.
 
-You start with `source`. One operation picks a stretch of the current string whose text is exactly some rule's `original`. It replaces that stretch with the rule's `changed` text and pays the rule's cost. You may do any number of operations, one after another.
+You start with `source`. One operation picks a stretch of the current string that reads exactly `original[i]`, writes `changed[i]` over it, and pays `cost[i]`. You may do any number of operations, one after another, and use a rule as often as you like.
 
-Any two operations must either work on positions that do not overlap at all, or work on exactly the same positions. Stretches that partly overlap are not allowed.
+Any two operations must cover either exactly the same positions or no position in common. Stretches that partly overlap are not allowed.
 
-Return the least total cost that turns `source` into `target`, or `-1` if that cannot be done.
+<figure data-figure="question"></figure>
+
+Return the least total cost that turns `source` into `target`, or `-1` if it cannot be done.
 
 ## Constraints
 

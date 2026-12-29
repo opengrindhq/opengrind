@@ -1,62 +1,65 @@
+const INF = Infinity;
+
 function minimumCost(source, target, original, changed, cost) {
-    const INF = Infinity;
-    // Number every distinct rule text.
+    // Number every rule text, and find the cheapest chain of rules between each pair of texts.
     const ids = new Map();
     for (const text of original.concat(changed)) if (!ids.has(text)) ids.set(text, ids.size);
-    const m = ids.size;
+    const dist = cheapestChains(ids, original, changed, cost);
 
-    // Cheapest chain of rules between every pair of texts.
-    const dist = Array.from({ length: m }, () => new Array(m).fill(INF));
-    for (let i = 0; i < m; i++) dist[i][i] = 0;
-    original.forEach((text, r) => {
-        const u = ids.get(text), v = ids.get(changed[r]);
-        dist[u][v] = Math.min(dist[u][v], cost[r]);
-    });
-    for (let k = 0; k < m; k++)
-        for (let i = 0; i < m; i++)
-            for (let j = 0; j < m; j++)
-                if (dist[i][k] + dist[k][j] < dist[i][j]) dist[i][j] = dist[i][k] + dist[k][j];
+    // A prefix tree over the rule texts. finish[node] is the text that ends there, or -1.
+    const [child, finish] = buildTree(ids);
 
-    // Prefix tree over the rule texts.
-    const child = [new Array(26).fill(-1)];
-    const finish = [-1];
-    for (const [text, id] of ids) {
-        let node = 0;
-        for (const ch of text) {
-            const c = ch.charCodeAt(0) - 97;
-            if (child[node][c] < 0) {
-                child[node][c] = child.length;
-                child.push(new Array(26).fill(-1));
-                finish.push(-1);
-            }
-            node = child[node][c];
-        }
-        finish[node] = id;
-    }
-
-    function textsAt(s, start) {
-        const found = new Array(s.length - start + 1).fill(-1);
-        let node = 0;
-        for (let k = start; k < s.length; k++) {
-            node = child[node][s.charCodeAt(k) - 97];
-            if (node < 0) break;
-            if (finish[node] >= 0) found[k - start + 1] = finish[node];
-        }
-        return found;
-    }
-
+    // best[p] is the least cost to put the first p letters right.
     const n = source.length;
     const best = new Array(n + 1).fill(INF);
     best[0] = 0;
     for (let start = 0; start < n; start++) {
         if (best[start] === INF) continue;
         if (source[start] === target[start]) best[start + 1] = Math.min(best[start + 1], best[start]);
-        const fromSource = textsAt(source, start);
-        const fromTarget = textsAt(target, start);
-        for (let length = 1; start + length <= n; length++) {
-            const a = fromSource[length], b = fromTarget[length];
-            if (a >= 0 && b >= 0) best[start + length] = Math.min(best[start + length], best[start] + dist[a][b]);
+        // Walk both strings down the tree together, one letter a pass.
+        let x = 0, y = 0;
+        for (let stop = start + 1; stop <= n; stop++) {
+            x = child[x].get(source[stop - 1]) ?? -1;
+            y = child[y].get(target[stop - 1]) ?? -1;
+            if (x < 0 || y < 0) break;
+            if (finish[x] >= 0 && finish[y] >= 0) {
+                const chain = dist[finish[x]][finish[y]];
+                best[stop] = Math.min(best[stop], best[start] + chain);
+            }
         }
     }
     return best[n] === INF ? -1 : best[n];
+}
+
+function cheapestChains(ids, original, changed, cost) {
+    const m = ids.size;
+    const dist = Array.from({ length: m }, () => new Array(m).fill(INF));
+    for (let a = 0; a < m; a++) dist[a][a] = 0;
+    for (let r = 0; r < original.length; r++) {
+        const a = ids.get(original[r]), b = ids.get(changed[r]);
+        dist[a][b] = Math.min(dist[a][b], cost[r]);
+    }
+    for (let k = 0; k < m; k++)
+        for (let i = 0; i < m; i++)
+            if (dist[i][k] < INF)
+                for (let j = 0; j < m; j++)
+                    if (dist[i][k] + dist[k][j] < dist[i][j]) dist[i][j] = dist[i][k] + dist[k][j];
+    return dist;
+}
+
+function buildTree(ids) {
+    const child = [new Map()], finish = [-1];
+    for (const [text, number] of ids) {
+        let node = 0;
+        for (const letter of text) {
+            if (!child[node].has(letter)) {
+                child[node].set(letter, child.length);
+                child.push(new Map());
+                finish.push(-1);
+            }
+            node = child[node].get(letter);
+        }
+        finish[node] = number;
+    }
+    return [child, finish];
 }
