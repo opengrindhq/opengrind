@@ -20,9 +20,11 @@ public:
         vector<int> answers;
         for (size_t t = 0; t < nValues.size(); t++) {
             long long n = nValues[t], m = mValues[t];
+            // Sorted arrays of n values below m are rows of n stars and m - 1 bars: C(n + m - 1, n) of them.
             long long ways = 1;
             for (long long i = 1; i <= n; i++) {
-                ways = ways * ((m - 1 + i) % MOD) % MOD * power(i, MOD - 2) % MOD;
+                long long places = m - 1 + i;  // where star i can go; each longer row is then made i times
+                ways = ways * places % MOD * power(i, MOD - 2) % MOD;
             }
             long long total = power(m, n);
             answers.push_back((int)(ways * power(total, MOD - 2) % MOD));
