@@ -18,9 +18,11 @@ public:
             if (node->right != nullptr) stack.push_back(node->right);
         }
         for (int v : leaves) {
+            int below = v - 1;
+            int above = v + 1;
             // A leaf of 1 has nothing on its left, since 0 is not a valid value.
-            bool leftFull = v == 1 || values.count(v - 1) > 0;
-            if (leftFull && values.count(v + 1) > 0) return true;
+            bool leftFull = v == 1 || values.count(below) > 0;
+            if (leftFull && values.count(above) > 0) return true;
         }
         return false;
     }
