@@ -6,47 +6,65 @@
 function findAnswer(parent, s) {
     const n = parent.length;
     const children = Array.from({ length: n }, () => []);
-    for (let v = 1; v < n; v++) children[parent[v]].push(v);
+    for (let child = 1; child < n; child++) children[parent[child]].push(child);
 
-    // Pre-order with the last child first, reversed: each node comes after its children, in increasing child order.
+    // Each node before its children, the last child first. Read backwards, that is every node after
+    // its children, in increasing child order.
     const preorder = [];
     const stack = [0];
     while (stack.length > 0) {
-        const v = stack.pop();
-        preorder.push(v);
-        for (const c of children[v]) stack.push(c);
+        const top = stack.pop();
+        preorder.push(top);
+        for (const child of children[top]) stack.push(child);
     }
     const order = preorder.reverse();
+    const line = order.map((v) => s[v]);
 
-    const position = new Array(n);
-    order.forEach((v, i) => { position[v] = i; });
+    // Every node's string is the block of `line` that ends at the node.
     const size = new Array(n).fill(1);
-    for (const v of order) {
-        if (v !== 0) size[parent[v]] += size[v];
+    const first = new Array(n).fill(0);
+    const last = new Array(n).fill(0);
+    for (let end = 0; end < n; end++) {
+        const node = order[end];
+        const start = end - size[node] + 1;
+        first[node] = start;
+        last[node] = end;
+        if (node !== 0) size[parent[node]] += size[node];
     }
 
-    // Letters with a separator between each, so odd and even palindromes both have a centre.
-    const m = 2 * n + 1;
-    const text = new Array(m).fill("#");
-    for (let i = 0; i < n; i++) text[2 * i + 1] = s[order[i]];
+    // A separator on each side of every letter, so odd and even blocks both have a middle.
+    const text = ["#"];
+    for (const letter of line) text.push(letter, "#");
+    const m = text.length;
+
+    // radius[i]: how many steps out from i the two sides still match.
     const radius = new Array(m).fill(0);
-    let center = 0, right = 0;
+    // The palindrome found so far that ends furthest right.
+    let left = 0, right = 0;
     for (let i = 0; i < m; i++) {
-        if (i < right) radius[i] = Math.min(right - i, radius[2 * center - i]);
-        while (i - radius[i] - 1 >= 0 && i + radius[i] + 1 < m && text[i - radius[i] - 1] === text[i + radius[i] + 1]) {
-            radius[i]++;
+        let known = 0;
+        if (i < right) {
+            const mirror = left + right - i;
+            known = Math.min(right - i, radius[mirror]);
         }
-        if (i + radius[i] > right) {
-            center = i;
-            right = i + radius[i];
+        let low = i - known - 1, high = i + known + 1;
+        while (low >= 0 && high < m && text[low] === text[high]) {
+            low--;
+            high++;
+        }
+        radius[i] = high - i - 1;
+        if (high - 1 > right) {
+            left = low + 1;
+            right = high - 1;
         }
     }
 
     const answer = [];
-    for (let v = 0; v < n; v++) {
-        const r = position[v];
-        const left = r - size[v] + 1;
-        answer.push(radius[left + r + 1] >= r - left);
+    for (let x = 0; x < n; x++) {
+        const middle = first[x] + last[x] + 1;
+        // Steps from the middle of the block to its last letter.
+        const need = last[x] - first[x];
+        answer.push(radius[middle] >= need);
     }
     return answer;
 }

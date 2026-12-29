@@ -1,8 +1,8 @@
 def find_answer(parent: list[int], s: str) -> list[bool]:
     n = len(parent)
     children = [[] for _ in range(n)]
-    for node in range(1, n):
-        children[parent[node]].append(node)
+    for child in range(1, n):
+        children[parent[child]].append(child)
 
     answer = []
     for start in range(n):
@@ -15,8 +15,9 @@ def find_answer(parent: list[int], s: str) -> list[bool]:
                 letters.append(s[node])
             else:
                 stack.append((node, True))
-                for child in reversed(children[node]):
-                    stack.append((child, False))
+                for kid in reversed(children[node]):
+                    stack.append((kid, False))
         text = "".join(letters)
-        answer.append(text == text[::-1])
+        backwards = text[::-1]
+        answer.append(text == backwards)
     return answer
