@@ -1,6 +1,10 @@
-You play through a set of levels in order. `damage[i]` is the health you lose on level `i`. You have one use of armor for the whole game, and you may spend it on any single level. On that level the armor cuts the damage by up to `armor`, but the damage never drops below zero.
+A game has a row of levels, and you play them in order. Level `i` takes `damage[i]` from your health.
 
-Your health must stay above zero at all times. Return the smallest starting health that lets you beat every level.
+You have one piece of armor. You may use it on one level, whichever you like. It lowers that level's damage by `armor`, but never below zero.
+
+<figure data-figure="question"></figure>
+
+Your health must stay above zero the whole time, the end of the last level included. Return the smallest starting health, a whole number, that gets you through every level.
 
 ## Constraints
 
