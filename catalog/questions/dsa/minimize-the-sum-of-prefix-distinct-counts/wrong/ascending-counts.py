@@ -8,6 +8,7 @@ def min_prefix_distinct_sum(nums: list[int]) -> int:
     total = 0
     placed = 0
     for c in counts:
-        total += n - placed
+        counted = n - placed
+        total += counted
         placed += c
     return total

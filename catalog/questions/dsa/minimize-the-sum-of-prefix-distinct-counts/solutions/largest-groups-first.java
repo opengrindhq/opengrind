@@ -6,7 +6,8 @@ class Solution {
         counts.sort(Collections.reverseOrder());
         long n = nums.length, total = 0, placed = 0;
         for (int c : counts) {
-            total += n - placed;
+            long counted = n - placed;
+            total += counted;
             placed += c;
         }
         return total;
