@@ -5,35 +5,46 @@ using namespace std;
 class Solution {
 public:
     int numberOfBeautifulIntegers(int low, int high, int k) {
-        return (int)(countUpTo(high, k) - countUpTo(low - 1, k));
+        long long upToHigh = countUpTo(high, k);
+        long long belowLow = countUpTo(low - 1, k);
+        return (int)(upToHigh - belowLow);
     }
 
 private:
-    // memo[pos][rem][balance + 10][started] holds counts for prefixes already below the limit.
-    static long long go(const vector<int>& digits, int k, vector<vector<vector<vector<long long>>>>& memo,
-                        int pos, int rem, int balance, bool started, bool tight) {
+    // Added to gap, so that a negative one can be an index.
+    static const int OFFSET = 10;
+    // memo[pos][rem][gap + OFFSET][begun], -1 where nothing is stored yet.
+    using Memo = vector<vector<vector<vector<long long>>>>;
+
+    // How many ways the places from pos on can finish a beautiful number.
+    // rem: what the start leaves when divided by k. gap: its even digits minus its odd ones.
+    // begun: a non-zero digit has appeared. tight: the start still matches limit.
+    static long long go(const vector<int>& digits, int k, Memo& memo,
+                        int pos, int rem, int gap, bool begun, bool tight) {
         if (pos == (int)digits.size()) {
-            return (started && balance == 0 && rem == 0) ? 1 : 0;
+            return (begun && gap == 0 && rem == 0) ? 1 : 0;
         }
-        int startedIndex = started ? 1 : 0;
-        if (!tight && memo[pos][rem][balance + 10][startedIndex] >= 0) {
-            return memo[pos][rem][balance + 10][startedIndex];
+        long long& stored = memo[pos][rem][gap + OFFSET][begun ? 1 : 0];
+        bool seen = !tight && stored >= 0;
+        if (seen) {
+            return stored;
         }
         int top = tight ? digits[pos] : 9;
         long long total = 0;
         for (int d = 0; d <= top; d++) {
             bool stillTight = tight && d == top;
-            if (!started && d == 0) {
+            if (!begun && d == 0) {
                 total += go(digits, k, memo, pos + 1, 0, 0, false, stillTight);
             } else {
                 int step = (d % 2 == 0) ? 1 : -1;
-                total += go(digits, k, memo, pos + 1, (rem * 10 + d) % k, balance + step, true, stillTight);
+                total += go(digits, k, memo, pos + 1, (rem * 10 + d) % k, gap + step, true, stillTight);
             }
         }
+        long long ways = total;
         if (!tight) {
-            memo[pos][rem][balance + 10][startedIndex] = total;
+            stored = ways;
         }
-        return total;
+        return ways;
     }
 
     static long long countUpTo(int limit, int k) {
@@ -41,13 +52,11 @@ private:
             return 0;
         }
         vector<int> digits;
-        for (char c : to_string(limit)) {
-            digits.push_back(c - '0');
+        for (char ch : to_string(limit)) {
+            digits.push_back(ch - '0');
         }
-        int length = (int)digits.size();
-        vector<vector<vector<vector<long long>>>> memo(
-            length + 1,
-            vector<vector<vector<long long>>>(k, vector<vector<long long>>(21, vector<long long>(2, -1))));
+        Memo memo(digits.size() + 1,
+                  vector<vector<vector<long long>>>(k, vector<vector<long long>>(2 * OFFSET + 1, vector<long long>(2, -1))));
         return go(digits, k, memo, 0, 0, 0, false, true);
     }
 };

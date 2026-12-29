@@ -1,27 +1,33 @@
-from functools import lru_cache
-
-
 def number_of_beautiful_integers(low: int, high: int, k: int) -> int:
     def count_up_to(limit: int) -> int:
         if limit <= 0:
             return 0
         digits = [int(ch) for ch in str(limit)]
+        memo = {}
 
-        @lru_cache(maxsize=None)
-        def go(pos: int, rem: int, balance: int, started: bool, tight: bool) -> int:
+        # How many ways the places from pos on can finish a beautiful number.
+        # rem: what the start leaves when divided by k. gap: its even digits minus its odd ones.
+        # begun: a non-zero digit has appeared. tight: the start still matches limit.
+        def go(pos: int, rem: int, gap: int, begun: bool, tight: bool) -> int:
             if pos == len(digits):
-                return 1 if started and balance == 0 and rem == 0 else 0
+                return int(begun and rem == 0 and gap == 0)
+            key = (pos, rem, gap, begun)
+            seen = not tight and key in memo
+            if seen:
+                ways = memo[key]
+                return ways
             top = digits[pos] if tight else 9
-            total = 0
-            for d in range(top + 1):
-                still_tight = tight and d == top
-                if not started and d == 0:
-                    total += go(pos + 1, 0, 0, False, still_tight)
-                else:
-                    step = 1 if d % 2 == 0 else -1
-                    total += go(pos + 1, (rem * 10 + d) % k, balance + step, True, still_tight)
-            return total
+            # A 0 before the number has begun is not one of its digits: rem and gap stay 0.
+            ways = (0 if begun else go(pos + 1, 0, 0, False, False)) + sum(
+                go(pos + 1, (rem * 10 + d) % k, gap + (1 if d % 2 == 0 else -1), True, tight and d == top)
+                for d in range(0 if begun else 1, top + 1)
+            )
+            if not tight:
+                memo[key] = ways
+            return ways
 
         return go(0, 0, 0, False, True)
 
-    return count_up_to(high) - count_up_to(low - 1)
+    up_to_high = count_up_to(high)
+    below_low = count_up_to(low - 1)
+    return up_to_high - below_low
