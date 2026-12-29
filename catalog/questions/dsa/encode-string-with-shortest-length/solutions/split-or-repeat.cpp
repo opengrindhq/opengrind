@@ -1,4 +1,3 @@
-#include <functional>
 #include <string>
 #include <vector>
 using namespace std;
@@ -7,26 +6,27 @@ class Solution {
 public:
     string encodeString(string s) {
         int n = s.size();
-        vector<vector<string>> memo(n + 1, vector<string>(n + 1));
-        vector<vector<bool>> done(n + 1, vector<bool>(n + 1, false));
-        function<string(int, int)> best = [&](int i, int j) -> string {
-            if (done[i][j]) return memo[i][j];
-            string sub = s.substr(i, j - i);
-            string result = sub;
-            for (int k = i + 1; k < j; k++) {
-                string cand = best(i, k) + best(k, j);
-                if (cand.size() < result.size()) result = cand;
+        // best[i][j] is the shortest encoding of s[i..j].
+        vector<vector<string>> best(n, vector<string>(n));
+        for (int j = 0; j < n; j++) {
+            best[j][j] = s.substr(j, 1);
+            for (int i = j - 1; i >= 0; i--) {
+                string piece = s.substr(i, j - i + 1);
+                int size = piece.size();
+                string form = piece;
+                for (int k = i; k < j; k++) {
+                    string join = best[i][k] + best[k + 1][j]; // cut after place k
+                    if (join.size() < form.size()) form = join;
+                }
+                // Where the piece first shows up again in itself written twice: its shortest repeating part.
+                int part = (piece + piece).find(piece, 1);
+                if (part < size) {
+                    string repeated = to_string(size / part) + "[" + best[i][i + part - 1] + "]";
+                    if (repeated.size() < form.size()) form = repeated;
+                }
+                best[i][j] = form;
             }
-            int length = j - i;
-            int p = (int)(sub + sub).find(sub, 1);
-            if (p < length) {
-                string cand = to_string(length / p) + "[" + best(i, i + p) + "]";
-                if (cand.size() < result.size()) result = cand;
-            }
-            done[i][j] = true;
-            memo[i][j] = result;
-            return result;
-        };
-        return best(0, n);
+        }
+        return best[0][n - 1];
     }
 };
