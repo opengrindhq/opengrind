@@ -1,8 +1,15 @@
 You are given a string `s` made only of `0` and `1` characters, and an integer `frame`.
 
-Cut `s` into pieces that follow each other with no gaps and no overlaps, so every character lands in exactly one piece. A piece is alternating when no two neighbouring characters inside it are equal. A single character is alternating, and so is `0101`. The string `0011` and the piece `110` are not.
+Cut `s` into consecutive pieces, so every character is in exactly one piece. Each piece must follow two rules:
 
-Each piece must be at most `frame` characters long, and no piece may be alternating. Return the fewest pieces that make a valid cut. If no valid cut exists, return `-1`.
+- It is at most `frame` characters long.
+- It holds at least one pair of equal neighbours, `00` or `11`.
+
+So `110` is a piece you may use. `0101` is not, because its characters alternate. A single character is not either, because it has no neighbour in the piece.
+
+<figure data-figure="question"></figure>
+
+Return the fewest pieces `s` can be cut into. If no cut follows the rules, return `-1`.
 
 ## Constraints
 
