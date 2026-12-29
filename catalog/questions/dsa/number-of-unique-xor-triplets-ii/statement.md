@@ -1,4 +1,6 @@
-You are given an integer array `nums`. A triplet is three indices `i <= j <= k`. An index may be used more than once, so all three can even be equal.
+You are given an integer array `nums`. The same number can appear more than once.
+
+A triplet is three indices `i <= j <= k`. An index may be used more than once, so all three can even be equal.
 
 The result of a triplet is `nums[i] ^ nums[j] ^ nums[k]`, where `^` is the bitwise XOR.
 
