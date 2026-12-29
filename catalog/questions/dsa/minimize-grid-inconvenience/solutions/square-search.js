@@ -11,8 +11,10 @@ function minimizeInconvenience(grid) {
             if (dist[r][c] === 0) queue.push([r, c]);
         }
     }
+    let base = 0; // the largest distance in the grid as it stands
     for (let head = 0; head < queue.length; head++) {
         const [r, c] = queue[head];
+        if (dist[r][c] > base) base = dist[r][c]; // the queue hands out the nearest cells first
         for (let dr = -1; dr <= 1; dr++) {
             for (let dc = -1; dc <= 1; dc++) {
                 const nr = r + dr, nc = c + dc;
@@ -25,12 +27,10 @@ function minimizeInconvenience(grid) {
     }
     const rowMax = new Array(n).fill(0);
     const colMax = new Array(n).fill(0);
-    let base = 0;
     for (let r = 0; r < n; r++) {
         for (let c = 0; c < n; c++) {
             rowMax[r] = Math.max(rowMax[r], dist[r][c]);
             colMax[c] = Math.max(colMax[c], dist[r][c]);
-            base = Math.max(base, dist[r][c]);
         }
     }
     const zeros = Array.from({length: n + 1}, () => new Array(n + 1).fill(0));

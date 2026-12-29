@@ -15,9 +15,11 @@ public:
                     dist[r][c] = 0;
                     q.push({r, c});
                 }
+        int base = 0;  // the largest distance in the grid as it stands
         while (!q.empty()) {
             int r = q.front().first, c = q.front().second;
             q.pop();
+            if (dist[r][c] > base) base = dist[r][c];  // the queue hands out the nearest cells first
             for (int dr = -1; dr <= 1; dr++)
                 for (int dc = -1; dc <= 1; dc++) {
                     int nr = r + dr, nc = c + dc;
@@ -27,13 +29,11 @@ public:
                     }
                 }
         }
-        int base = 0;
         vector<int> rowMax(n, 0), colMax(n, 0);
         for (int r = 0; r < n; r++)
             for (int c = 0; c < n; c++) {
                 rowMax[r] = max(rowMax[r], dist[r][c]);
                 colMax[c] = max(colMax[c], dist[r][c]);
-                base = max(base, dist[r][c]);
             }
         vector<vector<int>> zeros(n + 1, vector<int>(n + 1, 0));
         for (int r = 0; r < n; r++)
