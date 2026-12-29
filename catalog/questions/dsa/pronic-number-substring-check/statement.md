@@ -1,10 +1,17 @@
-Given a string `s` made only of digits, decide whether some substring of `s` is a pronic number.
+A pronic number is the product of two consecutive integers, `N × (N + 1)`. For example, 12 is pronic because it is 3 × 4.
 
-A pronic number is a product of two consecutive integers: its value equals `N * (N + 1)` for some integer `N`. Each substring counts by the integer its digits spell, so `05` has value 5 and `056` has value 56. A substring whose value is 0 does not count, and only substrings of at most 9 digits are checked.
+You are given a string `s` made only of digits. A substring is a run of one or more neighbouring digits of `s`. Read each substring as an integer. Zeros in front don't change its value, so `056` reads as 56.
 
-Return true if at least one substring counts, and false otherwise.
+Two rules limit which substrings count:
+
+- It has at most 9 digits.
+- Its value is not 0.
+
+<figure data-figure="question"></figure>
+
+Return true if at least one substring that counts is a pronic number. Otherwise, return false.
 
 ## Constraints
 
 - `1 <= len(s) <= 10^5`
-- `s` contains only the digits 0 to 9
+- `s` contains only the digits `0` to `9`
