@@ -1,44 +1,51 @@
 class Solution {
     public int minClosedWalk(int n, int[][] roads) {
-        long INF = 1000000000000000000L;
-        long[][] d = new long[n][n];
+        final long INF = 1000000000000000000L;
+        long[][] dist = new long[n][n];
         for (int i = 0; i < n; i++) {
-            Arrays.fill(d[i], INF);
-            d[i][i] = 0;
+            Arrays.fill(dist[i], INF);
+            dist[i][i] = 0;
         }
-        int[] deg = new int[n];
+        int[] count = new int[n]; // roads at each city
         long total = 0;
-        for (int[] r : roads) {
-            int a = r[0] - 1, b = r[1] - 1;
-            d[a][b] = Math.min(d[a][b], r[2]);
-            d[b][a] = d[a][b];
-            deg[a]++;
-            deg[b]++;
-            total += r[2];
+        for (int[] road : roads) {
+            int a = road[0] - 1, b = road[1] - 1, t = road[2];
+            dist[a][b] = dist[b][a] = Math.min(dist[a][b], t);
+            count[a]++;
+            count[b]++;
+            total += t;
         }
-        for (int k = 0; k < n; k++)
+
+        // Cheapest routes: let each city take a turn as a stop on the way.
+        for (int mid = 0; mid < n; mid++)
             for (int i = 0; i < n; i++)
                 for (int j = 0; j < n; j++)
-                    d[i][j] = Math.min(d[i][j], d[i][k] + d[k][j]);
+                    dist[i][j] = Math.min(dist[i][j], dist[i][mid] + dist[mid][j]);
         for (int i = 0; i < n; i++)
-            if (d[0][i] >= INF) return -1;
+            if (dist[0][i] >= INF) return -1;
+
         List<Integer> odd = new ArrayList<>();
         for (int i = 0; i < n; i++)
-            if (deg[i] % 2 == 1) odd.add(i);
+            if (count[i] % 2 == 1) odd.add(i);
         int k = odd.size();
-        if (k == 0) return (int) total;
+        // best[group] is the least extra time that pairs up the odd cities whose bits are set in group.
         long[] best = new long[1 << k];
         Arrays.fill(best, INF);
         best[0] = 0;
-        for (int mask = 1; mask < (1 << k); mask++) {
-            if (Integer.bitCount(mask) % 2 == 1) continue;
-            int i = Integer.numberOfTrailingZeros(mask);
-            int rest = mask ^ (1 << i);
-            for (int j = i + 1; j < k; j++) {
-                if (((rest >> j) & 1) == 1)
-                    best[mask] = Math.min(best[mask], best[rest ^ (1 << j)] + d[odd.get(i)][odd.get(j)]);
+        for (int group = 1; group < (1 << k); group++) {
+            if (Integer.bitCount(group) % 2 == 1) continue;
+            int p = Integer.numberOfTrailingZeros(group); // the lowest city in the group
+            int first = odd.get(p);
+            for (int q = p + 1; q < k; q++) {
+                if (((group >> q) & 1) == 1) {
+                    int partner = odd.get(q);
+                    int others = group ^ (1 << p) ^ (1 << q);
+                    long cost = dist[first][partner] + best[others];
+                    best[group] = Math.min(best[group], cost);
+                }
             }
         }
-        return (int) (total + best[(1 << k) - 1]);
+        long extra = best[(1 << k) - 1];
+        return (int) (total + extra);
     }
 }

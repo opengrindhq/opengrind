@@ -1,37 +1,47 @@
 function minClosedWalk(n, roads) {
     const INF = Infinity;
-    const d = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 0 : INF)));
-    const deg = new Array(n).fill(0);
+    const dist = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 0 : INF)));
+    const count = new Array(n).fill(0); // roads at each city
     let total = 0;
     for (const [x, y, t] of roads) {
         const a = x - 1, b = y - 1;
-        d[a][b] = Math.min(d[a][b], t);
-        d[b][a] = d[a][b];
-        deg[a]++;
-        deg[b]++;
+        dist[a][b] = dist[b][a] = Math.min(dist[a][b], t);
+        count[a]++;
+        count[b]++;
         total += t;
     }
-    for (let k = 0; k < n; k++)
+
+    // Cheapest routes: let each city take a turn as a stop on the way.
+    for (let mid = 0; mid < n; mid++)
         for (let i = 0; i < n; i++)
             for (let j = 0; j < n; j++)
-                d[i][j] = Math.min(d[i][j], d[i][k] + d[k][j]);
-    for (let i = 0; i < n; i++) if (d[0][i] === INF) return -1;
+                dist[i][j] = Math.min(dist[i][j], dist[i][mid] + dist[mid][j]);
+    if (dist[0].includes(INF)) return -1;
+
     const odd = [];
-    for (let i = 0; i < n; i++) if (deg[i] % 2 === 1) odd.push(i);
+    for (let i = 0; i < n; i++) if (count[i] % 2 === 1) odd.push(i);
     const k = odd.length;
-    if (k === 0) return total;
+    const bitCount = (x) => {
+        let bits = 0;
+        for (; x; x &= x - 1) bits++;
+        return bits;
+    };
+    // best[group] is the least extra time that pairs up the odd cities whose bits are set in group.
     const best = new Array(1 << k).fill(INF);
     best[0] = 0;
-    for (let mask = 1; mask < (1 << k); mask++) {
-        let bits = 0;
-        for (let x = mask; x; x &= x - 1) bits++;
-        if (bits % 2 === 1) continue;
-        const i = 31 - Math.clz32(mask & -mask);
-        const rest = mask ^ (1 << i);
-        for (let j = i + 1; j < k; j++) {
-            if ((rest >> j) & 1)
-                best[mask] = Math.min(best[mask], best[rest ^ (1 << j)] + d[odd[i]][odd[j]]);
+    for (let group = 1; group < 1 << k; group++) {
+        if (bitCount(group) % 2 === 1) continue;
+        const p = 31 - Math.clz32(group & -group); // the lowest city in the group
+        const first = odd[p];
+        for (let q = p + 1; q < k; q++) {
+            if ((group >> q) & 1) {
+                const partner = odd[q];
+                const others = group ^ (1 << p) ^ (1 << q);
+                const cost = dist[first][partner] + best[others];
+                best[group] = Math.min(best[group], cost);
+            }
         }
     }
-    return total + best[(1 << k) - 1];
+    const extra = best[(1 << k) - 1];
+    return total + extra;
 }

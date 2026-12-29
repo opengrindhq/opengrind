@@ -1,37 +1,36 @@
 def min_closed_walk(n: int, roads: list[list[int]]) -> int:
-    INF = 10**18
-    d = [[INF] * n for _ in range(n)]
-    for i in range(n):
-        d[i][i] = 0
-    deg = [0] * n
+    INF = float("inf")
+    dist = [[0 if i == j else INF for j in range(n)] for i in range(n)]
+    count = [0] * n  # roads at each city
     total = 0
-    for a, b, t in roads:
-        a -= 1
-        b -= 1
-        d[a][b] = min(d[a][b], t)
-        d[b][a] = d[a][b]
-        deg[a] += 1
-        deg[b] += 1
+    for x, y, t in roads:
+        a, b = x - 1, y - 1
+        dist[a][b] = dist[b][a] = min(dist[a][b], t)
+        count[a] += 1
+        count[b] += 1
         total += t
-    for k in range(n):
+
+    # Cheapest routes: let each city take a turn as a stop on the way.
+    for mid in range(n):
         for i in range(n):
-            for j in range(n):
-                if d[i][k] + d[k][j] < d[i][j]:
-                    d[i][j] = d[i][k] + d[k][j]
-    if any(d[0][i] >= INF for i in range(n)):
+            dist[i] = [min(dist[i][j], dist[i][mid] + dist[mid][j]) for j in range(n)]
+    if INF in dist[0]:
         return -1
-    odd = [i for i in range(n) if deg[i] % 2 == 1]
+
+    odd = [i for i in range(n) if count[i] % 2 == 1]
     k = len(odd)
-    if k == 0:
-        return total
-    best = [INF] * (1 << k)
-    best[0] = 0
-    for mask in range(1, 1 << k):
-        if bin(mask).count("1") % 2:
+    # best[group] is the least extra time that pairs up the odd cities whose bits are set in group.
+    best = [0] + [INF] * ((1 << k) - 1)
+    for group in range(1, 1 << k):
+        if group.bit_count() % 2 == 1:
             continue
-        i = (mask & -mask).bit_length() - 1
-        rest = mask ^ (1 << i)
-        for j in range(i + 1, k):
-            if rest >> j & 1:
-                best[mask] = min(best[mask], best[rest ^ (1 << j)] + d[odd[i]][odd[j]])
-    return total + best[(1 << k) - 1]
+        p = (group & -group).bit_length() - 1  # the lowest city in the group
+        first = odd[p]
+        for q in range(p + 1, k):
+            if group >> q & 1:
+                partner = odd[q]
+                others = group ^ (1 << p) ^ (1 << q)
+                cost = dist[first][partner] + best[others]
+                best[group] = min(best[group], cost)
+    extra = best[-1]
+    return total + extra

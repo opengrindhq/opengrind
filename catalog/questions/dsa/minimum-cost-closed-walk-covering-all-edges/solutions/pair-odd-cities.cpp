@@ -6,40 +6,48 @@ class Solution {
 public:
     int minClosedWalk(int n, vector<vector<int>>& roads) {
         const long long INF = (long long)1e18;
-        vector<vector<long long>> d(n, vector<long long>(n, INF));
-        vector<int> deg(n, 0);
+        vector<vector<long long>> dist(n, vector<long long>(n, INF));
+        for (int i = 0; i < n; i++) dist[i][i] = 0;
+        vector<int> count(n, 0);  // roads at each city
         long long total = 0;
-        for (int i = 0; i < n; i++) d[i][i] = 0;
-        for (auto& r : roads) {
-            int a = r[0] - 1, b = r[1] - 1;
-            d[a][b] = min(d[a][b], (long long)r[2]);
-            d[b][a] = d[a][b];
-            deg[a]++;
-            deg[b]++;
-            total += r[2];
+        for (auto& road : roads) {
+            int a = road[0] - 1, b = road[1] - 1;
+            long long t = road[2];
+            dist[a][b] = dist[b][a] = min(dist[a][b], t);
+            count[a]++;
+            count[b]++;
+            total += t;
         }
-        for (int k = 0; k < n; k++)
+
+        // Cheapest routes: let each city take a turn as a stop on the way.
+        for (int mid = 0; mid < n; mid++)
             for (int i = 0; i < n; i++)
                 for (int j = 0; j < n; j++)
-                    d[i][j] = min(d[i][j], d[i][k] + d[k][j]);
+                    dist[i][j] = min(dist[i][j], dist[i][mid] + dist[mid][j]);
         for (int i = 0; i < n; i++)
-            if (d[0][i] >= INF) return -1;
+            if (dist[0][i] >= INF) return -1;
+
         vector<int> odd;
         for (int i = 0; i < n; i++)
-            if (deg[i] % 2 == 1) odd.push_back(i);
+            if (count[i] % 2 == 1) odd.push_back(i);
         int k = odd.size();
-        if (k == 0) return (int)total;
+        // best[group] is the least extra time that pairs up the odd cities whose bits are set in group.
         vector<long long> best(1 << k, INF);
         best[0] = 0;
-        for (int mask = 1; mask < (1 << k); mask++) {
-            if (__builtin_popcount(mask) % 2) continue;
-            int i = __builtin_ctz(mask);
-            int rest = mask ^ (1 << i);
-            for (int j = i + 1; j < k; j++) {
-                if ((rest >> j) & 1)
-                    best[mask] = min(best[mask], best[rest ^ (1 << j)] + d[odd[i]][odd[j]]);
+        for (int group = 1; group < (1 << k); group++) {
+            if (__builtin_popcount(group) % 2 == 1) continue;
+            int p = __builtin_ctz(group);  // the lowest city in the group
+            int first = odd[p];
+            for (int q = p + 1; q < k; q++) {
+                if ((group >> q) & 1) {
+                    int partner = odd[q];
+                    int others = group ^ (1 << p) ^ (1 << q);
+                    long long cost = dist[first][partner] + best[others];
+                    best[group] = min(best[group], cost);
+                }
             }
         }
-        return (int)(total + best[(1 << k) - 1]);
+        long long extra = best[(1 << k) - 1];
+        return (int)(total + extra);
     }
 };
