@@ -5,13 +5,17 @@ using namespace std;
 class Solution {
 public:
     long long maxSpending(vector<vector<int>>& values) {
-        vector<long long> prices;
+        vector<int> ordered;
         for (auto& row : values)
-            for (int v : row) prices.push_back(v);
-        sort(prices.begin(), prices.end());
+            ordered.insert(ordered.end(), row.begin(), row.end());
+        sort(ordered.begin(), ordered.end());
         long long total = 0;
-        for (size_t i = 0; i < prices.size(); i++)
-            total += prices[i] * (long long)(i + 1);
+        long long day = 0;
+        for (int value : ordered) {
+            day++;  // smallest value on day 1
+            long long paid = value * day;
+            total += paid;
+        }
         return total;
     }
 };
