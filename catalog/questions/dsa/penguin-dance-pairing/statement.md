@@ -1,12 +1,16 @@
-Two lists, `males` and `females`, have the same length. Every entry is a non-zero integer. The absolute value of an entry is that member's height, and the sign shows what the member needs from a partner.
+Two lists, `males` and `females`, have the same length. Each entry describes one penguin, by its height and the dance partner it wants:
 
-A positive entry `h` means the member is `h` tall and needs a partner who is strictly taller. A negative entry `-h` means the member is `h` tall and needs a partner who is strictly shorter.
+- A positive entry `h` is a penguin `h` tall who wants a strictly taller partner.
+- A negative entry `-h` is a penguin `h` tall who wants a strictly shorter partner.
 
-A male and a female may be matched only when each one's need is satisfied by the other's height. No member may join more than one match.
+A male and a female can pair only if both get what they want. Each penguin joins at most one pair. Heights may repeat.
 
-Give back the greatest count of such matches.
+<figure data-figure="question"></figure>
+
+Return the largest number of pairs that can be made. If no pair is possible, return `0`.
 
 ## Constraints
 
-- `1 <= len(males) == len(females) <= 100000`
-- Each entry is a non-zero integer from `-10000` to `10000`.
+- `1 <= males.length == females.length <= 10^5`
+- `-10^4 <= males[i], females[i] <= 10^4`
+- No entry is `0`.
