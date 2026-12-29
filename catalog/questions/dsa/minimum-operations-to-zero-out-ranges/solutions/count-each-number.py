@@ -1,11 +1,12 @@
 def min_operations(queries: list[list[int]]) -> int:
     answer = 0
     for low, high in queries:
-        digits = 0
+        divisions = 0
         for x in range(low, high + 1):
             y = x
-            while y:
+            while y > 0:
                 y //= 4
-                digits += 1
-        answer += (digits + 1) // 2
+                divisions += 1
+        operations = (divisions + 1) // 2  # two divisions each, an odd one alone
+        answer += operations
     return answer
