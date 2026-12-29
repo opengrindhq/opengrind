@@ -2,30 +2,34 @@ class Solution {
     public int minSizeSubarray(int[] nums, int target) {
         int n = nums.length;
         long total = 0;
-        for (int x : nums) {
-            total += x;
+        for (int value : nums) {
+            total += value;
         }
-        long full = target / total;
-        long rest = target % total;
+        int full = (int) (target / total);
+        int rest = (int) (target % total);
         if (rest == 0) {
-            return (int) (full * n);
+            return full * n;
         }
-        long best = -1;
-        long window = 0;
+        int[] doubled = new int[2 * n];
+        for (int i = 0; i < 2 * n; i++) {
+            doubled[i] = nums[i % n];
+        }
+        int best = -1;
         int left = 0;
+        long window = 0;
         for (int right = 0; right < 2 * n; right++) {
-            window += nums[right % n];
+            window += doubled[right];
             while (window > rest) {
-                window -= nums[left % n];
+                window -= doubled[left];
                 left++;
             }
             if (window == rest) {
-                long length = right - left + 1;
-                if (best < 0 || length < best) {
+                int length = right - left + 1;
+                if (best == -1 || length < best) {
                     best = length;
                 }
             }
         }
-        return best < 0 ? -1 : (int) (full * n + best);
+        return best == -1 ? -1 : full * n + best;
     }
 }
