@@ -32,7 +32,7 @@ The first and last rows have the same product, and 11 doesn't divide it. So the 
 
 Nothing here is special to 6 or 11. For a prime `p`, multiplying `p - 1` copies of any amount from 1 to `p - 1` leaves 1. This is Fermat's little theorem. So the inverse of `bottom` is `p - 2` copies of it, multiplied: `bottom^(p-2)`.
 
-That could be a billion multiplications. Squaring makes it about 30. The last picture builds nine copies of 6 out of bricks, where each brick is worth two of those above it.
+That could be a billion multiplications. Squaring cuts that to about 30 rounds. The last picture builds nine copies of 6 out of bricks, where each brick is worth two of those above it.
 
 <figure data-figure="bricks"></figure>
 
