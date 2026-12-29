@@ -44,7 +44,7 @@ Forgetting the spare arrow is an easy slip. The score is still right, but the co
 
 ### Why it is correct
 
-Whatever Bob shoots, he wins some set of targets. That set costs at least the sum of its prices, so it fits in his arrows and the loop has tried it. No way of shooting can beat the best set we keep.
+Whatever Bob shoots, he wins some set of targets. Winning it took at least the sum of its prices. So that sum fits in his arrows, and the loop has counted that set's points. No way of shooting can beat the best set we keep.
 
 There is always an answer to return, because the empty set costs nothing. When two sets tie, either one is accepted.
 
