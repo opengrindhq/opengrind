@@ -7,7 +7,7 @@ def minimum_time(n: int, edges: list[list[int]], disappear: list[int]) -> list[i
     for u, v, length in edges:
         graph[u].append((v, length))
         graph[v].append((u, length))
-    unreached = 1 << 62
+    unreached = float("inf")
     dist = [unreached] * n
     dist[0] = 0
     heap = [(0, 0)]
