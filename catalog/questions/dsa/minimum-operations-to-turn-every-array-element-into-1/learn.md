@@ -18,10 +18,11 @@ A run of L values makes a 1 in L - 1 moves, one for each gap. Spreading that 1 a
 8. When a run takes in one more value, do you have to read its older values again? Show `grow-runs`, then step through it.
 9. Why can we stop at the first 1 from each start, but not at the first start that finds one?
 10. What must be true of the array when no run gives a 1?
+11. Would it be enough to check pairs of neighbours? Show `pairs-only`, then step through it.
 
 ## Traps
 
-- **Checking neighbouring pairs only.** Ask: "Can three values share no factor when every pair does?" Show `pairs-only`, then let them run `trap-triple`.
+- **Checking neighbouring pairs only.** Ask: "Can three values share no factor when every pair does?" Let them run `trap-triple`.
 - **Answering the length minus 1 whenever there is a 1.** Ask: "What if several values are already 1?" Let them run `many-ones`.
 - **Counting the values of the run instead of its gaps.** Ask: "How many moves do two neighbours need to make a 1?" Let them run `pair-coprime`.
 - **Keeping the first run found.** Ask: "Could a later start find a shorter one?" Let them run `example-4`.
