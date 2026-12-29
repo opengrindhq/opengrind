@@ -40,7 +40,7 @@ The picture below finds the level for each count. The last column holds the leve
 
 <figure data-figure="halve-levels"></figure>
 
-It reaches the same levels as before: 5, 4, 4 and 2. With a target of 100,000, each count needs about 17 tries instead of up to 100,000.
+It reaches the same levels as before: 5, 4, 4 and 2. So the scores are the same, and the best is 14 again. With a target of 100,000, each count needs about 17 tries instead of up to 100,000.
 
 ### Why finishing everything can lose
 
