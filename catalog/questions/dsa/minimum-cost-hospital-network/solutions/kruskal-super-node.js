@@ -14,9 +14,9 @@ function minHospitalCost(cities, roads, hospitalCost) {
     edges.sort((x, y) => x[0] - y[0]);
     let total = 0;
     for (const [cost, a, b] of edges) {
-        const ra = find(a), rb = find(b);
-        if (ra !== rb) {
-            parent[ra] = rb;
+        const rootA = find(a), rootB = find(b);
+        if (rootA !== rootB) {
+            parent[rootA] = rootB;
             total += cost;
         }
     }
