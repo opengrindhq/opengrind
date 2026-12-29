@@ -23,7 +23,7 @@ Every move is one unbroken run, so it has two ends. The size of each change betw
 
 - **Forgetting the change after the last entry.** Ask: "Your last entry has to go down. Where does that run end?" Show the last picture, where the count stops too soon. Then let them run `rise-then-fall`. The walk that adds only rises returns 1 there, and the answer is 2.
 - **Giving every entry its own moves.** Ask whether neighbors going the same way can share. Let them run `example-1`: adding up the sizes of the needs gives 4, and one move is enough.
-- **Taking the largest rise plus the largest drop.** Ask whether two separate rises can share a move across a drop. Let them run `example-3`: that rule gives 4, and the answer is 6.
+- **Adding the most any entry must go up to the most any entry must go down.** Ask whether two entries that must rise can share a move across one that must drop. Let them run `example-3`: that rule gives 4, and the answer is 6.
 - **Leaving out the halving.** Each move is then counted at both of its ends. Let them run `example-1`: it gives 2 for one move.
 - **A 32-bit total in C++ or Java.** Ask how large the total can get with 100,000 changes. Let them run `alternating-long`.
 

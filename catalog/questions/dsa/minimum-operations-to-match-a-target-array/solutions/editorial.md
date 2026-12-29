@@ -28,11 +28,11 @@ The picture below counts the ends on the same example. The `change` line fills i
 
 Take any move at all, on any run. Every entry inside shifts by the same amount, so the changes between them stay as they were. Only the changes at the two ends of the run differ, by 1 each. So one move takes at most 2 off the total, and the total must reach 0. That needs at least half the total.
 
-Half is also enough. The needs start and end at 0, so if any need is left, there is a rise and a fall. The runs in the first picture each go from one to the other, so every one takes off exactly 2. This is also why the total is always even.
+Half is also enough. The needs start and end at 0, so if any need is left, there is a rise and a fall. Take one of each, and move the run between them by one, in the direction that shrinks both. Each gets 1 smaller, so the total drops by exactly 2. This is also why the total is always even.
 
 ### The step people forget
 
-The change after the last entry counts too. Since rises and falls add up to the same amount, some people add only the rises and skip the halving. That works, but a list that finishes on a negative need has its last rise past the end. The picture below stops one step too soon.
+The change after the last entry counts too. Since rises and falls add up to the same amount, some people add only the rises and skip the halving. That works only if the rise back to 0 past the end is counted. A list that finishes on a negative need has its last rise there. The picture below stops one step too soon.
 
 <figure data-figure="last-end-missed"></figure>
 
