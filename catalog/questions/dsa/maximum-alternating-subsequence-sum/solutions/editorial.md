@@ -4,7 +4,7 @@ Whether a number helps or hurts depends on how many numbers you kept before it. 
 
 The simplest way is to try every choice. Start with nothing kept, which scores 0. Then extend each choice with every number that comes later, adding and taking away by turns.
 
-The picture below does this for `2, 6, 1`. Each box is one choice, and the line into it names the pick that made it. Watch the two colours: they say what happens to the next pick.
+The picture below does this for `2, 6, 1`. Each circle is one choice with its score, and the line into it names its last pick. Watch what the 6 does: it hurts as a second pick and wins as a first.
 
 <figure data-figure="choices"></figure>
 
