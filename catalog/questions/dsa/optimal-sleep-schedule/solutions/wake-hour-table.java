@@ -1,23 +1,27 @@
 class Solution {
     public int maxGoodWakeups(int hours, int low, int high, int[] sleeps) {
+        // best[hour] is the most good wake-ups among the plans so far that end at this hour, or -1 if none does.
         int[] best = new int[hours];
         Arrays.fill(best, -1);
         best[0] = 0;
-        for (int a : sleeps) {
-            int[] next = new int[hours];
-            Arrays.fill(next, -1);
-            for (int w = 0; w < hours; w++) {
-                if (best[w] < 0) continue;
-                for (int s : new int[]{a, a - 1}) {
-                    int nw = (w + s) % hours;
-                    int gain = (nw >= low && nw <= high) ? 1 : 0;
-                    next[nw] = Math.max(next[nw], best[w] + gain);
+        for (int night = 0; night < sleeps.length; night++) {
+            int full = sleeps[night];
+            int[] before = best;
+            best = new int[hours];
+            Arrays.fill(best, -1);
+            for (int hour = 0; hour < hours; hour++) {
+                if (before[hour] < 0) continue;
+                for (int sleep : new int[]{full, full - 1}) {
+                    int wake = (hour + sleep) % hours;
+                    int gain = (wake >= low && wake <= high) ? 1 : 0;
+                    int total = before[hour] + gain;
+                    int held = best[wake];
+                    best[wake] = Math.max(held, total);
                 }
             }
-            best = next;
         }
         int answer = 0;
-        for (int v : best) answer = Math.max(answer, v);
+        for (int count : best) answer = Math.max(answer, count);
         return answer;
     }
 }
