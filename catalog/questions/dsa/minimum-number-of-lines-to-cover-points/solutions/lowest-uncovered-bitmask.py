@@ -1,29 +1,27 @@
 def min_lines(points: list[list[int]]) -> int:
     n = len(points)
     full = (1 << n) - 1
-    # through[i][j]: the set of points on the line through points i and j
+    # through[i][j]: every point on the line through points i and j, one bit for each point
     through = [[0] * n for _ in range(n)]
     for i in range(n):
         for j in range(n):
-            x1, y1 = points[i]
-            x2, y2 = points[j]
-            for k in range(n):
-                x, y = points[k]
-                if (x2 - x1) * (y - y1) == (y2 - y1) * (x - x1):
-                    through[i][j] |= 1 << k
-    INF = 10 ** 9
-    # best[mask]: fewest lines whose covered points are exactly mask
-    best = [INF] * (full + 1)
-    best[0] = 0
+            (x1, y1), (x2, y2) = points[i], points[j]
+            through[i][j] = sum(1 << k for k, (x, y) in enumerate(points)
+                                if (x2 - x1) * (y - y1) == (y2 - y1) * (x - x1))
+    INF = float("inf")
+    # best[mask]: fewest lines whose covered points are exactly mask. answer: the same for all the points.
+    best, answer = [0] + [INF] * full, INF
     for mask in range(full):
         if best[mask] == INF:
             continue
-        i = 0
-        while (mask >> i) & 1:
-            i += 1
-        # Some line must cover point i: one through i alone, or one through i and another point.
-        candidates = [1 << i] + [through[i][j] for j in range(n) if j != i]
-        for cand in candidates:
-            new = mask | cand
-            best[new] = min(best[new], best[mask] + 1)
-    return best[full]
+        first = 0
+        while (mask >> first) & 1:
+            first += 1
+        # Some line must cover point first: one through it alone, or one through it and another point.
+        lines = [1 << first] + [through[first][j] for j in range(n) if j != first]
+        used = best[mask] + 1
+        for line in lines:
+            reached = mask | line
+            best[reached] = min(best[reached], used)
+        answer = best[full]
+    return answer
