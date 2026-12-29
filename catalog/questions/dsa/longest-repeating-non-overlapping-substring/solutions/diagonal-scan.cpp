@@ -10,9 +10,10 @@ public:
         for (int d = 1; d < n; d++) {
             int run = 0;
             for (int i = 0; i < n - d; i++) {
-                if (s[i] == s[i + d]) {
+                int j = i + d;
+                if (s[i] == s[j]) {
                     run++;
-                    int k = min(run, d);
+                    int k = min(run, d);  // longer copies, only d apart, would overlap
                     if (k > bestLen) {
                         bestLen = k;
                         bestStart = i - k + 1;

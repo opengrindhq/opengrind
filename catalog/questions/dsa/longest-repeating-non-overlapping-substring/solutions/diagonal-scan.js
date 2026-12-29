@@ -4,9 +4,10 @@ function longestRepeatApart(s) {
     for (let d = 1; d < n; d++) {
         let run = 0;
         for (let i = 0; i < n - d; i++) {
-            if (s[i] === s[i + d]) {
+            const j = i + d;
+            if (s[i] === s[j]) {
                 run++;
-                const k = Math.min(run, d);
+                const k = Math.min(run, d);  // longer copies, only d apart, would overlap
                 if (k > bestLen) {
                     bestLen = k;
                     bestStart = i - k + 1;

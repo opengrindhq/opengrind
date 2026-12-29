@@ -5,9 +5,10 @@ def longest_repeat_apart(s: str) -> str:
     for d in range(1, n):
         run = 0
         for i in range(n - d):
-            if s[i] == s[i + d]:
+            j = i + d
+            if s[i] == s[j]:
                 run += 1
-                k = min(run, d)
+                k = min(run, d)  # longer copies, only d apart, would overlap
                 if k > best_len:
                     best_len = k
                     best_start = i - k + 1
