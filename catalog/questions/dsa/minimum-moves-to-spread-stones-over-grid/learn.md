@@ -24,7 +24,7 @@ Two ways of filling the same set of cells have used the same spare stones, and l
 ## Traps
 
 - **Giving each empty cell the nearest spare stone.** Ask: "What does this choice leave for the next cell?" Let them run `nearest-spare-trap`, where it gives 5 and the answer is 3.
-- **Pairing the closest stone and cell first.** Ask: "Can a cheap pair force a costly one later?" Let them run `centre-heavy`, where it gives 12 and the answer is 10.
+- **Pairing the closest stone and cell first.** Ask: "Can a cheap pair force a costly one later?" Let them run `centre-heavy`, where taking the first of equal pairs gives 12 and the answer is 10.
 - **Pairing the first stone with the first empty cell, the second with the second.** Ask: "Does reading order say anything about distance?" Let them run `bottom-row-spread`, where it gives 16 and the answer is 12.
 - **Letting two cells share one spare stone.** Ask: "Hasn't that stone gone already?" Let them run `two-corner-stacks`, where it gives 10 and the answer is 12.
 - **Counting diagonal steps as one move.** Ask: "Does that cell share a side?" Let them run `corner-pile`, where it gives 13 and the answer is 18.
