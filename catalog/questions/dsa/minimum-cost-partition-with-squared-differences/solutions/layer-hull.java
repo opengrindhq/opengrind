@@ -1,46 +1,48 @@
 class Solution {
+    // A last group from s to a position x costs slopes[s] * x + icepts[s], plus x * x.
+    private long[] slopes;
+    private long[] icepts;
+
     public int minPartitionCost(int[] positions, int[] fees, int k) {
         int n = positions.length;
         long inf = Long.MAX_VALUE / 4;
-        long[] prev = new long[n + 1];
+        long[] prev = new long[n + 1]; // prev[i]: cheapest split of the first i indexes into the groups so far
         Arrays.fill(prev, inf);
         prev[0] = 0;
         long best = inf;
-        int layers = Math.min(k, n);
-        // Lines have strictly decreasing slopes. Lines before `head` are never the minimum again.
-        long[] slopes = new long[n];
-        long[] icepts = new long[n];
-        for (int g = 0; g < layers; g++) {
+        slopes = new long[n];
+        icepts = new long[n];
+        for (int s = 0; s < n; s++) slopes[s] = -2L * positions[s];
+        for (int g = 0; g < Math.min(k, n); g++) {
             long[] cur = new long[n + 1];
             Arrays.fill(cur, inf);
-            int size = 0, head = 0;
+            int[] starts = new int[n]; // starts still worth keeping, in the order they take the lead
+            int size = 0;
+            int head = 0; // starts before head have been passed for good
             for (int i = 1; i <= n; i++) {
                 int s = i - 1;
                 if (prev[s] < inf) {
-                    long slope = -2L * positions[s];
-                    long icept = prev[s] + fees[s] + (long) positions[s] * positions[s];
+                    icepts[s] = prev[s] + fees[s] + (long) positions[s] * positions[s];
                     boolean keep = true;
-                    if (size > head && slopes[size - 1] == slope) {
-                        if (icepts[size - 1] <= icept) keep = false;
+                    if (size > head && slopes[starts[size - 1]] == slopes[s]) {
+                        // Equal positions give parallel lines: only the lower one matters.
+                        if (icepts[starts[size - 1]] <= icepts[s]) keep = false;
                         else size--;
                     }
                     if (keep) {
-                        while (size - head >= 2 && useless(slopes[size - 2], icepts[size - 2],
-                                                           slopes[size - 1], icepts[size - 1], slope, icept)) {
-                            size--;
-                        }
-                        slopes[size] = slope;
-                        icepts[size] = icept;
-                        size++;
+                        while (size - head >= 2 && useless(starts[size - 2], starts[size - 1], s)) size--;
+                        starts[size++] = s;
                     }
                 }
                 if (size > head) {
                     long x = positions[i - 1];
                     while (size - head >= 2
-                            && slopes[head + 1] * x + icepts[head + 1] <= slopes[head] * x + icepts[head]) {
+                            && slopes[starts[head + 1]] * x + icepts[starts[head + 1]]
+                                    <= slopes[starts[head]] * x + icepts[starts[head]]) {
                         head++;
                     }
-                    cur[i] = slopes[head] * x + icepts[head] + x * x;
+                    int start = starts[head];
+                    cur[i] = slopes[start] * x + icepts[start] + x * x;
                 }
             }
             prev = cur;
@@ -49,7 +51,8 @@ class Solution {
         return (int) best;
     }
 
-    private boolean useless(long m1, long c1, long m2, long c2, long m3, long c3) {
-        return (c3 - c1) * (m1 - m2) <= (c2 - c1) * (m1 - m3);
+    // Line b is never the lowest when line c passes under line a no later than b does.
+    private boolean useless(int a, int b, int c) {
+        return (icepts[c] - icepts[a]) * (slopes[a] - slopes[b]) <= (icepts[b] - icepts[a]) * (slopes[a] - slopes[c]);
     }
 }
