@@ -19,25 +19,25 @@ public:
             parts.pop_back();
             char op = ops.back();
             ops.pop_back();
-            Part out;
-            if (op == '&') {
-                out.value = left.value & right.value;
-                out.cost0 = min({left.cost0, right.cost0, left.cost0 + right.cost0 + 1});
-                out.cost1 = min(left.cost1 + right.cost1, min(left.cost1, right.cost1) + 1);
-            } else {
-                out.value = left.value | right.value;
-                out.cost0 = min(left.cost0 + right.cost0, min(left.cost0, right.cost0) + 1);
-                out.cost1 = min({left.cost1, right.cost1, left.cost1 + right.cost1 + 1});
-            }
-            parts.push_back(out);
+            int value = op == '&' ? (left.value & right.value) : (left.value | right.value);
+            // The operator can end up as & or as |. One of the two is a change.
+            int andChange = op == '&' ? 0 : 1;
+            int orChange = 1 - andChange;
+            // An & is 0 with one side at 0, and 1 with both at 1. An | is the other way round.
+            int and0 = min(left.cost0, right.cost0) + andChange;
+            int and1 = left.cost1 + right.cost1 + andChange;
+            int or0 = left.cost0 + right.cost0 + orChange;
+            int or1 = min(left.cost1, right.cost1) + orChange;
+            Part joined = {value, min(and0, or0), min(and1, or1)};
+            parts.push_back(joined);
         };
         for (char ch : expression) {
             if (ch == '(') {
                 ops.push_back(ch);
-            } else if (ch == '0') {
-                parts.push_back({0, 0, 1});
-            } else if (ch == '1') {
-                parts.push_back({1, 1, 0});
+            } else if (ch == '0' || ch == '1') {
+                // A 1 needs one change to be 0 and none to be 1. A 0 is the other way round.
+                int digit = ch - '0';
+                parts.push_back({digit, digit, 1 - digit});
             } else if (ch == '&' || ch == '|') {
                 while (!ops.empty() && (ops.back() == '&' || ops.back() == '|')) combine();
                 ops.push_back(ch);

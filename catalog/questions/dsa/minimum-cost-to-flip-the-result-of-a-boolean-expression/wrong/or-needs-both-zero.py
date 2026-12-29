@@ -6,7 +6,8 @@ def min_operations_to_flip(expression: str) -> int:
         if ch == "(":
             ops.append(ch)
         elif ch in "01":
-            parts.append((0, 0, 1) if ch == "0" else (1, 1, 0))
+            digit = int(ch)
+            parts.append((digit, digit, 1 - digit))
         elif ch in "&|":
             while ops and ops[-1] in "&|":
                 _combine(parts, ops)
@@ -22,17 +23,15 @@ def min_operations_to_flip(expression: str) -> int:
 
 
 def _combine(parts, ops):
-    right = parts.pop()
-    left = parts.pop()
+    rv, r0, r1 = parts.pop()
+    lv, l0, l1 = parts.pop()
     op = ops.pop()
-    lv, l0, l1 = left
-    rv, r0, r1 = right
-    if op == "&":
-        value = lv & rv
-        cost0 = min(l0, r0, l0 + r0 + 1)
-        cost1 = min(l1 + r1, min(l1, r1) + 1)
-    else:
-        value = lv | rv
-        cost0 = l0 + r0
-        cost1 = min(l1, r1, l1 + r1 + 1)
-    parts.append((value, cost0, cost1))
+    value = lv & rv if op == "&" else lv | rv
+    and_change = 0 if op == "&" else 1
+    or_change = 1 - and_change
+    and0 = min(l0, r0) + and_change
+    and1 = l1 + r1 + and_change
+    or0 = l0 + r0 + or_change
+    or1 = min(l1, r1) + or_change
+    joined = (value, or0 if op == "|" else min(and0, or0), min(and1, or1))
+    parts.append(joined)
