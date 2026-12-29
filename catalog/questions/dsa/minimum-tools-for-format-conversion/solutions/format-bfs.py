@@ -25,8 +25,8 @@ def min_tools(tools, source, target):
     path = []
     fmt = target
     while reached[fmt] is not None:
-        prev, i = reached[fmt]
-        path.append(i)
+        prev, via = reached[fmt]
+        path.append(via)
         fmt = prev
     path.reverse()
     return path

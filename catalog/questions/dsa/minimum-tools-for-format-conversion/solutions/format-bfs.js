@@ -29,8 +29,8 @@ function minTools(tools, source, target) {
     const path = [];
     let fmt = target;
     while (parent.has(fmt)) {
-        const [prev, i] = parent.get(fmt);
-        path.push(i);
+        const [prev, via] = parent.get(fmt);
+        path.push(via);
         fmt = prev;
     }
     return path.reverse();
