@@ -8,7 +8,7 @@ So start with one point. Point 0 is tied to someone in every pairing. Look at wh
 
 <figure data-figure="sides"></figure>
 
-The rope closes off two sides. A rope from one side to the other would have to cross it, so each side pairs up on its own. That also rules out half the partners. Point 0 can only be tied to 1, 3, 5 and so on, because any other choice leaves an odd number of points on each side, and one of them would have nobody to pair with.
+The rope closes off two sides. A rope from one side to the other would have to cross it, so each side pairs up on its own. That also rules out half the partners. Point 0 can only be tied to 1, 3, 5 and so on. Any other choice leaves an odd number of points on each side, and one of them would have nobody to pair with.
 
 Now each side is the same question again. Its points still stand in order, so they act like points on a smaller circle. Only how many there are matters.
 

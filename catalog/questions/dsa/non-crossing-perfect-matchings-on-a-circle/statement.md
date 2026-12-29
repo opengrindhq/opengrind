@@ -1,4 +1,4 @@
-There are `n` points around a circle, numbered 0 to `n - 1` in order. `n` is always even.
+There are `n` points around a circle, numbered 0 to `n - 1` in order.
 
 Pair up all the points with straight ropes, so that every point is the end of exactly one rope. Two ropes cross when one of them has exactly one end between the two ends of the other, going around the circle.
 
