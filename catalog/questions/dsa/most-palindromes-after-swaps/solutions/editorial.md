@@ -28,7 +28,7 @@ The picture below runs this. Watch what the longest word asks for at the end.
 
 <figure data-figure="spend"></figure>
 
-If we had started with `planet`, it would have taken 3 of the 4 pairs. The 1 pair left can't pay for `meal`.
+Paying for `planet` would take 3 pairs and add one palindrome. The same 3 pairs pay for both `meal` and `tea`, which adds two.
 
 ### Why it's correct
 
