@@ -8,11 +8,13 @@ public:
         unordered_set<int> inNums1(nums1.begin(), nums1.end());
         unordered_set<int> inNums2(nums2.begin(), nums2.end());
         int answer1 = 0, answer2 = 0;
-        for (int value : nums1) {
-            if (inNums2.count(value)) answer1++;
+        for (int x : nums1) {
+            bool inSecond = inNums2.count(x) > 0;
+            if (inSecond) answer1++;
         }
-        for (int value : nums2) {
-            if (inNums1.count(value)) answer2++;
+        for (int y : nums2) {
+            bool inFirst = inNums1.count(y) > 0;
+            if (inFirst) answer2++;
         }
         return {answer1, answer2};
     }
