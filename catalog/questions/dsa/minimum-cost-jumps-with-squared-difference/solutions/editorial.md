@@ -1,6 +1,6 @@
 ## Layer by layer, checking every earlier index
 
-One jump over a big gap is dear, because the gap is squared. Two smaller jumps cost less, but each landing adds its own charge. So we can't tell in advance where to stop.
+One jump over a big gap is dear, because the gap is squared. Two smaller jumps can cost less, but each landing adds its own charge. So we can't tell in advance where to stop.
 
 Work one jump at a time. After each jump, keep the cheapest cost of standing on every index. Call `a[i]` the height of index `i`. To land on `j`, every earlier index `i` makes an offer: what it has paid, plus `(a[i] - a[j])^2`, plus `b[j]`. Keep the smallest offer.
 
@@ -12,7 +12,7 @@ Each new row starts as a copy of the old one, because using fewer jumps is allow
 
 <figure data-figure="forgets"></figure>
 
-It is correct, since the last jump of any route comes from some earlier index. But it checks every pair of indices for every jump. That is O(k n²) time and O(n) space. With 3,000 indices and 30 jumps, that is about 135 million offers.
+With the copy, the method is correct, since the last jump of any route comes from some earlier index. But it checks every pair of indices for every jump. That is O(k n²) time and O(n) space. With 3,000 indices and 30 jumps, that is about 135 million offers.
 
 ## Layer by layer with a line tree
 
@@ -46,4 +46,4 @@ Don't throw the loser of a comparison away. On the second example, that returns 
 
 ### Cost
 
-Let C be the number of heights, `max(a) + 1`. Adding a line or asking visits one box per level, about log C of them. There are `n` of each per jump, so this is O(k n log C) time. The boxes take O(C) space and the costs O(n). With heights up to 10,000, that is at most 15 boxes per visit instead of up to 2,999 earlier indices.
+Let C be the number of heights, `max(a) + 1`. Adding a line or asking visits one box per level, about log C of them. There are `n` of each per jump, so that part takes O(k n log C) time. Emptying the boxes adds O(k C), so the total is O(k (n log C + C)). The boxes take O(C) space and the costs O(n). With heights up to 10,000, that is at most 15 boxes per visit instead of up to 2,999 earlier indices.

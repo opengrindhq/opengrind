@@ -13,4 +13,5 @@ The picture shows the fourth example.
 - `2 <= n <= 3000`, where `n` is the length of both lists
 - `1 <= k <= 30`
 - `0 <= a[i] <= 10^4` and `0 <= b[i] <= 10^4` for every index `i`
+- Values may repeat, and neither list is in any particular order.
 - Return the answer as a 64-bit integer.
