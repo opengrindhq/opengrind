@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <queue>
 #include <vector>
 using namespace std;
 
@@ -8,56 +9,52 @@ public:
         int n = coins.size();
         if (find(coins.begin(), coins.end(), 1) == coins.end()) return 0;
         vector<vector<int>> adj(n);
-        vector<int> deg(n, 0);
         for (auto& e : edges) {
             adj[e[0]].push_back(e[1]);
             adj[e[1]].push_back(e[0]);
-            deg[e[0]]++;
-            deg[e[1]]++;
         }
-        vector<bool> alive(n, true);
+        vector<int> links(n);
+        for (int node = 0; node < n; node++) links[node] = adj[node].size();
+        vector<bool> kept(n, true);
         vector<int> stack;
-        for (int i = 0; i < n; i++) {
-            if (deg[i] <= 1 && coins[i] == 0) stack.push_back(i);
+        for (int node = 0; node < n; node++) {
+            if (links[node] == 1 && coins[node] == 0) stack.push_back(node);
         }
         while (!stack.empty()) {
-            int u = stack.back();
+            int leaf = stack.back();
             stack.pop_back();
-            alive[u] = false;
-            for (int v : adj[u]) {
-                if (alive[v]) {
-                    deg[v]--;
-                    if (deg[v] == 1 && coins[v] == 0) stack.push_back(v);
+            kept[leaf] = false;
+            for (int near : adj[leaf]) {
+                if (kept[near]) {
+                    links[near]--;
+                    if (links[near] == 1 && coins[near] == 0) stack.push_back(near);
                 }
             }
         }
-        int start = -1, count = 0;
-        for (int i = 0; i < n; i++) {
-            if (alive[i]) {
-                if (start < 0) start = i;
-                count++;
-            }
-        }
-        auto farthest = [&](int src, int& dist) -> int {
-            vector<int> d(n, -1);
-            vector<int> q{src};
-            d[src] = 0;
-            for (size_t h = 0; h < q.size(); h++) {
-                int x = q[h];
-                for (int y : adj[x]) {
-                    if (alive[y] && d[y] < 0) {
-                        d[y] = d[x] + 1;
-                        q.push_back(y);
+        // What is left is the smallest connected part that holds every coin.
+        int edgesLeft = count(kept.begin(), kept.end(), true) - 1;
+        auto farthest = [&](int start) -> pair<int, int> {
+            vector<int> dist(n, -1);
+            dist[start] = 0;
+            queue<int> queue;
+            queue.push(start);
+            int far = start;
+            while (!queue.empty()) {
+                int node = queue.front();
+                queue.pop();
+                far = node;  // nearest nodes come first, so the last one taken is a farthest
+                for (int near : adj[node]) {
+                    if (kept[near] && dist[near] < 0) {
+                        dist[near] = dist[node] + 1;
+                        queue.push(near);
                     }
                 }
             }
-            dist = d[q.back()];
-            return q.back();
+            return {far, dist[far]};
         };
-        int dist = 0;
-        int a = farthest(start, dist);
-        int diameter = 0;
-        farthest(a, diameter);
-        return 2 * (count - 1) - diameter;
+        int first = find(kept.begin(), kept.end(), true) - kept.begin();
+        int end = farthest(first).first;
+        int diameter = farthest(end).second;
+        return 2 * edgesLeft - diameter;
     }
 };
