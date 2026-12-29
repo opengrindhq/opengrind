@@ -1,8 +1,11 @@
 def is_sum_equal(first_word: str, second_word: str, target_word: str) -> bool:
-    def value(word: str) -> int:
+    numbers = []  # the number each word makes
+    for word in [first_word, second_word, target_word]:
         number = 0
         for letter in word:
-            number = number * 10 + (ord(letter) - ord("a"))
-        return number
-
-    return value(first_word) + value(second_word) == value(target_word)
+            digit = ord(letter) - ord("a")  # a is 0, j is 9
+            shifted = number * 10  # move the digits so far one place left
+            number = shifted + digit
+        numbers.append(number)
+    total = numbers[0] + numbers[1]
+    return total == numbers[2]
