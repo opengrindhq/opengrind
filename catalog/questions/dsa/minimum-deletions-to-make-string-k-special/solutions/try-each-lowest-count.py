@@ -5,11 +5,14 @@ def minimum_deletions(word: str, k: int) -> int:
     counts = list(freq.values())
     best = len(word)
     for low in set(counts):
-        cost = 0
+        cap = low + k  # the most copies any letter may keep
+        removed = 0
+        trimmed = 0
         for c in counts:
             if c < low:
-                cost += c  # too rare to keep: delete the whole letter
+                removed += c  # too rare to keep: delete the whole letter
             else:
-                cost += max(0, c - low - k)  # trim down to low + k
+                trimmed += max(0, c - cap)  # trim down to the cap
+        cost = removed + trimmed
         best = min(best, cost)
     return best
