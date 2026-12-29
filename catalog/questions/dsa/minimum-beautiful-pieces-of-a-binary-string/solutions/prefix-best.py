@@ -9,10 +9,12 @@ def is_beautiful(piece: str) -> bool:
 
 def minimum_beautiful_substrings(s: str) -> int:
     n = len(s)
-    unreachable = n + 1
+    unreachable = float("inf")  # more pieces than any cut can have
+    # best[i] is the fewest beautiful pieces that cover the first i digits.
     best = [0] + [unreachable] * n
     for end in range(1, n + 1):
         for start in range(end):
             if best[start] < unreachable and is_beautiful(s[start:end]):
-                best[end] = min(best[end], best[start] + 1)
+                count = best[start] + 1
+                best[end] = min(best[end], count)
     return best[n] if best[n] < unreachable else -1
