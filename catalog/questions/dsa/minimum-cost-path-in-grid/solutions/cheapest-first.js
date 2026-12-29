@@ -1,6 +1,8 @@
 function minPathCost(grid) {
     const rows = grid.length, cols = grid[0].length;
+    // The least total known for each cell.
     const best = grid.map(row => row.map(() => Infinity));
+    // A small binary min-heap of [total, row, column] entries, smallest total first.
     const heap = [];
     const push = (item) => {
         heap.push(item);
@@ -35,6 +37,7 @@ function minPathCost(grid) {
     const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
     while (heap.length > 0) {
         const [cost, r, c] = pop();
+        const found = []; // the cells given a total from here: row, column, own cost, total
         if (r === rows - 1 && c === cols - 1) return cost;
         if (cost > best[r][c]) continue;
         for (const [dr, dc] of dirs) {
@@ -43,6 +46,7 @@ function minPathCost(grid) {
                 const total = cost + grid[nr][nc];
                 if (total < best[nr][nc]) {
                     best[nr][nc] = total;
+                    found.push([nr, nc, grid[nr][nc], total]);
                     push([total, nr, nc]);
                 }
             }
