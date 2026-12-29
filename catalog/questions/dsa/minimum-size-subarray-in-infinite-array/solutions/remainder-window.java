@@ -10,17 +10,13 @@ class Solution {
         if (rest == 0) {
             return full * n;
         }
-        int[] doubled = new int[2 * n];
-        for (int i = 0; i < 2 * n; i++) {
-            doubled[i] = nums[i % n];
-        }
         int best = -1;
         int left = 0;
         long window = 0;
         for (int right = 0; right < 2 * n; right++) {
-            window += doubled[right];
+            window += nums[right % n];
             while (window > rest) {
-                window -= doubled[left];
+                window -= nums[left % n];
                 left++;
             }
             if (window == rest) {

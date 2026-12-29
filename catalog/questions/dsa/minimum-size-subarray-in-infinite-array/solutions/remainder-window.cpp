@@ -10,15 +10,13 @@ public:
         int full = target / total;
         int rest = target % total;
         if (rest == 0) return full * n;
-        vector<int> doubled(nums);
-        doubled.insert(doubled.end(), nums.begin(), nums.end());
         int best = -1;
         int left = 0;
         long long window = 0;
         for (int right = 0; right < 2 * n; right++) {
-            window += doubled[right];
+            window += nums[right % n];
             while (window > rest) {
-                window -= doubled[left];
+                window -= nums[left % n];
                 left++;
             }
             if (window == rest) {

@@ -56,4 +56,4 @@ The total can reach 10 billion, which is too big for a 32-bit integer. The C++ a
 
 Adding up `nums` takes `n` steps. In two copies, each value comes into the window once and leaves at most once, so that is at most `4n` moves. The time is O(n), however large the target is.
 
-The doubled array takes O(n) space. Reading `nums[i % n]` instead of building it would bring that down to O(1).
+Building the doubled array takes O(n) space. Reading `nums[i % n]` instead brings that down to O(1). The Python version builds it. The others read it that way.

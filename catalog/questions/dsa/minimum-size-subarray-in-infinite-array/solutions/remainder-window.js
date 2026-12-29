@@ -4,14 +4,13 @@ function minSizeSubarray(nums, target) {
     const full = Math.floor(target / total);
     const rest = target % total;
     if (rest === 0) return full * n;
-    const doubled = nums.concat(nums);
     let best = -1;
     let left = 0;
     let window = 0;
     for (let right = 0; right < 2 * n; right++) {
-        window += doubled[right];
+        window += nums[right % n];
         while (window > rest) {
-            window -= doubled[left];
+            window -= nums[left % n];
             left++;
         }
         if (window === rest) {
