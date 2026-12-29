@@ -4,9 +4,9 @@ def min_cost(nums: list[int]) -> int:
     total = 0
     while len(rest) >= 3:
         window = rest[:3]
-        total += sorted(window)[1]
-        largest = window.index(max(window))
-        rest = [window[largest]] + rest[3:]
+        low, middle, high = sorted(window)
+        total += middle
+        rest = [high] + rest[3:]
     if rest:
         total += max(rest)
     return total
