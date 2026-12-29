@@ -20,7 +20,7 @@ Cutting the edge above a node takes off its whole subtree. If one cut is below t
 
 ## Traps
 
-- **Treating nested cuts as separate.** Ask: "Node 3 hangs from node 1, and you cut above both. Which piece does node 3 belong to?" Let them run `nested-cut-trap`.
+- **Treating nested cuts as separate.** Point to `nested-cut-trap`, a different tree. Ask: "Here node 3 hangs from node 1, and you cut above both. Which piece does node 3 belong to?" Then let them run it.
 - **Letting node 0 be a cut.** Ask which edge is above node 0. Let them run `three-in-a-row`.
 - **Folding from the top down.** Ask whether a node's XOR is complete when it is passed to its parent. Let them run `example-1`.
 - **Folding in number order.** Ask whether a parent always has a smaller number than its child. Let them run `example-4`.
