@@ -1,21 +1,26 @@
+def finish_times(order, cpus, duration):
+    finish = []
+    for i in range(len(order)):
+        ready = order[i]
+        before = i - cpus  # the process whose CPU frees up first
+        free = finish[before] if before >= 0 else 0
+        begin = max(ready, free)
+        finish.append(begin + duration)
+    return finish
+
+
 def min_cpus(starts, duration):
     order = sorted(starts)
     n = len(order)
     target = order[-1] + duration
 
-    def fits(k):
-        finish = []
-        for i, s in enumerate(order):
-            # With k CPUs, the process at position i waits for the one k places earlier to finish.
-            free = finish[i - k] if i >= k else 0
-            finish.append(max(s, free) + duration)
-        return finish[-1] <= target
-
-    lo, hi = 1, n
+    lo, hi = 1, n  # with n CPUs nobody waits
     while lo < hi:
         mid = (lo + hi) // 2
-        if fits(mid):
-            hi = mid
+        finish = finish_times(order, mid, duration)
+        last = finish[-1]  # the last in line is the last to finish
+        if last <= target:
+            hi = mid  # more CPUs work too; mid may still be the fewest
         else:
-            lo = mid + 1
+            lo = mid + 1  # fewer CPUs fail too
     return lo

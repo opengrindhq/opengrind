@@ -1,10 +1,17 @@
-You have `n` processes. Process `i` becomes ready at time `starts[i]`, and each process needs `duration` units of time on one CPU.
+You have `n` processes and some identical CPUs. Process `i` is ready at time `starts[i]`, and each process needs one CPU for `duration` units of time.
 
-A process runs without a break once it starts, and a CPU runs one process at a time. A process starts no earlier than its ready time, and only when a CPU is free. Time starts at 0, and every CPU is free from time 0.
+- A process can't start before its ready time. It may start later.
+- Once it starts, it runs without a break.
+- A CPU runs one process at a time. It can start the next one the moment the last one ends.
+- Time starts at 0, and every CPU is free then.
 
-With unlimited CPUs, every process can start at its ready time, so the earliest possible finish time for all of them is the latest ready time plus `duration`.
+No matter how many CPUs you have, the process that is ready last can't end before its ready time plus `duration`. With enough CPUs nobody waits, and everything is done by then. So the earliest possible finish is `max(starts) + duration`.
 
-Return the fewest CPUs that let every process finish by that earliest possible time.
+Return the fewest CPUs that let every process finish by that time.
+
+The ready times come in any order, and several processes can be ready at the same time.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

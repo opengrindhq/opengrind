@@ -4,24 +4,30 @@ class Solution {
         Arrays.sort(order);
         int n = order.length;
         long target = order[n - 1] + duration;
-        int lo = 1, hi = n;
+
+        int lo = 1, hi = n; // with n CPUs nobody waits
         while (lo < hi) {
             int mid = (lo + hi) / 2;
-            if (fits(order, mid, duration, target)) {
-                hi = mid;
+            long[] finish = finishTimes(order, mid, duration);
+            long last = finish[n - 1]; // the last in line is the last to finish
+            if (last <= target) {
+                hi = mid; // more CPUs work too; mid may still be the fewest
             } else {
-                lo = mid + 1;
+                lo = mid + 1; // fewer CPUs fail too
             }
         }
         return lo;
     }
 
-    private boolean fits(long[] order, int k, long duration, long target) {
+    private long[] finishTimes(long[] order, int cpus, long duration) {
         long[] finish = new long[order.length];
         for (int i = 0; i < order.length; i++) {
-            long free = i >= k ? finish[i - k] : 0;
-            finish[i] = Math.max(order[i], free) + duration;
+            long ready = order[i];
+            int before = i - cpus; // the process whose CPU frees up first
+            long free = before >= 0 ? finish[before] : 0;
+            long begin = Math.max(ready, free);
+            finish[i] = begin + duration;
         }
-        return finish[order.length - 1] <= target;
+        return finish;
     }
 }
