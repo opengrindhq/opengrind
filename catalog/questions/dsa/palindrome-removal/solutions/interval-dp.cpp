@@ -7,30 +7,38 @@ public:
     int minMoves(vector<int>& arr) {
         int n = arr.size();
         const int INF = 1000000000;
-        vector<vector<int>> f(n, vector<int>(n, 0));
-        vector<vector<int>> s(n, vector<int>(n, 0));
-        vector<vector<int>> u(n, vector<int>(n, INF));
-        vector<vector<int>> p(n, vector<int>(n, INF));
-        auto clear = [&](int a, int b) { return a > b ? 0 : f[a][b]; };
-        for (int len = 1; len <= n; len++) {
-            for (int i = 0; i + len - 1 < n; i++) {
-                int j = i + len - 1;
+        // fewest[i][j]: the fewest moves that clear places i to j. An empty stretch has i = j + 1, and stays 0.
+        vector<vector<int>> fewest(n + 1, vector<int>(n, 0));
+        // inside[i][j]: moves made between i and j, so that what stays there is a palindrome or nothing.
+        vector<vector<int>> inside(n, vector<int>(n, 0));
+        // kept[i][j]: place i stays, alone or with a mate. Moves that take out the others before j.
+        vector<vector<int>> kept(n, vector<int>(n, INF));
+        // together[i][j]: moves that clear i to j when i and j leave in the same move.
+        vector<vector<int>> together(n, vector<int>(n, INF));
+        for (int length = 1; length <= n; length++) {
+            for (int i = 0; i + length - 1 < n; i++) {
+                int j = i + length - 1;
                 if (i < j) {
-                    int best = clear(i + 1, j - 1);
-                    for (int k = i + 1; k < j; k++) best = min(best, clear(i + 1, k - 1) + u[k][j]);
-                    s[i][j] = best;
+                    int best = fewest[i + 1][j - 1]; // nothing stays between them
+                    for (int stay = i + 1; stay < j; stay++) { // the first value that stays
+                        best = min(best, fewest[i + 1][stay - 1] + kept[stay][j]);
+                    }
+                    inside[i][j] = best;
                 }
                 int best = INF;
-                for (int l = i; l < j; l++)
-                    if (arr[l] == arr[i]) best = min(best, s[i][l] + clear(l + 1, j - 1));
-                u[i][j] = best;
-                if (i == j) p[i][j] = 1;
-                else if (arr[i] == arr[j]) p[i][j] = 1 + s[i][j];
+                for (int mate = i; mate < j; mate++) { // mate == i: it stays alone, in the centre
+                    if (arr[mate] == arr[i]) best = min(best, inside[i][mate] + fewest[mate + 1][j - 1]);
+                }
+                kept[i][j] = best;
+                if (i == j) together[i][j] = 1;
+                else if (arr[i] == arr[j]) together[i][j] = 1 + inside[i][j];
                 best = INF;
-                for (int k = i; k <= j; k++) best = min(best, p[i][k] + clear(k + 1, j));
-                f[i][j] = best;
+                for (int last = i; last <= j; last++) { // the last value in the first value's move
+                    best = min(best, together[i][last] + fewest[last + 1][j]);
+                }
+                fewest[i][j] = best;
             }
         }
-        return f[0][n - 1];
+        return fewest[0][n - 1];
     }
 };
