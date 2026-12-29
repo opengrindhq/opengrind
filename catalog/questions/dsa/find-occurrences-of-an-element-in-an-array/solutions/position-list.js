@@ -6,8 +6,15 @@
  */
 function occurrencesOfElement(nums, queries, x) {
     const positions = [];
-    nums.forEach((value, i) => {
-        if (value === x) positions.push(i);
-    });
-    return queries.map((q) => (q <= positions.length ? positions[q - 1] : -1));
+    for (let i = 0; i < nums.length; i++) {
+        if (nums[i] === x) positions.push(i);
+    }
+    const count = positions.length;
+    const answer = [];
+    for (const q of queries) {
+        const entry = q - 1;
+        const found = q <= count ? positions[entry] : -1;
+        answer.push(found);
+    }
+    return answer;
 }

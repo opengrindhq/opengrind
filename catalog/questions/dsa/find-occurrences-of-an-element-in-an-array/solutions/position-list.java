@@ -10,7 +10,9 @@ class Solution {
         int[] answer = new int[queries.length];
         for (int k = 0; k < queries.length; k++) {
             int q = queries[k];
-            answer[k] = q <= count ? positions[q - 1] : -1;
+            int entry = q - 1;
+            int found = q <= count ? positions[entry] : -1;
+            answer[k] = found;
         }
         return answer;
     }
