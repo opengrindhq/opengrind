@@ -1,9 +1,13 @@
-The king has health `n`. Each stab lowers it. A stab does one of two things:
+A king has health `n`. Each stab does one of two things to the current health `h`:
 
-- Subtract 1 from the current health `H`.
-- If `H` can be written as `H1 * H2` with `H1 >= H2 > 1`, set the health to `H1`, the larger factor.
+- Take 1 away, so the health becomes `h - 1`.
+- Choose any way to write `h` as `a * b` with `a >= b > 1`, and set the health to `a`, the larger factor. The two factors may be equal.
 
-The health must drop on every stab. Return the fewest stabs needed to bring the health to 0.
+A health of 1, or a prime, has no such pair, so there the only stab takes 1 away.
+
+<figure data-figure="question"></figure>
+
+Return the fewest stabs that bring the health to 0.
 
 ## Constraints
 
