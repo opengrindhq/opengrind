@@ -12,9 +12,11 @@ class Solution {
             if (node.right != null) stack.push(node.right);
         }
         for (int v : leaves) {
+            int below = v - 1;
+            int above = v + 1;
             // A leaf of 1 has nothing on its left, since 0 is not a valid value.
-            boolean leftFull = v == 1 || values.contains(v - 1);
-            if (leftFull && values.contains(v + 1)) return true;
+            boolean leftFull = v == 1 || values.contains(below);
+            if (leftFull && values.contains(above)) return true;
         }
         return false;
     }

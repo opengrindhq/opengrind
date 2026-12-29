@@ -12,8 +12,10 @@ def is_dead_end(root):
         if node.right is not None:
             stack.append(node.right)
     for v in leaves:
+        below = v - 1
+        above = v + 1
         # Positive values start at 1, so a leaf of 1 has nothing on its left.
-        left_full = v == 1 or (v - 1) in values
-        if left_full and (v + 1) in values:
+        left_full = v == 1 or below in values
+        if left_full and above in values:
             return True
     return False
