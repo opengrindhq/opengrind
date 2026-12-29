@@ -10,18 +10,19 @@ public:
         int n = items.size();
         vector<int> ends(n);
         for (int i = 0; i < n; i++) ends[i] = items[i][1];
-        // previous[i] counts the intervals that end before interval i starts.
-        vector<int> previous(n);
+        // before[i]: how many intervals end before item i starts. They are the first ones in the sorted order.
+        vector<int> before(n);
         for (int i = 0; i < n; i++) {
-            previous[i] = lower_bound(ends.begin(), ends.end(), items[i][0]) - ends.begin();
+            before[i] = lower_bound(ends.begin(), ends.end(), items[i][0]) - ends.begin();
         }
-        // best[j] is the most weight from at most `picks` entries among the first j sorted intervals.
+        // best[j]: the most weight from the first j items, with the picks allowed so far.
         vector<long long> best(n + 1, 0);
-        for (int round = 0; round < 4; round++) {
+        for (int picks = 1; picks <= 4; picks++) {
             vector<long long> cur(n + 1, 0);
-            for (int i = 0; i < n; i++) {
-                cur[i + 1] = max(cur[i], items[i][2] + best[previous[i]]);
-            }
+            // take[i]: the most weight when item i is the last pick, so the others end before it starts.
+            vector<long long> take(n);
+            for (int i = 0; i < n; i++) take[i] = items[i][2] + best[before[i]];
+            for (int i = 0; i < n; i++) cur[i + 1] = max(cur[i], take[i]);
             best = cur;
         }
         return best[n];
