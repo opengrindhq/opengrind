@@ -1,4 +1,6 @@
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 class Solution {
     public int minArraySum(int[] nums, int k, int op1, int op2) {
@@ -11,31 +13,36 @@ class Solution {
             int x = nums[idx];
             int half = (x + 1) / 2;
             // Each option: {halvings used, subtractions used, the value left at this position}.
-            int[][] options = {{0, 0, x}, {1, 0, half}, {0, 0, 0}, {0, 0, 0}};
-            int count = 2;
-            if (x >= k) options[count++] = new int[]{0, 1, x - k};
-            int bothValue = INF;
-            if (x >= k) bothValue = Math.min(bothValue, (x - k + 1) / 2);
-            if (half >= k) bothValue = Math.min(bothValue, half - k);
-            if (bothValue != INF) options[count++] = new int[]{1, 1, bothValue};
+            List<int[]> options = new ArrayList<>();
+            options.add(new int[]{0, 0, x});
+            options.add(new int[]{1, 0, half});
+            int both = INF;
+            if (x >= k) {
+                int lower = x - k;
+                options.add(new int[]{0, 1, lower});
+                both = Math.min(both, (lower + 1) / 2);
+            }
+            if (half >= k) both = Math.min(both, half - k);
+            if (both != INF) options.add(new int[]{1, 1, both});
 
-            int[][] next = new int[op1 + 1][op2 + 1];
-            for (int[] row : next) Arrays.fill(row, INF);
+            int[][] nextBest = new int[op1 + 1][op2 + 1];
+            for (int[] row : nextBest) Arrays.fill(row, INF);
             // After idx values, at most idx halvings and idx subtractions have been used.
             for (int a = 0; a <= Math.min(op1, idx); a++) {
                 for (int b = 0; b <= Math.min(op2, idx); b++) {
                     int cur = best[a][b];
                     if (cur == INF) continue;
-                    for (int o = 0; o < count; o++) {
-                        int na = a + options[o][0], nb = b + options[o][1];
-                        int value = cur + options[o][2];
-                        if (na <= op1 && nb <= op2 && value < next[na][nb]) {
-                            next[na][nb] = value;
+                    for (int[] option : options) {
+                        int halvings = option[0], subtractions = option[1], value = option[2];
+                        int na = a + halvings, nb = b + subtractions;
+                        if (na <= op1 && nb <= op2) {
+                            int total = cur + value;
+                            nextBest[na][nb] = Math.min(nextBest[na][nb], total);
                         }
                     }
                 }
             }
-            best = next;
+            best = nextBest;
         }
         int answer = INF;
         for (int[] row : best) for (int v : row) answer = Math.min(answer, v);
