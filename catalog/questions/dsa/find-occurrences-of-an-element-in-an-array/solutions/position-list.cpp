@@ -11,7 +11,9 @@ public:
         int count = positions.size();
         vector<int> answer;
         for (int q : queries) {
-            answer.push_back(q <= count ? positions[q - 1] : -1);
+            int entry = q - 1;
+            int found = q <= count ? positions[entry] : -1;
+            answer.push_back(found);
         }
         return answer;
     }

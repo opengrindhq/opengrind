@@ -1,10 +1,13 @@
-You receive three inputs: an array `nums` of integers, an array `queries` of integers, and a value `x`. Indices start at 0.
+You get a list of integers `nums`, a list of integers `queries`, and an integer `x`.
 
-For a query `q`, find the `q`th place where `nums` holds `x`, counting from the left, where the first place is 1. The answer for that query is the index of that place. If `x` appears fewer than `q` times, the answer for that query is -1.
+Each query `q` asks for one copy of `x` in `nums`, counting copies from the left. Query 1 asks for the first copy, query 2 for the second, and so on. The answer is the index of that copy. If `nums` holds fewer than `q` copies of `x`, the answer is -1.
 
-Return one answer per query, in the same order as `queries`.
+Return one answer for each query, in the same order as `queries`. Queries can come in any order and can repeat. Indices start at 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
+
 - `1 <= nums.length <= 10^5`
 - `1 <= queries.length <= 10^5`
 - `1 <= queries[i] <= 10^5`
