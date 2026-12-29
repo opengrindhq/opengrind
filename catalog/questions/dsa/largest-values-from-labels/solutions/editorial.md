@@ -26,7 +26,7 @@ In the picture below, each label has its own row. Watch the row of label 0: once
 
 ### Why taking the largest is safe
 
-Say the walk reaches an item whose label has room, and take any valid set that agrees with our picks so far but leaves this item out. If the item fits, adding it loses nothing. If it doesn't fit, the set holds a later item in its way: one with the same label, or any one if the set is full. That later item is no larger, so swapping the two never lowers the total.
+Say the walk reaches an item whose label has room, and take any valid set that agrees with our picks so far but leaves this item out. If the item fits, adding it loses nothing. If it doesn't fit, the set holds a later item in its way: one with the same label if that label is full, or any later one if only the set is full. That later item is no larger, so swapping the two never lowers the total.
 
 So every pick keeps a best set within reach. Taking the best allowed choice at each step, and never undoing it, is called a greedy method.
 
