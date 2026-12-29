@@ -1,10 +1,14 @@
-You are given a lowercase string `s` and a number `k`.
+You are given a string `s` of lowercase letters and an integer `k`.
 
-First you may change at most one letter of `s` to a different lowercase letter, or leave `s` as it is.
+First, you may change one letter of `s` to any other lowercase letter. You may also leave `s` as it is.
 
-Then cut the string into pieces, one at a time, until nothing is left. Each time, take the longest prefix of what remains that has at most `k` distinct letters, cut it off as one piece, and continue with the rest in its original order.
+Then `s` is cut into pieces from left to right. Each piece is the longest start of what is left that has at most `k` different letters. Cut it off, and go on with the rest until nothing is left.
 
-Return the largest number of pieces you can get by choosing the change well, or with no change at all.
+Return the largest number of pieces you can get.
+
+In the picture, `s = "abcdcba"` and `k = 2`. With no change, the pieces are `ab`, `cdc` and `ba`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
