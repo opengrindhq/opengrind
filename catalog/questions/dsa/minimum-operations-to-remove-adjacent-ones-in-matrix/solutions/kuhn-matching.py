@@ -3,24 +3,33 @@ import sys
 def min_operations(grid: list[list[int]]) -> int:
     sys.setrecursionlimit(20000)
     rows, cols = len(grid), len(grid[0])
-    match = {}
+    # match[light] is the dark cell that shares a domino with this light cell, or -1.
+    match = [-1] * (rows * cols)
 
-    # Cells with (r + c) even are the left side; each augmenting search marks the cells it visits.
-    def try_cell(cell, seen):
-        r, c = cell
+    # Can this dark cell get a domino, moving the dominoes of other dark cells if needed?
+    def try_cell(dark: int, seen: set[int]) -> bool:
+        r, c = divmod(dark, cols)
         for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             nr, nc = r + dr, c + dc
-            if not (0 <= nr < rows and 0 <= nc < cols) or grid[nr][nc] != 1 or (nr, nc) in seen:
+            if not (0 <= nr < rows and 0 <= nc < cols) or grid[nr][nc] != 1:
                 continue
-            seen.add((nr, nc))
-            if (nr, nc) not in match or try_cell(match[(nr, nc)], seen):
-                match[(nr, nc)] = cell
+            light = nr * cols + nc
+            if light in seen:
+                continue
+            seen.add(light)
+            holder = match[light]
+            if holder == -1 or try_cell(holder, seen):
+                match[light] = dark
                 return True
         return False
 
-    pairs = 0
-    for r in range(rows):
-        for c in range(cols):
-            if grid[r][c] == 1 and (r + c) % 2 == 0 and try_cell((r, c), set()):
-                pairs += 1
-    return pairs
+    def take_turn(newcomer: int) -> bool:
+        placed = try_cell(newcomer, set())
+        return placed
+
+    dominoes = 0
+    for row in range(rows):
+        for col in range(cols):
+            if grid[row][col] == 1 and (row + col) % 2 == 0 and take_turn(row * cols + col):
+                dominoes += 1
+    return dominoes
