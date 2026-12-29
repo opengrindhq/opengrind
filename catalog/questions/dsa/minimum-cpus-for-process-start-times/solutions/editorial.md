@@ -1,6 +1,6 @@
 ## Add one CPU at a time
 
-It is tempting to count how many processes would overlap if none of them waited. But a process may wait, as long as it still ends in time. So how many CPUs can we do without?
+It is tempting to count how many processes would overlap if none of them waited. But a process may wait, as long as it still ends in time. So how few CPUs can we get away with?
 
 Turn the question round. Pick a number of CPUs, and ask whether it is enough. Try 1, then 2, and stop at the first that works.
 
@@ -12,7 +12,7 @@ With `k` CPUs, the first `k` processes each get a CPU that has done no work. Aft
 
 So one line decides when a process begins: `begin = max(ready, finish[i - k])`. It ends `duration` later.
 
-The picture below walks the fourth example, with one CPU and then with two. Watch the colours in the lower grid: each process takes over the CPU that is two rows up.
+The picture below walks the fourth example, with one CPU and then with two. Watch the colours in the lower grid: from C on, each process takes over the CPU that is two rows up.
 
 <figure data-figure="add-one"></figure>
 
@@ -24,7 +24,7 @@ Sorting takes O(n log n) time. Each test looks at up to `n` processes, and there
 
 ## Binary search on the CPU count
 
-One test tells us about many counts, not one. An extra CPU can always sit idle. So if 3 CPUs are enough, 4 are too. And if 1 is too few, anything less is as well.
+One test tells us about many counts, not one. An extra CPU can always sit idle. So if 3 CPUs are enough, 4 are too. And if 2 are too few, so is 1.
 
 So keep two counts, `lo` and `hi`, with the answer between them. `lo` starts at 1. `hi` starts at `n`, because with a CPU for each process nobody waits. Now test the middle count, `mid`:
 

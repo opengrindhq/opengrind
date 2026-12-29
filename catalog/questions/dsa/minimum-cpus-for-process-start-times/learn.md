@@ -17,7 +17,7 @@ Every process runs equally long, so CPUs free up in the order they were given wo
 7. Show `add-one`, then step through it. At each step, ask when this process begins, and why.
 8. D is too late with one CPU. Do you need to look at E and F?
 9. All 100,000 processes are ready at once. How many tests does adding one CPU at a time need?
-10. Three CPUs are enough. What do you know about four? One is too few. What about anything less?
+10. Three CPUs are enough. What do you know about four? Say two are too few. What about one?
 11. Which count is certainly enough? Which one would you test first? Show `halve-counts`, then step through it.
 12. When the middle count is enough, why does hi move onto it and not below it?
 
