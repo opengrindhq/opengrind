@@ -1,5 +1,6 @@
 function countBalls(lowLimit, highLimit) {
-    const boxes = new Array(64).fill(0);
+    const highestBox = 9 * String(highLimit).length;
+    const boxes = new Array(highestBox + 1).fill(0);
     let best = 0;
     for (let ball = lowLimit; ball <= highLimit; ball++) {
         let total = 0;
