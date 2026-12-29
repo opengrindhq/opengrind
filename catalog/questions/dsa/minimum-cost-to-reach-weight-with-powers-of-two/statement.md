@@ -1,6 +1,8 @@
-Item `i` weighs `2^i` and costs `costs[i]`, for each index `i` from 0 up to the last index. You may buy any number of each item, including the same item many times, or none at all.
+A shop sells items numbered from 0. Item `i` weighs `2^i` and costs `costs[i]`, so the weights are 1, 2, 4, 8 and so on. You may buy any number of each item, including none.
 
-Choose items so that their total weight is at least `min_weight`. Return the smallest total cost that does this.
+Buy items whose total weight is at least `min_weight`. Going over is allowed. Return the lowest total cost that does this.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
