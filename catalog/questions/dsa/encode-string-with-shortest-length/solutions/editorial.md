@@ -24,7 +24,7 @@ Each extra letter about triples the calls, so this takes O(3^n) time. That is ho
 
 The calls repeat because there are so few different questions. A piece is fixed by its first and last place, and 100 letters have only 5,050 pieces. So solve each piece once, and keep its answer in a table.
 
-For the repeat, we need the shortest part that fills a piece exactly. The picture below finds it for the first example, `ababab`, with one text search.
+For the repeat, we need the shortest part that fills a piece exactly. The picture below finds it for `abab`, with one text search.
 
 <figure data-figure="double"></figure>
 
@@ -34,7 +34,7 @@ The shortest part is enough. A longer one, such as `abab` twice, is that same pa
 
 Now fill the table. Take the letters one at a time as the last letter, and start with the shortest piece that ends there. Every smaller piece we need is then already in the table.
 
-The picture below does this for `aaaaab`, the part we met inside the fourth example. Every step up to place 4 has a repeat to try. Watch when it starts to pay.
+The picture below does this for `aaaaab`, the part we met inside the fourth example. From the second letter to the fifth, each step has a repeat to try. Watch when it starts to pay.
 
 <figure data-figure="pieces"></figure>
 
