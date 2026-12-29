@@ -34,9 +34,9 @@ The picture below runs one such sweep. Watch start 3. Its lead, -1, replaces the
 
 ### Then every pair
 
-That sweep is right for its pair, but the pair was a guess: the most common digit against the rarest one present. It finds 3, and the answer is 5. The counts of the whole string don't tell us which pair wins, and an absent digit can be the best partner.
+That sweep is right for its pair, but the pair was a guess: the most common digit against the rarest one present. It finds 3, and the answer is 5: the whole string has five 2s and no 0, so 2 against 0 gives 5 - 0 = 5. An absent digit can be the best partner, and the counts of the whole string don't tell us which pair wins.
 
-So run the same sweep for all 20 pairs. The picture below does it for `0124` with `k = 4`.
+So run the same sweep for all 20 pairs. The picture below does it for the shorter `0124` with `k = 4`, where an absent digit wins again: every pair that passes has 3 as its even digit.
 
 <figure data-figure="all-pairs"></figure>
 
