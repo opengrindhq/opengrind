@@ -7,18 +7,24 @@ function numberOfWays(n, x, y) {
   for (let i = 1; i <= n; i++) {
     // Descending k keeps stirling[k - 1] at its value from before this performer.
     for (let k = i; k >= 1; k--) {
-      stirling[k] = (BigInt(k) * stirling[k] + stirling[k - 1]) % MOD;
+      const same = stirling[k]; // already k bands: join any one of them
+      const fewer = stirling[k - 1]; // one band short: start a new one
+      const joined = same * BigInt(k);
+      const splits = (joined + fewer) % MOD;
+      stirling[k] = splits;
     }
     stirling[0] = 0n;
   }
 
   let total = 0n;
-  let arrangements = 1n;
-  let scores = 1n;
-  for (let k = 1; k <= Math.min(n, x); k++) {
-    arrangements = (arrangements * BigInt(x - k + 1)) % MOD;
+  let arrangements = 1n; // x * (x - 1) * ... : give each band its own stage, in order
+  let scores = 1n; // y to the power bands
+  for (let bands = 1; bands <= Math.min(n, x); bands++) {
+    const free = BigInt(x - bands + 1); // stages the earlier bands left
+    arrangements = (arrangements * free) % MOD;
     scores = (scores * BigInt(y)) % MOD;
-    total = (total + ((stirling[k] * arrangements) % MOD) * scores) % MOD;
+    const events = (((stirling[bands] * arrangements) % MOD) * scores) % MOD;
+    total = (total + events) % MOD;
   }
   return Number(total);
 }

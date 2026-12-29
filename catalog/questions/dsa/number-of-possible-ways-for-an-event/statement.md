@@ -1,8 +1,10 @@
-An event has `n` performers and `x` stages. Each performer, as they arrive, is put on one of the `x` stages. All performers on the same stage form one band and perform together. Some stages may have no performers at all.
+An event has `n` performers and `x` stages. Each performer is put on one of the stages. All performers on the same stage form one band and perform together. A stage may be left empty.
 
-When the performances end, the jury gives each band a score from `1` to `y`, inclusive. Each band gets its own score.
+The jury then gives each band a score from `1` to `y`. Two bands may get the same score, and an empty stage gets none.
 
-Return the number of different ways the event can go. Two events are different when some performer is on a different stage, or some band gets a different score. Because the count can grow huge, report it modulo `10^9 + 7`.
+<figure data-figure="question"></figure>
+
+Return the number of different ways the event can go, modulo `10^9 + 7`. Two events are different when some performer is on a different stage, or some band gets a different score.
 
 ## Constraints
 

@@ -8,16 +8,24 @@ class Solution {
         for (int i = 1; i <= n; i++) {
             // Descending k keeps stirling[k - 1] at its value from before this performer.
             for (int k = i; k >= 1; k--) {
-                stirling[k] = (k * stirling[k] + stirling[k - 1]) % MOD;
+                long same = stirling[k];       // already k bands: join any one of them
+                long fewer = stirling[k - 1];  // one band short: start a new one
+                long joined = same * k;
+                long splits = (joined + fewer) % MOD;
+                stirling[k] = splits;
             }
             stirling[0] = 0;
         }
 
-        long total = 0, arrangements = 1, scores = 1;
-        for (int k = 1; k <= Math.min(n, x); k++) {
-            arrangements = arrangements * (x - k + 1) % MOD;
+        long total = 0;
+        long arrangements = 1;  // x * (x - 1) * ... : give each band its own stage, in order
+        long scores = 1;        // y to the power bands
+        for (int bands = 1; bands <= Math.min(n, x); bands++) {
+            long free = x - bands + 1;  // stages the earlier bands left
+            arrangements = arrangements * free % MOD;
             scores = scores * y % MOD;
-            total = (total + stirling[k] * arrangements % MOD * scores) % MOD;
+            long events = stirling[bands] * arrangements % MOD * scores % MOD;
+            total = (total + events) % MOD;
         }
         return (int) total;
     }
