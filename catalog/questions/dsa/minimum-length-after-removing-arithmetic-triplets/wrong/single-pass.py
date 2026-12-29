@@ -4,7 +4,8 @@ def min_remaining_length(nums: list[int]) -> int:
     i = 0
     n = len(nums)
     while i < n:
-        if i + 2 < n and 2 * nums[i + 1] == nums[i] + nums[i + 2]:
+        first = nums[i]
+        if i + 2 < n and 2 * nums[i + 1] == first + nums[i + 2]:
             i += 3
         else:
             kept += 1
