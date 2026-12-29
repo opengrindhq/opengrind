@@ -4,7 +4,7 @@ A number with many uses looks valuable, but it fits only once in each group. So 
 
 First, the lengths. The third group can't be shorter than 3, and any longer group can drop numbers until it is. So if `k` groups are possible, then `k` groups of lengths 1, 2, 3, up to `k` are possible too. Only those lengths need trying.
 
-That gives a direct method. Try 1 group, then 2, then 3. In each try, build the longest group first, because it needs the most different numbers. Give each group the numbers with the most uses left. Stop at the first try that fails.
+That gives a direct method. Try 1 group, then 2, then 3. In each try, build the longest group first, because it needs the most different numbers. Give each group the numbers with the most uses left, so that as many numbers as possible still have uses for the later groups. Stop at the first try that fails.
 
 The picture below does this for limits 3, 1, 2, 1 and 3. Watch the uses left after each try.
 
@@ -34,7 +34,7 @@ A choice like this, made once per item and never undone, is called greedy.
 
 Say we have `c` groups and the total covers `c + 1`. If the new number has at least `c + 1` uses, it fills the row alone.
 
-If it has fewer, uses left over must fill the rest of the row. They belong to earlier numbers, whose limits are no larger than the new one. A number with so few uses is missing from enough groups, so each leftover use finds a group without it.
+If it has only `u` uses, it can join `u` groups. The other `c + 1 - u` groups each get a use left over from an earlier number. Place those first. An earlier number has at most `u` uses, and one of them is still left, so it is in fewer than `u` groups. So it is missing from more than `c + 1 - u` groups, and one of them is still waiting. The new number then joins the `u` groups that are left.
 
 ### Why no plan does better
 
@@ -48,7 +48,7 @@ The order matters. The picture below reads the limits 100, 1 and 1 as given, wit
 
 Here the leftover uses belong to the number with the largest limit, and it is already in every group. Sorted, the limits give 2, the right answer.
 
-Adding up all the limits first fails for the same reason. In `example-3`, one number has 6 uses, enough for lengths 1, 2 and 3. But one number can build only one group.
+Adding up all the limits first fails for the same reason. In the third example, one number has 6 uses, enough for lengths 1, 2 and 3. But one number can build only one group.
 
 The total can reach 100 trillion, so use 64-bit integers in C++ and Java.
 
