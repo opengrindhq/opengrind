@@ -1,14 +1,22 @@
 class Solution {
     public int miceAndCheese(int[] reward1, int[] reward2, int k) {
-        int n = reward1.length;
-        int total = 0;
-        Integer[] gain = new Integer[n];
-        for (int i = 0; i < n; i++) {
-            total += reward2[i];
-            gain[i] = reward1[i] - reward2[i];
+        // Let the second mouse eat everything, and note what each cheese would gain by switching.
+        int allSecond = 0;
+        Integer[] gains = new Integer[reward1.length];
+        for (int i = 0; i < reward1.length; i++) {
+            int a = reward1[i], b = reward2[i];
+            allSecond += b;
+            int gain = a - b;
+            gains[i] = gain;
         }
-        Arrays.sort(gain, Collections.reverseOrder());
-        for (int i = 0; i < k; i++) total += gain[i];
+        // Then switch the k cheeses with the biggest gains.
+        Integer[] biggest = gains.clone();
+        Arrays.sort(biggest, Collections.reverseOrder());
+        int total = allSecond;
+        for (int j = 0; j < k; j++) {
+            int taken = biggest[j];
+            total += taken;
+        }
         return total;
     }
 }

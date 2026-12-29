@@ -1,6 +1,8 @@
-Two mice share `n` cheeses. Cheese `i` gives `reward1[i]` points if the first mouse eats it, and `reward2[i]` points if the second mouse eats it. Each cheese is eaten by exactly one mouse.
+Two mice share `n` cheeses. Cheese `i` is worth `reward1[i]` points if the first mouse eats it, and `reward2[i]` points if the second mouse eats it.
 
-The first mouse must eat exactly `k` cheeses. The second mouse eats all the rest.
+Each cheese is eaten by exactly one mouse. The first mouse must eat exactly `k` cheeses, and the second mouse eats all the rest.
+
+<figure data-figure="question"></figure>
 
 Return the most points the two mice can get together.
 
