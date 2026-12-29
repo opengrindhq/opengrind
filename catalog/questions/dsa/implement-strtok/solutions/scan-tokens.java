@@ -11,7 +11,8 @@ class Solution {
             while (j < n && delimiters.indexOf(text.charAt(j)) < 0) {
                 j++;
             }
-            tokens.add(text.substring(i, j));
+            String token = text.substring(i, j);
+            tokens.add(token);
             i = j;
         }
         return tokens;

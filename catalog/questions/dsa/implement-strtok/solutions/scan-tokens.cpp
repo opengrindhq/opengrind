@@ -16,7 +16,8 @@ public:
             while (j < n && delimiters.find(text[j]) == string::npos) {
                 j++;
             }
-            tokens.push_back(text.substr(i, j - i));
+            string token = text.substr(i, j - i);
+            tokens.push_back(token);
             i = j;
         }
         return tokens;

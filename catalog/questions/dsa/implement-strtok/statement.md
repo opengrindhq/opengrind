@@ -1,8 +1,18 @@
-Implement the idea behind C's strtok. Given a string and a set of delimiter characters, return the tokens that repeated calls to strtok would produce, in order.
+Split `text` into tokens, the way repeated calls to C's `strtok` do.
 
-Every character in `delimiters` is a separator. A token is a maximal run of characters that are not delimiters. Each delimiter character counts on its own, so `,;` means comma or semicolon, not the two characters side by side. Several delimiters in a row act as one separator, and delimiters at the start or end of the text produce nothing. Tokens are never empty.
+Each character in `delimiters` is a separator on its own. So `,;` means a comma or a semicolon, not the two side by side.
 
-Return every token in the order it appears. If there are none, return an empty list. Comparison is case-sensitive, and any character that is not a delimiter, spaces included, belongs to a token.
+A token is a stretch of characters between delimiters, or between a delimiter and an end of the text. It holds no delimiter and is never empty. So several delimiters in a row act as one, and delimiters at the start or the end of the text add nothing.
+
+Return all the tokens in the order they appear. The same token may appear more than once. If there are none, return an empty list.
+
+The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
+
+- Any character that isn't in `delimiters`, a space included, is part of a token.
+- Upper and lower case are different characters.
+- If `delimiters` is empty, nothing splits the text. A text that isn't empty is then one token.
 
 ## Constraints
 
