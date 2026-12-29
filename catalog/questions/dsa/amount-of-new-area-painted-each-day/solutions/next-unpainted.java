@@ -18,25 +18,27 @@ class Solution {
         for (int i = 0; i < m; i++) parent[i] = i;
         int[] result = new int[n];
         for (int day = 0; day < n; day++) {
-            int start = Arrays.binarySearch(coords, 0, m, intervals[day][0]);
-            int end = Arrays.binarySearch(coords, 0, m, intervals[day][1]);
+            int first = Arrays.binarySearch(coords, 0, m, intervals[day][0]);
+            int last = Arrays.binarySearch(coords, 0, m, intervals[day][1]);
             int total = 0;
-            int k = findRoot(parent, start);
-            while (k < end) {
-                total += coords[k + 1] - coords[k];
-                parent[k] = k + 1;
-                k = findRoot(parent, k + 1);
+            int k = find(parent, first);
+            while (k < last) {
+                int gained = coords[k + 1] - coords[k];
+                total += gained;
+                int after = k + 1;
+                parent[k] = after;
+                k = find(parent, after);
             }
             result[day] = total;
         }
         return result;
     }
 
-    private static int findRoot(int[] parent, int k) {
-        while (parent[k] != k) {
-            parent[k] = parent[parent[k]];
-            k = parent[k];
+    private static int find(int[] parent, int cell) {
+        while (parent[cell] != cell) {
+            parent[cell] = parent[parent[cell]];
+            cell = parent[cell];
         }
-        return k;
+        return cell;
     }
 }

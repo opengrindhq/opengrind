@@ -1,9 +1,15 @@
-Imagine a straight line of positions. You get a list `intervals` of pairs. Each `intervals[i] = [start, end]` marks the half-open stretch from `start` up to, but not including, `end` as covered on day `i`.
+A painter works along a straight line, one stretch a day. You get a list `intervals`, where `intervals[i] = [start, end]` is the stretch for day `i`. That day covers every position from `start` up to, but not including, `end`.
 
-Walk through the days from first to last. For each day, count the positions in its stretch that no earlier day has covered, and report that count. A position covered again on a later day is never counted twice. Return the list of these counts, one per day, in the same order as the days.
+Days run in the order given. A stretch may overlap earlier ones, or repeat one exactly. A position adds to the count only on the first day that paints it.
+
+Return a list with one number per day: how many positions that day paints that no earlier day has painted. A day that paints nothing new gets `0`.
+
+The picture shows the first example, one row for each day.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= intervals.length <= 10^5`
-- Each `intervals[i]` has exactly two values, `start` and `end`
+- Each `intervals[i]` has exactly two integers, `start` and `end`
 - `0 <= start < end <= 10^9`
