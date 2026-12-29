@@ -1,8 +1,10 @@
-You are given an array `nums` of length `n`. You start at index 0 and must reach index `n - 1`.
+You are given an array of integers `nums`. You start at index 0 and must reach the last index.
 
-From index `i` you may jump to any later index `j`. The jump scores `(j - i) * nums[i]`, where `nums[i]` is the value at the index you jump from. Your total score is the sum of the scores of all your jumps.
+From index `i` you may jump to any later index `j`. That jump scores `(j - i) * nums[i]`: the places it covers times the number at the index it leaves. Your total is the sum over all your jumps.
 
-Return the largest total score you can get by the time you reach index `n - 1`.
+<figure data-figure="question"></figure>
+
+Return the largest total you can have when you reach the last index. If the array has one number, you are already there and the total is 0.
 
 ## Constraints
 
