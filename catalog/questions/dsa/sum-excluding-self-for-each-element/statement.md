@@ -1,6 +1,12 @@
-You are given a list of integers `arr` with `N` elements. Find the sum of all the elements, then build a new list in which each position holds that sum minus the element at that position.
+You are given a list of `N` integers, `arr`. For each position, add up every element except the one at that position.
 
-Return the new list, in the same order as `arr`. Answers can be larger than a 32-bit integer.
+Return a new list with these sums, in the same order as `arr`.
+
+<figure data-figure="question"></figure>
+
+Only the position itself is left out: an equal value at another position still counts. If the list has one element, its answer is `0`, because there is nothing else to add.
+
+Elements can be negative, and an answer can be too large for a 32-bit integer.
 
 ## Constraints
 
