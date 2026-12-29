@@ -17,7 +17,8 @@ function maximumBeauty(flowers, newFlowers, target, full, partial) {
         if (c > 0) costComplete += Math.max(0, target - sorted[n - c]);
         if (costComplete > newFlowers) break;
         if (c === n) {
-            best = Math.max(best, n * full);
+            const score = n * full;
+            best = Math.max(best, score);
             break;
         }
         const budget = newFlowers - costComplete;
@@ -33,7 +34,8 @@ function maximumBeauty(flowers, newFlowers, target, full, partial) {
                 high = mid - 1;
             }
         }
-        best = Math.max(best, c * full + low * partial);
+        const score = c * full + low * partial;
+        best = Math.max(best, score);
     }
     return best;
 }

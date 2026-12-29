@@ -16,7 +16,8 @@ public:
             if (c > 0) costComplete += max(0LL, (long long)target - sorted[n - c]);
             if (costComplete > newFlowers) break;
             if (c == n) {
-                best = max(best, (long long)n * full);
+                long long score = (long long)n * full;
+                best = max(best, score);
                 break;
             }
             long long budget = newFlowers - costComplete;
@@ -33,7 +34,8 @@ public:
                     high = mid - 1;
                 }
             }
-            best = max(best, (long long)c * full + low * partial);
+            long long score = (long long)c * full + low * partial;
+            best = max(best, score);
         }
         return best;
     }
