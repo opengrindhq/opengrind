@@ -5,6 +5,8 @@ def min_path_cost(grid: list[list[int]], move_cost: list[list[int]]) -> int:
     total = grid[0][col]
     for r in range(1, m):
         value = grid[r - 1][col]
-        col = min(range(n), key=lambda j: move_cost[value][j] + grid[r][j])
-        total += move_cost[value][col] + grid[r][col]
+        adds = [move_cost[value][j] + grid[r][j] for j in range(n)]
+        added = min(adds)
+        col = adds.index(added)
+        total += added
     return total
