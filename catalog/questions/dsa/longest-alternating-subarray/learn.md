@@ -4,7 +4,7 @@ One scan over the list that measures a run, then jumps to its end instead of try
 
 ## Key insight
 
-A start inside a run can't beat that run. From a higher value the first step falls, so no run starts there. From a lower value the walk stops at the same place, with fewer values. So go on from the last value of the run.
+A start inside a run can't beat that run. From a higher value before the run's end the first step falls, so no run starts there. From a lower value the walk stops at the same place, with fewer values. So go on from the last value of the run.
 
 ## Questions that lead there
 

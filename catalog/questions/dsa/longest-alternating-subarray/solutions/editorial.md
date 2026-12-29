@@ -16,7 +16,7 @@ When one zigzag fills the whole list, every second start walks to the end. That 
 
 Say we have just walked a run from its start to its end. Which starts inside it are worth trying?
 
-- **A start on one of its higher values.** The next step goes down, and a run must begin with a step up. No run starts there.
+- **A start on one of its higher values, before the last.** The next step goes down, and a run must begin with a step up. No run starts there.
 - **A start on one of its lower values.** The steps due from there are the same steps we just checked. The walk stops at the same place, with fewer values.
 
 So no start inside a run can beat it, and we can skip them all. Moving on past a whole run at once makes this a single scan.
