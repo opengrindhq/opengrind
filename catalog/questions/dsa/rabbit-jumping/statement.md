@@ -1,8 +1,12 @@
-There are `n` carrots, numbered 1 to `n`. A list `factors` of `k` jumping factors is given, one for each rabbit.
+There are `n` carrots in a row, numbered 1 to `n`. Each rabbit has a jumping factor, and the list `factors` holds them, one for each rabbit.
 
-A rabbit with jumping factor `a` starts at the beginning and jumps `a` carrots at a time. It eats every carrot it lands on, so it eats carrot `a`, then carrot `2a`, then `3a`, and so on, up to `n`.
+A rabbit with factor `a` starts just before carrot 1 and moves `a` carrots with every jump. It eats each carrot it lands on: carrot `a`, then `2a`, then `3a`, and so on, up to and including carrot `n`.
 
-A carrot is eaten if at least one rabbit lands on it. Return the number of carrots that no rabbit eats.
+Return how many carrots no rabbit eats.
+
+<figure data-figure="question"></figure>
+
+Two rabbits may land on the same carrot, and it is still one eaten carrot. Factors can repeat, and they come in any order.
 
 ## Constraints
 
