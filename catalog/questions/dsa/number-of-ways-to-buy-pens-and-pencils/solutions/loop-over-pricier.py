@@ -4,6 +4,9 @@ def ways_to_buy_pens_pencils(total: int, cost1: int, cost2: int) -> int:
     ways = 0
     spent = 0
     while spent <= total:
-        ways += (total - spent) // cheaper + 1
+        left = total - spent
+        most = left // cheaper
+        choices = most + 1  # 0, 1, ... up to `most` of the cheaper item
+        ways += choices
         spent += pricier
     return ways
