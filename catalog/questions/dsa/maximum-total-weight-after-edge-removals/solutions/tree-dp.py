@@ -11,16 +11,16 @@ def maximize_sum_of_weights(edges: list[list[int]], k: int) -> int:
     order = []
     stack = [0]
     while stack:
-        v = stack.pop()
-        order.append(v)
-        for u, _ in adj[v]:
+        node = stack.pop()
+        order.append(node)
+        for u, _ in adj[node]:
             if not seen[u]:
                 seen[u] = True
-                parent[u] = v
+                parent[u] = node
                 stack.append(u)
-    # free[v]: best total in v's part of the tree when the edge to its parent is removed.
-    # kept[v]: the same, when the edge to its parent is kept, so v may keep one fewer child edge.
-    free = [0] * n
+    # removed[v]: best total in v's part of the tree when the edge to its parent is removed.
+    # kept[v]: the same, when the edge to its parent is kept, so v has one slot fewer for its child edges.
+    removed = [0] * n
     kept = [0] * n
     for v in reversed(order):
         base = 0
@@ -28,9 +28,14 @@ def maximize_sum_of_weights(edges: list[list[int]], k: int) -> int:
         for u, w in adj[v]:
             if u == parent[v]:
                 continue
-            base += free[u]
-            gains.append(kept[u] + w - free[u])
+            with_edge = kept[u] + w
+            without_edge = removed[u]
+            base += without_edge
+            gain = with_edge - without_edge
+            gains.append(gain)
         gains.sort(reverse=True)
-        free[v] = base + sum(g for g in gains[:k] if g > 0)
-        kept[v] = base + sum(g for g in gains[:k - 1] if g > 0)
-    return free[0]
+        all_slots = base + sum(g for g in gains[:k] if g > 0)
+        one_fewer = base + sum(g for g in gains[:k - 1] if g > 0)
+        removed[v] = all_slots
+        kept[v] = one_fewer
+    return removed[0]
