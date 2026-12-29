@@ -16,7 +16,7 @@ Before the letters that went round, a rotated string is just the end of `s` lyin
 6. So if those agree, what is true of the start and the end of the string? That piece is a border.
 7. Which border goes with the fewest rotations, the longest or the shortest?
 8. Suppose two letters of a row agreed and the third differs. What do you already know about those two?
-9. Show `one-walk`, then step through it. Stop when the first letter turns blue and ask why it isn't read again.
+9. Show `one-walk`, then step through it. Stop when the first letter turns blue. Why isn't it read again, and why can the row above it be skipped?
 10. The front agrees. What about the orange letters? Show `cut-block`, then step through it.
 11. When is a block that goes round to the end sure to land in line?
 12. If the shortest move doesn't divide the length, could a longer one below `n` still work?
