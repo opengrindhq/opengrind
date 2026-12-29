@@ -9,7 +9,8 @@ public:
         int n = nums.size();
         int i = 0;
         while (i < n - 1) {
-            if (nums[i + 1] - nums[i] != 1) {
+            int gap = nums[i + 1] - nums[i];
+            if (gap != 1) {
                 i++;
                 continue;
             }

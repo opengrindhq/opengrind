@@ -5,7 +5,8 @@ def alternating_subarray(nums: list[int]) -> int:
     n = len(nums)
     i = 0
     while i < n - 1:
-        if nums[i + 1] - nums[i] != 1:
+        gap = nums[i + 1] - nums[i]
+        if gap != 1:
             i += 1
             continue
         length, step, j = 2, -1, i + 1

@@ -7,7 +7,8 @@ function alternatingSubarray(nums) {
     const n = nums.length;
     let i = 0;
     while (i < n - 1) {
-        if (nums[i + 1] - nums[i] !== 1) {
+        const gap = nums[i + 1] - nums[i];
+        if (gap !== 1) {
             i++;
             continue;
         }
