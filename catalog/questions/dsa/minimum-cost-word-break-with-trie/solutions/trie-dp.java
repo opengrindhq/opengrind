@@ -8,11 +8,11 @@ class Solution {
         long mod = 1000000007L;
         Node root = new Node();
         for (int w = 0; w < words.length; w++) {
-            Node node = root;
+            Node tail = root;
             for (char ch : words[w].toCharArray()) {
-                node = node.next.computeIfAbsent(ch, k -> new Node());
+                tail = tail.next.computeIfAbsent(ch, k -> new Node());
             }
-            node.cost = costs[w];
+            tail.cost = costs[w];
         }
         int n = s.length();
         long inf = Long.MAX_VALUE / 4;

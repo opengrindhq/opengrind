@@ -12,19 +12,19 @@ public:
         vector<map<char, int>> nxt(1);
         vector<int> endCost(1, -1);
         for (size_t w = 0; w < words.size(); w++) {
-            int node = 0;
+            int tail = 0;
             for (char ch : words[w]) {
-                auto it = nxt[node].find(ch);
-                if (it == nxt[node].end()) {
+                auto it = nxt[tail].find(ch);
+                if (it == nxt[tail].end()) {
                     nxt.push_back(map<char, int>());
                     endCost.push_back(-1);
-                    nxt[node][ch] = (int)nxt.size() - 1;
-                    node = (int)nxt.size() - 1;
+                    nxt[tail][ch] = (int)nxt.size() - 1;
+                    tail = (int)nxt.size() - 1;
                 } else {
-                    node = it->second;
+                    tail = it->second;
                 }
             }
-            endCost[node] = costs[w];
+            endCost[tail] = costs[w];
         }
         int n = (int)s.size();
         const long long INF = LLONG_MAX / 4;

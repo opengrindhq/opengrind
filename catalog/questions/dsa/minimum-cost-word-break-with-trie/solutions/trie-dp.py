@@ -4,10 +4,10 @@ def min_cost_split(s: str, words: list[str], costs: list[int]) -> list[int]:
     # a key no single letter can clash with.
     root = {}
     for word, price in zip(words, costs):
-        node = root
+        tail = root
         for ch in word:
-            node = node.setdefault(ch, {})
-        node['cost'] = price
+            tail = tail.setdefault(ch, {})
+        tail['cost'] = price
     n = len(s)
     inf = float('inf')
     # best[i] and ways[i]: the lowest cost of splitting s[i:], and how many splits reach it.

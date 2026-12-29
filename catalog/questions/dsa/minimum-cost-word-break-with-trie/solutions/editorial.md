@@ -16,7 +16,7 @@ The next picture does this on `aaa`, where `a` costs 2 and `aa` costs 3. Watch t
 
 This is correct, because every split has a first word, and we try every one. But both orange boxes split the string from position 2, and the work is done twice.
 
-In a longer string these repeats multiply. With the words `a` and `aa`, each extra letter makes about 1.6 times the work. With more words the growth is faster, so the time is O(2ⁿ) or more for `n` letters. The calls in progress take O(n) space.
+In a longer string these repeats multiply. With the words `a` and `aa`, each extra letter makes about 1.6 times the work. With more words the growth is faster, up to about 2ⁿ calls for `n` letters. Each call tests every word, so the time is O(2ⁿ × W), where `W` is the total length of the words. The calls in progress take O(n) space.
 
 ## Walk a tree of the words and keep one answer per position
 
@@ -56,6 +56,6 @@ A tie adds the whole count of the rest, not 1. The word goes in front of every c
 
 ### Cost
 
-Let `W` be the total length of the words, and `L` the longest word, at most 20 letters. Building the tree reads each word once, which is O(W). Each walk stops after at most `L` letters, so filling the boxes takes O(n × L). That is about 40,000 steps here, in place of 40 million.
+As before, `W` is the total length of the words. Let `L` be the longest word, at most 20 letters. Building the tree reads each word once, which is O(W). Each walk stops after at most `L` letters, so filling the boxes takes O(n × L). That is about 40,000 steps here, in place of 40 million.
 
 The tree takes O(W) space and the boxes take O(n).
