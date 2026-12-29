@@ -24,7 +24,7 @@ The picture below puts each of the five rows on top in turn. Look for the rows w
 
 <figure data-figure="which-fit"></figure>
 
-Only C and E can touch, and either can be on top. So the first example has 2 sturdy walls.
+The only two rows that can touch are C and E, and either can be on top. So the first example has 2 sturdy walls.
 
 ### Taller walls
 
@@ -32,11 +32,11 @@ Now add a row to a wall. The new row touches only the row that was on top. It ne
 
 That gives one count for each row: how many sturdy walls of this height have it on top. One row high, every count is 1. To go one higher, take each row and add up the counts of the rows that can lie under it.
 
-The picture below does this for a wall three rows high. The orange counts add up to the blue one.
+The picture below does this for the fourth example: width 3, bricks of 1, 2 and 3, and three rows high. The orange counts add up to the blue one.
 
 <figure data-figure="row-on-row"></figure>
 
-There are 25 walls, but we never built one. We only added counts from the column before.
+This example has 25 walls, but we never built one. We only added counts from the column before.
 
 Keeping one answer for each state, and building the next from it, is dynamic programming. With a bitmask as the state, it is called bitmask DP.
 
