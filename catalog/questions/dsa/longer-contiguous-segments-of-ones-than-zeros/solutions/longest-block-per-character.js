@@ -6,7 +6,9 @@ function checkZeroOnes(s) {
     const longest = [0, 0];
     let run = 0;
     let prev = "";
-    for (const ch of s) {
+    for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        // A match grows the block; a different character is the first of a new one.
         run = ch === prev ? run + 1 : 1;
         prev = ch;
         const k = Number(ch);

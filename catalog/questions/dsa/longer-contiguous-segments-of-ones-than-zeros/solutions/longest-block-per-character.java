@@ -5,6 +5,7 @@ class Solution {
         char prev = 0;
         for (int i = 0; i < s.length(); i++) {
             char ch = s.charAt(i);
+            // A match grows the block; a different character is the first of a new one.
             run = (ch == prev) ? run + 1 : 1;
             prev = ch;
             int k = ch - '0';

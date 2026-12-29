@@ -1,8 +1,10 @@
-Given a binary string `s`, made only of the characters `0` and `1`, decide whether its longest block of 1s is strictly longer than its longest block of 0s.
+You are given a string `s` made only of the characters `0` and `1`.
 
-A block is a stretch of one character that sits side by side with no break, so `111` is a block of 3 ones. A block of 1s is a block made of 1s, and a block of 0s is a block made of 0s. If `s` has no 0s, its longest block of 0s has length 0. If `s` has no 1s, its longest block of 1s has length 0.
+A block is one or more equal characters side by side. In `0111001`, the longest block of 1s is `111`, and the longest block of 0s is `00`.
 
-Return `true` if the longest block of 1s is strictly longer than the longest block of 0s, and `false` otherwise.
+<figure data-figure="question"></figure>
+
+Return `true` if the longest block of 1s is strictly longer than the longest block of 0s, and `false` otherwise. If a character never appears in `s`, its longest block has length 0.
 
 ## Constraints
 
