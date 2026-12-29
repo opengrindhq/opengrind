@@ -13,8 +13,8 @@ The top-left child must step diagonally every time, so its rooms are fixed. The 
 3. How many rows and columns must the top-left child cross, and how many steps does it have?
 4. So what happens after one straight step? Show `only-route`, then step through it.
 5. After `k` steps, which row is the top-right child in? How far left can it be and still finish?
-6. If it steps onto a room of the first child's route, what does it collect from there on? Show `own-sides` up to the top-right child.
-7. What about the bottom-left child? Show the rest of `own-sides`. Can these two ever want the same room?
+6. If it steps onto a room of the first child's route, what does it collect from there on? Show `own-sides`, then step through it.
+7. What about the bottom-left child? Look at the last step of `own-sides`. Can these two ever want the same room?
 8. For one room on the right side, which rooms can the child have come from? What must you remember about each?
 9. Show `both-sides`, then step through it. Why is the first room marked -1?
 10. What changes in the code for the bottom-left child?
