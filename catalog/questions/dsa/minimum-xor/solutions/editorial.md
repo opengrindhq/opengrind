@@ -22,7 +22,7 @@ Increasing order does. Take any three numbers in increasing order. The picture b
 
 <figure data-figure="middle-number"></figure>
 
-The two outer numbers have a 1 in that place of their XOR. The middle number has the same digit as one of them, so that closer pair has a 0 there. Above that place, both XORs have only zeros. So the closer pair has the smaller XOR.
+The XOR of the two outer numbers has a 1 in that place. The middle number has the same digit as one of them, so that closer pair has a 0 there. Above that place, both XORs have only zeros. So the closer pair has the smaller XOR.
 
 That means a pair with a number between its two is never needed. Only neighbours are left. So sort a copy of the list and XOR each number with the next one.
 
