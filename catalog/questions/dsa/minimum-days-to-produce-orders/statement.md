@@ -1,4 +1,4 @@
-Several machines make the same item. Machine `i` takes `times[i]` days to make one.
+Several machines make the same item. Machine `i` takes `times[i]` days to make one. The times are in no order and can repeat. `orders` is the number of items ordered.
 
 All the machines start together on day 1 and work in parallel without a break. So machine `i` finishes its first item on day `times[i]`, its second on day `2 * times[i]`, and so on. Only finished items count.
 

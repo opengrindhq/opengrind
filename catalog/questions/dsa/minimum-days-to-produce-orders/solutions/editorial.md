@@ -6,7 +6,7 @@ So try day 1, then day 2, and stop at the first day whose total reaches the orde
 
 <figure data-figure="each-day"></figure>
 
-This is correct, because every earlier day was tried and had too few. But the answer can be close to a million billion days (10^15). Each day tried divides once for all n machines. That is O(answer × n) time and O(1) space, which is far too slow.
+This is correct, because every earlier day was tried and had too few. But the answer can be close to a million billion days (10^15). Each day tried divides once for all n machines. That is O(answer × n) time, which is far too slow. One running total is enough, so the space is O(1). The Python code keeps each machine's count for the picture, which takes O(n).
 
 ## Binary search on the number of days
 
