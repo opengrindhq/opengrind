@@ -10,4 +10,6 @@ def min_cost_to_make_valid(s: str) -> int:
             openers -= 1
         else:
             closers += 1
-    return (openers + 1) // 2 + (closers + 1) // 2
+    closer_flips = (closers + 1) // 2
+    opener_flips = (openers + 1) // 2
+    return closer_flips + opener_flips

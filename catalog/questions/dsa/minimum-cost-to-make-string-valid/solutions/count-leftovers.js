@@ -10,5 +10,7 @@ function minCostToMakeValid(s) {
         else if (openers > 0) openers--;
         else closers++;
     }
-    return Math.floor((openers + 1) / 2) + Math.floor((closers + 1) / 2);
+    const closerFlips = Math.floor((closers + 1) / 2);
+    const openerFlips = Math.floor((openers + 1) / 2);
+    return closerFlips + openerFlips;
 }
