@@ -25,7 +25,7 @@ Walk with `cur`, and keep `prev` on the node just before it. Two more variables 
 
 When `cur` is larger than `best`, move both: `best` takes `cur`, and `best_prev` takes `prev`. When it isn't, leave both alone. At the end, link `best_prev` past `best`.
 
-In the picture below, each step rules out one more node. Watch `best_prev`: it stays where it is while `prev` walks on.
+In the picture below, each node after the first rules out one more. Watch `best_prev`: it stays where it is while `prev` walks on.
 
 <figure data-figure="one-walk"></figure>
 
