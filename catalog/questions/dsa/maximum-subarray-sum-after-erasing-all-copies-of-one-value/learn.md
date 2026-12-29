@@ -23,7 +23,7 @@ A deleted position can stay where it is as a gap: total 0, and −∞ for its pr
 
 - **Cutting the array at the deleted copies.** Ask what sits next to what once they are gone. Let them run `join-across-gap`.
 - **A gap that scores zero.** Ask which elements make up a block with that sum. Let them run `example-2`.
-- **Forgetting to put the copies back.** Ask how many different values are missing by the second try. Let them run `example-1`.
+- **Forgetting to put the copies back.** Ask how many different values are missing by the second try. Let them run `mixed-signs`.
 - **Leaving out the array as it is.** Ask what happens when there is only one value. Let them run `example-3`.
 - **Joining the wrong edges.** Ask which edge of the left half touches the right half. Let them run `mixed-signs`.
 - **Totals kept in 32 bits.** Ask how low the total of 100,000 elements can go. In C++ or Java, let them run `negative-heavy`.
