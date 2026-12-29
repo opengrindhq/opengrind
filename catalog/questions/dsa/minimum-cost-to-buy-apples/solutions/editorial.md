@@ -32,7 +32,7 @@ This is Dijkstra's algorithm once more, with one change. It starts from every ci
 
 ### Why it is correct, and what breaks it
 
-Each total is final when it is taken out, by the argument above. It needs every road to cost more than nothing, and here `w` is at least 1. A city with no roads keeps its own apple price, so `no-roads` needs no special case.
+Each total is final when it is taken out, by the argument above. It needs no road to cost less than nothing, and here every `w` is at least 1. A city with no roads keeps its own apple price, so `no-roads` needs no special case.
 
 The multiplier is the easy thing to get wrong. Charging each road `k` times forgets the trip out. On `return-only-trap` a road of price 1 leads to a free apple, with `k = 1`. The trip costs 1 out and 1 back, so the answer is 2, but that mistake returns 1.
 
