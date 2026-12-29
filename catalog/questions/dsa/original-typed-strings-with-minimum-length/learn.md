@@ -1,6 +1,6 @@
 ## Pattern
 
-Count everything with a product, then subtract the few that break the rule. The few are counted with dynamic programming over their length.
+Count everything with a product, then subtract the ones that are too short. Those are counted with dynamic programming over their length.
 
 ## Key insight
 
@@ -15,7 +15,7 @@ Each run was typed with any number of letters from one up to all it shows, so th
 5. Which letters are in every text, whatever Riley meant? Show `always-there` up to the green letters.
 6. So how many extra letters does a text need? What if there are already `k` runs? Now show the blue letters.
 7. You want 2 extra letters after the k run. How many could the text have had before it? Show `window`, then step through it.
-8. Why is one box orange at the last step?
+8. Why is the first box above left out at the last step?
 9. Now pretend a run has no limit. How many ways can two spare letters be shared out? Show `line-up`.
 10. Which of those six can't come from the screen? Show `past-limit`, then step through it.
 11. Why does the run of four never need anything taken off?

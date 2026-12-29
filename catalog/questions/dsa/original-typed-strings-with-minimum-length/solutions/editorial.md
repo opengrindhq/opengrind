@@ -26,7 +26,7 @@ In the picture below, watch grey minus orange. That is always the sum of the blu
 
 <figure data-figure="window"></figure>
 
-The last row is 1, 2, 2: the orange texts of the first picture. Each text gives one exact number of letters to each run, so it is counted once. Building counts from smaller ones like this is called dynamic programming.
+The `add kk` row ends as 1, 2, 2. Those are the short texts, orange in the first picture, grouped by their extra letters. Each text gives one exact number of letters to each run, so it is counted once. Building counts from smaller ones like this is called dynamic programming.
 
 The limit on each run matters. Without it, `eeeekk` seems to have six short texts, and the answer comes out as 2, not 3.
 
