@@ -30,9 +30,10 @@ class SORTracker:
 
     def add(self, name: str, score: int) -> None:
         heapq.heappush(self.top, _Worst(name, score))
-        heapq.heappush(self.rest, _Best(heapq.heappop(self.top)))
+        moved = heapq.heappop(self.top)
+        heapq.heappush(self.rest, _Best(moved))
 
     def get(self) -> str:
-        item = heapq.heappop(self.rest).item
-        heapq.heappush(self.top, item)
+        best = heapq.heappop(self.rest).item
+        heapq.heappush(self.top, best)
         return self.top[0].name

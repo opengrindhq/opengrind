@@ -55,7 +55,7 @@ function ranksAbove(x, y) {
 
 class SORTracker {
     constructor() {
-        // top holds the best places returned so far, with the worst of them on top.
+        // top holds the best k places after k queries, with the worst of them on top.
         this.top = new Heap((x, y) => ranksAbove(y, x));
         // rest holds every other place, with the best of them on top.
         this.rest = new Heap((x, y) => ranksAbove(x, y));
@@ -67,14 +67,17 @@ class SORTracker {
      * @return {void}
      */
     add(name, score) {
+        // The new place joins the best side, and the worst place there crosses to the rest.
         this.top.push({name, score});
-        this.rest.push(this.top.pop());
+        const moved = this.top.pop();
+        this.rest.push(moved);
     }
 
     /**
      * @return {string}
      */
     get() {
+        // The best of the rest crosses to the best side, which now ends at the position asked for.
         const best = this.rest.pop();
         this.top.push(best);
         return this.top.peek().name;
