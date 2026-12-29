@@ -18,9 +18,10 @@ function minSwaps(grid) {
         while (j < n && zeros[j] < need) j++;
         if (j === n) return -1;
         // Move the row up one neighbour at a time; each move is one swap, and the rows it passes shift down.
-        swaps += j - i;
-        const [moved] = zeros.splice(j, 1);
-        zeros.splice(i, 0, moved);
+        const moves = j - i;
+        swaps += moves;
+        const [row] = zeros.splice(j, 1);
+        zeros.splice(i, 0, row);
     }
     return swaps;
 }

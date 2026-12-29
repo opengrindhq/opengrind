@@ -16,6 +16,7 @@ def min_swaps(grid: list[list[int]]) -> int:
         if j == n:
             return -1
         # Move the row up one neighbour at a time; each move is one swap, and the rows it passes shift down.
-        swaps += j - i
+        moves = j - i
+        swaps += moves
         zeros.insert(i, zeros.pop(j))
     return swaps
