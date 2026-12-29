@@ -8,14 +8,15 @@ public:
         const long long mod = 1000000007LL;
         int n = (int)s.size();
         vector<long long> fact(n + 1, 1), invFact(n + 1, 1);
-        for (int i = 1; i <= n; i++) fact[i] = fact[i - 1] * i % mod;
+        for (int k = 1; k <= n; k++) fact[k] = fact[k - 1] * k % mod;
+        // invFact[k] divides by fact[k] under the modulus.
         long long inv = 1, base = fact[n];
         for (long long e = mod - 2; e > 0; e >>= 1) {
             if (e & 1) inv = inv * base % mod;
             base = base * base % mod;
         }
         invFact[n] = inv;
-        for (int i = n; i > 0; i--) invFact[i - 1] = invFact[i] * i % mod;
+        for (int k = n; k > 0; k--) invFact[k - 1] = invFact[k] * k % mod;
 
         vector<int> count(26, 0);
         for (char ch : s) count[ch - 'a']++;
@@ -24,11 +25,13 @@ public:
             int letter = s[i] - 'a';
             long long smaller = 0;
             for (int c = 0; c < letter; c++) smaller += count[c];
+            long long orders = fact[n - i - 1];  // orders of the letters behind this place
+            long long toldApart = smaller * orders % mod;  // as if equal letters were different
+            long long added = toldApart;
             if (smaller > 0) {
-                long long weight = 1;
-                for (int c = 0; c < 26; c++) weight = weight * invFact[count[c]] % mod;
-                answer = (answer + fact[n - i - 1] * weight % mod * smaller) % mod;
+                for (int c : count) added = added * invFact[c] % mod;  // c equal letters in any order are one string
             }
+            answer = (answer + added) % mod;
             count[letter]--;
         }
         return (int)answer;
