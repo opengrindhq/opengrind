@@ -40,7 +40,7 @@ In a full tree, a slot's number is enough to know its depth. It is tempting to u
 
 <figure data-figure="slot-number"></figure>
 
-The first missing child is enough to shift the slots after it. The depth has to come from the parent, never from the slot number.
+One missing child can shift every slot after its own pair. The depth has to come from the parent, never from the slot number.
 
 ### Cost
 
