@@ -1,4 +1,4 @@
-Given an integer `n`, return the `n`-th positive integer whose digits add up to 10. Count these integers in increasing order, starting from place 1.
+Given an integer `n`, return the `n`-th positive integer whose digits add up to 10. List them from smallest to largest: the smallest, 19, is at place 1.
 
 <figure data-figure="question"></figure>
 

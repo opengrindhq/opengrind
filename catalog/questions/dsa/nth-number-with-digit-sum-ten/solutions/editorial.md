@@ -24,7 +24,7 @@ Let `ways[k][s]` be the number of strings of `k` digits that add up to `s`. Put 
 
 The same table gives the number of matches of each length. The first digit is 1 to 9, which leaves 9 down to 1 for the rest. Add up those nine boxes.
 
-The picture below does both for `n = 47`. Green is a box being filled, and purple boxes count the matches of one length.
+The picture below does both for `n = 47`. Green is a box being filled, and the blue boxes are added up to fill it. The purple boxes add up to the number of matches of one length. The lower grid shows why those boxes: what each front digit leaves for the rest.
 
 <figure data-figure="count-lengths"></figure>
 
