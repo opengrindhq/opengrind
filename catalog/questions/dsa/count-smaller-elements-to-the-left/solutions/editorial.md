@@ -4,7 +4,7 @@ The list is in no order, so the smaller values can be anywhere. Some of them eve
 
 One way is to put the values in order first. Copy the values before `k` and sort the copy. Every value smaller than `arr[k]` is now at the front, so count from the front and stop at the first one that is not smaller.
 
-The picture below walks the fourth example, where `k` is 5 and `arr[k]` is 5. Watch where the count stops.
+The picture below walks the fourth example, where `k` is 5 and `arr[k]` is 6. Watch where the count stops.
 
 <figure data-figure="sorted-left"></figure>
 
@@ -31,7 +31,7 @@ The loop covers exactly the positions 0 to `k - 1`. Each one is checked once, so
 Two near misses give wrong counts:
 
 - **Going past `k`.** The loop must not run over the whole list. On `arr = [9, 2]` with `k = 0`, that counts the 2 and returns 1. The answer is 0, because nothing comes before the 9.
-- **Stopping at the first larger value.** That was safe in the sorted copy, but this list has no order. In the picture, the very first value is 6, which is too large. Stopping there returns 0 and misses both the 2 and the 4.
+- **Stopping at the first larger value.** That was safe in the sorted copy, but this list has no order. In the picture, the very first value is 8, which is too large. Stopping there returns 0 and misses both the 2 and the 4.
 
 ### Cost
 

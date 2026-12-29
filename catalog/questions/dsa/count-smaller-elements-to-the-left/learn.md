@@ -9,13 +9,13 @@ Whether one value counts depends only on that value and `arr[k]`. So one look at
 ## Questions that lead there
 
 1. Show `question`. Which positions are we allowed to count, and which value do we compare them with?
-2. The 1 and the 3 are smaller than 5 too. Why don't they count?
+2. The 1 and the 3 are smaller than 6 too. Why don't they count?
 3. If the values before `k` were in sorted order, where would the smaller ones be?
-4. Show `sorted-left`, then step through it. Why is it safe to stop at 6?
+4. Show `sorted-left`, then step through it. Why is it safe to stop at 7?
 5. What did the sort cost, and did the question need the values in order?
 6. Take one value on the left. What do you need to know to decide if it counts?
 7. Show `under-the-line`, then step through it. What does the line stand for?
-8. The first value, 6, is above the line. Can we stop there, as we did in the sorted copy?
+8. The first value, 8, is above the line. Can we stop there, as we did in the sorted copy?
 9. What happens when `k` is 0?
 
 ## Traps
