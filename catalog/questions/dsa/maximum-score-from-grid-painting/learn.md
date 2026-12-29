@@ -24,7 +24,7 @@ A column's white cells score down to its taller neighbour. So its score depends 
 - **Counting a cell twice.** A cell with black on both sides scores once. Let them run `example-2`, where counting twice gives 10.
 - **Painting only whole columns.** Stopping partway can be better. Let them run `example-4`, where whole columns give 10.
 - **Forgetting the right edge.** The answer comes from next height 0 only. Let them run `example-3`, where the largest number in the whole table is 9.
-- **Keeping one left height for each height of this column.** The best left height depends on the right one, which isn't chosen yet. Let them run `rising-3x3`, where this gives 15.
+- **Keeping one left height for each height of this column.** The best left height depends on the right one, which isn't chosen yet. Let them run `big-random`, where this comes out too small.
 - **Overflow.** Totals pass 32 bits. Let them run `big-full`.
 
 ## Prerequisites
