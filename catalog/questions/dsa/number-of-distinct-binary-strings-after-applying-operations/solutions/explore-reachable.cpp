@@ -10,7 +10,7 @@ public:
         int n = s.size();
         int windows = n - k + 1;
         // Each string is kept as an integer: string position j is bit n - 1 - j.
-        // 64 bits are enough for the short strings this search can finish.
+        // This version is for strings of up to 63 letters.
         long long start = 0;
         for (char letter : s) start = start * 2 + (letter - '0');
         vector<long long> masks;
