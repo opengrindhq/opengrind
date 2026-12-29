@@ -1,7 +1,7 @@
 class Solution {
     public int longestPalindrome(String s, String t) {
         // Every piece of s, the empty one included, is joined with every piece of t, the empty one included.
-        int best = 0;
+        String longest = "";
         int n = s.length(), m = t.length();
         for (int i = 0; i <= n; i++) {
             for (int j = i; j <= n; j++) {
@@ -9,12 +9,12 @@ class Solution {
                 for (int k = 0; k <= m; k++) {
                     for (int l = k; l <= m; l++) {
                         String word = first + t.substring(k, l);
-                        if (word.length() > best && isPalindrome(word)) best = word.length();
+                        if (word.length() > longest.length() && isPalindrome(word)) longest = word;
                     }
                 }
             }
         }
-        return best;
+        return longest.length();
     }
 
     private static boolean isPalindrome(String w) {
