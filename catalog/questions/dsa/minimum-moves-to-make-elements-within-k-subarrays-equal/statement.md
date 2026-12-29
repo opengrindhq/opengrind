@@ -6,7 +6,7 @@ Make at least `k` blocks level. No two of them may share a position, though they
 
 <figure data-figure="question"></figure>
 
-Return the fewest moves that takes. The limits below always leave room for `k` such blocks.
+Return the fewest moves needed. The limits below always leave room for `k` such blocks.
 
 ## Constraints
 
