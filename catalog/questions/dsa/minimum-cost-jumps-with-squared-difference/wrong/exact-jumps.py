@@ -1,6 +1,6 @@
 def min_jump_cost(a: list[int], b: list[int], k: int) -> int:
     # Wrong on purpose: each layer starts empty, so only routes with exactly k jumps count.
-    INF = 10 ** 18
+    INF = float("inf")
     n = len(a)
     best = [INF] * n
     best[0] = 0

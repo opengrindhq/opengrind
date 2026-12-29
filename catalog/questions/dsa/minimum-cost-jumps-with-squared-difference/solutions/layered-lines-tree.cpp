@@ -5,23 +5,30 @@ using namespace std;
 class Solution {
 public:
     long long minJumpCost(vector<int>& a, vector<int>& b, int k) {
-        const int LIMIT = 10000;
+        const int LIMIT = *max_element(a.begin(), a.end());  // nobody asks about a greater height
         const long long INF = 1000000000000000000LL;
         const int size = 4 * (LIMIT + 1);
+        // Box 1 covers heights 0 to LIMIT. Boxes 2 * node and 2 * node + 1 cover its two halves.
+        // Each box keeps one line, slope * x + icept.
         vector<long long> slope(size, 0), icept(size, INF);
         auto addLine = [&](long long m, long long c) {
             int node = 1, lo = 0, hi = LIMIT;
             while (true) {
                 int mid = (lo + hi) / 2;
-                if (m * mid + c < slope[node] * mid + icept[node]) {
+                long long held = slope[node] * mid + icept[node];
+                long long fresh = m * mid + c;
+                if (fresh < held) {
                     swap(m, slope[node]);
                     swap(c, icept[node]);
                 }
+                // m, c is now the line that lost at mid. It can still win on one side only.
                 if (lo == hi) return;
-                if (m * lo + c < slope[node] * lo + icept[node]) {
+                bool winsLeft = m * lo + c < slope[node] * lo + icept[node];
+                bool winsRight = m * hi + c < slope[node] * hi + icept[node];
+                if (winsLeft) {
                     node = 2 * node;
                     hi = mid;
-                } else if (m * hi + c < slope[node] * hi + icept[node]) {
+                } else if (winsRight) {
                     node = 2 * node + 1;
                     lo = mid + 1;
                 } else {
@@ -48,17 +55,20 @@ public:
         int n = a.size();
         vector<long long> best(n, INF);
         best[0] = 0;
-        for (int t = 0; t < k; t++) {
+        for (int jump = 1; jump <= k; jump++) {
             fill(slope.begin(), slope.end(), 0);
             fill(icept.begin(), icept.end(), INF);
             vector<long long> nxt = best;
             for (int j = 0; j < n; j++) {
-                long long aj = a[j];
+                long long height = a[j];
                 if (j > 0) {
-                    long long q = lowestAt(aj);
-                    if (q < INF) nxt[j] = min(nxt[j], q + aj * aj + b[j]);
+                    long long lowest = lowestAt(height);
+                    if (lowest < INF) {
+                        long long cost = lowest + height * height + b[j];
+                        nxt[j] = min(nxt[j], cost);
+                    }
                 }
-                if (best[j] < INF) addLine(-2 * aj, best[j] + aj * aj);
+                if (best[j] < INF) addLine(-2 * height, best[j] + height * height);
             }
             best = nxt;
         }
