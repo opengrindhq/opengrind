@@ -8,14 +8,20 @@ def number_of_ways(n: int, x: int, y: int) -> int:
     for i in range(1, n + 1):
         # Descending k keeps stirling[k - 1] at its value from before this performer.
         for k in range(i, 0, -1):
-            stirling[k] = (k * stirling[k] + stirling[k - 1]) % MOD
+            same = stirling[k]  # already k bands: join any one of them
+            fewer = stirling[k - 1]  # one band short: start a new one
+            joined = same * k
+            splits = (joined + fewer) % MOD
+            stirling[k] = splits
         stirling[0] = 0
 
     total = 0
-    arrangements = 1  # x * (x - 1) * ... : give k bands their own stages, in order
-    scores = 1  # y to the power k
-    for k in range(1, min(n, x) + 1):
-        arrangements = arrangements * (x - k + 1) % MOD
+    arrangements = 1  # x * (x - 1) * ... : give each band its own stage, in order
+    scores = 1  # y to the power bands
+    for bands in range(1, min(n, x) + 1):
+        free = x - bands + 1  # stages the earlier bands left
+        arrangements = arrangements * free % MOD
         scores = scores * y % MOD
-        total = (total + stirling[k] * arrangements % MOD * scores) % MOD
+        events = stirling[bands] * arrangements % MOD * scores % MOD
+        total = (total + events) % MOD
     return total
