@@ -1,6 +1,7 @@
 function minTimeToReach(moveTime) {
   const rows = moveTime.length;
   const cols = moveTime[0].length;
+  // For room (r, c) and p: earliest second there after p moves, counted mod 2, where p = 0 means the next step costs 1.
   const best = new Float64Array(rows * cols * 2).fill(Infinity);
   const heap = [];
   const push = (item) => {
@@ -46,11 +47,13 @@ function minTimeToReach(moveTime) {
       const nr = r + dr[d];
       const nc = c + dc[d];
       if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
-      const arrive = Math.max(time, moveTime[nr][nc]) + step;
-      const np = 1 - parity;
-      if (arrive < best[index(nr, nc, np)]) {
-        best[index(nr, nc, np)] = arrive;
-        push([arrive, nr, nc, np]);
+      const opens = moveTime[nr][nc];
+      const start = Math.max(time, opens); // wait for the room to open
+      const arrive = start + step;
+      const nparity = 1 - parity;
+      if (arrive < best[index(nr, nc, nparity)]) {
+        best[index(nr, nc, nparity)] = arrive;
+        push([arrive, nr, nc, nparity]);
       }
     }
   }
