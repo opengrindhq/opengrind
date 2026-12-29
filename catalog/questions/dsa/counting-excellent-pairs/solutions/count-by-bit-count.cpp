@@ -1,11 +1,11 @@
-#include <set>
+#include <unordered_set>
 #include <vector>
 using namespace std;
 
 class Solution {
 public:
     long long countExcellentPairs(vector<int>& nums, int k) {
-        set<int> distinct(nums.begin(), nums.end());
+        unordered_set<int> distinct(nums.begin(), nums.end());
         vector<long long> counts(31, 0);
         for (int value : distinct) {
             int ones = __builtin_popcount(value);
