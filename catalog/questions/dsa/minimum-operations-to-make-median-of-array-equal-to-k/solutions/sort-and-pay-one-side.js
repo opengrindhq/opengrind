@@ -6,12 +6,15 @@
 function minOperationsToMakeMedianK(nums, k) {
     const s = [...nums].sort((a, b) => a - b);
     const n = s.length, m = Math.floor(n / 2);
-    // The median is s[m]. Only the side of it that is on the wrong side of k has to move.
+    const down = s[m] > k;
+    // Going down, places 0 to m must end at k or less. Going up, places m to the end must end at k or more.
+    const first = down ? 0 : m, last = down ? m : n - 1;
     let total = 0;
-    if (s[m] > k) {
-        for (let i = 0; i <= m; i++) total += Math.max(0, s[i] - k);
-    } else if (s[m] < k) {
-        for (let i = m; i < n; i++) total += Math.max(0, k - s[i]);
+    for (let i = first; i <= last; i++) {
+        const value = s[i];
+        // A value already on the right side of k stays where it is.
+        const cost = down ? Math.max(0, value - k) : Math.max(0, k - value);
+        total += cost;
     }
     return total;
 }

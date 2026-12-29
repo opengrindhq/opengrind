@@ -3,12 +3,15 @@ class Solution {
         int[] s = nums.clone();
         Arrays.sort(s);
         int n = s.length, m = n / 2;
-        // The median is s[m]. Only the side of it that is on the wrong side of k has to move.
+        boolean down = s[m] > k;
+        // Going down, places 0 to m must end at k or less. Going up, places m to the end must end at k or more.
+        int first = down ? 0 : m, last = down ? m : n - 1;
         long total = 0;
-        if (s[m] > k) {
-            for (int i = 0; i <= m; i++) total += Math.max(0, s[i] - k);
-        } else if (s[m] < k) {
-            for (int i = m; i < n; i++) total += Math.max(0, k - s[i]);
+        for (int i = first; i <= last; i++) {
+            int value = s[i];
+            // A value already on the right side of k stays where it is.
+            int cost = down ? Math.max(0, value - k) : Math.max(0, k - value);
+            total += cost;
         }
         return total;
     }
