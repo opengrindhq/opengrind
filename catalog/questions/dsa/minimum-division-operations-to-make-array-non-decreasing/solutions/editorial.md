@@ -58,4 +58,4 @@ Watch the order of the sieve. If the divisors run upward, the last one to write 
 
 ### Cost
 
-The sieve takes O(M log log M) time, close to linear, because larger divisors have fewer multiples to write on. The walk adds O(n). The table holds one entry for each value up to `M`, so space is O(M).
+Each divisor `p` writes on at most `M / p` numbers. Added up over all the divisors, that is O(M log M) time, still close to linear. The walk adds O(n). The table holds one entry for each value up to `M`, so space is O(M).
