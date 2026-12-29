@@ -24,13 +24,15 @@ Two jobs are slow: comparing outwards afresh at every centre, and noting every s
 
 ### Count the palindromes at every centre
 
+The count of a centre is how many odd palindromes have it in the middle. A count of `k` means the longest one covers `k - 1` letters on each side.
+
 Suppose we have already found a long palindrome, and the next centre lies inside it. The long palindrome reads the same backwards. So the letters around the new centre are the letters around its mirror place, flipped, and the mirror's count is already known.
 
 Keep the palindrome found so far that ends furthest right. The picture marks it with a brace. A centre inside it copies the count of its mirror. The copy says nothing about letters past the brace, so it is cut off there, and comparing goes on from that point.
 
 <figure data-figure="mirror-scan"></figure>
 
-This is Manacher's algorithm. The scan runs twice, on the string and on the string backwards, for the two sides of the cut.
+This is Manacher's algorithm. Without the cut-off, a copy claims letters nobody compared, and `binary-random` fails. The scan runs twice, on the string and on the string backwards, for the two sides of the cut.
 
 ### Find the longest piece ending at each place
 
