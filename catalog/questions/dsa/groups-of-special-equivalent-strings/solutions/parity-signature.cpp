@@ -1,22 +1,22 @@
 #include <algorithm>
-#include <set>
 #include <string>
-#include <utility>
+#include <unordered_set>
 #include <vector>
 using namespace std;
 
 class Solution {
 public:
     int numSpecialEquivGroups(vector<string>& words) {
-        set<pair<string, string>> keys;
-        for (const string& w : words) {
+        unordered_set<string> keys;
+        for (const string& word : words) {
             string even, odd;
-            for (size_t i = 0; i < w.size(); i++) {
-                (i % 2 == 0 ? even : odd) += w[i];
+            for (size_t i = 0; i < word.size(); i++) {
+                (i % 2 == 0 ? even : odd) += word[i];
             }
             sort(even.begin(), even.end());
             sort(odd.begin(), odd.end());
-            keys.insert({even, odd});
+            string key = even + "|" + odd;
+            keys.insert(key);
         }
         return (int)keys.size();
     }
