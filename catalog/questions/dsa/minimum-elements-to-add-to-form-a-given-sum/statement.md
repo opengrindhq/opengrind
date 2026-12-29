@@ -1,8 +1,10 @@
-You are given an array `nums`, a bound `limit`, and a target `goal`. Every value in `nums` has an absolute value no larger than `limit`.
+You are given an array of integers `nums`, a positive integer `limit` and an integer `goal`. Every value in `nums` is between `-limit` and `limit`.
 
-You may append new values to the array. Each new value must also have an absolute value no larger than `limit`.
+You may append new integers to the array. Each new one must also be between `-limit` and `limit`, and values may repeat.
 
-Find the fewest new values you need to append so that the sum of the whole array equals `goal`.
+Return the fewest integers you must append so that the whole array adds up to `goal`. If it already does, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

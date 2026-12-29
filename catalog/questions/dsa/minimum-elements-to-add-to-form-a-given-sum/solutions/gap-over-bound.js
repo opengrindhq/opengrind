@@ -5,8 +5,12 @@
  * @return {number}
  */
 function minElements(nums, limit, goal) {
-    const sum = nums.reduce((total, x) => total + x, 0);
-    const gap = Math.abs(goal - sum);
-    // Each new value closes at most `limit` of the gap, so round the number of values up.
-    return Math.ceil(gap / limit);
+    let total = 0;
+    for (const x of nums) total += x;
+    const gap = Math.abs(goal - total);
+    // Dividing counts only full steps of `limit`. The spare fills up a last step that is only partly used.
+    const spare = limit - 1;
+    const padded = gap + spare;
+    const count = Math.floor(padded / limit);
+    return count;
 }
