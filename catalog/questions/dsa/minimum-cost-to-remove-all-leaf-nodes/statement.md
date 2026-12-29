@@ -13,4 +13,4 @@ The tree is written in level order, with `null` for a missing child.
 ## Constraints
 
 - The tree has from 1 to `10^5` nodes.
-- Every node value is an integer from 0 to `10^4`, the root's included.
+- Every node value is an integer from 0 to `10^4`, the root's included. Values can repeat.
