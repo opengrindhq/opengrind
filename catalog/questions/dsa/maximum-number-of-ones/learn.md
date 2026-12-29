@@ -20,7 +20,7 @@ Every n by n block holds exactly one copy of each place of the tile. So choosing
 
 ## Traps
 
-- **Taking places in reading order.** The first places are not always the most repeated. Show `reading-order`, then let them run `row-major-trap`.
+- **Taking places in reading order.** The first places are not always the most repeated. Step through the reading order picture, then let them run `row-major-trap`.
 - **Using one side twice.** Rows come from the height and columns from the width. Using the width for both goes wrong on `example-4`.
 - **Rounding the copies down for every place.** The first rows and columns get one copy more when the grid doesn't divide evenly. Let them run `example-1`.
 - **Not sorting the four groups.** The middle two can come in either order. On `example-4`, three rows by one column is fewer than two rows by two columns.
