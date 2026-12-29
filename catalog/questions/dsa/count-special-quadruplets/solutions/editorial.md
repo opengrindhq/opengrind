@@ -39,6 +39,6 @@ The table must also hold counts, not just which sums were seen. On `nums = [2, 2
 
 ### Cost
 
-Each pair `a, b` joins the table once, and each pair `c, d` makes one lookup. Both take constant time on average, so this is O(n²) time. For 50 numbers that is 1,225 additions and 1,225 lookups at most.
+Each pair `a, b` joins the table once, and each pair `c, d` makes one lookup. Both take constant time on average, so this is O(n²) time. For 50 numbers that is 1,176 additions and 1,225 lookups.
 
 Numbers go up to 100, so a pair's sum is between 2 and 200. The table never holds more than 199 sums, however long the list is. That is O(1) space. Without a limit on the numbers, it could hold a sum for every pair, which is O(n²).
