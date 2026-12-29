@@ -22,10 +22,10 @@ A monster's power decides everything it makes. So monsters of the same power can
 
 ## Traps
 
-- **Leaving the modulus off the number made.** Ask: "With modulus 50, how many monsters does power 7 make?" Let them run `mod-count-trap`.
+- **Leaving the modulus off the number made.** Ask: "With modulus 4, how many monsters does the first one make?" It is 1, not 5. Let them run `zero-after-two`.
 - **Writing the new counts into the old list.** Ask: "Is the monster of power 2 still there in level 2 because it was in level 1?" Let them run `three-levels-big`.
 - **Returning only the last level.** Ask: "Which levels does the question want counted?" Let them run `two-levels-big`.
-- **One power too many.** Five new monsters have powers 0 to 4, not 0 to 5. Let them run `empty-next-level`, where nothing should be made.
+- **One power too many.** Five new monsters have powers 0 to 4, not 0 to 5. Let them run `three-levels-big`: the extra monsters add to the total one level later.
 - **One level too many.** Level 1 is already there, so only `levels - 1` rounds are played. Let them run `min-levels`.
 
 ## Prerequisites

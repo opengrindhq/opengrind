@@ -32,7 +32,7 @@ The counts are kept modulo `modulus`, and so is the total. Remainders add and mu
 
 These slips break it:
 
-- **Leaving the modulus off the number made.** With `modulus = 50`, a monster of power 7 makes 50 mod 50 = 0 new ones, not 50. For `levels = 4` the answer is 38, and this slip gives 26.
+- **Leaving the modulus off the number made.** With `modulus = 4`, the first monster makes 5 mod 4 = 1 new one, not 5. Five powers don't even fit in four boxes. Stopping at the last box gives 0 for `levels = 3`, but the answer is 3.
 - **Writing into the counts still being read.** Fill a second list. With one list, the old monster of power 2 stays in the new level and is counted again.
 - **Returning only the last level.** The question asks for all levels together. For two levels with `modulus = 10`, that is 1 + 5 = 6, not 5.
 
