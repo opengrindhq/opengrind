@@ -1,8 +1,12 @@
-You have an array `values` of `n` integers.
+You are given an array `values` of `n` positive integers.
 
-An operation picks two neighbours `values[i]` and `values[i+1]` and replaces them with `values[i] - values[i+1]` and `values[i] + values[i+1]`, in that order. Values can become zero or negative after an operation.
+In one operation, you choose two neighbours `values[i]` and `values[i+1]`. The left one becomes `values[i] - values[i+1]` and the right one becomes `values[i] + values[i+1]`. Both use the values from before the operation. You may use the same pair again.
 
-Return the fewest operations needed so that the greatest common divisor of all the values is greater than 1. When taking the gcd, count a negative value by its absolute value. If the gcd is already greater than 1, return 0. It is always possible.
+<figure data-figure="question"></figure>
+
+Return the fewest operations that make the greatest common divisor (gcd) of the whole array greater than 1. If it already is, return 0.
+
+Values can become zero or negative. The gcd uses absolute values, and a zero doesn't change it. It is always possible to reach a gcd greater than 1.
 
 ## Constraints
 
