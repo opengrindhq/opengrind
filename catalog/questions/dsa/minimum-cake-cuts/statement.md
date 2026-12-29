@@ -1,10 +1,10 @@
-Given N cakes and M people, find the minimum number of cuts so that each person receives an equal share of the cakes.
+You have `cakes` identical cakes to share among `people` people. All the cake must be handed out, and everyone must get the same total amount.
 
-Here `cakes` is N and `people` is M.
+A cut splits one piece into two. A whole cake counts as one piece, and any piece can be cut again. Each piece goes to exactly one person. A person can get several pieces, and the pieces can be of different sizes.
 
-A cut splits one piece into two. Any cake can be cut into as many pieces as you like, and each piece goes to exactly one person. Each person's total must be the same, but the pieces do not have to be equal in size.
+<figure data-figure="question"></figure>
 
-Return the minimum number of cuts.
+Return the minimum number of cuts needed. It is 0 when everyone can get their share in whole cakes.
 
 ## Constraints
 

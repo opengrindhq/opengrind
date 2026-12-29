@@ -1,5 +1,6 @@
 def min_cuts(cakes: int, people: int) -> int:
     a, b = cakes, people
-    while b:
-        a, b = b, a % b
-    return people - a
+    while b != 0:
+        left = a % b
+        a, b = b, left
+    return people - a  # a is the number of equal groups

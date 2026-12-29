@@ -2,10 +2,10 @@ class Solution {
     public int minCuts(int cakes, int people) {
         int a = cakes, b = people;
         while (b != 0) {
-            int t = a % b;
+            int left = a % b;
             a = b;
-            b = t;
+            b = left;
         }
-        return people - a;
+        return people - a; // a is the number of equal groups
     }
 }
