@@ -22,7 +22,7 @@ Digits in front of the last two don't change whether a number is divisible by 25
 ## Traps
 
 - **Forgetting the single 0.** Ask: "Is 0 divisible by 25?" Let them run `single-zero-trap`, where the near miss returns 4 and the answer is 3.
-- **Searching for the first digit from the left.** Ask which digits then have to go. Let them run `example-4`, where using the first 5 returns 3 and the answer is 2.
+- **Searching for the first digit from the left.** Ask which digits then have to go. Let them run `example-4`, where this version returns 3 and the answer is 2.
 - **Looking for the two digits side by side.** The digits between them can be deleted. Let them run `example-2`, where the 7 and the 5 are apart, so this version returns 4 and the answer is 2.
 - **Stopping at the first ending that can be made.** Ask whether another ending could cost less. Let them run `closer-pair`, where stopping at 25 returns 2 and the answer is 1.
 
