@@ -16,14 +16,15 @@ At a fixed level, the lowest value's raises can pair only with the raises of the
 6. Step on. Whose raises are left without a partner, and what decides how many?
 7. At which level does everyone find a partner? What has become equal there?
 8. So how many pairs fit at any level? Say it as the smaller of two numbers.
-9. Go up one level while the lowest value still needs more than the others together. How many pairs do you gain, and how many singles do you lose? Is it the same at every level?
-10. Show `level-costs`, then step through it. Where can the lowest dot of a straight line be?
-11. After the shaded stretch, what do two more levels add? What do they save?
-12. Which levels do you have to price, then? How do you compute where the stretch ends?
+9. What if you pair half of all the raises and leave out the second number? Show `self-pairs`, then step through it.
+10. Go up one level while the lowest value still needs more than the others together. How many pairs do you gain, and how many singles do you lose? Is it the same at every level?
+11. Show `level-costs`, then step through it. Where can the lowest dot of a straight line be?
+12. After the shaded stretch, what do two more levels add? What do they save?
+13. Which levels do you have to price, then? How do you compute where the stretch ends?
 
 ## Traps
 
-- **Pairing half of all the raises.** Ask: "Whose raises are in this pair?" Show `self-pairs`, then let them run `trap-pairs-allowed`, where it returns 2 instead of 8.
+- **Pairing half of all the raises.** Ask: "Whose raises are in this pair?" Let them run `trap-pairs-allowed`, where it returns 2 instead of 8.
 - **Stopping at the largest value.** Ask what the others could offer the lowest value one level higher. Let them run `one-far-below`, where it returns 9990 instead of 1998.
 - **Jumping straight to the level where the others catch up.** The line can rise as well as fall. Let them run `four-with-one`, where leaving out the largest value returns 29 instead of 15.
 - **Always pairing.** Ask what two single moves cost. Let them run `example-3`, where pairs give 34 instead of 28.
