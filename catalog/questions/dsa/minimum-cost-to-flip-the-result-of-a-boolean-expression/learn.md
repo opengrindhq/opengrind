@@ -14,7 +14,7 @@ Keep two costs for every part: the fewest changes to make it 0 and the fewest to
 4. An `&` has to give 0. How many of its sides must be 0? And for an `|`?
 5. If you may change the operator too, how many ways are there to get each value? Show `join` at its start and read the two middle rows.
 6. Can a change on the left side affect the right side? So what may you do with their costs?
-7. Step through `join`. At the second `|`, why is it cheaper to change it to an `&`?
+7. Step through `join`. At the second `|`, why is it cheaper to change it to an `&` when the part has to give 0?
 8. In `1&(1|1)|1`, you have read `1&(`. Can you apply the `&` yet? What are you waiting for?
 9. Where do the unfinished operators stay, and which of them is applied next? Show `waiting`, then step through it.
 10. One part is left. Which of its two costs is the answer?

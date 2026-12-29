@@ -28,7 +28,7 @@ At the second `|`, the change is worth it. Making both sides 0 would cost 2. Wit
 An operator can be applied once both its sides are finished parts. We read the string once and keep two stacks, lists where we add and take only at the top. One holds finished parts, the other holds operators and open brackets.
 
 - **An operator arrives:** we go from left to right, so an operator already waiting in the same brackets is applied first. Then the new one waits.
-- **A `)` arrives:** the operator still waiting inside is applied, and the `(` comes off. The whole bracket is one part now.
+- **A `)` arrives:** the operator still waiting inside, if there is one, is applied, and the `(` comes off. The whole bracket is one part now.
 - **The string ends:** the last operator is applied.
 
 The picture below runs the fourth example. The first `&` waits until the brackets have become one part.
