@@ -2,22 +2,23 @@ def min_radius(positions: list[int], k: int) -> int:
     pts = sorted(positions)
     n = len(pts)
 
-    def bombs_needed(r: int) -> int:
-        count = 0
+    def place_bombs(r: int) -> list[int]:
+        bombs = []
         i = 0
         while i < n:
-            count += 1
-            # A bomb at pts[i] + r covers every enemy up to pts[i] + 2 * r.
-            reach = pts[i] + 2 * r
+            bomb = pts[i] + r  # as far right as a bomb can go and still hit the leftmost enemy left
+            bombs.append(bomb)
+            reach = bomb + r
             while i < n and pts[i] <= reach:
                 i += 1
-        return count
+        return bombs
 
     lo, hi = 0, pts[-1] - pts[0]
     while lo < hi:
         mid = (lo + hi) // 2
-        if bombs_needed(mid) <= k:
-            hi = mid
+        bombs = place_bombs(mid)
+        if len(bombs) <= k:
+            hi = mid  # mid works, so every bigger power does too; mid may still be the smallest
         else:
-            lo = mid + 1
+            lo = mid + 1  # mid is too small, so every smaller power is too
     return lo

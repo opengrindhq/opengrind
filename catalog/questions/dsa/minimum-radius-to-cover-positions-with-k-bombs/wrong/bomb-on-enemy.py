@@ -1,5 +1,5 @@
 def min_radius(positions: list[int], k: int) -> int:
-    # Wrong on purpose: a bomb must sit on an enemy, so it reaches only `r` past that enemy.
+    # Wrong on purpose: each bomb stands on the leftmost enemy left, so it reaches only `r` past that enemy.
     pts = sorted(positions)
     n = len(pts)
 
@@ -7,8 +7,9 @@ def min_radius(positions: list[int], k: int) -> int:
         count = 0
         i = 0
         while i < n:
+            bomb = pts[i]
             count += 1
-            reach = pts[i] + r
+            reach = bomb + r
             while i < n and pts[i] <= reach:
                 i += 1
         return count
