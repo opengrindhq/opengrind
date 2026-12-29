@@ -9,5 +9,6 @@ function kthLargestSubarraySum(nums, k) {
         }
     }
     sums.sort((a, b) => a - b);
-    return sums[sums.length - k];
+    const place = sums.length - k;
+    return sums[place];
 }
