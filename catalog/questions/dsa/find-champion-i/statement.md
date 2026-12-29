@@ -1,15 +1,16 @@
-The tournament has `n` teams, labelled 0 through `n - 1`. Every pair of different teams plays exactly once.
+A tournament has `n` teams, numbered `0` to `n - 1`. Any two teams can be compared, and one of them is always the stronger.
 
-`grid` is an `n` by `n` matrix. For two different teams `i` and `j`, `grid[i][j]` is 1 when team `i` is stronger than team `j`, and 0 when team `j` is stronger than team `i`. A team is not compared with itself.
+You are given the results as an `n` by `n` matrix, `grid`. For two different teams `i` and `j`, `grid[i][j]` is `1` if team `i` is stronger than team `j` (team `i` beats team `j`), and `0` if team `j` is stronger. A team is not compared with itself, so `grid[i][i]` is `0`.
 
-Strength is transitive: when `a` is stronger than `b` and `b` is stronger than `c`, then `a` is also stronger than `c`.
+The results never contradict each other: if `a` is stronger than `b`, and `b` is stronger than `c`, then `a` is stronger than `c`.
 
-A team is the champion when no other team is stronger than it. Return the champion.
+The champion is the team that no other team is stronger than. There is always exactly one. Return its number.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `2 <= n <= 100`
-- `n` is the number of rows and the number of columns of `grid`.
-- `grid[i][j]` is 0 or 1, and `grid[i][i]` is 0.
-- For different `i` and `j`, exactly one of `grid[i][j]` and `grid[j][i]` is 1.
-- Strength is transitive, as described above.
+- `grid` has `n` rows and `n` columns.
+- `grid[i][j]` is `0` or `1`, and `grid[i][i]` is `0`.
+- For different `i` and `j`, exactly one of `grid[i][j]` and `grid[j][i]` is `1`.
