@@ -1,13 +1,23 @@
 def min_total_cost(xs, ys, num_people):
-    def axis_cost(coords, weights):
-        pairs = sorted(zip(coords, weights))
-        total = sum(weights)
-        running = 0
-        best = pairs[0][0]
-        for c, w in pairs:
-            running += w
-            if 2 * running >= total:
-                best = c
+    total = sum(num_people)
+    x_pairs = sorted(zip(xs, num_people))
+    y_pairs = sorted(zip(ys, num_people))
+    spot = []
+    for pairs in (x_pairs, y_pairs):
+        behind = 0
+        for coord, weight in pairs:
+            behind += weight  # the weight at or before this coordinate
+            ahead = total - behind  # the weight after it
+            # One step further would cost `behind` more and save `ahead`.
+            if behind >= ahead:
+                spot.append(coord)
                 break
-        return sum(w * abs(c - best) for c, w in pairs)
-    return axis_cost(xs, num_people) + axis_cost(ys, num_people)
+    best_x, best_y = spot
+    cost = 0
+    for x, y, weight in zip(xs, ys, num_people):
+        across = abs(x - best_x)
+        down = abs(y - best_y)
+        distance = across + down
+        piece = weight * distance
+        cost += piece
+    return cost
