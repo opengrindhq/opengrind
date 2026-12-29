@@ -21,7 +21,7 @@ A piece's sum is the running total at its end minus the running total at its sta
 
 ## Traps
 
-- **Keeping one lowest total for every position.** Ask: "How long is the piece you just measured?" Let them run `back-to-back`, then show `one-lowest`.
+- **Keeping one lowest total for every position.** Ask: "How long is the piece you just measured?" Let them run `back-to-back`, then step through the picture of the single lowest total.
 - **Storing the current total before subtracting.** Ask: "Can a position be paired with itself?" Let them run `two-negatives`.
 - **Starting the best sum at 0.** Ask: "What if every allowed piece has a negative sum?" Let them run `example-3`.
 - **Forgetting the total before the first value.** Ask: "Which start does a piece from the front use?" Let them run `whole-only`.
