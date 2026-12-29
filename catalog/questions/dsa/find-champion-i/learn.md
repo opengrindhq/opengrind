@@ -16,7 +16,7 @@ The weaker team of any pair can't be the champion. So one cell rules out one tea
 6. What if the cell is 0 instead? Who is out then?
 7. So how many teams does one cell rule out? How many cells until one team is left?
 8. Which team should you carry on with after each result? Show `one-out`, then step through it.
-9. The last team was never compared with everyone. Why are we sure nobody is stronger?
+9. The team left at the end was never compared with everyone. Why are we sure nobody is stronger?
 
 ## Traps
 
