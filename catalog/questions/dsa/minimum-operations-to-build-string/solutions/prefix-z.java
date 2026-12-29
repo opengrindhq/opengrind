@@ -1,19 +1,34 @@
 class Solution {
     public int minOperations(String s) {
         int n = s.length();
+        // z[i]: how many letters, reading on from position i, agree with the front of s.
         int[] z = new int[n];
         if (n > 0) z[0] = n;
-        int l = 0, r = 0;
+        int left = 0, right = 0;  // the box: the match found so far that reaches furthest right
         for (int i = 1; i < n; i++) {
-            if (i < r) z[i] = Math.min(r - i, z[i - l]);
+            int known = 0;
+            if (i < right) {
+                int twin = i - left;   // the same place in the front of s
+                int room = right - i;  // letters left in the box
+                known = Math.min(room, z[twin]);
+            }
+            z[i] = known;
             while (i + z[i] < n && s.charAt(z[i]) == s.charAt(i + z[i])) z[i]++;
-            if (i + z[i] > r) { l = i; r = i + z[i]; }
+            if (i + z[i] > right) {
+                left = i;
+                right = i + z[i];
+            }
         }
-        int[] best = new int[n + 1];
-        for (int len = 1; len <= n; len++) {
-            best[len] = best[len - 1] + 1;
-            int half = len / 2;
-            if (len % 2 == 0 && z[half] >= half) best[len] = Math.min(best[len], best[half] + 1);
+        int[] best = new int[n + 1];  // best[k]: the fewest moves that build the first k letters
+        for (int length = 1; length <= n; length++) {
+            int appended = best[length - 1] + 1;
+            best[length] = appended;
+            int half = length / 2;
+            int extra = length % 2;  // 1 when the length is odd
+            if (extra == 0 && z[half] >= half) {
+                int doubled = best[half] + 1;
+                best[length] = Math.min(appended, doubled);
+            }
         }
         return best[n];
     }
