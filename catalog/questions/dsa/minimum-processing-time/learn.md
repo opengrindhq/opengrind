@@ -11,7 +11,7 @@ Only the longest task of each four sets a finish time. So keep long tasks togeth
 1. Show `question`. If the processor free at 4 takes the tasks 8, 3, 2 and 1, when is it done?
 2. How would you find the best plan with no cleverness at all? Two processors have 70 plans. What about 25,000 processors?
 3. Which of a processor's four tasks decides when it is done?
-4. Show `four-cores`, only the first four bars. What are the other three cores doing after their short tasks end?
+4. Show `four-cores`, only the first plan. What are the other three cores doing after their short tasks end?
 5. Which tasks could you put on those three cores without moving the finish? Show the rest of `four-cores`. What does that save the other processor from?
 6. So how would you split all the tasks into fours?
 7. Now you have the groups. Show `trade`, only the first two bars. Why is the second bar so bad?

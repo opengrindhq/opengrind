@@ -8,7 +8,7 @@ The simplest way is to try every way to deal out the tasks, four to each process
 
 All four tasks start together, each on its own core. So the processor is done when its longest task is done. The other three cost nothing extra.
 
-The picture below fills one processor twice. Watch where the bars end.
+The picture below fills the earlier processor in two ways. Watch where the orange bars end.
 
 <figure data-figure="four-cores"></figure>
 
@@ -34,8 +34,8 @@ The picture below runs this on the third example. Watch the orange tasks: they g
 
 Take any best plan. Two kinds of trade turn it into ours, and neither makes the last finish later.
 
-- **Tasks:** put a longer task beside an even longer one, and send the shorter task back. The first processor's finish doesn't change. The other's can't rise, because it got a shorter task.
-- **Groups:** move the longer group to the earlier processor. Say it is led by `L` and was on the processor free at `late`. Its new finish is at most `late + L`, and so is the other one's.
+- **Tasks:** put a longer task beside an even longer one, and send the shorter task back. The processor with the even longer task finishes when it did before. The other one can't finish later, because it got a shorter task.
+- **Groups:** move the longer group to the earlier processor. Say its longest task is `L`, and it was on the processor free at `late`, which finished at `late + L`. After the trade both processors finish by then: one runs `L` from an earlier start, and the other runs shorter tasks from `late`.
 
 This is an **exchange argument**. Since we always take the best-looking choice and never go back, the method is called **greedy**.
 
