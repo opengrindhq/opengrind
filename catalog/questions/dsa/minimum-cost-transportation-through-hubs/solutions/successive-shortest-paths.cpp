@@ -14,10 +14,10 @@ public:
         int n = supply.size(), h = hub_capacity.size(), m = demand.size();
         int N = 2 + n + 2 * h + m, S = 0, T = N - 1;
         const long long BIG = 1000000000000000LL, INF = 1000000000000000000LL;
-        vector<vector<Edge>> g(N);
+        vector<vector<Edge>> graph(N);
         auto add = [&](int u, int v, long long cap, long long cost) {
-            g[u].push_back({v, (int)g[v].size(), cap, cost});
-            g[v].push_back({u, (int)g[u].size() - 1, 0, -cost});
+            graph[u].push_back({v, (int)graph[v].size(), cap, cost});
+            graph[v].push_back({u, (int)graph[u].size() - 1, 0, -cost});
         };
         for (int i = 0; i < n; i++) {
             add(S, 1 + i, supply[i], 0);
@@ -43,8 +43,8 @@ public:
                 int u = q.front();
                 q.pop_front();
                 inq[u] = false;
-                for (int e = 0; e < (int)g[u].size(); e++) {
-                    Edge &ed = g[u][e];
+                for (int e = 0; e < (int)graph[u].size(); e++) {
+                    Edge &ed = graph[u][e];
                     if (ed.cap > 0 && dist[u] + ed.cost < dist[ed.to]) {
                         dist[ed.to] = dist[u] + ed.cost;
                         pv[ed.to] = u;
@@ -56,16 +56,17 @@ public:
                     }
                 }
             }
-            if (dist[T] >= INF) break;
-            long long d = need - flow;
-            for (int v = T; v != S; v = pv[v]) d = min(d, g[pv[v]][pe[v]].cap);
+            long long price = dist[T];
+            if (price >= INF) break;
+            long long push = need - flow;
+            for (int v = T; v != S; v = pv[v]) push = min(push, graph[pv[v]][pe[v]].cap);
             for (int v = T; v != S; v = pv[v]) {
-                Edge &ed = g[pv[v]][pe[v]];
-                ed.cap -= d;
-                g[v][ed.rev].cap += d;
+                Edge &ed = graph[pv[v]][pe[v]];
+                ed.cap -= push;
+                graph[v][ed.rev].cap += push;
             }
-            flow += d;
-            total += d * dist[T];
+            flow += push;
+            total += push * price;
         }
         return flow == need ? (int)total : -1;
     }

@@ -1,8 +1,18 @@
-Goods leave some suppliers, pass through hubs, and arrive at destinations. Each unit travels one route: a supplier, then one hub, then one destination. Sending one unit on that route costs `to_hub[i][j] + from_hub[j][k]`, where `i` is the supplier, `j` is the hub and `k` is the destination.
+Goods leave some suppliers, pass through hubs, and arrive at destinations. Each unit takes one route: a supplier, then one hub, then one destination. Sending one unit from supplier `i` through hub `j` to destination `k` costs `to_hub[i][j] + from_hub[j][k]`.
 
-Supplier `i` can send at most `supply[i]` units in total. Hub `j` can pass on at most `hub_capacity[j]` units in total. Destination `k` must receive exactly `demand[k]` units. Units can be split across routes in any way, and every unit is whole.
+There are three limits:
 
-Return the least total cost of meeting every destination's demand. If the demand can't all be met, return `-1`.
+- Supplier `i` can send at most `supply[i]` units in total.
+- Hub `j` can pass on at most `hub_capacity[j]` units in total.
+- Destination `k` must receive exactly `demand[k]` units.
+
+Units can be split across routes in any way, but every unit is whole.
+
+Return the least total cost that gives every destination what it needs. If that can't be done, return `-1`.
+
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
