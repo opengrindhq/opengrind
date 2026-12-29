@@ -6,10 +6,14 @@
 function numOfUnplacedFruits(fruits, baskets) {
     const taken = new Array(baskets.length).fill(false);
     let unplaced = 0;
-    for (const fruit of fruits) {
+    for (let i = 0; i < fruits.length; i++) {
+        const fruit = fruits[i];
         let placed = false;
         for (let j = 0; j < baskets.length; j++) {
-            if (!taken[j] && baskets[j] >= fruit) {
+            const capacity = baskets[j];
+            const free = !taken[j];
+            const fits = capacity >= fruit;
+            if (free && fits) {
                 taken[j] = true;
                 placed = true;
                 break;
