@@ -1,8 +1,9 @@
 function isMirror(s) {
-    const mirror = "AHIMOTUVWXY";
+    const mirror = "AHIMOTUVWXY"; // the letters that look the same in a mirror
     let left = 0, right = s.length - 1;
     while (left <= right) {
-        if (!mirror.includes(s[left]) || s[left] !== s[right]) return false;
+        const first = s[left], last = s[right];
+        if (!mirror.includes(first) || first !== last) return false;
         left++;
         right--;
     }

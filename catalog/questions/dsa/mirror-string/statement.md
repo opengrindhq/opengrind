@@ -1,10 +1,12 @@
-A string is mirror-symmetric when, after reversing it and replacing each letter with its mirror image, you get the same string.
+Take a string, reverse it, and replace each letter with its mirror image. The string is **mirror-symmetric** when the result is the string you started with.
 
-Only some uppercase letters have a mirror image that looks like the letter itself: `A`, `H`, `I`, `M`, `O`, `T`, `U`, `V`, `W`, `X` and `Y`. Any other letter has no matching mirror image, so a string containing one of them can't be mirror-symmetric.
+Only these uppercase letters look the same in a mirror: `A`, `H`, `I`, `M`, `O`, `T`, `U`, `V`, `W`, `X` and `Y`. No other letter has a mirror image that is a letter, so a string with any other letter in it is not mirror-symmetric.
 
-Given the string `s`, return `true` if it is mirror-symmetric, and `false` otherwise.
+Given a string `s`, return `true` if it is mirror-symmetric, and `false` otherwise.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= length of s <= 10^5`
-- `s` contains only uppercase English letters
+- `1 <= s.length <= 10^5`
+- `s` contains only the uppercase letters `A` to `Z`.
