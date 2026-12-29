@@ -1,8 +1,10 @@
-A binary string `target` has length `n`. You also keep a string `s` of the same length, which starts out made only of zeros.
+You are given a binary string `target` of length `n`. You also have a string `s` of the same length, which starts as all zeros.
 
-One operation picks an index `i`, from `0` to `n - 1`, and inverts every bit from position `i` to the end of the string. The bits before `i` stay as they are.
+In one operation, you choose an index `i` from `0` to `n - 1` and invert every bit from index `i` to the end of `s`. Each `0` there becomes `1`, and each `1` becomes `0`. The bits before index `i` stay as they are.
 
-Return the fewest operations that turn `s` into `target`.
+Return the fewest operations that turn `s` into `target`. If `target` is all zeros, the answer is `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
