@@ -1,19 +1,23 @@
-#include <map>
+#include <unordered_map>
 #include <vector>
 using namespace std;
 
 class Solution {
 public:
     int unequalTriplets(vector<int>& nums) {
-        map<int, long long> count;
-        for (int x : nums) {
-            count[x]++;
+        unordered_map<int, int> count;
+        for (int value : nums) {
+            int size = count[value] + 1;
+            count[value] = size;
         }
         long long one = 0, two = 0, three = 0;
         for (auto& entry : count) {
-            long long c = entry.second;
-            three += two * c;
-            two += one * c;
+            int c = entry.second;
+            // Update the largest first so each value is used at most once.
+            long long newTriples = two * c;
+            three += newTriples;
+            long long newPairs = one * c;
+            two += newPairs;
             one += c;
         }
         return (int)three;
