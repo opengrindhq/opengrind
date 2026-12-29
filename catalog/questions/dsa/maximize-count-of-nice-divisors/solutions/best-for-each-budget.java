@@ -11,10 +11,11 @@ class Solution {
         List<BigInteger> best = new ArrayList<>();
         best.add(BigInteger.ONE);
         for (int budget = 1; budget <= primeFactors; budget++) {
-            // The first prime takes `power` of the factors, and the other primes share the rest.
+            // The first prime takes `power` of the factors. The other primes share what is left: their best is rest.
             List<BigInteger> counts = new ArrayList<>();
             for (int power = 1; power <= budget; power++) {
-                counts.add(best.get(budget - power).multiply(BigInteger.valueOf(power)));
+                BigInteger rest = best.get(budget - power);
+                counts.add(rest.multiply(BigInteger.valueOf(power)));
             }
             BigInteger most = Collections.max(counts);
             best.add(most);

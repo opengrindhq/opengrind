@@ -10,13 +10,13 @@ A nice divisor must use at least one of each prime. So a prime with power 5 give
 
 That leaves a smaller question: split a budget of prime factors into powers with the largest product. The simplest way is to try every power for the first prime. The other primes then share a smaller budget. If we solve the budgets from small to big, that answer is already stored. This is dynamic programming.
 
-The picture below goes up to 7. Watch the green cells: from budget 5 on, one prime alone is never best.
+The picture below goes up to 7. Each row of the large grid is worked out above it, a power times the best for what is left. Watch the green cells: from budget 5 on, one prime alone is never best.
 
 <figure data-figure="budgets"></figure>
 
 Every split has some first power, and each row tries them all, so nothing is missed. The code fills the whole budget. That is safe, because one more factor can always raise a power.
 
-It must compare the true counts and take the remainder only at the end. A larger count can have a smaller remainder.
+It must compare the true counts and take the remainder only at the end. A larger count can have a smaller remainder. The true counts get long: from a budget of 120 on, they no longer fit in 64 bits. Python, Java and JavaScript can hold them, but the C++ version is only right below that.
 
 A budget of `k` tries up to `k` powers, so this is O(k²) time and O(k) space. With `k` at a billion, it would never finish.
 
