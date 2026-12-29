@@ -7,13 +7,15 @@ def minimum_cost(m: int, n: int, horizontal_cut: list[int], vertical_cut: list[i
     total = 0
     while i < len(horizontal) or j < len(vertical):
         if j == len(vertical) or (i < len(horizontal) and horizontal[i] >= vertical[j]):
-            # A horizontal cut runs across every vertical strip.
-            total += horizontal[i] * v_strips
+            # A horizontal line is cut once in every vertical strip.
+            price, pieces = horizontal[i], v_strips
             h_strips += 1
             i += 1
         else:
-            # A vertical cut runs across every horizontal strip.
-            total += vertical[j] * h_strips
+            # A vertical line is cut once in every horizontal strip.
+            price, pieces = vertical[j], h_strips
             v_strips += 1
             j += 1
+        cost = price * pieces
+        total += cost
     return total
