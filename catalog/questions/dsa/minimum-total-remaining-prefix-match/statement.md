@@ -1,8 +1,12 @@
-You are given `N` lowercase strings, where `N` is how many strings there are. Choose a string `S` of length exactly `N`, made only of lowercase English letters. For every string that starts with `S`, delete that prefix. Strings that do not start with `S` stay as they are.
+You are given a list of `N` strings. Choose a string `S` of exactly `N` lowercase English letters. `S` doesn't have to come from the list.
 
-The cost is the total length of the strings that remain after these deletions. Choose `S` so the cost is as small as possible. If several choices give the smallest cost, return the lexicographically smallest `S`.
+Each string that starts with `S` has that prefix deleted, once. Every other string stays as it is, and so does any string shorter than `N`.
 
-A string shorter than `N` never starts with `S`, so it never loses anything.
+<figure data-figure="question"></figure>
+
+The cost is the total length of what remains. Return the `S` that gives the smallest cost. If several do, return the lexicographically smallest one, the first in alphabetical order.
+
+The same string may appear more than once.
 
 ## Constraints
 
