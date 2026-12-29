@@ -24,7 +24,7 @@ A house joining a colony adds one landline for each house already there. So a co
 - **Forgetting the houses left over.** Ask: "You gave every colony the same number. Did you place all the houses?" Let them run `uneven-four`, where it gives 4, not 8.
 - **Putting every house left over into one colony.** Ask what the second one costs if it joins the same colony as the first. Let them run `uneven-four`, where it gives 9, not 8.
 - **Leaving colonies empty for the most.** Ask how many houses the big colony can really hold. Let them run `example-1`, where all 7 houses together give 21, not 10.
-- **Counting each pair twice, or a house with itself.** Ask how many landlines a colony of one house needs. Let them run `all-singletons`, where one half of `h * h` for each colony gives more than 0.
+- **Counting each pair twice, or a house with itself.** Ask how many landlines a colony of one house needs. Let them run `example-1`, where half of h × h, rounded down, for each colony gives 8 for the fewest, not 5.
 - **A 32-bit total.** Let them run `max-one-colony`, where the answer is about 5 billion.
 
 ## Prerequisites
