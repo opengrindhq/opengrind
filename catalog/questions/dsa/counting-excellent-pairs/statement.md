@@ -1,10 +1,14 @@
-You get a list `nums` of positive whole numbers and a whole number `k`.
+You get a list `nums` of positive integers and an integer `k`.
 
-A pair `(a, b)` is excellent when both `a` and `b` appear in `nums`, and the number of 1 bits in `a | b` (bitwise OR) plus the number of 1 bits in `a & b` (bitwise AND) is at least `k`. Write each number in binary to count its 1 bits.
+Take two values `a` and `b` from `nums`. Count the 1 bits in `a | b` (bitwise OR) and the 1 bits in `a & b` (bitwise AND), and add the two counts. The pair `(a, b)` is excellent when that sum is at least `k`.
 
-Each distinct value counts once, however many times it appears in `nums`. Pairs are ordered, so `(a, b)` and `(b, a)` are two different pairs when `a` and `b` differ. A pair where `a` and `b` are the same value still counts when that value is excellent with itself.
+<figure data-figure="question"></figure>
 
-Return how many excellent pairs there are.
+- A value that appears more than once in `nums` counts as one value.
+- Pairs are ordered: `(a, b)` and `(b, a)` are two pairs when `a` and `b` differ.
+- A value may be paired with itself, even if it appears only once. That is one pair.
+
+Return the number of excellent pairs, or 0 if there are none.
 
 ## Constraints
 
