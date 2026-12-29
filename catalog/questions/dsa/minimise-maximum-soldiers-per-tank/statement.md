@@ -1,11 +1,13 @@
-You have `N` battalions of soldiers (the length of `soldiers`) and `M` tanks (the value `tanks`), with `M` greater than `N`. The array `soldiers` gives the soldier count of each battalion, so battalion `i` has `soldiers[i]` soldiers.
+There are `N` battalions, and battalion `i` has `soldiers[i]` soldiers. You have `M` tanks, given as `tanks`, with at least one for each battalion.
 
-Share out all `M` tanks among the battalions. Every battalion gets at least one tank, and every tank is given to some battalion. The ratio of a battalion is its soldier count divided by the number of tanks it gets.
+Share out all `M` tanks. Every battalion gets one or more whole tanks. A battalion's ratio is its number of soldiers divided by its number of tanks.
 
-Return the smallest possible largest ratio over all battalions. An answer is accepted if its absolute or relative error is at most 0.000001.
+<figure data-figure="question"></figure>
+
+Return the smallest possible value of the largest ratio over all battalions. It may be a fraction. An answer is accepted if its absolute or relative error is at most 0.000001.
 
 ## Constraints
 
 - `1 <= soldiers.length <= 1000`
-- `soldiers.length < tanks <= 10000`
+- `soldiers.length <= tanks <= 10000`
 - `1 <= soldiers[i] <= 1000000`
