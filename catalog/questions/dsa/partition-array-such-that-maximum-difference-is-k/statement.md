@@ -2,7 +2,7 @@ You are given a list of whole numbers `nums` and a whole number `k`. Split the n
 
 A group is allowed when its largest number minus its smallest number is at most `k`. A group with a single number is always allowed.
 
-The numbers in a group don't have to be next to each other in `nums`. Each group just keeps its numbers in their original relative order.
+The numbers in a group don't have to be next to each other in `nums`. The same value can appear more than once.
 
 Return the fewest groups you can use.
 

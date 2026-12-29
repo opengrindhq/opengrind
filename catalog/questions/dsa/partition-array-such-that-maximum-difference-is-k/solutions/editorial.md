@@ -28,7 +28,7 @@ Taking as much as fits now, and never going back, is called a **greedy** algorit
 
 ### What about the original order?
 
-Each group keeps its numbers in the order they were given. That never limits us, because any set of numbers can be picked out of the list in that order. In the picture, the blue group is 5, 13, 6 in the top row. We sort only to decide who goes together.
+It never matters. A group is judged only by its largest and smallest numbers, and it can take numbers from anywhere in the list. In the picture, the orange group is 20 and 14, which have three other numbers between them in the top row. We sort only to decide who goes together.
 
 ### Why no split does better
 
