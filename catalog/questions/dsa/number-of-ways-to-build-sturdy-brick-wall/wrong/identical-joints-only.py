@@ -1,17 +1,17 @@
 def count_sturdy_walls(height: int, width: int, bricks: list[int]) -> int:
-    # Wrong on purpose: rows only clash when their gaps are exactly the same.
+    # Wrong on purpose: rows only clash when their joints are exactly the same.
     MOD = 10**9 + 7
     rows: list[int] = []
 
-    def build(pos: int, gaps: int) -> None:
+    def build(pos: int, joints: int) -> None:
         if pos == width:
-            rows.append(gaps)
+            rows.append(joints)
             return
         for brick in bricks:
             nxt = pos + brick
             if nxt <= width:
-                gap_bit = (1 << nxt) if nxt < width else 0
-                build(nxt, gaps | gap_bit)
+                joint_bit = (1 << nxt) if nxt < width else 0
+                build(nxt, joints | joint_bit)
 
     build(0, 0)
     ways = [1] * len(rows)
