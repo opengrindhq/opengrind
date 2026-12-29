@@ -1,6 +1,8 @@
-Given an array `nums`, remove one contiguous block of elements. The block may be empty, so removing nothing is allowed. The elements that stay keep their order: the ones before the block, then the ones after it.
+You are given a list of integers, `nums`. Remove one block of neighbouring elements so that the values left are all different from each other.
 
-The goal is for every element that stays to be different from every other element that stays.
+<figure data-figure="question"></figure>
+
+The block can be empty: if `nums` has no repeats, the answer is 0. The block can sit at either end or in the middle.
 
 Return the fewest elements you have to remove.
 
