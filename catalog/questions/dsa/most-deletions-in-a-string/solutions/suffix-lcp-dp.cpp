@@ -7,19 +7,27 @@ class Solution {
 public:
     int maxDeleteOperations(string s) {
         int n = (int)s.size();
-        vector<int> dp(n + 1, 0), prev(n + 1, 0), cur(n + 1, 0);
+        vector<int> best(n, 0);       // best[i]: the most operations for the letters from place i on
+        vector<int> below(n + 1, 0);  // the row of match for place i + 1
         for (int i = n - 1; i >= 0; i--) {
-            fill(cur.begin(), cur.end(), 0);
+            vector<int> match(n + 1, 0);  // match[j]: how many letters in a row are the same from i and from j
             for (int j = i + 1; j < n; j++) {
-                if (s[j] == s[i]) cur[j] = prev[j + 1] + 1;
+                if (s[i] == s[j]) {
+                    int after = below[j + 1];
+                    int same = 1 + after;
+                    match[j] = same;
+                }
             }
-            int best = 0;
-            for (int len = 1; len <= (n - i) / 2; len++) {
-                if (cur[i + len] >= len) best = max(best, dp[i + len]);
+            best[i] = 1;  // delete everything from place i on
+            for (int size = 1; size <= (n - i) / 2; size++) {
+                int rest = i + size;
+                if (match[rest] >= size) {
+                    int total = 1 + best[rest];
+                    best[i] = max(best[i], total);
+                }
             }
-            dp[i] = best + 1;
-            swap(prev, cur);
+            below = match;
         }
-        return dp[0];
+        return best[0];
     }
 };

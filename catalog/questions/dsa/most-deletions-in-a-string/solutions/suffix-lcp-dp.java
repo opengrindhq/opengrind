@@ -1,23 +1,27 @@
 class Solution {
     public int maxDeleteOperations(String s) {
         int n = s.length();
-        int[] dp = new int[n + 1];
-        int[] prev = new int[n + 1];
-        int[] cur = new int[n + 1];
+        int[] best = new int[n]; // best[i]: the most operations for the letters from place i on
+        int[] below = new int[n + 1]; // the row of match for place i + 1
         for (int i = n - 1; i >= 0; i--) {
-            Arrays.fill(cur, 0);
+            int[] match = new int[n + 1]; // match[j]: how many letters in a row are the same from i and from j
             for (int j = i + 1; j < n; j++) {
-                if (s.charAt(j) == s.charAt(i)) cur[j] = prev[j + 1] + 1;
+                if (s.charAt(i) == s.charAt(j)) {
+                    int after = below[j + 1];
+                    int same = 1 + after;
+                    match[j] = same;
+                }
             }
-            int best = 0;
-            for (int len = 1; len <= (n - i) / 2; len++) {
-                if (cur[i + len] >= len) best = Math.max(best, dp[i + len]);
+            best[i] = 1; // delete everything from place i on
+            for (int size = 1; size <= (n - i) / 2; size++) {
+                int rest = i + size;
+                if (match[rest] >= size) {
+                    int total = 1 + best[rest];
+                    best[i] = Math.max(best[i], total);
+                }
             }
-            dp[i] = best + 1;
-            int[] spare = prev;
-            prev = cur;
-            cur = spare;
+            below = match;
         }
-        return dp[0];
+        return best[0];
     }
 }
