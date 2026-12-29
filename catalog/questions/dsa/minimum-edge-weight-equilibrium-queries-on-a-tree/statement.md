@@ -1,6 +1,12 @@
-A tree has `n` nodes, labelled from `0` to `n - 1`. Every edge joins two nodes and carries a weight. The edges are given as `edges`, where each `[u, v, w]` joins nodes `u` and `v` with weight `w`.
+A tree has `n` nodes, numbered from `0` to `n - 1`. Each entry `[u, v, w]` of `edges` is an edge that joins nodes `u` and `v` and has weight `w`.
 
-Each query is a pair of nodes `[a, b]`. For each query, count the fewest edge weights that must change so that every edge on the path from `a` to `b` ends up with the same weight. One change sets one edge to any weight you like. Queries do not affect each other, so every query starts from the original tree. When `a` equals `b`, the path has no edges.
+Each query `[a, b]` asks about the path from `a` to `b`. Find the fewest edges whose weight must change so that every edge on that path has the same weight. One change sets one edge to any weight you like.
+
+The changes are only counted, never made: every query starts from the original tree. When `a` equals `b`, the path has no edges and the answer is 0.
+
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
 
 Return the answers in the same order as the queries.
 

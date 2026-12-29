@@ -8,6 +8,7 @@ function minOperationsQueries(n, edges, queries) {
   while (1 << log < n) log++;
   const depth = new Array(n).fill(0);
   const parent = new Array(n).fill(0);
+  // cnt[v][w] is how many edges of weight w lie between the root and v.
   const cnt = new Array(n);
   cnt[0] = new Array(27).fill(0);
   const seen = new Array(n).fill(false);
@@ -25,26 +26,29 @@ function minOperationsQueries(n, edges, queries) {
       order.push(u);
     }
   }
+  // up[j][v] is the node 2^j edges above v. A jump past the root stays on the root.
   const up = [parent.slice()];
   for (let j = 1; j < log; j++) {
     const prev = up[j - 1];
     up.push(prev.map((_, v) => prev[prev[v]]));
   }
 
-  const lca = (a, b) => {
-    if (depth[a] < depth[b]) [a, b] = [b, a];
-    let diff = depth[a] - depth[b];
-    for (let j = 0; diff > 0; j++, diff >>= 1) {
-      if (diff & 1) a = up[j][a];
+  const lca = (x, y) => {
+    if (depth[x] < depth[y]) [x, y] = [y, x];
+    let gap = depth[x] - depth[y];
+    for (let j = 0; gap > 0; j++, gap >>= 1) {
+      if (gap & 1) x = up[j][x];
     }
-    if (a === b) return a;
+    if (x === y) return x;
     for (let j = log - 1; j >= 0; j--) {
-      if (up[j][a] !== up[j][b]) {
-        a = up[j][a];
-        b = up[j][b];
+      const toX = up[j][x];
+      const toY = up[j][y];
+      if (toX !== toY) {
+        x = toX;
+        y = toY;
       }
     }
-    return up[0][a];
+    return parent[x];
   };
 
   return queries.map(([a, b]) => {
@@ -52,8 +56,11 @@ function minOperationsQueries(n, edges, queries) {
     const length = depth[a] + depth[b] - 2 * depth[top];
     let best = 0;
     for (let w = 1; w <= 26; w++) {
-      best = Math.max(best, cnt[a][w] + cnt[b][w] - 2 * cnt[top][w]);
+      // The edges above the top node are in both cnt[a] and cnt[b], so cnt[top] is taken away twice.
+      const onPath = cnt[a][w] + cnt[b][w] - 2 * cnt[top][w];
+      best = Math.max(best, onPath);
     }
-    return length - best;
+    const changes = length - best;
+    return changes;
   });
 }
