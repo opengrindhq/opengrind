@@ -1,13 +1,17 @@
-You need to cover `distance` miles, one mile per hour of walking. You start with `battery` units of charge.
+You have to walk `distance` miles. Your battery starts with `battery` units of charge.
 
 Each hour you do exactly one of these:
 
-- Charge: the battery goes up by 1.
-- Walk one mile. The battery drops by an amount that depends on the walks just before it. A walk that is the first hour, or follows a charge, drops the battery by 0. Each further walk in the same run of walks drops it by one more than the walk before: 0, then 1, then 2, and so on. A charge ends the run.
+- **Charge.** The battery goes up by 1.
+- **Walk one mile.** The battery drops. The first walk in a run of walks drops it by 0, the second by 1, the third by 2, and so on.
 
-A walk is allowed only if the battery stays at 0 or more after its drop. A charge is always allowed.
+A run is a stretch of walks with no charge between them. A charge ends the run, so the next walk drops the battery by 0 again.
 
-Return the fewest hours needed to cover the whole distance.
+<figure data-figure="question"></figure>
+
+You may walk only if the battery stays at 0 or more after the drop. You may always charge, and the battery has no upper limit.
+
+Return the fewest hours needed to walk the whole distance.
 
 ## Constraints
 
