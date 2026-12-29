@@ -6,7 +6,7 @@ def min_max_weight(n, edges, threshold):
     reverse = [[] for _ in range(n)]
     for a, b, w in edges:
         reverse[b].append((a, w))
-    INF = 10 ** 18
+    INF = float("inf")
     best = [INF] * n
     best[0] = 0
     heap = [(0, 0)]

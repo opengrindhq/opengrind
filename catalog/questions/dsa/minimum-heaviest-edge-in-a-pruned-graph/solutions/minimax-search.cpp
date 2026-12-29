@@ -12,17 +12,18 @@ public:
         for (auto& e : edges) reverse[e[1]].push_back({e[0], e[2]});
         vector<int> best(n, INF);
         best[0] = 0;
-        priority_queue<pair<int, int>, vector<pair<int, int>>, greater<pair<int, int>>> pq;
-        pq.push({0, 0});
-        while (!pq.empty()) {
-            int cost = pq.top().first, node = pq.top().second;
-            pq.pop();
+        priority_queue<pair<int, int>, vector<pair<int, int>>, greater<pair<int, int>>> heap;
+        heap.push({0, 0});
+        while (!heap.empty()) {
+            int cost = heap.top().first, node = heap.top().second;
+            heap.pop();
             if (cost > best[node]) continue;
             for (auto& edge : reverse[node]) {
-                int prev = edge.first, cand = max(cost, edge.second);
+                int prev = edge.first, w = edge.second;
+                int cand = max(cost, w);
                 if (cand < best[prev]) {
                     best[prev] = cand;
-                    pq.push({cand, prev});
+                    heap.push({cand, prev});
                 }
             }
         }

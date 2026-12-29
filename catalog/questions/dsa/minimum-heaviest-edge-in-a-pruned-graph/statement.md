@@ -1,12 +1,13 @@
-You are given `n` nodes numbered from `0` to `n - 1`, and a directed graph with weighted edges. `edges[i] = [Ai, Bi, Wi]` is a directed edge that runs from `Ai` to `Bi` and weighs `Wi`. You are also given an integer `threshold`.
+You are given a directed graph with `n` nodes, numbered from `0` to `n - 1`. Each edge `[a, b, w]` in `edges` goes one way, from node `a` to node `b`, and has weight `w`. You are also given an integer `threshold`.
 
-Remove any number of edges, possibly none, so that all three rules hold:
+Remove any number of edges, possibly none, so that:
 
-- Node `0` must be reachable from every other node: for each node `u` other than `0`, some directed path leads from `u` to node `0`.
-- The heaviest edge that remains should be as light as possible.
-- Each node keeps at most `threshold` outgoing edges.
+- every other node can still reach node `0` by following edges in their direction, and
+- each node, node `0` included, has at most `threshold` outgoing edges left.
 
-Return the smallest possible weight of the heaviest remaining edge. If no set of edges meets all three rules, return `-1`.
+Among all the ways to do this, make the heaviest edge that remains as light as possible. Return its weight, or `-1` if no way meets both rules.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
@@ -14,5 +15,5 @@ Return the smallest possible weight of the heaviest remaining edge. If no set of
 - `1 <= threshold <= n - 1`
 - `1 <= edges.length <= 10^5`
 - `edges[i].length == 3`
-- `0 <= Ai, Bi < n` and `Ai != Bi`
-- `1 <= Wi <= 10^6`
+- `0 <= a, b < n` and `a != b`
+- `1 <= w <= 10^6`
