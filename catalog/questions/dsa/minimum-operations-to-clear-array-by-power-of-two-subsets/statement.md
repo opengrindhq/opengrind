@@ -1,8 +1,10 @@
-You are given an array of integers, `nums`.
+You are given an array of integers, `nums`. Values may repeat, and they can be negative or 0.
 
-In one operation, pick any non-empty group of the remaining elements. Square each chosen number and add the squares together. If that sum is a power of 2 (1, 2, 4, 8, and so on), the group is removed from the array. Otherwise that group can't be used.
+One operation removes a group of one or more of the numbers still in the array. They don't have to be next to each other. A group can be removed only if the squares of its numbers add up to a power of 2: 1, 2, 4, 8, 16 and so on.
 
-Return the fewest operations needed to remove every element. If the array can't be cleared, return -1.
+Return the fewest operations that remove every number. If the array can't be cleared, return -1.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

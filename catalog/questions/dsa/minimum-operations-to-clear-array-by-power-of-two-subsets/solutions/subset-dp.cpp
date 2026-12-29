@@ -1,38 +1,41 @@
+#include <algorithm>
 #include <vector>
 using namespace std;
 
 class Solution {
 public:
     int minOperations(vector<int>& nums) {
-        int n = nums.size();
-        int full = (1 << n) - 1;
-        vector<long long> total(full + 1, 0);
-        for (int mask = 1; mask <= full; mask++) {
-            int low = mask & -mask;
-            long long v = nums[__builtin_ctz(low)];
-            total[mask] = total[mask ^ low] + v * v;
+        int full = 1 << nums.size();
+        vector<long long> total(full, 0);
+        vector<bool> valid(full, false);
+        for (int mask = 1; mask < full; mask++) {
+            int low = mask & -mask;  // the first number of the set
+            int others = mask ^ low;
+            long long value = nums[__builtin_ctz(low)];
+            long long square = value * value;
+            total[mask] = total[others] + square;
+            valid[mask] = total[mask] > 0 && (total[mask] & (total[mask] - 1)) == 0;
         }
-        vector<bool> valid(full + 1, false);
-        for (int mask = 1; mask <= full; mask++) {
-            long long s = total[mask];
-            valid[mask] = s > 0 && (s & (s - 1)) == 0;
-        }
-        const int INF = 1000000000;
-        vector<int> best(full + 1, INF);
+        const int INF = 1000000000;  // this set can't be cleared
+        vector<int> best(full, INF);
         best[0] = 0;
-        for (int mask = 1; mask <= full; mask++) {
-            int low = mask & -mask;
+        for (int mask = 1; mask < full; mask++) {
+            int low = mask & -mask;  // some group has to take the first number
             int rest = mask ^ low;
+            int result = INF;
             int sub = rest;
             while (true) {
                 int group = sub | low;
-                if (valid[group] && best[mask ^ group] + 1 < best[mask]) {
-                    best[mask] = best[mask ^ group] + 1;
+                int left = mask ^ group;
+                if (valid[group]) {
+                    int operations = best[left] + 1;
+                    result = min(result, operations);
                 }
                 if (sub == 0) break;
                 sub = (sub - 1) & rest;
             }
+            best[mask] = result;
         }
-        return best[full] < INF ? best[full] : -1;
+        return best[full - 1] < INF ? best[full - 1] : -1;
     }
 };

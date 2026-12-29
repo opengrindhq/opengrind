@@ -1,26 +1,29 @@
 def min_operations(nums: list[int]) -> int:
-    n = len(nums)
-    full = (1 << n) - 1
-    total = [0] * (full + 1)
-    for mask in range(1, full + 1):
-        low = mask & -mask
-        total[mask] = total[mask ^ low] + nums[low.bit_length() - 1] ** 2
-    valid = [False] * (full + 1)
-    for mask in range(1, full + 1):
-        s = total[mask]
-        valid[mask] = s > 0 and (s & (s - 1)) == 0
-    INF = 10 ** 9
-    best = [INF] * (full + 1)
+    full = 1 << len(nums)
+    total = [0] * full
+    valid = [False] * full
+    for mask in range(1, full):
+        low = mask & -mask  # the first number of the set
+        others = mask ^ low
+        square = nums[low.bit_length() - 1] ** 2
+        total[mask] = total[others] + square
+        valid[mask] = total[mask] > 0 and (total[mask] & (total[mask] - 1)) == 0
+    INF = float("inf")  # this set can't be cleared
+    best = [INF] * full
     best[0] = 0
-    for mask in range(1, full + 1):
-        low = mask & -mask
+    for mask in range(1, full):
+        low = mask & -mask  # some group has to take the first number
         rest = mask ^ low
+        result = INF
         sub = rest
         while True:
             group = sub | low
-            if valid[group] and best[mask ^ group] + 1 < best[mask]:
-                best[mask] = best[mask ^ group] + 1
+            left = mask ^ group
+            if valid[group]:
+                operations = best[left] + 1
+                result = min(result, operations)
             if sub == 0:
                 break
             sub = (sub - 1) & rest
-    return best[full] if best[full] < INF else -1
+        best[mask] = result
+    return best[full - 1] if best[full - 1] < INF else -1
