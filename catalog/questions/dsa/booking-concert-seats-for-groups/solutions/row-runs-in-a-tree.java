@@ -56,7 +56,8 @@ class ConcertHall {
 
     // The smallest row in lo..hi, at most limit, with k empty seats in a run. Returns -1 if there is none.
     private int firstFit(int node, int lo, int hi, long k, int limit) {
-        if (lo > limit || best[node] < k) return -1;
+        long longest = best[node];
+        if (lo > limit || longest < k) return -1;
         if (lo == hi) return lo;
         int mid = (lo + hi) / 2;
         int found = firstFit(2 * node, lo, mid, k, limit);

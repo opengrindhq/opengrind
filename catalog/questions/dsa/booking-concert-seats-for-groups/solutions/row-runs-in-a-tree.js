@@ -49,7 +49,8 @@ class ConcertHall {
 
     // The smallest row in lo..hi, at most limit, with k empty seats in a run. Returns -1 if there is none.
     firstFit(node, lo, hi, k, limit) {
-        if (lo > limit || this.best[node] < k) return -1;
+        const longest = this.best[node];
+        if (lo > limit || longest < k) return -1;
         if (lo === hi) return lo;
         const mid = (lo + hi) >> 1;
         let found = this.firstFit(2 * node, lo, mid, k, limit);
