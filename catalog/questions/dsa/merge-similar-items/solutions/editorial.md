@@ -10,7 +10,7 @@ The picture below runs this on the fourth example, `items1 = [[15, 8], [4, 2], [
 
 It is correct, because an item joins the end only after every entry has been read. But a new value always costs a full read, and the list keeps growing. For `n` items in both lists together, that is O(n²) time. The merged list takes O(n) space.
 
-Two lists of 1,000 items can hold up to 1,000 different values, so this still finishes. With 100,000 items in each list it would not. We need to reach the right entry without reading the others.
+Two lists of 1,000 items can hold up to 1,000 different values, so this still finishes. With 100,000 different values in each list it would not. We need to reach the right entry without reading the others.
 
 ## Add weights by value, then sort
 
