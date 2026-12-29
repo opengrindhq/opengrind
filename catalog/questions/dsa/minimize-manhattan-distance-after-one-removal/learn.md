@@ -26,7 +26,7 @@ The Manhattan distance between two points is the larger of their gap in x + y an
 - **Using the spreads of x and y themselves.** That finds the widest gap along one axis, not the distance. Let them run `example-1`: it gives 3, not 4.
 - **Adding the x spread to the y spread.** Four different points can set those ends, so no pair needs to be that far apart. Let them run `example-2`.
 - **Leaving the removed point in when measuring.** Nothing ever shrinks. Let them run `far-corner`.
-- **Removing either end of the farthest pair without comparing.** One end can be much better than the other. Ask them to try both ends on `example-3`.
+- **Removing either end of the farthest pair without comparing.** One end can be much better than the other. Ask them to try both ends on `example-3`: dropping a (5, 5) leaves 4, dropping (9, 5) leaves 0.
 
 ## Prerequisites
 
