@@ -1,8 +1,10 @@
-Let n be the length of `happiness`. There are n guests and n service slots, numbered 1 to n. Guest i has happiness value `happiness[i]`, with indices starting at 0.
+There are `n` guests and `n` service slots, numbered 1 to `n`. `happiness[i]` is guest `i`'s happiness value: the slot number that would suit that guest exactly. Several guests can have the same value, and the values come in no particular order.
 
-Give each guest exactly one slot, so that no slot is used twice. A guest served at slot `x` has unhappiness `|happiness[i] - x|`.
+Each guest gets one slot, and no two guests share a slot. A guest served at slot `x` has unhappiness `|happiness[i] - x|`, the gap between the slot they want and the slot they get.
 
-Return the smallest total unhappiness possible over all ways to give out the slots.
+Return the smallest possible total unhappiness over all the guests.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

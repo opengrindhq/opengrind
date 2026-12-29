@@ -1,5 +1,7 @@
 def min_unhappiness(happiness: list[int]) -> int:
+    values = sorted(happiness)
     total = 0
-    for slot, value in enumerate(sorted(happiness), start=1):
-        total += abs(value - slot)
+    for slot, value in enumerate(values, start=1):
+        gap = abs(value - slot)
+        total += gap
     return total

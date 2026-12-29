@@ -9,5 +9,6 @@ def min_unhappiness(happiness: list[int]) -> int:
             if free[slot] and (best is None or abs(value - slot) < abs(value - best)):
                 best = slot
         free[best] = False
-        total += abs(value - best)
+        gap = abs(value - best)
+        total += gap
     return total
