@@ -1,8 +1,12 @@
-You are given a list of integers `nums` and an integer `passes`. Sort the list in rounds, but stop after `passes` rounds instead of finishing.
+You are given a list of integers `nums` and an integer `passes`. Rearrange the list in passes, and stop after exactly `passes` of them, even if the list isn't in order yet.
 
-In round 1, find the smallest value in the whole list and swap it into position 0. In round 2, find the smallest value from position 1 onward and swap it into position 1. If the smallest value appears more than once in the part being scanned, use the leftmost one. Keep going the same way: round k fills position k - 1.
+<figure data-figure="question"></figure>
 
-Return the list as it stands after exactly `passes` rounds. Do not change the input list.
+Pass 1 finds the smallest value in the whole list and swaps it with the value at position 0. Pass 2 finds the smallest value from position 1 onward and swaps it with the value at position 1. In general, pass `k` looks from position `k - 1` onward and fills position `k - 1`.
+
+If the smallest value appears more than once in the part being looked at, take the leftmost one. If it is already in the position being filled, nothing moves, and the pass still counts.
+
+Return the list as it stands after the last pass. With `passes = 0`, that is the list as given. Do not change `nums` itself.
 
 ## Constraints
 
