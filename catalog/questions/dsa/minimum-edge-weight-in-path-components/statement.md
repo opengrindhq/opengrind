@@ -1,10 +1,12 @@
-Picture `n` labelled stops, numbered 0 to `n - 1`, linked by one-way roads. Each road runs from one stop to another and carries a toll.
+There are `n` stops, numbered 0 to `n - 1`, joined by one-way roads. Each road is given as `[source, destination, weight]`, where `weight` is its toll. The roads come in any order.
 
-Every stop has at most one road leaving it and at most one road arriving at it. A route never loops back to a stop it has already passed, and no road leads from a stop to itself. Stops with no roads at all belong to no route.
+At most one road leaves each stop, and at most one road arrives at it. The roads never form a loop. So the roads form separate **routes**: each route begins at a stop where no road arrives, and follows the roads until it reaches a stop where no road leaves.
 
-Each route is a run of stops with a clear beginning and ending. The beginning is a stop that no road arrives at, and the ending is the stop where the run runs out of roads. Every route uses at least one road.
+For each route, report `[begin, finish, cheapest]`: the stop where it begins, the stop where it finishes, and the lowest toll among its roads. Return the reports sorted by `begin`, smallest first.
 
-For each route, report `[begin, finish, cheapest]`: where it starts, where it finishes, and the lowest toll among its roads. Sort the reports by `begin`, smallest first. The number of routes is the length of your list. With no roads at all, return an empty list.
+A route has at least one road, so a stop with no roads gets no report. If there are no roads, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
