@@ -1,19 +1,20 @@
 class Solution {
     public int countMonsters(int levels, int modulus) {
-        long[] counts = new long[modulus];
+        int[] counts = new int[modulus];  // monsters of each power in the level before
         counts[2] = 1;
-        long total = 1;
-        for (int level = 1; level < levels; level++) {
-            long[] next = new long[modulus];
+        int total = 1;
+        for (int level = 2; level <= levels; level++) {
+            int[] following = new int[modulus];  // monsters of each power in this level
             for (int p = 0; p < modulus; p++) {
                 if (counts[p] == 0) continue;
                 int produced = (p * p + 1) % modulus;
                 for (int q = 0; q < produced; q++)
-                    next[q] = (next[q] + counts[p]) % modulus;
+                    following[q] = (following[q] + counts[p]) % modulus;
+                int made = counts[p] * produced;
+                total = (total + made) % modulus;
             }
-            counts = next;
-            for (long c : counts) total = (total + c) % modulus;
+            counts = following;
         }
-        return (int) total;
+        return total;
     }
 }
