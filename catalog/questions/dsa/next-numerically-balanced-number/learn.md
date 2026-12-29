@@ -8,7 +8,7 @@ For any `n` up to 1,000,000, a balanced number is at most 557,778 away. So testi
 
 ## Questions that lead there
 
-1. Show `question`. Why is 1333 balanced, and why does 1233 fail?
+1. Show `question`. Why is 1333 balanced, and why does 1223 fail?
 2. Take 1331. What would you write down about its digits to decide?
 3. A digit doesn't appear at all. Does that break the rule?
 4. What does the rule say about a number with a 0 in it?
