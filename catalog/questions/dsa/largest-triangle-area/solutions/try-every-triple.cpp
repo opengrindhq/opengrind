@@ -1,5 +1,5 @@
 #include <algorithm>
-#include <cmath>
+#include <cstdlib>
 #include <vector>
 using namespace std;
 
@@ -11,9 +11,11 @@ public:
         for (int i = 0; i < n; i++) {
             for (int j = i + 1; j < n; j++) {
                 for (int k = j + 1; k < n; k++) {
-                    long long cross = (long long)(points[j][0] - points[i][0]) * (points[k][1] - points[i][1]) -
-                                      (long long)(points[k][0] - points[i][0]) * (points[j][1] - points[i][1]);
-                    best = max(best, fabs((double)cross) / 2.0);
+                    int dx1 = points[j][0] - points[i][0], dy1 = points[j][1] - points[i][1];
+                    int dx2 = points[k][0] - points[i][0], dy2 = points[k][1] - points[i][1];
+                    int cross = dx1 * dy2 - dx2 * dy1;
+                    double area = abs(cross) / 2.0;
+                    best = max(best, area);
                 }
             }
         }
