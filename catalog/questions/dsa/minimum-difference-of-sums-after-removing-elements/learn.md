@@ -22,7 +22,7 @@ Once the cut between the halves is fixed, each side chooses alone: the `n` small
 ## Traps
 
 - **Stopping one cut early.** The last cut is allowed: it leaves just enough values after it for the right half. Let them run `last-cut-best`. Stopping early gives -13 there, and the answer is -16.
-- **Dropping from the wrong end.** The left side must lose its largest value, not its smallest. Let them run `example-4` with the two swapped.
+- **Dropping from the wrong end.** The left side must lose its largest value, not its smallest. Let them run `example-4` with a left side that drops its smallest. It gives -2, and the answer is -6.
 - **Saving a sum only when it changes.** When the new value leaves at once, the sum stays the same, but that cut still needs it. Let them run `example-2`, where 7 joins and leaves.
 - **Adding in 32 bits.** One half can add to 10 billion. In a language with fixed-size integers, let them run `random-large`.
 
