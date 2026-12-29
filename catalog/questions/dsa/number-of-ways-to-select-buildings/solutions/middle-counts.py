@@ -7,10 +7,14 @@ def number_of_ways(s: str) -> int:
     for ch in s:
         if ch == "1":
             # A middle one needs a zero on each side.
-            ways += zeros_seen * (zeros_total - zeros_seen)
+            before = zeros_seen
+            after = zeros_total - zeros_seen
             ones_seen += 1
         else:
             # A middle zero needs a one on each side.
-            ways += ones_seen * (ones_total - ones_seen)
+            before = ones_seen
+            after = ones_total - ones_seen
             zeros_seen += 1
+        picks = before * after
+        ways += picks
     return ways
