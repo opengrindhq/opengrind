@@ -1,8 +1,12 @@
-You are given a directed graph with `n` nodes, numbered from 0 to `n - 1`. Edge `k` goes from `edges[k][0]` to `edges[k][1]` and has a security level `edges[k][2]`.
+You are given a directed graph with `n` nodes, numbered from 0 to `n - 1`. Edge `k` goes one way, from node `edges[k][0]` to node `edges[k][1]`, and has a security level `edges[k][2]`.
 
-You may travel along an edge only if its security level is less than a clearance `S` that you choose.
+You choose one whole number `S`, your clearance. It lets you use every edge whose level is less than `S`, and no others.
 
-Return the smallest whole-number clearance `S` that lets you travel from node `u` to node `v` using only such edges. `S` is not limited to the range of edge levels, so it can be as large as `10^9 + 1`. If no clearance lets you get from `u` to `v`, return -1.
+<figure data-figure="question"></figure>
+
+Return the smallest clearance `S` that lets you travel from node `u` to node `v`. If no clearance does, return -1.
+
+`S` may be higher than any level in the graph, so the answer can be as large as `10^9 + 1`.
 
 ## Constraints
 
