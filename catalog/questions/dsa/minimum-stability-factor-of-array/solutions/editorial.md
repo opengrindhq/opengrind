@@ -34,7 +34,7 @@ Keep `lo` and `hi` around the answer and check the middle limit, `mid`. If it fi
 
 <figure data-figure="halve-limits"></figure>
 
-Three checks replace a walk through the limits. For 100,000 numbers, 17 are enough.
+With so few limits, that saves nothing yet. But each check halves what is left, so for 100,000 numbers 17 checks are enough.
 
 Next, the windows. Store the GCD of every block of 1, 2, 4, 8 and so on neighbours, before any check. Each block is two stored blocks of half its length.
 
