@@ -1,23 +1,31 @@
-function inOrder(levels) {
+function treeInOrder(levels) {
     const n = levels.length;
     if (n === 0 || levels[0] === -1) return [];
-    const val = new Array(n).fill(0);
-    const lft = new Array(n).fill(-1);
-    const rgt = new Array(n).fill(-1);
-    val[0] = levels[0];
+    const value = new Array(n).fill(0);
+    const left = new Array(n).fill(-1);
+    const right = new Array(n).fill(-1);
+    value[0] = levels[0];
     let count = 1;
     let pos = 1;
     const queue = [0];
     let head = 0;
     while (head < queue.length && pos < n) {
-        const node = queue[head++];
-        for (let side = 0; side < 2 && pos < n; side++, pos++) {
-            if (levels[pos] === -1) continue;
-            val[count] = levels[pos];
-            if (side === 0) lft[node] = count; else rgt[node] = count;
+        const parent = queue[head++];
+        const leftEntry = levels[pos];
+        const rightEntry = pos + 1 < n ? levels[pos + 1] : -1;
+        if (leftEntry !== -1) {
+            left[parent] = count;
             queue.push(count);
+            value[count] = leftEntry;
             count++;
         }
+        if (rightEntry !== -1) {
+            right[parent] = count;
+            queue.push(count);
+            value[count] = rightEntry;
+            count++;
+        }
+        pos += 2;
     }
     const out = [];
     const stack = [];
@@ -25,26 +33,28 @@ function inOrder(levels) {
     while (stack.length > 0 || node !== -1) {
         while (node !== -1) {
             stack.push(node);
-            node = lft[node];
+            node = left[node];
         }
         node = stack.pop();
-        out.push(val[node]);
-        node = rgt[node];
+        const current = value[node];
+        out.push(current);
+        node = right[node];
     }
     return out;
 }
 
 function printCommonElements(tree1, tree2) {
-    const xs = inOrder(tree1);
-    const ys = inOrder(tree2);
+    const xs = treeInOrder(tree1);
+    const ys = treeInOrder(tree2);
     const common = [];
     let i = 0, j = 0;
     while (i < xs.length && j < ys.length) {
-        if (xs[i] === ys[j]) {
-            common.push(xs[i]);
+        const a = xs[i], b = ys[j];
+        if (a === b) {
+            common.push(a);
             i++;
             j++;
-        } else if (xs[i] < ys[j]) {
+        } else if (a < b) {
             i++;
         } else {
             j++;
