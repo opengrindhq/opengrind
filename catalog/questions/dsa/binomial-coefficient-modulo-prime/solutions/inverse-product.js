@@ -5,19 +5,28 @@
  * @return {number}
  */
 function binomialMod(n, r, p) {
-    const P = BigInt(p);
+    const mod = BigInt(p);
     const k = Math.min(r, n - r);
     let top = 1n, bottom = 1n;
     for (let i = 1; i <= k; i++) {
-        top = top * BigInt(n - k + i) % P;
-        bottom = bottom * BigInt(i) % P;
+        const factor = BigInt(n - k + i);
+        const product = top * factor;
+        top = product % mod;
+        bottom = bottom * BigInt(i) % mod;
     }
-    // P is prime, so bottom^(P-2) is the inverse of bottom.
-    let inv = 1n, base = bottom, e = P - 2n;
+    // mod is prime, so bottom^(mod-2) undoes a multiplication by bottom.
+    let inv = 1n, base = bottom;
+    const copies = mod - 2n;
+    let e = copies;
     while (e > 0n) {
-        if (e & 1n) inv = inv * base % P;
-        base = base * base % P;
-        e >>= 1n;
+        if (e % 2n === 1n) {
+            const joined = inv * base;
+            inv = joined % mod;
+        }
+        const square = base * base;
+        base = square % mod;
+        e /= 2n;
     }
-    return Number(top * inv % P);
+    const undone = top * inv;
+    return Number(undone % mod);
 }

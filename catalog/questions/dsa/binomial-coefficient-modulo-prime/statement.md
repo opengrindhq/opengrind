@@ -1,6 +1,10 @@
-Given three integers `n`, `r` and a prime `p`, count the ways to choose `r` items out of `n` when the order of choice does not matter. Return that count modulo `p`, which is the remainder after dividing it by `p`.
+You are given integers `n` and `r`, and a prime `p`. Count the ways to choose `r` items out of `n` different items, when the order of choice does not matter.
 
-The count is `n!` divided by the product of `r!` and `(n - r)!`. The true count can be far too large to store, so only the remainder is returned.
+<figure data-figure="question"></figure>
+
+Return that count modulo `p`: the remainder after dividing it by `p`.
+
+The count is `n!` divided by `r! × (n - r)!`, where `n!` is `1 × 2 × … × n` and `0!` is 1. It can be far too large to store, so only the remainder is returned.
 
 ## Constraints
 
