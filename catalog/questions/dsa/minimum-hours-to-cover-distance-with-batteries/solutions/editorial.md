@@ -45,4 +45,4 @@ Both numbers are needed. Suppose we keep only the least drop for each number of 
 
 ### Cost
 
-There are `distance` miles. For each one we visit a grid of about `distance × distance` cells, twice. That is O(distance³) time, about 216,000 cells for 60 miles. Only the current grid and the next one are kept, so the space is O(distance²).
+There are `distance` miles. For each one we visit a grid of about `distance × distance` cells, twice. That is O(distance³) time, about 450,000 cell visits for 60 miles. Only the current grid and the next one are kept, so the space is O(distance²).
