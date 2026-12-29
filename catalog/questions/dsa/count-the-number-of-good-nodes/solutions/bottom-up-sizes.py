@@ -23,12 +23,13 @@ def count_good_nodes(edges: list[list[int]]) -> int:
     # Going in reverse, every child is finished before its parent adds it in.
     size = [1] * n
     for node in reversed(order):
-        if parent[node] >= 0:
-            size[parent[node]] += size[node]
+        above = parent[node]
+        if above >= 0:
+            size[above] += size[node]
 
     good = 0
-    for node in range(n):
-        child_sizes = {size[c] for c in adj[node] if c != parent[node]}
+    for v in range(n):
+        child_sizes = {size[c] for c in adj[v] if c != parent[v]}
         if len(child_sizes) <= 1:
             good += 1
     return good
