@@ -15,9 +15,14 @@ public:
             }
             if (prime) primeCount++;
         }
+        int otherCount = n - primeCount;
         long long result = 1;
-        for (int i = 1; i <= primeCount; i++) result = result * i % MOD;
-        for (int i = 1; i <= n - primeCount; i++) result = result * i % MOD;
+        for (int primesLeft = 1; primesLeft <= primeCount; primesLeft++) {
+            result = result * primesLeft % MOD;
+        }
+        for (int othersLeft = 1; othersLeft <= otherCount; othersLeft++) {
+            result = result * othersLeft % MOD;
+        }
         return (int)result;
     }
 };
