@@ -15,7 +15,7 @@ A new number can only touch the last finished value. A merge makes a new number 
 5. Look at the numbers on the right. What happens to them at every merge? What does that cost for 100,000 copies of 2?
 6. Suppose the numbers on the right were not in the list yet. Which finished value could a new number touch?
 7. Show `finished-values` and step until 6 arrives. It merges with 10. What must be checked next?
-8. Step on to 7. Why does the merging stop there, and why is nothing under 7 checked?
+8. Step until 450 is compared with 7. Why does the merging stop, and why is nothing under 7 checked?
 9. At the last step, 4 and 450 share a factor. Why don't they merge?
 10. Where did every change happen? What do we call a list used that way?
 11. How many merges can the whole run have, if each leaves one number fewer?
