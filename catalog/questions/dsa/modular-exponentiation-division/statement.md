@@ -1,4 +1,4 @@
-You are given four positive integers `A`, `B`, `C` and `M`. Raise `A` to the power `B`, then divide by `C`. The division is exact: nothing is left over.
+You are given four positive integers `A`, `B`, `C` and `M`. Raise `A` to the power `B`, then divide by `C`.
 
 Return the remainder when that result is divided by `M`, which is `(A^B / C) mod M`.
 

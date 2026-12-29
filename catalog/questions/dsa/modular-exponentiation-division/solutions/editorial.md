@@ -2,7 +2,7 @@
 
 Two things are hard here. With `A` and `B` both a billion, the full power has nine billion digits. So we can keep only what is left over after dividing by `M`. But then we can't divide by `C` any more.
 
-Take `A = 2`, `B = 9`, `C = 8` and `M = 11`. The full sum is 512 ÷ 8 = 64, which leaves 9. Keep only remainders, and 512 has already become 6. But 6 ÷ 8 isn't a whole number.
+Take `A = 2`, `B = 9`, `C = 8` and `M = 11`. In full, 512 ÷ 8 = 64, which leaves 9. Keep only remainders, and 512 has already become 6. But 6 ÷ 8 isn't a whole number.
 
 The power itself is safe to reduce. Dropping whole 11s after each multiplication never changes the last remainder, because a whole 11 times anything is still whole 11s.
 
