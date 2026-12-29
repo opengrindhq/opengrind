@@ -10,8 +10,10 @@ function minimumDistance(points) {
         sums[i] = points[i][0] + points[i][1];
         diffs[i] = points[i][0] - points[i][1];
     }
+    const lowSum = indexOfMin(sums), highSum = indexOfMax(sums);
+    const lowDiff = indexOfMin(diffs), highDiff = indexOfMax(diffs);
     // Removing a point that is not an extreme in either list leaves both spreads as they were.
-    const candidates = [indexOfMax(sums), indexOfMin(sums), indexOfMax(diffs), indexOfMin(diffs)];
+    const candidates = [lowSum, highSum, lowDiff, highDiff];
     let best = Infinity;
     for (const removed of candidates) {
         let sumLo = Infinity, sumHi = -Infinity, diffLo = Infinity, diffHi = -Infinity;
@@ -22,7 +24,10 @@ function minimumDistance(points) {
             diffLo = Math.min(diffLo, diffs[i]);
             diffHi = Math.max(diffHi, diffs[i]);
         }
-        best = Math.min(best, Math.max(sumHi - sumLo, diffHi - diffLo));
+        const sumSpread = sumHi - sumLo;
+        const diffSpread = diffHi - diffLo;
+        const widest = Math.max(sumSpread, diffSpread);
+        best = Math.min(best, widest);
     }
     return best;
 }

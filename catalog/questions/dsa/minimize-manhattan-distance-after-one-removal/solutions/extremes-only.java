@@ -7,8 +7,10 @@ class Solution {
             sums[i] = points[i][0] + points[i][1];
             diffs[i] = points[i][0] - points[i][1];
         }
+        int lowSum = indexOfMin(sums), highSum = indexOfMax(sums);
+        int lowDiff = indexOfMin(diffs), highDiff = indexOfMax(diffs);
         // Removing a point that is not an extreme in either list leaves both spreads as they were.
-        int[] candidates = {indexOfMax(sums), indexOfMin(sums), indexOfMax(diffs), indexOfMin(diffs)};
+        int[] candidates = {lowSum, highSum, lowDiff, highDiff};
         int best = Integer.MAX_VALUE;
         for (int removed : candidates) {
             int sumLo = Integer.MAX_VALUE, sumHi = Integer.MIN_VALUE;
@@ -20,7 +22,10 @@ class Solution {
                 diffLo = Math.min(diffLo, diffs[i]);
                 diffHi = Math.max(diffHi, diffs[i]);
             }
-            best = Math.min(best, Math.max(sumHi - sumLo, diffHi - diffLo));
+            int sumSpread = sumHi - sumLo;
+            int diffSpread = diffHi - diffLo;
+            int widest = Math.max(sumSpread, diffSpread);
+            best = Math.min(best, widest);
         }
         return best;
     }
