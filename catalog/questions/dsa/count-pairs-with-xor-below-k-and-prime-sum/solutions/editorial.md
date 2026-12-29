@@ -12,7 +12,7 @@ The picture below walks the fourth example, one pair at a time. Watch the sum 13
 
 This is correct, since no pair is skipped. But both times 13 came up, the division started again from 2.
 
-The largest inputs have 2,000 numbers, which make about 2 million pairs. With sums that reach 1,998, one test needs almost 14 million divisions. That is O(n² × √S) time, where S is the largest sum, and O(1) space.
+The largest inputs have 2,000 numbers, which make about 2 million pairs. On one large input, with sums up to 1,998, the pairs need almost 14 million divisions between them. That is O(n² × √S) time, where S is the largest sum, and O(1) space.
 
 ## Check every pair with a prime table
 
