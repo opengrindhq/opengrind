@@ -1,10 +1,12 @@
-You have an array `nums` of even length `n`, and an integer `k`. Every value in `nums` is between 0 and `k`.
+You have an array `nums` of even length and an integer `k`. Every value in `nums` is between 0 and `k`.
 
-Pair the elements from the outside in: the first with the last, the second with the second-to-last, and so on. That gives `n / 2` pairs. The gap of a pair is the absolute difference between its two elements.
+The elements are paired from the outside in: the first with the last, the second with the second-to-last, and so on. The gap of a pair is the absolute difference between its two values.
 
-In one change you may replace any single element with any integer from 0 to `k`, inclusive.
+<figure data-figure="question"></figure>
 
-Make as few changes as possible, possibly none, so that every pair has the same gap. In other words, there must be one number `X` such that every pair has gap exactly `X`. Return the fewest changes you need.
+In one change you may replace any one element with any integer from 0 to `k`.
+
+Return the fewest changes, possibly none, that give every pair the same gap. You may choose which gap that is.
 
 ## Constraints
 
