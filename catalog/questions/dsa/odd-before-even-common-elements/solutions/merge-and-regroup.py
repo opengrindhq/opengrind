@@ -10,10 +10,11 @@ def common_odd_then_even(list1, list2):
             a = a.next
         else:
             b = b.next
-    ordered = [v for v in kept if v % 2 == 1] + [v for v in kept if v % 2 == 0]
     dummy = ListNode(0, None)
     tail = dummy
-    for v in ordered:
-        tail.next = ListNode(v, None)
-        tail = tail.next
+    for want in (1, 0):
+        for v in kept:
+            if v % 2 == want:
+                tail.next = ListNode(v, None)
+                tail = tail.next
     return dummy.next
