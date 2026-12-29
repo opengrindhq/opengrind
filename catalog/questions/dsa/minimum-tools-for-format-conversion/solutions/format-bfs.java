@@ -6,8 +6,8 @@ class Solution {
         for (int i = 0; i < tools.size(); i++)
             for (String fmt : tools.get(i)) holders.computeIfAbsent(fmt, k -> new ArrayList<>()).add(i);
         // For each format reached: the format before it and the tool that reached it.
-        Map<String, String> prevFormat = new HashMap<>();
-        Map<String, Integer> viaTool = new HashMap<>();
+        Map<String, String> reached = new HashMap<>();
+        Map<String, Integer> via = new HashMap<>();
         Set<String> known = new HashSet<>();
         known.add(source);
         boolean[] used = new boolean[tools.size()];
@@ -20,17 +20,17 @@ class Solution {
                 used[i] = true;
                 for (String nxt : tools.get(i)) {
                     if (known.add(nxt)) {
-                        prevFormat.put(nxt, cur);
-                        viaTool.put(nxt, i);
+                        reached.put(nxt, cur);
+                        via.put(nxt, i);
                         queue.add(nxt);
                     }
                 }
             }
         }
         String fmt = target;
-        while (viaTool.containsKey(fmt)) {
-            path.add(viaTool.get(fmt));
-            fmt = prevFormat.get(fmt);
+        while (via.containsKey(fmt)) {
+            path.add(via.get(fmt));
+            fmt = reached.get(fmt);
         }
         Collections.reverse(path);
         return path;

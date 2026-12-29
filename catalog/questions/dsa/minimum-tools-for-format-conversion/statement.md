@@ -1,10 +1,17 @@
-You have a set of file conversion tools. Each tool lists some file formats, and it can convert a file between any two of the formats it lists. Tools can be chained: the output of one tool is the input of the next.
+You have a list of file conversion tools. Tool `i` lists some file formats in `tools[i]`, and can convert a file between any two of them, in either direction.
 
-Given the tools, a source format and a target format, return the indices of the fewest tools that convert a file from the source format to the target format. List the indices in the order the tools are used. Tool indices start at 0. Each tool is used at most once in your answer. If the source and target are the same format, return an empty list. The target can always be reached from the source. If several answers use the fewest tools, any one of them is accepted.
+Tools can be chained: the output of one is the input of the next.
+
+<figure data-figure="question"></figure>
+
+Return the fewest tools that convert a file from `source` to `target`, as a list of their indices in the order they are used. Indices start at 0.
+
+- If `source` and `target` are the same format, return an empty list.
+- If several answers use the fewest tools, any one of them is accepted.
 
 ## Constraints
 
 - `1 <= tools.length <= 10^4`
-- Each tool lists `1` to `20` formats. A format may be listed more than once.
-- Each format is a name of `1` to `10` letters or digits.
-- `source` and `target` are format names, and the target can be reached from the source.
+- Each tool lists 1 to 20 formats. A format may be listed more than once.
+- Each format is a name of 1 to 10 letters or digits.
+- `target` can always be reached from `source`.
