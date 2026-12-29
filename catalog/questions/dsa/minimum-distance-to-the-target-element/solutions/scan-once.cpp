@@ -10,7 +10,8 @@ public:
         int best = INT_MAX;
         for (int i = 0; i < (int)nums.size(); i++) {
             if (nums[i] == target) {
-                best = min(best, abs(i - start));
+                int distance = abs(i - start);
+                best = min(best, distance);
             }
         }
         return best;

@@ -8,7 +8,8 @@ function getMinDistance(nums, target, start) {
     let best = Infinity;
     for (let i = 0; i < nums.length; i++) {
         if (nums[i] === target) {
-            best = Math.min(best, Math.abs(i - start));
+            const distance = Math.abs(i - start);
+            best = Math.min(best, distance);
         }
     }
     return best;
