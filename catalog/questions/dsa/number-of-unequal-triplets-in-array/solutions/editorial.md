@@ -36,7 +36,7 @@ A new group of size `c` can join anything built from earlier groups. Each earlie
 
 Every good triple uses three different groups, and one of them is taken last. The triple is added at that moment, from the pair its other two positions made earlier. So each one is counted exactly once, whatever order the groups come in.
 
-The order inside a step matters. Update `three` first, then `two`, then `one`. If `one` goes up first, the group joins itself. On `nums = [1, 1, 1]` that mistake returns 27, but the answer is 0.
+The order inside a step matters. Update `three` first, then `two`, then `one`. In the reverse order, with `one` first, the group joins itself. On `nums = [1, 1, 1]` that mistake returns 27, but the answer is 0.
 
 Skipping the first-and-last comparison is the slip in the slower approach. On `nums = [1, 2, 1]` it returns 1, but the answer is 0.
 
