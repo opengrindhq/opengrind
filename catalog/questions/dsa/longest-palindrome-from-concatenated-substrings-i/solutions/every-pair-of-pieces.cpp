@@ -5,7 +5,7 @@ class Solution {
 public:
     int longestPalindrome(string s, string t) {
         // Every piece of s, the empty one included, is joined with every piece of t, the empty one included.
-        int best = 0;
+        string longest;
         int n = s.size(), m = t.size();
         for (int i = 0; i <= n; i++) {
             for (int j = i; j <= n; j++) {
@@ -13,12 +13,12 @@ public:
                 for (int k = 0; k <= m; k++) {
                     for (int l = k; l <= m; l++) {
                         string word = first + t.substr(k, l - k);
-                        if ((int)word.size() > best && isPalindrome(word)) best = word.size();
+                        if (word.size() > longest.size() && isPalindrome(word)) longest = word;
                     }
                 }
             }
         }
-        return best;
+        return longest.length();
     }
 
 private:
