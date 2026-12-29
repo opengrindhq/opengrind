@@ -5,25 +5,31 @@ class Solution {
 public:
     vector<int> countPaths(int w, int h, int a, int b) {
         const long long mod = 1000000007LL;
-        vector<vector<long long>> ways(w, vector<long long>(h, 0)), back(w, vector<long long>(h, 0));
+        // ways[x][y]: paths from (0, 0) to (x, y)
+        vector<vector<long long>> ways(w, vector<long long>(h, 0));
         ways[0][0] = 1;
         for (int x = 1; x < w; x++) {
             for (int y = 0; y < h; y++) {
-                long long total = 0;
-                for (int py = y - 1; py <= y + 1; py++)
-                    if (py >= 0 && py < h) total += ways[x - 1][py];
-                ways[x][y] = total % mod;
+                long long fromBelow = y > 0 ? ways[x - 1][y - 1] : 0;
+                long long fromSame = ways[x - 1][y];
+                long long fromAbove = y + 1 < h ? ways[x - 1][y + 1] : 0;
+                ways[x][y] = (fromBelow + fromSame + fromAbove) % mod;
             }
         }
+        // back[col][row]: paths from (col, row) to (w - 1, 0)
+        vector<vector<long long>> back(w, vector<long long>(h, 0));
         back[w - 1][0] = 1;
-        for (int x = w - 2; x >= 0; x--) {
-            for (int y = 0; y < h; y++) {
-                long long total = 0;
-                for (int ny = y - 1; ny <= y + 1; ny++)
-                    if (ny >= 0 && ny < h) total += back[x + 1][ny];
-                back[x][y] = total % mod;
+        for (int col = w - 2; col >= 0; col--) {
+            for (int row = 0; row < h; row++) {
+                long long toBelow = row > 0 ? back[col + 1][row - 1] : 0;
+                long long toSame = back[col + 1][row];
+                long long toAbove = row + 1 < h ? back[col + 1][row + 1] : 0;
+                back[col][row] = (toBelow + toSame + toAbove) % mod;
             }
         }
-        return {(int)ways[w - 1][0], (int)(ways[a][b] * back[a][b] % mod)};
+        long long arriving = ways[a][b];
+        long long leaving = back[a][b];
+        long long through = arriving * leaving % mod;  // any way in joins any way out
+        return {(int)ways[w - 1][0], (int)through};
     }
 };
