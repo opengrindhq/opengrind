@@ -4,7 +4,12 @@ def minimize_the_difference(mat: list[list[int]], target: int) -> int:
     for row in mat:
         next_reachable = 0
         for value in set(row):
-            next_reachable |= reachable << value
+            moved = reachable << value  # every total so far, with this value added
+            next_reachable |= moved
         reachable = next_reachable
-    totals = [t for t in range(reachable.bit_length()) if reachable >> t & 1]
-    return min(abs(target - t) for t in totals)
+    best = float("inf")
+    for total in range(reachable.bit_length()):
+        if reachable >> total & 1:
+            gap = abs(target - total)
+            best = min(best, gap)
+    return best
