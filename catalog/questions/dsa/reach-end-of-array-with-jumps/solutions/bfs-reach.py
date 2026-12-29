@@ -5,13 +5,16 @@ def can_reach_end(cells: list[bool], m: int) -> bool:
     n = len(cells)
     seen = [False] * n
     seen[0] = True
-    queue = deque([0])
-    while queue:
-        i = queue.popleft()
+    waiting = deque([0])
+    while waiting:
+        i = waiting.popleft()
         if i == n - 1:
             return True
-        for j in (i + 1, i - 1, i + m):
+        right = i + 1
+        left = i - 1
+        jump = i + m
+        for j in (right, left, jump):
             if 0 <= j < n and cells[j] and not seen[j]:
                 seen[j] = True
-                queue.append(j)
+                waiting.append(j)
     return False

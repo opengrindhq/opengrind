@@ -8,17 +8,19 @@ public:
         int n = cells.size();
         vector<bool> seen(n, false);
         seen[0] = true;
-        queue<int> q;
-        q.push(0);
-        while (!q.empty()) {
-            int i = q.front();
-            q.pop();
+        queue<int> waiting;
+        waiting.push(0);
+        while (!waiting.empty()) {
+            int i = waiting.front();
+            waiting.pop();
             if (i == n - 1) return true;
-            int next[3] = {i + 1, i - 1, i + m};
-            for (int j : next) {
+            int right = i + 1;
+            int left = i - 1;
+            int jump = i + m;
+            for (int j : {right, left, jump}) {
                 if (j >= 0 && j < n && cells[j] && !seen[j]) {
                     seen[j] = true;
-                    q.push(j);
+                    waiting.push(j);
                 }
             }
         }

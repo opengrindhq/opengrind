@@ -3,16 +3,18 @@ class Solution {
         int n = cells.length;
         boolean[] seen = new boolean[n];
         seen[0] = true;
-        ArrayDeque<Integer> queue = new ArrayDeque<>();
-        queue.add(0);
-        while (!queue.isEmpty()) {
-            int i = queue.poll();
+        ArrayDeque<Integer> waiting = new ArrayDeque<>();
+        waiting.add(0);
+        while (!waiting.isEmpty()) {
+            int i = waiting.poll();
             if (i == n - 1) return true;
-            int[] next = {i + 1, i - 1, i + m};
-            for (int j : next) {
+            int right = i + 1;
+            int left = i - 1;
+            int jump = i + m;
+            for (int j : new int[]{right, left, jump}) {
                 if (j >= 0 && j < n && cells[j] && !seen[j]) {
                     seen[j] = true;
-                    queue.add(j);
+                    waiting.add(j);
                 }
             }
         }
