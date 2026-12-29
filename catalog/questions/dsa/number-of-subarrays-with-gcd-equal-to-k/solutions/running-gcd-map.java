@@ -5,10 +5,12 @@ class Solution {
         for (int x : nums) {
             Map<Integer, Integer> next = new HashMap<>();
             for (Map.Entry<Integer, Integer> e : running.entrySet()) {
-                next.merge(gcd(e.getKey(), x), e.getValue(), Integer::sum);
+                int h = gcd(e.getKey(), x);
+                next.merge(h, e.getValue(), Integer::sum);
             }
             next.merge(x, 1, Integer::sum);
-            total += next.getOrDefault(k, 0);
+            int hits = next.getOrDefault(k, 0);
+            total += hits;
             running = next;
         }
         return total;

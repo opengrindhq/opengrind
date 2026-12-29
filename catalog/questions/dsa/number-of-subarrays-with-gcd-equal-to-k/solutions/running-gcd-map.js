@@ -14,7 +14,8 @@ function countSubarraysWithGcd(nums, k) {
       next.set(h, (next.get(h) || 0) + count);
     }
     next.set(x, (next.get(x) || 0) + 1);
-    total += next.get(k) || 0;
+    const hits = next.get(k) || 0;
+    total += hits;
     running = next;
   }
   return total;

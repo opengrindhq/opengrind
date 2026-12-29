@@ -11,13 +11,12 @@ public:
             int x = nums[i];
             map<int, int> next;
             for (map<int, int>::iterator it = running.begin(); it != running.end(); ++it) {
-                next[gcdOf(it->first, x)] += it->second;
+                int h = gcdOf(it->first, x);
+                next[h] += it->second;
             }
             next[x] += 1;
-            map<int, int>::iterator hit = next.find(k);
-            if (hit != next.end()) {
-                total += hit->second;
-            }
+            int hits = next.count(k) ? next[k] : 0;
+            total += hits;
             running = next;
         }
         return total;
