@@ -1,8 +1,10 @@
 You are given a grid `mat` with `m` rows and `n` columns. Every cell holds a 0 or a 1.
 
-One press chooses a single cell. The press flips that cell and every cell that shares an edge with it. A flip turns a 1 into a 0 and a 0 into a 1. Neighbours that fall off the edge of the grid are simply skipped.
+A press picks one cell. It flips that cell and every cell that shares an edge with it: up, down, left and right. A flip turns a 1 into a 0, and a 0 into a 1. A neighbour that would be off the grid is skipped.
 
-Return the fewest presses that leave every cell at 0. If no sequence of presses can do that, return -1. A grid that is already all zeros needs 0 presses.
+<figure data-figure="question"></figure>
+
+Return the fewest presses that leave every cell at 0. If no presses can do that, return -1. A grid of all zeros needs 0 presses.
 
 ## Constraints
 
