@@ -8,6 +8,7 @@ def tokenize(text: str, delimiters: str) -> list[str]:
         j = i
         while j < n and text[j] not in delimiters:
             j += 1
-        tokens.append(text[i:j])
+        token = text[i:j]
+        tokens.append(token)
         i = j
     return tokens

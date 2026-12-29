@@ -11,7 +11,8 @@ function tokenize(text, delimiters) {
         while (j < n && !delimiters.includes(text[j])) {
             j++;
         }
-        tokens.push(text.slice(i, j));
+        const token = text.slice(i, j);
+        tokens.push(token);
         i = j;
     }
     return tokens;
