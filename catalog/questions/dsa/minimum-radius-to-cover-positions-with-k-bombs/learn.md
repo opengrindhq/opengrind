@@ -24,7 +24,7 @@ If one power hits every enemy, any bigger power does too, from the same spots. S
 
 - **Standing the bomb on the leftmost enemy.** Ask: "Who does the left half of that blast hit?" Let them run `enemy-center-trap`, where it gives 3 and not 2.
 - **Walking the enemies in the order given.** Ask: "What if the first enemy in the list is the furthest right?" Let them run `falling-row`, where it gives 0 and not 2.
-- **Cutting the line at its widest gaps.** Ask: "Which gaps would you cut when they are nearly all as wide?" Let them run `example-1`, where it gives 4 and not 3.
+- **Cutting the line at its widest gaps.** Ask: "Which gap would you cut when two are equally wide?" Let them run `example-1`, where it gives 4 and not 3.
 - **Accepting only exactly k bombs.** Ask: "Is it a problem if one bomb is left over?" Let them run `example-2`, where it gives 8 and not 0.
 - **Missing an enemy at the very edge of a blast.** Ask: "Is an enemy exactly the power away from the bomb hit?" Let them run `example-3`, where leaving it out gives 11 and not 10.
 - **Moving the upper end past a power that works.** Ask: "Could the power you just tried be the answer?" Let them run `example-3`, where it gives 9 and not 10.
