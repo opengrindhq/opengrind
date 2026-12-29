@@ -8,7 +8,7 @@ Before writing that, ask how large the answer can get.
 
 ### Two moves are always enough
 
-Say the rook is in neither the queen's row nor her column. Then it can reach her in two ways: up or down first, or sideways first. The picture below shows both on the third example. Watch what happens when the bishop gets in the way.
+Say the rook is in neither the queen's row nor her column. Then it can reach her in two ways: up or down first, or sideways first. The picture below shows both on the fourth example. Watch what happens when the bishop gets in the way.
 
 <figure data-figure="two-routes"></figure>
 
@@ -34,7 +34,7 @@ The picture below checks all three on the first example.
 
 For the row and column, the bishop is in the way when it is on the same line and its position is between the other two. The diagonal needs the same two checks for the rook. Its row must be between the bishop's and the queen's. It must also be on that diagonal, so the line from the bishop to the rook has the same slope as the line from the bishop to the queen.
 
-The code compares the two slopes by multiplying: `(a - c) * (f - d) == (b - d) * (e - c)`. A slope is rows divided by columns, and multiplying avoids dividing by zero. The fourth example has a rook in the way:
+The code compares the two slopes by multiplying: `(a - c) * (f - d) == (b - d) * (e - c)`. A slope is rows divided by columns, and multiplying avoids dividing by zero. On the fourth example, the rook is in the way:
 
 <figure data-figure="line-blocked"></figure>
 
