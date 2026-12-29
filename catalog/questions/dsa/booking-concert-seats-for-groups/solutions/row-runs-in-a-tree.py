@@ -29,7 +29,8 @@ class ConcertHall:
 
     def first_fit(self, node: int, lo: int, hi: int, k: int, limit: int) -> int:
         # The smallest row in lo..hi, at most limit, with k empty seats in a run. Returns -1 if there is none.
-        if lo > limit or self.best[node] < k:
+        longest = self.best[node]
+        if lo > limit or longest < k:
             return -1
         if lo == hi:
             return lo
