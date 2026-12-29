@@ -2,10 +2,11 @@ class Solution {
     public int minHealth(int[] damage, int armor) {
         long total = 0;
         int biggest = 0;
-        for (int d : damage) {
-            total += d;
-            biggest = Math.max(biggest, d);
+        for (int hit : damage) {
+            total += hit;
+            biggest = Math.max(biggest, hit);
         }
-        return (int)(total - Math.min(armor, biggest) + 1);
+        int saved = Math.min(armor, biggest);
+        return (int)(total - saved + 1);
     }
 }
