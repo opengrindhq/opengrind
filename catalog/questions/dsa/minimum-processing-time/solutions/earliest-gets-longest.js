@@ -6,9 +6,14 @@
 function minProcessingTime(processorTime, tasks) {
     const starts = [...processorTime].sort((a, b) => a - b);
     const longestFirst = [...tasks].sort((a, b) => b - a);
-    let best = 0;
+    let latest = 0;
     for (let i = 0; i < starts.length; i++) {
-        best = Math.max(best, starts[i] + longestFirst[4 * i]);
+        const freeAt = starts[i];
+        // Each processor's group is the next four tasks, and the first of them is its longest.
+        const first = 4 * i;
+        const longest = longestFirst[first];
+        const finish = freeAt + longest;
+        latest = Math.max(latest, finish);
     }
-    return best;
+    return latest;
 }
