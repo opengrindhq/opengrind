@@ -1,15 +1,16 @@
 def move_kth_from_end(head: ListNode, k: int) -> ListNode:
-    lead = head
-    for _ in range(k):
-        lead = lead.next
-    prev = None
     trail = head
-    while lead is not None:
+    prev = None  # the node before trail: the first node has none
+    lead = head
+    for gap in range(1, k + 1):  # gap is how many links lead is ahead of trail
         lead = lead.next
+    while lead is not None:  # all three move, so the gap stays the same
         prev = trail
         trail = trail.next
-    if prev is None:
+        lead = lead.next
+    if prev is None:  # trail never moved: the k-th node from the end is already first
         return head
     prev.next = trail.next
     trail.next = head
-    return trail
+    head = trail
+    return head

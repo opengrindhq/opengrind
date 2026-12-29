@@ -1,6 +1,10 @@
-You are handed a chain of nodes, where each node holds a value and points to the following node, plus a number `k`. Start from the tail and count backwards: the tail is 1 step back, the node before it is 2 steps back, and so on. Take the node that is `k` steps back, detach it, and make it the new first node. The remaining nodes keep their relative order. Return the head of the rearranged chain.
+You are given `head`, the first node of a singly linked list, and an integer `k`. Move the node that is `k` places from the end to the front of the list. The last node is 1 place from the end.
 
-A valid `k` is always supplied.
+<figure data-figure="question"></figure>
+
+All the other nodes keep their order. Return the first node of the changed list. If the node to move is already first, the list stays as it is.
+
+Values can repeat, so go by a node's place, not its value.
 
 ## Constraints
 
