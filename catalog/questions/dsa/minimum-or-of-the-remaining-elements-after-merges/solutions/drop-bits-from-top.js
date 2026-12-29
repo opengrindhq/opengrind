@@ -7,17 +7,17 @@ function minOrAfterOperations(nums, k) {
     const n = nums.length;
     // Fewest merges that leave every value using only allowed bits; a piece closes as soon as its AND fits.
     const fits = (allowed) => {
-        let segments = 0;
+        let pieces = 0;
         let cur = -1; // all bits set
         for (const x of nums) {
             cur &= x;
             if ((cur & ~allowed) === 0) {
-                segments++;
+                pieces++;
                 cur = -1;
             }
         }
-        if (segments === 0) return false;
-        return n - segments <= k;
+        if (pieces === 0) return false;
+        return n - pieces <= k;
     };
     let ans = 2 ** 30 - 1;
     for (let bit = 29; bit >= 0; bit--) {

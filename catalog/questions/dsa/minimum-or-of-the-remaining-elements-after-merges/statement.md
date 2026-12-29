@@ -1,6 +1,8 @@
-You get an array `nums` and a number `k`. In one merge, pick two neighbouring values, `nums[i]` and `nums[i + 1]`, and replace them with a single value: their bitwise AND. You may make at most `k` merges.
+You get an array `nums` and a number `k`. In one merge, you pick two neighbouring values and replace them with a single value: their bitwise AND. You may make at most `k` merges, and a merged value can be merged again.
 
-Return the smallest possible bitwise OR of the values left after the merges.
+Return the smallest possible bitwise OR of the values left at the end.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
