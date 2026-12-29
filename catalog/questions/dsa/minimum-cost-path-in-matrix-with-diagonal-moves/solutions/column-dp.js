@@ -1,17 +1,19 @@
 function minPathCost(grid) {
     const n = grid.length, m = grid[0].length;
-    let best = new Array(n).fill(Infinity);
+    const unreached = Infinity; // no path gets to this cell
+    // best[r] is the cheapest cost of a path from the start to row r of the current column.
+    let best = new Array(n).fill(unreached);
     best[n - 1] = grid[n - 1][0];
     for (let c = 1; c < m; c++) {
-        const next = new Array(n).fill(Infinity);
+        const before = best; // the costs of the column before
+        best = new Array(n).fill(unreached);
         for (let r = 0; r < n; r++) {
-            let cheapest = Infinity;
-            for (let pr = r - 1; pr <= r + 1; pr++) {
-                if (pr >= 0 && pr < n) cheapest = Math.min(cheapest, best[pr]);
-            }
-            next[r] = cheapest + grid[r][c];
+            const up = r - 1, down = r + 1;
+            let cheapest = before[r]; // the cheapest way to a cell that can move into this one
+            if (up >= 0) cheapest = Math.min(cheapest, before[up]);
+            if (down < n) cheapest = Math.min(cheapest, before[down]);
+            best[r] = cheapest + grid[r][c];
         }
-        best = next;
     }
     return best[n - 1];
 }

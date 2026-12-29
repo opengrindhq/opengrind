@@ -1,20 +1,22 @@
 class Solution {
     public int minPathCost(int[][] grid) {
         int n = grid.length, m = grid[0].length;
-        final int INF = 1000000000;
+        final int unreached = 1000000000; // no path gets to this cell
+        // best[r] is the cheapest cost of a path from the start to row r of the current column.
         int[] best = new int[n];
-        Arrays.fill(best, INF);
+        Arrays.fill(best, unreached);
         best[n - 1] = grid[n - 1][0];
         for (int c = 1; c < m; c++) {
-            int[] next = new int[n];
+            int[] before = best; // the costs of the column before
+            best = new int[n];
+            Arrays.fill(best, unreached);
             for (int r = 0; r < n; r++) {
-                int cheapest = INF;
-                for (int pr = r - 1; pr <= r + 1; pr++) {
-                    if (pr >= 0 && pr < n) cheapest = Math.min(cheapest, best[pr]);
-                }
-                next[r] = cheapest < INF ? cheapest + grid[r][c] : INF;
+                int up = r - 1, down = r + 1;
+                int cheapest = before[r]; // the cheapest way to a cell that can move into this one
+                if (up >= 0) cheapest = Math.min(cheapest, before[up]);
+                if (down < n) cheapest = Math.min(cheapest, before[down]);
+                if (cheapest < unreached) best[r] = cheapest + grid[r][c];
             }
-            best = next;
         }
         return best[n - 1];
     }
