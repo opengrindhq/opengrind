@@ -24,7 +24,7 @@ Choose only when every count is final. Then read the string from the front and r
 - **Replacing the best on a tie.** Ask which of two tied characters should stay. Let them run `two-letters-tie`.
 - **Choosing while still counting.** Ask whether the first to reach a count is the first to appear. Let them run `example-4`.
 - **Reading the counts in character order.** Ask what order an array of counts is in, and what order the question cares about. Let them run `distinct-letters`.
-- **Treating upper and lower case as one letter.** Ask how many different characters the string holds. Let them run `case-trap`.
+- **Treating upper and lower case as one letter.** Ask how many different characters the string holds. Let them run `case-late`.
 
 ## Prerequisites
 
