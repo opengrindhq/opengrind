@@ -28,7 +28,7 @@ If a target works, every lower target works too, because the same pieces still r
 - **Asking the count for exactly k + 1 pieces.** Ask what to do with a spare piece. Let them run `increasing`, where the first count that makes too many sends the search the wrong way.
 - **Sharing the total evenly.** Ask: "Can a cut always fall where the even share needs it?" Let them run `skewed-tail`, where the even share is 28 and the answer is 7.
 - **Setting the top of the range to the biggest chunk.** Ask: "Can the answer be more than one chunk?" Let them run `example-1`, where the answer 5 is above every chunk.
-- **Rounding the middle down.** Ask what `mid` is when the range holds two targets. Let them run `example-1`, where the loop never ends.
+- **Rounding the middle down.** Ask what the middle is when the range holds two targets. Let them run `example-1`, where the loop never ends.
 
 ## Prerequisites
 
