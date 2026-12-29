@@ -3,7 +3,7 @@ def max_sum(nums: list[int]) -> int:
     best = -1
     for x in nums:
         digit, rest = 0, x
-        while rest:
+        while rest > 0:
             digit = max(digit, rest % 10)
             rest //= 10
         partner = biggest[digit]
