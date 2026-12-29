@@ -6,9 +6,13 @@ class Solution {
 public:
     int firstUnique(vector<int>& nums) {
         unordered_map<int, int> counts;
-        for (int x : nums) counts[x]++;
-        for (int x : nums) {
-            if (counts[x] == 1) return x;
+        for (int value : nums) {
+            int count = counts[value] + 1;
+            counts[value] = count;
+        }
+        for (int value : nums) {  // the list again, to keep its order
+            int count = counts[value];
+            if (count == 1) return value;
         }
         return -1;
     }
