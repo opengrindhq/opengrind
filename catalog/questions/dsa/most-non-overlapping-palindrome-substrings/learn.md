@@ -17,7 +17,7 @@ The palindrome that ends first leaves the most string free, so taking it never c
 7. Show `fill` at its start. Which cell holds the piece just inside another? So which row do we fill first?
 8. Step through `fill`. Stop where both ends match but the cell turns red. What went wrong inside?
 9. Show `scan` at its start. What do all the pieces in one column share?
-10. Step to the first piece taken. Someone made another choice of pieces. What happens if we swap our piece in for their first one?
+10. Step to the first piece taken. Someone made another choice of pieces. What happens if we swap our piece in for their first one? Show `swap`.
 11. Why are the crossed-out pieces gone for good?
 12. Which starts are worth looking at in a column? What sets the earliest one, and what sets the latest?
 
@@ -27,7 +27,7 @@ The palindrome that ends first leaves the most string free, so taking it never c
 - **Letting pieces overlap.** Checking only that a piece ends after the last one, not that it starts after it. Ask which letters cec and the whole word share. Let them run `example-1`.
 - **A start one place too late.** The piece is then one letter too short. Ask how many letters lie from start to end, counting both. Let them run `short-palindromes-only`.
 - **Filling the top row first.** The inside of a long piece is not settled yet when it is looked up, so the piece is missed. Ask which row the inside is in. Let them run `example-1`.
-- **Swapping start and end in the lookup.** That reads the empty half of the grid. Ask which half holds real pieces. Let them run `example-2`.
+- **Swapping start and end when reading a column.** That reads the empty half of the grid. Ask which half holds real pieces. Let them run `example-2`.
 
 ## Prerequisites
 

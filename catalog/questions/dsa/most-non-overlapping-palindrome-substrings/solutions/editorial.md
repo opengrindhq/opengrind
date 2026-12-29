@@ -42,7 +42,11 @@ Taking `aa` at the front crosses out every later piece that shares a letter with
 
 ### Why this gives the most
 
-Take any best choice of pieces and look at the one that ends first. Our first piece ends at the same place or earlier. Swap the two. Nothing new overlaps, because ours ends no later, and the count is the same.
+Take any best choice of pieces and look at the one that ends first. Our first piece ends at the same place or earlier. So we can swap the two, as the picture below does on the second example.
+
+<figure data-figure="swap"></figure>
+
+Nothing new overlaps, because ours ends no later, and the count is the same.
 
 So some best choice starts with our piece. The same argument then holds for the string after it, and so on to the end. Picking by where things end is called interval scheduling, a greedy method.
 
