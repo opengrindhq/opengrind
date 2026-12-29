@@ -8,7 +8,8 @@ public:
         for (int q : queries) flip[q] ^= 1;
         int total = 0;
         for (int v = 1; v <= n; v++) {
-            value[v] = value[v / 2] ^ flip[v];
+            int parent = v / 2;
+            value[v] = value[parent] ^ flip[v];
             total += value[v];
         }
         return total;

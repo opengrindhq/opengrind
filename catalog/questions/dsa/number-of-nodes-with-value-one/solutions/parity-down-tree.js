@@ -4,7 +4,8 @@ function countOnes(n, queries) {
     for (const q of queries) flip[q] ^= 1;
     let total = 0;
     for (let v = 1; v <= n; v++) {
-        value[v] = value[Math.floor(v / 2)] ^ flip[v];
+        const parent = Math.floor(v / 2);
+        value[v] = value[parent] ^ flip[v];
         total += value[v];
     }
     return total;

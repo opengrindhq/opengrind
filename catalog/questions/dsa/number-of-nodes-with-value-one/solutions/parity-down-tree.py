@@ -5,6 +5,7 @@ def count_ones(n: int, queries: list[int]) -> int:
     value = [0] * (n + 1)
     total = 0
     for v in range(1, n + 1):
-        value[v] = value[v // 2] ^ flip[v]
+        parent = v // 2
+        value[v] = value[parent] ^ flip[v]
         total += value[v]
     return total
