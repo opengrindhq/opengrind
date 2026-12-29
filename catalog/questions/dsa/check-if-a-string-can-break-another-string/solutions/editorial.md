@@ -6,7 +6,7 @@ But the order itself doesn't matter, only who sits opposite whom. Take one direc
 
 So search for a partner, one letter at a time. Several may do. Take the earliest one that is late enough, because a later letter may be needed for a harder place.
 
-The picture below runs this on the fourth example. It first asks whether `s1` breaks `s2`, then the other way round. Watch the `f`: no letter of `s1` can go opposite it.
+The picture below runs this on the fourth example. It first asks whether `s1` breaks `s2`, then the other way round. Watch the `f`: no letter of `s1` can go opposite it. Then each letter of `s1` fills a whole row of the grid with looks.
 
 <figure data-figure="match-each"></figure>
 
@@ -28,7 +28,7 @@ One walk checks both directions. The answer is `true` if at least one is still p
 
 If a string is never behind, the sorted order is itself a rearrangement that breaks the other. That half is easy.
 
-The other half needs a reason. The strings are behind in sorted order, but could a cleverer arrangement still work? No, and the picture below shows why on `cat` and `dog`. Each grid holds every possible pair for one direction.
+The other half needs a reason. Suppose a sorted string is behind at one position. Could a cleverer arrangement still work? No, and the picture below shows why on `cat` and `dog`. Each grid holds every possible pair for one direction.
 
 <figure data-figure="one-short"></figure>
 
