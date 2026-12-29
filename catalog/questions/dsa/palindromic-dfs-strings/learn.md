@@ -13,12 +13,12 @@ Write each node after its children. Then a node's string is the block of the lin
 3. In a chain of 100,000 nodes, how many times is the deepest letter read?
 4. Look at the string of node 0. Where in it are the strings of nodes 1 and 2?
 5. So how many strings do we need to write down? Where does a node stand, compared with its children?
-6. Show `fill-line`, then step through it. Why does the child with the highest number go in first?
+6. Show `fill-line`, then step through it. Why is the child with the highest number written into the line first?
 7. Where does a node's block end? What tells you where it starts? Show `blocks`, then step through it.
 8. Now we have many blocks of one line. Where would you stand in a block to check whether it is a palindrome?
 9. Where is the middle of a block of two letters? What could we add to the line so that it has one?
 10. Show `scan` up to index 5. Which letters around index 5 did we already know about?
-11. Step on to index 6. Why is there nothing left to compare?
+11. Step on to index 6. Why do we know its radius before comparing anything?
 12. Which one number tells you whether a node's block is a palindrome? Show `lookup`, then step through it.
 
 ## Traps
