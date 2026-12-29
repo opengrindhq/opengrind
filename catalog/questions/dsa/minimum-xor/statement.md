@@ -1,6 +1,12 @@
-Given an array `nums` of N integers, find the smallest XOR value over all pairs of different positions in the array, and return it. Only the value is needed, not the pair.
+You are given a list of integers, `nums`.
 
-Two different positions may hold the same number, and then their XOR is 0.
+The XOR of two numbers compares them in binary, one place at a time. The result has a 1 in each place where they differ, and a 0 where they are the same. Most languages write it `a ^ b`.
+
+<figure data-figure="question"></figure>
+
+Take every pair of numbers at two different positions in `nums`. Return the smallest XOR that any pair gives. Return only that value, not the pair.
+
+The same number may appear at two positions. That pair counts, and its XOR is 0.
 
 ## Constraints
 

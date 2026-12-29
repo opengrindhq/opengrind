@@ -8,9 +8,15 @@ public:
     int minXor(vector<int>& nums) {
         vector<int> ordered = nums;
         sort(ordered.begin(), ordered.end());
+        int n = ordered.size();
         int best = INT_MAX;
-        for (size_t i = 0; i + 1 < ordered.size(); i++) {
-            best = min(best, ordered[i] ^ ordered[i + 1]);
+        for (int i = 0; i < n - 1; i++) {
+            int low = ordered[i];
+            int high = ordered[i + 1];
+            int value = low ^ high;
+            if (value < best) {
+                best = value;
+            }
         }
         return best;
     }
