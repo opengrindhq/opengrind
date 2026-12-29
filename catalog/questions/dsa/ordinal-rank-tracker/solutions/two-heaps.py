@@ -28,16 +28,19 @@ class _Best:
 
 class SORTracker:
     def __init__(self):
-        # top holds the best places returned so far, with the worst of them on top.
+        # top holds the best k places after k queries, with the worst of them on top.
         # rest holds every other place, with the best of them on top.
         self.top = []
         self.rest = []
 
     def add(self, name: str, score: int) -> None:
+        # The new place joins the best side, and the worst place there crosses to the rest.
         heapq.heappush(self.top, _Worst(name, score))
-        heapq.heappush(self.rest, _Best(heapq.heappop(self.top)))
+        moved = heapq.heappop(self.top)
+        heapq.heappush(self.rest, _Best(moved))
 
     def get(self) -> str:
-        item = heapq.heappop(self.rest).item
-        heapq.heappush(self.top, item)
+        # The best of the rest crosses to the best side, which now ends at the position asked for.
+        best = heapq.heappop(self.rest).item
+        heapq.heappush(self.top, best)
         return self.top[0].name
