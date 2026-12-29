@@ -10,12 +10,12 @@ public:
         int n = (len + 1) / 2;
         vector<long long> nums(n, 0);
         string ops;
-        for (int i = 0; i < len; i++) {
-            if (i % 2 == 0) nums[i / 2] = expression[i] - '0';
-            else ops.push_back(expression[i]);
+        for (int c = 0; c < len; c++) {
+            if (c % 2 == 0) nums[c / 2] = expression[c] - '0';
+            else ops.push_back(expression[c]);
         }
         vector<vector<long long>> lo(n, vector<long long>(n, 0)), hi = lo;
-        for (int i = 0; i < n; i++) lo[i][i] = hi[i][i] = nums[i];
+        for (int d = 0; d < n; d++) lo[d][d] = hi[d][d] = nums[d];
         for (int size = 2; size <= n; size++) {
             for (int i = 0; i + size <= n; i++) {
                 int j = i + size - 1;
@@ -24,14 +24,20 @@ public:
                     long long aLo = lo[i][k], aHi = hi[i][k];
                     long long bLo = lo[k + 1][j], bHi = hi[k + 1][j];
                     char op = ops[k];
-                    vector<long long> c;
-                    if (op == '+') c = {aLo + bLo, aHi + bHi};
-                    else if (op == '-') c = {aLo - bHi, aHi - bLo};
-                    else c = {aLo * bLo, aLo * bHi, aHi * bLo, aHi * bHi};
-                    for (long long v : c) {
-                        low = min(low, v);
-                        high = max(high, v);
+                    long long least, most;
+                    if (op == '+') {
+                        least = aLo + bLo;
+                        most = aHi + bHi;
+                    } else if (op == '-') {
+                        least = aLo - bHi;
+                        most = aHi - bLo;
+                    } else {
+                        auto products = minmax({aLo * bLo, aLo * bHi, aHi * bLo, aHi * bHi});
+                        least = products.first;
+                        most = products.second;
                     }
+                    low = min(low, least);
+                    high = max(high, most);
                 }
                 lo[i][j] = low;
                 hi[i][j] = high;
