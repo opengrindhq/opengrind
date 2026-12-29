@@ -8,14 +8,24 @@ public:
         set<int> distinct(nums.begin(), nums.end());
         vector<long long> counts(31, 0);
         for (int value : distinct) {
-            counts[__builtin_popcount(value)]++;
+            int ones = __builtin_popcount(value);
+            counts[ones]++;
+        }
+        // Only the groups that hold a value can make a pair.
+        vector<int> groups;
+        for (int ones = 0; ones < 31; ones++) {
+            if (counts[ones] > 0) {
+                groups.push_back(ones);
+            }
         }
         long long total = 0;
-        for (int a = 0; a < 31; a++) {
-            for (int b = 0; b < 31; b++) {
+        for (int a : groups) {
+            for (int b : groups) {
                 // The OR and AND of two values together carry the same 1 bits as the two values themselves.
-                if (a + b >= k) {
-                    total += counts[a] * counts[b];
+                int score = a + b;
+                long long pairs = counts[a] * counts[b];
+                if (score >= k) {
+                    total += pairs;
                 }
             }
         }
