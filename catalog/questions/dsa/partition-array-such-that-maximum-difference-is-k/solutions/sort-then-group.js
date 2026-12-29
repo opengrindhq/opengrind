@@ -1,10 +1,11 @@
 function partitionArray(nums, k) {
-  const sorted = [...nums].sort((a, b) => a - b);
+  const ordered = [...nums].sort((a, b) => a - b);
   let groups = 0;
-  let start = 0;
+  let start = 0; // the first number of the open group, which is its smallest
   let open = false;
-  for (const x of sorted) {
-    if (!open || x - start > k) {
+  for (const x of ordered) {
+    const gap = x - start;
+    if (!open || gap > k) {
       groups++;
       start = x;
       open = true;
