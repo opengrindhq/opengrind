@@ -14,6 +14,7 @@ public:
         int log = 1;
         while ((1 << log) < n) log++;
         vector<int> depth(n, 0), parent(n, 0), order;
+        // cnt[v][w] is how many edges of weight w lie between the root and v.
         vector<array<int, 27>> cnt(n);
         vector<char> seen(n, 0);
         seen[0] = 1;
@@ -30,23 +31,26 @@ public:
                 order.push_back(u);
             }
         }
+        // up[j][v] is the node 2^j edges above v. A jump past the root stays on the root.
         vector<vector<int>> up(log, vector<int>(n));
         up[0] = parent;
         for (int j = 1; j < log; j++)
             for (int v = 0; v < n; v++) up[j][v] = up[j - 1][up[j - 1][v]];
 
-        auto lca = [&](int a, int b) {
-            if (depth[a] < depth[b]) swap(a, b);
-            int diff = depth[a] - depth[b];
-            for (int j = 0; diff; j++, diff >>= 1)
-                if (diff & 1) a = up[j][a];
-            if (a == b) return a;
-            for (int j = log - 1; j >= 0; j--)
-                if (up[j][a] != up[j][b]) {
-                    a = up[j][a];
-                    b = up[j][b];
+        auto lca = [&](int x, int y) {
+            if (depth[x] < depth[y]) swap(x, y);
+            int gap = depth[x] - depth[y];
+            for (int j = 0; gap; j++, gap >>= 1)
+                if (gap & 1) x = up[j][x];
+            if (x == y) return x;
+            for (int j = log - 1; j >= 0; j--) {
+                int toX = up[j][x], toY = up[j][y];
+                if (toX != toY) {
+                    x = toX;
+                    y = toY;
                 }
-            return up[0][a];
+            }
+            return parent[x];
         };
 
         vector<int> answers;
@@ -55,9 +59,13 @@ public:
             int top = lca(a, b);
             int length = depth[a] + depth[b] - 2 * depth[top];
             int best = 0;
-            for (int w = 1; w <= 26; w++)
-                best = max(best, cnt[a][w] + cnt[b][w] - 2 * cnt[top][w]);
-            answers.push_back(length - best);
+            for (int w = 1; w <= 26; w++) {
+                // The edges above the top node are in both cnt[a] and cnt[b], so cnt[top] is taken away twice.
+                int onPath = cnt[a][w] + cnt[b][w] - 2 * cnt[top][w];
+                best = max(best, onPath);
+            }
+            int changes = length - best;
+            answers.push_back(changes);
         }
         return answers;
     }
