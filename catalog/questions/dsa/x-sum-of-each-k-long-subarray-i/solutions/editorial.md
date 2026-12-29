@@ -34,7 +34,7 @@ The order follows the statement's own rule for "more frequent". So every value p
 
 Three slips break it:
 
-- **Leaving ties to chance.** Ordering by count alone keeps tied values in whatever order they were met. On `[20, 10, 30]` with `k = 3` and `x = 1`, that keeps 20, but the answer is 30.
+- **Leaving ties to chance.** Ordering by count alone leaves tied values in an order the rule does not set. In Python it is the order they were met. On `[20, 10, 30]` with `k = 3` and `x = 1`, that keeps 20, but the answer is 30.
 - **Adding each kept value once.** In the first window of the first example, that gives 5 + 1 = 6. The answer is 12.
 - **Always reading `x` places.** The window `[4, 4, 9]` has only two different values. With `x = 3`, stop after two places, and the answer is 17.
 
