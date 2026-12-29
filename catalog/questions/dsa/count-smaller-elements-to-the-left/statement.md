@@ -1,4 +1,10 @@
-You are given an array `arr` of distinct integers and an index `k`, counting positions from 0. Return the number of elements to the left of index `k` (positions before `k`) whose value is strictly smaller than `arr[k]`.
+You are given a list `arr` of distinct integers and a position `k`. Positions count from 0.
+
+Return how many of the values before position `k` are strictly smaller than `arr[k]`. Values after position `k` are not counted, even when they are smaller. If `k` is 0, there is nothing before it, so the answer is 0.
+
+The picture below shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
