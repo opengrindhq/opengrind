@@ -9,6 +9,8 @@ def max_boxes(boxes: list[int], warehouse: list[int]) -> int:
     boxes = sorted(boxes)
     placed = 0
     for cap in caps:
-        if placed < len(boxes) and boxes[placed] <= cap:
-            placed += 1
+        if placed < len(boxes):
+            box = boxes[placed]  # the smallest box left
+            if box <= cap:
+                placed += 1
     return placed

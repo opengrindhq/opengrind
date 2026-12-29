@@ -11,8 +11,11 @@ class Solution {
         Arrays.sort(sortedBoxes);
         int placed = 0;
         for (int cap : caps) {
-            if (placed < sortedBoxes.length && sortedBoxes[placed] <= cap) {
-                placed++;
+            if (placed < sortedBoxes.length) {
+                int box = sortedBoxes[placed];  // the smallest box left
+                if (box <= cap) {
+                    placed++;
+                }
             }
         }
         return placed;
