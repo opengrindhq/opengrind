@@ -18,7 +18,10 @@ def maximum_good(statements: list[list[int]]) -> int:
         for i in range(n):
             if group >> i & 1:
                 # A good person's claims must all hold for this group.
-                if says_good[i] & ~group or says_bad[i] & group:
+                praised, accused = says_good[i], says_bad[i]
+                # Called good but left out of the group, or called bad but let into it.
+                left_out, let_in = praised & ~group, accused & group
+                if left_out or let_in:
                     ok = False
                     break
         if ok:

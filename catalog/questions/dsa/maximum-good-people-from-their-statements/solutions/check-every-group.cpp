@@ -21,7 +21,10 @@ public:
             for (int i = 0; i < n && ok; i++) {
                 if (group >> i & 1) {
                     // A good person's claims must all hold for this group.
-                    if ((saysGood[i] & ~group) || (saysBad[i] & group)) ok = false;
+                    int praised = saysGood[i], accused = saysBad[i];
+                    int leftOut = praised & ~group;  // called good, but not in the group
+                    int letIn = accused & group;  // called bad, but in the group
+                    if (leftOut || letIn) ok = false;
                 }
             }
             if (ok) best = size;
