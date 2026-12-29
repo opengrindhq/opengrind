@@ -10,7 +10,7 @@ The picture below runs this on the fourth example. Watch the totals under the gr
 
 It is correct, because every block larger than the answer is tested. If no block of side 2 or more passes, a single cell gives 1.
 
-But it repeats work. Blocks overlap, so the same cells are added again and again. A block of side `k` has `k²` cells. On a 50 by 50 grid the blocks hold about 11 million cells in all. That is O(m · n · min(m, n)³) time, and O(min(m, n)) space for one block's totals.
+But it repeats work. Blocks overlap, so the same cells are added again and again. A block of side `k` has `k²` cells. On a 50 by 50 grid the blocks hold about 11.5 million cells in all. That is O(m · n · min(m, n)³) time, and O(min(m, n)) space for one block's totals.
 
 ## Check each size from the largest down
 
