@@ -5,9 +5,12 @@ class Solution {
         for (int i = 0; i < n; i++) pos[arr[i]] = i;
         int best = 1, run = 1;
         for (int v = 2; v <= n; v++) {
-            run = pos[v - 1] < pos[v] ? run + 1 : 1;
+            int before = pos[v - 1];
+            int here = pos[v];
+            run = before < here ? run + 1 : 1;
             best = Math.max(best, run);
         }
-        return n - best;
+        int moves = n - best;
+        return moves;
     }
 }

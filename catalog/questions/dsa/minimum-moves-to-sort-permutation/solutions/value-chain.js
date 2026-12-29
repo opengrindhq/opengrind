@@ -4,8 +4,11 @@ function minMoves(arr) {
     for (let i = 0; i < n; i++) pos[arr[i]] = i;
     let best = 1, run = 1;
     for (let v = 2; v <= n; v++) {
-        run = pos[v - 1] < pos[v] ? run + 1 : 1;
+        const before = pos[v - 1];
+        const here = pos[v];
+        run = before < here ? run + 1 : 1;
         best = Math.max(best, run);
     }
-    return n - best;
+    const moves = n - best;
+    return moves;
 }
