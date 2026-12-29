@@ -14,7 +14,7 @@ Now the game. After a pick, what counts is the trip plus everything still to com
 
 C is the longest first trip, at 4 moves, but it ends in 9. Opening with B takes 3 moves and ends in 10.
 
-This is correct, because every order is tried and each player answers as well as they can. But 15 pawns have about 1.3 trillion orders. The time is O(n × n!), and the recursion is `n` deep, so the space is O(n) beside the trips.
+This is correct, because every order is tried and each player answers as well as they can. But 15 pawns have about 1.3 trillion orders. The time is O(n × n!). The recursion is `n` deep, and each level keeps its own list of the pawns left, so the space is O(n²). The trips fit in that too.
 
 ## Table over pawn sets and knight cells
 
@@ -32,7 +32,7 @@ In the picture below, watch one row at a time. Each new entry adds a trip to an 
 
 ### Why it's correct
 
-With no pawns left, nothing is still to come, so the first row is 0. Every other entry tries each pawn the player can take, and adds the exact score of what follows. So it is exact too, and so is the last one.
+With no pawns left, nothing is still to come, so the first row is 0. Every other entry tries each pawn the player can take, and adds the trip to the exact score of what follows. Then it keeps the total that player would pick. So it is exact too, and so is the last one.
 
 Two slips give a wrong total. If Ben also takes the largest, `trap-spread` gives 17 instead of 14. If every trip is measured from the start instead of the knight's current cell, the last example gives 8 instead of 10.
 

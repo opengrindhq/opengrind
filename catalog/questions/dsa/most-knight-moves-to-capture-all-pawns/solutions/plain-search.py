@@ -1,25 +1,30 @@
+from collections import deque
+
 MOVES = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)]
-# Cell (x, y) has the number x * 50 + y. JUMPS[a] lists the cells one knight move from cell a.
-JUMPS = [[(x + dx) * 50 + y + dy for dx, dy in MOVES if 0 <= x + dx < 50 and 0 <= y + dy < 50]
-         for x in range(50) for y in range(50)]
 
 
-def knight_distances(start, cells):
-    """The fewest knight moves from start to each of cells: a breadth-first search, one round for each move."""
+def knight_distances(start):
+    # The fewest knight moves from start to every cell: a breadth-first search over the board.
     dist = {start: 0}
-    ring, before, moves = {start}, set(), 0
-    while len(dist) < len(cells):
-        # A move changes the colour of the knight's cell, so it leads to the next round or back to the one before.
-        ring, before, moves = {b for a in ring for b in JUMPS[a]} - before, ring, moves + 1
-        dist.update((b, moves) for b in cells if b in ring)
-    return [dist[b] for b in cells]
+    queue = deque([start])
+    while queue:
+        x, y = queue.popleft()
+        for dx, dy in MOVES:
+            nx, ny = x + dx, y + dy
+            if 0 <= nx < 50 and 0 <= ny < 50 and (nx, ny) not in dist:
+                dist[(nx, ny)] = dist[(x, y)] + 1
+                queue.append((nx, ny))
+    return dist
 
 
 def max_moves(kx, ky, positions):
     # Cell 0 is the knight's start, cell j is the j-th pawn. cost[a][b]: the fewest moves from a to b.
-    cells = [kx * 50 + ky] + [x * 50 + y for x, y in positions]
+    cells = [(kx, ky)] + [(x, y) for x, y in positions]
     n = len(positions)
-    cost = [knight_distances(a, cells) for a in cells]
+    cost = []
+    for a in cells:
+        dist = knight_distances(a)
+        cost.append([dist[b] for b in cells])
 
     # The total of the rest of the game, with the pawns in left still standing and the knight at pos.
     def play(left, pos):
