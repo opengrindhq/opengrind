@@ -2,8 +2,8 @@ def can_convert_string(s, t, k):
     if len(s) != len(t):
         return False
     needed = [0] * 26  # needed[d] counts the positions that must shift by exactly d
-    for a, b in zip(s, t):
-        d = (ord(b) - ord(a)) % 26
+    for i in range(len(s)):
+        d = (ord(t[i]) - ord(s[i])) % 26
         if d:
             needed[d] += 1
     for d in range(1, 26):
