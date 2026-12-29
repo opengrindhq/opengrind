@@ -22,7 +22,7 @@ Every move costs exactly one. So if all strings one move away are taken before a
 ## Traps
 
 - **Letting every jump through.** Ask: "Which two letters does a jump have to compare?" Let them run `jump-blocked-trap`: without the rule it gives 1, not 2.
-- **Returning the first way found by going deep.** Ask: "Does the first way have to be the shortest?" On `example-1` it gives 4, not 2.
+- **Returning the first way found by going deep.** Ask: "Does the first way have to be the shortest?" Trying the left jump first, then the left slide, the right slide and the right jump, it gives 4 on `example-1`, not 2.
 - **Counting only how far the slot has to travel.** On `example-2` the slot starts and ends in the same place, but the letters must swap. The answer is 3, not 0.
 - **Forgetting the strings already reached.** Every move can be undone. Without a memory, and without comparing the letter counts first, `example-3` never ends.
 
