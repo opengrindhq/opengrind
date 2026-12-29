@@ -1,8 +1,10 @@
 A query is a pair `[l, r]`. It stands for the array of every whole number from `l` to `r`, both included.
 
-In one operation, pick two different elements of the array. Divide each of them by 4 and round down, then put both results back in their places. A 0 stays 0.
+One operation picks two different elements of the array. Each of them is divided by 4 and rounded down, and the results go back in their places. A 0 stays 0.
 
-For each query, find the fewest operations that turn every element of its array into 0. Return the sum of those counts over all queries.
+<figure data-figure="question"></figure>
+
+For each query, find the fewest operations that turn every element of its array into 0. Return the sum of these counts over all the queries.
 
 ## Constraints
 
