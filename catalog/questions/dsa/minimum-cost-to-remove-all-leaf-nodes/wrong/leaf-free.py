@@ -11,10 +11,14 @@ def min_leaf_cut(root):
             if child is not None:
                 stack.append(child)
     cost = {}
-    for node in reversed(order):
-        total = 0
-        for child in (node.left, node.right):
-            if child is not None:
-                total += min(child.val, cost.get(id(child), 0))
-        cost[id(node)] = total
+    for parent in reversed(order):
+        cost[id(parent)] = 0
+        for child in (parent.left, parent.right):
+            if child is None:
+                continue
+            so_far = cost[id(parent)]
+            below = cost[id(child)]
+            price = min(child.val, below)
+            total = so_far + price
+            cost[id(parent)] = total
     return cost[id(root)]

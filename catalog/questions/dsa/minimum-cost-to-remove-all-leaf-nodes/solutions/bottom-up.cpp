@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <climits>
 #include <unordered_map>
 #include <vector>
 using namespace std;
@@ -18,15 +19,18 @@ public:
         }
         unordered_map<TreeNode*, int> cost;
         for (int i = (int)order.size() - 1; i >= 0; i--) {
-            TreeNode* node = order[i];
-            int total = 0;
-            TreeNode* kids[2] = {node->left, node->right};
-            for (TreeNode* child : kids) {
+            TreeNode* parent = order[i];
+            cost[parent] = 0;
+            TreeNode* children[2] = {parent->left, parent->right};
+            for (TreeNode* child : children) {
                 if (!child) continue;
-                if (!child->left && !child->right) total += child->val;
-                else total += min(child->val, cost[child]);
+                int soFar = cost[parent];
+                bool leaf = !child->left && !child->right;
+                int below = leaf ? INT_MAX : cost[child];
+                int price = min(child->val, below);
+                int total = soFar + price;
+                cost[parent] = total;
             }
-            cost[node] = total;
         }
         return cost[root];
     }
