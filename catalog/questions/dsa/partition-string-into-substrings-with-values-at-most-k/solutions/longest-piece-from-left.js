@@ -4,16 +4,21 @@
  * @return {number}
  */
 function minimumPartition(s, k) {
+    const n = s.length;
     let pieces = 0;
     let i = 0;
-    while (i < s.length) {
+    while (i < n) {
         let value = 0;
         let j = i;
-        while (j < s.length && value * 10 + (s.charCodeAt(j) - 48) <= k) {
-            value = value * 10 + (s.charCodeAt(j) - 48);
+        // Grow the piece while its value stays at most k. One more digit always makes it bigger.
+        while (j < n) {
+            const digit = s.charCodeAt(j) - 48;
+            const longer = value * 10 + digit;
+            if (longer > k) break;
+            value = longer;
             j++;
         }
-        if (j === i) return -1;
+        if (j === i) return -1; // this digit alone is above k
         pieces++;
         i = j;
     }
