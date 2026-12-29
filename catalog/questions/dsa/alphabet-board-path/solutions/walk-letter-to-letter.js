@@ -8,10 +8,12 @@ function alphabetBoardPath(target) {
     for (const ch of target) {
         const i = ch.charCodeAt(0) - 97;
         const tr = Math.floor(i / 5), tc = i % 5;
-        const vert = (tr > r ? "D" : "U").repeat(Math.abs(tr - r));
-        const horiz = (tc > c ? "R" : "L").repeat(Math.abs(tc - c));
+        const rows = Math.abs(tr - r), cols = Math.abs(tc - c);
+        const vert = (tr > r ? "D" : "U").repeat(rows);
+        const horiz = (tc > c ? "R" : "L").repeat(cols);
         // z is alone in the sixth row under the first column, so reach its column before going down.
-        out.push(tr === 5 ? horiz + vert : vert + horiz, "!");
+        const route = tr === 5 ? horiz + vert : vert + horiz;
+        out.push(route + "!");
         r = tr;
         c = tc;
     }

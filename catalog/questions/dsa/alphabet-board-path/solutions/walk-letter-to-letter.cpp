@@ -10,11 +10,12 @@ public:
         for (char ch : target) {
             int i = ch - 'a';
             int tr = i / 5, tc = i % 5;
-            string vert(abs(tr - r), tr > r ? 'D' : 'U');
-            string horiz(abs(tc - c), tc > c ? 'R' : 'L');
+            int rows = abs(tr - r), cols = abs(tc - c);
+            string vert(rows, tr > r ? 'D' : 'U');
+            string horiz(cols, tc > c ? 'R' : 'L');
             // z is alone in the sixth row under the first column, so reach its column before going down.
-            out += (tr == 5) ? horiz + vert : vert + horiz;
-            out.push_back('!');
+            string route = tr == 5 ? horiz + vert : vert + horiz;
+            out += route + '!';
             r = tr;
             c = tc;
         }
