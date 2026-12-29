@@ -21,10 +21,12 @@ def minimum_total_price(n: int, edges: list[list[int]], price: list[int], trips:
         while v is not None:
             count[v] += 1
             v = back[v]
-    total = sum(count[v] * price[v] for v in range(n))
+    cost = [count[v] * price[v] for v in range(n)]
+    total = sum(cost)
     halved = [False] * n
-    for v in sorted(range(n), key=lambda v: -count[v] * price[v]):
+    for v in sorted(range(n), key=lambda v: -cost[v]):
         if not any(halved[w] for w in adj[v]):
             halved[v] = True
-            total -= count[v] * price[v] // 2
+            saved = cost[v] // 2
+            total -= saved
     return total

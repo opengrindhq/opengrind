@@ -25,6 +25,8 @@ class Solution {
             }
             for (int v = t[1]; v != -1; v = back[v]) count[v]++;
         }
+        long[] cost = new long[n];
+        for (int v = 0; v < n; v++) cost[v] = count[v] * price[v];
         // Root the tree at 0 and visit children before parents.
         int[] parent = new int[n];
         Arrays.fill(parent, -1);
@@ -45,20 +47,22 @@ class Solution {
                 }
             }
         }
-        // keep[u]: least total for u's subtree when u is not halved. halved[u]: the same when u is halved.
-        long[] keep = new long[n];
+        // full[u]: least total for u's subtree when u pays full price. halved[u]: the same when u is halved.
+        long[] full = new long[n];
         long[] halved = new long[n];
         for (int i = n - 1; i >= 0; i--) {
             int u = order[i];
-            keep[u] = count[u] * price[u];
-            halved[u] = count[u] * price[u] / 2;
+            long atFull = cost[u], atHalf = cost[u] / 2;
             for (int w : adj.get(u)) {
                 if (w != parent[u]) {
-                    keep[u] += Math.min(keep[w], halved[w]);
-                    halved[u] += keep[w];
+                    long cheaper = Math.min(full[w], halved[w]);
+                    atFull += cheaper;
+                    atHalf += full[w];
                 }
             }
+            full[u] = atFull;
+            halved[u] = atHalf;
         }
-        return (int) Math.min(keep[0], halved[0]);
+        return (int) Math.min(full[0], halved[0]);
     }
 }
