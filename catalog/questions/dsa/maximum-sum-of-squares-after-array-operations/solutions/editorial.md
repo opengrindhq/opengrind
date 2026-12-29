@@ -6,7 +6,7 @@ Write the two numbers in binary, one above the other. AND and OR treat each colu
 
 <figure data-figure="one-move"></figure>
 
-Two facts come out of it. First, a move never changes how many 1s a column holds. Second, the larger number gains exactly what the smaller one loses, and that raises the sum of squares. If `x >= y` and we shift `d` from `y` to `x`, the sum of squares grows by `2d(x - y) + 2d²`, which is always positive.
+Two facts come out of it. First, a move never changes how many 1s a column holds. Second, the larger number gains exactly what the smaller one loses, and that raises the sum of squares. The larger number's square gains more than the smaller one's loses. If `x >= y` and we shift `d` from `y` to `x`, the sum of squares grows by `2d(x - y) + 2d²`, which is always positive.
 
 So we want the 1s in as few numbers as possible. Give the first value every 1 it can get, by moving it against each later value and keeping the OR in front. Then do the same for the second value with what is left, and so on for `k` values.
 
@@ -32,7 +32,12 @@ In code, `value` starts with every bit that appears at all. `leaving[c]` adds up
 
 No column can give a 1 to more chosen numbers than its count, or to more than `k`. The piles use as many as that limit allows.
 
-Now take any other way to share out the same 1s. Then some larger chosen number lacks a bit that a smaller one has. Handing that bit over raises the sum of squares, as we saw with one move. So any other arrangement can be improved, and the piles can't.
+Now take any other way to share out the same 1s. One of two things is true:
+
+- A number we didn't pick has a 1 in a column where a picked number has a 0. Give the 1 to the picked number, and the sum grows.
+- Some larger picked number lacks a bit that a smaller one has. Hand that bit over, and the sum of squares grows, as we saw with one move.
+
+So any other arrangement can be improved, and the piles can't.
 
 ### Two mistakes
 
