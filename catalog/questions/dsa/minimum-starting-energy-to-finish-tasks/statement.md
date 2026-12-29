@@ -1,8 +1,15 @@
-You are given `tasks`, where `tasks[i] = [actual_i, minimum_i]`.
+You have a list of `tasks` to finish, where `tasks[i] = [actual_i, minimum_i]`:
 
-Finishing task `i` costs `actual_i` units of energy. To start task `i`, your current energy must be at least `minimum_i`. For example, if a task is `[10, 12]` and you have 11 energy, you cannot start it. With 13 energy you can start it, and after finishing it you have 3 energy left.
+- `actual_i` is the energy you spend by doing task `i`.
+- `minimum_i` is the energy you must have to start it.
 
-You may do the tasks in any order. Return the least starting energy that lets you finish every task.
+For example, you can't start the task `[10, 12]` with 11 energy. With 13 you can, and you have 3 left when it is done.
+
+<figure data-figure="question"></figure>
+
+You do the tasks one at a time, in any order, and you never gain energy along the way.
+
+Return the least energy you can start with and still finish every task.
 
 ## Constraints
 
