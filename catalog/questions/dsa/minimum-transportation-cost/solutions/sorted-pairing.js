@@ -7,8 +7,11 @@ function minTransportCost(weights, categories) {
     zeros.sort((a, b) => a - b);
     ones.sort((a, b) => a - b);
     let total = 0;
-    for (let i = 0; i < zeros.length; i++) {
-        total += Math.max(zeros[i], ones[i]);
+    // The heaviest item left always sets a cost, so give it the heaviest partner left.
+    for (let i = zeros.length - 1; i >= 0; i--) {
+        const a = zeros[i], b = ones[i];
+        const cost = Math.max(a, b);
+        total += cost;
     }
     return total;
 }
