@@ -1,10 +1,12 @@
-You are given `n` points on a flat plane. Point `i` is at (`points[i][0]`, `points[i][1]`). No two points share the same coordinates.
+You are given `points`, a list of points on a flat plane. Each point is a pair `[x, y]` of integers, and no two points are the same.
 
-Return the fewest straight lines that together pass through every point. A line may pass through as many points as lie on it, and a point may be covered by a line that passes through no other point.
+<figure data-figure="question"></figure>
+
+Return the smallest number of straight lines that together pass through every point. A line may run in any direction. It may cover many points or just one, and two lines may cover the same point.
 
 ## Constraints
 
 - `1 <= points.length <= 10`
-- `points[i].length == 2`
-- `-10^4 <= points[i][0] <= 10^4` and `-10^4 <= points[i][1] <= 10^4`
-- All points are distinct.
+- Each `points[i]` holds exactly two integers, `x` and `y`.
+- `-10^4 <= x, y <= 10^4`
+- All the points are different.
