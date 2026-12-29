@@ -8,7 +8,7 @@ So start with one value alone. It can be left, halved, lowered by `k`, or both. 
 
 <figure data-figure="one-value"></figure>
 
-Halving first is better, because the subtraction then takes off all of `k`. But it isn't always allowed. In our example, halving the 9 first leaves 5, which is below 6. Then the only order is to subtract first, for 3 and then 2. So the code keeps the smaller of the orders that are allowed.
+Halving first never ends higher, because the subtraction then takes off all of `k`. But it isn't always allowed. With 9 and 5, where `k` is 6, halving the 9 first leaves 5, which is below 6. Then the only order is to subtract first, for 3 and then 2. So the code keeps the smaller of the orders that are allowed.
 
 Each value now has at most four options. Try each option for the first value, and with it every option for the next. The picture below lists every way for 9 and 5. Look at the orange rows at the end.
 
