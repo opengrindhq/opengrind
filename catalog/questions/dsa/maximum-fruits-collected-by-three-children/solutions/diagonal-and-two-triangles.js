@@ -4,14 +4,15 @@
  */
 function maxCollectedFruits(fruits) {
     const n = fruits.length;
-    let total = 0;
-    for (let i = 0; i < n; i++) total += fruits[i][i];
-    total += bestAboveDiagonal(fruits);
+    let diagonal = 0;
+    for (let i = 0; i < n; i++) diagonal += fruits[i][i];
+    const above = bestAboveDiagonal(fruits);
     const transposed = Array.from({ length: n }, () => new Array(n).fill(0));
     for (let i = 0; i < n; i++) {
         for (let j = 0; j < n; j++) transposed[j][i] = fruits[i][j];
     }
-    total += bestAboveDiagonal(transposed);
+    const below = bestAboveDiagonal(transposed);
+    const total = diagonal + above + below;
     return total;
 }
 
@@ -26,7 +27,8 @@ function bestAboveDiagonal(grid) {
             let reach = best[col - 1];
             if (best[col] > reach) reach = best[col];
             if (col + 1 < n && best[col + 1] > reach) reach = best[col + 1];
-            if (reach >= 0) current[col] = reach + grid[row][col];
+            const collected = reach >= 0 ? reach + grid[row][col] : unreachable;
+            current[col] = collected;
         }
         best = current;
     }

@@ -1,10 +1,13 @@
 def max_collected_fruits(fruits: list) -> int:
     # Wrong on purpose: the other two children may also enter the diagonal rooms the first child has emptied.
     n = len(fruits)
-    total = sum(fruits[i][i] for i in range(n))
-    total += _best_with_diagonal(fruits)
+    diagonal = 0
+    for i in range(n):
+        diagonal += fruits[i][i]
+    above = _best_with_diagonal(fruits)
     transposed = [list(column) for column in zip(*fruits)]
-    total += _best_with_diagonal(transposed)
+    below = _best_with_diagonal(transposed)
+    total = diagonal + above + below
     return total
 
 
@@ -22,7 +25,7 @@ def _best_with_diagonal(grid):
                 reach = best[col]
             if col + 1 < n and best[col + 1] > reach:
                 reach = best[col + 1]
-            if reach >= 0:
-                current[col] = reach + line[col]
+            collected = reach + line[col] if reach >= 0 else unreachable
+            current[col] = collected
         best = current
     return max(best)
