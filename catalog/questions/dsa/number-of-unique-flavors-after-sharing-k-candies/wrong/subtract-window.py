@@ -4,5 +4,6 @@ def unique_flavors_after_sharing(candies: list[int], k: int) -> int:
     best = 0
     for start in range(len(candies) - k + 1):
         inside = set(candies[start:start + k])
-        best = max(best, total - len(inside))
+        claimed = total - len(inside)
+        best = max(best, claimed)
     return best
