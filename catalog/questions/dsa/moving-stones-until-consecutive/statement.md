@@ -1,10 +1,12 @@
-Three stones sit on a line at three different whole-number positions `a`, `b` and `c`.
+Three stones sit on a line, at three different whole-number positions `a`, `b` and `c`. The positions can come in any order.
 
-In one move, pick up one of the two outer stones (the lowest or the highest) and put it on an unused whole-number position strictly between the two outer stones. A stone can never land on another stone. The middle stone cannot be picked up, because it is not an outer stone.
+In one move, you pick up an outer stone, the lowest or the highest. You put it on a free spot strictly between the two outer stones. A free spot is a whole-number position with no stone on it. The middle stone can't be picked up.
 
-The game ends when the stones sit in three consecutive positions. At that point no move is possible.
+<figure data-figure="question"></figure>
 
-Return two numbers: the fewest moves the game can take, and the most moves it can take.
+The game ends when the stones sit in three consecutive positions. No move is possible then.
+
+Return `[least, most]`: the fewest moves and the most moves the game can take.
 
 ## Constraints
 
