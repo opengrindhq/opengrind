@@ -1,12 +1,14 @@
-You get a string `s` and one lowercase letter `c`. Find how many contiguous pieces of `s` begin with `c` and also finish with `c`.
+You get a string `s` and a lowercase letter `c`. Count the substrings of `s` that start with `c` and end with `c`.
 
-A substring is a run of consecutive characters from `s`. A single character counts as a substring that starts and ends with itself.
+A substring is one or more characters in a row from `s`. A single `c` counts, because it is both the first and the last character.
 
-Substrings are told apart by where they sit, so two pieces with the same text at different positions count separately. If `c` does not appear in `s`, the answer is 0.
+<figure data-figure="question"></figure>
 
-Return the count. The count can be bigger than a 32-bit integer.
+Substrings at different positions count separately, even when their text is the same. If `c` is not in `s`, the answer is 0.
+
+Return the count. It can be too big for a 32-bit integer.
 
 ## Constraints
 
 - `1 <= s.length <= 10^5`
-- `s` and `c` consist only of lowercase English letters.
+- `s` holds only lowercase English letters, and `c` is one lowercase English letter.
