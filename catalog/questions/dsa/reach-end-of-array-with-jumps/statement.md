@@ -1,4 +1,4 @@
-You stand on cell 0 of a row of cells. `cells[i]` is `true` if cell `i` is safe and `false` if it is an obstacle. Cell 0 is always safe.
+You stand on cell 0 of a row of cells. `cells[i]` is `true` if cell `i` is safe and `false` if it is an obstacle.
 
 From cell `i` you may move to one of three cells:
 
@@ -8,11 +8,11 @@ From cell `i` you may move to one of three cells:
 
 You may land only on safe cells, and never outside the row. You may land on the same cell more than once. A jump passes over the cells in between, so they can be obstacles.
 
+The picture shows the second example, with the three moves from cell 2.
+
 <figure data-figure="question"></figure>
 
 Return `true` if you can get to the last cell, and `false` if you can't. If the last cell is an obstacle, the answer is `false`.
-
-The picture shows the first example.
 
 ## Constraints
 
