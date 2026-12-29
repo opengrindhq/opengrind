@@ -1,47 +1,45 @@
-def _useless(m1: int, c1: int, m2: int, c2: int, m3: int, c3: int) -> bool:
-    # The middle line is never the minimum when the outer two lines cross before the middle one does.
-    return (c3 - c1) * (m1 - m2) <= (c2 - c1) * (m1 - m3)
-
-
 def min_partition_cost(positions: list[int], fees: list[int], k: int) -> int:
     n = len(positions)
-    INF = 1 << 62
+    INF = float("inf")
     prev = [INF] * (n + 1)  # prev[i]: cheapest split of the first i indexes into the groups so far
     prev[0] = 0
     best = INF
-    for _ in range(min(k, n)):
+    # A last group from s to a position x costs slopes[s] * x + icepts[s], plus x * x.
+    slopes = [-2 * p for p in positions]
+    icepts = [0] * n
+
+    def useless(a: int, b: int, c: int) -> bool:
+        # Line b is never the lowest when line c passes under line a no later than b does.
+        return (icepts[c] - icepts[a]) * (slopes[a] - slopes[b]) <= (icepts[b] - icepts[a]) * (slopes[a] - slopes[c])
+
+    for g in range(min(k, n)):
         cur = [INF] * (n + 1)
-        # Lines have strictly decreasing slopes. Lines before `head` are never the minimum again.
-        slopes: list[int] = []
-        icepts: list[int] = []
-        head = 0
+        starts: list[int] = []  # starts still worth keeping, in the order they take the lead
+        head = 0  # starts before head have been passed for good
         for i in range(1, n + 1):
             s = i - 1
             if prev[s] < INF:
-                slope = -2 * positions[s]
-                icept = prev[s] + fees[s] + positions[s] * positions[s]
+                icepts[s] = prev[s] + fees[s] + positions[s] * positions[s]
                 keep = True
-                if len(slopes) > head and slopes[-1] == slope:
-                    if icepts[-1] <= icept:
+                if len(starts) > head and slopes[starts[-1]] == slopes[s]:
+                    # Equal positions give parallel lines: only the lower one matters.
+                    if icepts[starts[-1]] <= icepts[s]:
                         keep = False
                     else:
-                        slopes.pop()
-                        icepts.pop()
+                        starts.pop()
                 if keep:
-                    while len(slopes) - head >= 2 and _useless(
-                        slopes[-2], icepts[-2], slopes[-1], icepts[-1], slope, icept
-                    ):
-                        slopes.pop()
-                        icepts.pop()
-                    slopes.append(slope)
-                    icepts.append(icept)
-            if len(slopes) > head:
+                    while len(starts) - head >= 2 and useless(starts[-2], starts[-1], s):
+                        starts.pop()
+                    starts.append(s)
+            if len(starts) > head:
                 x = positions[i - 1]
-                while len(slopes) - head >= 2 and (
-                    slopes[head + 1] * x + icepts[head + 1] <= slopes[head] * x + icepts[head]
+                while len(starts) - head >= 2 and (
+                    slopes[starts[head + 1]] * x + icepts[starts[head + 1]]
+                    <= slopes[starts[head]] * x + icepts[starts[head]]
                 ):
                     head += 1
-                cur[i] = slopes[head] * x + icepts[head] + x * x
+                start = starts[head]
+                cur[i] = slopes[start] * x + icepts[start] + x * x
         prev = cur
         best = min(best, prev[n])
     return best
