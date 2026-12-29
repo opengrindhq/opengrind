@@ -406,7 +406,7 @@ public class SpeechOutputTests
         driver.Stop();
         var started = Assert.IsType<PlaybackEvent.Started>(events.First());
         // Three 5 ms pieces make the cushion: the line starts within the lead, a tick and the tone's own 40 ms of silence.
-        Assert.True(started.At - asked < 0.15, $"started {started.At - asked} s after speak");
+        Budgets.WithinBudget(started.At - asked < 0.15, $"started {started.At - asked} s after speak");
     }
 
     [Fact]

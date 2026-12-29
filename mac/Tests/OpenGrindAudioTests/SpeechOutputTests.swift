@@ -484,7 +484,7 @@ private func chunks(_ texts: [String], gap: Duration = .zero) -> AsyncStream<Str
             return
         }
         // Three 5 ms pieces make the cushion: the line starts within the lead, a tick and the tone's own 40 ms of silence.
-        #expect(at - asked < 0.15, "started \(at - asked) s after speak")
+        withinBudget(at - asked < 0.15, "started \(at - asked) s after speak")
     }
 
     @Test func theSpeedIsLearnedFromTheSentencesMade() {
