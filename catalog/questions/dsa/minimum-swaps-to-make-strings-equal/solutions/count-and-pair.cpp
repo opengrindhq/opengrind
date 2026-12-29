@@ -7,15 +7,21 @@ public:
         int xOverY = 0;
         int yOverX = 0;
         for (size_t i = 0; i < s1.size(); i++) {
-            if (s1[i] == 'x' && s2[i] == 'y') {
+            char top = s1[i];
+            char bottom = s2[i];
+            if (top == 'x' && bottom == 'y') {
                 xOverY++;
-            } else if (s1[i] == 'y' && s2[i] == 'x') {
+            } else if (top == 'y' && bottom == 'x') {
                 yOverX++;
             }
         }
-        if ((xOverY + yOverX) % 2 != 0) {
+
+        int total = xOverY + yOverX;
+        if (total % 2 != 0) {
             return -1;
         }
-        return xOverY / 2 + yOverX / 2 + 2 * (xOverY % 2);
+        int pairSwaps = xOverY / 2 + yOverX / 2;
+        int leftoverSwaps = 2 * (xOverY % 2);
+        return pairSwaps + leftoverSwaps;
     }
 };
