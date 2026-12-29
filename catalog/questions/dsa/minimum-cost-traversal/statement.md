@@ -16,5 +16,5 @@ Return the smallest total you can pay.
 ## Constraints
 
 - `1 <= n <= 10^5`, where `n` is the length of both arrays
-- `1 <= a[i], b[i] <= 10^4`
-- `0 <= a_to_b, b_to_a <= 10^4`
+- `1 <= a[i], b[i] <= 10^4`, all integers
+- `0 <= a_to_b, b_to_a <= 10^4`, both integers

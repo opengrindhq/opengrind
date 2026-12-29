@@ -25,8 +25,8 @@ Two walks that stand on the same array at the same index have the same choices l
 - **Doing whatever is cheaper right now.** Ask: "What if the other array is cheap for a long stretch ahead?" Let them run `greedy-trap`.
 - **Mixing up the two switch costs.** Going into array a means coming from the other array. Ask which cost that is. Let them run `example-2`.
 - **Replacing one total before working out the other.** The second then reads a total that already includes this index. Let them run `example-1`.
-- **Returning only one of the totals.** The last pick can be on either array. Let them run `example-3`.
-- **Charging a switch at the start.** There is no pick before index 0. Let them run `single-equal`.
+- **Returning only one of the totals.** The last pick can be on either array. Let them run `example-3` and `example-2`.
+- **Charging a switch at the start.** There is no pick before index 0. Let them run `example-1` and `example-2`.
 
 ## Prerequisites
 

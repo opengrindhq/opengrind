@@ -4,7 +4,7 @@ Each index looks like a small choice: take the cheaper value. But a switch costs
 
 So start by trying everything. Call one full set of picks a walk. At each index, pick from `a`, then from `b`, and carry on to the end each time. Keep the smallest total.
 
-The picture below does this on the first example. Three indexes make eight walks. Each row of the table is one way to pick the first two values, and `paid so far` is what those two picks cost. At the last step, compare the red rows with the ones above them.
+The picture below does this on the first example. Three indexes make eight walks. Each row of the table is one way to pick the first two values, `now on` is the array you then stand on, and `paid so far` is what those two picks cost. At the last step, compare the red rows with the ones above them.
 
 <figure data-figure="every-walk"></figure>
 
