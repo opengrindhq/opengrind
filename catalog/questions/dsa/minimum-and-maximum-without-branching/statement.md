@@ -10,4 +10,3 @@ The tests check only the list you return, not how you made it, so keeping the ru
 
 - `1 <= a <= 10^9`
 - `1 <= b <= 10^9`
-- Up to 1000 test cases in one run, each one a separate call with one pair.
