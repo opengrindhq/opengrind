@@ -34,22 +34,37 @@ function minimumSum(grid) {
     };
 
     let best = 3 * rows * cols;
+    // Both cuts run the same way: three strips.
     for (let a = 1; a < rows; a++) {
         for (let b = a + 1; b < rows; b++) {
-            best = Math.min(best, box(0, a, 0, cols) + box(a, b, 0, cols) + box(b, rows, 0, cols));
+            const first = box(0, a, 0, cols);
+            const second = box(a, b, 0, cols);
+            const third = box(b, rows, 0, cols);
+            const rowStrips = first + second + third;
+            best = Math.min(best, rowStrips);
         }
     }
-    for (let a = 1; a < cols; a++) {
-        for (let b = a + 1; b < cols; b++) {
-            best = Math.min(best, box(0, rows, 0, a) + box(0, rows, a, b) + box(0, rows, b, cols));
+    for (let i = 1; i < cols; i++) {
+        for (let j = i + 1; j < cols; j++) {
+            const leftPart = box(0, rows, 0, i);
+            const midPart = box(0, rows, i, j);
+            const rightPart = box(0, rows, j, cols);
+            const columnStrips = leftPart + midPart + rightPart;
+            best = Math.min(best, columnStrips);
         }
     }
+    // One straight cut, and one side of it cut again the other way: a whole side and two quarters.
     for (let r = 1; r < rows; r++) {
+        const top = box(0, r, 0, cols), bottom = box(r, rows, 0, cols);
         for (let c = 1; c < cols; c++) {
-            best = Math.min(best, box(0, r, 0, cols) + box(r, rows, 0, c) + box(r, rows, c, cols));
-            best = Math.min(best, box(r, rows, 0, cols) + box(0, r, 0, c) + box(0, r, c, cols));
-            best = Math.min(best, box(0, rows, 0, c) + box(0, r, c, cols) + box(r, rows, c, cols));
-            best = Math.min(best, box(0, rows, c, cols) + box(0, r, 0, c) + box(r, rows, 0, c));
+            const topLeft = box(0, r, 0, c), topRight = box(0, r, c, cols);
+            const bottomLeft = box(r, rows, 0, c), bottomRight = box(r, rows, c, cols);
+            const left = box(0, rows, 0, c), right = box(0, rows, c, cols);
+            const keepTop = top + bottomLeft + bottomRight;
+            const keepBottom = bottom + topLeft + topRight;
+            const keepLeft = left + topRight + bottomRight;
+            const keepRight = right + topLeft + bottomLeft;
+            best = Math.min(best, keepTop, keepBottom, keepLeft, keepRight);
         }
     }
     return best;
