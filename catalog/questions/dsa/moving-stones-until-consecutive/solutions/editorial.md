@@ -34,6 +34,8 @@ That is fast enough here. But both answers can be read off the start, without pl
 
 ### One move, or two
 
+If `z - x` is 2, the stones are already in a row and the fewest is 0. Otherwise at least one move is needed.
+
 The two stones that stay are either `x` and `y`, or `y` and `z`. The picture below shows how close they can be. It draws `x` and `y`; the other pair works the same way.
 
 <figure data-figure="close-pair"></figure>
