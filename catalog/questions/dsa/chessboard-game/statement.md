@@ -1,8 +1,17 @@
-Picture a grid of squares with 15 columns and 15 rows. Label each square (x, y), where x and y each run from 1 to 15.
+A board has 15 columns and 15 rows. Square (x, y) is in column x and row y, and both run from 1 to 15.
 
-A counter starts on one square. Two players take turns, and the player who moves first is called First. On a turn, the counter moves to one of four squares relative to where it is now: change x by -2 and y by +1, or change x by -2 and y by -1, or change x by +1 and y by -2, or change x by -1 and y by -2. A move is legal only if the target square is still on the grid. A player who has no legal move loses.
+A counter starts on one square. Two players, First and Second, take turns moving it, and First goes first. The player to move picks one of four jumps:
 
-You receive two lists, xs and ys. Square i is (xs[i], ys[i]). Every square starts its own separate game, and First always moves first in each. For each square, return "First" if the player moving first can force a win, and "Second" if not. Return the answers in the same order as the input.
+- `x - 2` and `y + 1`
+- `x - 2` and `y - 1`
+- `x + 1` and `y - 2`
+- `x - 1` and `y - 2`
+
+<figure data-figure="question"></figure>
+
+A jump is legal only if it lands on the board. A player who has no legal jump loses.
+
+You get two lists, `xs` and `ys`. Each square (`xs[i]`, `ys[i]`) starts a separate game, and the same square may appear more than once. For each one, return `"First"` if First can win however Second plays, and `"Second"` if not. Keep the answers in the order of the input.
 
 ## Constraints
 
