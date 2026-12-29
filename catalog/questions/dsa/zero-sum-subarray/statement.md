@@ -1,6 +1,10 @@
-You get a list of integers, some positive and some negative. Determine if some block of neighbouring entries, holding at least one entry, has a total of exactly 0. A block of one entry counts, so a lone 0 is enough.
+You get a list of integers, `nums`. Each one can be positive, negative or 0, and values can repeat. Decide whether some block of neighbouring numbers adds up to exactly 0.
 
-Return true if such a block exists, otherwise return false.
+A block has at least one number, so a single 0 is enough. The whole list counts as a block too.
+
+Return true if there is such a block, otherwise return false.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
