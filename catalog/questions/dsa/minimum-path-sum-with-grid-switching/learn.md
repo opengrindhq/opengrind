@@ -26,7 +26,7 @@ A cell alone does not say enough: the grid you stand in decides what comes next.
 - **Allowing one switch only.** Ask whether you can come back to grid 1. Let them run `two-switches-needed`.
 - **Paying for the switch cell twice.** Ask what was already paid before the switch. Let them run `example-1`.
 - **Starting in grid 2 for free.** Ask what it costs to stand in grid 2 on the first cell. Let them run `example-3`.
-- **Treating a missing neighbour as 0.** Ask what is above the top row, and whether 0 would win the comparison. Let them run `single-column`.
+- **Treating a missing neighbour as 0.** Ask what is to the left of the first column, and whether 0 would win the comparison. Let them run `single-column`.
 
 ## Prerequisites
 

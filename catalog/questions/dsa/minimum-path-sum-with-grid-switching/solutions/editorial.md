@@ -39,4 +39,4 @@ The start needs care. The path begins in grid 1, so grid 2 can only be reached t
 
 ### Cost
 
-Each cell takes a few additions and comparisons, so the time is O(rows × cols). A cell reads only the row above and the cell to its left. So the code keeps one row of totals for each grid, and the space is O(cols).
+Each cell takes a few additions and comparisons, so the time is O(rows × cols). A cell reads only the row above and the cell to its left. So the code keeps two rows of totals for each grid, the one above and the one being filled, and the space is O(cols).
