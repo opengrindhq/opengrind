@@ -2,17 +2,21 @@ class Solution {
     public int sumDistance(int[] nums, String s, int d) {
         final long MOD = 1000000007L;
         int n = nums.length;
-        long[] pos = new long[n];
+        long[] ends = new long[n];
         for (int i = 0; i < n; i++) {
-            pos[i] = (long) nums[i] + (s.charAt(i) == 'R' ? d : -d);
+            ends[i] = (long) nums[i] + (s.charAt(i) == 'R' ? d : -d);
         }
-        Arrays.sort(pos);
+        Arrays.sort(ends);
 
-        long total = 0, prefix = 0;
+        long total = 0;
+        long prefix = 0; // the sum of the earlier ends
         for (int i = 0; i < n; i++) {
-            // Distance from pos[i] to each earlier position, all added at once.
-            total = (total + pos[i] * i - prefix) % MOD;
-            prefix += pos[i];
+            long p = ends[i];
+            // The distance from p to every earlier end, all at once.
+            long block = p * i;
+            long added = block - prefix;
+            total = (total + added) % MOD;
+            prefix += p;
         }
         return (int) total;
     }

@@ -8,17 +8,21 @@ public:
     int sumDistance(vector<int>& nums, string s, int d) {
         const long long MOD = 1000000007LL;
         int n = nums.size();
-        vector<long long> pos(n);
+        vector<long long> ends(n);
         for (int i = 0; i < n; i++) {
-            pos[i] = (long long)nums[i] + (s[i] == 'R' ? d : -d);
+            ends[i] = (long long)nums[i] + (s[i] == 'R' ? d : -d);
         }
-        sort(pos.begin(), pos.end());
+        sort(ends.begin(), ends.end());
 
-        long long total = 0, prefix = 0;
+        long long total = 0;
+        long long prefix = 0;  // the sum of the earlier ends
         for (int i = 0; i < n; i++) {
-            // Distance from pos[i] to each earlier position, all added at once.
-            total = (total + pos[i] * i - prefix) % MOD;
-            prefix += pos[i];
+            long long p = ends[i];
+            // The distance from p to every earlier end, all at once.
+            long long block = p * i;
+            long long added = block - prefix;
+            total = (total + added) % MOD;
+            prefix += p;
         }
         return (int)total;
     }
