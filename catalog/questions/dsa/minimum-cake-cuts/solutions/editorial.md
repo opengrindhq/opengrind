@@ -12,7 +12,7 @@ The picture below does this for the first example. Watch the third person.
 
 After 3 people, exactly 2 cakes are gone. The next person starts on a fresh cake, so everything repeats. Each round like this is a group: some people who use up whole cakes between them. The last share of each group needs no cut.
 
-The code keeps one number, `into`: how many slices into a cake the last share ended. It adds `cakes` and takes the remainder by `people`.
+Besides the cut count, the code keeps one number, `into`: how many slices into a cake the last share ended. It adds `cakes` and takes the remainder by `people`.
 
 This takes one step per person, so the time is O(M) and the space is O(1). With a billion people, that is too slow.
 
