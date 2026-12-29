@@ -8,18 +8,22 @@ function pathLengths(nums, maxDiff, queries) {
     const n = nums.length;
     let levels = 1;
     while ((1 << levels) <= n) levels++;
+    // far[i] is the last node one edge can reach from i. Values are sorted, so that is a run.
     const far = new Array(n);
     let j = 0;
     for (let i = 0; i < n; i++) {
         if (j < i) j = i;
-        while (j + 1 < n && nums[j + 1] - nums[i] <= maxDiff) j++;
+        const limit = nums[i] + maxDiff;
+        while (j + 1 < n && nums[j + 1] <= limit) j++;
         far[i] = j;
     }
+    // up[k][i] is where 2^k farthest jumps from i land.
     const up = [far];
-    for (let k = 1; k < levels; k++) {
-        const prev = up[k - 1];
+    for (let level = 1; level < levels; level++) {
+        const prev = up[level - 1];
         up.push(prev.map((p) => prev[p]));
     }
+    // Neighbours share a group exactly when one edge joins them.
     const group = new Array(n).fill(0);
     for (let i = 1; i < n; i++) {
         group[i] = far[i - 1] >= i ? group[i - 1] : group[i - 1] + 1;
@@ -32,7 +36,10 @@ function pathLengths(nums, maxDiff, queries) {
         if (group[u] !== group[v]) { answers.push(-1); continue; }
         let cur = u, steps = 0;
         for (let k = levels - 1; k >= 0; k--) {
-            if (up[k][cur] < v) { cur = up[k][cur]; steps += 1 << k; }
+            const size = 1 << k;
+            const landing = up[k][cur];
+            // Jump only while it stops before v. One more jump then reaches v.
+            if (landing < v) { cur = landing; steps += size; }
         }
         answers.push(steps + 1);
     }
