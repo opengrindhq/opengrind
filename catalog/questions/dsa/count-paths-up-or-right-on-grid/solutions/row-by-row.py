@@ -9,11 +9,13 @@ def count_paths(grid: list[str]) -> int:
             if grid[i][j] == '#':
                 continue
             start = 1 if i == n - 1 else 0
+            from_below = below[j]
             from_left = row[j - 1] if j > 0 else 0
+            paths = (start + from_below + from_left) % MOD
             if j == n - 1:
-                # A path stops at the right edge, so it is counted here and never carried up.
-                answer = (answer + start + from_left) % MOD
+                # Paths stop here: add them to the answer, and leave row[j] at 0 so none climb on.
+                answer = (answer + paths) % MOD
             else:
-                row[j] = (start + below[j] + from_left) % MOD
+                row[j] = paths
         below = row
     return answer

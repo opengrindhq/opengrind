@@ -8,11 +8,14 @@ function countPaths(grid) {
         for (let j = 0; j < n; j++) {
             if (grid[i][j] === '#') continue;
             const start = i === n - 1 ? 1 : 0;
+            const fromBelow = below[j];
             const fromLeft = j > 0 ? row[j - 1] : 0;
+            const paths = (start + fromBelow + fromLeft) % MOD;
             if (j === n - 1) {
-                answer = (answer + start + fromLeft) % MOD;
+                // Paths stop here: add them to the answer, and leave row[j] at 0 so none climb on.
+                answer = (answer + paths) % MOD;
             } else {
-                row[j] = (start + below[j] + fromLeft) % MOD;
+                row[j] = paths;
             }
         }
         below = row;
