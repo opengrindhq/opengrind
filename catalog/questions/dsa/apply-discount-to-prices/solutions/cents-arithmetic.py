@@ -1,8 +1,13 @@
 def discount_prices(sentence: str, discount: int) -> str:
-    keep = 100 - discount
+    keep = 100 - discount  # cents left of every dollar
     words = sentence.split(" ")
     for i, word in enumerate(words):
-        if len(word) > 1 and word[0] == "$" and word[1:].isdigit():
-            cents = int(word[1:]) * keep
-            words[i] = f"${cents // 100}.{cents % 100:02d}"
+        digits = word[1:]
+        is_price = word[0] == "$" and digits.isdigit()  # false when digits is empty
+        if is_price:
+            cents = int(digits) * keep
+            dollars = cents // 100
+            rest = cents % 100
+            new_price = f"${dollars}.{rest:02d}"
+            words[i] = new_price
     return " ".join(words)
