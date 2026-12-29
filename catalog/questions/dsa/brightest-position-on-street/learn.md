@@ -20,7 +20,7 @@ Each lamp changes the count in only two places. It adds one at its first lit spo
 
 ## Traps
 
-- **Taking a lamp away at its last lit spot.** Ask: "Is that spot still lit?" Show `dark-too-soon`, then let them run `touching-trap`.
+- **Taking a lamp away at its last lit spot.** Ask: "Is that spot still lit?" Show the picture of the lamp turned off too soon, then let them run `touching-trap`.
 - **Replacing the answer on a tie.** Ask which of two equal spots comes first. Let them run `gap-by-one`.
 - **Checking only the spots where lamps stand.** Ask where the light begins. Let them run `nested-lamps`.
 - **Skipping spots below zero.** Ask how far left a lamp at 0 can reach. Let them run `negative-reach`.
