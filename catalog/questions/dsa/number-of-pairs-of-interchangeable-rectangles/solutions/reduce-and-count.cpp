@@ -16,9 +16,13 @@ public:
                 a = b;
                 b = t;
             }
-            pair<int, int> key = {width / a, height / a};
-            total += seen[key];
-            seen[key]++;
+            int side = a;  // the largest whole number that divides both
+            int across = width / side;
+            int down = height / side;
+            pair<int, int> key = {across, down};
+            long long before = seen[key];
+            total += before;
+            seen[key] = before + 1;
         }
         return total;
     }

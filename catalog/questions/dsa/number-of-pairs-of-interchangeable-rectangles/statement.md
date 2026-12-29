@@ -1,12 +1,13 @@
-You are given `n` rectangles. Rectangle `i` has width `rectangles[i][0]` and height `rectangles[i][1]`.
+You are given a list of rectangles. `rectangles[i]` is `[width, height]`, two whole numbers.
 
-Two rectangles `i` and `j`, with `i < j`, are interchangeable when their width divided by their height is the same for both. The two ratios must be exactly equal.
+Two rectangles are interchangeable when width divided by height is exactly the same for both. A rectangle can't be turned, so 2 by 3 and 3 by 2 are not interchangeable.
 
-Count the pairs of rectangles that are interchangeable. Each pair counts once, and a rectangle may take part in many pairs.
+<figure data-figure="question"></figure>
+
+Return how many pairs of positions `(i, j)`, with `i < j`, hold interchangeable rectangles. One rectangle can be in many pairs, and the same rectangle can appear more than once. If there are no such pairs, return 0.
 
 ## Constraints
 
-- `n == rectangles.length`
-- `1 <= n <= 10^5`
+- `1 <= rectangles.length <= 100,000`
 - `rectangles[i].length == 2`
-- `1 <= rectangles[i][0], rectangles[i][1] <= 10^5`
+- `1 <= rectangles[i][0], rectangles[i][1] <= 100,000`

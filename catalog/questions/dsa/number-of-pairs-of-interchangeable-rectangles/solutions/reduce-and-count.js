@@ -6,7 +6,11 @@ function interchangeableRectangles(rectangles) {
         while (b !== 0) {
             [a, b] = [b, a % b];
         }
-        const key = (width / a) * 200001 + (height / a);
+        const side = a; // the largest whole number that divides both
+        const across = width / side;
+        const down = height / side;
+        // Both numbers packed into one; down is always below 200001.
+        const key = across * 200001 + down;
         const before = seen.get(key) || 0;
         total += before;
         seen.set(key, before + 1);

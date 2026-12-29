@@ -5,7 +5,11 @@ def interchangeable_rectangles(rectangles: list[list[int]]) -> int:
         a, b = width, height
         while b:
             a, b = b, a % b
-        key = (width // a, height // a)
-        total += seen.get(key, 0)
-        seen[key] = seen.get(key, 0) + 1
+        side = a  # the largest whole number that divides both
+        across = width // side
+        down = height // side
+        key = (across, down)
+        before = seen.get(key, 0)
+        total += before
+        seen[key] = before + 1
     return total
