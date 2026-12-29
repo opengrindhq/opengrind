@@ -20,7 +20,7 @@ Only a piece that starts with a 1, and is no longer than the spelling of `n`, ca
 
 ## Traps
 
-- **Counting pieces, not different numbers.** Show `count-trap` and step through it. Let them run `trap-repeats`.
+- **Counting pieces, not different numbers.** Show the count-trap picture and step through it. Let them run `trap-repeats`.
 - **Reading pieces that start with 0.** The number 0 gets into the set and the count is one too high. Let them run `lone-zero`, then `two-chars`.
 - **Stopping one character too soon.** Ask how many characters 4 has in binary. Let them run `example-4`.
 - **Going through every number up to n without stopping.** With n at a billion it never finishes in time. Let them run `ones-run-huge`.
