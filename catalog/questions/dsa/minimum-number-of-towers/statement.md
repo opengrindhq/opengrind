@@ -1,6 +1,10 @@
-You are given the cubes in an array `arr`, in a fixed order. Process the cubes one at a time, in the given order. For each cube, either place it on top of an existing tower, or start a new tower. A cube can only go on a tower whose top cube is strictly larger than it, so the cubes in each tower get smaller going up.
+You are given an array `arr` of cube sizes. Take the cubes one at a time, in array order. Place each cube on top of an existing tower, or start a new tower with it.
 
-Return the minimum number of towers needed to place every cube.
+A cube can only go on a tower whose top cube is strictly larger than it. A cube of the same size can't hold it. Once placed, a cube never moves.
+
+Return the smallest number of towers that can hold every cube.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
