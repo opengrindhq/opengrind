@@ -28,7 +28,7 @@ A station never comes back online. So in a grid's list, kept in increasing order
 - **Skipping the check that x is online.** An online station answers for itself, even when a smaller one is online too. Let them run `only-online-queries`.
 - **Cutting an offline station out of its grid.** Its links still hold the grid together. Let them run `star-hub-offline`.
 - **Joining the two ends of a link instead of their roots.** Each new link then overwrites the parent an earlier one set. Let them run `star-hub-offline`.
-- **Starting from the front at every lookup.** The replies are right, but the same offline stations are passed again and again. Let them run `chain-offline-in-order`.
+- **Starting from the front at every lookup.** The replies are right, but the same offline stations are passed again and again. `chain-offline-in-order` makes that over a billion checks: Python runs out of time, and a faster language only hides the waste.
 
 ## Prerequisites
 
