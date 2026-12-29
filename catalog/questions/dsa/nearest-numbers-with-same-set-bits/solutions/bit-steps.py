@@ -1,14 +1,21 @@
 def nearest_same_bits(n: int) -> list[int]:
-    # Gosper's hack gives the next number; the previous one lowers a 1 bit and packs the bits below it.
+    # Next number (Gosper's hack): adding the lowest 1 moves one 1 up; low holds the 1s to put back at the right end.
     c = n & -n
     r = n + c
-    nxt = (((r ^ n) >> 2) // c) | r
+    changed = r ^ n
+    low = (changed >> 2) // c
+    nxt = r | low
+
+    # Previous number: from the right, find the first 1 that fits below its place with all the 1s to its right.
     prev = -1
-    for i in range(1, 31):
+    ones = 0
+    for i in range(31):
         if not (n >> i) & 1:
             continue
-        p = bin(n & ((1 << i) - 1)).count('1') + 1
-        if p <= i:
-            prev = ((n >> (i + 1)) << (i + 1)) | ((1 << i) - (1 << (i - p)))
+        ones += 1
+        if ones <= i:
+            high = (n >> (i + 1)) << (i + 1)
+            packed = (1 << i) - (1 << (i - ones))
+            prev = high | packed
             break
     return [nxt, prev]
