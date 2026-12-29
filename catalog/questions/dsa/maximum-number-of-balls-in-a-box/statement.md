@@ -1,6 +1,8 @@
-Balls are numbered, and boxes are numbered too. Each ball goes into the box whose number is the sum of the digits of the ball's number. For example, ball 4096 goes into box 19, since 4 + 0 + 9 + 6 is 19.
+Each ball has a number, and so does each box. A ball goes into the box whose number is the sum of the digits of the ball's number. For example, ball 4096 goes into box 19, since 4 + 0 + 9 + 6 is 19.
 
-You get two whole numbers, `low_limit` and `high_limit`. Every ball numbered from `low_limit` up to `high_limit` is placed, both ends included. Return how many balls the fullest box ends up holding.
+You get two whole numbers, `low_limit` and `high_limit`. Place one ball for every number from `low_limit` to `high_limit`, both ends included. Return how many balls the fullest box holds.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

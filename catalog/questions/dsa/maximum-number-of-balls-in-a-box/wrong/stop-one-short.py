@@ -1,6 +1,7 @@
 def count_balls(low_limit: int, high_limit: int) -> int:
     # Wrong on purpose: the loop stops one short, so the top ball is never counted.
-    boxes = [0] * 64
+    highest_box = 9 * len(str(high_limit))
+    boxes = [0] * (highest_box + 1)
     for ball in range(low_limit, high_limit):
         total = 0
         number = ball
