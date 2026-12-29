@@ -3,14 +3,19 @@ class Solution {
         int n = nums.length;
         int start = 0;
         for (int i = 1; i < n; i++) {
-            if (nums[i] < nums[i - 1]) {
+            int before = nums[i - 1];
+            int value = nums[i];
+            if (value < before) {
                 start = i;
                 break;
             }
         }
         int[] out = new int[n];
-        for (int i = 0; i < n; i++) {
-            out[i] = nums[(start + i) % n];
+        for (int k = 0; k < n; k++) {
+            int goal = start + k;
+            int place = goal % n;
+            int moved = nums[place];
+            out[k] = moved;
         }
         return out;
     }

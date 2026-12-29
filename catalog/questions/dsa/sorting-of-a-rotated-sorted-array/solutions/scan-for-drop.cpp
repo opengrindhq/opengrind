@@ -7,13 +7,20 @@ public:
         int n = (int)nums.size();
         int start = 0;
         for (int i = 1; i < n; i++) {
-            if (nums[i] < nums[i - 1]) {
+            int before = nums[i - 1];
+            int value = nums[i];
+            if (value < before) {
                 start = i;
                 break;
             }
         }
-        vector<int> out(nums.begin() + start, nums.end());
-        out.insert(out.end(), nums.begin(), nums.begin() + start);
+        vector<int> out;
+        for (int k = 0; k < n; k++) {
+            int goal = start + k;
+            int place = goal % n;
+            int moved = nums[place];
+            out.push_back(moved);
+        }
         return out;
     }
 };
