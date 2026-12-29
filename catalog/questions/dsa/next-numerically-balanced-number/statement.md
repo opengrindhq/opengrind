@@ -1,6 +1,8 @@
-A whole number is numerically balanced when, for every digit `d` that appears in it, the digit `d` appears exactly `d` times in the number.
+A whole number is **numerically balanced** when every digit `d` that appears in it appears exactly `d` times.
 
-Given `n`, return the smallest numerically balanced number that is strictly greater than `n`.
+You are given an integer `n`. Return the smallest numerically balanced number that is strictly greater than `n`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

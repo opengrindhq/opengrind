@@ -1,7 +1,14 @@
 def next_balanced_number(n: int) -> int:
-    x = n + 1
+    x = n
     while True:
-        s = str(x)
-        if all(s.count(d) == int(d) for d in set(s)):
-            return x
         x += 1
+        count = [0] * 10  # a fresh tally for every number
+        for c in str(x):
+            count[int(c)] += 1
+        ok = True
+        for d in range(10):
+            if count[d] != 0 and count[d] != d:
+                ok = False
+                break
+        if ok:
+            return x
