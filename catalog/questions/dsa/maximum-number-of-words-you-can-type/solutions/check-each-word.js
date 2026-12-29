@@ -1,10 +1,16 @@
 function canBeTypedWords(text, brokenLetters) {
     const broken = new Set(brokenLetters);
     let typed = 0;
-    for (const word of text.split(" ")) {
-        if (![...word].some((letter) => broken.has(letter))) {
-            typed++;
+    const words = text.split(" ");
+    for (const word of words) {
+        let canType = true;
+        for (const letter of word) {
+            if (broken.has(letter)) {
+                canType = false;
+                break;
+            }
         }
+        if (canType) typed++;
     }
     return typed;
 }
