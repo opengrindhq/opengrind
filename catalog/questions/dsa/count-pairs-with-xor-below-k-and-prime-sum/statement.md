@@ -1,6 +1,17 @@
-Given a list of integers `nums` and an integer `k`, count the pairs of positions `i < j` where the XOR of `nums[i]` and `nums[j]` is less than `k`, and the sum `nums[i] + nums[j]` is a prime number.
+You are given a list of integers `nums` and an integer `k`.
 
-Return that count. Two positions with equal values are different positions, so they form a pair too.
+Count the pairs of positions `i < j` that pass both rules:
+
+- the XOR of `nums[i]` and `nums[j]` is less than `k`
+- the sum `nums[i] + nums[j]` is a prime number
+
+Return that count.
+
+<figure data-figure="question"></figure>
+
+The XOR of two numbers has a 1 in each binary place where they differ. For example, 6 is `110` and 7 is `111`, so their XOR is `001`, which is 1.
+
+Values can repeat. Two positions with equal values are different positions, so they form a pair too.
 
 ## Constraints
 
