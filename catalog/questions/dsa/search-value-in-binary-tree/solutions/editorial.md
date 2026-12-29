@@ -7,7 +7,7 @@ The root is the first entry. After that, each node's children are the next two e
 Start the queue with the position of the root. Then repeat:
 
 1. Take the front position and compare its value with `x`. If they are equal, return `true`.
-2. Otherwise, the next two unused entries are its children. Add the ones that are not `-1`.
+2. Otherwise, the next two unused entries are its children. Add the ones that are nodes, and skip any `-1`, a **gap** where no node is.
 
 If the queue runs empty, every node has been compared, so return `false`.
 
