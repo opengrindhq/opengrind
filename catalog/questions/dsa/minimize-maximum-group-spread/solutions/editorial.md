@@ -28,7 +28,7 @@ The obvious check fills each group as far as the limit allows, then opens the ne
 
 <figure data-figure="fill-up"></figure>
 
-At limit 4 it leaves the 12 alone and says no, though a split exists. Closing every group at exactly `k` photos fails too. In `fixed-blocks-trap`, the photos 1, 2, 3, 10, 11, 12 with `k = 2` would put 3 with 10. No fixed rule for closing a group is safe, so the check has to remember every place where a group can start.
+At limit 4 it leaves the 12 alone and says no, though a split exists. Closing every group at exactly `k` photos fails too. In `fixed-blocks-trap`, the photos 1, 2, 3, 10, 11, 12 with `k = 2` would put 3 with 10. Neither rule is safe, so the check has to remember every place where a group can start.
 
 That takes one 1 or 0 for each place. A place gets 1 if the photos before it can be split within the limit. A group ending at some photo has a stretch of possible starts:
 
