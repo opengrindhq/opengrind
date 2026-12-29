@@ -24,31 +24,36 @@ def distinct_in_subtrees(parent: list[int], labels: list[int], queries: list[int
     tree = [0] * (m + 1)
 
     def add(i: int, d: int) -> None:
-        i += 1
-        while i <= m:
-            tree[i] += d
-            i += i & -i
+        # Change every stored sum that covers position i.
+        k = i + 1
+        while k <= m:
+            tree[k] += d
+            k += k & -k
 
     def prefix(i: int) -> int:
         # Sum of positions 0 through i.
-        i += 1
+        k = i + 1
         s = 0
-        while i > 0:
-            s += tree[i]
-            i -= i & -i
+        while k > 0:
+            s += tree[k]
+            k -= k & -k
         return s
 
     last = {}
     answers = [0] * len(queries)
     qi = 0
     for pos in range(m):
-        c = labels[order[pos]]
-        if c in last:
-            add(last[c], -1)
+        label = labels[order[pos]]
+        # Only the latest copy of a label keeps its 1.
+        if label in last:
+            add(last[label], -1)
         add(pos, 1)
-        last[c] = pos
+        last[label] = pos
         while qi < len(by_end) and tout[queries[by_end[qi]]] == pos:
             idx = by_end[qi]
-            answers[idx] = prefix(pos) - prefix(tin[queries[idx]] - 1)
+            u = queries[idx]
+            up_to_end = prefix(pos)
+            before = prefix(tin[u] - 1)
+            answers[idx] = up_to_end - before
             qi += 1
     return answers
