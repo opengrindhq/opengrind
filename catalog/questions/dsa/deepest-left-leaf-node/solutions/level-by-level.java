@@ -1,29 +1,23 @@
 class Solution {
+    // A node, and whether it is a left child.
+    private record Entry(TreeNode node, boolean isLeft) {}
+
     public int deepestLeftLeaf(TreeNode root) {
         int best = -1;
-        Queue<TreeNode> nodes = new LinkedList<>();
-        Queue<Boolean> lefts = new LinkedList<>();
-        nodes.add(root);
-        lefts.add(false);
-        while (!nodes.isEmpty()) {
-            int size = nodes.size();
+        List<Entry> level = List.of(new Entry(root, false));
+        while (!level.isEmpty()) {
             int levelBest = -1;
-            for (int i = 0; i < size; i++) {
-                TreeNode node = nodes.poll();
-                boolean isLeft = lefts.poll();
-                if (isLeft && node.left == null && node.right == null) {
+            List<Entry> nextLevel = new ArrayList<>();
+            for (Entry entry : level) {
+                TreeNode node = entry.node();
+                if (entry.isLeft() && node.left == null && node.right == null) {
                     levelBest = Math.max(levelBest, node.val);
                 }
-                if (node.left != null) {
-                    nodes.add(node.left);
-                    lefts.add(true);
-                }
-                if (node.right != null) {
-                    nodes.add(node.right);
-                    lefts.add(false);
-                }
+                if (node.left != null) nextLevel.add(new Entry(node.left, true));
+                if (node.right != null) nextLevel.add(new Entry(node.right, false));
             }
             if (levelBest != -1) best = levelBest;
+            level = nextLevel;
         }
         return best;
     }
