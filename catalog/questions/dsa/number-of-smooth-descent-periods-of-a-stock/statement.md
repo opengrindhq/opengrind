@@ -1,8 +1,12 @@
-You are given `prices`, the price of a stock on each day in order, where `prices[i]` is the price on day `i`.
+You are given a list of integers `prices`, where `prices[i]` is the price of a stock on day `i`.
 
-A period is a block of consecutive days in which every day after the first is priced exactly one unit below the day before it. A block of one day is a period on its own.
+A period is one or more days in a row. Each day after the first must be priced exactly 1 below the day before it. A single day is always a period.
 
-Return the number of periods in `prices`.
+<figure data-figure="question"></figure>
+
+Return the number of periods in `prices`. Periods that start or end on different days count separately, even when their prices are the same.
+
+The count can be larger than a 32-bit integer can hold.
 
 ## Constraints
 
