@@ -48,9 +48,11 @@ The sort can't be skipped, even when the starts are in order. With robots at 0, 
 
 ### Big numbers
 
-The sum can pass `10^9 + 7`, so return its remainder. Take the remainder of the sum only, never of the ends. A remainder of an end is a different place on the line, and the order would be wrong.
+The sum can reach about 1.5 × 10^19, which is too large even for a signed 64-bit integer. So take the remainder by `10^9 + 7` each time you add to the sum, not once at the end.
 
-An end can reach 3 billion, which doesn't fit in 32 bits. Use 64-bit integers for the ends and both sums.
+Never take the remainder of the ends. A remainder of an end is a different place on the line, and the order would be wrong.
+
+An end can reach 3 billion, which doesn't fit in 32 bits. Use 64-bit integers for the ends and both sums. A block and `prefix` stay within about 3 × 10^14, so they need no remainder.
 
 ### Cost
 
