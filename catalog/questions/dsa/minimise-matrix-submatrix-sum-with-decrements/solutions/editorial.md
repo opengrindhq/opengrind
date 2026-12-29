@@ -1,4 +1,4 @@
-## Heaviest cells first
+## Most-counted cells first
 
 A matrix has a huge number of submatrices, and one decrement changes many of them at once. So it is hard to see which cell deserves it.
 
