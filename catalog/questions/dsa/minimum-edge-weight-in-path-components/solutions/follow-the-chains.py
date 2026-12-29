@@ -13,7 +13,8 @@ def path_components(n: int, edges: list[list[int]]) -> list[list[int]]:
         node = start
         low = wt[start]
         while nxt[node] != -1:
-            low = min(low, wt[node])
+            toll = wt[node]
+            low = min(low, toll)
             node = nxt[node]
         result.append([start, node, low])
     return result

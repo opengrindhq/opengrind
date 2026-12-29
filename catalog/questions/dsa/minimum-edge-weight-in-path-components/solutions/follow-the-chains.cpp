@@ -17,7 +17,8 @@ public:
             if (nxt[start] == -1 || hasIn[start]) continue;
             int node = start, low = wt[start];
             while (nxt[node] != -1) {
-                low = min(low, wt[node]);
+                int toll = wt[node];
+                low = min(low, toll);
                 node = nxt[node];
             }
             result.push_back({start, node, low});

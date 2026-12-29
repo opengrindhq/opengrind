@@ -17,7 +17,8 @@ function pathComponents(n, edges) {
         if (nxt[start] === -1 || hasIn[start]) continue;
         let node = start, low = wt[start];
         while (nxt[node] !== -1) {
-            low = Math.min(low, wt[node]);
+            const toll = wt[node];
+            low = Math.min(low, toll);
             node = nxt[node];
         }
         result.push([start, node, low]);
