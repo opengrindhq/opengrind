@@ -3,16 +3,17 @@
  * @return {number}
  */
 function similarPairs(words) {
-    const seen = new Map();
+    const seen = new Map();  // letters -> how many earlier words use exactly those letters
     let pairs = 0;
-    for (const w of words) {
-        let mask = 0;
-        for (const c of w) {
-            mask |= 1 << (c.charCodeAt(0) - 97);
+    for (const word of words) {
+        // One bit for each letter the word uses: a is bit 0, z is bit 25.
+        let letters = 0;
+        for (const c of word) {
+            letters |= 1 << (c.charCodeAt(0) - 97);
         }
-        const before = seen.get(mask) || 0;
+        const before = seen.get(letters) || 0;
         pairs += before;
-        seen.set(mask, before + 1);
+        seen.set(letters, before + 1);
     }
     return pairs;
 }
