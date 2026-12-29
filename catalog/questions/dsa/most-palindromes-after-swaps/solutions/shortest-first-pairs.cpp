@@ -16,15 +16,18 @@ public:
         }
         long long pairs = 0;
         for (int count : letters) {
-            pairs += count / 2;
+            int made = count / 2;
+            pairs += made;
         }
         sort(lengths.begin(), lengths.end());
+        long long left = pairs;
         int best = 0;
         for (int length : lengths) {
-            if (length / 2 > pairs) {
-                break;
+            int need = length / 2;  // the middle letter of an odd length needs no partner
+            if (need > left) {
+                break;  // every later word needs at least as many
             }
-            pairs -= length / 2;
+            left -= need;
             best++;
         }
         return best;
