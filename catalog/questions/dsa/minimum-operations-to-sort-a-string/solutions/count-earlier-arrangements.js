@@ -6,7 +6,8 @@ function minOperationsToSort(s) {
     const MOD = 1000000007n;
     const n = s.length;
     const fact = [1n];
-    for (let i = 1; i <= n; i++) fact.push((fact[i - 1] * BigInt(i)) % MOD);
+    for (let k = 1; k <= n; k++) fact.push((fact[k - 1] * BigInt(k)) % MOD);
+    // invFact[k] divides by fact[k] under the modulus.
     let inv = 1n, base = fact[n];
     for (let e = MOD - 2n; e > 0n; e >>= 1n) {
         if (e & 1n) inv = (inv * base) % MOD;
@@ -14,7 +15,7 @@ function minOperationsToSort(s) {
     }
     const invFact = new Array(n + 1);
     invFact[n] = inv;
-    for (let i = n; i > 0; i--) invFact[i - 1] = (invFact[i] * BigInt(i)) % MOD;
+    for (let k = n; k > 0; k--) invFact[k - 1] = (invFact[k] * BigInt(k)) % MOD;
 
     const count = new Array(26).fill(0);
     for (let i = 0; i < n; i++) count[s.charCodeAt(i) - 97]++;
@@ -23,11 +24,13 @@ function minOperationsToSort(s) {
         const letter = s.charCodeAt(i) - 97;
         let smaller = 0;
         for (let c = 0; c < letter; c++) smaller += count[c];
+        const orders = fact[n - i - 1]; // orders of the letters behind this place
+        const toldApart = (BigInt(smaller) * orders) % MOD; // as if equal letters were different
+        let added = toldApart;
         if (smaller > 0) {
-            let weight = 1n;
-            for (let c = 0; c < 26; c++) weight = (weight * invFact[count[c]]) % MOD;
-            answer = (answer + ((fact[n - i - 1] * weight) % MOD) * BigInt(smaller)) % MOD;
+            for (const c of count) added = (added * invFact[c]) % MOD; // c equal letters in any order are one string
         }
+        answer = (answer + added) % MOD;
         count[letter]--;
     }
     return Number(answer);
