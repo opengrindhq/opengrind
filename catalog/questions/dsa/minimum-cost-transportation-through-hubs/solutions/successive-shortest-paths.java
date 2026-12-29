@@ -59,16 +59,17 @@ class Solution {
                     }
                 }
             }
-            if (dist[T] >= INF) break;
-            long d = need - flow;
-            for (int v = T; v != S; v = pv[v]) d = Math.min(d, g.get(pv[v]).get(pe[v]).cap);
+            long price = dist[T];
+            if (price >= INF) break;
+            long push = need - flow;
+            for (int v = T; v != S; v = pv[v]) push = Math.min(push, g.get(pv[v]).get(pe[v]).cap);
             for (int v = T; v != S; v = pv[v]) {
                 Edge ed = g.get(pv[v]).get(pe[v]);
-                ed.cap -= d;
-                g.get(v).get(ed.rev).cap += d;
+                ed.cap -= push;
+                g.get(v).get(ed.rev).cap += push;
             }
-            flow += d;
-            total += d * dist[T];
+            flow += push;
+            total += push * price;
         }
         return flow == need ? (int) total : -1;
     }

@@ -44,16 +44,17 @@ function minTransportCost(supply, demand, hubCapacity, toHub, fromHub) {
         }
       }
     }
-    if (dist[T] >= INF) break;
-    let d = need - flow;
-    for (let v = T; v !== S; v = pv[v]) d = Math.min(d, g[pv[v]][pe[v]].cap);
+    const price = dist[T];
+    if (price >= INF) break;
+    let push = need - flow;
+    for (let v = T; v !== S; v = pv[v]) push = Math.min(push, g[pv[v]][pe[v]].cap);
     for (let v = T; v !== S; v = pv[v]) {
       const ed = g[pv[v]][pe[v]];
-      ed.cap -= d;
-      g[v][ed.rev].cap += d;
+      ed.cap -= push;
+      g[v][ed.rev].cap += push;
     }
-    flow += d;
-    total += d * dist[T];
+    flow += push;
+    total += push * price;
   }
   return flow === need ? total : -1;
 }

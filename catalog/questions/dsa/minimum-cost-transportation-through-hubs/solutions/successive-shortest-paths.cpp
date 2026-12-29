@@ -56,16 +56,17 @@ public:
                     }
                 }
             }
-            if (dist[T] >= INF) break;
-            long long d = need - flow;
-            for (int v = T; v != S; v = pv[v]) d = min(d, g[pv[v]][pe[v]].cap);
+            long long price = dist[T];
+            if (price >= INF) break;
+            long long push = need - flow;
+            for (int v = T; v != S; v = pv[v]) push = min(push, g[pv[v]][pe[v]].cap);
             for (int v = T; v != S; v = pv[v]) {
                 Edge &ed = g[pv[v]][pe[v]];
-                ed.cap -= d;
-                g[v][ed.rev].cap += d;
+                ed.cap -= push;
+                g[v][ed.rev].cap += push;
             }
-            flow += d;
-            total += d * dist[T];
+            flow += push;
+            total += push * price;
         }
         return flow == need ? (int)total : -1;
     }
