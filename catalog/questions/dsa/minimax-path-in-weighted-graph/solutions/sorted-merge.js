@@ -7,11 +7,12 @@ function minMaxPath(n, edges, source, target) {
         }
         return x;
     };
-    const sorted = [...edges].sort((p, q) => p[2] - q[2]);
-    for (const [a, b, w] of sorted) {
-        const ra = root(a), rb = root(b);
-        if (ra !== rb) parent[ra] = rb;
-        if (root(source) === root(target)) return w;
+    const ordered = [...edges].sort((p, q) => p[2] - q[2]);
+    for (const [a, b, w] of ordered) {
+        const rootA = root(a), rootB = root(b);
+        if (rootA !== rootB) parent[rootA] = rootB;
+        const rootSource = root(source), rootTarget = root(target);
+        if (rootSource === rootTarget) return w;
     }
     return -1;
 }
