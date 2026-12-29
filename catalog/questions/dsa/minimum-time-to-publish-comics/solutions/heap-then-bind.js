@@ -1,4 +1,5 @@
 function minTimeToPublishComics(comics, printing, binders, minutes) {
+    // One entry for each printer: [the minute its next comic would be printed, its minutes for one comic].
     const heap = [];
     const push = (item) => {
         heap.push(item);
@@ -29,12 +30,16 @@ function minTimeToPublishComics(comics, printing, binders, minutes) {
         return top;
     };
     for (const t of printing) push([t, t]);
-    const finish = new Array(comics);
+    const finish = new Array(comics); // finish[j] is the minute comic j is bound
     for (let j = 0; j < comics; j++) {
         const [ready, t] = pop();
-        push([ready + t, t]);
+        const nextReady = ready + t;
+        push([nextReady, t]);
+        // Binders free up in order, so comic j gets the binder that comic j - binders used.
         const freeAt = j >= binders ? finish[j - binders] : 0;
-        finish[j] = Math.max(ready, freeAt) + minutes;
+        const start = Math.max(ready, freeAt);
+        const done = start + minutes;
+        finish[j] = done;
     }
     return finish[comics - 1];
 }
