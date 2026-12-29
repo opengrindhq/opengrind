@@ -1,9 +1,14 @@
-A token begins at coordinate 0 on a number line. Every move advances it by 2 with probability `P` percent, and by 3 otherwise (probability `100 - P` percent).
+A token starts at coordinate `0` on a number line and keeps jumping forward. Each jump moves it by `2` with probability `p` percent, and by `3` otherwise. Every jump is chosen on its own, whatever came before.
 
-The token keeps moving forward. Compute the chance that it lands exactly on coordinate `N` at some point along the way (it may jump over `N` without landing on it). Output 1 when that chance exceeds X percent, and 0 otherwise.
+The token may land exactly on coordinate `n` at some point, or it may jump over it. Return `1` if the chance that it lands on `n` is more than `x` percent, and `0` if not. A chance of exactly `x` percent gives `0`.
+
+<figure data-figure="question"></figure>
+
+No test is so close that rounding in double-precision numbers would change its answer.
 
 ## Constraints
 
-- `1 <= N <= 100000`
-- `0 <= P <= 100`
-- `0 <= X <= 100`
+- `1 <= n <= 100000`
+- `0 <= p <= 100`
+- `0 <= x <= 100`
+- `n`, `p` and `x` are integers.
