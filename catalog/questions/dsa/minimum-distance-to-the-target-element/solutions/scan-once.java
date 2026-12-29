@@ -3,7 +3,8 @@ class Solution {
         int best = Integer.MAX_VALUE;
         for (int i = 0; i < nums.length; i++) {
             if (nums[i] == target) {
-                best = Math.min(best, Math.abs(i - start));
+                int distance = Math.abs(i - start);
+                best = Math.min(best, distance);
             }
         }
         return best;
