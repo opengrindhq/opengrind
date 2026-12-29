@@ -1,5 +1,5 @@
 class Solution {
-    // Fewest knight moves from (sx, sy) to every cell, stored as row * 50 + column.
+    // Fewest knight moves from (sx, sy) to every cell, cell (x, y) stored as x * 50 + y.
     private int[] knightDistances(int sx, int sy) {
         int[] dist = new int[2500];
         Arrays.fill(dist, -1);
@@ -24,17 +24,19 @@ class Solution {
 
     public int maxMoves(int kx, int ky, int[][] positions) {
         int n = positions.length;
-        int[][] nodes = new int[n + 1][];
-        nodes[0] = new int[]{kx, ky};
-        for (int i = 0; i < n; i++) nodes[i + 1] = positions[i];
+        int[][] cells = new int[n + 1][];
+        cells[0] = new int[]{kx, ky};
+        for (int i = 0; i < n; i++) cells[i + 1] = positions[i];
         int[][] cost = new int[n + 1][n + 1];
         for (int a = 0; a <= n; a++) {
-            int[] d = knightDistances(nodes[a][0], nodes[a][1]);
-            for (int b = 0; b <= n; b++) cost[a][b] = d[nodes[b][0] * 50 + nodes[b][1]];
+            int[] d = knightDistances(cells[a][0], cells[a][1]);
+            for (int b = 0; b <= n; b++) cost[a][b] = d[cells[b][0] * 50 + cells[b][1]];
         }
         int full = (1 << n) - 1;
+        // value[mask][pos]: the total of the rest of the game when the pawns in mask are left and the knight stands at pos.
         int[][] value = new int[1 << n][];
         value[0] = new int[n + 1];
+        // Taking a pawn makes the mask smaller, so every row a mask reads is already filled.
         for (int mask = 1; mask <= full; mask++) {
             boolean adaTurn = (n - Integer.bitCount(mask)) % 2 == 0;
             value[mask] = new int[n + 1];
@@ -44,9 +46,9 @@ class Solution {
                 int best = 0;
                 for (int j = 0; j < n; j++) {
                     if (((mask >> j) & 1) == 0) continue;
-                    int v = cost[pos][j + 1] + value[mask ^ (1 << j)][j + 1];
-                    if (!found || (adaTurn ? v > best : v < best)) {
-                        best = v;
+                    int total = cost[pos][j + 1] + value[mask ^ (1 << j)][j + 1];
+                    if (!found || (adaTurn ? total > best : total < best)) {
+                        best = total;
                         found = true;
                     }
                 }

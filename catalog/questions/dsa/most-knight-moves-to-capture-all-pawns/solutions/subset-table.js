@@ -1,4 +1,4 @@
-// Fewest knight moves from (sx, sy) to every cell, stored as row * 50 + column.
+// Fewest knight moves from (sx, sy) to every cell, cell (x, y) stored as x * 50 + y.
 function knightDistances(sx, sy) {
   const dist = new Array(2500).fill(-1);
   const dx = [1, 2, 2, 1, -1, -2, -2, -1];
@@ -21,15 +21,17 @@ function knightDistances(sx, sy) {
 
 function maxMoves(kx, ky, positions) {
   const n = positions.length;
-  const nodes = [[kx, ky], ...positions];
+  const cells = [[kx, ky], ...positions];
   const cost = [];
   for (let a = 0; a <= n; a++) {
-    const d = knightDistances(nodes[a][0], nodes[a][1]);
-    cost.push(nodes.map(([x, y]) => d[x * 50 + y]));
+    const d = knightDistances(cells[a][0], cells[a][1]);
+    cost.push(cells.map(([x, y]) => d[x * 50 + y]));
   }
   const full = (1 << n) - 1;
+  // value[mask][pos]: the total of the rest of the game when the pawns in mask are left and the knight stands at pos.
   const value = new Array(1 << n);
   value[0] = new Array(n + 1).fill(0);
+  // Taking a pawn makes the mask smaller, so every row a mask reads is already filled.
   for (let mask = 1; mask <= full; mask++) {
     let pop = 0;
     for (let t = mask; t; t &= t - 1) pop++;
@@ -40,9 +42,9 @@ function maxMoves(kx, ky, positions) {
       let found = false, best = 0;
       for (let j = 0; j < n; j++) {
         if (!((mask >> j) & 1)) continue;
-        const v = cost[pos][j + 1] + value[mask ^ (1 << j)][j + 1];
-        if (!found || (adaTurn ? v > best : v < best)) {
-          best = v;
+        const total = cost[pos][j + 1] + value[mask ^ (1 << j)][j + 1];
+        if (!found || (adaTurn ? total > best : total < best)) {
+          best = total;
           found = true;
         }
       }

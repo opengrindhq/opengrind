@@ -4,6 +4,7 @@ MOVES = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)]
 
 
 def knight_distances(start):
+    # The fewest knight moves from start to every cell: a breadth-first search over the board.
     dist = {start: 0}
     queue = deque([start])
     while queue:
@@ -17,23 +18,22 @@ def knight_distances(start):
 
 
 def max_moves(kx, ky, positions):
-    nodes = [(kx, ky)] + [(x, y) for x, y in positions]
+    # Cell 0 is the knight's start, cell j is the j-th pawn. cost[a][b]: the fewest moves from a to b.
+    cells = [(kx, ky)] + [(x, y) for x, y in positions]
     n = len(positions)
     cost = []
-    for a in nodes:
-        d = knight_distances(a)
-        cost.append([d[b] for b in nodes])
+    for a in cells:
+        dist = knight_distances(a)
+        cost.append([dist[b] for b in cells])
 
-    # Try every order of captures, with no memory of positions already seen.
-    def play(remaining, pos, ada_turn):
-        if not remaining:
+    # The total of the rest of the game, with the pawns in left still standing and the knight at pos.
+    def play(left, pos):
+        if not left:
             return 0
-        best = None
-        for j in remaining:
-            rest = [p for p in remaining if p != j]
-            v = cost[pos][j] + play(rest, j, not ada_turn)
-            if best is None or (v > best if ada_turn else v < best):
-                best = v
+        # An even number of pawns gone means it is Ada's turn, and she wants the largest total. Ben wants the smallest.
+        pick = max if (n - len(left)) % 2 == 0 else min
+        # One total for each pawn the player can take now. No answer is kept, so a repeated question is worked out again.
+        best = pick(cost[pos][j] + play([p for p in left if p != j], j) for j in left)
         return best
 
-    return play(list(range(1, n + 1)), 0, True)
+    return play(list(range(1, n + 1)), 0)
