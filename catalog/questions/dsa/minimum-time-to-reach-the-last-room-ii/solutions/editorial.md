@@ -4,7 +4,7 @@ A room that is close may open late, and a longer way round may be quicker. On to
 
 The simplest way is to try every route. Before each step, wait for the next room to open. Then add 1 or 2 seconds, whichever comes next. Keep the earliest second at which any route reaches the last room.
 
-No route needs to enter a room twice. A loop on a grid always has an even number of steps, so it brings you back later with the same next cost. Waiting in the room does as well.
+No route needs to enter a room twice. A loop on a grid always has an even number of steps, so it brings you back later with the same next cost. Waiting in the room instead is just as good.
 
 The picture below runs this on the fourth example. Watch for one room showing up in two places.
 
