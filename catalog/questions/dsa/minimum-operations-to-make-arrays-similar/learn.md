@@ -14,7 +14,7 @@ An operation moves a value by 2, so odd stays odd and even stays even. Inside ea
 4. Try the simplest pairing: sort both lists and match by position. Show `mixed`, then step through it. What is wrong with the second column?
 5. Which values can a 1 ever turn into? What does that do to the two lists?
 6. Now look at the odd values only. 5 and 9 must become 1 and 7. Show `crossing`, first stage. What happens where the two walks meet?
-7. Suppose they swap targets there. Does the total change? Now step to the end of `crossing`. What does undoing a crossing do to the total?
+7. Suppose they swap targets there. Does the total change? Show the second stage. Which walk now wastes steps? Step to the end of `crossing`. What does undoing a crossing do to the total?
 8. So who should be paired with the smallest value? Show `in-order`, then step through it, asking for each pair before it appears.
 9. The total gap is 12. Why can't two operations be enough?
 10. Could we get stuck, with only values that are too low? Think about the sum of the list. Show `closing`, then step through it.

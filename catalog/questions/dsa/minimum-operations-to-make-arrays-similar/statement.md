@@ -4,7 +4,7 @@ One operation picks two different positions `i` and `j` in `nums`. It adds 2 to 
 
 The two lists are **similar** when each value appears the same number of times in both. The order doesn't matter.
 
-Return the fewest operations that make `nums` similar to `target`. The tests always make this possible.
+Return the fewest operations that make `nums` similar to `target`.
 
 <figure data-figure="question"></figure>
 
