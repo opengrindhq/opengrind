@@ -8,7 +8,7 @@ Two penguins with the same wish can never pair, since each would have to be tall
 
 ## Questions that lead there
 
-1. Show `question`. What does the entry -9 tell you about that male? What does the entry 1 tell you about that female?
+1. Show `question`. What does the entry -5 tell you about that male? What does the entry 4 tell you about that female?
 2. A male and a female both want someone taller. Pick any two heights. Can they pair?
 3. So what must be true of the two wishes in every pair? Show `split`, then step through the males.
 4. Now step through the females. Can a pair in the first line-up take a partner away from the second?
