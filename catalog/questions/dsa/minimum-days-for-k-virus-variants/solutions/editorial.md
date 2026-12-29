@@ -8,7 +8,7 @@ So a cell's variants on a day are the starts within that distance. Take the days
 
 We only need the cells of the smallest box that holds every start. A cell outside it can move to the box's edge and get no further from any start.
 
-The picture below runs this on the fourth example, where `k` is 4. Watch the best cells: none of them is a start.
+The picture below runs this on the fourth example, where `k` is 4. Watch the last day: none of the cells that reach 4 is a start.
 
 <figure data-figure="count-cells"></figure>
 
@@ -36,7 +36,7 @@ If the corner is not a cell, try one spot across and one spot down. Either one i
 
 For each cell we try, we count the starts within `days` steps, so a wrong guess does no harm. That is at most 30 × 30 × 3 = 2,700 cells a day, however large the grid.
 
-Skipping the whole-number check is the usual mistake. On `square-corners`, four starts form a two by two block. Their squares meet on day 1, but only between cells. The answer is 2.
+Taking overlapping squares as enough, without finding a real cell in them, is the usual mistake. On `square-corners`, four starts form a two by two block. Their squares meet on day 1, but only between cells. The answer is 2.
 
 ### Fewer days
 

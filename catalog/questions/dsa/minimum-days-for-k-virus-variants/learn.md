@@ -23,7 +23,7 @@ With `x + y` and `x - y` as coordinates, each variant's reach is a square. A gro
 
 ## Traps
 
-- **Taking a spot that isn't a cell.** Ask: "Which cell has a sum of 1 and a difference of 0?" Let them run `square-corners`: without the check the answer comes out as 1, not 2.
+- **Taking a spot that isn't a cell.** Ask: "Which cell has a sum of 0 and a difference of 1?" Let them run `square-corners`: if squares that overlap are taken as enough, with no real cell checked, the answer comes out as 1, not 2.
 - **Trying only the starting cells.** Ask whether the green cells were starts. Let them run `vertical-pair`: the two starts meet halfway, on day 3, and not on day 6.
 - **Taking both sides of the corner from the same start.** Ask which starts gave the blue and orange sides. Let them run `corner-box`: no start has both the largest sum and the largest difference.
 - **Dropping a day that works.** Moving the top of the range to just below a day that works can lose the answer. Let them run `plus-shape`: it returns 0, not 1.
