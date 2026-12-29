@@ -23,7 +23,7 @@ A walk that starts inside a block is always shorter than the walk from the block
 - **Counting totals.** Ask whether more 1s always means a longer block of 1s. Show the picture of the totals, and let them run `totals-not-blocks`.
 - **Letting a tie win.** Ask what strictly longer means when both blocks have the same length. Let them run `tie-blocks`.
 - **Comparing only when the character changes.** The last block is never counted. Let them run `example-3`, where the character never changes.
-- **Starting a new block at 0.** The new character is itself the first of its block. Let them run `single-one`: most other strings hide this mistake, because both lengths come out one too small.
+- **Starting a new block at 0.** The new character is itself the first of its block. Let them run `single-one`: every other string hides this mistake, because both lengths come out too small.
 
 ## Prerequisites
 
