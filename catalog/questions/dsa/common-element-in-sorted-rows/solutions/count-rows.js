@@ -1,11 +1,17 @@
 function commonElement(matrix) {
-    const counts = new Map();
     const rows = matrix.length;
-    for (const row of matrix) {
-        for (const value of new Set(row)) {
-            const c = (counts.get(value) || 0) + 1;
-            counts.set(value, c);
-            if (c === rows) return value;
+    const counts = new Map();
+    for (let r = 0; r < rows; r++) {
+        const row = matrix[r];
+        const seen = new Set();
+        for (let c = 0; c < row.length; c++) {
+            const value = row[c];
+            const repeat = seen.has(value); // this row is already in the value's tally
+            if (repeat) continue;
+            seen.add(value);
+            const tally = (counts.get(value) || 0) + 1;
+            counts.set(value, tally);
+            if (tally === rows) return value;
         }
     }
     return -1;
