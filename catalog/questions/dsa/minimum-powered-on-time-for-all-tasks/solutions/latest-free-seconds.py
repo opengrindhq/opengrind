@@ -1,16 +1,19 @@
 def find_minimum_time(tasks: list[list[int]]) -> int:
+    by_end = sorted(tasks, key=lambda task: task[1])
+    last_second = by_end[-1][1]
     # on[t] is true when the computer is on during second t.
-    on = [False] * 2002
+    on = [False] * (last_second + 1)
     total = 0
-    for start, end, duration in sorted(tasks, key=lambda task: task[1]):
+    for start, end, duration in by_end:
         running = sum(on[start:end + 1])
-        need = duration - running
+        need = max(0, duration - running)
         # Later tasks end no sooner, so the latest seconds are the ones they are most likely to share.
+        added = 0
         t = end
-        while need > 0:
+        while added < need:
             if not on[t]:
                 on[t] = True
-                total += 1
-                need -= 1
+                added += 1
             t -= 1
+        total += added
     return total
