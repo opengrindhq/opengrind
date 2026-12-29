@@ -1,27 +1,30 @@
 function countPaths(w, h, a, b) {
     const mod = 1000000007;
+    // ways[x][y]: paths from (0, 0) to (x, y)
     const ways = Array.from({length: w}, () => new Array(h).fill(0));
-    const back = Array.from({length: w}, () => new Array(h).fill(0));
     ways[0][0] = 1;
     for (let x = 1; x < w; x++) {
         for (let y = 0; y < h; y++) {
-            let total = 0;
-            for (let py = y - 1; py <= y + 1; py++) {
-                if (py >= 0 && py < h) total += ways[x - 1][py];
-            }
-            ways[x][y] = total % mod;
+            const fromBelow = y > 0 ? ways[x - 1][y - 1] : 0;
+            const fromSame = ways[x - 1][y];
+            const fromAbove = y + 1 < h ? ways[x - 1][y + 1] : 0;
+            ways[x][y] = (fromBelow + fromSame + fromAbove) % mod;
         }
     }
+    // back[col][row]: paths from (col, row) to (w - 1, 0)
+    const back = Array.from({length: w}, () => new Array(h).fill(0));
     back[w - 1][0] = 1;
-    for (let x = w - 2; x >= 0; x--) {
-        for (let y = 0; y < h; y++) {
-            let total = 0;
-            for (let ny = y - 1; ny <= y + 1; ny++) {
-                if (ny >= 0 && ny < h) total += back[x + 1][ny];
-            }
-            back[x][y] = total % mod;
+    for (let col = w - 2; col >= 0; col--) {
+        for (let row = 0; row < h; row++) {
+            const toBelow = row > 0 ? back[col + 1][row - 1] : 0;
+            const toSame = back[col + 1][row];
+            const toAbove = row + 1 < h ? back[col + 1][row + 1] : 0;
+            back[col][row] = (toBelow + toSame + toAbove) % mod;
         }
     }
-    const through = Number(BigInt(ways[a][b]) * BigInt(back[a][b]) % BigInt(mod));
+    const arriving = ways[a][b];
+    const leaving = back[a][b];
+    // Any way in joins any way out. The product can pass 2^53, so multiply as BigInt.
+    const through = Number(BigInt(arriving) * BigInt(leaving) % BigInt(mod));
     return [ways[w - 1][0], through];
 }
