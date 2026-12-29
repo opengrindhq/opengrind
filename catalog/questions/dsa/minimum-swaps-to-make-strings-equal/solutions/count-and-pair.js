@@ -7,14 +7,20 @@ function minimumSwap(s1, s2) {
     let xOverY = 0;
     let yOverX = 0;
     for (let i = 0; i < s1.length; i++) {
-        if (s1[i] === 'x' && s2[i] === 'y') {
+        const top = s1[i];
+        const bottom = s2[i];
+        if (top === 'x' && bottom === 'y') {
             xOverY++;
-        } else if (s1[i] === 'y' && s2[i] === 'x') {
+        } else if (top === 'y' && bottom === 'x') {
             yOverX++;
         }
     }
-    if ((xOverY + yOverX) % 2 !== 0) {
+
+    const total = xOverY + yOverX;
+    if (total % 2 !== 0) {
         return -1;
     }
-    return Math.floor(xOverY / 2) + Math.floor(yOverX / 2) + 2 * (xOverY % 2);
+    const pairSwaps = Math.floor(xOverY / 2) + Math.floor(yOverX / 2);
+    const leftoverSwaps = 2 * (xOverY % 2);
+    return pairSwaps + leftoverSwaps;
 }

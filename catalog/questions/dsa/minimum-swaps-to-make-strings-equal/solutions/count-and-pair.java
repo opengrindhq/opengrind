@@ -3,17 +3,21 @@ class Solution {
         int xOverY = 0;
         int yOverX = 0;
         for (int i = 0; i < s1.length(); i++) {
-            char a = s1.charAt(i);
-            char b = s2.charAt(i);
-            if (a == 'x' && b == 'y') {
+            char top = s1.charAt(i);
+            char bottom = s2.charAt(i);
+            if (top == 'x' && bottom == 'y') {
                 xOverY++;
-            } else if (a == 'y' && b == 'x') {
+            } else if (top == 'y' && bottom == 'x') {
                 yOverX++;
             }
         }
-        if ((xOverY + yOverX) % 2 != 0) {
+
+        int total = xOverY + yOverX;
+        if (total % 2 != 0) {
             return -1;
         }
-        return xOverY / 2 + yOverX / 2 + 2 * (xOverY % 2);
+        int pairSwaps = xOverY / 2 + yOverX / 2;
+        int leftoverSwaps = 2 * (xOverY % 2);
+        return pairSwaps + leftoverSwaps;
     }
 }

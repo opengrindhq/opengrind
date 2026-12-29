@@ -1,11 +1,17 @@
 def minimum_swap(s1: str, s2: str) -> int:
     x_over_y = 0
     y_over_x = 0
-    for a, b in zip(s1, s2):
-        if a == "x" and b == "y":
+    for i in range(len(s1)):
+        top = s1[i]
+        bottom = s2[i]
+        if top == "x" and bottom == "y":
             x_over_y += 1
-        elif a == "y" and b == "x":
+        elif top == "y" and bottom == "x":
             y_over_x += 1
-    if (x_over_y + y_over_x) % 2:
+
+    total = x_over_y + y_over_x
+    if total % 2:
         return -1
-    return x_over_y // 2 + y_over_x // 2 + 2 * (x_over_y % 2)
+    pair_swaps = x_over_y // 2 + y_over_x // 2
+    leftover_swaps = 2 * (x_over_y % 2)
+    return pair_swaps + leftover_swaps
