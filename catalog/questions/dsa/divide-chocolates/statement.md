@@ -1,8 +1,10 @@
-You have an array `arr` of chunk sweetness values and an integer `k`. Split the array into `k + 1` pieces. Each piece is a contiguous run of at least one chunk, and every chunk belongs to exactly one piece.
+A chocolate bar is a row of chunks. Chunk `i` has sweetness `arr[i]`. Make `k` cuts between chunks, so the bar splits into `k + 1` pieces. Each piece is a run of one or more neighbouring chunks, and every chunk belongs to exactly one piece.
 
-The sum of a piece is the total sweetness of its chunks. Your goal is to make the smallest piece sum as large as possible.
+<figure data-figure="question"></figure>
 
-Return that largest possible value of the smallest piece sum.
+The sweetness of a piece is the sum of its chunks. Choose the cuts so that the least sweet piece is as sweet as possible, and return that piece's sweetness.
+
+When `k` is 0 there are no cuts, and the whole bar is one piece.
 
 ## Constraints
 

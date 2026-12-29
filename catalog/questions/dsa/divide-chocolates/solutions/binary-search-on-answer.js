@@ -1,15 +1,18 @@
 function divideChocolates(arr, k) {
-    const enough = (target) => {
+    const countPieces = (target) => {
         let pieces = 0, run = 0;
         for (const x of arr) {
-            run += x;
-            if (run >= target) {
+            const grown = run + x;
+            if (grown >= target) {
                 pieces++;
                 run = 0;
+            } else {
+                run = grown;
             }
         }
-        return pieces >= k + 1;
+        return pieces;
     };
+    const need = k + 1;
     let lo = arr[0], hi = 0;
     for (const x of arr) {
         lo = Math.min(lo, x);
@@ -17,7 +20,8 @@ function divideChocolates(arr, k) {
     }
     while (lo < hi) {
         const mid = lo + Math.floor((hi - lo + 1) / 2);
-        if (enough(mid)) lo = mid;
+        const made = countPieces(mid);
+        if (made >= need) lo = mid;
         else hi = mid - 1;
     }
     return lo;
