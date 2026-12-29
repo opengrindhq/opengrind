@@ -1,6 +1,6 @@
 ## Try every leading letter, memoized
 
-Words share nodes only while they begin the same way. We choose every beginning, but the best order for one word depends on the others.
+Words share nodes only while they begin the same way. We choose how every word begins, but the best order for one word depends on the others.
 
 The brute force builds a trie for every mix of orders. A word such as `abca` has 12 orders, so five of them give 12⁵, about 250,000 tries. Most of those tries repeat the same work below the first few nodes.
 
@@ -24,7 +24,7 @@ So the cost of one choice is a sum. Count one node for each different first lett
 
 The same leftovers keep coming back. Their count depends only on which letters each word has left, not on how we got there. So we write every leftover in alphabetical order, use the whole set as a key, and store its answer. This is memoization: solve once, then read.
 
-The picture below runs it. The top rows show the choice being counted. The tree holds every set of words that came up, and an orange box was solved before.
+The picture below runs it. The top rows show the choice being counted, and the next row holds the stored answers. The tree has every set of words that came up. An orange box was solved before.
 
 <figure data-figure="every-pick"></figure>
 
@@ -40,4 +40,4 @@ Following the letter that most words hold is a guess too. In the example, `a` is
 
 With `n` words and three letters, one set of words has at most 3ⁿ choices of first letters. For five words that is 243. Each choice handles every word once.
 
-Memoization keeps the number of sets small. Five random words of four letters lead to about a hundred sets. So the time is O(3ⁿ) choices for each set, with O(n) work for each choice. The space is one stored number for each set.
+Memoization keeps the number of sets small. Five random words of four letters lead to about seventy sets. So the time is O(3ⁿ) choices for each set, with O(n) work for each choice. The space is one stored number for each set.
