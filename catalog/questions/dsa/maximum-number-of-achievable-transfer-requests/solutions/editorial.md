@@ -6,7 +6,7 @@ So judge a whole set of requests at once. Give every building a balance: employe
 
 Each request is granted or skipped, so `m` requests make 2^m sets. Work out the balances of each one, and keep the largest set that is allowed.
 
-The picture below does this for the first example. Watch for the row with no red in it.
+The picture below does this for the first example. Watch for the green row: two requests, and no red.
 
 <figure data-figure="every-set"></figure>
 
@@ -42,8 +42,8 @@ Every request is both granted and skipped at each point, so each set has exactly
 
 Three slips break this:
 
-- **Stopping when a building is not at zero.** A later request can still repair it. In `example-1` the first request leaves two buildings off zero, and the third one closes the loop. Stopping early returns 1 instead of 4.
-- **Dropping requests that stay in one building.** Such a request changes no balance, but it still counts as granted. On `stay-and-swap` both requests are of this kind, so dropping them returns 0 instead of 2.
+- **Stopping when a building is not at zero.** A later request can still repair it. In the second example, the first request leaves two buildings off zero, and the third one closes the loop. Stopping early returns 1 instead of 4.
+- **Dropping requests that stay in one building.** Such a request changes no balance, but it still counts as granted. With two buildings and requests `[1, 1]` and `[0, 0]`, both are of this kind, so dropping them returns 0 instead of 2.
 - **Forgetting to undo.** The moves of an old set stay in the balances of the next. On the first example that returns 0 instead of 2.
 
 ### Cost

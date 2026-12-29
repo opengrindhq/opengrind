@@ -12,7 +12,7 @@ One request changes only two balances. So move from one set to the next by undoi
 2. Which request repairs both? What does that say about judging one request alone?
 3. What single number per building tells you whether a set is allowed?
 4. Each request is granted or skipped. How many sets do three requests make? And 16?
-5. Show `every-set`, then step through it. Which row has no red, and what does it return?
+5. Show `every-set`, then step through it. Which rows have no red, and which of them gives the answer?
 6. Compare the rows for two sets that differ by one request. How many balances can differ?
 7. So how could you get from one set to the next without starting from zeros?
 8. Show `grant-and-undo`, then step through it. What is undone before 1 → 2 is skipped?
