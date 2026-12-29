@@ -24,7 +24,7 @@ For one set, which pieces do we have to try? Look at its first letter. In the en
 
 So we only try pieces that hold the first letter still here. Each try scores the piece's length squared, plus the best score of the letters it leaves. The set keeps its highest total.
 
-The picture below does this for `aab`. It has a column for each set of letters, smallest first, and a row for each piece. A blank `_` is a letter that is gone. Watch the blue box: it is an answer we already have.
+The picture below does this for `aab`. It has a column for each set of letters and a row for each piece. The columns are ordered so that every leftover comes before the sets that need it. A blank `_` is a letter that is gone. Watch the blue box: it is an answer we already have.
 
 <figure data-figure="every-set"></figure>
 

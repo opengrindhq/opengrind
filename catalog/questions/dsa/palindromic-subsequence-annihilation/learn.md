@@ -1,6 +1,6 @@
 ## Pattern
 
-Dynamic programming over subsets: work out the best score for every set of letters still here, smallest sets first.
+Dynamic programming over subsets: work out the best score for every set of letters still here, each leftover before the sets that need it.
 
 ## Key insight
 
