@@ -10,7 +10,7 @@ The picture below does this for `nums = [-3, -3, 8]`. Watch where 8 lands.
 
 The answer is right, but the work explodes. Ten different numbers already have over 3 million orders. That is O(n × n!) time and O(n) space, so 100,000 numbers are out of reach.
 
-The picture does show something useful. The later 8 appeared, the fewer counts it raised.
+The picture does show something useful. When 8 came later, it raised fewer counts.
 
 ## Largest groups first
 
@@ -32,7 +32,7 @@ So do the opposite. Count the copies of each value, sort the counts from largest
 
 <figure data-figure="largest-first"></figure>
 
-Now the rows start late, and the total is 14.
+Now the rows start late. The green cells, which cost nothing, are as many as they can be, and the total is 14.
 
 ### Why no order does better
 
