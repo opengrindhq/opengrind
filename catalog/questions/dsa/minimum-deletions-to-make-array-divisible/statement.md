@@ -1,6 +1,10 @@
-You get two lists of positive integers, `nums` and `nums_divide`. You may delete any number of elements from `nums`, but at least one element must remain, because an empty list has no smallest element. Nothing else changes.
+You get two lists of positive integers, `nums` and `nums_divide`. Either list can hold repeated values, and they can come in any order.
 
-Return the fewest deletions that leave `nums` in a state where its smallest remaining element divides every element of `nums_divide`. A value `x` divides `y` when `y % x == 0`. If no way of deleting can do this, return `-1`.
+You may delete values from `nums`, but at least one must stay. Return the fewest deletions after which the smallest value left in `nums` divides every number in `nums_divide`. If no way of deleting achieves this, return `-1`.
+
+A value `x` divides `y` when `y % x == 0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
