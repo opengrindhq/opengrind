@@ -4,27 +4,33 @@ class Solution {
         int[] parent = new int[n];
         for (int i = 0; i < n; i++) parent[i] = i;
         for (int[] p : pairs) {
-            int ra = root(parent, p[0]), rb = root(parent, p[1]);
+            int ra = find(parent, p[0]), rb = find(parent, p[1]);
             if (ra != rb) parent[ra] = rb;
         }
-        List<Map<Integer, Long>> paint = new ArrayList<>();
-        for (int i = 0; i < n; i++) paint.add(new HashMap<>());
+        // groups.get(root): color -> what keeping that color saves. Empty when the sock is not a root.
+        List<Map<Integer, Long>> groups = new ArrayList<>();
+        for (int i = 0; i < n; i++) groups.add(new HashMap<>());
         for (int i = 0; i < n; i++) {
-            paint.get(root(parent, i)).merge(colors[i], (long) costs[i], Long::sum);
+            int root = find(parent, i);
+            int color = colors[i];
+            Map<Integer, Long> tally = groups.get(root);
+            long saved = tally.getOrDefault(color, 0L) + costs[i];
+            tally.put(color, saved);
         }
         long total = 0;
-        for (Map<Integer, Long> m : paint) {
-            long sum = 0, best = 0;
-            for (long v : m.values()) {
-                sum += v;
-                best = Math.max(best, v);
+        for (Map<Integer, Long> savings : groups) {
+            long whole = 0, kept = 0;
+            for (long saved : savings.values()) {
+                whole += saved;
+                kept = Math.max(kept, saved);
             }
-            total += sum - best;
+            long repaint = whole - kept;
+            total += repaint;
         }
         return (int) total;
     }
 
-    private int root(int[] parent, int x) {
+    private int find(int[] parent, int x) {
         while (parent[x] != x) {
             parent[x] = parent[parent[x]];
             x = parent[x];

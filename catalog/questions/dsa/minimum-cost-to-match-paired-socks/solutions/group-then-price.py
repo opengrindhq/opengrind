@@ -13,12 +13,18 @@ def min_repaint_cost(colors: list[int], costs: list[int], pairs: list[list[int]]
         if ra != rb:
             parent[ra] = rb
 
-    groups = {}
+    groups = {}  # root -> {color: what keeping that color saves}
     for i in range(n):
-        paint = groups.setdefault(find(i), {})
-        paint[colors[i]] = paint.get(colors[i], 0) + costs[i]
+        root = find(i)
+        color = colors[i]
+        tally = groups.setdefault(root, {})
+        saved = tally.get(color, 0) + costs[i]
+        tally[color] = saved
 
     total = 0
-    for paint in groups.values():
-        total += sum(paint.values()) - max(paint.values())
+    for savings in groups.values():
+        whole = sum(savings.values())
+        kept = max(savings.values())
+        repaint = whole - kept
+        total += repaint
     return total
