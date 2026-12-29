@@ -1,8 +1,10 @@
-Fruit grows at some spots on an infinite line. You get a list `fruits`, where `fruits[i] = [position, amount]` means `amount` fruits grow at `position`. The positions are whole numbers in increasing order, and no position repeats.
+Fruit grows at some spots along a line. You get a list `fruits`, where `fruits[i] = [position, amount]` means `amount` fruits grow at `position`. The spots are listed from left to right, and no position repeats.
 
-You start at `start_pos`. You can take at most `k` steps in total. Each step moves you one unit left or right, and you may change direction as often as you like. Every spot you reach gives you all of its fruit, and that fruit is gone once you have taken it.
+You start at `start_pos` and take at most `k` steps. Each step moves you one position left or right, and you may turn around as often as you like. You take all the fruit at every spot you reach, the start included. A spot gives its fruit only once.
 
-Return the most fruit you can collect.
+<figure data-figure="question"></figure>
+
+Return the most fruit you can take. If no spot is within reach, that is `0`.
 
 ## Constraints
 
