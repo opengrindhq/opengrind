@@ -42,9 +42,9 @@ It accepts two moves with only 1 left to make. Two powers of two can't add up to
 
 ### Why 60 tries are enough
 
-If `num2` is 0 or more, `rest` is at most 10^9, which has at most 30 binary digits. So 30 powers are always enough. If 30 moves or more fit under `rest`, then 30 moves fit too, because fewer moves leave a bigger `rest`. No answer is above 30.
+If `num2` is 0 or more, `rest` is at most 10^9, which has at most 30 binary digits. Suppose some count above 30 works. Its `rest` is at least that count, so it is above 30. With only 30 moves, `rest` is no smaller, and it has at most 30 ones. So 30 moves work too, and no answer is above 30.
 
-If `num2` is negative, `rest` grows with each move and always stays above `count`. After 36 moves it is at most 37 × 10^9, which has at most 36 binary digits. So 36 moves always work, and the answer is never -1.
+If `num2` is negative, `rest` grows with each move and always stays above `count`. After 36 moves it is at most 37 × 10^9, which has at most 36 binary digits. So 36 moves always work. That is well inside 60, and the answer is never -1.
 
 ### Cost
 
