@@ -1,10 +1,13 @@
-You get two lists of whole numbers: `a` with `n` entries and `b` with `n + 1` entries. Reshape `a` until it matches `b`.
+You get two lists of whole numbers. `a` has `n` entries and `b` has `n + 1`. Values may repeat, and neither list is in any special order.
 
-One step changes a single entry of `a` by exactly 1, up or down. Another step takes any entry that is in `a` at that moment, copies its value, and appends the copy to the end of `a`.
+One step does one of these:
 
-Two lists match when they hold the same values with the same repetition counts, in any order.
+- Add 1 to one entry of `a`, or subtract 1 from it.
+- Copy any entry of `a`, with the value it has at that moment, and put the copy at the end of `a`.
 
-Return the fewest steps that turn `a` into a list matching `b`.
+<figure data-figure="question"></figure>
+
+Return the fewest steps that make `a` match `b`. The two lists match when they hold the same values, each the same number of times, in any order.
 
 ## Constraints
 
