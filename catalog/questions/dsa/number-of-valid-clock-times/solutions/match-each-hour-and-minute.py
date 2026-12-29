@@ -1,10 +1,14 @@
 def count_time(time: str) -> int:
-    def choices(pattern: str, limit: int) -> int:
-        total = 0
-        for value in range(limit):
-            digits = f"{value:02d}"
-            if all(p == "?" or p == d for p, d in zip(pattern, digits)):
-                total += 1
-        return total
+    hours = count_matches(time[:2], 24)
+    minutes = count_matches(time[3:], 60)
+    answer = hours * minutes
+    return answer
 
-    return choices(time[:2], 24) * choices(time[3:], 60)
+
+def count_matches(pattern: str, limit: int) -> int:
+    total = 0
+    for value in range(limit):
+        tens, ones = value // 10, value % 10
+        if pattern[0] in ("?", str(tens)) and pattern[1] in ("?", str(ones)):
+            total += 1
+    return total

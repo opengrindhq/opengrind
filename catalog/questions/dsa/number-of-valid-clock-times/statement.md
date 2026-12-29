@@ -1,11 +1,15 @@
-A clock shows the time as `hh:mm`, running from `00:00` to `23:59`.
+A clock shows the time as `hh:mm`, from `00:00` to `23:59`.
 
-`time` is a five-character string in that layout. Some of its characters are `?` marks, standing for digits that cannot be read. Each mark may stand for any single digit, 0 through 9.
+You are given a string `time` in that form. Some of its digits can't be read, and each of those is written as `?`. A `?` could be any digit from 0 to 9.
 
-Count the real clock times that the string could stand for. A time is real when its hour is at most 23 and its minute is at most 59.
+Return how many real clock times the string could be. A real time has an hour from 00 to 23 and a minute from 00 to 59.
+
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `time` has length 5 and is in the form `hh:mm`.
-- Each of the four digits is either `?` or a digit from 0 to 9.
-- The known digits can be completed to a real time.
+- `time` has 5 characters, in the form `hh:mm`.
+- Each of the four digits is `?` or a digit from 0 to 9. The third character is always `:`.
+- At least one real time fits the string. If nothing is hidden, the answer is 1.
