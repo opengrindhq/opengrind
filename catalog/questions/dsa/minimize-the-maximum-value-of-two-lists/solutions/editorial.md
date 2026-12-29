@@ -19,11 +19,13 @@ It is correct, because every smaller limit was tried and fell short. But it take
 
 ## Search for the smallest limit that passes three counts
 
-We don't need to sort the numbers to test one limit. Say the lists still miss `missing1` and `missing2`, and `either` numbers can go in either. Three checks replace the one above:
+We can test one limit without sorting the numbers. A limit works exactly when three things hold:
 
-- If only the first list misses numbers, `missing1` must be at most `either`. Then the first list alone has enough numbers it can hold.
-- If only the second does, the same must be true of the second list alone.
-- If both do, `missing1 + missing2` must be at most `either`. Then the numbers at least one list can hold are enough for both lists together.
+- The first list alone has enough numbers it can hold.
+- The second list alone has enough numbers it can hold.
+- The numbers that at least one list can hold are enough for both lists together.
+
+Why are these enough? Give each list the numbers only it can hold. If only one list still misses some, it can take every number that fits either list, so its own count decides. If both still miss some, every number is in use, so the count for both together decides.
 
 Each check is a count, and each count takes one division. Up to a limit `X`, there are `X / divisor1` multiples of `divisor1`, rounded down. The rest can go in the first list.
 
