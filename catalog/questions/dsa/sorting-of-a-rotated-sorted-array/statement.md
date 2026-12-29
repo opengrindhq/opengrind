@@ -1,6 +1,12 @@
-A list of integers was built like this: take a list sorted in increasing order, then shift it to the right some number of places. The values that fall off the end wrap around to the front. The shift can be zero, so an unshifted list counts too.
+A list of integers in increasing order was shifted to the right some number of places. Each value that went past the end came back in at the front. You are given the list after the shift.
 
-Return the values sorted in increasing order, as a new list.
+Return its values in increasing order, as a new list.
+
+<figure data-figure="question"></figure>
+
+- The shift can be zero, so `nums` may already be in order.
+- Values may repeat. Keep every copy.
+- You are not told how far the list was shifted.
 
 ## Constraints
 
