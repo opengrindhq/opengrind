@@ -1,6 +1,6 @@
 ## Count copies and add the crossing values
 
-One swap moves two values at once, and there are many ways to choose the pair. Trying every sequence of swaps is hopeless, even for short arrays. So forget the swaps for a moment, and ask which copies have to change sides at all.
+One swap moves two values at once, and there are many ways to choose the pair. With `n` values in each array, one swap has n × n choices, and every further swap multiplies them again. Trying every sequence is hopeless, even for short arrays. So forget the swaps for a moment, and ask which copies have to change sides at all.
 
 ### Half the gap crosses
 
@@ -26,7 +26,7 @@ That leaves a sum. Count every value: add one for each copy in `a`, and take one
 
 Then visit each value once. If its gap is odd, return -1. Otherwise add half the gap times the value.
 
-The picture below runs this on the fourth example. Blue marks a value that `a` has more of, and orange one that `b` has more of.
+The picture below runs this on the fourth example. In the bill, a blue row is a value that `a` has more of, and an orange row one that `b` has more of. A grey row is an even match.
 
 <figure data-figure="value-by-value"></figure>
 
