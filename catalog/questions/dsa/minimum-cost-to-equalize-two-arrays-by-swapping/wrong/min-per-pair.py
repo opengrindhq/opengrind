@@ -1,5 +1,5 @@
 def min_equalize_cost(a: list[int], b: list[int]) -> int:
-    # Wrong on purpose: prices each crossing pair at the smaller value, as in the fruit-basket version.
+    # Wrong on purpose: prices each crossing pair at the smaller value.
     from collections import Counter
     ca, cb = Counter(a), Counter(b)
     xs, ys = [], []
