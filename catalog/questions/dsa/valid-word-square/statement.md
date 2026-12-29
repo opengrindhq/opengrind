@@ -1,8 +1,10 @@
 Given a list of words, decide whether they form a word square.
 
-Word `k` is row `k`. Column `k` is read from the top down: the letter at position `k` of word 0, then of word 1, and so on, skipping any word that has no letter at position `k`.
+Write the words one under another, so word `k` is row `k`, counting from 0. Column `k` is the letter at position `k` of each word, read from the top down. A word too short to have that letter is skipped.
 
-The words form a word square when, for every position `k` that some word has a letter at, row `k` exists and reads exactly the same as column `k`. Words can have different lengths, so a column that is longer or shorter than its row is a mismatch.
+<figure data-figure="question"></figure>
+
+The words form a word square when row `k` and column `k` read exactly the same, for every `k`. Words can have different lengths. A row that is longer or shorter than its column is a mismatch, and so is a column with no row.
 
 Return `true` if the words form a word square, otherwise `false`.
 
