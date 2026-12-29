@@ -1,6 +1,12 @@
-You have an array of non-negative whole numbers. One operation picks any subarray, a run of neighbouring elements. Inside that subarray, find the smallest value and set every copy of it in the subarray to 0. Elements outside the subarray are not changed.
+You have a row of integers `nums`. None is negative, and values can repeat.
 
-Return the fewest operations needed to make every element of the array 0.
+One operation picks any subarray, a run of neighbouring elements. It finds the smallest value in that subarray and sets every copy of it there to 0. Nothing else changes.
+
+The picture shows one operation on the first three numbers of `[3, 1, 2, 1]`.
+
+<figure data-figure="question"></figure>
+
+Return the fewest operations that make every element 0. If every element is already 0, return 0.
 
 ## Constraints
 
