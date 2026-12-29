@@ -20,7 +20,7 @@ So go through the lines from left to right, and remember for each height the las
 
 One question is left: is anything in between? The memory answers that too. Look at the heights strictly between the two corners. If one of them was last seen on the left line or after it, that point is in the way. If all were last seen earlier, they lie behind the left side.
 
-The picture below runs this on the fourth example. Watch the two orange numbers in the grid first. When they agree, compare them with the grey ones.
+The picture below runs this on the fourth example. Watch the two orange numbers in the grid first. When they name the same line, compare them with the grey ones.
 
 <figure data-figure="sweep"></figure>
 
@@ -34,7 +34,7 @@ A line is stored only after its pairs are checked. Stored first, it would find i
 
 Reading the heights between one by one can take 200,000 steps for each pair. We need the largest number in a range, quickly.
 
-First number the heights that occur in order, so they sit side by side. Put a circle over every two of them, then over every two circles, up to a single one. Each circle holds the larger of the two under it. This is a segment tree, a tree where each node sums up one range.
+First number the heights that occur in order, so they sit side by side. Put a circle over every two of them, then over every two circles, up to a single one. Each circle holds the larger of the two under it. This is a segment tree, a tree where each node answers for one range.
 
 The picture below shows it at line 11 of the same example, where heights 0 and 10 are tried.
 

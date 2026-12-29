@@ -4,6 +4,8 @@ Choose four of the points that are the corners of a rectangle. Its sides must be
 
 Return the largest area of such a rectangle, or `-1` if there is none.
 
+The picture shows the points of the fourth example.
+
 <figure data-figure="question"></figure>
 
 ## Constraints
