@@ -1,8 +1,10 @@
-A binary string is made only of `0` and `1` characters. Cut a binary string `s` into three non-empty pieces, one after another, so that the pieces `s1`, `s2` and `s3` join back into `s`.
+You are given a binary string `s`: every character is `0` or `1`.
 
-Two cuts are different when they fall at different places in `s`. Count the ways to make such a cut where all three pieces hold the same number of `1` characters.
+<figure data-figure="question"></figure>
 
-Return that count modulo `10^9 + 7`.
+Cut `s` in two places to make three pieces. No piece may be empty, and all three must hold the same number of `1` characters. That number may be zero.
+
+Two ways are different if at least one cut falls in a different place. Return the number of ways to cut `s`, modulo `10^9 + 7`. If there is no way, return 0.
 
 ## Constraints
 
