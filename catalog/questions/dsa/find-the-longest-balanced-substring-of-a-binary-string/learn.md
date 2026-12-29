@@ -10,7 +10,7 @@ A balanced piece that isn't empty crosses one change from zeroes to ones. It tak
 
 1. Show `question`. Which pieces of this string are balanced, and which is the longest?
 2. How would you find the longest one with no cleverness at all? Show `every-piece`, then step through it.
-3. Look at the crossed cells. What do the green ones have in common?
+3. Look at the green cells. What do those pieces have in common?
 4. Read a balanced piece from left to right. How many times does its character change, and from what to what?
 5. Show `one-change` up to the two neighbouring blocks. How far can a piece grow from this change? Step on to check.
 6. Which of the two blocks stopped it?
