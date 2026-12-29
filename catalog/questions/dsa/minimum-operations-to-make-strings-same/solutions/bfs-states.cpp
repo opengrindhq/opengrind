@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstdlib>
 #include <queue>
 #include <string>
 #include <unordered_map>
@@ -13,25 +14,30 @@ public:
         if (x != y) return -1;
         int n = initial.size();
         unordered_map<string, int> dist;
-        queue<string> q;
+        std::queue<string> queue;
         dist[initial] = 0;
-        q.push(initial);
+        queue.push(initial);
         int steps[4] = {-2, -1, 1, 2};
-        while (!q.empty()) {
-            string cur = q.front();
-            q.pop();
-            int d0 = dist[cur];
-            if (cur == target) return d0;
+        while (!queue.empty()) {
+            string cur = queue.front();
+            queue.pop();
+            int moves = dist[cur];
+            if (cur == target) return moves;
+            int farther = moves + 1;  // what a new string costs when reached from here
             int blank = cur.find('_');
             for (int step : steps) {
                 int j = blank + step;
                 if (j < 0 || j >= n) continue;
-                if ((step == 2 || step == -2) && cur[blank + step / 2] == cur[j]) continue;
-                string s = cur;
-                swap(s[blank], s[j]);
-                if (!dist.count(s)) {
-                    dist[s] = d0 + 1;
-                    q.push(s);
+                char land = cur[j];
+                if (abs(step) == 2) {
+                    char over = cur[blank + step / 2];
+                    if (over == land) continue;  // a jump needs two different letters
+                }
+                string nxt = cur;
+                swap(nxt[blank], nxt[j]);
+                if (!dist.count(nxt)) {
+                    dist[nxt] = farther;
+                    queue.push(nxt);
                 }
             }
         }
