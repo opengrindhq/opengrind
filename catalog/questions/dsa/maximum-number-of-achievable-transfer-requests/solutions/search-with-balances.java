@@ -1,6 +1,6 @@
 class Solution {
-    private int[] balance;
-    private int unbalanced;
+    private int[] balance; // employees arriving minus employees leaving, per building
+    private int unbalanced; // how many buildings have a balance other than zero
     private int best;
     private int[][] requests;
 
@@ -15,16 +15,17 @@ class Solution {
 
     private void search(int index, int granted) {
         if (index == requests.length) {
-            if (unbalanced == 0) {
+            boolean even = unbalanced == 0; // one comparison instead of a look at every building
+            if (even) {
                 best = Math.max(best, granted);
             }
             return;
         }
         int origin = requests[index][0], target = requests[index][1];
-        move(origin, -1);
+        move(origin, -1); // grant the request
         move(target, 1);
         search(index + 1, granted + 1);
-        move(target, -1);
+        move(target, -1); // undo it, then skip it
         move(origin, 1);
         search(index + 1, granted);
     }

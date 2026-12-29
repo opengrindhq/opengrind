@@ -1,10 +1,14 @@
-Picture `n` office blocks, labelled 0 through `n - 1`, each with a fixed number of staff. Some staff would like to switch to a different block.
+A company has `n` buildings, labelled `0` to `n - 1`. Some employees have asked to move to another building.
 
-The input `requests` lists those wishes. An entry `[from, to]` is one person who wants to go from block `from` to block `to`. An entry whose two ends match is a person who wants to stay where they are.
+Each entry `requests[i] = [from, to]` is one employee who wants to leave building `from` and enter building `to`. The same entry can appear more than once: each copy is a different employee. When `from` and `to` are the same, the employee asks to stay in their building.
 
-Every block is at capacity, so a set of wishes can only be honoured together if, for each block, the number of honoured wishes leaving it matches the number arriving at it.
+You choose which requests to grant. Every building is full, so each one must end with as many employees as it started with. That means that, for every building, the number of granted requests leaving it equals the number entering it.
 
-Return the largest number of wishes that can be honoured together.
+Return the largest number of requests you can grant together. A granted request to stay counts as one. If no request can be granted, return 0.
+
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
