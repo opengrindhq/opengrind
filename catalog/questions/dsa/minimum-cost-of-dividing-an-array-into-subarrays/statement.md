@@ -1,6 +1,6 @@
 You get two lists of the same length, `nums` and `cost`, and an integer `k`. Cut the lists at the same places into consecutive, non-empty pieces, and number the pieces 1, 2, 3 and so on from left to right.
 
-The price of a piece is one sum multiplied by another:
+The price of a piece is its rate times its cost:
 
 - **The rate:** the sum of `nums` from the very start of the list to the end of this piece, plus `k` times the piece's number.
 - **The cost:** the sum of `cost` over this piece only.

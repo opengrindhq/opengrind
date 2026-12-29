@@ -2,7 +2,7 @@
 
 One more cut makes the pieces before it cheaper, but every piece after it pays `k` more. So you can't tell where to cut by looking at one place.
 
-Start from the last piece. Say it covers the numbers from cut `a` up to `b`, where cut `a` stands after the first `a` numbers. Its price is a **rate** times the cost after the cut. The rate is the sum of the first `b` numbers, plus `k` times the piece's number.
+Start from the last piece. Say it covers the numbers from cut `a` up to `b`, where cut `a` stands after the first `a` numbers. Its price is a **rate** times the cost of those numbers. The rate is the sum of the first `b` numbers, plus `k` times the piece's number.
 
 To know that number, we must know how many pieces came before. So keep a table: a row for each number of pieces, a column for how many numbers they cover. Each box holds the cheapest total. To fill one, try every place the last piece could start. What was paid before that cut is already in the row above.
 
@@ -39,7 +39,9 @@ The lowest edge of a set of lines is called a convex hull, or an envelope. Keepi
 
 ### Why nothing is missed
 
-A cut is dropped only when another cut is at least as cheap at the present rate and every later one. In both cases that other cut stays in the list, or was itself dropped for a better one. So the leader always has the lowest total.
+A passed cut is beaten by the next one now, and at every higher rate. A squeezed-out cut is beaten at every rate by one of its two neighbours: the older one at low rates, the newer one at high rates. So the cheapest cut is always still in the list.
+
+The cuts left in the list take the lead in order. So when the front one beats the second, it beats all the others too.
 
 The new cut meets the old one at a rate found by dividing two differences. The code multiplies both sides out instead, so nothing is rounded.
 
