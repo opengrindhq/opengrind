@@ -16,14 +16,15 @@ def maximum_requests(n: int, requests: list[list[int]]) -> int:
     def search(index: int, granted: int) -> None:
         nonlocal best
         if index == len(requests):
-            if unbalanced == 0:
+            even = unbalanced == 0  # one comparison instead of a look at every building
+            if even:
                 best = max(best, granted)
             return
         origin, target = requests[index]
-        move(origin, -1)
+        move(origin, -1)  # grant the request
         move(target, 1)
         search(index + 1, granted + 1)
-        move(target, -1)
+        move(target, -1)  # undo it, then skip it
         move(origin, 1)
         search(index + 1, granted)
 
