@@ -3,24 +3,28 @@ class Solution {
         final long mod = 1_000_000_007L;
         long k = primeFactors;
         if (k <= 3) return (int) k;
-        // The exponent for the groups of threes, and the factor from a leftover one or two.
-        long e, factor;
+        // threes: how many primes get the power 3. last: what the leftover factors multiply the count by.
+        long threes, last;
         if (k % 3 == 0) {
-            e = k / 3;
-            factor = 1;
+            threes = k / 3;
+            last = 1;
         } else if (k % 3 == 1) {
-            e = (k - 4) / 3;
-            factor = 4;
+            // One left over: with one of the threes it makes 4, which beats 3 * 1.
+            threes = (k - 4) / 3;
+            last = 4;
         } else {
-            e = k / 3;
-            factor = 2;
+            threes = k / 3;
+            last = 2;
         }
+        // Fast power: 3 to the power threes, modulo mod.
         long result = 1, base = 3;
-        while (e > 0) {
-            if ((e & 1) == 1) result = result * base % mod;
+        long copies = threes;
+        while (copies > 0) {
+            if (copies % 2 == 1) result = result * base % mod;
             base = base * base % mod;
-            e >>= 1;
+            copies /= 2;
         }
-        return (int) (factor * result % mod);
+        long total = result * last % mod;
+        return (int) total;
     }
 }
