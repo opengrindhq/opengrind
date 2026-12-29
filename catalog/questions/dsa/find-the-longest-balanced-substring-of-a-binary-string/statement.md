@@ -1,8 +1,12 @@
-You get a binary string `s`, made only of the characters `0` and `1`.
+You get a string `s` made only of the characters `0` and `1`.
 
-A piece of `s` is a run of characters that sit next to each other. A piece is balanced when all of its `0` characters come before all of its `1` characters, and it has the same number of `0` and `1` characters. The empty piece counts as balanced.
+A piece of `s` is a stretch of characters next to each other. A piece is balanced when all its zeroes come before all its ones, and it has as many zeroes as ones. The empty piece counts as balanced.
 
-Return the length of the longest balanced piece of `s`.
+Return the length of the longest balanced piece of `s`. If only the empty piece is balanced, return `0`.
+
+The picture below shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -1,5 +1,6 @@
 class Solution {
     public int findTheLongestBalancedSubstring(String s) {
+        // The blocks of equal characters: each one's character, and its length.
         List<Character> chars = new ArrayList<>();
         List<Integer> lengths = new ArrayList<>();
         for (char ch : s.toCharArray()) {
@@ -13,8 +14,11 @@ class Solution {
         }
         int best = 0;
         for (int i = 0; i + 1 < chars.size(); i++) {
-            if (chars.get(i) == '0' && chars.get(i + 1) == '1') {
-                best = Math.max(best, 2 * Math.min(lengths.get(i), lengths.get(i + 1)));
+            char leftCh = chars.get(i);
+            char rightCh = chars.get(i + 1);
+            if (leftCh == '0' && rightCh == '1') {
+                int shorter = Math.min(lengths.get(i), lengths.get(i + 1));
+                best = Math.max(best, 2 * shorter);
             }
         }
         return best;
