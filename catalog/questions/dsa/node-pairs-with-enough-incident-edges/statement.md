@@ -14,4 +14,4 @@ For each value `q` in `queries`, count the pairs of junctions `a` and `b`, with 
 - `1 <= edges.length <= 10^5`
 - `1 <= u, v <= n` and `u != v` for every road
 - `1 <= queries.length <= 20`
-- `0 <= queries[j] < edges.length`
+- `0 <= queries[j] <= edges.length`
