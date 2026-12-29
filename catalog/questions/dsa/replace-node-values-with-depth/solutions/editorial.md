@@ -32,7 +32,7 @@ This order, one level after another, is called breadth-first search.
 
 Slots are read from left to right, so nodes join the queue in list order. They leave in the same order. The pairs of slots follow that order too, so the next unused pair always belongs to the node just taken.
 
-Taking the newest node instead breaks this. On the same seven-node list, node 2 would be taken before node 8 and would get slots 3 and 4, which belong to node 8. Node 4 then gets depth 3, but it is 2 lines below the root.
+Taking the newest node instead breaks this. On the same seven-node list, the node holding 2 would be taken before the node holding 8 and would get slots 3 and 4, which belong to 8. The node holding 4 then gets depth 3, but it is 2 lines below the root.
 
 ### The shortcut that fails
 
@@ -40,7 +40,7 @@ In a full tree, a slot's number is enough to know its depth. It is tempting to u
 
 <figure data-figure="slot-number"></figure>
 
-One missing child can shift every slot after its own pair. The depth has to come from the parent, never from the slot number.
+One missing child can move every later pair of slots earlier. The depth has to come from the parent, never from the slot number.
 
 ### Cost
 
