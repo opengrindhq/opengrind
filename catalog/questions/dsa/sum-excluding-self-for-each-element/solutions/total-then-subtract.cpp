@@ -4,11 +4,15 @@ using namespace std;
 class Solution {
 public:
     vector<long long> sumExcludingSelf(vector<long long>& arr) {
+        int n = arr.size();
         long long total = 0;
-        for (long long x : arr) total += x;
+        for (int i = 0; i < n; i++) total += arr[i];
         vector<long long> out;
-        out.reserve(arr.size());
-        for (long long x : arr) out.push_back(total - x);
+        out.reserve(n);
+        for (int i = 0; i < n; i++) {
+            long long others = total - arr[i];
+            out.push_back(others);
+        }
         return out;
     }
 };
