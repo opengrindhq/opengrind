@@ -6,7 +6,8 @@ class Solution {
             int home = x % n;
             boolean[] tried = new boolean[n];
             for (int i = 0; ; i++) {
-                int slot = (home + i * i) % n;
+                int jump = i * i;
+                int slot = (home + jump) % n;
                 if (tried[slot]) {
                     break;
                 }

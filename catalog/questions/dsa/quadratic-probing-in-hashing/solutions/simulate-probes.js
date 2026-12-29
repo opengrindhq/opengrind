@@ -4,7 +4,8 @@ function quadraticProbeTable(n, keys) {
         const home = x % n;
         const tried = new Array(n).fill(false);
         for (let i = 0; ; i++) {
-            const slot = (home + i * i) % n;
+            const jump = i * i;
+            const slot = (home + jump) % n;
             if (tried[slot]) {
                 break;
             }
