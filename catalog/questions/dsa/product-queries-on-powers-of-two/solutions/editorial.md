@@ -42,7 +42,7 @@ The exponents up to `right` split into two groups: those before `left`, and thos
 
 ### The trap: storing products
 
-Why not store products and divide? The products must be stored modulo 10^9 + 7, and a remainder can't be divided like the real product. The picture below tries it on `n = 805306368`, the sum of two large powers.
+Why not store products and divide? The products must be stored modulo 10^9 + 7, and ordinary division no longer works on a remainder. The picture below tries it on `n = 805306368`, the sum of two large powers.
 
 <figure data-figure="divided"></figure>
 
