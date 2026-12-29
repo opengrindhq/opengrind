@@ -1,6 +1,12 @@
-You get an array `arr` of positive integers and a number `target`. For positions `l` and `r` with `0 <= l <= r < arr.length`, `combine(arr, l, r)` is the bitwise AND of the values at positions `l` through `r`, both included. A range of one position gives that single value.
+You get an array `arr` of positive integers and an integer `target`. A **range** is one or more positions next to each other in `arr`. Its result is the bitwise AND of all the values in it. The result of a single position is just its value.
 
-Pick any such range and compare its result with `target`. Return the smallest possible absolute difference between `combine(arr, l, r)` and `target`.
+Find the range whose result is closest to `target`. Return the absolute difference between that result and `target`.
+
+The picture shows the fourth example in binary. The 14 and the 12 give 12, which is 5 away from the target of 7.
+
+<figure data-figure="question"></figure>
+
+The result may be above or below `target`, and values in `arr` may repeat.
 
 ## Constraints
 
