@@ -20,7 +20,7 @@ This is correct, because every smaller count was tried first. But each count rea
 
 Suppose `k` operations are enough. Add one more. Every number loses at least as much as before, so no number needs an extra pick. And we have one more pick to spend. So `k + 1` operations are enough too.
 
-The picture below shows both sides for the first example. The columns are the picks needed, and the line is the picks we have.
+The picture below shows both sides for the first example. The first column at each count is the picks needed, and the blue one is the picks we have.
 
 <figure data-figure="two-sides"></figure>
 
