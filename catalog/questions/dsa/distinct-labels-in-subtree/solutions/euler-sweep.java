@@ -31,13 +31,17 @@ class Solution {
         int[] answers = new int[q];
         int qi = 0;
         for (int pos = 0; pos < m; pos++) {
-            int c = labels[order[pos]];
-            if (last.containsKey(c)) add(tree, last.get(c), -1);
+            int label = labels[order[pos]];
+            // Only the latest copy of a label keeps its 1.
+            if (last.containsKey(label)) add(tree, last.get(label), -1);
             add(tree, pos, 1);
-            last.put(c, pos);
+            last.put(label, pos);
             while (qi < q && tout[queries[byEnd[qi]]] == pos) {
                 int idx = byEnd[qi];
-                answers[idx] = prefix(tree, pos) - prefix(tree, tin[queries[idx]] - 1);
+                int u = queries[idx];
+                int upToEnd = prefix(tree, pos);
+                int before = prefix(tree, tin[u] - 1);
+                answers[idx] = upToEnd - before;
                 qi++;
             }
         }
@@ -45,12 +49,12 @@ class Solution {
     }
 
     static void add(int[] tree, int i, int d) {
-        for (i++; i < tree.length; i += i & -i) tree[i] += d;
+        for (int k = i + 1; k < tree.length; k += k & -k) tree[k] += d;
     }
 
     static int prefix(int[] tree, int i) {
         int s = 0;
-        for (i++; i > 0; i -= i & -i) s += tree[i];
+        for (int k = i + 1; k > 0; k -= k & -k) s += tree[k];
         return s;
     }
 }

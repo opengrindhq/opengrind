@@ -22,24 +22,28 @@ function distinctInSubtrees(parent, labels, queries) {
     const byEnd = [...Array(q).keys()].sort((a, b) => tout[queries[a]] - tout[queries[b]]);
     const tree = new Array(m + 1).fill(0);
     const add = (i, d) => {
-        for (i++; i <= m; i += i & -i) tree[i] += d;
+        for (let k = i + 1; k <= m; k += k & -k) tree[k] += d;
     };
     const prefix = (i) => {
         let s = 0;
-        for (i++; i > 0; i -= i & -i) s += tree[i];
+        for (let k = i + 1; k > 0; k -= k & -k) s += tree[k];
         return s;
     };
     const last = new Map();
     const answers = new Array(q).fill(0);
     let qi = 0;
     for (let pos = 0; pos < m; pos++) {
-        const c = labels[order[pos]];
-        if (last.has(c)) add(last.get(c), -1);
+        const label = labels[order[pos]];
+        // Only the latest copy of a label keeps its 1.
+        if (last.has(label)) add(last.get(label), -1);
         add(pos, 1);
-        last.set(c, pos);
+        last.set(label, pos);
         while (qi < q && tout[queries[byEnd[qi]]] === pos) {
             const idx = byEnd[qi];
-            answers[idx] = prefix(pos) - prefix(tin[queries[idx]] - 1);
+            const u = queries[idx];
+            const upToEnd = prefix(pos);
+            const before = prefix(tin[u] - 1);
+            answers[idx] = upToEnd - before;
             qi++;
         }
     }

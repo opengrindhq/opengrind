@@ -32,24 +32,28 @@ public:
         sort(byEnd.begin(), byEnd.end(), [&](int a, int b) { return tout[queries[a]] < tout[queries[b]]; });
         vector<int> tree(m + 1, 0);
         auto add = [&](int i, int d) {
-            for (i++; i <= m; i += i & -i) tree[i] += d;
+            for (int k = i + 1; k <= m; k += k & -k) tree[k] += d;
         };
         auto prefix = [&](int i) {
             int s = 0;
-            for (i++; i > 0; i -= i & -i) s += tree[i];
+            for (int k = i + 1; k > 0; k -= k & -k) s += tree[k];
             return s;
         };
         map<int, int> last;
         vector<int> answers(q, 0);
         int qi = 0;
         for (int pos = 0; pos < m; pos++) {
-            int c = labels[order[pos]];
-            if (last.count(c)) add(last[c], -1);
+            int label = labels[order[pos]];
+            // Only the latest copy of a label keeps its 1.
+            if (last.count(label)) add(last[label], -1);
             add(pos, 1);
-            last[c] = pos;
+            last[label] = pos;
             while (qi < q && tout[queries[byEnd[qi]]] == pos) {
                 int idx = byEnd[qi];
-                answers[idx] = prefix(pos) - prefix(tin[queries[idx]] - 1);
+                int u = queries[idx];
+                int upToEnd = prefix(pos);
+                int before = prefix(tin[u] - 1);
+                answers[idx] = upToEnd - before;
                 qi++;
             }
         }

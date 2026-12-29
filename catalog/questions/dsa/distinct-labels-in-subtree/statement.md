@@ -1,8 +1,12 @@
-You are given a rooted tree of `n` nodes, numbered from 0 to `n - 1`, with node 0 as the root. `parent[i]` is the node directly above node `i`, and `parent[0]` is -1. Every node has an integer label: node `i` has label `labels[i]`.
+You are given a rooted tree of `n` nodes, numbered from 0 to `n - 1`, with node 0 as the root. `parent[i]` is the node directly above node `i`, and `parent[0]` is -1. Node `i` carries the integer label `labels[i]`, and several nodes may share a label.
 
 The subtree of a node `u` is `u` itself together with every node below it, whether directly or through other nodes.
 
-You are also given a list of queries, each naming a node. For each query node `u`, count how many different labels appear among the nodes of `u`'s subtree. Return these counts in the same order as the queries.
+Each entry of `queries` names a node `u`. Count how many different labels appear in `u`'s subtree.
+
+<figure data-figure="question"></figure>
+
+Return the counts in the same order as the queries. The same node may be asked about more than once.
 
 ## Constraints
 
