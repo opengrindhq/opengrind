@@ -20,10 +20,11 @@ Any `n` neighbours in the repeated array add to the same total, wherever they st
 10. In one column of the grid, why is everything above the window crossed out and everything below it grey?
 11. The window's best is 2 values. What is the answer to the real question?
 12. What if the remainder is zero? What if no window ever hits it?
+13. Would searching two copies for the whole target have worked? Show `two-copies`, then step through it.
 
 ## Traps
 
-- **Searching two copies for the whole target.** Show `two-copies`. Ask how many copies a run needs when the target is huge. Let them run `two-wraps-needed`.
+- **Searching two copies for the whole target.** Show the picture of that mistake. Ask how many copies a run needs when the target is huge. Let them run `two-wraps-needed`.
 - **Forgetting to add the full copies back.** The search finds the length for the remainder only. Let them run `example-4`: they get 2, not 6.
 - **Searching one copy.** Ask whether a run can cross the end of the array. Let them run `wrap-around-window`: the 2 at the end joins the 3 at the front.
 - **Dropping only one value.** One new value can push out several. Let them run `example-4`: the window skips past the pair 4, 3, and they get 7.
