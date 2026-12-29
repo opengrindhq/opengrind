@@ -1,8 +1,12 @@
-A color code is a `#` sign followed by six hex digits, written with `0` to `9` and capital `A` to `F`. Read the digits as three pairs: the first pair is red, the next is green, and the last is blue. Each pair is a number from 0 to 255.
+A color code is a `#` followed by six hex digits. Hex is counting in base 16: the digits are `0` to `9`, then `A` to `F` for 10 to 15. Read the six digits as three pairs, for red, green and blue. Each pair is a number from 0 (`00`) to 255 (`FF`).
 
-A tidy color is one where every pair is a single digit written twice, such as `00`, `11`, up to `FF`. That gives 16 choices for each pair.
+A tidy color is one where every pair is a single digit written twice: `00`, `11`, and so on up to `FF`.
 
-For a given color, find the tidy color with the smallest distance to it. The distance is the sum, over the three pairs, of the squared gap between the two numbers. Output the chosen tidy color in the same format as the input: a `#` sign and six capital hex digits.
+The distance between two colors is found one pair at a time. Take the difference between the two reds, the two greens and the two blues. Square each difference and add the three squares.
+
+Given `color`, return the tidy color with the smallest distance to it. There is always exactly one. Write it in the same format, with capital letters.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
