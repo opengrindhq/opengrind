@@ -24,7 +24,7 @@ The number of pieces must divide every letter's total. So it must divide their g
 
 The totals say how many of each letter there are, but not where they sit. So each number of pieces left still has to be checked on the string. Count the letters of the first piece, then compare every later piece with those counts. Start with the most pieces, because they are the shortest.
 
-The picture below goes back to the rows. The crossed-out ones are never read.
+The picture below goes back to the rows. The rows crossed out with no colour are never read.
 
 <figure data-figure="fewer-cuts"></figure>
 

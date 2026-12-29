@@ -25,7 +25,7 @@ Every piece holds the same letters, so the number of pieces must divide every le
 - **Comparing only the first two pieces.** Ask what the later pieces hold. Let them run `late-mismatch`.
 - **Trying the fewest pieces first.** The whole string always passes, so the first match is the longest piece. Let them run `example-1`: the answer is 2, not 4.
 - **Comparing the pieces letter by letter.** Ask whether the order inside a piece matters. Let them run `mirror-block`: the answer is 3, not 6.
-- **Comparing which letters appear, not how many.** Ask whether two pieces made of a's and b's always match. Let them run `gcd-trap` again: pieces of 3 would pass.
+- **Comparing which letters appear, not how many.** Ask whether two pieces made of a's and b's always match. Let them run `uneven-halves`: aaab and abbb would pass, which gives 4, not 8.
 
 ## Prerequisites
 
