@@ -1,10 +1,12 @@
 function countDistinctPermutations(s) {
     const counts = new Map();
-    for (const ch of s) counts.set(ch, (counts.get(ch) || 0) + 1);
+    for (const c of s) counts.set(c, (counts.get(c) || 0) + 1);
     let result = 1;
     for (let i = 2; i <= s.length; i++) result *= i;
     for (const k of counts.values()) {
-        for (let i = 2; i <= k; i++) result /= i;
+        let repeats = 1;  // the ways the k copies of this letter can trade places
+        for (let i = 2; i <= k; i++) repeats *= i;
+        result /= repeats;
     }
     return result;
 }

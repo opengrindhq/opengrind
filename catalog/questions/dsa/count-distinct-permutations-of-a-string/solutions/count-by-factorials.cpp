@@ -11,7 +11,10 @@ public:
         long long result = 1;
         for (int i = 2; i <= n; i++) result *= i;
         for (auto &p : counts) {
-            for (int i = 2; i <= p.second; i++) result /= i;
+            int k = p.second;
+            long long repeats = 1;  // the ways the k copies of this letter can trade places
+            for (int i = 2; i <= k; i++) repeats *= i;
+            result /= repeats;
         }
         return result;
     }
