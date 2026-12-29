@@ -3,18 +3,20 @@ function maximizeWin(prizePositions, k) {
     const n = xs.length;
     // cnt[i]: prizes a window starting at xs[i] covers, counting from index i onward.
     const cnt = new Array(n).fill(0);
-    let r = 0;
+    let r = 0;  // the first prize past the window
     for (let i = 0; i < n; i++) {
+        const start = xs[i];
+        const end = start + k;
         r = Math.max(r, i);
-        while (r < n && xs[r] <= xs[i] + k) r++;
+        while (r < n && xs[r] <= end) r++;
         cnt[i] = r - i;
     }
-    // best[t]: the most prizes one window covers when it starts at index 0 through t.
+    // best[j]: the most prizes one window covers when it starts at index 0 through j.
     const best = new Array(n).fill(0);
-    let run = 0;
-    for (let i = 0; i < n; i++) {
-        run = Math.max(run, cnt[i]);
-        best[i] = run;
+    let top = 0;
+    for (let j = 0; j < n; j++) {
+        top = Math.max(top, cnt[j]);
+        best[j] = top;
     }
     // First index whose position is at least the limit.
     const firstAtLeast = (limit) => {
@@ -27,11 +29,13 @@ function maximizeWin(prizePositions, k) {
         return lo;
     };
     let ans = 0;
-    for (let i = 0; i < n; i++) {
-        // Windows starting before xs[i] - k end before xs[i] starts.
-        const t = firstAtLeast(xs[i] - k) - 1;
+    for (let later = 0; later < n; later++) {
+        // The earlier window ends before xs[later] only if it starts before this limit.
+        const limit = xs[later] - k;
+        const t = firstAtLeast(limit) - 1;  // the last prize it may start at
         const before = t >= 0 ? best[t] : 0;
-        ans = Math.max(ans, cnt[i] + before);
+        const total = cnt[later] + before;
+        ans = Math.max(ans, total);
     }
     return ans;
 }

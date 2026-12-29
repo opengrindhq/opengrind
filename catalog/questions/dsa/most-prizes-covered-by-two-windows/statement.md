@@ -1,6 +1,8 @@
-Prizes lie on a number line. You are given their positions in `prize_positions`, sorted in non-decreasing order. Several prizes can sit on the same position.
+Prizes lie on a number line. You are given their positions in `prize_positions`, sorted from smallest to largest. Several prizes can share a position.
 
-You place two windows. Each window starts at a whole number `s` and covers every whole position from `s` through `s + k`, both ends included. The windows may overlap, and both may start at the same place. A prize is won if its position is covered by at least one window.
+You place two windows. A window starts at a whole number `s` you choose, and covers every position from `s` through `s + k`, both ends included. The two windows may overlap, or even start at the same place. A prize is won once if at least one window covers it.
+
+<figure data-figure="question"></figure>
 
 Return the most prizes you can win with two windows.
 
