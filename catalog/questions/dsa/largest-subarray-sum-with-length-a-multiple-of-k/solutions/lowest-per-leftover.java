@@ -7,10 +7,12 @@ class Solution {
         for (int position = 1; position <= nums.length; position++) {
             prefix += nums[position - 1];
             int leftover = position % k;
-            if (lowest[leftover] != Long.MAX_VALUE) {
-                best = Math.max(best, prefix - lowest[leftover]);
+            long before = lowest[leftover];
+            if (before != Long.MAX_VALUE) {
+                long total = prefix - before;  // the best piece that ends here
+                best = Math.max(best, total);
             }
-            lowest[leftover] = Math.min(lowest[leftover], prefix);
+            lowest[leftover] = Math.min(before, prefix);
         }
         return best;
     }

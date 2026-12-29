@@ -12,10 +12,12 @@ public:
         for (int position = 1; position <= (int)nums.size(); position++) {
             prefix += nums[position - 1];
             int leftover = position % k;
-            if (lowest[leftover] != LLONG_MAX) {
-                best = max(best, prefix - lowest[leftover]);
+            long long before = lowest[leftover];
+            if (before != LLONG_MAX) {
+                long long total = prefix - before;  // the best piece that ends here
+                best = max(best, total);
             }
-            lowest[leftover] = min(lowest[leftover], prefix);
+            lowest[leftover] = min(before, prefix);
         }
         return best;
     }
