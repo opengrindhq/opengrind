@@ -9,11 +9,12 @@ class Solution {
         int total = 0;
         int picked = 0;
         for (int i = 0; i < order.length && picked < numWanted; i++) {
-            int item = order[i];
-            int count = used.getOrDefault(labels[item], 0);
+            int value = values[order[i]];
+            int label = labels[order[i]];
+            int count = used.getOrDefault(label, 0);
             if (count < useLimit) {
-                used.put(labels[item], count + 1);
-                total += values[item];
+                used.put(label, count + 1);
+                total += value;
                 picked++;
             }
         }

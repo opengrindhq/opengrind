@@ -5,11 +5,12 @@ function largestValsFromLabels(values, labels, numWanted, useLimit) {
     let picked = 0;
     for (const i of order) {
         if (picked === numWanted) break;
+        const value = values[i];
         const label = labels[i];
         const count = used.get(label) || 0;
         if (count < useLimit) {
             used.set(label, count + 1);
-            total += values[i];
+            total += value;
             picked++;
         }
     }
