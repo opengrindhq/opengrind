@@ -12,7 +12,7 @@ The picture below runs this on the fourth example. Watch the green vertices, whi
 
 The first limit that reaches the target is 7. The direct edge from 0 to 4 weighs 9, so its limit is never tried.
 
-This is correct, but the grid shows the waste. Each search reads every earlier edge again: 15 edge reads here, for only five edges. With `m` edges there can be `m` searches, and each one costs up to O(n + m). That is O(m × (n + m)) time. With 200,000 edges, that can be 20 billion edge reads. The space is O(n + m).
+This is correct, but the grid shows the waste. Each search reads every earlier edge again: 15 edge reads here, for only five different edges. With `m` edges there can be `m` searches, and each one costs up to O(n + m). That is O(m × (n + m)) time. With 200,000 edges, that can be 20 billion edge reads. The space is O(n + m).
 
 ## Merge groups from lightest edge up
 
@@ -47,4 +47,4 @@ A second near-miss is pointing vertex `a` at `b`, instead of root at root. That 
 
 ### Cost
 
-Sorting `m` edges takes O(m log m) time. Each edge then needs four climbs to a root. Each climb also points some of the vertices it passes closer to the root. That keeps climbs short: about log `n` steps on average, even at worst. Setting up the parents takes O(n) time. The total is O(n + m log(n + m)) time, and the sort is usually the largest part. The parents and the sorted edges take O(n + m) space.
+Sorting `m` edges takes O(m log m) time. Each edge then needs four climbs to a root. Each climb also points some of the vertices it passes closer to the root. That keeps climbs short. Over the whole run, a climb averages at most about log `n` steps. Setting up the parents takes O(n) time. The total is O(n + m log(n + m)) time, and the sort is usually the largest part. The parents and the sorted edges take O(n + m) space.
