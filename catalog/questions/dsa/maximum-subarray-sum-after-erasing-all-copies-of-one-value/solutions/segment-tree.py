@@ -1,4 +1,19 @@
-NEG = -10**18
+NEG = float("-inf")
+
+
+def build(size, total, pre, suf, best):
+    for node in range(size - 1, 0, -1):
+        l = node << 1
+        r = l | 1
+        tl, tr = total[l], total[r]
+        total[node] = tl + tr
+        one_pre, both_pre = pre[l], tl + pre[r]
+        pre[node] = one_pre if one_pre > both_pre else both_pre
+        one_suf, both_suf = suf[r], tr + suf[l]
+        suf[node] = one_suf if one_suf > both_suf else both_suf
+        x, y, crossing = best[l], best[r], suf[l] + pre[r]
+        inside = x if x > y else y
+        best[node] = inside if inside > crossing else crossing
 
 
 def max_subarray_sum(nums):
@@ -13,18 +28,7 @@ def max_subarray_sum(nums):
     best = [NEG] * (2 * size)
     for i, v in enumerate(nums):
         total[size + i] = pre[size + i] = suf[size + i] = best[size + i] = v
-    for j in range(size - 1, 0, -1):
-        l = j << 1
-        r = l | 1
-        tl, tr = total[l], total[r]
-        total[j] = tl + tr
-        a, b = pre[l], tl + pre[r]
-        pre[j] = a if a > b else b
-        a, b = suf[r], tr + suf[l]
-        suf[j] = a if a > b else b
-        x, y, z = best[l], best[r], suf[l] + pre[r]
-        m = x if x > y else y
-        best[j] = m if m > z else z
+    build(size, total, pre, suf, best)
 
     answer = best[1]
     positions = {}
@@ -34,27 +38,25 @@ def max_subarray_sum(nums):
         # Phase 0 deletes every copy of the value and reads the root; phase 1 puts the copies back.
         for phase in (0, 1):
             for i in where:
-                j = size + i
+                node = size + i
                 if phase == 0:
-                    total[j] = 0
-                    pre[j] = suf[j] = best[j] = NEG
+                    total[node] = 0
+                    pre[node] = suf[node] = best[node] = NEG
                 else:
-                    v = nums[i]
-                    total[j] = pre[j] = suf[j] = best[j] = v
-                j >>= 1
-                while j:
-                    l = j << 1
+                    total[node] = pre[node] = suf[node] = best[node] = nums[i]
+                while node > 1:
+                    node >>= 1
+                    l = node << 1
                     r = l | 1
                     tl, tr = total[l], total[r]
-                    total[j] = tl + tr
-                    a, b = pre[l], tl + pre[r]
-                    pre[j] = a if a > b else b
-                    a, b = suf[r], tr + suf[l]
-                    suf[j] = a if a > b else b
-                    x, y, z = best[l], best[r], suf[l] + pre[r]
-                    m = x if x > y else y
-                    best[j] = m if m > z else z
-                    j >>= 1
+                    total[node] = tl + tr
+                    one_pre, both_pre = pre[l], tl + pre[r]
+                    pre[node] = one_pre if one_pre > both_pre else both_pre
+                    one_suf, both_suf = suf[r], tr + suf[l]
+                    suf[node] = one_suf if one_suf > both_suf else both_suf
+                    x, y, crossing = best[l], best[r], suf[l] + pre[r]
+                    inside = x if x > y else y
+                    best[node] = inside if inside > crossing else crossing
             if phase == 0:
                 answer = max(answer, best[1])
     return answer
