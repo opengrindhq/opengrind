@@ -4,7 +4,7 @@ Greedy pairing with a cap, then a search over a few candidate levels. The cost r
 
 ## Key insight
 
-At a fixed level, the lowest value's raises can pair only with the raises of the others. So the number of pairs is the smaller of half of all the raises and what the others need together. Once the others need as much as the lowest value, going higher only adds pairs.
+At a fixed level, the lowest value's raises can pair only with the raises of the others. So the number of pairs is the smaller of half of all the raises and what the others need together. Once the others need as much as the lowest value, going two levels higher only adds pairs.
 
 ## Questions that lead there
 
@@ -17,7 +17,7 @@ At a fixed level, the lowest value's raises can pair only with the raises of the
 7. At which level does everyone find a partner? What has become equal there?
 8. So how many pairs fit at any level? Say it as the smaller of two numbers.
 9. What if you pair half of all the raises and leave out the second number? Show `self-pairs`, then step through it.
-10. Go up one level while the lowest value still needs more than the others together. How many pairs do you gain, and how many singles do you lose? Is it the same at every level?
+10. Go up one level, and say the lowest value still needs at least as much as the others together. How many pairs do you gain, and how many singles do you lose? Is it the same at every such level?
 11. Show `level-costs`, then step through it. Where can the lowest dot of a straight line be?
 12. After the shaded stretch, what do two more levels add? What do they save?
 13. Which levels do you have to price, then? How do you compute where the stretch ends?

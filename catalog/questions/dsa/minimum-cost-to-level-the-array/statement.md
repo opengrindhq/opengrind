@@ -1,4 +1,4 @@
-You have an array of integers `nums` and two prices, `cost1` and `cost2`. One move is either of these:
+You have an array of integers `nums`, where values can repeat, and two prices, `cost1` and `cost2`. One move is either of these:
 
 - Pick one index and add 1 to its value. This costs `cost1`.
 - Pick two different indices and add 1 to each of their values. This costs `cost2`.

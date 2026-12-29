@@ -29,15 +29,15 @@ Dropping `rest` is the common mistake. The picture below runs it on the values 1
 
 ### Find the levels worth pricing
 
-Now raise the level by one and see what changes. The lowest value needs one more raise, and the others need `n - 1` more. While the lowest value needs more than they do, this always means `n - 1` more pairs and `n - 2` fewer singles. The cost changes by the same amount each time, so it moves in a straight line.
+Now raise the level by one and see what changes. The lowest value needs one more raise, and the others need `n - 1` more. If it still needs at least as much as they do after the step, each of their new raises finds a partner. So there are `n - 1` more pairs and `n - 2` fewer singles. The cost changes by the same amount at each such step, so it moves in a straight line.
 
 <figure data-figure="level-costs"></figure>
 
-A straight line is lowest at one of its ends. So on that stretch we price only the largest value and the last level.
+A straight line is lowest at one of its ends. So on that stretch we price only the two ends. The first is the largest value.
 
 The line can also rise. With prices of 5 and 3 on the same values, each level up costs 1 more, and staying at 4 is best.
 
-The stretch ends at the first level where the others have caught up. That is when `(n - 2) × level` reaches `total - 2 × low`. The code calls this level `boundary`, and never lets it fall below the largest value.
+Now find the other end. The others have caught up at the first level where `(n - 2) × level` reaches `total - 2 × low`. The code calls this level `boundary`, and never lets it fall below the largest value. If the two sides are equal at `boundary`, the line ends there. If the others have gone past, it ends one level before. The code prices both.
 
 From there on, at most one single is left. Two levels up means `n` more pairs and saves nothing. So only `boundary` and the level after it can win.
 
