@@ -5,48 +5,65 @@ class Solution {
         double[][] w = new double[classes][d];
         double[] losses = new double[steps];
         for (int s = 0; s < steps; s++) {
-            double[][] grad = new double[classes][d];
-            for (int i = 0; i < n; i++) {
-                double[] x = features[i];
-                double[] z = scores(w, x, classes, d);
-                double m = maxOf(z);
-                double[] e = new double[classes];
-                double total = 0.0;
-                for (int c = 0; c < classes; c++) {
-                    e[c] = Math.exp(z[c] - m);
-                    total += e[c];
-                }
-                for (int c = 0; c < classes; c++) {
-                    double err = e[c] / total - (c == labels[i] ? 1.0 : 0.0);
-                    for (int k = 0; k < d; k++) grad[c][k] += err * x[k];
-                }
-            }
+            double[][] slopeSum = gradientSum(features, labels, w);
             for (int c = 0; c < classes; c++)
                 for (int k = 0; k < d; k++)
-                    w[c][k] -= rate * grad[c][k] / n;
-            double lossSum = 0.0;
-            for (int i = 0; i < n; i++) {
-                double[] z = scores(w, features[i], classes, d);
-                double m = maxOf(z);
-                double total = 0.0;
-                for (int c = 0; c < classes; c++) total += Math.exp(z[c] - m);
-                lossSum += m + Math.log(total) - z[labels[i]];
-            }
-            losses[s] = lossSum / n;
+                    w[c][k] -= rate * slopeSum[c][k] / n;
+            losses[s] = meanLoss(features, labels, w);
         }
         return losses;
     }
 
-    private double[] scores(double[][] w, double[] x, int classes, int d) {
-        double[] z = new double[classes];
-        for (int c = 0; c < classes; c++)
-            for (int k = 0; k < d; k++) z[c] += w[c][k] * x[k];
-        return z;
+    private double[] scores(double[][] w, double[] x) {
+        double[] score = new double[w.length];
+        for (int c = 0; c < w.length; c++)
+            for (int k = 0; k < x.length; k++) score[c] += w[c][k] * x[k];
+        return score;
     }
 
-    private double maxOf(double[] z) {
-        double m = z[0];
-        for (double v : z) m = Math.max(m, v);
-        return m;
+    private double largest(double[] score) {
+        double top = score[0];
+        for (double s : score) top = Math.max(top, s);
+        return top;
+    }
+
+    private double[][] gradientSum(double[][] features, int[] labels, double[][] w) {
+        int classes = w.length;
+        double[][] grad = new double[classes][w[0].length];
+        for (int i = 0; i < features.length; i++) {
+            double[] x = features[i];
+            double[] score = scores(w, x);
+            double top = largest(score);
+            double[] power = new double[classes];
+            double total = 0.0;
+            for (int c = 0; c < classes; c++) {
+                power[c] = Math.exp(score[c] - top);
+                total += power[c];
+            }
+            for (int c = 0; c < classes; c++) {
+                double share = power[c] / total;
+                double truth = c == labels[i] ? 1.0 : 0.0;
+                double error = share - truth;
+                for (int k = 0; k < x.length; k++) grad[c][k] += error * x[k];
+            }
+        }
+        return grad;
+    }
+
+    private double meanLoss(double[][] features, int[] labels, double[][] w) {
+        double lossSum = 0.0;
+        for (int i = 0; i < features.length; i++) {
+            double[] score = scores(w, features[i]);
+            double top = largest(score);
+            double total = 0.0;
+            for (double s : score) {
+                double below = s - top;
+                total += Math.exp(below);  // the largest is e^0 = 1, so none overflows
+            }
+            double gap = top - score[labels[i]];  // how far the true class is under the largest score
+            double rowLoss = gap + Math.log(total);
+            lossSum += rowLoss;
+        }
+        return lossSum / features.length;
     }
 }

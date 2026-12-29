@@ -1,43 +1,49 @@
 function trainSoftmax(features, labels, classes, steps, rate) {
     const n = features.length;
     const d = features[0].length;
-    const w = [];
-    for (let c = 0; c < classes; c++) w.push(new Array(d).fill(0));
+    const w = Array.from({ length: classes }, () => new Array(d).fill(0));
     const losses = [];
     for (let s = 0; s < steps; s++) {
-        const grad = [];
-        for (let c = 0; c < classes; c++) grad.push(new Array(d).fill(0));
-        for (let i = 0; i < n; i++) {
-            const x = features[i];
-            const z = scores(w, x, classes, d);
-            const m = Math.max(...z);
-            const e = z.map(v => Math.exp(v - m));
-            const total = e.reduce((a, b) => a + b, 0);
-            for (let c = 0; c < classes; c++) {
-                const err = e[c] / total - (c === labels[i] ? 1 : 0);
-                for (let k = 0; k < d; k++) grad[c][k] += err * x[k];
-            }
-        }
+        const slopeSum = gradientSum(features, labels, w);
         for (let c = 0; c < classes; c++)
-            for (let k = 0; k < d; k++) w[c][k] -= rate * grad[c][k] / n;
-        let lossSum = 0;
-        for (let i = 0; i < n; i++) {
-            const z = scores(w, features[i], classes, d);
-            const m = Math.max(...z);
-            const total = z.reduce((a, v) => a + Math.exp(v - m), 0);
-            lossSum += m + Math.log(total) - z[labels[i]];
-        }
-        losses.push(lossSum / n);
+            for (let k = 0; k < d; k++) w[c][k] -= rate * slopeSum[c][k] / n;
+        losses.push(meanLoss(features, labels, w));
     }
     return losses;
 }
 
-function scores(w, x, classes, d) {
-    const z = [];
-    for (let c = 0; c < classes; c++) {
-        let v = 0;
-        for (let k = 0; k < d; k++) v += w[c][k] * x[k];
-        z.push(v);
+function scores(w, x) {
+    return w.map(row => row.reduce((sum, weight, k) => sum + weight * x[k], 0));
+}
+
+function gradientSum(features, labels, w) {
+    const grad = w.map(row => new Array(row.length).fill(0));
+    for (let i = 0; i < features.length; i++) {
+        const x = features[i];
+        const score = scores(w, x);
+        const top = Math.max(...score);
+        const power = score.map(s => Math.exp(s - top));
+        const total = power.reduce((a, b) => a + b, 0);
+        for (let c = 0; c < w.length; c++) {
+            const share = power[c] / total;
+            const truth = c === labels[i] ? 1 : 0;
+            const error = share - truth;
+            for (let k = 0; k < x.length; k++) grad[c][k] += error * x[k];
+        }
     }
-    return z;
+    return grad;
+}
+
+function meanLoss(features, labels, w) {
+    let lossSum = 0;
+    for (let i = 0; i < features.length; i++) {
+        const score = scores(w, features[i]);
+        const top = Math.max(...score);
+        const below = score.map(s => s - top);
+        const total = below.reduce((sum, b) => sum + Math.exp(b), 0); // the largest is e^0 = 1, so none overflows
+        const gap = top - score[labels[i]]; // how far the true class is under the largest score
+        const rowLoss = gap + Math.log(total);
+        lossSum += rowLoss;
+    }
+    return lossSum / features.length;
 }
