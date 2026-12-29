@@ -1,6 +1,10 @@
-You have a list of transactions. Transaction `i` is `[cost, cashback]`. Every transaction must be done exactly once, in whatever order you pick. To do a transaction you need at least `cost` money on hand. After doing it, you have `money - cost + cashback`.
+You have a batch of transactions. Transaction `i` is `[cost, cashback]`. To do it, you must have at least `cost` money on hand. After it, you have `money - cost + cashback`.
 
-Return the least amount of money you must start with so that every order of the transactions can be finished.
+Every transaction is done exactly once, but you don't choose the order.
+
+<figure data-figure="question"></figure>
+
+Return the least money you must start with so that the whole batch can be finished in every possible order.
 
 ## Constraints
 

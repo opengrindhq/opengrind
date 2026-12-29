@@ -4,8 +4,10 @@ class Solution {
         long bestCover = 0;
         for (int[] t : transactions) {
             int cost = t[0], cashback = t[1];
-            totalLoss += Math.max(0, cost - cashback);
-            bestCover = Math.max(bestCover, Math.min(cost, cashback));
+            int loss = Math.max(0, cost - cashback); // gone for good
+            int cover = Math.min(cost, cashback); // needed on hand, then paid back
+            totalLoss += loss;
+            bestCover = Math.max(bestCover, cover);
         }
         return totalLoss + bestCover;
     }
