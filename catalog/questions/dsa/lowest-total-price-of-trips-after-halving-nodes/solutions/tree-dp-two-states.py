@@ -22,6 +22,7 @@ def minimum_total_price(n: int, edges: list[list[int]], price: list[int], trips:
         while v is not None:
             count[v] += 1
             v = back[v]
+    cost = [count[v] * price[v] for v in range(n)]
 
     # Root the tree at 0 and visit children before parents.
     parent = [-1] * n
@@ -38,14 +39,14 @@ def minimum_total_price(n: int, edges: list[list[int]], price: list[int], trips:
                 parent[w] = u
                 stack.append(w)
 
-    # keep[u]: least total for u's subtree when u is not halved. halved[u]: the same when u is halved.
-    keep = [0] * n
+    # full[u]: least total for u's subtree when u pays full price. halved[u]: the same when u is halved.
+    full = [0] * n
     halved = [0] * n
     for u in reversed(order):
-        keep[u] = count[u] * price[u]
-        halved[u] = count[u] * price[u] // 2
+        at_full, at_half = cost[u], cost[u] // 2
         for w in adj[u]:
             if w != parent[u]:
-                keep[u] += min(keep[w], halved[w])
-                halved[u] += keep[w]
-    return min(keep[0], halved[0])
+                cheaper = min(full[w], halved[w])
+                at_full, at_half = at_full + cheaper, at_half + full[w]
+        full[u], halved[u] = at_full, at_half
+    return min(full[0], halved[0])
