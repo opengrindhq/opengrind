@@ -24,6 +24,9 @@ from pathlib import Path
 
 import yaml
 
+if hasattr(yaml, "CSafeLoader"):   # each run reads every question's file, which the plain loader takes most of its time over
+    yaml.safe_load = lambda stream: yaml.load(stream, Loader=yaml.CSafeLoader)
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import runner  # noqa: E402
@@ -31,6 +34,7 @@ import runner  # noqa: E402
 ARG = lambda name, default=None: next((a.split("=", 1)[1] for a in sys.argv if a.startswith(f"--{name}=")), default)
 CAT = Path(ARG("catalog", HERE.parents[1] / "catalog"))
 PERMUTATIONS = 120     # most ways to line up two parameter lists of equal types (5 parameters of one type); more is "could not compare", never a silent cut
+GLANCE_S = 1          # seconds a test gets in the first look, which only a wrong answer settles
 EXAMPLES_FIRST = 4     # a wrong match nearly always fails here, so the full test files only run for a likely repeat
 
 
@@ -131,13 +135,19 @@ def renamed(value, names):
     return value
 
 
-def passes(a, b, lineup, tests):
-    """Does a's solution give b's expected answer on each of these tests of b (a's parameters filled from b's by lineup)?"""
+def passes(a, b, lineup, tests, glance=False):
+    """Does a's solution give b's expected answer on each of these tests of b (a's parameters filled from b's by lineup)?
+    At a glance, a test that runs long or raises is passed over: only a wrong answer counts, and what comes back is the first test it ran long on."""
     names_a, names_b = [p["name"] for p in a["sig"]["params"]], [p["name"] for p in b["sig"]["params"]]
     names = {names_b[j]: names_a[i] for i, j in enumerate(lineup)}
     nodes = {p["name"] for p in b["sig"]["params"] if p["type"].startswith(NODES)}
     mapped = [{"id": t["id"], "args": {names[n]: renamed(t["args"][n], names) if n in nodes else t["args"][n] for n in names}} for t in tests]
-    got = runner.run("python", a["code"], a["sig"], mapped, per_test_s=max(5 * b["limit"], 2))
+    got = runner.run("python", a["code"], a["sig"], mapped, per_test_s=GLANCE_S if glance else max(5 * b["limit"], 2))
+    if glance:
+        hung = [t for t in tests if (got.get(t["id"]) or {}).get("kind") == "timeout"]
+        a["loops"] = a.get("loops", 0) + len(hung)
+        tests = [t for t in tests if "value" in (got.get(t["id"]) or {})]
+        got = {t["id"]: got[t["id"]] for t in tests}
     # A reference that raises or times out on every input is broken or cannot be run here: that says nothing about the questions.
     # Unless it only raised, and passes its own examples: then it runs, and the other question's inputs are not ones it takes.
     for t in tests:   # never finishes on a small example the other question answers, while it answers its own: it loops there, a different answer
@@ -148,21 +158,46 @@ def passes(a, b, lineup, tests):
         if all(r.get("kind") == "exception" for r in got.values()) and runs_own(a):
             return False, tests[0]["id"], "raises on every input"
         raise CouldNotRun(f"{a['id']}: its reference fails on every input of {b['id']} ({next(iter(got.values())).get('error', '')[:80]})")
-    for t, m in zip(tests, mapped):
+    for t in tests:
         r = got[t["id"]]
         if r.get("kind") in ("internal", "compile", "load", "timeout", "crash"):   # the run itself failed: that is not a wrong answer
             raise CouldNotRun(f"{a['id']}: {r.get('kind')} on {t['id']}: {str(r.get('error'))[:100]}")
         expected = renamed(t["expected"], names) if b["sig"].get("returnsNode") else t["expected"]
-        if "value" not in r or not runner.matches(expected, r["value"], b["compare"], t["args"], b["checker"]):
+        if "value" not in r or not accepts(b, t, expected, r["value"]):
             return False, t["id"], r.get("error", "a different answer")
-    return True, None, None
+    return True, None, hung[:1] if glance else None
+
+
+def accepts(b, t, expected, value):
+    """Whether b's test takes another question's answer. b's checker is written for answers of b's own kind: one it can't even
+    read (None, where it walks a list) is no answer to b, not a question that can't be compared."""
+    try:
+        return runner.matches(expected, value, b["compare"], t["args"], b["checker"])
+    except Exception:  # noqa: BLE001 - a checker is any code
+        if b["checker"] is None or not runs_own(b):   # it fails on b's own answers too: broken, which says nothing
+            raise
+        return False
 
 
 def both_pass(new, old, lineup, back, old_tests, new_tests):
     """(True, None) when each solution passes the other's tests, else (False, a failing test). Sameness needs both, so a
     definite failure either way settles it, even when the other way could not run; CouldNotRun only when nothing settles it."""
-    stuck = None
-    for a, b, order, tests in ((new, old, lineup, old_tests), (old, new, back, new_tests)):
+    stuck, stopped = None, []
+    ways = ((new, old, lineup, old_tests), (old, new, back, new_tests))
+    # A solution can loop for ever on inputs that aren't its own, and waiting out each one takes minutes a pair. The other way
+    # round nearly always gives a wrong answer at once, so look for one before waiting, first from the one that has looped less.
+    for a, b, order, tests in sorted(ways, key=lambda way: way[0].get("loops", 0)):
+        ok, tid, hung = passes(a, b, order, tests[:EXAMPLES_FIRST], glance=True)
+        if not ok:
+            return False, tid
+        stopped.append((a, b, order, hung))
+    for a, b, order, hung in stopped:   # one small test it never finishes on is enough, so don't wait for all of them
+        try:
+            if hung and not passes(a, b, order, hung)[0]:
+                return False, hung[0]["id"]
+        except CouldNotRun:
+            pass
+    for a, b, order, tests in ways:
         try:
             ok, tid, _ = passes(a, b, order, tests)
         except CouldNotRun as e:
