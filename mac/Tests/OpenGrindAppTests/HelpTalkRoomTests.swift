@@ -66,6 +66,7 @@ struct HelpTalkRoomTests {
         let room = try await Self.helpRoom(over: help, app: app, store: store, models: models)
         guard case .card(let shown)? = room.talk else { Issue.record("the room shows no card"); return }
         #expect(shown === help && !help.isRevealed, "hidden in the help room")
+        try await eventually("the teacher's first request") { !talker.requests.isEmpty }
         let prompt = try #require(talker.requests.first?.system.first?.text)
         #expect(prompt.contains("The card's answer is still hidden.") && prompt.contains("last as \"Partly\""))
         #expect(prompt.contains("### The model answer (hidden from them until they reveal it)"))

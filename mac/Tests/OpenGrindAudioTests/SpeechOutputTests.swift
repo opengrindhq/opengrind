@@ -232,8 +232,10 @@ private func chunks(_ texts: [String], gap: Duration = .zero) -> AsyncStream<Str
     @Test func cachedPhrasesStartSoonerThanSynthesis() async throws {
         let cache = PhraseCache(directory: nil)
         // A slow engine: 40 ms per 80 ms piece.
-        let slow = ToneTTS(pieceDelay: .milliseconds(40))
+        let said = Recorder<String>()
+        let slow = ToneTTS(pieceDelay: .milliseconds(40), said: said)
         await cache.prepare(["Mm-hm."], with: slow)
+        said.reset()
         let audio = AudioIO(mode: .offline(sampleRate: 48_000))
         try audio.start()
         let driver = RenderDriver(rate: 48_000)
@@ -251,8 +253,9 @@ private func chunks(_ texts: [String], gap: Duration = .zero) -> AsyncStream<Str
             Issue.record("no start")
             return
         }
-        // Cached and trimmed: playback begins within the scheduling lead and a tick, no synthesis.
-        #expect(at - asked < 0.08, "started \(at - asked) s after speak")
+        #expect(said.items.isEmpty, "played from the cache: nothing synthesised")
+        // Cached and trimmed: playback begins within the scheduling lead and a tick.
+        withinBudget(at - asked < 0.08, "started \(at - asked) s after speak")
     }
 
     // MARK: - Short sentences
