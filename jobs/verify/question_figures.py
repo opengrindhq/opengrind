@@ -32,6 +32,7 @@ REGISTRY = Registry().with_resources([
 ])
 CODING = ("dsa", "sql")         # tracks whose figures show data, not a system
 DIAGRAM = "diagram"            # the whole system (question-figures.json ids.diagram)
+QUESTION = "question"          # the question alone (question-figures.json ids.question)
 CALLERS = ("service", "worker")   # the kinds of the whole system that say lane (question-figures.json lanes)
 CLASSES = "classes"            # a Build question's class diagram, the growing map of one written as a story
 MAP = "-map"                   # a class diagram's map, which the build adds (ids.map)
@@ -393,6 +394,10 @@ def problems(folder, context=None, track=None):
         roles = [g["role"] for g in groups]
         if roles != sorted(roles, key=ROLES.index):
             out.append(f"{where}: its groups run {', '.join(roles)}; they run example, then setup, then answer")
+        if "example" in roles and "figures" not in fig and (fig.get("data") or {}).get("run"):
+            to = "setup" if fig["id"] == QUESTION or set(roles) != {"example"} else "answer"
+            out.append(f"{where}: role example, on a picture that replays a run. An interview would offer it and could never draw it. "
+                       f"Write role: {to} (formats/question-figures.json roles.run)")
         if builds and fig.get("form") == "network" and body(fig).get("style") == "classes" and context and context.get("stages"):
             out.extend(stage_problems(fig, context))
         if len(groups) > 1:

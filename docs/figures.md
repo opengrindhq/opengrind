@@ -95,6 +95,8 @@ Most figures are one of these patterns. Find yours before writing the figure:
 
 A figure whose setup and answer are two steps of talk apart (a setup, a question, more setup) is two figures.
 
+**A picture that replays a run has no example group.** A coding question's picture with `data: {run: …}` shows the solution at work, so its group is an `answer`, a wrong idea's too. When later groups hold the steps, the group it starts from is a `setup`. An interview offers every `example` and holds no run to draw one from, so the check refuses it. A picture made of several (`figures`, `rows`) may keep its input an `example`.
+
 **An example group holds no design.** No box of the system, no class, no outcome, no hint of the fix: only what the question or the interviewer could say. "Who shortens which address" is an example; "the hash each one gets" is not. The check can't tell, so the reviewer checks it.
 
 ## Binding every number

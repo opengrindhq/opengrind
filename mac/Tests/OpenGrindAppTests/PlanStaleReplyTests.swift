@@ -44,7 +44,8 @@ final class GatedPlanServer: @unchecked Sendable {
             }
             let token = request.value(forHTTPHeaderField: "Authorization") ?? ""
             let reply = server.next(token)
-            DispatchQueue.global().async {
+            // A thread of its own: with every core busy, the shared queue can keep a reply past the request's 30 s limit.
+            Thread.detachNewThread {
                 reply.gate?.wait()
                 let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["content-type": "application/json"])!
                 self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
