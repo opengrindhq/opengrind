@@ -75,6 +75,20 @@ class Written(unittest.TestCase):
         self.assertTrue(any("run example, then setup, then answer" in p for p in self.broken(lambda d: d["figures"][2]["reveal"].reverse())))
         self.assertTrue(any("labels each" in p for p in self.broken(lambda d: d["figures"][2]["reveal"][1].pop("label"))))
 
+    def test_a_picture_that_replays_a_run_has_no_example_group(self):
+        def refusal(**change):
+            fig = {**copy.deepcopy(CASE), "data": {"test": "example-1", "run": {"solution": "scan", "steps": "loop"}}, **change}
+            return [p for p in self.problems({**GOOD, "figures": [DIAGRAM, FLOW, fig]}) if "replays a run" in p]
+        walk = [{"id": "sent", "role": "example"}]
+        self.assertIn("role: answer", refusal(reveal=walk)[0])
+        self.assertIn("role: setup", refusal(reveal=walk, id="question")[0])
+        self.assertIn("role: setup", refusal()[0])
+        self.assertEqual(refusal(reveal=[{"id": "sent", "role": "answer"}]), [])
+        self.assertEqual(refusal(data={"test": "example-1"}), [], "a still picture's example is what an interview shows")
+        scene = {"id": "both", "title": "Two lists", "data": {"test": "example-1", "run": {"solution": "scan", "steps": "loop"}},
+                 "figures": [{k: v for k, v in {**CASE, "reveal": walk}.items() if k != "title"}], "rows": [["twice"]]}
+        self.assertEqual([p for p in self.problems({**GOOD, "figures": [DIAGRAM, FLOW, scene]}) if "replays a run" in p], [])
+
     def test_a_title_is_required_and_short(self):
         self.assertTrue(self.broken(lambda d: d["figures"][2].pop("title")))
         self.assertTrue(self.broken(lambda d: d["figures"][2].update(title="x" * 61)))
