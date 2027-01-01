@@ -10,9 +10,9 @@ For the rest, test sets in order until one passes. The picture below does this f
 
 <figure data-figure="try-each"></figure>
 
-This is correct, because no set is skipped. Small sizes are found fast, but look at 5 and 7. A prime shares a factor with the sum only when it divides the sum.
+This is correct, because no set is skipped. Small sizes are found fast, but look at the numbers 5 and 7 in the picture. A prime shares a factor with the sum only when it divides the sum.
 
-For `n = 20` the first sets hold 2, 3, 5, 7, 11, 13, 17 and 19. The sum would have to be a multiple of all eight, so at least 9,699,690. It never gets near that. There are about 60000^n sets to go through, and testing each takes O(n) gcds. The space is O(n).
+For `n = 20` the first sets hold 2, 3, 5, 7, 11, 13, 17 and 19. The sum would have to be a multiple of all eight, so at least 9,699,690. It never gets near that. The sets to go through are every way to choose `n` numbers out of nearly 60000, and testing each takes O(n) gcds. The space is O(n).
 
 ## Pin the sum with 2 and 3
 
