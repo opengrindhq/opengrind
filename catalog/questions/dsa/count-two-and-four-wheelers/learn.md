@@ -17,11 +17,11 @@ A four-wheeler is a two-wheeler with 2 more wheels. After giving every vehicle 2
 7. Show `hand-out`, one stage at a time. After every vehicle has 2 wheels, where can the others be?
 8. How would you write that as three lines of code?
 9. Could a count ever come out below zero, or not whole? Which limits in the question stop that?
-10. How would you check your answer by hand?
+10. Show `one-each`, one stage at a time. What went wrong, and how would you catch it by checking your answer?
 
 ## Traps
 
-- **Forgetting to halve.** Ask: "How many of the extra wheels does one four-wheeler take?" Show `one-each`, then let them run `wheels-not-halved`.
+- **Forgetting to halve.** Ask: "How many of the extra wheels does one four-wheeler take?" Show the picture of the wrong idea, then let them run `wheels-not-halved`.
 - **Dividing all the wheels by 4 first.** That uses up the wheels but leaves too few vehicles. Ask them to add up the two counts. Let them run `mixed-eight`.
 - **Returning the counts the wrong way round.** Two-wheelers come first. Let them run `hundred-mostly-two`.
 - **Stopping the loop one try early.** Then the split with only four-wheelers is never tried. Let them run `seven-four-wheelers`.
