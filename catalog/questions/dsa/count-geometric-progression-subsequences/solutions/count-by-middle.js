@@ -6,11 +6,16 @@ function countGp(nums, ratio) {
     let total = 0;
     for (const x of nums) {
         right.set(x, right.get(x) - 1);
-        if (x % ratio === 0) {
-            const before = left.get(x / ratio) || 0;
-            const after = right.get(x * ratio) || 0;
-            total = (total + before * after) % MOD;
+        let made = 0;
+        const rest = x % ratio;
+        if (rest === 0) {
+            const first = x / ratio;
+            const last = x * ratio;
+            const before = left.get(first) || 0;
+            const after = right.get(last) || 0;
+            made = before * after;
         }
+        total = (total + made) % MOD;
         left.set(x, (left.get(x) || 0) + 1);
     }
     return total;

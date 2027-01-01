@@ -7,11 +7,16 @@ class Solution {
         long total = 0;
         for (int x : nums) {
             right.merge((long) x, -1L, Long::sum);
-            if (x % ratio == 0) {
-                long before = left.getOrDefault((long) (x / ratio), 0L);
-                long after = right.getOrDefault((long) x * ratio, 0L);
-                total = (total + before * after) % MOD;
+            long made = 0;
+            int rest = x % ratio;
+            if (rest == 0) {
+                long first = x / ratio;
+                long last = (long) x * ratio;
+                long before = left.getOrDefault(first, 0L);
+                long after = right.getOrDefault(last, 0L);
+                made = before * after;
             }
+            total = (total + made) % MOD;
             left.merge((long) x, 1L, Long::sum);
         }
         return (int) total;
