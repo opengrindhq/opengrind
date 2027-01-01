@@ -13,7 +13,7 @@ A larger first value lifts the whole sequence by the same amount. So walk once f
 3. How could you count them with no clever idea? Show `try-starts`, then step through it.
 4. Why do the first ones fail, and why do the last ones fail?
 5. Write out the sequences from 0 and from 3. What changed between them, and what didn't?
-6. So how many walks do you need? Which of its points could leave the range first?
+6. So how many walks do you need? Which two of its points tell you whether all of them fit?
 7. Show `walk`, then step through it. Why do `low` and `high` begin at 0?
 8. Show `slide`. How far left can the walk go before it breaks the rule? Step once to check.
 9. And how far right? Step again. Now count the first values that are left.
