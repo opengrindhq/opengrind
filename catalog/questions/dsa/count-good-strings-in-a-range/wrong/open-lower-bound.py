@@ -4,15 +4,15 @@ MOD = 10**9 + 7
 def find_good_strings(n: int, s1: str, s2: str, evil: str) -> int:
     # Wrong on purpose: subtracts the good strings up to s1 but forgets that s1 itself is good and in range.
     m = len(evil)
-    # fail[i]: length of the longest proper prefix of evil that is also a suffix of evil[:i + 1].
+    # fail[end]: length of the longest proper prefix of evil that is also a suffix of evil[:end + 1].
     fail = [0] * m
     matched = 0
-    for i in range(1, m):
-        while matched and evil[i] != evil[matched]:
+    for end in range(1, m):
+        while matched and evil[end] != evil[matched]:
             matched = fail[matched - 1]
-        if evil[i] == evil[matched]:
+        if evil[end] == evil[matched]:
             matched += 1
-        fail[i] = matched
+        fail[end] = matched
     # step[st][c]: matched length after reading letter c from matched length st. A value of m means evil appeared.
     step = []
     for st in range(m):
@@ -43,7 +43,8 @@ def find_good_strings(n: int, s1: str, s2: str, evil: str) -> int:
                 joined = [smaller.count(st) for st in range(m)]
                 tight = step[tight][limit]
                 alive = tight < m
-            ways = [(carried[st] + joined[st]) % MOD for st in range(m)]
+            after = [(carried[st] + joined[st]) % MOD for st in range(m)]
+            ways = after
         return (sum(ways) + (1 if alive else 0)) % MOD
 
     return (count_up_to(s2) - count_up_to(s1)) % MOD

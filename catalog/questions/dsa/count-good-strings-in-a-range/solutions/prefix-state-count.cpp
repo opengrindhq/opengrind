@@ -11,10 +11,10 @@ public:
         int m = evil.size();
         vector<int> fail(m, 0);
         int matched = 0;
-        for (int i = 1; i < m; i++) {
-            while (matched > 0 && evil[i] != evil[matched]) matched = fail[matched - 1];
-            if (evil[i] == evil[matched]) matched++;
-            fail[i] = matched;
+        for (int end = 1; end < m; end++) {
+            while (matched > 0 && evil[end] != evil[matched]) matched = fail[matched - 1];
+            if (evil[end] == evil[matched]) matched++;
+            fail[end] = matched;
         }
         // step[st][c]: matched length after reading letter c from matched length st. m means evil appeared.
         vector<vector<int>> step;
@@ -58,7 +58,9 @@ public:
                     tight = step[tight][limit];
                     alive = tight < m;
                 }
-                for (int st = 0; st < m; st++) ways[st] = (carried[st] + joined[st]) % MOD;
+                vector<long long> after(m, 0);
+                for (int st = 0; st < m; st++) after[st] = (carried[st] + joined[st]) % MOD;
+                ways = after;
             }
             long long total = 0;
             for (long long w : ways) total = (total + w) % MOD;

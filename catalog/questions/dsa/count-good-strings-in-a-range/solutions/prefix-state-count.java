@@ -5,14 +5,14 @@ class Solution {
         int m = evil.length();
         int[] fail = new int[m];
         int matched = 0;
-        for (int i = 1; i < m; i++) {
-            while (matched > 0 && evil.charAt(i) != evil.charAt(matched)) {
+        for (int end = 1; end < m; end++) {
+            while (matched > 0 && evil.charAt(end) != evil.charAt(matched)) {
                 matched = fail[matched - 1];
             }
-            if (evil.charAt(i) == evil.charAt(matched)) {
+            if (evil.charAt(end) == evil.charAt(matched)) {
                 matched++;
             }
-            fail[i] = matched;
+            fail[end] = matched;
         }
         // step[st][c]: matched length after reading letter c from matched length st. m means evil appeared.
         int[][] step = new int[m][];
@@ -75,10 +75,11 @@ class Solution {
                 tight = step[tight][limit];
                 alive = tight < m;
             }
-            ways = new long[m];
+            long[] after = new long[m];
             for (int st = 0; st < m; st++) {
-                ways[st] = (carried[st] + joined[st]) % MOD;
+                after[st] = (carried[st] + joined[st]) % MOD;
             }
+            ways = after;
         }
         long total = 0;
         for (long w : ways) {

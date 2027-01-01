@@ -10,10 +10,10 @@ function findGoodStrings(n, s1, s2, evil) {
     const m = evil.length;
     const fail = new Array(m).fill(0);
     let matched = 0;
-    for (let i = 1; i < m; i++) {
-        while (matched > 0 && evil[i] !== evil[matched]) matched = fail[matched - 1];
-        if (evil[i] === evil[matched]) matched++;
-        fail[i] = matched;
+    for (let end = 1; end < m; end++) {
+        while (matched > 0 && evil[end] !== evil[matched]) matched = fail[matched - 1];
+        if (evil[end] === evil[matched]) matched++;
+        fail[end] = matched;
     }
     // step[st][c]: matched length after reading letter c from matched length st. m means evil appeared.
     const step = [];
@@ -59,7 +59,8 @@ function findGoodStrings(n, s1, s2, evil) {
                 tight = step[tight][limit];
                 alive = tight < m;
             }
-            ways = carried.map((count, st) => (count + joined[st]) % MOD);
+            const after = carried.map((count, st) => (count + joined[st]) % MOD);
+            ways = after;
         }
         let total = 0;
         for (const w of ways) total = (total + w) % MOD;

@@ -6,13 +6,13 @@ The direct way is to walk from `s1` to `s2` in alphabetical order. Look for `evi
 
 <figure data-figure="every-string"></figure>
 
-It is correct, since no string is skipped. But with `n = 500` the range can hold up to 26^500 strings. For `r` strings in the range it takes O(r · n · m) time, where `m` is the length of `evil`. It holds one string at a time, so O(n) space. We need to count strings without building them.
+It skips nothing, so it is correct. But with `n = 500` the range can hold up to 26^500 strings. For `r` strings in the range it takes O(r · n · m) time, where `m` is the length of `evil`. It holds one string at a time, so O(n) space. We need to count strings without building them.
 
 ## Count by the matched length of the avoided piece, walking both bounds
 
 ### One bound at a time
 
-Two bounds at once are awkward. So count the good strings up to `s2`, then those up to `s1`, and subtract. That also takes away `s1` itself, so add 1 back if `s1` is good.
+Count the good strings up to `s2`, then those up to `s1`, and subtract. That also takes away `s1` itself, so add 1 back if `s1` is good.
 
 <figure data-figure="two-counts"></figure>
 
@@ -24,9 +24,9 @@ So we never list strings. We keep one count for each matched length, from 0 to `
 
 ### What one more letter does
 
-The next letter of `evil` makes the match one longer. Any other letter breaks it, but maybe not fully. After `aa`, one more `a` still leaves `aa` at the end.
+The next letter of `evil` makes the match one longer. Any other letter breaks it, but maybe not fully. Take `aab`: after `aa`, one more `a` still leaves `aa` at the end.
 
-To handle that, we need to know where `evil` overlaps itself. For each start of the piece, the picture below finds the longest shorter start that also ends it. When a letter doesn't continue the overlap, try the next shorter one, which is already written.
+To handle that, we need to know where `evil` overlaps itself. For each start of the piece, the picture below finds the longest shorter start that also ends it. When a letter doesn't continue the overlap, try the next shorter overlap, which is already written.
 
 <figure data-figure="overlaps"></figure>
 
@@ -53,7 +53,7 @@ The first walk counts 649 strings and the second 648, yet only three numbers are
 
 A string below the bound first differs from it at exactly one letter. It joins the counts at that letter and only there. After that, each letter moves it to exactly one matched length, or drops it when `evil` appears.
 
-Falling back to 0 on every broken match looks simpler, but it misses pieces. In example 3, `aab` contains `ab`. Going back to 0 at the second `a` hides that, and the count comes out as 26 in place of 25.
+Falling back to 0 on every broken match looks simpler, but it misses pieces. In the third example, `aab` contains `ab`. Going back to 0 at the second `a` hides that, and the count comes out as 26 in place of 25.
 
 The bound's own start can hold `evil` too. From then on nothing new may leave it, so the walk stops adding strings there.
 

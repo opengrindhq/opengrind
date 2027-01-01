@@ -31,7 +31,8 @@ def find_good_strings(n: int, s1: str, s2: str, evil: str) -> int:
                 joined = [smaller.count(st) for st in range(m)]
                 tight = step[tight][limit]
                 alive = tight < m
-            ways = [(carried[st] + joined[st]) % MOD for st in range(m)]
+            after = [(carried[st] + joined[st]) % MOD for st in range(m)]
+            ways = after
         total = (sum(ways) + (1 if alive else 0)) % MOD
         return total, alive
 
