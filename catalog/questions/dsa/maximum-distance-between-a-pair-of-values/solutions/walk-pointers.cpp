@@ -8,9 +8,11 @@ public:
         int best = 0, j = 0;
         int m = nums2.size();
         for (int i = 0; i < (int)nums1.size(); i++) {
-            j = max(j, i);
+            int start = max(j, i); // every value before j is big enough
+            j = start;
             while (j < m && nums2[j] >= nums1[i]) j++;
-            best = max(best, j - 1 - i);
+            int distance = j - 1 - i; // j stopped one past the farthest partner
+            best = max(best, distance);
         }
         return best;
     }
