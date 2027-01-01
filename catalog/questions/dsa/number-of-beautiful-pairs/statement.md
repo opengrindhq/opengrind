@@ -1,6 +1,10 @@
-You get a list of positive integers, `nums`. Pick two positions `i` and `j` with `i` before `j`. The pair counts when the leading digit of the earlier number and the final digit of the later number share no factor other than 1. The digit 1 shares no factor other than 1 with any digit.
+You get a list of positive integers, `nums`. Take two positions `i` and `j`, with `i` before `j`. Look at the first digit of `nums[i]` and the last digit of `nums[j]`. The pair counts when those two digits share no factor other than 1.
+
+The digit 1 shares no factor other than 1 with any digit, so it works with every digit, itself included. No number ends in 0. The same value can appear more than once, and each pair of positions is its own pair.
 
 Return how many pairs count.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
