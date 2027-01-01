@@ -1,13 +1,15 @@
-Write a function that returns the amount a principal grows to under compound interest.
+An amount of money, `principal`, earns compound interest. At the end of every period, interest is added to the amount.
 
-The interest rate is given in percent and is applied once per compounding period. Each period, the rate is a percentage of the amount at the start of that period, and that amount includes all interest added so far. So a rate of 10 adds 10 percent of the current amount each period.
+The interest for a period is `rate` percent of the amount at the start of that period. That amount includes all the interest added before. So with a rate of 10, each period adds 10 percent of the current amount.
 
-Given the principal, the rate in percent, and the number of periods, return the amount after all periods. With zero periods, the amount is the principal unchanged.
+Given `principal`, `rate` and the number of `periods`, return the amount after all the periods. With zero periods, return the principal unchanged.
 
-A result is accepted if it differs from the exact amount by at most `10^-6` times the exact amount. When the exact amount is below 1, an absolute difference of `10^-6` is allowed.
+<figure data-figure="question"></figure>
+
+Your answer is accepted if it differs from the expected amount by at most `10^-6` times that amount. When the expected amount is below 1, a difference of up to `10^-6` is accepted.
 
 ## Constraints
 
-- `0 <= principal <= 10^6`
-- `0 <= rate <= 10`, a percentage applied once per period
+- `0 <= principal <= 10^6`, and it may have decimals
+- `0 <= rate <= 10`, a percentage for one period, which may have decimals
 - `0 <= periods <= 1000`
