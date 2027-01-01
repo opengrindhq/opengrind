@@ -11,7 +11,7 @@ A tail house `d` streets from its end of the ring is `d + t` from a ring house `
 1. Show `question`. How far is house 2 from house 7, and which way did you go?
 2. How would you get every distance with no cleverness at all? Show `every-walk`, then step through it.
 3. How many walks is that for 100,000 houses, and how long is each one?
-4. In the last grid, compare the rows of houses 3 and 4. Why is one the other plus one?
+4. In the last grid, compare the rows of houses 3 and 4 up to column 3. Why is row 4 just row 3 plus one?
 5. What shape do houses `x` to `y` make with the extra street? Which houses are outside it?
 6. On a ring, how many houses are `gap` streets from you? When is it only one? Show `round-the-ring`, then step through it.
 7. A tail and its own end: what do they look like, if you forget the rest? How many pairs sit at each distance?
