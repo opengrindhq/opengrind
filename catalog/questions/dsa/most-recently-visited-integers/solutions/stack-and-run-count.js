@@ -9,7 +9,9 @@ function lastVisitedIntegers(nums) {
     for (const x of nums) {
         if (x === -1) {
             dashes++;
-            ans.push(dashes <= seen.length ? seen[seen.length - dashes] : -1);
+            const place = seen.length - dashes;  // where the answer sits in seen, if it exists
+            const answer = place >= 0 ? seen[place] : -1;
+            ans.push(answer);
         } else {
             seen.push(x);
             dashes = 0;

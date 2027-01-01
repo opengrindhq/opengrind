@@ -10,7 +10,9 @@ public:
         for (int x : nums) {
             if (x == -1) {
                 dashes++;
-                ans.push_back(dashes <= (int)seen.size() ? seen[seen.size() - dashes] : -1);
+                int place = (int)seen.size() - dashes;  // where the answer sits in seen, if it exists
+                int answer = place >= 0 ? seen[place] : -1;
+                ans.push_back(answer);
             } else {
                 seen.push_back(x);
                 dashes = 0;
