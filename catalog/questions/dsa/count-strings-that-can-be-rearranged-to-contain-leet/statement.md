@@ -1,6 +1,12 @@
-Count the strings of `n` lowercase English letters that can be rearranged to contain the word `leet` as one contiguous block. A string is counted when at least one ordering of its letters has `leet` in it. Rearranging means putting the same letters in any order.
+Count the strings of `n` lowercase English letters that can be rearranged to contain the word `leet`.
 
-Return the count modulo `10^9 + 7`.
+Rearranging means putting the same letters in any order. A string counts when at least one order of its letters has `leet` in it as four letters in a row. A string that already contains `leet` counts too.
+
+<figure data-figure="question"></figure>
+
+Two strings are different when they differ in any position, even if they hold the same letters. So `leet` and `teel` are counted separately.
+
+The count can be very large. Return it modulo `10^9 + 7`.
 
 ## Constraints
 
