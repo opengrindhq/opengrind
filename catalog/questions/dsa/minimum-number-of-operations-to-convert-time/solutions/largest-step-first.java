@@ -1,10 +1,12 @@
 class Solution {
     public int convertTime(String current, String correct) {
         int gap = toMinutes(correct) - toMinutes(current);
+        int left = gap;
         int operations = 0;
         for (int step : new int[] {60, 15, 5, 1}) {
-            operations += gap / step;
-            gap %= step;
+            int count = left / step; // as many of this size as fit
+            operations += count;
+            left %= step; // less than one step of this size remains
         }
         return operations;
     }

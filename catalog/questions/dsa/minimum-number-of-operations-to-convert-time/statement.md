@@ -1,10 +1,12 @@
-Clock times are written as `HH:MM` on a 24-hour clock, running from `00:00` to `23:59`. You are given two such times, `current` and `correct`, where `current` is not later than `correct`.
+You are given two times of day, `current` and `correct`, as text in the form `HH:MM` on a 24-hour clock. `current` is never later than `correct`.
 
-In one operation you may move `current` forward by 1, 5, 15 or 60 minutes. You may do this as many times as you like, and each move counts as one operation.
+One operation moves `current` forward by 1, 5, 15 or 60 minutes. You may use each size as many times as you like.
 
-Return the fewest operations that turn `current` into `correct`.
+<figure data-figure="question"></figure>
+
+Return the fewest operations that turn `current` into `correct`. If the two times are already the same, return `0`.
 
 ## Constraints
 
-- `current` and `correct` are both in the form `HH:MM`, with `00 <= HH <= 23` and `00 <= MM <= 59`.
+- `current` and `correct` are in the form `HH:MM`, from `00:00` to `23:59`.
 - `current` is not later than `correct`.
