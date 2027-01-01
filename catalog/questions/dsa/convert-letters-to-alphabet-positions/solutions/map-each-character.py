@@ -1,8 +1,15 @@
 def convert_letters(s: str) -> str:
+    base = ord('A')
     parts = []
     for ch in s:
         if ch.isdigit():
-            parts.append(ch)
+            piece = ch
         else:
-            parts.append(str(ord(ch.upper()) - ord('A') + 1))
+            # The codes of A to Z follow each other, so the gap from A is the number of letters after A.
+            letter = ch.upper()
+            code = ord(letter)
+            gap = code - base
+            position = gap + 1
+            piece = str(position)
+        parts.append(piece)
     return ''.join(parts)

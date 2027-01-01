@@ -1,13 +1,20 @@
 class Solution {
     public String convertLetters(String s) {
-        StringBuilder out = new StringBuilder();
+        int base = 'A';
+        StringBuilder parts = new StringBuilder();
         for (char ch : s.toCharArray()) {
+            String piece;
             if (Character.isDigit(ch)) {
-                out.append(ch);
+                piece = String.valueOf(ch);
             } else {
-                out.append(Character.toUpperCase(ch) - 'A' + 1);
+                // The codes of A to Z follow each other, so the gap from A is the number of letters after A.
+                int code = Character.toUpperCase(ch);
+                int gap = code - base;
+                int position = gap + 1;
+                piece = String.valueOf(position);
             }
+            parts.append(piece);
         }
-        return out.toString();
+        return parts.toString();
     }
 }
