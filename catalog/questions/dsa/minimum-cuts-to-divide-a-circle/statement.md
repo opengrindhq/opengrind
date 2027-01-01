@@ -1,6 +1,11 @@
-A circle is cut with straight cuts. Each cut is one straight line, and it is either a line that runs all the way across the circle, passing through its centre, or a line that starts at the centre and runs out to the edge. A line that touches the edge only once, without reaching the centre, is not a valid cut.
+You cut a circle with straight cuts. Each cut is one of two kinds:
 
-Given the integer `n`, return the fewest cuts needed to split the circle into `n` slices that are all the same size and shape. A circle that is not cut at all is one slice.
+- a line all the way across the circle, through its centre
+- a line from the centre to the edge.
+
+<figure data-figure="question"></figure>
+
+Given the integer `n`, return the fewest cuts that split the circle into exactly `n` slices, all the same size and shape. A circle with no cuts is one slice.
 
 ## Constraints
 
