@@ -1,10 +1,13 @@
-Given three integers A, B and K, find how many whole numbers N lie in the closed range from A to B where N is a multiple of K and the digits of N add up to a prime.
+You are given three integers `A`, `B` and `K`. Count the integers `N` from `A` to `B`, both included, for which both of these hold:
 
-A prime is a whole number greater than 1.
+- `N` is a multiple of `K`.
+- The digits of `N` add up to a prime number.
 
-Return that count.
+Return that count. If no number qualifies, return 0.
 
-Each call answers one query.
+<figure data-figure="question"></figure>
+
+A prime number is greater than 1 and can be divided only by 1 and itself. So a digit sum of 1 does not count.
 
 ## Constraints
 
