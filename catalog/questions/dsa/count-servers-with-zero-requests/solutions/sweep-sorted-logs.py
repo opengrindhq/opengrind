@@ -7,13 +7,14 @@ def count_servers(n: int, logs: list[list[int]], x: int, queries: list[int]) -> 
     answer = [0] * len(queries)
     for i in order:
         q = queries[i]
+        start = q - x
         while added < len(by_time) and by_time[added][1] <= q:
             server = by_time[added][0]
             if hits[server] == 0:
                 active += 1
             hits[server] += 1
             added += 1
-        while removed < added and by_time[removed][1] < q - x:
+        while removed < added and by_time[removed][1] < start:
             server = by_time[removed][0]
             hits[server] -= 1
             if hits[server] == 0:
