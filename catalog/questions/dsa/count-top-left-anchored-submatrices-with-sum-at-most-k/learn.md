@@ -21,7 +21,7 @@ The rectangle that ends at a cell is the rectangle that ends one row higher, plu
 
 ## Traps
 
-- **Comparing with `<`.** A total equal to `k` counts. Let them run `equal-sum-trap`.
+- **Comparing with `<`.** A total equal to the limit counts. Let them run `equal-sum-trap`.
 - **Not starting the running sum again on each row.** Ask which cells the orange piece covers at the start of a new row. Let them run `tall-thin`.
 - **Adding only the cell to its column's box.** Ask what the box then holds: one column, or the whole rectangle? Let them run `example-1`.
 - **Counting each row on its own.** The rows above belong to the rectangle too. Let them run `one-column-falling`.
