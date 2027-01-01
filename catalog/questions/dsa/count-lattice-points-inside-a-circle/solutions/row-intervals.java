@@ -6,14 +6,17 @@ class Solution {
         for (int row = 0; row < top; row++) {
             int[] diff = new int[top + 1];
             for (int[] c : circles) {
-                int dy = row - c[1];
-                if (dy * dy > c[2] * c[2]) continue;
-                int rest = c[2] * c[2] - dy * dy;
+                int x = c[0], y = c[1], r = c[2];
+                int dy = row - y;
+                int rest = r * r - dy * dy;
+                if (rest < 0) continue;  // the circle doesn't reach this row
                 int half = (int) Math.sqrt(rest);
                 while (half * half > rest) half--;
                 while ((half + 1) * (half + 1) <= rest) half++;
-                diff[c[0] - half] += 1;
-                diff[c[0] + half + 1] -= 1;
+                int start = x - half;
+                int past = x + half + 1;
+                diff[start] += 1;
+                diff[past] -= 1;
             }
             int covered = 0;
             for (int col = 0; col < top; col++) {
