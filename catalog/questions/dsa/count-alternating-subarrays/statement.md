@@ -4,6 +4,10 @@ A subarray is a run of neighbouring values taken in order. A subarray is alterna
 
 Count the alternating subarrays of `nums` and return the count. Two subarrays are different when they start or end at different positions, even if their values match.
 
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= nums.length <= 10^5`
