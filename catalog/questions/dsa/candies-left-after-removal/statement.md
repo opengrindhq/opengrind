@@ -1,6 +1,8 @@
-You are given a jar with capacity `n`, which is the most candies it can hold when full, and a request for `k` candies. Remove `k` candies from the jar and return how many candies are left.
+A full jar holds `n` candies. Someone asks for `k` of them.
 
-If `k` is greater than `n`, the order is invalid: return -1.
+Take `k` candies out and return how many are left in the jar. If `k` is greater than `n`, the order is invalid: take nothing and return -1.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
