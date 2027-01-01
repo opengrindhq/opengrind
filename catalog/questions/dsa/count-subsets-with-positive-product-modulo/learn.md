@@ -13,7 +13,7 @@ A product is positive when it has no zero and an even number of negatives. So th
 3. What did each call need to know about the values picked so far?
 4. How many selections are there with 60 values and 30 picks?
 5. If you swap a 5 for a 6, does any answer change? What about a zero? Show `signs`, then step through it.
-6. Take two negatives and two positives. Can the product ever be negative? Show `pairs` at its first stage: how many selections use this one pair of negatives?
+6. Take two negatives and two positives. Can the product ever be negative? Show `pairs` at its first stage: how many selections would use the pair -1 and -4?
 7. Now show the whole grid. Why do we multiply 6 by 3?
 8. What about three negatives and one positive? So which numbers of negatives are worth trying? Show `splits`, then step through it.
 9. What should the count be when a row needs more positives than there are?
