@@ -1,6 +1,12 @@
-Given two whole numbers `n` and `k`, count the ways to split `n` into `k` groups whose sizes never decrease from one group to the next. Every group has at least one item, and the sizes add up to `n`.
+You have `n` identical items and want to split all of them into exactly `k` groups. Every group has at least one item.
 
-The items are identical, so only the list of group sizes, read in order, matters. Two ways are different when their size lists differ at some position. Return the count modulo `1000000007`.
+Write a split as its list of group sizes. The sizes must never decrease from one group to the next, but they may repeat. Two splits are different when their lists are different.
+
+Return the number of different splits, modulo `1000000007`.
+
+The picture shows the lists that count for `n = 6` and `k = 3`. A list such as 3, 2, 1 doesn't count, because its sizes go down.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
