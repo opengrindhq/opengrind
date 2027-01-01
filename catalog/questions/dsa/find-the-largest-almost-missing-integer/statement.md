@@ -1,8 +1,10 @@
-A window is a run of `k` numbers that sit next to each other in `nums`. Sliding a window one step at a time over `nums` gives `nums.length - k + 1` windows in all.
+You are given a list of integers `nums` and a window size `k`. A window is a run of `k` numbers that sit next to each other in `nums`. There is one window for each place it can start, so `nums.length - k + 1` in all.
 
-A number is almost missing when it shows up in exactly one of those windows. A number that appears twice inside the same window still counts for only that one window.
+A number is almost missing when exactly one window holds it. If a window holds several copies of a number, that is still one window.
 
-Return the largest almost missing number, or -1 when no number is almost missing.
+Return the largest almost missing number, or -1 when there is none.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
