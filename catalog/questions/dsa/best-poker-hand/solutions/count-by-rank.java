@@ -6,8 +6,9 @@ class Solution {
         Map<Integer, Integer> counts = new HashMap<>();
         int most = 0;
         for (int rank : ranks) {
-            int count = counts.merge(rank, 1, Integer::sum);
-            most = Math.max(most, count);
+            int count = counts.getOrDefault(rank, 0) + 1;
+            counts.put(rank, count);
+            most = Math.max(most, count); // the biggest group of one rank so far
         }
         if (most >= 3) return "Three of a Kind";
         if (most == 2) return "Pair";
