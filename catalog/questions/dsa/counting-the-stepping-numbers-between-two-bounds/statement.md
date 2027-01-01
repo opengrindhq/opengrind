@@ -1,8 +1,12 @@
 You are given two positive whole numbers, `low` and `high`, written as digit strings. `low` is no larger than `high`.
 
-A stepping number is a whole number with no leading zero in which every two neighbouring digits differ by exactly 1. Any single digit counts as a stepping number.
+A **stepping number** is a positive whole number in which every two neighbouring digits differ by exactly 1. Any single digit from 1 to 9 is a stepping number.
 
-Count the stepping numbers from `low` to `high`, both included. Return the count modulo 10^9 + 7.
+<figure data-figure="question"></figure>
+
+Count the stepping numbers from `low` to `high`, both included. Return the count modulo 10^9 + 7. If there are none, return 0.
+
+Numbers are written without leading zeros, so 1 is never written as 01.
 
 ## Constraints
 
