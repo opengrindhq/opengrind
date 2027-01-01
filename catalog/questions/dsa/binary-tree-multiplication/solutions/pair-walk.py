@@ -11,7 +11,8 @@ def mirror_product_sum(root):
         pairs.append((root.left, root.right))
     while pairs:
         a, b = pairs.pop()
-        total = (total + 2 * a.val * b.val) % MOD
+        product = a.val * b.val
+        total = (total + 2 * product) % MOD
         if a.left is not None and b.right is not None:
             pairs.append((a.left, b.right))
         if a.right is not None and b.left is not None:

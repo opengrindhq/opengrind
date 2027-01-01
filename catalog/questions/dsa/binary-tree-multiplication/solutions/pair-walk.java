@@ -8,7 +8,8 @@ class Solution {
         while (!pairs.isEmpty()) {
             TreeNode[] cur = pairs.pop();
             TreeNode a = cur[0], b = cur[1];
-            total = (total + 2L * a.val * b.val) % MOD;
+            long product = (long) a.val * b.val;
+            total = (total + 2 * product) % MOD;
             if (a.left != null && b.right != null) pairs.push(new TreeNode[]{a.left, b.right});
             if (a.right != null && b.left != null) pairs.push(new TreeNode[]{a.right, b.left});
         }
