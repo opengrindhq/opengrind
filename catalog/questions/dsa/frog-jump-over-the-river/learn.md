@@ -17,10 +17,11 @@ Only the first leaf on a position matters. So each leaf is read once, and the co
 7. What do you need to remember to know whether a leaf filled an empty position?
 8. How do you know every position is filled, without checking them all again? Show `one-scan`, then step through it.
 9. What should happen if the leaves run out? Let them answer, then show `no-leaf`.
+10. Could we just count the different positions seen? Let them answer, then show `counts-too-much`.
 
 ## Traps
 
-- **Counting leaves past the target.** Show `counts-too-much`. Ask: "Which position did the 5 fill?" Let them run `outside-range-trap`.
+- **Counting leaves past the target.** Ask: "Which position did the 5 fill?" Let them run `outside-range-trap`.
 - **Counting a repeated leaf.** Ask what a second leaf on the same position changes. Let them run `duplicates-before`.
 - **Stopping when a leaf lands on the target.** The target is only one of the positions. Let them run `reverse-order`.
 - **Forgetting the -1.** Ask what the code returns when the loop ends by itself. Let them run `example-2`.

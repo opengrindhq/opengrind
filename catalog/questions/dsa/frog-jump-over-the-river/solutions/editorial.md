@@ -24,7 +24,7 @@ For each leaf, there are three cases:
 - It lands on a position that already has a leaf. Nothing changes.
 - It lands past `target`. The frog doesn't need it, so ignore it.
 
-When `remaining` reaches 0, return the current second. The picture below walks the same leaves. Watch the last row fall only when a new row turns green.
+When `remaining` reaches 0, return the current second. The picture below walks the same leaves. Watch the count in the last row: it falls only when a new row turns green.
 
 <figure data-figure="one-scan"></figure>
 
