@@ -3,13 +3,15 @@
  * @return {string[]}
  */
 function diamond(n) {
-    const lines = [];
     const width = 2 * n - 1;
+    const middle = n - 1;
+    const lines = [];
     for (let r = 0; r < width; r++) {
-        const half = n - 1 - Math.abs(r - (n - 1));
-        const length = 2 * half + 1;
-        let line = ' '.repeat(n - 1 - half);
-        for (let j = 0; j < length; j++) line += String(j % 9 + 1);
+        const pad = Math.abs(r - middle);
+        const half = middle - pad;
+        const length = half + 1 + half;
+        let line = ' '.repeat(pad);
+        for (let p = 0; p < length; p++) line += String(p % 9 + 1);
         lines.push(line);
     }
     return lines;
