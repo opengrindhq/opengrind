@@ -1,8 +1,15 @@
-A text holds lowercase letters and spaces. You get the text and two indices, `start` and `end`. The substring is the part of the text from `start` up to, but not including, `end`.
+A text holds lowercase letters and spaces. You get the text and two indices, `start` and `end`. The substring is the part of the text from index `start` up to, but not including, index `end`.
 
-Words are runs of letters separated by spaces. Several spaces in a row count as one separator, and spaces at either end of the substring don't make words.
+<figure data-figure="question"></figure>
 
-Return a list. Its first item is the number of words in the substring, written in digits. After that, list each word that appears more than once in the substring, once each, in alphabetical order. Words that appear only once are left out. Words match only when they are spelled the same, so `ab` and `abc` are different words.
+A word is a run of letters in the substring. Words are separated by one or more spaces, and the substring may begin or end with spaces. If the range cuts a word of the text, the letters inside the range still make a word.
+
+Return a list of strings:
+
+- First, the number of words in the substring, written in digits.
+- Then each word that appears more than once in the substring, listed once each, in alphabetical order.
+
+If the substring has no words, return `["0"]`. Words match only when they are spelled the same, so `ab` and `abc` are different words.
 
 ## Constraints
 
