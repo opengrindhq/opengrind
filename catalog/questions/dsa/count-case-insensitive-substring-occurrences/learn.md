@@ -20,8 +20,8 @@ Ignoring case is just lowercasing both strings once. After that, each start need
 ## Traps
 
 - **Jumping past a match.** The built-in count does this. Let them run `overlap-trap`: the answer is 4, and the jump gives 2.
-- **Stopping one start early.** Ask which start is the last with room for `sub`. Let them run `whole-match`, where the only start is 0.
-- **Lowercasing only one string.** With only `parent` lowered, `example-1` finds nothing, because `sub` is all capitals. With only `sub` lowered, `example-2` finds nothing.
+- **Stopping one start early.** Ask which start is the last with room for the substring. Let them run `whole-match`, where the only start is 0.
+- **Lowercasing only one string.** With only the parent lowered, `example-1` finds nothing, because the substring is all capitals. With only the substring lowered, `example-2` finds nothing.
 - **Forgetting the case altogether.** Let them run `example-2`: neither Tom nor TOM equals tom, so it returns 0.
 
 ## Prerequisites
