@@ -25,7 +25,7 @@ The picture below runs this on the fourth example. Watch the gap between the las
 
 When the signs differ, the product is negative. The copies then go down from zero, toward the lowest value instead.
 
-To add as few copies as possible, the code repeats the number that is closer to zero. That takes O(min(|a|, |b|)) time and O(1) space. It can still mean tens of thousands of additions to answer a yes-or-no question.
+To add as few copies as possible, the code repeats the number that is further from zero. That takes O(min(|a|, |b|)) time and O(1) space. It can still mean tens of thousands of additions to answer a yes-or-no question.
 
 ## Check the bounds with division
 
