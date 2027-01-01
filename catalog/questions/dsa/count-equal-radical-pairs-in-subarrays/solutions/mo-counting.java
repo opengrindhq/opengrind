@@ -13,11 +13,11 @@ class Solution {
     public long[] countPairs(int[] a, int[] left, int[] right) {
         int n = a.length, q = left.length;
         Map<Integer, Integer> ids = new HashMap<>();
-        int[] key = new int[n];
+        int[] rads = new int[n], key = new int[n];
         for (int i = 0; i < n; i++) {
-            int r = radical(a[i]);
-            if (!ids.containsKey(r)) ids.put(r, ids.size());
-            key[i] = ids.get(r);
+            rads[i] = radical(a[i]);
+            if (!ids.containsKey(rads[i])) ids.put(rads[i], ids.size());
+            key[i] = ids.get(rads[i]);
         }
         int block = Math.max(1, (int) Math.sqrt(n));
         Integer[] order = new Integer[q];
@@ -33,10 +33,34 @@ class Solution {
         int cl = 0, cr = -1;
         for (int idx : order) {
             int l = left[idx], r = right[idx];
-            while (cr < r) { cr++; cur += cnt[key[cr]]; cnt[key[cr]]++; }
-            while (cl > l) { cl--; cur += cnt[key[cl]]; cnt[key[cl]]++; }
-            while (cr > r) { cnt[key[cr]]--; cur -= cnt[key[cr]]; cr--; }
-            while (cl < l) { cnt[key[cl]]--; cur -= cnt[key[cl]]; cl++; }
+            while (cr < r) {
+                cr++;
+                int k = key[cr];
+                int same = cnt[k];
+                cur += same;
+                cnt[k] = same + 1;
+            }
+            while (cl > l) {
+                cl--;
+                int k = key[cl];
+                int same = cnt[k];
+                cur += same;
+                cnt[k] = same + 1;
+            }
+            while (cr > r) {
+                int k = key[cr];
+                int same = cnt[k] - 1;
+                cur -= same;
+                cnt[k] = same;
+                cr--;
+            }
+            while (cl < l) {
+                int k = key[cl];
+                int same = cnt[k] - 1;
+                cur -= same;
+                cnt[k] = same;
+                cl++;
+            }
             ans[idx] = cur;
         }
         return ans;

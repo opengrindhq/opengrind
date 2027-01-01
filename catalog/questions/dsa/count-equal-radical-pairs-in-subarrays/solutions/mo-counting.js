@@ -12,11 +12,11 @@ function radical(x) {
 function countPairs(a, left, right) {
     const n = a.length, q = left.length;
     const ids = new Map();
+    const rads = a.map(radical);
     const key = new Array(n);
     for (let i = 0; i < n; i++) {
-        const r = radical(a[i]);
-        if (!ids.has(r)) ids.set(r, ids.size);
-        key[i] = ids.get(r);
+        if (!ids.has(rads[i])) ids.set(rads[i], ids.size);
+        key[i] = ids.get(rads[i]);
     }
     const block = Math.max(1, Math.floor(Math.sqrt(n)));
     const order = Array.from({length: q}, (_, i) => i);
@@ -30,10 +30,34 @@ function countPairs(a, left, right) {
     let cur = 0, cl = 0, cr = -1;
     for (const idx of order) {
         const l = left[idx], r = right[idx];
-        while (cr < r) { cr++; cur += cnt[key[cr]]; cnt[key[cr]]++; }
-        while (cl > l) { cl--; cur += cnt[key[cl]]; cnt[key[cl]]++; }
-        while (cr > r) { cnt[key[cr]]--; cur -= cnt[key[cr]]; cr--; }
-        while (cl < l) { cnt[key[cl]]--; cur -= cnt[key[cl]]; cl++; }
+        while (cr < r) {
+            cr++;
+            const k = key[cr];
+            const same = cnt[k];
+            cur += same;
+            cnt[k] = same + 1;
+        }
+        while (cl > l) {
+            cl--;
+            const k = key[cl];
+            const same = cnt[k];
+            cur += same;
+            cnt[k] = same + 1;
+        }
+        while (cr > r) {
+            const k = key[cr];
+            const same = cnt[k] - 1;
+            cur -= same;
+            cnt[k] = same;
+            cr--;
+        }
+        while (cl < l) {
+            const k = key[cl];
+            const same = cnt[k] - 1;
+            cur -= same;
+            cnt[k] = same;
+            cl++;
+        }
         ans[idx] = cur;
     }
     return ans;
