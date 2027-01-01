@@ -23,7 +23,7 @@ Without the signs, `|x - y|` and `|x + y|` are the gap and the sum of the two si
 
 - **A strict limit.** Stopping before a size exactly twice the other loses a valid pair. Let them run `exact-double-bound`.
 - **Sorting the values with their signs.** The rule is about sizes, and -3 is bigger in size than 2. Let them run `falling-chain`.
-- **Counting the size itself.** The run starts after position `i`, so its length is `end - i - 1`. Let them run `zero-pair`.
+- **Counting the size itself.** The run starts one place after the size itself, so the size is not its own partner. Let them run `zero-pair`.
 - **A 32-bit count.** The number of pairs can pass 4 billion. Let them run `zeros-row`.
 
 ## Prerequisites

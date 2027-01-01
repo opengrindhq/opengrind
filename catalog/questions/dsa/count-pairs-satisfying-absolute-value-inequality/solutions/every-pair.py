@@ -1,7 +1,7 @@
 def count_pairs(nums: list[int]) -> int:
     total = 0
     n = len(nums)
-    for i in range(n):
+    for i in range(n - 1):
         for j in range(i + 1, n):
             x, y = nums[i], nums[j]
             near = min(abs(x - y), abs(x + y))

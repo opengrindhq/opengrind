@@ -8,7 +8,7 @@ public:
     long countPairs(vector<int>& nums) {
         long total = 0;
         int n = nums.size();
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n - 1; i++) {
             for (int j = i + 1; j < n; j++) {
                 long long x = nums[i], y = nums[j];
                 long long near = min(llabs(x - y), llabs(x + y));

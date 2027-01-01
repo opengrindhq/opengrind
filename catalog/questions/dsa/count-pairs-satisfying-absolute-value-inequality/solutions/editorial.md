@@ -34,7 +34,7 @@ Neither the signs nor the order of the list matters to this rule. So replace eac
 
 Now take one size as the smaller of the pair. Its partners come after it. They pass up to twice that size, and every size from there on is too big. So the partners that pass sit in one run, right after it.
 
-The picture below uses `nums = [4, -2, 9, 3, -5]`. Each step draws a line at twice the current column. Later columns up to the line pass, and the red ones are out.
+The picture below uses `nums = [4, -2, 9, 3, -5]`. Each step draws an orange line at twice the current column. Later columns up to the line pass, and the red ones are out.
 
 <figure data-figure="reach"></figure>
 
@@ -50,4 +50,4 @@ Watch the edge of the run. The rule says "at most", so a size exactly twice the 
 
 Sorting takes O(n log n) time. Then each of the `n` sizes does one binary search of O(log n) steps, so the total stays O(n log n). The sorted list of sizes takes O(n) space.
 
-With 100,000 zeros, all 4,999,950,000 pairs pass. Keep the count in a 64-bit integer. The limit needs one too in some languages: twice 1,000,000,000 is close to the 32-bit maximum, and the sum of two sizes is just as large.
+With 100,000 zeros, all 4,999,950,000 pairs pass. Keep the count in a 64-bit integer. The sizes and their limits are smaller: twice 1,000,000,000 still fits in 32 bits.

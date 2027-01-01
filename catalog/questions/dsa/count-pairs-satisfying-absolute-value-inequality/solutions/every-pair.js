@@ -1,7 +1,7 @@
 function countPairs(nums) {
     let total = 0;
     const n = nums.length;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n - 1; i++) {
         for (let j = i + 1; j < n; j++) {
             const x = nums[i], y = nums[j];
             const near = Math.min(Math.abs(x - y), Math.abs(x + y));
