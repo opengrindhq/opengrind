@@ -21,9 +21,9 @@ Growing a substring to the left only adds zeros and ones. So the good starts for
 
 ## Traps
 
-- **Asking for both limits at once.** Ask: "Does `111` have too many of both when `k` is 1?" Let them run `three-ones`. Taking the larger edge returns 3, not 6.
-- **Adding 1 for each end.** Ask how many good substrings end at place 1 of `0110`. Let them run `example-1`: it returns 4, not 9.
-- **Moving an edge when the count equals `k`.** At most `k` allows exactly `k`. Let them run `alternating-short`: it returns 4, not 9.
+- **Asking for both limits at once.** Ask whether three ones in a row have too many of both when k is 1. Let them run `three-ones`. Taking the larger edge returns 3, not 6.
+- **Adding 1 for each end.** Ask how many good substrings end at place 1 of the first example. Let them run `example-1`: it returns 4, not 9.
+- **Moving an edge when the count equals k.** At most k allows exactly k. Let them run `alternating-short`: it returns 4, not 9.
 - **Counting equal substrings once.** Let them run `example-3`: there are 4 different substrings, but 10 places.
 
 ## Prerequisites
