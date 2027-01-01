@@ -4,17 +4,20 @@ using namespace std;
 class Solution {
 public:
     int mastermindScore(string original, string guess) {
+        int n = original.size();
         int score = 0;
-        int left[256] = {0};
-        for (size_t i = 0; i < original.size(); i++) {
+        int left[128] = {0}; // free colours in the original, by letter
+        for (int i = 0; i < n; i++) {
             if (original[i] == guess[i]) score += 2;
-            else left[(unsigned char)original[i]]++;
+            else left[(int)original[i]]++;
         }
-        for (size_t i = 0; i < guess.size(); i++) {
-            unsigned char g = guess[i];
-            if (original[i] != guess[i] && left[g] > 0) {
+        for (int j = 0; j < n; j++) {
+            if (original[j] == guess[j]) continue;
+            int want = guess[j];
+            int free = left[want];
+            if (free > 0) {
                 score++;
-                left[g]--;
+                left[want]--;
             }
         }
         return score;

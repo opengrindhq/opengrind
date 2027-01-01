@@ -1,14 +1,18 @@
 function mastermindScore(original, guess) {
+    const n = original.length;
     let score = 0;
-    const left = {};
-    for (let i = 0; i < original.length; i++) {
+    const left = { R: 0, Y: 0, G: 0, B: 0 }; // free colours in the original
+    for (let i = 0; i < n; i++) {
         if (original[i] === guess[i]) score += 2;
-        else left[original[i]] = (left[original[i]] || 0) + 1;
+        else left[original[i]]++;
     }
-    for (let i = 0; i < guess.length; i++) {
-        if (original[i] !== guess[i] && (left[guess[i]] || 0) > 0) {
+    for (let j = 0; j < n; j++) {
+        if (original[j] === guess[j]) continue;
+        const want = guess[j];
+        const free = left[want];
+        if (free > 0) {
             score++;
-            left[guess[i]]--;
+            left[want]--;
         }
     }
     return score;
