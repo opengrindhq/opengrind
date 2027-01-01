@@ -31,11 +31,11 @@ The usual slip is to count a shift for every operation. For `k = 3` that gives t
 
 ### Cost
 
-The length halves each time, so there are about log₂ k steps. That is O(log k) time. Only three numbers are kept, so it is O(1) space.
+The length halves each time, so there are about log₂ k steps. That is O(log k) time. Only a few numbers are kept, so it is O(1) space.
 
 ## Count the set bits of k - 1
 
-The walk for `k = 6` started at place 5. It jumped back 4, stayed put at 2, then jumped back 1. So 5 was split into 4 + 1.
+The walk for `k = 6` started at place 5. It jumped back 4, did not move for the 2, then jumped back 1. So 5 was split into 4 + 1.
 
 That is how binary writes a number: 5 is `101`, one 4, no 2, one 1. Each operation has its own digit. The digit is 1 when our letter was in the copy, and 0 when it was in the half that stayed. So the number of shifts is the number of 1s in `k - 1`. These 1s are called set bits.
 
