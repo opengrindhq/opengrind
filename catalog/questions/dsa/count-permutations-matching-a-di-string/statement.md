@@ -1,8 +1,13 @@
-You have a string `s` made only of the letters `I` and `D`. Its length is `n`.
+You have a string `s` of `n` letters. Every letter is `I` or `D`.
 
-Build a permutation of the `n + 1` numbers from `0` to `n`, using each number once. Each letter sets the order of one neighbouring pair. An `I` at position `i` means the number at position `i` is smaller than the number at position `i + 1`. A `D` at position `i` means it is bigger.
+Put the `n + 1` numbers from `0` to `n` in a row, using each number once. Each letter compares two neighbours:
 
-Count the permutations that satisfy every letter. Return that count modulo `10^9 + 7`.
+- If `s[i]` is `I` (increase), the number at position `i` is smaller than the number at position `i + 1`.
+- If `s[i]` is `D` (decrease), the number at position `i` is larger than the number at position `i + 1`.
+
+<figure data-figure="question"></figure>
+
+Count the permutations that satisfy every letter. Return the count modulo `10^9 + 7`.
 
 ## Constraints
 
