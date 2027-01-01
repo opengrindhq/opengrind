@@ -33,20 +33,23 @@ public:
                 int w = waitingRight.top();
                 waitingRight.pop();
                 t += workers[w][2];
-                if (++arrived == n) return (int)t;
-                putting.push({t + workers[w][3], w});
+                arrived++;
+                long long ready = t + workers[w][3];
+                if (arrived == n) return (int)t;
+                putting.push({ready, w});
             } else if (!waitingLeft.empty() && toPick > 0) {
                 int w = waitingLeft.top();
                 waitingLeft.pop();
                 t += workers[w][0];
                 toPick--;
-                picking.push({t + workers[w][1], w});
+                long long ready = t + workers[w][1];
+                picking.push({ready, w});
             } else {
                 // The bridge stays free until the next worker finishes a step.
-                long long next = -1;
-                if (!picking.empty()) next = picking.top().first;
-                if (!putting.empty() && (next < 0 || putting.top().first < next)) next = putting.top().first;
-                t = next;
+                long long nextFinish = -1;
+                if (!picking.empty()) nextFinish = picking.top().first;
+                if (!putting.empty() && (nextFinish < 0 || putting.top().first < nextFinish)) nextFinish = putting.top().first;
+                t = nextFinish;
             }
         }
     }

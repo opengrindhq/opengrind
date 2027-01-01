@@ -17,19 +17,22 @@ class Solution {
             if (!waitingRight.isEmpty()) {
                 int w = waitingRight.poll();
                 t += workers[w][2];
-                if (++arrived == n) return (int) t;
-                putting.add(new long[]{t + workers[w][3], w});
+                arrived++;
+                long ready = t + workers[w][3];
+                if (arrived == n) return (int) t;
+                putting.add(new long[]{ready, w});
             } else if (!waitingLeft.isEmpty() && toPick > 0) {
                 int w = waitingLeft.poll();
                 t += workers[w][0];
                 toPick--;
-                picking.add(new long[]{t + workers[w][1], w});
+                long ready = t + workers[w][1];
+                picking.add(new long[]{ready, w});
             } else {
                 // The bridge stays free until the next worker finishes a step.
-                long next = -1;
-                if (!picking.isEmpty()) next = picking.peek()[0];
-                if (!putting.isEmpty() && (next < 0 || putting.peek()[0] < next)) next = putting.peek()[0];
-                t = next;
+                long nextFinish = -1;
+                if (!picking.isEmpty()) nextFinish = picking.peek()[0];
+                if (!putting.isEmpty() && (nextFinish < 0 || putting.peek()[0] < nextFinish)) nextFinish = putting.peek()[0];
+                t = nextFinish;
             }
         }
     }
