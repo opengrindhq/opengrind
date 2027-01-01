@@ -17,10 +17,11 @@ Equal words share one entry in the table. So one pass gives every word its full 
 7. What happens to that record when a new word comes, and when an old one comes again? Show `count-once`, then step through it.
 8. The counts are complete. Which words go in the answer, and why is each listed only once?
 9. In what order does the table hold them, and what does the question ask for? Show `keep-repeats`, then step through it.
+10. What goes wrong if the code also takes the box at `end`? Show `one-too-many`, then step through it.
 
 ## Traps
 
-- **Taking the character at `end`.** Ask whether that position belongs to the substring. Show `one-too-many`, then let them run `end-letter-trap`.
+- **Taking one character too many.** Ask whether that position belongs to the substring. Let them run `end-letter-trap`, and show the picture of the box at the end.
 - **Splitting at every single space.** Ask what lies between two spaces that sit together. Let them run `padded-words`.
 - **Leaving out a word the range cuts.** Ask what is left inside the range when it stops in the middle of a word. Let them run `pear-cut`.
 - **Counting the whole text.** Ask which words the question wants counted. Let them run `middle-dupes`.
