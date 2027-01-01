@@ -21,9 +21,9 @@ Moving the window changes only two letters, so at most two counts change. The wi
 
 ## Traps
 
-- **Remembering letters that have left.** A letter outside the window must stop blocking windows. Show `stale`, then let them run `stale-count-trap`.
+- **Remembering letters that have left.** A letter outside the window must stop blocking windows. Show the picture where nothing leaves the counts, then let them run `stale-count-trap`.
 - **Leaving an entry at 0.** The number of entries is then too high. Ask what the entries say once the last z has left. Let them run `stale-count-trap`.
-- **Forgetting that a copy is still inside.** With a set, one copy leaving wipes out the record of the other. Ask what the record says after one e leaves `treetop`. Let them run `example-2`.
+- **Forgetting that a copy is still inside.** With a set, one copy leaving wipes out the record of the other. Ask what the record says after one e leaves "treetop". Let them run `example-2`.
 - **Removing a letter one step early.** The window then holds only k − 1 letters and never counts. Ask how many letters are inside when the first one should leave. Let them run `whole-distinct`.
 
 ## Prerequisites
