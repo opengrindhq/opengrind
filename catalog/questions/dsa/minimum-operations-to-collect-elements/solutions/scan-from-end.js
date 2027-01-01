@@ -5,8 +5,9 @@ function minOperations(nums, k) {
     }
     let ops = 0;
     for (let i = nums.length - 1; i >= 0; i--) {
+        const value = nums[i];
         ops++;
-        needed.delete(nums[i]);
+        needed.delete(value);
         if (needed.size === 0) {
             return ops;
         }
