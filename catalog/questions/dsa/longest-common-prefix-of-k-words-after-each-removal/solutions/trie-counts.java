@@ -42,17 +42,19 @@ class Solution {
         int[] answer = new int[words.length];
         for (int w = 0; w < words.length; w++) {
             int[] path = paths[w];
-            int result = 0;
+            int onPath = 0;   // the longest prefix still shared by k words on the removed word's path
+            int offPath = 0;  // the longest one in the branches that leave the path
             for (int t = 0; t < path.length; t++) {
                 int node = path[t];
-                if (count[node] >= k + 1) result = Math.max(result, depth[node]);
+                int left = count[node] - 1;  // the removed word no longer passes through this node
+                if (left >= k) onPath = Math.max(onPath, depth[node]);
                 int following = t + 1 < path.length ? path[t + 1] : -1;
                 for (int slot = 0; slot < 26; slot++) {
                     int child = next[node][slot];
-                    if (child != -1 && child != following) result = Math.max(result, best[child]);
+                    if (child != -1 && child != following) offPath = Math.max(offPath, best[child]);
                 }
             }
-            answer[w] = result;
+            answer[w] = Math.max(onPath, offPath);
         }
         return answer;
     }

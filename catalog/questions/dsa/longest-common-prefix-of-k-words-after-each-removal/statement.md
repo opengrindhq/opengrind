@@ -1,8 +1,12 @@
-You are given a list of lowercase words, `words`, and a number `k`. For each index `i`, picture the list with `words[i]` taken out.
+You are given a list of lowercase words, `words`, and an integer `k`. The same word may appear more than once.
 
-For that shorter list, find the longest prefix that at least `k` of its words all start with. Its length is the answer for index `i`. The answer is 0 when no first letter is shared by `k` of the remaining words, which includes the case where fewer than `k` words are left.
+For each index `i`, take `words[i]` out and look at the words that remain. Find the longest prefix that at least `k` of them start with. Its length is the answer for index `i`. A whole word counts as a prefix of itself.
 
-Return a list whose entry `i` is the answer for index `i`.
+The answer is 0 when no prefix is shared by `k` of the remaining words. That includes the case where fewer than `k` words remain.
+
+Each removal starts again from the full list. Return a list whose entry `i` is the answer for index `i`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
