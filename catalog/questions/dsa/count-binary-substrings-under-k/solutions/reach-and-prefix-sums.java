@@ -1,7 +1,7 @@
 class Solution {
     public long[] countKConstraintSubstrings(String s, int k, int[][] queries) {
         int n = s.length();
-        // reach[i]: the furthest end where s.charAt(i..reach[i]) has at most k zeros or at most k ones.
+        // reach[i]: the furthest end where s[i..reach[i]] has at most k zeros or at most k ones.
         int[] reach = new int[n];
         int zeros = 0, ones = 0, end = -1;
         for (int start = 0; start < n; start++) {
@@ -19,14 +19,20 @@ class Solution {
         }
 
         long[] prefix = new long[n + 1];
-        for (int i = 0; i < n; i++) prefix[i + 1] = prefix[i] + (reach[i] - i + 1);
+        for (int i = 0; i < n; i++) {
+            int count = reach[i] - i + 1;
+            prefix[i + 1] = prefix[i] + count;
+        }
 
         long[] answers = new long[queries.length];
         for (int q = 0; q < queries.length; q++) {
             int left = queries[q][0], right = queries[q][1];
             int firstFull = Math.max(left, lowerBound(reach, right));
             long m = right - firstFull + 1;
-            answers[q] = prefix[firstFull] - prefix[left] + m * (m + 1) / 2;
+            long before = prefix[firstFull] - prefix[left];
+            long full = m * (m + 1) / 2;
+            long answer = before + full;
+            answers[q] = answer;
         }
         return answers;
     }
