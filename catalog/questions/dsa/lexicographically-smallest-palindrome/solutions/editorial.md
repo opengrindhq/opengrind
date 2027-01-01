@@ -8,17 +8,17 @@ No letter belongs to two pairs. So we can settle each pair on its own.
 
 The simplest way is to try the whole alphabet on a pair. For each letter, count the changes needed to turn both places into it. Keep the letter with the fewest changes. If two letters tie, keep the one that comes first.
 
-The picture below runs this on `teacher`. Watch the short columns: they are the cheap letters.
+The picture below runs this on `teacher`. Watch for the numbers below 2: they belong to the cheap letters.
 
 <figure data-figure="every-letter"></figure>
 
 This is correct, because every letter gets its chance on every pair. It tries 26 letters for each of the `n / 2` pairs, so the time is O(26 n). The list of letters we change takes O(n) space.
 
-It is fast enough for 1,000 letters. But nearly every column has the same height, so most of that work tells us nothing.
+It is fast enough for 1,000 letters. But nearly every number in the picture is 2, so most of that work tells us nothing.
 
 ## Fix each mismatched pair from the ends in
 
-The columns show that only the pair's own two letters can be cheap. That leaves three facts:
+The numbers show that only the pair's own two letters can be cheap. That leaves three facts:
 
 - A pair that already matches needs no change.
 - A pair that differs needs at least one change. Copying one of its letters onto the other is exactly one.
