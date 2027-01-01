@@ -1,10 +1,12 @@
-A set of network towers stands on a flat plane. Tower `i` sits at the whole-number point (`towers[i][0]`, `towers[i][1]`) and has a quality of `towers[i][2]`.
+A set of network towers stands on a flat plane. Tower `i` is at the point (`towers[i][0]`, `towers[i][1]`) and has a quality of `towers[i][2]`. Two towers may share a point.
 
-A tower reaches a point when the straight-line distance `d` between them is at most `radius`. A tower that does not reach a point adds nothing there.
+A tower reaches a point when the straight-line distance `d` between them is at most `radius`. It then gives that point a signal of `quality / (1 + d)`, rounded down to an integer. A tower that doesn't reach a point gives it nothing.
 
-Each tower that reaches a point gives it a signal of `floor(quality / (1 + d))`, rounded down. The network quality at a point is the sum of the signals from every tower that reaches it.
+The network quality at a point is the sum of the signals it gets.
 
-Return `[x, y]`, a point with whole-number, non-negative coordinates where the network quality is as high as possible. If several points tie for the highest quality, return the one with the smallest `x`, and among those the smallest `y`.
+<figure data-figure="question"></figure>
+
+Return `[x, y]`, the point with the highest network quality. Both `x` and `y` must be integers, 0 or more. If several points tie, return the one with the smallest `x`, and among those the smallest `y`.
 
 ## Constraints
 
