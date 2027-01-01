@@ -15,14 +15,14 @@ class Solution {
             adj.get(e[0]).add(e[1]);
             adj.get(e[1]).add(e[0]);
         }
-        // Label each piece of non-prime nodes and record its size.
-        int[] comp = new int[n + 1];
-        Arrays.fill(comp, -1);
+        // Give each piece of non-prime nodes a number and record its size.
+        int[] pieceOf = new int[n + 1];
+        Arrays.fill(pieceOf, -1);
         List<Long> sizes = new ArrayList<>();
         for (int s = 1; s <= n; s++) {
-            if (prime[s] || comp[s] != -1) continue;
-            int id = sizes.size();
-            comp[s] = id;
+            if (prime[s] || pieceOf[s] != -1) continue;
+            int piece = sizes.size();
+            pieceOf[s] = piece;
             Deque<Integer> pending = new ArrayDeque<>();
             pending.push(s);
             long size = 0;
@@ -30,8 +30,8 @@ class Solution {
                 int u = pending.pop();
                 size++;
                 for (int w : adj.get(u)) {
-                    if (!prime[w] && comp[w] == -1) {
-                        comp[w] = id;
+                    if (!prime[w] && pieceOf[w] == -1) {
+                        pieceOf[w] = piece;
                         pending.push(w);
                     }
                 }
@@ -41,14 +41,15 @@ class Solution {
         long total = 0;
         for (int p = 1; p <= n; p++) {
             if (!prime[p]) continue;
-            long s = 0, squares = 0;
+            long before = 0; // nodes in the pieces of p already counted
             for (int w : adj.get(p)) {
-                if (prime[w]) continue;
-                long size = sizes.get(comp[w]);
-                s += size;
-                squares += size * size;
+                long size = prime[w] ? 0 : sizes.get(pieceOf[w]);
+                // Each node of this piece pairs with p itself and with every node counted before.
+                long partners = 1 + before;
+                long added = size * partners;
+                total += added;
+                before += size;
             }
-            total += s + (s * s - squares) / 2;
         }
         return total;
     }
