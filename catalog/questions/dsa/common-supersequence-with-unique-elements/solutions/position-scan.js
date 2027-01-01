@@ -3,8 +3,9 @@ function hasCommonSupersequence(arr1, arr2) {
     arr2.forEach((v, i) => pos.set(v, i));
     let last = -1;
     for (const v of arr1) {
-        if (!pos.has(v)) continue;
-        const p = pos.get(v);
+        const p = pos.has(v) ? pos.get(v) : -1;
+        if (p < 0) continue; // not in arr2, so it can't clash
+        // Every shared number so far sits at last or before it.
         if (p < last) return false;
         last = p;
     }

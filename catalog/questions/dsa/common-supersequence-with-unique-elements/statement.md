@@ -1,6 +1,10 @@
-Given two arrays of unique integers, `arr1` and `arr2`, decide whether there is an array `arr3` that contains both `arr1` and `arr2` as subsequences, and in which every number appears at most once.
+You are given two arrays of integers, `arr1` and `arr2`. No number repeats inside one array, but a number may be in both.
 
-A subsequence keeps the order of its numbers but may skip others. Return true if such an `arr3` exists, otherwise return false.
+Decide whether an array `arr3` exists that contains both `arr1` and `arr2` as subsequences and holds no number twice. A subsequence keeps the order of its numbers, and other numbers may stand between them.
+
+<figure data-figure="question"></figure>
+
+Return true if such an `arr3` exists, and false if not. You don't have to build it.
 
 ## Constraints
 
