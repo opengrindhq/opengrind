@@ -8,9 +8,15 @@ public:
         unordered_set<int> seen;
         for (int x : nums) {
             seen.insert(x);
-            int reversed = 0;
-            for (int v = x; v > 0; v /= 10) reversed = reversed * 10 + v % 10;
-            seen.insert(reversed);
+            // Take digits off the end of x and build the reverse as a number, so leading zeros never appear.
+            int rest = x;
+            int reversedX = 0;
+            while (rest > 0) {
+                int digit = rest % 10;
+                reversedX = reversedX * 10 + digit;
+                rest /= 10;
+            }
+            seen.insert(reversedX);
         }
         return (int)seen.size();
     }
