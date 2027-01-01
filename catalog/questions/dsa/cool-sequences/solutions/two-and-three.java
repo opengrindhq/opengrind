@@ -2,32 +2,39 @@ class Solution {
     public int[] coolSequence(int n) {
         if (n <= 2) return new int[]{-1};
         if (n == 3) return new int[]{2, 3, 25};
-        List<Integer> pool = new ArrayList<>();
-        for (int x = 4; x <= 60000; x++)
-            if (x % 2 == 0 || x % 3 == 0) pool.add(x);
-        int k = n - 2;
-        List<Integer> chosen = new ArrayList<>(pool.subList(0, k));
-        long total = 0;
-        for (int x : chosen) total += x;
-        int d = (int) (((1 - total) % 6 + 6) % 6);
-        if (d != 0) {
-            int[] byRes = new int[6];
-            Arrays.fill(byRes, -1);
-            for (int x : chosen)
-                if (byRes[x % 6] < 0) byRes[x % 6] = x;
-            for (int i = k; i < pool.size(); i++) {
-                int y = pool.get(i);
-                int need = (((y - d) % 6) + 6) % 6;
-                if (byRes[need] >= 0) {
-                    chosen.set(chosen.indexOf(byRes[need]), y);
-                    break;
+        List<Integer> picks = new ArrayList<>(List.of(2, 3));
+        long total = 5;
+        int x = 4;
+        while (picks.size() < n && x <= 60000) {
+            if (x % 2 == 0 || x % 3 == 0) {
+                picks.add(x);
+                total += x;
+            }
+            x++;
+        }
+        int over = (int) (total % 6);
+        if (over != 0) {
+            // left[r] is the first pick after 2 and 3 that leaves r when divided by 6, or 0.
+            int[] left = new int[6];
+            for (int i = 2; i < picks.size(); i++) {
+                int p = picks.get(i);
+                if (left[p % 6] == 0) left[p % 6] = p;
+            }
+            for (int spare = x; spare <= 60000; spare++) {
+                if (spare % 2 == 0 || spare % 3 == 0) {
+                    long grown = total + spare;
+                    int need = (int) (grown % 6);
+                    int old = left[need];
+                    if (old > 0) {
+                        picks.set(picks.indexOf(old), spare);
+                        total = grown - old;
+                        break;
+                    }
                 }
             }
         }
-        int[] ans = new int[k + 2];
-        ans[0] = 2;
-        ans[1] = 3;
-        for (int i = 0; i < k; i++) ans[i + 2] = chosen.get(i);
+        int[] ans = new int[picks.size()];
+        for (int i = 0; i < ans.length; i++) ans[i] = picks.get(i);
         return ans;
     }
 }
