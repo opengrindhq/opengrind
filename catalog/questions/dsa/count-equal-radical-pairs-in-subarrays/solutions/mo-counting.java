@@ -35,27 +35,31 @@ class Solution {
             int l = left[idx], r = right[idx];
             while (cr < r) {
                 cr++;
-                int k = key[cr];
+                int i = cr;
+                int k = key[i];
                 int same = cnt[k];
                 cur += same;
                 cnt[k] = same + 1;
             }
             while (cl > l) {
                 cl--;
-                int k = key[cl];
+                int i = cl;
+                int k = key[i];
                 int same = cnt[k];
                 cur += same;
                 cnt[k] = same + 1;
             }
             while (cr > r) {
-                int k = key[cr];
+                int i = cr;
+                int k = key[i];
                 int same = cnt[k] - 1;
                 cur -= same;
                 cnt[k] = same;
                 cr--;
             }
             while (cl < l) {
-                int k = key[cl];
+                int i = cl;
+                int k = key[i];
                 int same = cnt[k] - 1;
                 cur -= same;
                 cnt[k] = same;

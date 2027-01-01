@@ -32,27 +32,31 @@ function countPairs(a, left, right) {
         const l = left[idx], r = right[idx];
         while (cr < r) {
             cr++;
-            const k = key[cr];
+            const i = cr;
+            const k = key[i];
             const same = cnt[k];
             cur += same;
             cnt[k] = same + 1;
         }
         while (cl > l) {
             cl--;
-            const k = key[cl];
+            const i = cl;
+            const k = key[i];
             const same = cnt[k];
             cur += same;
             cnt[k] = same + 1;
         }
         while (cr > r) {
-            const k = key[cr];
+            const i = cr;
+            const k = key[i];
             const same = cnt[k] - 1;
             cur -= same;
             cnt[k] = same;
             cr--;
         }
         while (cl < l) {
-            const k = key[cl];
+            const i = cl;
+            const k = key[i];
             const same = cnt[k] - 1;
             cur -= same;
             cnt[k] = same;
