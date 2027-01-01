@@ -38,7 +38,7 @@ It is tempting to assume that flat and vertical edges take turns, and to move tw
 
 ### Keep the total in 64 bits
 
-The answer can reach 1,000,000 × 10,000, which is 10 billion. A 32-bit integer holds about 2.1 billion. One edge alone can pass that, so in C++ and Java the multiplication must be done in 64 bits too. The test `wide-gaps` catches this.
+The answer can reach about 1,000,000 × 10,000, which is 10 billion. A 32-bit integer holds about 2.1 billion. One edge alone can pass that, so in C++ and Java the multiplication must be done in 64 bits too. The test `wide-gaps` catches this.
 
 ### Cost
 

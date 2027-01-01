@@ -7,7 +7,7 @@ Return the total area between the curve and the X-axis, the line `y = 0`. Vertic
 ## Constraints
 
 - `2 <= n <= 100000`, where `n` is the number of points, and `xs` and `ys` both have length `n`
-- `0 <= xs[i] <= 1000000`, and `xs` is sorted in non-decreasing order
+- `0 <= xs[i] <= 1000001`, and `xs` is sorted in non-decreasing order
 - `0 <= ys[i] <= 10000`
 - No two points are equal, and every edge is horizontal or vertical
 - The answer can be larger than a 32-bit integer
