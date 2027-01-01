@@ -1,14 +1,20 @@
+import java.util.HashMap;
+import java.util.Map;
+
 class Solution {
     public long countInterestingSubarrays(int[] nums, int modulo, int k) {
-        HashMap<Integer, Long> seen = new HashMap<>();  // how many earlier running counts had each remainder
-        seen.put(0, 1L);                                 // the empty start, before the first position
-        int count = 0;                                   // running count of marked positions, kept mod modulo
+        Map<Integer, Integer> seen = new HashMap<>();  // how many times each running count has come up
+        seen.put(0, 1);                                // the empty start counts once
+        int count = 0;                                 // marked positions so far, kept mod modulo
         long answer = 0;
         for (int x : nums) {
-            if (x % modulo == k) count = (count + 1) % modulo;
-            int need = ((count - k) % modulo + modulo) % modulo;
-            answer += seen.getOrDefault(need, 0L);
-            seen.merge(count, 1L, Long::sum);
+            int mark = x % modulo == k ? 1 : 0;
+            count = (count + mark) % modulo;
+            // The count just before a part that ends here and passes. Adding modulo keeps it from going negative.
+            int need = (count - k + modulo) % modulo;
+            int found = seen.getOrDefault(need, 0);
+            answer += found;
+            seen.merge(count, 1, Integer::sum);
         }
         return answer;
     }
