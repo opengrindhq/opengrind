@@ -19,11 +19,12 @@ Equal counts mean the balance of vowels minus consonants is the same at both end
 9. What must be the same at both ends, then, and what do you store? Show `same-height`, then step through it.
 10. At the orange points the height matches. Why doesn't the substring count?
 11. What goes in the table before the first letter, and why?
+12. What if we kept the vowel count modulo `k` instead? Show `modulo-k-trap`, then step through it.
 
 ## Traps
 
-- **Keeping the vowel count modulo `k`.** Ask: "For `k = 4`, are two vowels and two consonants enough?" Let them run `square-k`, then show `modulo-k-trap`.
-- **Checking only for equal counts.** Ask what the product of `at` is. Let them run `example-1`.
+- **Keeping the vowel count modulo k.** Ask: "For k = 4, are two vowels and two consonants enough?" Let them run `square-k`, then show the picture of this mistake.
+- **Checking only for equal counts.** Ask what the product of the pair "at" is. Let them run `example-1`.
 - **Starting with an empty table.** Ask which earlier point a substring from the first letter needs. Let them run `two-letters`.
 - **Storing the pair before looking it up.** Ask what a point that matches itself would count. Let them run `single-letter`.
 - **Remembering only that a pair was seen.** Ask how many substrings end here when the pair came up twice before. Let them run `consonant-heavy`.

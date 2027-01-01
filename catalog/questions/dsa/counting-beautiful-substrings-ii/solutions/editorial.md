@@ -32,7 +32,7 @@ So we also keep the vowel count so far, modulo `root`. If this remainder is the 
 
 ### One look per letter
 
-A substring is beautiful exactly when its two ends have the same balance and the same remainder. Keep a table from each such pair to the number of times it came up. It starts with the pair `(0, 0)` once, for the point before any letter. For each letter:
+A substring is beautiful exactly when its two ends have the same balance and the same remainder. Keep a table from each such pair to the number of times it came up. It starts with the pair `[0, 0]` once, for the point before any letter. For each letter:
 
 1. Update the balance, the vowel count and its remainder.
 2. Look up the pair, and add its count to the answer.
