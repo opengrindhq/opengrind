@@ -18,7 +18,7 @@ Walk the tree from the root, and finish one branch before starting the next. Thi
 
 Between entering `x` and leaving it, the walk enters only nodes below `x`. So `x` and everything below it get numbers side by side, with no other node between. That unbroken run of numbers is the span of `x`. When we leave `x`, the next unused number marks where its span ends. We store it as the exit time.
 
-Watch the grid below. A row stays orange while its node is open. It turns green when we leave the node and its span is known.
+Watch the grid below. A row has one orange cell while its node is open. Its span turns green when we leave the node.
 
 <figure data-figure="spans"></figure>
 
