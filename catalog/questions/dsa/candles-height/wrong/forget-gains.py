@@ -1,5 +1,5 @@
 def candles_height(n: int, k: int, queries: list[list[int]]) -> int:
-    # Wrong on purpose: removing a query can lift candles from k+1 to k, and this ignores that.
+    # Wrong on purpose: removing a query drops candles from k+1 to k, and this ignores that.
     diff = [0] * (n + 2)
     for left, right in queries:
         diff[left] += 1
