@@ -1,6 +1,5 @@
 def distinct_primes(x: int) -> int:
-    count = 0
-    rest = x
+    rest, count = x, 0
     d = 2
     while d * d <= rest:
         if rest % d == 0:
