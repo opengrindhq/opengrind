@@ -10,7 +10,7 @@ Growing upward from the same cell counts the inverse pyramids. The picture below
 
 <figure data-figure="every-apex"></figure>
 
-It is correct, because every cell gets its turn. But neighbouring apexes read the same ground again and again. A pyramid of height `h` has `h²` cells, and `h` can be close to the shorter side of the plot. That is O(m · n · min(m, n)²) time and O(1) space. On a full 316 by 316 plot it takes hundreds of millions of reads.
+It is correct, because every cell gets its turn. But neighbouring apexes read the same ground again and again. A pyramid of height `h` has `h²` cells, and `h` can be close to the shorter side of the plot. That is O(m · n · min(m, n)²) time and O(1) space. On a full 316 by 316 plot it takes more than a billion reads.
 
 ## Build each height from the three below
 
