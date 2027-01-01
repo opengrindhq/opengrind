@@ -4,10 +4,13 @@ def check_valid_grid(grid):
     for row in range(n):
         for col in range(n):
             square[grid[row][col]] = (row, col)
-    if square[0] != (0, 0):
+    start = square[0]
+    if start != (0, 0):
         return False
     for step in range(n * n - 1):
-        (r1, c1), (r2, c2) = square[step], square[step + 1]
-        if sorted((abs(r1 - r2), abs(c1 - c2))) != [1, 2]:
+        next_step = step + 1
+        row_gap = abs(square[step][0] - square[next_step][0])
+        col_gap = abs(square[step][1] - square[next_step][1])
+        if min(row_gap, col_gap) != 1 or max(row_gap, col_gap) != 2:
             return False
     return True

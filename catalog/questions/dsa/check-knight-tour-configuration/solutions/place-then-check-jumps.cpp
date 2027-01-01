@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstdlib>
 #include <utility>
 #include <vector>
 using namespace std;
@@ -13,11 +14,13 @@ public:
                 square[grid[row][col]] = {row, col};
             }
         }
-        if (square[0] != make_pair(0, 0)) return false;
-        for (int step = 0; step + 1 < n * n; step++) {
-            int dr = abs(square[step].first - square[step + 1].first);
-            int dc = abs(square[step].second - square[step + 1].second);
-            if (min(dr, dc) != 1 || max(dr, dc) != 2) return false;
+        pair<int, int> start = square[0];
+        if (start != make_pair(0, 0)) return false;
+        for (int step = 0; step < n * n - 1; step++) {
+            int nextStep = step + 1;
+            int rowGap = abs(square[step].first - square[nextStep].first);
+            int colGap = abs(square[step].second - square[nextStep].second);
+            if (min(rowGap, colGap) != 1 || max(rowGap, colGap) != 2) return false;
         }
         return true;
     }
