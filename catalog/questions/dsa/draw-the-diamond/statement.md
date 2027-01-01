@@ -1,14 +1,20 @@
-You are given a list of cases. Each case is three integers `r`, `c` and `s`. For each case, draw a picture: a grid of `r` rows and `c` columns of cells, where each cell holds a diamond of size `s`.
+You are given a list of cases. Each case is three integers `r`, `c` and `s`. For each case, draw a grid of `r` rows and `c` columns of cells, where each cell holds a diamond of size `s`.
+
+<figure data-figure="question"></figure>
 
 Each cell is `2 * s` characters wide and `2 * s` characters tall. Number its rows and columns from 0. Take a character at row `i` and column `j` of its cell:
 
 - `dy` is the number of rows from that character to the nearer of the two middle rows, `s - 1` and `s`. It is `s - 1 - i` when `i < s`, and `i - s` otherwise.
-- `dx` is the same for columns.
+- `dx` is the same for columns, using `j`.
 - `d` is `dy + dx`.
 
-When `d` is less than `s - 1`, the character is `o`. When `d` is exactly `s - 1`, it is a border. When `d` is more than `s - 1`, it is `e`. A border character is `/` in the upper left and lower right quarters of the cell, and `\` in the upper right and lower left quarters.
+`d` decides the character:
 
-Return every line of the picture for every case, in order. A case gives `r * 2 * s` lines, each `c * 2 * s` characters long. Within a line, cells go from left to right; down the lines, cell rows go from top to bottom. All lines of the first case come before the lines of the second case, and so on.
+- When `d` is less than `s - 1`, it is `o`.
+- When `d` is more than `s - 1`, it is `e`.
+- When `d` is exactly `s - 1`, it is a border. A border is `/` in the upper left and lower right quarters of the cell, and `\` in the upper right and lower left quarters.
+
+Return every line of the picture for every case as one list of strings, in order. A case gives `r * 2 * s` lines, each `c * 2 * s` characters long. Nothing separates two cells or two cases.
 
 ## Constraints
 
