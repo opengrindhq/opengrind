@@ -1,8 +1,10 @@
 A table holds `x` coins worth 75 and `y` coins worth 10.
 
-Alice and Bob take turns, with Alice going first. On a turn, the player must take coins whose values add up to exactly 115. A player who cannot do this on their turn loses the game.
+<figure data-figure="question"></figure>
 
-Coins taken on a turn leave the table for good. Both players play as well as they can.
+Alice and Bob take turns, and Alice goes first. On a turn, the player must take coins that add up to exactly 115. Those coins are out of the game for good.
+
+A player who can't do this on their turn loses, and the other player wins. Both play as well as they can.
 
 Return the name of the winner: `"Alice"` or `"Bob"`.
 
