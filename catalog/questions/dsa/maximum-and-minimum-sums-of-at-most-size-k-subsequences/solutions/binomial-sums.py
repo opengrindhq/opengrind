@@ -21,14 +21,16 @@ def min_max_sums(nums: list[int], k: int) -> int:
             return 0 if m < r else fact[m] * inv[r] % MOD * inv[m - r] % MOD
 
         ways[0] = 1
-        for m in range(1, n + 1):
-            # One more free element: the sum over t <= r of C(m, t) is twice the old sum, minus C(m - 1, r).
-            ways[m] = (2 * ways[m - 1] - choose(m - 1)) % MOD
+        for m in range(1, n - 1):  # two ends leave at most n - 2 elements between them
+            # One more free element: each old pick leaves it out or takes it, but a pick of r is full and can't take it.
+            old = ways[m - 1]
+            full = choose(m - 1)
+            ways[m] = (2 * old - full) % MOD
 
     # prefix[x]: ways summed over m = 0..x.
     prefix = [0] * (n + 1)
     running = 0
-    for m in range(n):
+    for m in range(n - 1):
         running = (running + ways[m]) % MOD
         prefix[m] = running
 
@@ -37,6 +39,10 @@ def min_max_sums(nums: list[int], k: int) -> int:
 
     total = 0
     for i in range(n):
-        # a[i] is the smallest end of pairs with a later element, and the largest end of pairs with an earlier one.
-        total += 2 * a[i] + a[i] * before(n - 2 - i) + a[i] * before(i - 1)
-    return total % MOD
+        value = a[i]
+        as_smallest = before(n - 2 - i)  # the largest is one of the n - 1 - i elements after it
+        as_largest = before(i - 1)  # the smallest is one of the i elements before it
+        # Alone, it is both the smallest and the largest, so it counts twice.
+        added = value * (2 + as_smallest + as_largest)
+        total = (total + added) % MOD
+    return total

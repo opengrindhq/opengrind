@@ -34,13 +34,16 @@ public:
                 return fact[m] * inv[r] % MOD * inv[m - r] % MOD;
             };
             ways[0] = 1;
-            for (int m = 1; m <= n; m++) {
-                ways[m] = ((2 * ways[m - 1] - choose(m - 1)) % MOD + MOD) % MOD;
+            for (int m = 1; m <= n - 2; m++) {
+                // Each old pick leaves the new element out or takes it, but a pick of r is full.
+                long long old = ways[m - 1];
+                long long full = choose(m - 1);
+                ways[m] = ((2 * old - full) % MOD + MOD) % MOD;
             }
         }
 
         long long running = 0;
-        for (int m = 0; m < n; m++) {
+        for (int m = 0; m < n - 1; m++) {
             running = (running + ways[m]) % MOD;
             prefix[m] = running;
         }
@@ -48,7 +51,12 @@ public:
 
         long long total = 0;
         for (int i = 0; i < n; i++) {
-            total = (total + 2 * a[i] % MOD + a[i] * before(n - 2 - i) % MOD + a[i] * before(i - 1) % MOD) % MOD;
+            long long value = a[i];
+            long long asSmallest = before(n - 2 - i);
+            long long asLargest = before(i - 1);
+            // Alone, it is both the smallest and the largest, so it counts twice.
+            long long added = value * ((2 + asSmallest + asLargest) % MOD) % MOD;
+            total = (total + added) % MOD;
         }
         return (int)total;
     }

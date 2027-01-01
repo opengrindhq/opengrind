@@ -1,8 +1,10 @@
-Given a list of integers `nums` and an integer `k`, consider every non-empty subsequence of `nums` that has at most `k` elements. A subsequence keeps the original order of the elements it takes. Two subsequences are different when they use different positions, even if their values match.
+You are given a list of integers `nums` and an integer `k`. Look at every non-empty subsequence of `nums` with at most `k` elements. A subsequence takes any of the elements and keeps them in their original order. Two subsequences are different when they use different positions, even if their values match.
 
-For each such subsequence, add its smallest element to its largest element. Return the sum of these values over all the subsequences, modulo `10^9 + 7`.
+For each of these subsequences, add its smallest element to its largest element. A subsequence with one element adds that element twice, because it is both.
 
-A subsequence with one element counts as its own smallest and largest element.
+<figure data-figure="question"></figure>
+
+Return the sum of all these values, modulo `10^9 + 7`.
 
 ## Constraints
 
