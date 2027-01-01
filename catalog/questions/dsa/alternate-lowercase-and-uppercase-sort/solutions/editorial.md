@@ -34,6 +34,6 @@ The common mistake is to stop when the shorter list ends. In Python, `zip` does 
 
 ### Cost
 
-Splitting and merging each touch every letter once. Sorting the two lists costs the most, so the whole thing is O(n log n) time. The two lists and the answer hold `n` letters each in total, so it is O(n) space.
+Splitting and merging each touch every letter once. Sorting the two lists costs the most, so the whole thing is O(n log n) time. The two lists hold `n` letters between them, and so does the answer, so it is O(n) space.
 
 Only 26 different letters exist in each case, so we could count each letter instead of sorting. That brings the time down to O(n). With 100,000 letters, sorting is already fast enough.
