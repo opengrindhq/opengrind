@@ -12,8 +12,8 @@ def count_rectangles(points: list[list[int]]) -> int:
                 sides = pair_counts.get((low, high), 0) + 1
                 pair_counts[(low, high)] = sides
     total = 0
-    for (low, high), sides in pair_counts.items():
-        # Any two of these sides make a rectangle.
-        rectangles = sides * (sides - 1) // 2
+    for (bottom, top), shared in pair_counts.items():
+        # Any two of the columns that share these heights make a rectangle.
+        rectangles = shared * (shared - 1) // 2
         total += rectangles
     return total

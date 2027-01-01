@@ -23,9 +23,9 @@ public:
         }
         long long total = 0;
         for (auto& entry : pairCounts) {
-            // Any two of these sides make a rectangle.
-            long long sides = entry.second;
-            long long rectangles = sides * (sides - 1) / 2;
+            // Any two of the columns that share these heights make a rectangle.
+            long long shared = entry.second;
+            long long rectangles = shared * (shared - 1) / 2;
             total += rectangles;
         }
         return (int)total;

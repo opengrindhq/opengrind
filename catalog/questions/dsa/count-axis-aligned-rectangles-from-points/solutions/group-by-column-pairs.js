@@ -18,9 +18,9 @@ function countRectangles(points) {
         }
     }
     let total = 0;
-    for (const sides of pairCounts.values()) {
-        // Any two of these sides make a rectangle.
-        const rectangles = sides * (sides - 1) / 2;
+    for (const shared of pairCounts.values()) {
+        // Any two of the columns that share these heights make a rectangle.
+        const rectangles = shared * (shared - 1) / 2;
         total += rectangles;
     }
     return total;

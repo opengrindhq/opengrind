@@ -16,9 +16,9 @@ class Solution {
             }
         }
         long total = 0;
-        for (int sides : pairCounts.values()) {
-            // Any two of these sides make a rectangle.
-            long rectangles = (long) sides * (sides - 1) / 2;
+        for (int shared : pairCounts.values()) {
+            // Any two of the columns that share these heights make a rectangle.
+            long rectangles = (long) shared * (shared - 1) / 2;
             total += rectangles;
         }
         return (int) total;
