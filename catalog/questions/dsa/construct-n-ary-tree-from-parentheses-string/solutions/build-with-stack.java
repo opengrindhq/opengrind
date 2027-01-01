@@ -10,11 +10,12 @@ class Solution {
                 if (stack.isEmpty()) {
                     root = node;
                 } else {
-                    stack.peek().children.add(node);
+                    Node parent = stack.peek();
+                    parent.children.add(node);
                 }
                 stack.push(node);
             } else {
-                stack.pop();
+                stack.pop(); // The pair that just closed: its node gets no more children.
             }
         }
         return root;

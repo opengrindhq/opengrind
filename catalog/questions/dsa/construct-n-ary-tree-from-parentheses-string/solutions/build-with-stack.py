@@ -7,10 +7,11 @@ def build_tree(s: str) -> 'Node':
             count += 1
             node = Node(count, [])
             if stack:
-                stack[-1].children.append(node)
+                parent = stack[-1]
+                parent.children.append(node)
             else:
                 root = node
             stack.append(node)
         else:
-            stack.pop()
+            node = stack.pop()  # The pair that just closed: its node gets no more children.
     return root
