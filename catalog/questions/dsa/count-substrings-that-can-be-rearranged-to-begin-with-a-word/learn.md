@@ -23,7 +23,7 @@ Order doesn't matter, only how many copies of each letter there are. Once a subs
 ## Traps
 
 - **Checking only which letters are present.** Ask how many copies of a the word aa needs. Let them run `trap-double-letter`.
-- **Lowering the missing count for every letter.** Ask whether a letter that `word2` doesn't need pays for anything. Let them run `min-size-no-match`.
+- **Lowering the missing count for every letter.** Ask whether a letter the second word doesn't need pays for anything. Let them run `min-size-no-match`.
 - **Counting one substring for each start.** Ask what happens to a valid substring when it grows by one letter. Let them run `duplicates-run`.
 - **Adding the window's length.** The sum counts the ends still ahead, not the letters inside. Let them run `typical-aab`.
 - **Forgetting to raise the missing count.** When a needed letter leaves, the window owes it again. Let them run `example-2`.
