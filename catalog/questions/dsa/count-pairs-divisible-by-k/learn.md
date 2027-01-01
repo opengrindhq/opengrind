@@ -20,9 +20,9 @@ Whether a sum is a multiple of `k` depends only on the two remainders. Each valu
 
 ## Traps
 
-- **Looking for remainder `k`.** Ask: "Your value is a multiple of `k`. What does `k` minus its remainder give, and does any value leave that?" Let them run `zeros-only`.
+- **Looking for remainder k.** Ask: "Your value is a multiple of k. What does k minus its remainder give, and does any value leave that?" Let them run `zeros-only`.
 - **Joining the tally before looking.** Ask: "Could a value find itself?" Let them run `zeros-only`.
-- **Pairing equal remainders.** Ask: "Two values both leave 1, and `k` is 4. What does their sum leave?" Let them run `half-k-trap`.
+- **Pairing equal remainders.** Ask: "Two values both leave 1, and k is 4. What does their sum leave?" Let them run `half-k-trap`.
 - **A 32-bit total in C++ or Java.** Ask: "If every pair counts, how many pairs do 200,000 values make?" Let them run `same-residue-big`.
 
 ## Prerequisites
