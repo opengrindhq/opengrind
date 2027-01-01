@@ -3,9 +3,17 @@ def min_operations(s1: str, s2: str, x: int) -> int:
     k = len(diffs)
     if k % 2:
         return -1
-    # saving[j]: the most saved using only the first j differences.
+    pairs = k // 2
+    bill = pairs * x  # every pair cleared by a flip costing x
+    # saving[j]: the most taken off the bill using only the first j differences.
     saving = [0] * (k + 1)
     for j in range(2, k + 1):
-        gain = x - (diffs[j - 1] - diffs[j - 2])
-        saving[j] = max(saving[j - 1], saving[j - 2] + max(0, gain))
-    return (k // 2) * x - saving[k]
+        left = diffs[j - 2]
+        right = diffs[j - 1]
+        gap = right - left
+        refund = max(0, x - gap)
+        joined = saving[j - 2] + refund
+        skipped = saving[j - 1]
+        most = max(skipped, joined)
+        saving[j] = most
+    return bill - saving[k]
