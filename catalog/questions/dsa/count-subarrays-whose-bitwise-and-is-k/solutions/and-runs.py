@@ -1,15 +1,21 @@
 def count_subarrays(nums: list[int], k: int) -> int:
     total = 0
-    # Pairs [AND value, subarrays ending here with that AND], nearest start first.
+    # Pairs [AND value, how many subarrays ending here give it], nearest start first.
     runs: list[list[int]] = []
     for x in nums:
-        updated = [[x, 1]]
+        joined = [[x, 1]]
         for value, count in runs:
-            joined = value & x
-            if updated[-1][0] == joined:
-                updated[-1][1] += count
+            joined.append([value & x, count])
+
+        merged: list[list[int]] = []
+        found = 0
+        for value, count in joined:
+            if merged and merged[-1][0] == value:
+                merged[-1][1] += count
             else:
-                updated.append([joined, count])
-        runs = updated
-        total += sum(count for value, count in runs if value == k)
+                merged.append([value, count])
+            if value == k:
+                found += count
+        runs = merged
+        total += found
     return total
