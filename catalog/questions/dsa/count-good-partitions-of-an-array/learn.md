@@ -12,7 +12,7 @@ A gap can be cut exactly when no value on its left has a copy on its right. That
 2. Take one gap. What makes a cut there bad? Does it matter where the other cuts are?
 3. Say a gap is free. How many choices does it give? Show `choices`, then step through it. What does each free gap do to the count?
 4. How would you test a gap with no cleverness? Show `every-gap`, then step through it.
-5. Look at the blue rows in `every-gap`. What is being read again and again, and what could you work out once?
+5. Look at the blue rows in `every-gap`. Which positions are read more than once? With 100,000 different values, how many reads is that? So what could you work out once?
 6. Show `spans` up to the tinted stretches. Which gaps does no stretch cross? Then show the blocks.
 7. As you walk, what one number tells you whether a piece can end here?
 8. Show `sweep`, then step through it. At position 2 no 7 comes later. Why can't a piece end there?

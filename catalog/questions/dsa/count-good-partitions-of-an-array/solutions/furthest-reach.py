@@ -6,7 +6,8 @@ def count_good_partitions(nums: list[int]) -> int:
     reach = -1
     spots = 0
     for i, v in enumerate(nums):
-        reach = max(reach, last[v])
+        end = last[v]
+        reach = max(reach, end)
         if reach == i:
             spots += 1
     gaps = spots - 1  # the last spot is the end of the array, not a gap

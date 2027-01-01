@@ -12,7 +12,8 @@ public:
         for (int i = 0; i < n; i++) last[nums[i]] = i;
         int reach = -1, spots = 0;
         for (int i = 0; i < n; i++) {
-            reach = max(reach, last[nums[i]]);
+            int end = last[nums[i]];
+            reach = max(reach, end);
             if (reach == i) spots++;
         }
         int gaps = spots - 1;  // the last spot is the end of the array, not a gap
