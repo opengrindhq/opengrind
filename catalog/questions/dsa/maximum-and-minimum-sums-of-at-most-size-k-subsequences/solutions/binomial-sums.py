@@ -10,12 +10,12 @@ def min_max_sums(nums: list[int], k: int) -> int:
     ways = [0] * (n + 1)
     if r >= 0:
         fact = [1] * (n + 1)
-        for i in range(1, n + 1):
-            fact[i] = fact[i - 1] * i % MOD
+        for j in range(1, n + 1):
+            fact[j] = fact[j - 1] * j % MOD
         inv = [1] * (n + 1)
         inv[n] = pow(fact[n], MOD - 2, MOD)
-        for i in range(n, 0, -1):
-            inv[i - 1] = inv[i] * i % MOD
+        for j in range(n, 0, -1):
+            inv[j - 1] = inv[j] * j % MOD
 
         def choose(m: int) -> int:
             return 0 if m < r else fact[m] * inv[r] % MOD * inv[m - r] % MOD

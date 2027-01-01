@@ -21,10 +21,10 @@ With the two ends fixed, only the number of elements between them matters. At mo
 
 ## Traps
 
-- **One element too many.** The two ends already use two of the `k` places. Ask how many are left for the middle. Let them run `size-k-plus-one-trap`.
+- **One element too many.** The two ends already use two of the k places. Ask how many are left for the middle. Let them run `size-k-plus-one-trap`.
 - **Not sorting.** Ask what "between the ends" means in the list as given. Let them run `unsorted-five`.
 - **Counting a single element once.** It is both the smallest and the largest. Let them run `k-is-one`.
-- **Giving every pair a way when `k` is 1.** Ask how long a pair is. Let them run `example-2`.
+- **Giving every pair a way when k is 1.** Ask how long a pair is. Let them run `example-2`.
 
 ## Prerequisites
 

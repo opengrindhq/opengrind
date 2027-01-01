@@ -24,9 +24,9 @@ function minMaxSums(nums, k) {
     if (r >= 0) {
         const fact = new Array(n + 1).fill(1n);
         const inv = new Array(n + 1).fill(1n);
-        for (let i = 1; i <= n; i++) fact[i] = (fact[i - 1] * BigInt(i)) % MOD;
+        for (let j = 1; j <= n; j++) fact[j] = (fact[j - 1] * BigInt(j)) % MOD;
         inv[n] = powMod(fact[n], MOD - 2n);
-        for (let i = n; i >= 1; i--) inv[i - 1] = (inv[i] * BigInt(i)) % MOD;
+        for (let j = n; j >= 1; j--) inv[j - 1] = (inv[j] * BigInt(j)) % MOD;
         const choose = (m) => (m < r ? 0n : ((fact[m] * inv[r]) % MOD * inv[m - r]) % MOD);
         ways[0] = 1n;
         for (let m = 1; m <= n - 2; m++) {

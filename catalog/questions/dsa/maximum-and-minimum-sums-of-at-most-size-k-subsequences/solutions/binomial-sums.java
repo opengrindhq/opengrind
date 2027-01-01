@@ -27,9 +27,9 @@ class Solution {
             long[] fact = new long[n + 1];
             long[] inv = new long[n + 1];
             fact[0] = 1;
-            for (int i = 1; i <= n; i++) fact[i] = fact[i - 1] * i % MOD;
+            for (int j = 1; j <= n; j++) fact[j] = fact[j - 1] * j % MOD;
             inv[n] = powMod(fact[n], MOD - 2);
-            for (int i = n; i >= 1; i--) inv[i - 1] = inv[i] * i % MOD;
+            for (int j = n; j >= 1; j--) inv[j - 1] = inv[j] * j % MOD;
             ways[0] = 1;
             for (int m = 1; m <= n - 2; m++) {
                 // Each old pick leaves the new element out or takes it, but a pick of r is full.

@@ -26,9 +26,9 @@ public:
         vector<long long> ways(n + 1, 0), prefix(n + 1, 0);
         if (r >= 0) {
             vector<long long> fact(n + 1, 1), inv(n + 1, 1);
-            for (int i = 1; i <= n; i++) fact[i] = fact[i - 1] * i % MOD;
+            for (int j = 1; j <= n; j++) fact[j] = fact[j - 1] * j % MOD;
             inv[n] = powMod(fact[n], MOD - 2);
-            for (int i = n; i >= 1; i--) inv[i - 1] = inv[i] * i % MOD;
+            for (int j = n; j >= 1; j--) inv[j - 1] = inv[j] * j % MOD;
             auto choose = [&](int m) -> long long {
                 if (m < r) return 0;
                 return fact[m] * inv[r] % MOD * inv[m - r] % MOD;
