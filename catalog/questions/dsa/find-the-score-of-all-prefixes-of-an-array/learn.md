@@ -23,7 +23,7 @@ A conversion value never changes once its position is reached, because it looks 
 
 - **Using the largest value of the whole list.** Ask: "Does position 0 know about a value that comes later?" Let them run `rise-pair`.
 - **Adding before raising the largest.** Ask whether a value counts in its own largest value. Let them run `example-2`: the conversion value at position 1 comes out as 8, not 12.
-- **Recording the conversion value as the answer.** That leaves out the earlier positions. Ask what `ans` at position 1 has to add up. Let them run `example-1`.
+- **Recording the conversion value as the answer.** That leaves out the earlier positions. Ask what the score at position 1 has to add up. Let them run `example-1`.
 - **A total in a 32-bit integer.** In C++ and Java it overflows. Let them run `limit-pair`, where the second score is just over 3 billion.
 
 ## Prerequisites
