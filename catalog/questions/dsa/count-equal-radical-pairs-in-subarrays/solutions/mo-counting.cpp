@@ -21,14 +21,14 @@ public:
     vector<long long> countPairs(vector<int>& a, vector<int>& left, vector<int>& right) {
         int n = a.size(), q = left.size();
         map<int, int> ids;
-        vector<int> key(n);
+        vector<int> rads(n), key(n);
         for (int i = 0; i < n; i++) {
-            int r = radical(a[i]);
-            if (!ids.count(r)) {
+            rads[i] = radical(a[i]);
+            if (!ids.count(rads[i])) {
                 int id = ids.size();
-                ids[r] = id;
+                ids[rads[i]] = id;
             }
-            key[i] = ids[r];
+            key[i] = ids[rads[i]];
         }
         int block = max(1, (int)sqrt((double)n));
         vector<int> order(q);
@@ -44,10 +44,38 @@ public:
         int cl = 0, cr = -1;
         for (int idx : order) {
             int l = left[idx], r = right[idx];
-            while (cr < r) { cr++; cur += cnt[key[cr]]; cnt[key[cr]]++; }
-            while (cl > l) { cl--; cur += cnt[key[cl]]; cnt[key[cl]]++; }
-            while (cr > r) { cnt[key[cr]]--; cur -= cnt[key[cr]]; cr--; }
-            while (cl < l) { cnt[key[cl]]--; cur -= cnt[key[cl]]; cl++; }
+            while (cr < r) {
+                cr++;
+                int i = cr;
+                int k = key[i];
+                int same = cnt[k];
+                cur += same;
+                cnt[k] = same + 1;
+            }
+            while (cl > l) {
+                cl--;
+                int i = cl;
+                int k = key[i];
+                int same = cnt[k];
+                cur += same;
+                cnt[k] = same + 1;
+            }
+            while (cr > r) {
+                int i = cr;
+                int k = key[i];
+                int same = cnt[k] - 1;
+                cur -= same;
+                cnt[k] = same;
+                cr--;
+            }
+            while (cl < l) {
+                int i = cl;
+                int k = key[i];
+                int same = cnt[k] - 1;
+                cur -= same;
+                cnt[k] = same;
+                cl++;
+            }
             ans[idx] = cur;
         }
         return ans;

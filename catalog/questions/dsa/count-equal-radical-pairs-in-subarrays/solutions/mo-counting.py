@@ -9,8 +9,9 @@ def count_pairs(a: list[int], left: list[int], right: list[int]) -> list[int]:
             p += 1
         return r * x if x > 1 else r
 
+    rads = [radical(x) for x in a]
     ids: dict[int, int] = {}
-    key = [ids.setdefault(radical(x), len(ids)) for x in a]
+    key = [ids.setdefault(rad, len(ids)) for rad in rads]
     n, q = len(a), len(left)
     block = max(1, int(n ** 0.5))
     order = sorted(range(q), key=lambda i: (left[i] // block, right[i] if (left[i] // block) % 2 == 0 else -right[i]))
@@ -22,19 +23,31 @@ def count_pairs(a: list[int], left: list[int], right: list[int]) -> list[int]:
         l, r = left[idx], right[idx]
         while cr < r:
             cr += 1
-            cur += cnt[key[cr]]
-            cnt[key[cr]] += 1
+            i = cr
+            k = key[i]
+            same = cnt[k]
+            cur += same
+            cnt[k] = same + 1
         while cl > l:
             cl -= 1
-            cur += cnt[key[cl]]
-            cnt[key[cl]] += 1
+            i = cl
+            k = key[i]
+            same = cnt[k]
+            cur += same
+            cnt[k] = same + 1
         while cr > r:
-            cnt[key[cr]] -= 1
-            cur -= cnt[key[cr]]
+            i = cr
+            k = key[i]
+            same = cnt[k] - 1
+            cur -= same
+            cnt[k] = same
             cr -= 1
         while cl < l:
-            cnt[key[cl]] -= 1
-            cur -= cnt[key[cl]]
+            i = cl
+            k = key[i]
+            same = cnt[k] - 1
+            cur -= same
+            cnt[k] = same
             cl += 1
         ans[idx] = cur
     return ans
