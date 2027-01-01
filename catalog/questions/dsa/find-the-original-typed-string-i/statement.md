@@ -1,8 +1,12 @@
-Dana types on a keyboard that sometimes repeats a letter. A key can stay down too long, so one letter shows up several times in a row on the screen. Dana made at most one such mistake in the whole text: a single run of one letter may have gained extra copies.
+Dana types on a keyboard where holding a key too long repeats its letter. The screen then shows that letter several times in a row.
 
-You get `word`, the text shown on the screen.
+Dana made this mistake at most once. So at most one run, a stretch of the same letter, may have extra copies. At least one letter of that run was meant.
 
-Count the different texts Dana could have meant to type. Include `word` itself, since Dana may have made no mistake at all.
+You get `word`, the text on the screen.
+
+<figure data-figure="question"></figure>
+
+Return how many different texts Dana could have meant to type. Count `word` itself too, since there may have been no mistake.
 
 ## Constraints
 
