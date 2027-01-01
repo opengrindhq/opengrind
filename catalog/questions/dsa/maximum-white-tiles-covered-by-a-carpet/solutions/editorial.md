@@ -21,7 +21,7 @@ This is correct, but each of the `n` starts checks all `n` ranges. That is O(n²
 
 ## Slide a window over the sorted ranges
 
-The scan adds up the same ranges again for every start. Yet two starts next to each other cover almost the same ranges. To use that, sort the ranges by their first tile.
+The scan adds up the same ranges again for every start. Yet the carpets from two nearby starts often cover many of the same ranges. To use that, sort the ranges by their first tile.
 
 Now look at one carpet. The ranges it covers from first tile to last sit next to each other in the sorted list. After them comes at most one range that the carpet cuts short. So each count has two parts:
 
