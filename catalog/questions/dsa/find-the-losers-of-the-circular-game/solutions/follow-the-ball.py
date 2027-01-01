@@ -1,10 +1,12 @@
 def circular_game_losers(n: int, k: int) -> list[int]:
-    received = [False] * n
+    received = [False] * n  # position 0 is friend 1
     pos = 0
     received[pos] = True
     turn = 1
     while True:
-        pos = (pos + turn * k) % n
+        places = turn * k
+        landing = pos + places
+        pos = landing % n  # drop the whole laps
         if received[pos]:
             break
         received[pos] = True
