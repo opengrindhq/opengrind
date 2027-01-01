@@ -17,8 +17,10 @@ function maximumWhiteTiles(tiles, carpetLen) {
         const end = start + carpetLen - 1;
         reach = Math.max(reach, i);
         while (reach < n && sorted[reach][1] <= end) reach++;
-        let covered = whole[reach] - whole[i];
-        if (reach < n && sorted[reach][0] <= end) covered += end - sorted[reach][0] + 1;
+        const full = whole[reach] - whole[i]; // white tiles in the ranges covered from end to end
+        let part = 0; // white tiles reached in the next range
+        if (reach < n && sorted[reach][0] <= end) part = end - sorted[reach][0] + 1;
+        const covered = full + part;
         best = Math.max(best, covered);
     }
     return best;

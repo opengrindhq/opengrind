@@ -1,8 +1,10 @@
-Each entry of `tiles` is a range `[start, end]`. Every tile from `start` to `end`, both included, is white. The ranges come in no particular order, and no two of them overlap.
+Each entry of `tiles` is a range `[start, end]`. Every tile from `start` to `end`, both included, is white. The ranges come in any order, and no two of them overlap. All other tiles are not white.
 
-You have one carpet of length `carpet_len`. You may lay it on any stretch of tiles, starting on any tile you choose. It covers `carpet_len` tiles in a row, whether they are white or not.
+You have one carpet. It covers `carpet_len` tiles in a row, white or not, and it can start on any tile.
 
-Return the most white tiles that one carpet can cover.
+<figure data-figure="question"></figure>
+
+Return the most white tiles the carpet can cover.
 
 ## Constraints
 
