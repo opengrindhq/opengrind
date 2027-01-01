@@ -7,7 +7,9 @@ class Solution {
             for (int py = 0; py < top; py++) {
                 for (int[] c : circles) {
                     int x = c[0], y = c[1], r = c[2];
-                    int dist = (px - x) * (px - x) + (py - y) * (py - y);
+                    int dx = px - x;
+                    int dy = py - y;
+                    int dist = dx * dx + dy * dy;
                     int limit = r * r;
                     if (dist <= limit) {
                         total++;

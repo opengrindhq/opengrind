@@ -13,8 +13,7 @@ def count_lattice_points(circles: list[list[int]]) -> int:
             if rest < 0:
                 continue  # the circle doesn't reach this row
             half = isqrt(rest)
-            start = x - half
-            past = x + half + 1
+            start, past = x - half, x + half + 1
             diff[start] += 1
             diff[past] -= 1
         covered = 0

@@ -22,8 +22,8 @@ In one row, a circle covers points that stand side by side. Two writes hold the 
 ## Traps
 
 - **Adding up the circles' own counts.** Shared points count twice. Let them run `overlap-trap`.
-- **Leaving out the edge.** Testing with `<` instead of `<=` loses the points exactly `r` away. Let them run `example-1`.
-- **Comparing the squared distance with `r`.** It passes `example-3`, because 1² is 1. Let them run `example-1`.
+- **Leaving out the edge.** A strict comparison loses the points exactly on it. Let them run `example-1`.
+- **Comparing the squared distance with the plain radius.** It passes `example-3`, because 1² is 1. Let them run `example-1`.
 - **Rounding the root to the nearest number.** The root of 3 becomes 2, and the run is too long. Let them run `example-1`.
 - **Taking 1 away at the last point of the run.** That point is then left out. Let them run `example-1`.
 

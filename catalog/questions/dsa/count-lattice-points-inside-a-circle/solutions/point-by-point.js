@@ -9,7 +9,9 @@ function countLatticePoints(circles) {
     for (let px = 0; px < top; px++) {
         for (let py = 0; py < top; py++) {
             for (const [x, y, r] of circles) {
-                const dist = (px - x) * (px - x) + (py - y) * (py - y);
+                const dx = px - x;
+                const dy = py - y;
+                const dist = dx * dx + dy * dy;
                 const limit = r * r;
                 if (dist <= limit) {
                     total++;

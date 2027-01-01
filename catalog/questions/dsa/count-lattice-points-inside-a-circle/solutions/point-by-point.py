@@ -4,7 +4,8 @@ def count_lattice_points(circles: list[list[int]]) -> int:
     for px in range(top):
         for py in range(top):
             for x, y, r in circles:
-                dist = (px - x) ** 2 + (py - y) ** 2
+                dx, dy = px - x, py - y
+                dist = dx * dx + dy * dy
                 limit = r * r
                 if dist <= limit:
                     total += 1

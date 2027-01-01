@@ -4,7 +4,7 @@ One circle's points are easy to find. The hard part is that circles overlap, and
 
 So go through the points, not the circles. Every centre is at least `r` from both axes, so no circle reaches below 0. None reaches past `top`, the largest `x + r` or `y + r`. Look at each point of that square grid, and stop at the first circle that holds it.
 
-A point is inside a circle when its distance to the centre is at most `r`. Distances need square roots, so compare squares instead: `(px - x)² + (py - y)² <= r²`. Both sides are whole numbers, so a point on the edge is never lost to rounding.
+A point is inside a circle when its distance to the centre is at most `r`. Distances need square roots, so compare squares instead: `dx² + dy² <= r²`, where `dx` and `dy` are the gaps across and down. Both sides are whole numbers, so a point on the edge is never lost to rounding.
 
 The picture below tests the nine points of the third example, where both circles are the same. Watch the green cells: each adds one to the count, although two circles hold it.
 
@@ -16,11 +16,11 @@ This is correct, because each point is looked at once and counted at most once. 
 
 Look at one row of points. A circle covers points that stand side by side in it, with no gaps. So two ends describe everything the circle does to that row.
 
-To find the ends, let `dy` be how many rows the centre is away. A point `dx` columns from the centre is inside when `dx² + dy² <= r²`. So `dx²` may use what is left, `r² - dy²`. The largest whole number whose square fits is `half`, and the run goes from `x - half` to `x + half`. When less than nothing is left, the circle misses the row.
+To find the ends, let `dy` be how many rows the centre is away. The test is still `dx² + dy² <= r²`. So `dx²` may use what is left, `r² - dy²`. The largest whole number whose square fits is `half`, and the run goes from `x - half` to `x + half`. When less than nothing is left, the circle misses the row.
 
 Writing every point of every run would be slow again. Keep only the changes, in a row of boxes named `diff`: add 1 where a run starts, and take 1 away just past its end. This is a difference array.
 
-The picture below does this for the fourth example, one circle on one row at a time. Watch row 2, where the orange run falls partly on the blue one.
+The picture below does this for the fourth example, one circle on one row at a time. Watch row 2, where the green run of circle B falls partly on the blue one of circle A.
 
 <figure data-figure="runs"></figure>
 
