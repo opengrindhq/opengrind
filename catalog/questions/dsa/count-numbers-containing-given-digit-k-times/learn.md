@@ -4,7 +4,7 @@ Digit DP: choose a number's digits from the left, and store how many ways each k
 
 ## Key insight
 
-Once two starts of the same length are below the limit, only the number of copies they hold matters. Starts that hold the same number are finished by exactly the same digits, so count the finishes once and reuse the count.
+Once two starts of the same length have begun and are below the limit, only the number of copies they hold matters. Starts that hold the same number are finished by exactly the same digits, so count the finishes once and reuse the count.
 
 ## Questions that lead there
 
