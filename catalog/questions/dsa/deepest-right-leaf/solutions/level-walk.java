@@ -9,8 +9,9 @@ class Solution {
             TreeNode node = nodes.poll();
             int[] here = info.poll();
             int depth = here[0];
+            boolean isRight = here[1] == 1;
             boolean isLeaf = node.left == null && node.right == null;
-            if (isLeaf && here[1] == 1 && depth >= bestDepth) {
+            if (isLeaf && isRight && depth >= bestDepth) {
                 best = node.val;
                 bestDepth = depth;
             }
