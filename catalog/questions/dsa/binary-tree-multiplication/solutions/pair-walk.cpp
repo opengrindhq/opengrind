@@ -15,7 +15,8 @@ public:
             pairs.pop_back();
             TreeNode* a = cur.first;
             TreeNode* b = cur.second;
-            total = (total + 2LL * a->val * b->val) % MOD;
+            long long product = (long long)a->val * b->val;
+            total = (total + 2 * product) % MOD;
             if (a->left && b->right) pairs.push_back(make_pair(a->left, b->right));
             if (a->right && b->left) pairs.push_back(make_pair(a->right, b->left));
         }
