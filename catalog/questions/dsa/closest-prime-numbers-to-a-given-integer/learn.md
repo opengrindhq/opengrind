@@ -23,7 +23,7 @@ Every step away from `n` adds one to the distance. So the first prime on each si
 - **Looking only upward.** Ask whether the first prime above is always the closest. Let them run `upward-trap`.
 - **Returning one prime on a tie.** Ask what happens when both distances are equal. Let them run `four-tie`.
 - **Walking down with no floor.** Ask where the walk down ends when there is no prime below. Let them run `example-3`.
-- **Skipping `n` itself.** Ask what distance a prime `n` has from itself. Let them run `three`.
+- **Skipping the number you were given.** Ask how far a prime is from itself. Let them run `three`.
 - **Stopping the divisor test short of the square root.** 25 is 5 × 5, so 5 must be tried. Let them run `example-4`.
 
 ## Prerequisites
