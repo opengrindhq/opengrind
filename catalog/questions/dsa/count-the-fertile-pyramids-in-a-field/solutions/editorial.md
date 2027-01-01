@@ -6,7 +6,7 @@ Every pyramid has one apex. Take each fertile cell as the apex and grow down fro
 
 If `h` rows fit, heights 2, 3, up to `h` all fit. That is `h - 1` pyramids. The single cell doesn't count, because a pyramid needs two rows.
 
-Growing upward from the same cell counts the inverse pyramids. The picture below does both on a small plot with three barren cells.
+Growing upward from the same cell counts the inverse pyramids. The picture below does both on the first example, where every cell is fertile.
 
 <figure data-figure="every-apex"></figure>
 
@@ -31,7 +31,7 @@ The rule reads only the row below, so go from the bottom row up. Inverse pyramid
 
 <figure data-figure="walk"></figure>
 
-The first walk counts 7 pyramids and the second counts 5 inverse pyramids, so the answer is 12. Building answers from smaller answers already worked out is called dynamic programming.
+The first walk counts 7 pyramids. The second adds 5 inverse pyramids, so the answer is 12. Building answers from smaller answers already worked out is called dynamic programming.
 
 ### Why the smallest is right
 

@@ -7,13 +7,10 @@ def count_pyramids(grid):
         height = 1
         while True:
             row = r + height * step
-            left = c - height
-            right = c + height
-            if row < 0 or row >= rows or left < 0 or right >= cols:
+            if row < 0 or row >= rows or c - height < 0 or c + height >= cols:
                 return height
-            for col in range(left, right + 1):
-                if not grid[row][col]:
-                    return height
+            if not all(grid[row][col] for col in range(c - height, c + height + 1)):
+                return height
             height += 1
 
     count = 0

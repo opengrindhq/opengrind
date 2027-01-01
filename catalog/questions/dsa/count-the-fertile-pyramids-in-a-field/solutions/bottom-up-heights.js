@@ -5,12 +5,13 @@
 function countPyramids(grid) {
     const rows = grid.length;
     const cols = grid[0].length;
-
-    // Walk the rows from `first`, where the widest rows lie, toward the apexes. `below` and `height` have a
-    // zero added at each end, so a cell on the edge sees barren ground outside the plot.
-    const countApexes = (first, step) => {
+    let total = 0;
+    // Step -1 walks from the bottom row up, for pyramids. Step 1 walks from the top row down, for inverse pyramids.
+    for (const step of [-1, 1]) {
+        const first = step < 0 ? rows - 1 : 0;
+        // `below` holds the heights of the row just finished. A zero added at each end stands for the barren
+        // ground outside the plot.
         let below = new Array(cols + 2).fill(0);
-        let total = 0;
         for (let i = 0; i < rows; i++) {
             const r = first + i * step;
             const height = new Array(cols + 2).fill(0);
@@ -23,9 +24,6 @@ function countPyramids(grid) {
             }
             below = height;
         }
-        return total;
-    };
-
-    // Pyramids from the bottom row up, then inverse pyramids from the top row down.
-    return countApexes(rows - 1, -1) + countApexes(0, 1);
+    }
+    return total;
 }
