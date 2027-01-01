@@ -14,5 +14,5 @@ def full_list(rng):
 
 
 def climbing_list(rng):
-    # Values climb by 100 from 1 to 9801: every value is different and the list is increasing.
+    # Values climb by 100 from 1 to 9901: every value is different and the list is increasing.
     return {"nums": [i * 100 + 1 for i in range(N)]}
