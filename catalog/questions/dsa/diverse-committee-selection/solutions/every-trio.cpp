@@ -3,8 +3,8 @@ public:
     long long countCommittees(int men, int women) {
         int people = men + women;  // persons 0 to men - 1 are the men, the rest are the women
         long long count = 0;
-        for (int first = 0; first < people; first++) {
-            for (int second = first + 1; second < people; second++) {
+        for (int first = 0; first < people - 2; first++) {
+            for (int second = first + 1; second < people - 1; second++) {
                 for (int third = second + 1; third < people; third++) {
                     int pickedMen = (first < men) + (second < men) + (third < men);
                     int pickedWomen = 3 - pickedMen;
