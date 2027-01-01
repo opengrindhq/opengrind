@@ -21,11 +21,9 @@ function countSpecialDigitNumbers(d, e, f) {
         const reached = [];
         for (let r = 0; r < e; r++) if (before[r] > 0) reached.push(r);
         for (const r of reached) {
-            for (const c of allowed) {
-                const value = r * 10 + c;
-                const nr = value % e;
-                ways[nr] = (ways[nr] + before[r]) % MOD;
-            }
+            // The new remainder each digit leads to.
+            const landed = allowed.map((c) => (r * 10 + c) % e);
+            for (const nr of landed) ways[nr] = (ways[nr] + before[r]) % MOD;
         }
     }
     return ways[f] % MOD;

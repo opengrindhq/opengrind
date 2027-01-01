@@ -20,17 +20,17 @@ So the whole number doesn't matter, only its remainder. Writing digit `c` after 
 
 **All numbers that leave the same remainder can be extended together.** Keep one count for each remainder, from 0 to `e - 1`. At each position, take each remainder with a count and try every allowed digit. Add its count to the remainder each digit leads to.
 
-The picture below counts the same example. Blue cells are where this step's count lands. Watch column 1: it holds 2, for the first digits 1 and 8, and four arrows move both at once.
+The picture below counts the same example. Each step takes the purple box and adds its count to the blue boxes. Watch box 1: it holds 2, for the first digits 1 and 8, and both move at once.
 
 <figure data-figure="by-remainder"></figure>
 
-After the last position, column `f` holds the answer. This is called digit dynamic programming: one row of counts per position, each built from the row before.
+After the last position, box `f` holds the answer. This is called digit dynamic programming: one row of counts per position, each built from the row before.
 
 ### Why it counts each number once
 
-A number is built by one path only: its first digit, then its second, and so on. Each digit moves it to exactly one column. So after every position, each number written so far is counted in one column, the one for its remainder.
+A number is built by one path only: its first digit, then its second, and so on. Each digit moves it to exactly one box. So after every position, each number written so far is counted in one box, the one for its remainder.
 
-Nothing is written at the start. That is one empty start with value 0, so column 0 begins at 1.
+Nothing is written at the start. That is one empty start with value 0, so box 0 begins at 1.
 
 Two slips break this:
 

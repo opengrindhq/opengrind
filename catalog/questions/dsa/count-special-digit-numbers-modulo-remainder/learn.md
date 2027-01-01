@@ -15,16 +15,16 @@ Two prefixes that leave the same remainder behave the same from then on. Any dig
 5. A number leaves `r`. You write digit `c` after it. What does the new number leave? Do you need the number itself?
 6. So what is enough to remember after each position?
 7. Before any digit is written, what should the counts be?
-8. Show `by-remainder`, then step through it. At column 1, why does each arrow add 2?
-9. Which cell is the answer once the last position is done?
+8. Show `by-remainder`, then step through it. At box 1, why does every blue box gain 2?
+9. Which box is the answer once the last position is done?
 
 ## Traps
 
 - **Letting the first digit be 0.** Ask which digits make a real one-digit number here. Let them run `leading-zero-trap`.
 - **Treating position 1 as prime.** Ask for the smallest prime. Let them run `leading-zero-trap`: it gives 4, not 5.
 - **Counting positions from 0.** Every prime position moves one place. Let them run `example-2`, where the answer is 0.
-- **Adding into the row being read.** Ask what happens to a count that lands on a column not yet handled. Let them run `example-3`.
-- **Adding 1 instead of the whole count.** Ask how many numbers a column stands for. Let them run `two-digits-all`.
+- **Adding into the row being read.** Ask what happens to a count that lands on a remainder not yet handled. Let them run `example-3`.
+- **Adding 1 instead of the whole count.** Ask how many numbers a box stands for. Let them run `two-digits-all`.
 - **Forgetting to multiply the remainder by 10.** Ask what writing a digit at the end does to the digits before it. Let them run `two-digits-mod7`.
 
 ## Prerequisites

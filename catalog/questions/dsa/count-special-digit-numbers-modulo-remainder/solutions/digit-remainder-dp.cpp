@@ -28,11 +28,10 @@ public:
             for (int r = 0; r < e; r++)
                 if (before[r] > 0) reached.push_back(r);
             for (int r : reached) {
-                for (int c : allowed) {
-                    int value = r * 10 + c;
-                    int nr = value % e;
-                    ways[nr] = (ways[nr] + before[r]) % MOD;
-                }
+                // The new remainder each digit leads to.
+                vector<int> landed;
+                for (int c : allowed) landed.push_back((r * 10 + c) % e);
+                for (int nr : landed) ways[nr] = (ways[nr] + before[r]) % MOD;
             }
         }
         return (int)(ways[f] % MOD);

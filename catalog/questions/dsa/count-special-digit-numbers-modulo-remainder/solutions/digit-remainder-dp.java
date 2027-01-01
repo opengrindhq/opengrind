@@ -25,11 +25,10 @@ class Solution {
             for (int r = 0; r < e; r++)
                 if (before[r] > 0) reached.add(r);
             for (int r : reached) {
-                for (int c : allowed) {
-                    int value = r * 10 + c;
-                    int nr = value % e;
-                    ways[nr] = (ways[nr] + before[r]) % MOD;
-                }
+                // The new remainder each digit leads to.
+                int[] landed = new int[allowed.length];
+                for (int i = 0; i < allowed.length; i++) landed[i] = (r * 10 + allowed[i]) % e;
+                for (int nr : landed) ways[nr] = (ways[nr] + before[r]) % MOD;
             }
         }
         return (int) (ways[f] % MOD);

@@ -23,8 +23,8 @@ def count_special_digit_numbers(d: int, e: int, f: int) -> int:
         # Only a remainder some prefix leaves has anything to extend.
         reached = [r for r in range(e) if before[r] > 0]
         for r in reached:
-            for c in allowed:
-                value = r * 10 + c
-                nr = value % e
+            # The new remainder each digit leads to.
+            landed = [(r * 10 + c) % e for c in allowed]
+            for nr in landed:
                 ways[nr] = (ways[nr] + before[r]) % MOD
     return ways[f] % MOD
