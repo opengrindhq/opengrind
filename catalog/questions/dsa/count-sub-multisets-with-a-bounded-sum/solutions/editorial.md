@@ -32,7 +32,7 @@ Choosing items under a limit on copies, with a box for each sum, is called a bou
 
 Every pick uses some number of copies of the current value, from 0 to `count`. Each number matches one blue box. The subtraction leaves those boxes and no others, so nothing is missed or counted twice.
 
-The distance is where it goes wrong. Going back only `count × value` takes off the box for using all the copies. On `nums = [1, 1, 1]` with the range 2 to 2, that still gives 1. On `nums = [7]` with the range 0 to 7, it returns 0, but the answer is 2.
+The distance is where it goes wrong. Going back only `count × value` takes off the box for using all the copies. `nums = [1, 1, 1]` with the range 2 to 2 still gives the right 1, so it hides the slip. On `nums = [7]` with the range 0 to 7, it returns 1, but the answer is 2.
 
 Mind the modulo too. Both totals are already reduced, so the difference can be negative. In C++, Java and JavaScript, add `10^9 + 7` before reducing again.
 
