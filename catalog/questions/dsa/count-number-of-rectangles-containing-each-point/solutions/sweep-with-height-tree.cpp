@@ -34,7 +34,8 @@ public:
                 joined++;
                 k++;
             }
-            result[j] = joined - countAtMost(y - 1);
+            int lower = countAtMost(y - 1);  // joined, but below the point's y
+            result[j] = joined - lower;
         }
         return result;
     }

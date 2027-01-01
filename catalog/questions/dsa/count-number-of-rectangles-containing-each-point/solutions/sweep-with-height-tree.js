@@ -14,9 +14,9 @@ function countRectangles(rectangles, points) {
             joined++;
             k++;
         }
-        let atMost = 0;
-        for (let p = y - 1; p > 0; p -= p & -p) atMost += tree[p];
-        result[j] = joined - atMost;
+        let lower = 0;  // joined, but below the point's y
+        for (let p = y - 1; p > 0; p -= p & -p) lower += tree[p];
+        result[j] = joined - lower;
     }
     return result;
 }

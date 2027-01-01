@@ -1,10 +1,14 @@
-Rectangles are given as pairs `[l, h]`. Rectangle `i` has one corner at the origin, `(0, 0)`, and its opposite corner at `(l, h)`: it is `l` wide and `h` tall.
+Rectangles are given as pairs `[l, h]`. Each one has its bottom-left corner at the origin, `(0, 0)`, and its top-right corner at `(l, h)`. So it is `l` long and `h` high.
 
-A list of points is also given. Point `j` is `[x, y]`.
+You are also given a list of points, each as `[x, y]`.
 
-For each point, count how many rectangles contain it. A rectangle contains a point when `x` is at most its `l` and `y` is at most its `h`. A point that sits on a rectangle's edge counts as contained.
+For each point, count the rectangles that contain it. A rectangle contains a point when `x <= l` and `y <= h`, so a point on an edge or a corner counts.
 
-Return the counts in the same order as the points.
+Return the counts in the same order as the points. A point that no rectangle contains gets 0.
+
+The picture below shows the last example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
@@ -12,5 +16,4 @@ Return the counts in the same order as the points.
 - `rectangles[i].length == 2` and `points[j].length == 2`
 - `1 <= l, x <= 10^9`
 - `1 <= h, y <= 100`
-- All rectangles are different.
-- All points are different.
+- No two rectangles are the same, and no two points are the same.
