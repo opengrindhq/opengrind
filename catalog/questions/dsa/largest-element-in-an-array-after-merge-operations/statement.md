@@ -1,8 +1,10 @@
 You are given an array `nums` of positive integers, indexed from 0.
 
-One move: pick a position `i` where `nums[i]` is at most `nums[i + 1]`. Add `nums[i]` into `nums[i + 1]`, then remove `nums[i]` from the array. You may make as many moves as you like, in any order.
+In one move, pick two neighbours where the left one is at most the right one: `nums[i] <= nums[i + 1]`. Add `nums[i]` into `nums[i + 1]`, then remove `nums[i]` from the array.
 
-Return the largest value that can be left in the array at the end.
+<figure data-figure="question"></figure>
+
+Make as many moves as you like, in any order, or none. Return the largest value that can be left in the array at the end.
 
 ## Constraints
 
