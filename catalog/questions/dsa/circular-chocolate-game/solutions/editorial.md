@@ -4,7 +4,7 @@ The rules leave no choices, so the game can be played out exactly. What's hard i
 
 Keep the chocolates left in each stack, where the pointer is, and how many turns have been played. Alice moves when that number is even, Bob when it is odd. If the stack under the pointer is empty, the player to move loses.
 
-The picture below plays `stacks = [3, 2, 2, 4]`. Each step is one turn. The grid beside the circle has one row per lap, which is one trip of the pointer round all the stacks. Watch how each lap visits every stack once.
+The picture below plays `stacks = [3, 2, 2, 4]`. Each step is one turn. The grid has one row per lap, which is one trip of the pointer round all the stacks. Watch how each lap visits every stack once.
 
 <figure data-figure="every-turn"></figure>
 
@@ -18,7 +18,7 @@ A whole lap takes exactly one chocolate from every stack. So a stack with 2 choc
 
 The game ends at the earliest of those visits. That is the stack with the fewest chocolates. If several stacks tie, they run out on the same lap, and the pointer meets the one with the lowest position first.
 
-The picture below scans the counts. Grey cells are visits that find a chocolate. Watch the green cell: it is the earliest empty visit found so far.
+The picture below scans the counts. Blue cells are visits that find a chocolate. Watch the green cell: it is the earliest empty visit found so far.
 
 <figure data-figure="earliest-empty"></figure>
 
