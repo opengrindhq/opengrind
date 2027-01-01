@@ -5,27 +5,31 @@
  */
 function findKthSmallest(coins, k) {
     const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
-    // Each subset of coins gives its lowest common multiple, signed by inclusion-exclusion.
+    // One term for each group of coins: its least common multiple, and whether it is added or taken away.
     const terms = [];
     for (const coin of coins) {
-        const n = terms.length;
+        const known = terms.length;
         terms.push([coin, 1]);
-        for (let i = 0; i < n; i++) {
-            const [t, sign] = terms[i];
-            terms.push([(t / gcd(t, coin)) * coin, -sign]);
+        for (let i = 0; i < known; i++) {
+            const [lcm, sign] = terms[i];
+            terms.push([(lcm / gcd(lcm, coin)) * coin, -sign]); // one coin more flips the sign
         }
     }
-    const high = Math.min(...coins) * k;
-    const live = terms.filter(([t]) => t <= high);
+
+    // The smallest coin alone makes k amounts by high. A larger multiple never fits.
+    let low = 1, high = Math.min(...coins) * k;
+    const live = terms.filter(([lcm]) => lcm <= high);
+
     const count = (limit) => {
         let total = 0;
-        for (const [t, sign] of live) total += sign * ((limit - (limit % t)) / t);
+        for (const [lcm, sign] of live) total += sign * ((limit - (limit % lcm)) / lcm);
         return total;
     };
-    let low = 1, top = high;
-    while (low < top) {
-        const mid = Math.floor((low + top) / 2);
-        if (count(mid) >= k) top = mid;
+
+    while (low < high) {
+        const mid = Math.floor((low + high) / 2);
+        const reached = count(mid);
+        if (reached >= k) high = mid;
         else low = mid + 1;
     }
     return low;

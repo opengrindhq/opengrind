@@ -6,12 +6,13 @@ def find_kth_smallest(coins: list[int], k: int) -> int:
     heap = [(coin, coin) for coin in coins]
     heapq.heapify(heap)
     last = 0
-    count = 0
+    taken = 0
     while True:
         value, coin = heapq.heappop(heap)
-        heapq.heappush(heap, (value + coin, coin))
-        if value != last:
-            count += 1
+        following = value + coin
+        heapq.heappush(heap, (following, coin))
+        if value != last:  # an amount two coins share comes out twice in a row
+            taken += 1
             last = value
-            if count == k:
+            if taken == k:
                 return value
