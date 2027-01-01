@@ -1,8 +1,10 @@
-You get an array `nums` of integers. A subset is any selection of elements, where elements are told apart by their position, so two subsets are different when they pick different positions. The empty selection is a subset too.
+You get an array `nums` of positive integers. A subset is any choice of positions in the array, including none of them. Two subsets are different when they pick different positions, even if the values are equal.
 
-A subset is good when the product of its values can be written as a product of one or more different primes. The product of a subset counts a repeated value once for each time it appears in the subset. So the empty product 1 is not good, and a product with a repeated prime, such as 4, is not good.
+Multiply the values a subset picks. The subset is good when that product is a prime, or a product of primes that are all different. So 6 = 2 × 3 is good, and 4 = 2 × 2 is not. A product of 1 is not good either, and picking nothing gives 1.
 
-Return how many good subsets there are, modulo `1000000007`.
+Return how many good subsets there are, modulo `1000000007`. If there are none, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
