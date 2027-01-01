@@ -17,11 +17,12 @@ You may wait anywhere, so an earlier arrival can do all that a later one can. Ea
 7. Of all the rooms waiting their turn, which one can no longer be reached sooner? Why?
 8. Say you are in a room at second 7 and the next one opened at 0. When are you in it? What if it opens at 9?
 9. Show `earliest-first`, then step through it. Before each step, ask which room is taken next.
-10. Does a room's number ever change after its first one? Why not?
+10. What if we add the step first and wait afterwards? Show `step-too-soon`, then step through it.
+11. Does a room's number ever change after its first one? Why not?
 
 ## Traps
 
-- **Adding the step first and waiting after.** Ask: "The room opens at second 2. When does your step start, and when does it end?" Let them run `step-after-wait`: this mistake gives 3, not 4. Show `step-too-soon` to see where the second is lost.
+- **Adding the step first and waiting after.** Ask: "The room opens at second 2. When does your step start, and when does it end?" Let them run `step-after-wait`: this mistake gives 3, not 4.
 - **Not waiting at all.** Counting steps alone also fails `step-after-wait`: it gives 2, not 4.
 - **Treating a closed room as a wall.** It opens if you wait. In `step-after-wait` both ways out of the start are closed at second 0, so this finds no route.
 - **Taking rooms in the order they were found.** Fewest steps is not earliest. Let them run `wide-gaps`: keeping the first number each room gets returns 703, not 5.
