@@ -17,7 +17,8 @@ def count_subarrays(nums: list[int], k: int) -> int:
     starts = {}
     for left in range(pos + 1):
         before = balance[left]
-        starts[before] = starts.get(before, 0) + 1
+        times = starts.get(before, 0) + 1
+        starts[before] = times
     # k is the median exactly when the signs inside add up to 0 or 1, so the total before is now or now - 1.
     count = 0
     for right in range(pos, n):

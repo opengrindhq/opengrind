@@ -19,7 +19,8 @@ function countSubarrays(nums, k) {
     const starts = new Map();
     for (let left = 0; left <= pos; left++) {
         const before = balance[left];
-        starts.set(before, (starts.get(before) || 0) + 1);
+        const times = (starts.get(before) || 0) + 1;
+        starts.set(before, times);
     }
     // k is the median exactly when the signs inside add up to 0 or 1, so the total before is now or now - 1.
     let count = 0;

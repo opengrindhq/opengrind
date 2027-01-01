@@ -29,7 +29,8 @@ public:
         vector<int> starts(2 * n + 2, 0);
         for (int left = 0; left <= pos; left++) {
             int before = balance[left];
-            starts[before + offset]++;
+            int times = starts[before + offset] + 1;
+            starts[before + offset] = times;
         }
         // k is the median exactly when the signs inside add up to 0 or 1, so the total before is now or now - 1.
         long long count = 0;
