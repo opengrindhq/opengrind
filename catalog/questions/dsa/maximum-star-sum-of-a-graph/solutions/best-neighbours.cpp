@@ -15,11 +15,13 @@ public:
         }
         long long best = LLONG_MIN;
         for (int c = 0; c < n; c++) {
-            vector<int>& nb = around[c];
-            sort(nb.begin(), nb.end(), greater<int>());
-            // Only positive neighbours raise the sum, and the largest ones come first.
+            // Only positive neighbours can raise the sum, and a star takes the largest of them.
+            vector<int> positive;
+            for (int v : around[c]) if (v > 0) positive.push_back(v);
+            sort(positive.begin(), positive.end(), greater<int>());
+            int taken = min(k, (int)positive.size());  // how many the star takes
             long long total = vals[c];
-            for (int i = 0; i < (int)nb.size() && i < k && nb[i] > 0; i++) total += nb[i];
+            for (int i = 0; i < taken; i++) total += positive[i];
             best = max(best, total);
         }
         return (int)best;

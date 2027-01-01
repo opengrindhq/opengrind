@@ -12,10 +12,11 @@ function maxStarSum(vals, edges, k) {
     }
     let best = -Infinity;
     for (let c = 0; c < vals.length; c++) {
-        // Only positive neighbours raise the sum, and the largest ones come first.
+        // Only positive neighbours can raise the sum, and a star takes the largest of them.
         const positive = around[c].filter((v) => v > 0).sort((x, y) => y - x);
+        const taken = positive.slice(0, k);
         let total = vals[c];
-        for (let i = 0; i < Math.min(k, positive.length); i++) total += positive[i];
+        for (const v of taken) total += v;
         best = Math.max(best, total);
     }
     return best;
