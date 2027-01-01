@@ -6,8 +6,8 @@ def combine_like_terms(coefficients: list[int], degrees: list[int]) -> list[list
         totals[degree] = total
     order = sorted(totals, reverse=True)
     result = []
-    for degree in order:
-        kept = totals[degree]
+    for key in order:
+        kept = totals[key]
         if kept != 0:
-            result.append([kept, degree])
+            result.append([kept, key])
     return result

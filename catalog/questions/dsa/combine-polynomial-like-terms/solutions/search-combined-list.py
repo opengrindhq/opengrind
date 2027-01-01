@@ -7,5 +7,5 @@ def combine_like_terms(coefficients: list[int], degrees: list[int]) -> list[list
         if place == len(combined):
             combined.append([0, degree])
         combined[place][0] += coefficient
-    combined.sort(key=lambda entry: entry[1], reverse=True)
-    return [entry for entry in combined if entry[0] != 0]
+    ordered = sorted(combined, key=lambda entry: entry[1], reverse=True)
+    return [entry for entry in ordered if entry[0] != 0]

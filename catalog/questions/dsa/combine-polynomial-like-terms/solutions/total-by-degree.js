@@ -12,9 +12,9 @@ function combineLikeTerms(coefficients, degrees) {
     }
     const order = [...totals.keys()].sort((a, b) => b - a);
     const result = [];
-    for (const degree of order) {
-        const kept = totals.get(degree);
-        if (kept !== 0) result.push([kept, degree]);
+    for (const key of order) {
+        const kept = totals.get(key);
+        if (kept !== 0) result.push([kept, key]);
     }
     return result;
 }

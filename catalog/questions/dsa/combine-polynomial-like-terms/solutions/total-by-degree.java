@@ -9,9 +9,9 @@ class Solution {
         // The map keeps its degrees in order, so walk it backwards: highest first.
         List<long[]> result = new ArrayList<>();
         for (Map.Entry<Integer, Long> entry : totals.descendingMap().entrySet()) {
-            int degree = entry.getKey();
+            int key = entry.getKey();
             long kept = entry.getValue();
-            if (kept != 0) result.add(new long[]{kept, degree});
+            if (kept != 0) result.add(new long[]{kept, key});
         }
         return result.toArray(new long[0][]);
     }

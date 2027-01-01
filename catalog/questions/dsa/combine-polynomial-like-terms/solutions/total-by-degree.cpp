@@ -14,9 +14,9 @@ public:
         // The map keeps its degrees in order, so walk it backwards: highest first.
         vector<vector<long long>> result;
         for (auto it = totals.rbegin(); it != totals.rend(); ++it) {
-            int degree = it->first;
+            int key = it->first;
             long long kept = it->second;
-            if (kept != 0) result.push_back({kept, degree});
+            if (kept != 0) result.push_back({kept, key});
         }
         return result;
     }
