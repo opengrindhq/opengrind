@@ -4,11 +4,13 @@ def calculate_weight(formula: str) -> int:
     i = 0
     n = len(formula)
     while i < n:
-        weight = weights[formula[i]]
+        letter = formula[i]
+        weight = weights[letter]
         i += 1
         count = 1
         if i < n and formula[i].isdigit():
             count = int(formula[i])
             i += 1
-        total += weight * count
+        added = weight * count
+        total += added
     return total

@@ -7,15 +7,16 @@ public:
         int total = 0;
         size_t i = 0, n = formula.size();
         while (i < n) {
-            char c = formula[i];
-            int weight = c == 'C' ? 12 : c == 'H' ? 1 : 16;
+            char letter = formula[i];
+            int weight = letter == 'C' ? 12 : letter == 'H' ? 1 : 16;
             i++;
             int count = 1;
             if (i < n && formula[i] >= '0' && formula[i] <= '9') {
                 count = formula[i] - '0';
                 i++;
             }
-            total += weight * count;
+            int added = weight * count;
+            total += added;
         }
         return total;
     }
