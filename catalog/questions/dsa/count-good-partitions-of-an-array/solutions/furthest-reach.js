@@ -8,7 +8,8 @@ function countGoodPartitions(nums) {
         reach = Math.max(reach, last.get(nums[i]));
         if (reach === i) spots++;
     }
+    const gaps = spots - 1;  // the last spot is the end of the array, not a gap
     let result = 1;
-    for (let i = 1; i < spots; i++) result = (result * 2) % MOD;
+    for (let i = 0; i < gaps; i++) result = (result * 2) % MOD;
     return result;
 }

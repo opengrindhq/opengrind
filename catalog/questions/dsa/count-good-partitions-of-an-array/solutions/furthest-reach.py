@@ -2,13 +2,12 @@ MOD = 1_000_000_007
 
 
 def count_good_partitions(nums: list[int]) -> int:
-    last = {}
-    for i, v in enumerate(nums):
-        last[v] = i
+    last = {v: i for i, v in enumerate(nums)}  # a later copy replaces an earlier one
     reach = -1
     spots = 0
     for i, v in enumerate(nums):
         reach = max(reach, last[v])
         if reach == i:
             spots += 1
-    return pow(2, spots - 1, MOD)
+    gaps = spots - 1  # the last spot is the end of the array, not a gap
+    return pow(2, gaps, MOD)
