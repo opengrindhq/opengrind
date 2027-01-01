@@ -8,7 +8,8 @@ function canSplitArray(nums, m) {
         return true;
     }
     for (let i = 0; i + 1 < nums.length; i++) {
-        if (nums[i] + nums[i + 1] >= m) {
+        const pairSum = nums[i] + nums[i + 1];
+        if (pairSum >= m) {
             return true;
         }
     }
