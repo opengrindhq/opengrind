@@ -1,10 +1,12 @@
-There are `n` rectangles on a flat plane, with every side parallel to an axis. Rectangle `i` is given by its bottom-left corner `bottom_left[i] = [a, b]` and its top-right corner `top_right[i] = [c, d]`.
+There are `n` rectangles on a flat plane. Every side is parallel to the x axis or the y axis. Rectangle `i` is given by two corners: the bottom-left, `bottom_left[i] = [x, y]`, and the top-right, `top_right[i] = [x, y]`.
 
-Pick two or more of the rectangles. The part of the plane inside all of the picked rectangles at once is a rectangle too, and it may be empty. Find the largest square that fits inside any such shared part, and return its area.
+Pick two or more of the rectangles. Their shared part is the region that lies inside all of them at once. Over every possible choice, find the largest square that fits inside a shared part, and return its area. The square's sides are parallel to the axes too.
 
-Two rectangles that only touch along an edge or at a corner share no area, so they do not help.
+Rectangles that only touch, along an edge or at a corner, share no area. Two identical rectangles count as two. If no shared part has room for a square, return 0.
 
-Return 0 if no shared part has room for a square with a positive side.
+<figure data-figure="question"></figure>
+
+In the picture, the best choice is rectangles 2 and 3, counting from 0. They share a region 3 wide and 4 tall, so the answer is 3 × 3 = 9.
 
 ## Constraints
 
