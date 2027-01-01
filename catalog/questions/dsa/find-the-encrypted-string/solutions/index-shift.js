@@ -5,9 +5,12 @@
  */
 function getEncryptedString(s, k) {
     const n = s.length;
-    let result = "";
+    const result = [];
     for (let i = 0; i < n; i++) {
-        result += s[(i + k) % n];
+        const target = i + k;
+        const spot = target % n;
+        const letter = s[spot];
+        result.push(letter);
     }
-    return result;
+    return result.join("");
 }

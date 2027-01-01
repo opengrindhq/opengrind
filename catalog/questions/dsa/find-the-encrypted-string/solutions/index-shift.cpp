@@ -5,9 +5,12 @@ class Solution {
 public:
     string getEncryptedString(string s, int k) {
         int n = s.size();
-        string result(n, ' ');
+        string result;
         for (int i = 0; i < n; i++) {
-            result[i] = s[(i + k) % n];
+            int target = i + k;
+            int spot = target % n;
+            char letter = s[spot];
+            result += letter;
         }
         return result;
     }
