@@ -62,4 +62,4 @@ Four near-misses fail:
 
 There are `n(n − 1) / 2` segments, 124,750 for 500 points. Each takes one greatest common divisor, a few quick steps, and two updates. That is O(n²) time, treating the divisor as constant work. Both hash maps hold at most one entry for each segment, so the space is O(n²).
 
-One direction can hold 62,250 segments, and its square is about 3.9 billion. That is more than a 32-bit integer holds, so use 64 bits.
+With all 500 points on one line, one direction holds all 124,750 segments, and its square is about 15.6 billion. That is more than a 32-bit integer holds, so use 64 bits.
