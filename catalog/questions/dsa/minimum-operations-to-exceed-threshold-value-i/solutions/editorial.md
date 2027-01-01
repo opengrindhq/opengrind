@@ -8,11 +8,11 @@ The picture below runs this on the last example, with `k = 5`. Watch the front o
 
 <figure data-figure="smallest-first"></figure>
 
-When the front value reaches `k`, every other value left is at least as big, so we can stop. We also never stop too late: as long as the front is below `k`, the list isn't finished.
+When the front value reaches `k`, every other value left is at least as big, so we can stop. And we never stop too early: as long as the front is below `k`, the list isn't finished.
 
-Building the heap takes O(n) time. Each deletion takes O(log n), and there are at most `n` of them, so the total is O(n log n). The heap holds a copy of the list, so it uses O(n) space.
+Building the heap costs no more than the deletions can. Each deletion takes O(log n), and there are at most `n` of them, so the total is O(n log n). The heap holds a copy of the list, so it uses O(n) space.
 
-That is fast enough for 50 values. But look at which columns were crossed out: exactly the ones below the line. We did all that work to keep them in order, and the question never asks for the order.
+That is fast enough for 50 values. But look at which columns were crossed out: exactly the ones below the line. We did all that work to delete them smallest first, and the question never asks for the order.
 
 ## Count the values below k
 
