@@ -1,6 +1,10 @@
-For each word, count how many of its letters appear in `chars`. Each position of the word counts once, so a letter that appears three times in the word and is listed in `chars` adds three. Listing the same character twice in `chars` does not change the count.
+You get a list of words and a list of letters called `chars`.
 
-If the count is even, keep the word as it is. If the count is odd, reverse the word.
+For each word, count the positions whose letter appears in `chars`. Every position counts, so a letter the word has three times adds three. Listing the same letter twice in `chars` changes nothing.
+
+If the count is even, keep the word as it is. Zero is even. If the count is odd, reverse the whole word.
+
+<figure data-figure="question"></figure>
 
 Return a new list of the results, in the same order as `words`.
 
@@ -9,4 +13,4 @@ Return a new list of the results, in the same order as `words`.
 - `1 <= words.length <= 100000`
 - `1 <= words[i].length <= 100`
 - `1 <= chars.length <= 26`
-- Every word and every character is made of lowercase English letters, and each entry of `chars` is a single letter.
+- Every word is made of lowercase English letters, and each entry of `chars` is one lowercase English letter.

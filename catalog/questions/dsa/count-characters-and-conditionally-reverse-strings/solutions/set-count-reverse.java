@@ -7,7 +7,8 @@ class Solution {
             String word = words[i];
             int count = 0;
             for (char letter : word.toCharArray()) {
-                if (wanted.contains(letter)) count++;
+                boolean found = wanted.contains(letter);
+                if (found) count++;
             }
             result[i] = count % 2 == 1 ? new StringBuilder(word).reverse().toString() : word;
         }
