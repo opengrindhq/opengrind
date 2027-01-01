@@ -21,7 +21,7 @@ Reading backwards turns every pair of neighbours round. So a climb in the list i
 
 - **Comparing only the ends.** Ask: "The first value is above the last. What could the values between them do?" Let them run `ends-only-trap`.
 - **Rejecting equal neighbours.** Ask what 4 next to 4 looks like when read backwards. Let them run `all-equal`.
-- **Comparing the wrong way round.** Checking that `nums` itself climbs answers a different question. Let them run `rising`.
+- **Comparing the wrong way round.** Checking that the list itself climbs answers a different question. Let them run `rising`.
 
 ## Prerequisites
 
