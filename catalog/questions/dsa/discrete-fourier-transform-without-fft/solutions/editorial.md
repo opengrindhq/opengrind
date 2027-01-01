@@ -10,7 +10,7 @@ The picture below follows a single sample. All the others are zero, so each outp
 
 <figure data-figure="one-sample"></figure>
 
-With more samples, turn each one and add up the results. The real parts are added together, and so are the imaginary parts. The picture below does this for the first example, one output per step. Check each sum against the dots.
+With more samples, turn each one and add up the results. The real parts are added together, and so are the imaginary parts. The picture below does this for the first example, one output per step. Check each sum against the green places.
 
 <figure data-figure="turn-and-add"></figure>
 
@@ -32,7 +32,7 @@ With four samples every direction lies on an axis. For other lengths a sample ca
 
 Every output adds every sample exactly once, with exactly the factor the formula gives it. The real and imaginary parts never mix in an addition, so two separate totals are enough.
 
-The trap is the minus sign. The samples must turn clockwise. The picture below leaves the minus out, on the samples `[0, 1, 0, 0]`. Red is what that code returns and green is the right answer.
+The trap is the minus sign. The samples must turn clockwise. The picture below leaves the minus out, on the samples `[0, 1, 0, 0]`. Red is where that code puts an output, and green is where it belongs.
 
 <figure data-figure="wrong-way"></figure>
 
