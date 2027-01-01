@@ -1,11 +1,18 @@
 def category_highest_average(categories: list[str], values: list[int]) -> str:
-    totals = {}
-    for cat, v in zip(categories, values):
-        s, c = totals.get(cat, (0, 0))
-        totals[cat] = (s + v, c + 1)
-    best = None
-    best_sum, best_count = 0, 1
-    for cat, (s, c) in totals.items():
-        if best is None or s * best_count > best_sum * c:
-            best, best_sum, best_count = cat, s, c
+    totals: dict[str, tuple[int, int]] = {}  # category -> (total, number of rows)
+    for i, name in enumerate(categories):
+        old_total, old_count = totals.get(name, (0, 0))
+        total = old_total + values[i]
+        count = old_count + 1
+        totals[name] = (total, count)
+    names = list(totals)  # in order of first appearance
+    best = names[0]
+    best_total, best_count = totals[best]
+    for rival in names[1:]:
+        rival_total, rival_count = totals[rival]
+        # rival_total / rival_count > best_total / best_count, without dividing
+        rival_scaled = rival_total * best_count
+        best_scaled = best_total * rival_count
+        if rival_scaled > best_scaled:
+            best, best_total, best_count = rival, rival_total, rival_count
     return best
