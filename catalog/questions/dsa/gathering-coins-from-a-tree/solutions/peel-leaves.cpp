@@ -34,12 +34,12 @@ public:
                 }
             }
         }
-        // A coin is collected from two edges away, so two more layers of leaves can go.
+        // Two more layers of leaves can go: their coins are collected from reach = 1, then 2 edges away.
         vector<int> layer;
         for (int v = 0; v < n; v++) {
             if (!removed[v] && deg[v] <= 1) layer.push_back(v);
         }
-        for (int round = 0; round < 2; round++) {
+        for (int reach = 1; reach <= 2; reach++) {
             vector<int> next;
             for (int v : layer) {
                 removed[v] = true;
@@ -53,6 +53,7 @@ public:
             }
             layer = next;
         }
-        return 2 * max(0, remaining - 1);
+        int edgesLeft = max(0, remaining - 1);
+        return 2 * edgesLeft;
     }
 };

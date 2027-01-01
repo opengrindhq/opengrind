@@ -22,9 +22,9 @@ def collect_the_coins(coins: list[int], edges: list[list[int]]) -> int:
                 deg[u] -= 1
                 if deg[u] == 1 and coins[u] == 0:
                     leaves.append(u)
-    # A coin is collected from two edges away, so two more layers of leaves can go.
+    # Two more layers of leaves can go: their coins are collected from reach = 1, then 2 edges away.
     layer = [v for v in range(n) if not removed[v] and deg[v] <= 1]
-    for _ in range(2):
+    for reach in (1, 2):
         nxt: list[int] = []
         for v in layer:
             removed[v] = True
@@ -35,4 +35,5 @@ def collect_the_coins(coins: list[int], edges: list[list[int]]) -> int:
                     if deg[u] == 1:
                         nxt.append(u)
         layer = nxt
-    return 2 * max(0, remaining - 1)
+    edges_left = max(0, remaining - 1)
+    return 2 * edges_left

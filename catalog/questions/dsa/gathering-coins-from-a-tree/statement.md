@@ -1,15 +1,19 @@
-You get a tree with `n` vertices, numbered from 0 to `n - 1`. Its `n - 1` edges come as `edges`, where each edge `[a, b]` joins vertices `a` and `b`. Vertex `i` holds a coin when `coins[i]` is 1, and holds no coin when it is 0.
+You are given a tree of `n` vertices, numbered from `0` to `n - 1`. `coins[i]` is `1` if vertex `i` holds a coin, and `0` if it doesn't. Each pair `[a, b]` in `edges` joins vertices `a` and `b`, and you can walk it in either direction.
 
-You may start on any vertex. After that you may repeat these two actions in any order:
-- Collect every coin on a vertex that is at most two edges away from your current vertex.
+Start at any vertex. Then do these two things as often as you like, in any order:
+
+- Collect every coin that is at most two edges away from the vertex you are on.
 - Walk along one edge to a neighbouring vertex.
 
-Return the fewest edges you must walk so that every coin gets collected and you end on the vertex where you started. An edge you walk twice counts twice.
+You must collect every coin and end on the vertex where you started.
+
+<figure data-figure="question"></figure>
+
+Return the fewest edges you must walk. An edge walked twice counts twice. If no walk is needed, or there are no coins, return `0`.
 
 ## Constraints
 
-- `n == coins.length`
-- `1 <= n <= 3 * 10^4`
-- Each `coins[i]` is 0 or 1.
-- `edges.length == n - 1`, and each edge `[a, b]` has `0 <= a, b < n` with `a != b`.
-- The edges form a tree: they connect every vertex and create no cycle.
+- `1 <= n <= 3 * 10^4`, where `n` is `coins.length`
+- `coins[i]` is `0` or `1`
+- `edges.length` is `n - 1`
+- Every edge joins two different vertices from `0` to `n - 1`, and the edges form a tree
