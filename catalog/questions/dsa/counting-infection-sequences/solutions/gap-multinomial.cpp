@@ -19,17 +19,19 @@ public:
         vector<long long> invFact(total + 1);
         invFact[total] = inv;
         for (int i = total; i >= 1; i--) invFact[i - 1] = invFact[i] * i % MOD;
-        // Groups: before the first sick person, after the last, and between each neighbouring pair.
-        vector<int> groups;
-        groups.push_back(sick[0]);
-        groups.push_back(n - 1 - sick.back());
-        for (size_t i = 0; i + 1 < sick.size(); i++) groups.push_back(sick[i + 1] - sick[i] - 1);
+        // Every way to line up the healthy people, allowed or not.
         long long ans = fact[total];
-        for (int g : groups) ans = ans * invFact[g] % MOD;
-        // A group with sick people on both sides: two choices per member after the first.
-        for (size_t i = 0; i + 1 < sick.size(); i++) {
-            int gap = sick[i + 1] - sick[i] - 1;
-            if (gap > 0) ans = ans * pow2[gap - 1] % MOD;
+        int start = 0;
+        // Each sick person closes the group of healthy people before them; n closes the last group.
+        for (size_t i = 0; i <= sick.size(); i++) {
+            int end = i < sick.size() ? sick[i] : n;
+            int size = end - start;
+            long long allowed = 1;
+            // Sick on both sides: two choices for everyone but the last one left.
+            if (start > 0 && end < n && size > 0) allowed = pow2[size - 1];
+            // Of this group's line-ups, keep only the allowed ones.
+            ans = ans * invFact[size] % MOD * allowed % MOD;
+            start = end + 1;
         }
         return (int)ans;
     }
