@@ -1,8 +1,10 @@
-Two expressions are written with lowercase letters as operands, plus signs, minus signs and round brackets. Each letter stands for a number that is not known in advance.
+You are given two expressions, `s1` and `s2`. They are made of lowercase letters, plus signs, minus signs and round brackets. Each letter stands for a number you don't know. The same letter stands for the same number everywhere.
 
-Decide whether the two expressions give the same result for every choice of numbers for the letters. Work out brackets first, as usual. A minus sign in front of a bracket flips the sign of every term inside it, and a minus sign in front of a single letter negates that letter.
+A minus sign in front of a bracket subtracts the value of the whole bracket. An expression or a bracket can also start with a sign, as in `-a+b` or `a-(-b)`.
 
-Return `true` if the two expressions are equivalent, and `false` if they are not. Each call checks one pair of expressions.
+<figure data-figure="question"></figure>
+
+Return `true` if the two expressions give the same result for every choice of numbers, and `false` if they don't.
 
 ## Constraints
 

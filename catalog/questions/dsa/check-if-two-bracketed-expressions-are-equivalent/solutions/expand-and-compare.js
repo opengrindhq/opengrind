@@ -17,7 +17,8 @@ function signature(expr) {
             groups.pop();
             pending = 1;
         } else {
-            totals.set(ch, (totals.get(ch) || 0) + groups[groups.length - 1] * pending);
+            const sign = groups[groups.length - 1] * pending;
+            totals.set(ch, (totals.get(ch) || 0) + sign);
             pending = 1;
         }
     }

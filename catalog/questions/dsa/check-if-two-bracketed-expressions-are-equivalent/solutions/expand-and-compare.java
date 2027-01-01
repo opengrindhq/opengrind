@@ -19,7 +19,8 @@ class Solution {
                 groups.pop();
                 pending = 1;
             } else {
-                totals.merge(ch, groups.peek() * pending, Integer::sum);
+                int sign = groups.peek() * pending;
+                totals.merge(ch, sign, Integer::sum);
                 pending = 1;
             }
         }
