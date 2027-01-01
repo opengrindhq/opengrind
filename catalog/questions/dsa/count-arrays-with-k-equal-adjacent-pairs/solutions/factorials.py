@@ -1,13 +1,18 @@
 def count_good_arrays(n, m, k):
     MOD = 10**9 + 7
-    # ways = (n-1)! / (k! * (n-1-k)!), with the division done by a modular inverse.
-    top = 1
-    for i in range(2, n):
-        top = top * i % MOD
-    bottom = 1
-    for i in range(2, k + 1):
-        bottom = bottom * i % MOD
-    for i in range(2, n - k):
-        bottom = bottom * i % MOD
-    ways = top * pow(bottom, MOD - 2, MOD) % MOD
-    return ways * m % MOD * pow(m - 1, n - 1 - k, MOD) % MOD
+    spots = n - 1
+    changes = spots - k
+    # shapes = spots! / (k! * changes!), with the division done by a modular inverse.
+    orders = 1
+    for placed in range(2, spots + 1):
+        orders = orders * placed % MOD
+    repeats = 1
+    for copy in range(2, k + 1):
+        repeats = repeats * copy % MOD
+    for change in range(2, changes + 1):
+        repeats = repeats * change % MOD
+    undo = pow(repeats, MOD - 2, MOD)
+    shapes = orders * undo % MOD
+    fills = m * pow(m - 1, changes, MOD) % MOD
+    answer = shapes * fills % MOD
+    return answer
