@@ -4,7 +4,8 @@ function alternatingDoublingJumps(arr, start, x) {
     let p = start;
     let goLeft = true;
     while (true) {
-        const target = 2 * a[p];
+        const value = a[p];
+        const target = 2 * value;
         let found = -1;
         if (goLeft) {
             for (let k = p - 1; k >= 0; k--) {
@@ -16,7 +17,8 @@ function alternatingDoublingJumps(arr, start, x) {
             }
         }
         if (found < 0) return a;
-        a[p] += x;
+        const raised = value + x;
+        a[p] = raised;
         p = found;
         goLeft = !goLeft;
     }

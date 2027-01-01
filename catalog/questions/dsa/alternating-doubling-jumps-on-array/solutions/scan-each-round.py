@@ -4,7 +4,8 @@ def alternating_doubling_jumps(arr: list[int], start: int, x: int) -> list[int]:
     p = start
     go_left = True
     while True:
-        target = 2 * a[p]
+        value = a[p]
+        target = 2 * value
         found = -1
         if go_left:
             for k in range(p - 1, -1, -1):
@@ -18,6 +19,7 @@ def alternating_doubling_jumps(arr: list[int], start: int, x: int) -> list[int]:
                     break
         if found < 0:
             return a
-        a[p] += x
+        raised = value + x
+        a[p] = raised
         p = found
         go_left = not go_left
