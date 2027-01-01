@@ -18,15 +18,18 @@ class Solution {
             if (isPrime[k]) allowed = new int[]{2, 3, 5, 7};
             else if (k == 1) allowed = new int[]{1, 4, 6, 8, 9};
             else allowed = new int[]{0, 1, 4, 6, 8, 9};
-            long[] nxt = new long[e];
-            for (int r = 0; r < e; r++) {
-                if (ways[r] == 0) continue;
-                for (int c : allowed) {
-                    int nr = (r * 10 + c) % e;
-                    nxt[nr] = (nxt[nr] + ways[r]) % MOD;
-                }
+            long[] before = ways;
+            ways = new long[e];
+            // Only a remainder some prefix leaves has anything to extend.
+            List<Integer> reached = new ArrayList<>();
+            for (int r = 0; r < e; r++)
+                if (before[r] > 0) reached.add(r);
+            for (int r : reached) {
+                // The new remainder each digit leads to.
+                int[] landed = new int[allowed.length];
+                for (int i = 0; i < allowed.length; i++) landed[i] = (r * 10 + allowed[i]) % e;
+                for (int nr : landed) ways[nr] = (ways[nr] + before[r]) % MOD;
             }
-            ways = nxt;
         }
         return (int) (ways[f] % MOD);
     }

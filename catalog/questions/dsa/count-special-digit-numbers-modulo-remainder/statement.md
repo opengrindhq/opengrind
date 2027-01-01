@@ -1,12 +1,16 @@
-Count the `d`-digit numbers that follow a fixed pattern of allowed digits and whose remainder is exactly `f` when divided by `e`.
+Count the `d`-digit numbers that use only the digits allowed at each position and leave remainder `f` when divided by `e`.
 
-Positions run from `1` (the leftmost digit) to `d`. Position `k` is called prime when `k` is a prime number, so position 1 is not prime. The rules are:
+Positions run from `1` (the leftmost digit) to `d`. The digits allowed depend on whether the position itself is a prime number:
 
-- A prime position takes a digit from `2`, `3`, `5` or `7`.
-- Any other position takes a digit from `0`, `1`, `4`, `6`, `8` or `9`.
+- A prime position (2, 3, 5, 7, 11, ...) takes `2`, `3`, `5` or `7`.
+- Any other position takes `0`, `1`, `4`, `6`, `8` or `9`. Position 1 is one of these, because 1 is not prime.
 - The first digit can't be `0`.
 
-A number's value is its digits read as one decimal number. Return the count of numbers that meet the pattern and have remainder `f` when divided by `e`, reduced modulo `10^9 + 7`.
+Return the count modulo `10^9 + 7`. If no number fits, return `0`.
+
+The picture shows the third example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
