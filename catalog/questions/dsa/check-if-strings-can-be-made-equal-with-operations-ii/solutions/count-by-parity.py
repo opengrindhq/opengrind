@@ -1,7 +1,7 @@
 def check_strings(s1: str, s2: str) -> bool:
     balance = [[0] * 26, [0] * 26]
-    for i, (a, b) in enumerate(zip(s1, s2)):
-        group = balance[i % 2]
-        group[ord(a) - 97] += 1
-        group[ord(b) - 97] -= 1
-    return all(count == 0 for group in balance for count in group)
+    for i in range(len(s1)):
+        group = i % 2
+        balance[group][ord(s1[i]) - 97] += 1
+        balance[group][ord(s2[i]) - 97] -= 1
+    return all(count == 0 for counts in balance for count in counts)
