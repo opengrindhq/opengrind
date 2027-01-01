@@ -3,59 +3,61 @@ class Solution {
         long inf = Long.MAX_VALUE / 4;
         int maxNodes = 1;
         for (String word : words) maxNodes += word.length();
-        int[][] nxt = new int[maxNodes][26];
-        for (int[] row : nxt) Arrays.fill(row, -1);
+        // Prefix tree of the words. cost[node] is the cheapest word ending exactly there, depth[node] its length.
+        List<Map<Character, Integer>> children = new ArrayList<>();
+        children.add(new HashMap<>());
+        int[] parent = new int[maxNodes];
+        char[] letter = new char[maxNodes];
         long[] cost = new long[maxNodes];
         Arrays.fill(cost, inf);
         int[] depth = new int[maxNodes];
-        int size = 1;
         for (int w = 0; w < words.length; w++) {
             int node = 0;
-            for (char ch : words[w].toCharArray()) {
-                int k = ch - 'a';
-                if (nxt[node][k] < 0) {
-                    nxt[node][k] = size;
-                    depth[size] = depth[node] + 1;
-                    size++;
+            for (int p = 0; p < words[w].length(); p++) {
+                char ch = words[w].charAt(p);
+                if (!children.get(node).containsKey(ch)) {
+                    int made = children.size();
+                    children.get(node).put(ch, made);
+                    children.add(new HashMap<>());
+                    parent[made] = node;
+                    letter[made] = ch;
+                    depth[made] = depth[node] + 1;
                 }
-                node = nxt[node][k];
+                node = children.get(node).get(ch);
             }
-            if (costs[w] < cost[node]) cost[node] = costs[w];
+            cost[node] = Math.min(cost[node], costs[w]);
         }
 
-        int[] fail = new int[size];
-        int[] out = new int[size];
-        int[] queue = new int[size];
-        int head = 0, tail = 0;
-        for (int k = 0; k < 26; k++) {
-            if (nxt[0][k] < 0) nxt[0][k] = 0;
-            else queue[tail++] = nxt[0][k];
-        }
-        while (head < tail) {
-            int node = queue[head++];
-            out[node] = cost[node] < inf ? node : out[fail[node]];
-            for (int k = 0; k < 26; k++) {
-                int v = nxt[node][k];
-                if (v < 0) {
-                    nxt[node][k] = nxt[fail[node]][k];
-                } else {
-                    fail[v] = nxt[fail[node]][k];
-                    queue[tail++] = v;
-                }
+        // Failure links: fail[node] is the longest proper suffix of the node's text that is also a node. out[node] is
+        // the nearest node on its chain of links (itself included) that ends a word, or 0 if none.
+        int[] fail = new int[children.size()];
+        int[] out = new int[children.size()];
+        List<Integer> queue = new ArrayList<>(children.get(0).values());
+        for (int head = 0; head < queue.size(); head++) {
+            int node = queue.get(head);
+            if (parent[node] != 0) {
+                int link = fail[parent[node]];
+                while (link != 0 && !children.get(link).containsKey(letter[node])) link = fail[link];
+                fail[node] = children.get(link).getOrDefault(letter[node], 0);
             }
+            out[node] = cost[node] < inf ? node : out[fail[node]];
+            queue.addAll(children.get(node).values());
         }
 
         int n = target.length();
-        long[] best = new long[n + 1];
+        long[] best = new long[n + 1]; // best[i] is the cheapest cost of building the first i letters
         Arrays.fill(best, inf);
         best[0] = 0;
         int state = 0;
-        for (int i = 0; i < n; i++) {
-            state = nxt[state][target.charAt(i) - 'a'];
+        for (int end = 1; end <= n; end++) {
+            char ch = target.charAt(end - 1);
+            while (state != 0 && !children.get(state).containsKey(ch)) state = fail[state];
+            state = children.get(state).getOrDefault(ch, 0);
             // Every word ending here is on this chain, and no two have the same length.
-            for (int node = out[state]; node != 0; node = out[fail[node]]) {
-                long cand = best[i + 1 - depth[node]] + cost[node];
-                if (cand < best[i + 1]) best[i + 1] = cand;
+            for (int match = out[state]; match != 0; match = out[fail[match]]) {
+                int start = end - depth[match];
+                long total = best[start] + cost[match];
+                if (total < best[end]) best[end] = total;
             }
         }
         return best[n] >= inf ? -1 : (int) best[n];
