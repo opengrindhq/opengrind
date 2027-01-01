@@ -18,10 +18,11 @@ A paint changes one cell, so only the pairs that include that cell can change, t
 8. Show `kept-count`, then step through it. Before each step, ask how many matches are lost and how many are gained.
 9. How far can one paint make the count fall? Find the step where that happens.
 10. What happens when a cell gets the color it already has?
+11. What goes wrong if you only ever add matches? Show `never-removed`, then step through it.
 
 ## Traps
 
-- **Adding new matches but never taking off the old ones.** Ask: "This cell matched its neighbour before. Does it still?" Let them run `recolor-trap`, or show `never-removed`.
+- **Adding new matches but never taking off the old ones.** Ask: "This cell matched its neighbour before. Does it still?" Let them run `recolor-trap`.
 - **Counting the old matches after the paint.** The old color is already gone, so the two counts are always equal. Let them run `run-of-threes`.
 - **Counting two uncolored cells as a match.** Ask what an empty row should give. Let them run `uncolored-neighbours`.
 - **Looking past the ends of the row.** In Python, index minus one reads the last cell. Let them run `first-pair-forms`.
