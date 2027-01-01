@@ -46,8 +46,10 @@ function placedCoins(edges, cost) {
         }
         const hi = top[v];
         const lo = low[v];
-        const productTop = cost[hi[0]] * cost[hi[1]] * cost[hi[2]];
-        const productMixed = cost[hi[2]] * cost[lo[0]] * cost[lo[1]];
+        const [third, second, largest] = hi.map((x) => cost[x]);
+        const [smallest, nextSmallest] = lo.map((x) => cost[x]);
+        const productTop = largest * second * third;
+        const productMixed = largest * smallest * nextSmallest;
         coins.push(Math.max(0, productTop, productMixed));
     }
     return coins;

@@ -37,7 +37,9 @@ def placed_coins(edges: list[list[int]], cost: list[int]) -> list[int]:
             continue
         hi = top[v]
         lo = low[v]
-        product_top = cost[hi[0]] * cost[hi[1]] * cost[hi[2]]
-        product_mixed = cost[hi[2]] * cost[lo[0]] * cost[lo[1]]
+        third, second, largest = cost[hi[0]], cost[hi[1]], cost[hi[2]]
+        smallest, next_smallest = cost[lo[0]], cost[lo[1]]
+        product_top = largest * second * third
+        product_mixed = largest * smallest * next_smallest
         coins.append(max(product_top, product_mixed, 0))
     return coins

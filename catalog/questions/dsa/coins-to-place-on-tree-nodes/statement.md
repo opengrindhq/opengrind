@@ -1,13 +1,15 @@
-You get an undirected tree with `n` nodes, numbered from `0` to `n - 1`. The tree is rooted at node `0`. `edges` lists the `n - 1` tree edges as pairs `[a, b]`, and `cost[i]` is the value of node `i`.
+You are given a tree of `n` nodes, numbered from 0 to `n - 1`, with node 0 as the root. Each entry `[a, b]` of `edges` is a link between nodes `a` and `b`, in either order. Node `i` has the integer cost `cost[i]`, which can be negative. Several nodes may have the same cost.
 
-The subtree of a node is that node together with every node below it, when the tree is rooted at `0`.
+The subtree of a node is the node itself together with every node below it.
 
-Each node gets coins based on its subtree:
+Give each node a number of coins, decided by its subtree:
 
 - If the subtree has fewer than 3 nodes, the node gets 1 coin.
-- Otherwise the node gets the largest product of the costs of 3 different nodes in its subtree. If that largest product is negative, the node gets 0 coins.
+- Otherwise, pick 3 different nodes of the subtree so that the product of their costs is as large as possible. The node gets that product as its coins, or 0 coins if the product is negative.
 
-Return a list `coins` of length `n`, where `coins[i]` is the number of coins at node `i`.
+<figure data-figure="question"></figure>
+
+Return a list `coins` of length `n`, where `coins[i]` is the number of coins node `i` gets.
 
 ## Constraints
 
@@ -16,5 +18,5 @@ Return a list `coins` of length `n`, where `coins[i]` is the number of coins at 
 - `edges[i].length == 2`
 - `0 <= edges[i][0], edges[i][1] < n`
 - `cost.length == n`
-- `1 <= absolute value of cost[i] <= 10^4`
+- `-10^4 <= cost[i] <= 10^4`
 - The edges form a tree.

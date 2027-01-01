@@ -54,8 +54,10 @@ class Solution {
             }
             List<Integer> hi = top[v];
             List<Integer> lo = low[v];
-            long productTop = (long) cost[hi.get(0)] * cost[hi.get(1)] * cost[hi.get(2)];
-            long productMixed = (long) cost[hi.get(2)] * cost[lo.get(0)] * cost[lo.get(1)];
+            long third = cost[hi.get(0)], second = cost[hi.get(1)], largest = cost[hi.get(2)];
+            long smallest = cost[lo.get(0)], nextSmallest = cost[lo.get(1)];
+            long productTop = largest * second * third;
+            long productMixed = largest * smallest * nextSmallest;
             coins[v] = Math.max(0, Math.max(productTop, productMixed));
         }
         return coins;
