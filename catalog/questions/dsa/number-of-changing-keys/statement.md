@@ -1,8 +1,12 @@
-You get a 0-indexed string `s` that a user typed. The user switches keys when a letter is typed on a different key from the letter typed just before it. Typing a capital letter and then the small letter of the same letter uses the same key, so that is not a switch. Only a change from one letter to a different letter counts.
+You get a string `s`, the letters a user typed, in order. A small letter and its capital are typed with the same key, so `x` and `X` share a key. Keys such as Shift and Caps Lock don't count.
 
-Return the number of times the user switched keys.
+The user switches keys when a letter is on a different key from the letter typed just before it. Return the number of switches.
+
+<figure data-figure="question"></figure>
+
+The first letter has no letter before it, so it is never a switch. A string of one letter gives `0`.
 
 ## Constraints
 
 - `1 <= s.length <= 100`
-- `s` consists only of upper case and lower case English letters
+- `s` has only uppercase and lowercase English letters

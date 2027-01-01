@@ -2,7 +2,9 @@ class Solution {
     public int countKeyChanges(String s) {
         int changes = 0;
         for (int i = 1; i < s.length(); i++) {
-            if (Character.toLowerCase(s.charAt(i)) != Character.toLowerCase(s.charAt(i - 1))) changes++;
+            char before = Character.toLowerCase(s.charAt(i - 1));
+            char key = Character.toLowerCase(s.charAt(i));
+            if (key != before) changes++;
         }
         return changes;
     }
