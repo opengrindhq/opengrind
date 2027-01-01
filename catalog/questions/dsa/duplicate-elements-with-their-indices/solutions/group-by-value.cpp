@@ -10,10 +10,10 @@ public:
             positions[nums[i]].push_back(i);
         }
         vector<vector<int>> rows;
-        for (auto& entry : positions) {
-            if (entry.second.size() > 1) {
-                vector<int> row = {entry.first};
-                row.insert(row.end(), entry.second.begin(), entry.second.end());
+        for (auto& [key, spots] : positions) {
+            if (spots.size() > 1) {
+                vector<int> row = {key};
+                row.insert(row.end(), spots.begin(), spots.end());
                 rows.push_back(row);
             }
         }

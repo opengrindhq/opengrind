@@ -5,11 +5,12 @@ class Solution {
             positions.computeIfAbsent(nums[i], k -> new ArrayList<>()).add(i);
         }
         List<List<Integer>> rows = new ArrayList<>();
-        for (Map.Entry<Integer, List<Integer>> entry : positions.entrySet()) {
-            if (entry.getValue().size() > 1) {
+        for (int key : positions.keySet()) {
+            List<Integer> spots = positions.get(key);
+            if (spots.size() > 1) {
                 List<Integer> row = new ArrayList<>();
-                row.add(entry.getKey());
-                row.addAll(entry.getValue());
+                row.add(key);
+                row.addAll(spots);
                 rows.add(row);
             }
         }

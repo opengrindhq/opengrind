@@ -1,9 +1,11 @@
 def group_duplicate_indices(nums: list[int]) -> list[list[int]]:
     positions = {}
     for i, value in enumerate(nums):
-        positions.setdefault(value, []).append(i)
+        spots = positions.setdefault(value, [])
+        spots.append(i)
     rows = []
-    for value in sorted(positions):
-        if len(positions[value]) > 1:
-            rows.append([value] + positions[value])
+    for key in sorted(positions):
+        spots = positions[key]
+        if len(spots) > 1:
+            rows.append([key] + spots)
     return rows
