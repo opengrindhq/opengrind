@@ -11,19 +11,20 @@ function numberOfSubstrings(s) {
     const m = zerosAt.length;
     zerosAt.push(n); // sentinel, so the zero after the last one is always there
     let total = 0;
-    let zerosBefore = 0; // index in zerosAt of the first zero at or after the start
+    let k = 0; // index in zerosAt of the first zero at or after the start
     for (let start = 0; start < n; start++) {
-        const k = zerosBefore;
-        total += zerosAt[k] - start; // substrings with no zeros always count
-        for (let z = 1; k + z - 1 < m; z++) {
-            // With z zeros, the substring needs at least z * z ones, so its end is at least this far on.
-            const need = start + z * z + z - 1;
-            if (need > n - 1) break;
-            const lo = Math.max(zerosAt[k + z - 1], need);
-            const hi = zerosAt[k + z] - 1;
-            if (lo <= hi) total += hi - lo + 1;
+        const room = n - start; // characters from the start to the end of s
+        for (let z = 0; k + z <= m; z++) {
+            const reach = z === 0 ? start : zerosAt[k + z - 1]; // first end that gives z zeros
+            const shortest = z + z * z; // z zeros, and the z * z ones they need
+            const enough = start + shortest - 1; // first end that makes it long enough
+            const first = Math.max(reach, enough);
+            if (shortest > room) break; // more zeros need an even longer substring
+            const last = zerosAt[k + z] - 1; // the next zero ends this group
+            const found = Math.max(0, last - first + 1);
+            total += found;
         }
-        if (s[start] === '0') zerosBefore++;
+        if (s[start] === '0') k++;
     }
     return total;
 }
