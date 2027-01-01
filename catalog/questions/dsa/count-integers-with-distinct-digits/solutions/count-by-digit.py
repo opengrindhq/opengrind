@@ -2,24 +2,29 @@ def count_distinct_digit_numbers(n: int) -> int:
     digits = str(n)
     length = len(digits)
 
-    def arrangements(available: int, places: int) -> int:
+    def arrangements(unused: int, places: int) -> int:
         ways = 1
         for step in range(places):
-            if available - step <= 0:
+            if unused - step <= 0:
                 return 0
-            ways *= available - step
+            ways *= unused - step
         return ways
 
     total = 0
     for size in range(1, length):
-        total += 9 * arrangements(9, size - 1)
+        ways = arrangements(9, size - 1)
+        block = 9 * ways
+        total += block
     used = set()
-    for pos, ch in enumerate(digits):
-        current = int(ch)
+    for pos in range(length):
+        current = int(digits[pos])
         low = 1 if pos == 0 else 0
-        for digit in range(low, current):
-            if digit not in used:
-                total += arrangements(10 - len(used) - 1, length - pos - 1)
+        smaller = [digit for digit in range(low, current) if digit not in used]
+        choices = len(smaller)
+        places = length - pos - 1
+        ways = arrangements(9 - pos, places)
+        block = choices * ways
+        total += block
         if current in used:
             return total
         used.add(current)
