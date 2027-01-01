@@ -7,7 +7,8 @@ def count_distinct_integers(nums: list[int]) -> int:
         reversed_x = 0
         while rest > 0:
             digit = rest % 10
-            reversed_x = reversed_x * 10 + digit
+            shifted = reversed_x * 10  # make room for one more digit
+            reversed_x = shifted + digit
             rest //= 10
         seen.add(reversed_x)
     return len(seen)

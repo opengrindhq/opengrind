@@ -9,7 +9,8 @@ function countDistinctIntegers(nums) {
         let reversedX = 0;
         while (rest > 0) {
             const digit = rest % 10;
-            reversedX = reversedX * 10 + digit;
+            const shifted = reversedX * 10; // make room for one more digit
+            reversedX = shifted + digit;
             rest = Math.floor(rest / 10);
         }
         full.push(reversedX);

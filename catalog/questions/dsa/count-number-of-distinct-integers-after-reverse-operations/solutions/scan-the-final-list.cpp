@@ -10,7 +10,8 @@ public:
             int reversedX = 0;
             while (rest > 0) {
                 int digit = rest % 10;
-                reversedX = reversedX * 10 + digit;
+                int shifted = reversedX * 10; // make room for one more digit
+                reversedX = shifted + digit;
                 rest /= 10;
             }
             full.push_back(reversedX);
