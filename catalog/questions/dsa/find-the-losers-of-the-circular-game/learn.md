@@ -23,7 +23,7 @@ Whole laps of the circle change nothing, so the remainder by `n` turns any throw
 - **Playing on after the second catch.** Ask what happens in the real game once a friend catches the ball again. Let them run `ten-friends-step-one`.
 - **Taking the remainder of friend numbers that start at 1.** Ask which friend gets the number 0. Let them run `example-2`.
 - **Not marking friend 1 at the start.** Ask who has had the ball before the first throw. Let them run `ten-friends-step-one`.
-- **Throwing `k` places every round.** Ask how far the ball goes in round 2. Let them run `example-2`.
+- **Throwing the same distance every round.** Ask how far the ball goes in round 2. Let them run `example-2`.
 - **Ending the game when the ball flies past someone who had it.** Ask who catches a throw. Let them run `example-2`.
 
 ## Prerequisites
