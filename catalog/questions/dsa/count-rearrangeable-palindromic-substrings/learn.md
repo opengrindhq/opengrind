@@ -27,8 +27,8 @@ A palindrome has one middle place, so at most one letter may appear an odd numbe
 - **Leaving out the empty start.** Ask what comes before a substring that starts at the first letter. Let them run `one-letter`.
 - **Stopping one letter short of z.** Ask which bit z has, and whether the loop reaches it. Let them run `xyz-trap`.
 - **Counting the current set before looking up.** Ask which substring starts and ends at the same point. Let them run `two-different`.
-- **Remembering that a set came up, but not how often.** Ask how many fronts of `abbc` have only `a` odd. Let them run `example-4`.
-- **Stopping at the first failure when checking every substring.** Ask what another `b` does to `ab`. Let them run `example-4`.
+- **Remembering that a set came up, but not how often.** Ask how many fronts of the fourth example have only the letter a odd. Let them run `example-4`.
+- **Stopping at the first failure when checking every substring.** Ask what a second b does to the piece ab. Let them run `example-4`.
 
 ## Prerequisites
 
