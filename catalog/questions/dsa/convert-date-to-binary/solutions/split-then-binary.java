@@ -1,13 +1,19 @@
 class Solution {
     public String convertDateToBinary(String date) {
-        String[] parts = date.split("-");
-        StringBuilder out = new StringBuilder();
-        for (int i = 0; i < parts.length; i++) {
-            if (i > 0) {
-                out.append('-');
+        StringBuilder answer = new StringBuilder();
+        for (String part : date.split("-")) {
+            int rest = Integer.parseInt(part);
+            StringBuilder digits = new StringBuilder();  // the last digit comes first
+            while (rest > 0) {
+                int bit = rest % 2;  // 1 when one is left over after making pairs
+                digits.append(bit);
+                rest /= 2;  // the pairs, to be paired in their turn
             }
-            out.append(Integer.toBinaryString(Integer.parseInt(parts[i])));
+            if (answer.length() > 0) {
+                answer.append('-');
+            }
+            answer.append(digits.reverse());
         }
-        return out.toString();
+        return answer.toString();
     }
 }
