@@ -16,7 +16,7 @@ The picture below uses `k = 7`, the test `seven-trap`. Watch the adds fall as th
 
 <figure data-figure="every-count"></figure>
 
-Two, three and four elements all cost 4. Longer arrays still need elements of 2, so they pay for copies and save no adds.
+Two, three and four elements all cost 4. Five and six elements still need elements of 2, so they pay for more copies and save no adds. Seven elements need no adds, but six copies.
 
 Round the value up, never down. For `k = 7`, two elements of 3 cost only 3 operations, but they sum to 6.
 
