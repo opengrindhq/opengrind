@@ -3,7 +3,8 @@ class Solution {
         int best = 0;
         int run = 0;
         for (int i = 0; i < s.length(); i++) {
-            if (i > 0 && s.charAt(i) - s.charAt(i - 1) == 1) {
+            int step = i > 0 ? s.charAt(i) - s.charAt(i - 1) : 0; // the first letter has none before it
+            if (step == 1) {
                 run++;
             } else {
                 run = 1;
