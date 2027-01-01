@@ -1,2 +1,6 @@
 def ascii_to_string(codes: list[int]) -> str:
-    return ''.join(chr(code) for code in codes)
+    pieces = []
+    for i, code in enumerate(codes):
+        ch = chr(code)
+        pieces.append(ch)
+    return ''.join(pieces)
