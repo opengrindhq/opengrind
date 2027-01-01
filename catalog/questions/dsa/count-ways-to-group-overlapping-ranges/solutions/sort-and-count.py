@@ -1,9 +1,10 @@
 def count_ways(ranges: list[list[int]]) -> int:
     MOD = 10**9 + 7
-    clusters = 0
+    ordered = sorted(ranges)
+    ways = 1
     reach = -1  # the largest end seen in the current cluster
-    for start, end in sorted(ranges):
+    for start, end in ordered:
         if start > reach:
-            clusters += 1
+            ways = ways * 2 % MOD
         reach = max(reach, end)
-    return pow(2, clusters, MOD)
+    return ways

@@ -1,13 +1,10 @@
 Each range `[start, end]` covers every whole number from `start` to `end`, both included. You are given a list `ranges` of these ranges.
 
-Split the ranges into a first group and a second group, where either group may be empty, so that:
+Put every range into exactly one of two groups, a first group and a second group. Either group may be empty. Two ranges that share at least one whole number must be in the same group. For example, `[1, 3]` and `[3, 5]` share 3, but `[1, 3]` and `[4, 5]` share nothing.
 
-- every range is in exactly one group
-- any two ranges that share at least one whole number are in the same group
+<figure data-figure="question"></figure>
 
-Two ranges share a number when some whole number lies in both. For example, `[1, 3]` and `[3, 5]` share 3, but `[1, 3]` and `[4, 5]` do not.
-
-Return how many ways you can do this. Ranges are told apart by their place in the list, so equal ranges count as separate ranges, and swapping the two groups gives a different way. The answer can be huge, so return it modulo `10^9 + 7`.
+Return the number of ways to do this. Equal ranges at different places in the list count as separate ranges. Swapping the two groups gives a different way. The count can be huge, so return it modulo `10^9 + 7`.
 
 ## Constraints
 
