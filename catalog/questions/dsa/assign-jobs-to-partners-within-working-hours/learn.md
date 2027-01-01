@@ -4,7 +4,7 @@ Work out the answer for every possible question once, when there are few of them
 
 ## Key insight
 
-A job is only a start hour and an end hour, so there are 300 different jobs at most. Anyone who covers a longer job around this one covers this one too, so each answer comes from its two longer neighbours.
+A job is only a start hour and an end hour, so there are 300 different jobs at most. Anyone who covers a longer job around this one covers this one too, so each answer is the lowest of the partner with exactly those hours and its two longer neighbours'.
 
 ## Questions that lead there
 
