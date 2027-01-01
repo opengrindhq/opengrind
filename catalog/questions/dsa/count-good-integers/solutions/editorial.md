@@ -30,7 +30,7 @@ In general, take the factorial of the number of digits. Then divide by the facto
 
 Some of those orders start with 0. Fix one 0 in front, and the other digits 0, 9, 9 can take any order: 6 ÷ 2 = 3 ways. So this set makes 6 − 3 = 3 numbers.
 
-The picture below runs the same example. Each palindrome sits in its outer digit's column and its inner digit's row.
+The picture below runs the same example. The grid holds every first half, so the cell `18` stands for `1881`. The top row is faded because a first half can't start with 0. Of the other 90 halves, only 10 make a palindrome divisible by 9.
 
 <figure data-figure="digit-sets"></figure>
 

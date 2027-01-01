@@ -22,7 +22,7 @@ Whether a number is good depends only on its digits, not their order. So each di
 
 - **Counting orders that start with 0.** Ask whether 011 has three digits. Let them run `zero-digit-trap`.
 - **Counting the same digits twice.** Ask which digits 1881 and 8118 use. Let them run `four-by-nine`.
-- **Writing the middle digit twice.** With an odd `n`, the first half includes the middle digit, which has no mirror. Let them run `example-2`: building `1771` in place of `171` changes the answer.
+- **Writing the middle digit twice.** With an odd length, the first half includes the middle digit, which has no mirror. Let them run `example-2`: building 1771 in place of 171 changes the answer.
 
 ## Prerequisites
 
