@@ -13,7 +13,9 @@ function countTriples(strings) {
     let total = 0;
     for (let i = 0; i < 5; i++)
         for (let j = i + 1; j < 5; j++)
-            for (let k = j + 1; k < 5; k++)
-                total += counts[i] * counts[j] * counts[k];
+            for (let k = j + 1; k < 5; k++) {
+                const ways = counts[i] * counts[j] * counts[k];
+                total += ways;
+            }
     return total;
 }
