@@ -1,28 +1,34 @@
 class Solution {
     public int countDigitTimes(int low, int high, int digit, int times) {
-        return (int) (countUpTo(high, digit, times) - countUpTo(low - 1, digit, times));
+        long upToHigh = countUpTo(high, digit, times);
+        long belowLow = countUpTo(low - 1, digit, times);
+        return (int) (upToHigh - belowLow);
     }
 
-    private long countUpTo(int n, int digit, int times) {
-        String s = Integer.toString(n);
-        long[] memo = new long[(s.length() + 1) * (times + 1) * 4];
+    private long countUpTo(int limit, int digit, int times) {
+        String s = Integer.toString(limit);
+        long[] memo = new long[s.length() * (times + 1) * 4];
         Arrays.fill(memo, -1L);
-        return go(s, 0, 0, true, false, digit, times, memo);
+        return go(s, 0, 0, false, true, digit, times, memo);
     }
 
-    private long go(String s, int pos, int seen, boolean tight, boolean started, int digit, int times, long[] memo) {
-        if (seen > times) return 0;
-        if (pos == s.length()) return (started && seen == times) ? 1 : 0;
-        int idx = ((pos * (times + 1) + seen) * 2 + (tight ? 1 : 0)) * 2 + (started ? 1 : 0);
-        if (memo[idx] >= 0) return memo[idx];
-        int limit = tight ? s.charAt(pos) - '0' : 9;
-        long total = 0;
-        for (int d = 0; d <= limit; d++) {
-            boolean nextTight = tight && d == limit;
-            if (!started && d == 0) total += go(s, pos + 1, seen, nextTight, false, digit, times, memo);
-            else total += go(s, pos + 1, seen + (d == digit ? 1 : 0), nextTight, true, digit, times, memo);
+    // How many ways the places from pos on can finish a matching number.
+    // used: copies of digit so far. begun: a non-zero digit has appeared.
+    // tight: the digits so far are still the same as the limit's.
+    private long go(String s, int pos, int used, boolean begun, boolean tight, int digit, int times, long[] memo) {
+        if (used > times) return 0;
+        if (pos == s.length()) return (begun && used == times) ? 1 : 0;
+        int key = ((pos * (times + 1) + used) * 2 + (begun ? 1 : 0)) * 2 + (tight ? 1 : 0);
+        if (memo[key] >= 0) return memo[key];
+        int top = tight ? s.charAt(pos) - '0' : 9;
+        long ways = 0;
+        for (int d = 0; d <= top; d++) {
+            // A 0 before the number has begun is not one of its digits, so it is never a copy.
+            boolean nextBegun = begun || d > 0;
+            int nextUsed = used + (d == digit && nextBegun ? 1 : 0);
+            ways += go(s, pos + 1, nextUsed, nextBegun, tight && d == top, digit, times, memo);
         }
-        memo[idx] = total;
-        return total;
+        memo[key] = ways;
+        return ways;
     }
 }
