@@ -10,4 +10,9 @@ def good_days_to_rob_bank(security: list[int], time: int) -> list[int]:
     for i in range(n - 2, -1, -1):
         if security[i] <= security[i + 1]:
             rising[i] = rising[i + 1] + 1
-    return [i for i in range(n) if falling[i] >= time and rising[i] >= time]
+    # A day is good when both counts reach time. A count never reaches past the edge, so room is checked too.
+    days = []
+    for i in range(n):
+        if falling[i] >= time and rising[i] >= time:
+            days.append(i)
+    return days
