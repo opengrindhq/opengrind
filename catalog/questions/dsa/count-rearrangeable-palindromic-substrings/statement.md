@@ -1,8 +1,10 @@
-Given a string `text` made only of lowercase letters, count the substrings that can be rearranged into a palindrome.
+A palindrome reads the same forwards and backwards, like `bab`.
 
-A substring is a run of consecutive letters of `text`. Two substrings that sit at different positions count separately, even when they spell the same letters.
+Given a string `text` of lowercase letters, return how many of its substrings can be rearranged into a palindrome.
 
-Return the number of substrings whose letters can be rearranged into a palindrome.
+A substring is one or more consecutive letters of `text`. If the same letters appear at two places, count each place.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
