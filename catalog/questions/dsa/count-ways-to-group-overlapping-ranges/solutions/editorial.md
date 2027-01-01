@@ -6,7 +6,7 @@ Two ranges that share a whole number must stay together. So must ranges joined b
 
 To find a cluster, start from any range that has none. Check it against every range and add the ones that share a whole number. Then do the same from each range you added. When nothing new turns up, the cluster is complete.
 
-The picture below does this on `[[7, 9], [2, 3], [12, 13], [5, 6], [1, 5], [8, 10]]`. Watch range 3 join range 1 through range 4.
+The picture below does this on `[[7, 9], [2, 3], [12, 12], [5, 6], [1, 5], [8, 10]]`. Watch range 3 join range 1 through range 4.
 
 <figure data-figure="spread"></figure>
 
