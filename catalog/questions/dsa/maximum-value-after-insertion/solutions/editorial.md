@@ -16,7 +16,7 @@ There are about `n` spots, and each result takes O(n) to build and compare. That
 
 ## Insert before the first worse digit
 
-Look at two rows of that grid that lie next to each other. They differ in only one place. There, one row has the new digit and the other has the digit it was put in front of. So one comparison settles which row is better, and we never need to build them.
+Look at two rows of that grid that lie next to each other. All that changes is that the new digit and one old digit swap places. So the left one of those two places settles which row is better, and we never need to build them.
 
 Take a positive number first, and read its digits from the left:
 
