@@ -35,7 +35,7 @@ Nothing is written at the start. That is one empty start with value 0, so box 0 
 Two slips break this:
 
 - **Letting position 1 take 0.** With `d = 1, e = 1, f = 0` that returns 6. The answer is 5.
-- **Adding into the row you are reading.** A count that just arrived would be extended again at the same position. On the third example, keep the old row apart from the new one.
+- **Adding into the row you are reading.** A count that just arrived would be extended again at the same position. So keep the old row apart from the new one. The third example catches this slip.
 
 To tell which positions are prime, mark them once before the loop with a sieve, which crosses out the multiples of each prime. Reduce each count modulo `10^9 + 7` as you add.
 
