@@ -11,9 +11,9 @@ def count_gp(nums: list[int], ratio: int) -> int:
         right[x] -= 1
         made = 0
         rest = x % ratio
+        last = x * ratio
         if rest == 0:
             first = x // ratio
-            last = x * ratio
             before = left[first]
             after = right[last]
             made = before * after

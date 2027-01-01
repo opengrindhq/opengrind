@@ -13,9 +13,9 @@ public:
             right[x]--;
             long long made = 0;
             int rest = x % ratio;
+            long long last = (long long)x * ratio;
             if (rest == 0) {
                 long long first = x / ratio;
-                long long last = (long long)x * ratio;
                 long long before = left.count(first) ? left[first] : 0;
                 long long after = right.count(last) ? right[last] : 0;
                 made = before * after;

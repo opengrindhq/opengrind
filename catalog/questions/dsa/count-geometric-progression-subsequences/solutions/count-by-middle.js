@@ -8,9 +8,9 @@ function countGp(nums, ratio) {
         right.set(x, right.get(x) - 1);
         let made = 0;
         const rest = x % ratio;
+        const last = x * ratio;
         if (rest === 0) {
             const first = x / ratio;
-            const last = x * ratio;
             const before = left.get(first) || 0;
             const after = right.get(last) || 0;
             made = before * after;
