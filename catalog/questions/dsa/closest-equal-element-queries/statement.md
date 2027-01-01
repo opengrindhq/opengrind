@@ -2,7 +2,9 @@
 
 You are also given `queries`, a list of indices into `nums`. For each query index `q`, find the smallest distance from `q` to another index `j` where `nums[j] == nums[q]`. If no other index holds that value, the answer for that query is -1.
 
-Return one answer per query, in the same order as `queries`.
+<figure data-figure="question"></figure>
+
+Return one answer per query, in the same order as `queries`. The same index may be asked more than once.
 
 ## Constraints
 
