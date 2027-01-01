@@ -8,7 +8,7 @@ So the simplest way is to try every set of workers who could get the pills. The 
 
 <figure data-figure="every-pill-choice"></figure>
 
-It is correct, because no way of giving out the pills is skipped. Pills left unused never help, so we only try sets that use them all.
+It is correct, because no way of giving out the pills is skipped. Holding a pill back never helps, so we only try sets that use them all.
 
 With `m` workers there are `2^m` sets to go through, and each one tried sorts the workers again. That is O(n log n + 2^m × m log m) time and O(n + m) space. Fifty thousand workers are far out of reach.
 
