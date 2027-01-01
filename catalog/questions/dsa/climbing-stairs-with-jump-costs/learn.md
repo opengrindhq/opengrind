@@ -16,7 +16,7 @@ A long jump may only start from the ground or from a stair reached by a 1-step j
 6. What did the number for stair 2 leave out?
 7. How many numbers for each stair would be enough, and what does each one mean?
 8. Which of them may a 1-step jump start from? Which may a long jump start from?
-9. Show `two-costs`, then step through it. Why does no arrow run from the lower row to the lower row?
+9. Show `two-costs`, then step through it. Why does a box in the lower row never read the lower row?
 10. Which row should the ground be in, and why?
 
 ## Traps

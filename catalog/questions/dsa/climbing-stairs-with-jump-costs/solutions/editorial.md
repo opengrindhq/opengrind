@@ -4,7 +4,7 @@ The hard part is that the cheapest jump now can spoil the next one. After a long
 
 Start simple and try every climb. From a stair, try each jump that is allowed and doesn't overshoot the top. Add its cost to the cheapest way on from where it lands, and keep the smallest sum. Each call needs two facts: the stair, and whether the last jump was long.
 
-Step through the picture of the second example, with 4 stairs. Each line down is one jump, labelled with its size. A box under a long jump has only one line below it. Watch how often stair 3 comes up.
+Step through the picture of the second example, with 4 stairs. Each line down is one jump, labelled with its size. A box under a long jump has at most one line below it. Watch how often stair 3 comes up.
 
 <figure data-figure="climbs"></figure>
 
@@ -25,7 +25,7 @@ So keep two costs for each stair. One is the least cost when the last jump was 1
 - **Arriving by a 1-step jump:** it may follow anything. Take the cheaper of the two costs one stair down, and add `cost_one`.
 - **Arriving by a long jump:** it may only follow a 1-step jump, or start from the ground. So read only the 1-step costs, two and three stairs down.
 
-Step through the picture, which fills both rows for the first example. Blue boxes are the ones a jump may start from, and the arrow comes from the one we keep. Arrows into the lower row always start in the upper row, so two long jumps can never meet.
+Step through the picture, which fills both rows for the first example. The orange box is the one we keep and add to, and a blue box is one we looked at but didn't need. A box in the lower row only ever reads the upper row, so two long jumps can never meet.
 
 <figure data-figure="two-costs"></figure>
 
