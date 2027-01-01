@@ -1,8 +1,18 @@
 def connected_queries(positions: list[int], threshold: int, queries: list[list[int]]) -> list[bool]:
     n = len(positions)
     order = sorted(range(n), key=lambda i: positions[i])
-    group = [0] * n
+    group = [-1] * n
+    current = 0
+    group[order[0]] = current
     for k in range(1, n):
-        gap = positions[order[k]] - positions[order[k - 1]]
-        group[order[k]] = group[order[k - 1]] + (1 if gap > threshold else 0)
-    return [group[a] == group[b] for a, b in queries]
+        node = order[k]
+        left = positions[order[k - 1]]
+        right = positions[node]
+        gap = right - left
+        if gap > threshold:
+            current += 1
+        group[node] = current
+    answer = []
+    for a, b in queries:
+        answer.append(group[a] == group[b])
+    return answer
