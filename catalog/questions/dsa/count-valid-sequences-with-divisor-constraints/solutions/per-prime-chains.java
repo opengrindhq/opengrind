@@ -2,49 +2,53 @@ class Solution {
     public int countNiceSequences(int[] arr) {
         final long MOD = 1000000007L;
         int n = arr.length;
-        boolean[] composite = new boolean[n + 1];
+        boolean[] isPrime = new boolean[n + 1];
+        Arrays.fill(isPrime, true);
         List<Integer> primes = new ArrayList<>();
         for (int i = 2; i <= n; i++) {
-            if (composite[i]) continue;
+            if (!isPrime[i]) continue;
             primes.add(i);
-            for (int j = i * i; j <= n; j += i) composite[j] = true;
+            for (long j = (long) i * i; j <= n; j += i) isPrime[(int) j] = false;
         }
-        Map<Integer, Integer> required = new HashMap<>();
+
+        // known[position] is the value a power of a prime must hold, or -1 while it is free.
+        int[] known = new int[n + 1];
+        Arrays.fill(known, -1);
         for (int m = 1; m <= n; m++) {
-            int x = arr[m - 1];
-            if (x == -1) continue;
-            if (x < 0 || x >= m) return 0;
+            int entry = arr[m - 1];
+            if (entry == -1) continue;
+            if (entry < 0 || entry >= m) return 0;
             for (int p : primes) {
                 if (p > m) break;
-                long pj = p;
-                for (int j = 1; m % pj == 0; j++) {
-                    int r = (int) (x % pj);
-                    int key = p * 100 + j;
-                    Integer old = required.get(key);
-                    if (old != null && old != r) return 0;
-                    required.put(key, r);
-                    pj *= p;
+                long power = p;
+                while (m % power == 0) {
+                    int position = (int) power;
+                    int needed = entry % position;
+                    if (known[position] != -1 && known[position] != needed) return 0;
+                    known[position] = needed;
+                    power *= p;
                 }
             }
         }
+
         long result = 1;
         for (int p : primes) {
-            long[] chain = {1};
-            int prev = 1;
-            int pj = p;
-            for (int j = 1; pj <= n; j++) {
-                Integer fixed = required.get(p * 100 + j);
-                long[] cur = new long[pj];
-                for (int w = 0; w < pj; w++) {
-                    if (fixed == null || w == fixed) cur[w] = chain[w % prev];
+            int[] ways = {1};
+            int previous = 1;
+            long power = p;
+            while (power <= n) {
+                int position = (int) power;
+                int[] row = new int[position];
+                for (int value = 0; value < position; value++) {
+                    if (known[position] == -1 || known[position] == value) row[value] = ways[value % previous];
                 }
-                chain = cur;
-                prev = pj;
-                pj *= p;
+                ways = row;
+                previous = position;
+                power *= p;
             }
-            long total = 0;
-            for (long v : chain) total += v;
-            result = result * (total % MOD) % MOD;
+            long choices = 0;
+            for (int way : ways) choices += way;
+            result = result * choices % MOD;
         }
         return (int) result;
     }
