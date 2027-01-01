@@ -5,7 +5,14 @@
  * @return {number}
  */
 function maximumScore(a, b, c) {
-    const total = a + b + c;
-    const biggest = Math.max(a, b, c);
-    return Math.min(Math.floor(total / 2), total - biggest);
+    let total = 0;
+    let biggest = 0;
+    for (const pile of [a, b, c]) {
+        total += pile;
+        biggest = Math.max(biggest, pile);
+    }
+    const half = Math.floor(total / 2);  // every turn uses two stones
+    const rest = total - biggest;  // every turn uses at least one stone from outside the biggest pile
+    const score = Math.min(half, rest);
+    return score;
 }
