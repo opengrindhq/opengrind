@@ -9,7 +9,7 @@ So put the characters in order first. A character code is the number a computer 
 3. If the run isn't spaces, list its character with the length of the run.
 4. Start again just after the run, until the copy ends.
 
-The picture below does this on `To Tattoo`. Each step takes one run and lists it.
+The picture below does this on `To Tattoo`. Each step takes one run. The run of spaces is skipped, and any other is listed.
 
 <figure data-figure="runs"></figure>
 
