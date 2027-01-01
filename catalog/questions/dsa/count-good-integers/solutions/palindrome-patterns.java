@@ -1,45 +1,47 @@
 class Solution {
+    // Every n-digit palindrome divisible by k. The first half decides the rest.
+    private static List<String> kPalindromes(int n, int k) {
+        int half = (n + 1) / 2;
+        int low = 1;
+        for (int i = 1; i < half; i++) low *= 10;
+        List<String> found = new ArrayList<>();
+        for (int first = low; first < low * 10; first++) {
+            String s = Integer.toString(first);
+            String back = s.substring(0, n / 2);
+            String palindrome = s + new StringBuilder(back).reverse().toString();
+            if (Long.parseLong(palindrome) % k == 0) found.add(palindrome);
+        }
+        return found;
+    }
+
     private static long factorial(int m) {
         long result = 1;
         for (int i = 2; i <= m; i++) result *= i;
         return result;
     }
 
-    private static long arrangements(int[] counts) {
-        int total = 0;
-        for (int c : counts) total += c;
-        long result = factorial(total);
+    // How many different orders these digits have. Equal digits can trade places unseen.
+    private static long arrangements(String digits) {
+        int[] counts = new int[10];
+        for (char d : digits.toCharArray()) counts[d - '0']++;
+        long result = factorial(digits.length());
         for (int c : counts) result /= factorial(c);
         return result;
     }
 
     public long countGoodIntegers(int n, int k) {
-        int half = (n + 1) / 2;
-        int low = 1;
-        for (int i = 1; i < half; i++) low *= 10;
-        int high = low * 10;
-        Set<List<Integer>> patterns = new HashSet<>();
-        for (int first = low; first < high; first++) {
-            String s = Integer.toString(first);
-            String head = n % 2 == 1 ? s.substring(0, s.length() - 1) : s;
-            String palindrome = s + new StringBuilder(head).reverse().toString();
-            if (Long.parseLong(palindrome) % k == 0) {
-                int[] counts = new int[10];
-                for (char ch : palindrome.toCharArray()) counts[ch - '0']++;
-                List<Integer> key = new ArrayList<>();
-                for (int c : counts) key.add(c);
-                patterns.add(key);
-            }
-        }
+        Map<String, Long> numbers = new HashMap<>();
         long total = 0;
-        for (List<Integer> key : patterns) {
-            int[] counts = new int[10];
-            for (int d = 0; d < 10; d++) counts[d] = key.get(d);
-            total += arrangements(counts);
-            if (counts[0] > 0) {
-                counts[0]--;
-                total -= arrangements(counts);
-            }
+        for (String palindrome : kPalindromes(n, k)) {
+            char[] inOrder = palindrome.toCharArray();
+            Arrays.sort(inOrder);
+            String digits = new String(inOrder);
+            if (numbers.containsKey(digits)) continue;
+            long orders = arrangements(digits);
+            // Sorted digits start with their smallest. With a 0 fixed in front, the rest can take any order.
+            long zeroFirst = digits.charAt(0) == '0' ? arrangements(digits.substring(1)) : 0;
+            numbers.put(digits, orders - zeroFirst);
+            total += orders - zeroFirst;
         }
         return total;
     }
