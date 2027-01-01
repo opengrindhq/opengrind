@@ -24,7 +24,7 @@ That count also says which `d` the piece belongs to. So keep the boxes for all 2
 
 `ways[distinct][i] += ways[distinct][j]`
 
-The picture below walks `abab` again. Watch the brace grow, and the arrow change rows when a new letter joins.
+The picture below walks `abab` again. Watch the brace grow, and the two tinted boxes change rows when a new letter joins. The orange box is the front of the string, and its value is added to the purple one.
 
 <figure data-figure="every-count"></figure>
 
