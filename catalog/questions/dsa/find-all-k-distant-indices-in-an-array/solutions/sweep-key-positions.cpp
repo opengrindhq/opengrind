@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <vector>
 using namespace std;
 
@@ -14,10 +15,12 @@ public:
         vector<int> answer;
         size_t p = 0;
         for (int i = 0; i < n; i++) {
-            while (p < keyPositions.size() && keyPositions[p] < i - k) {
+            int start = max(0, i - k);
+            int end = min(n - 1, i + k);
+            while (p < keyPositions.size() && keyPositions[p] < start) {
                 p++;
             }
-            if (p < keyPositions.size() && keyPositions[p] <= i + k) {
+            if (p < keyPositions.size() && keyPositions[p] <= end) {
                 answer.push_back(i);
             }
         }
