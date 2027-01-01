@@ -5,7 +5,8 @@ class Solution {
         int half = values.length / 2;
         int small = 0;
         for (int big = half; big < values.length; big++) {
-            if (small < half && 2L * values[small] <= values[big]) {
+            long need = 2L * values[small];
+            if (small < half && need <= values[big]) {
                 small++;
             }
         }

@@ -3,6 +3,7 @@ def max_num_of_marked_indices(nums: list[int]) -> int:
     half = len(values) // 2
     small = 0
     for big in range(half, len(values)):
-        if small < half and 2 * values[small] <= values[big]:
+        need = 2 * values[small]
+        if small < half and need <= values[big]:
             small += 1
     return 2 * small
