@@ -1,8 +1,12 @@
-You get an array `nums` of `n` integers and a budget `k`.
+You get an array `nums` of integers and a budget `k`.
 
-Take any contiguous subarray. In one operation you may add 1 to a single element of that subarray. A subarray counts when it can be turned into a non-decreasing sequence with at most `k` operations. Each subarray is judged on its own, so changes made for one never carry over to another.
+A subarray is one or more neighbouring elements of `nums`. In one operation you add 1 to any single element of it.
 
-Return how many subarrays count.
+A subarray counts when at most `k` operations can make it non-decreasing: every element at least as large as the one before it. Judge each subarray on its own, always starting from the original values in `nums`.
+
+Return how many subarrays count. Two subarrays at different positions are different, even when they hold the same values.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
