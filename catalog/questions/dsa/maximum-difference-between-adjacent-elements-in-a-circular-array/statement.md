@@ -1,6 +1,10 @@
-Picture `nums` as a ring of numbers. The last element sits right next to the first one.
+The integers in `nums` stand in a ring. Each element is next to the one after it, and the last element is next to the first.
 
-Find the largest absolute difference between two elements that sit next to each other on this ring. The difference between `a` and `b` is the absolute value of `a - b`.
+<figure data-figure="question"></figure>
+
+The gap between two neighbours `a` and `b` is the absolute value of `a - b`. Return the largest gap between any two neighbours on the ring.
+
+If all the elements are equal, the answer is 0.
 
 ## Constraints
 
