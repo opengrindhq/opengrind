@@ -1,10 +1,12 @@
-You are given a list `nums` of length `n`, indexed from `0`.
+You are given a list of integers, `nums`. Each index splits it in two. The left part runs from the start up to and including that index. The right part is everything after it.
 
-Build a list `diff` of the same length. The value `diff[i]` is the number of distinct values in the part from `nums[0]` up to and including `nums[i]`, minus the number of distinct values in the part from `nums[i + 1]` to the last element. The part after the last index is empty and has no distinct values.
+Count the distinct values in each part. A value that repeats inside a part counts once there. A value found in both parts counts once in each.
 
-Return `diff`.
+<figure data-figure="question"></figure>
+
+Return a list `diff` of the same length as `nums`. `diff[i]` is the left part's count minus the right part's count at index `i`. At the last index the right part is empty, so its count is 0.
 
 ## Constraints
 
-- `1 <= n <= 50`
+- `1 <= nums.length <= 50`
 - `1 <= nums[i] <= 50`

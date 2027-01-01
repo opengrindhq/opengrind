@@ -3,15 +3,18 @@ class Solution {
         int n = nums.length;
         int[] suffix = new int[n + 1];
         Set<Integer> seen = new HashSet<>();
-        for (int i = n - 1; i >= 0; i--) {
-            seen.add(nums[i]);
-            suffix[i] = seen.size();
+        for (int j = n - 1; j >= 0; j--) {
+            seen.add(nums[j]);
+            suffix[j] = seen.size();
         }
         int[] diff = new int[n];
         Set<Integer> prefix = new HashSet<>();
         for (int i = 0; i < n; i++) {
             prefix.add(nums[i]);
-            diff[i] = prefix.size() - suffix[i + 1];
+            int left = prefix.size();
+            int right = suffix[i + 1];
+            int entry = left - right;
+            diff[i] = entry;
         }
         return diff;
     }
