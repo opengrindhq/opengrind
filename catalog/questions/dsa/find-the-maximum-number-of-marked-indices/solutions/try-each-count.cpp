@@ -11,7 +11,8 @@ public:
         int best = 0;
         for (int pairs = 1; pairs <= n / 2; pairs++) {
             vector<int> smalls(values.begin(), values.begin() + pairs);
-            vector<int> partners(values.end() - pairs, values.end());
+            int start = n - pairs;
+            vector<int> partners(values.begin() + start, values.end());
             int fitting = 0;
             while (fitting < pairs && 2LL * smalls[fitting] <= partners[fitting]) {
                 fitting++;

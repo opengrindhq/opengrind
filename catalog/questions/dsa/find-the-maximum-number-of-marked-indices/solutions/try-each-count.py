@@ -4,7 +4,8 @@ def max_num_of_marked_indices(nums: list[int]) -> int:
     best = 0
     for pairs in range(1, n // 2 + 1):
         smalls = values[:pairs]
-        partners = values[n - pairs:]
+        start = n - pairs
+        partners = values[start:]
         fitting = 0
         while fitting < pairs and 2 * smalls[fitting] <= partners[fitting]:
             fitting += 1

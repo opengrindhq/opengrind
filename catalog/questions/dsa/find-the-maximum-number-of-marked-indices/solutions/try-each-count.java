@@ -6,7 +6,8 @@ class Solution {
         int best = 0;
         for (int pairs = 1; pairs <= n / 2; pairs++) {
             int[] smalls = Arrays.copyOfRange(values, 0, pairs);
-            int[] partners = Arrays.copyOfRange(values, n - pairs, n);
+            int start = n - pairs;
+            int[] partners = Arrays.copyOfRange(values, start, n);
             int fitting = 0;
             while (fitting < pairs && 2L * smalls[fitting] <= partners[fitting]) {
                 fitting++;

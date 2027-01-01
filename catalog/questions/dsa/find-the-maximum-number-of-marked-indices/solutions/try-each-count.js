@@ -4,7 +4,8 @@ function maxNumOfMarkedIndices(nums) {
     let best = 0;
     for (let pairs = 1; pairs <= Math.floor(n / 2); pairs++) {
         const smalls = values.slice(0, pairs);
-        const partners = values.slice(n - pairs);
+        const start = n - pairs;
+        const partners = values.slice(start);
         let fitting = 0;
         while (fitting < pairs && 2 * smalls[fitting] <= partners[fitting]) {
             fitting++;
