@@ -20,8 +20,8 @@ A full lap ends where it began. So only what is left of `i + k` after the full l
 ## Traps
 
 - **Reading letters already replaced.** Ask: "At position 3, is position 0 still the old letter?" Let them run `example-1`.
-- **Taking away the length only once.** Ask what happens when `k` is more than two laps. Let them run `example-4`.
-- **Counting backward.** Ask which letter comes one place after `a` in `abc`. Let them run `one-step-forward`.
+- **Taking away the length only once.** Ask what happens when k is more than two laps. Let them run `example-4`.
+- **Counting backward.** Ask which letter comes one place after the a in abc. Let them run `one-step-forward`.
 - **Shifting along the alphabet.** Ask whether a letter that isn't in the string can appear in the answer. Let them run `example-3`.
 
 ## Prerequisites
