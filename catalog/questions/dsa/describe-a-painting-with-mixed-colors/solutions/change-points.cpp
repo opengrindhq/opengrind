@@ -15,10 +15,12 @@ public:
         vector<pair<int, long long>> points(change.begin(), change.end());
         vector<vector<long long>> painting;
         long long total = 0;
-        // The set of colors cannot change between two neighbouring change points, so each gap between them is one piece.
+        // The set of colors cannot change between two neighbouring points, so each stretch between them is one piece or bare.
         for (size_t i = 0; i + 1 < points.size(); i++) {
-            total += points[i].second;
-            if (total > 0) painting.push_back({points[i].first, points[i + 1].first, total});
+            int left = points[i].first, right = points[i + 1].first;
+            long long delta = points[i].second;
+            total += delta;
+            if (total > 0) painting.push_back({left, right, total});
         }
         return painting;
     }

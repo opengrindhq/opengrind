@@ -6,15 +6,15 @@ class Solution {
             change.merge(s[0], (long) s[2], Long::sum);
             change.merge(s[1], -(long) s[2], Long::sum);
         }
-        List<Integer> points = new ArrayList<>(change.keySet());
+        List<Map.Entry<Integer, Long>> points = new ArrayList<>(change.entrySet());
         List<List<Long>> painting = new ArrayList<>();
         long total = 0;
-        // The set of colors cannot change between two neighbouring change points, so each gap between them is one piece.
+        // The set of colors cannot change between two neighbouring points, so each stretch between them is one piece or bare.
         for (int i = 0; i + 1 < points.size(); i++) {
-            total += change.get(points.get(i));
-            if (total > 0) {
-                painting.add(Arrays.asList((long) points.get(i), (long) points.get(i + 1), total));
-            }
+            int left = points.get(i).getKey(), right = points.get(i + 1).getKey();
+            long delta = points.get(i).getValue();
+            total += delta;
+            if (total > 0) painting.add(Arrays.asList((long) left, (long) right, total));
         }
         return painting;
     }
