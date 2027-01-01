@@ -1,12 +1,14 @@
-A ring has `colors.length` tiles set in a circle. Each tile is either 0 or 1, and tile `i` has the color `colors[i]`.
+There are `n` tiles set in a ring, where `n` is `colors.length`. Tile `i` has the color `colors[i]`, which is 0 or 1. The ring closes up, so the last tile sits next to the first.
 
-Three tiles in a row form an alternating group when the middle tile has a different color from both tiles beside it. The ring wraps around, so the first tile and the last tile are neighbours, and a group can start near the end of the array and carry on at the start.
+<figure data-figure="question"></figure>
 
-Groups are told apart by the position of their middle tile, so a ring with `n` tiles has `n` possible groups.
+Three tiles in a row form an alternating group when the middle tile has a different color from both tiles beside it. A group may wrap past the last tile and carry on at the first.
 
-Return how many alternating groups the ring has.
+Every tile is the middle of exactly one group, so the ring has `n` groups to look at. Groups with different middle tiles count separately.
+
+Return how many of the groups are alternating. If none is, return 0.
 
 ## Constraints
 
 - `3 <= colors.length <= 100`
-- `0 <= colors[i] <= 1`
+- `colors[i]` is 0 or 1

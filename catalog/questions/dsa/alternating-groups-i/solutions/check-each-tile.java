@@ -4,8 +4,9 @@ class Solution {
         int count = 0;
         for (int i = 0; i < n; i++) {
             int left = colors[(i - 1 + n) % n];
+            int middle = colors[i];
             int right = colors[(i + 1) % n];
-            if (colors[i] != left && colors[i] != right) {
+            if (middle != left && middle != right) {
                 count++;
             }
         }
