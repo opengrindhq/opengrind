@@ -3,11 +3,11 @@
  * @return {string}
  */
 function reformatNumber(number) {
-    let digits = number.replace(/[^0-9]/g, "");
     const blocks = [];
+    let digits = number.replace(/[^0-9]/g, "");
     while (digits.length > 4) {
         blocks.push(digits.slice(0, 3));
-        digits = digits.slice(3);
+        digits = digits.slice(3); // everything after the block becomes a new string
     }
     if (digits.length === 4) {
         // Two pairs, so no block is left with a single digit.
@@ -15,5 +15,6 @@ function reformatNumber(number) {
     } else {
         blocks.push(digits);
     }
-    return blocks.join("-");
+    const answer = blocks.join("-");
+    return answer;
 }

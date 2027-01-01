@@ -4,11 +4,11 @@ class Solution {
         for (char ch : number.toCharArray()) {
             if (Character.isDigit(ch)) sb.append(ch);
         }
-        String digits = sb.toString();
         List<String> blocks = new ArrayList<>();
+        String digits = sb.toString();
         while (digits.length() > 4) {
             blocks.add(digits.substring(0, 3));
-            digits = digits.substring(3);
+            digits = digits.substring(3); // everything after the block is copied into a new string
         }
         if (digits.length() == 4) {
             // Two pairs, so no block is left with a single digit.
@@ -17,6 +17,7 @@ class Solution {
         } else {
             blocks.add(digits);
         }
-        return String.join("-", blocks);
+        String answer = String.join("-", blocks);
+        return answer;
     }
 }
