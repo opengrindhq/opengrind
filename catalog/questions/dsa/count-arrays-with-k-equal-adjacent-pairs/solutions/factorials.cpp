@@ -2,12 +2,16 @@ class Solution {
 public:
     int countGoodArrays(int n, int m, int k) {
         const long long MOD = 1000000007LL;
-        long long top = 1, bottom = 1;
-        for (int i = 2; i < n; i++) top = top * i % MOD;
-        for (int i = 2; i <= k; i++) bottom = bottom * i % MOD;
-        for (int i = 2; i <= n - 1 - k; i++) bottom = bottom * i % MOD;
-        long long ways = top * modPow(bottom, MOD - 2, MOD) % MOD;
-        long long answer = ways * m % MOD * modPow(m - 1, n - 1 - k, MOD) % MOD;
+        int spots = n - 1, changes = spots - k;
+        // shapes = spots! / (k! * changes!), with the division done by a modular inverse.
+        long long orders = 1, repeats = 1;
+        for (int placed = 2; placed <= spots; placed++) orders = orders * placed % MOD;
+        for (int copy = 2; copy <= k; copy++) repeats = repeats * copy % MOD;
+        for (int change = 2; change <= changes; change++) repeats = repeats * change % MOD;
+        long long undo = modPow(repeats, MOD - 2, MOD);
+        long long shapes = orders * undo % MOD;
+        long long fills = m * modPow(m - 1, changes, MOD) % MOD;
+        long long answer = shapes * fills % MOD;
         return (int)answer;
     }
 

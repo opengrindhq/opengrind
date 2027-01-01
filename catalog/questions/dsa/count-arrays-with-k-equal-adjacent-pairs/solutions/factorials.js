@@ -11,11 +11,15 @@ function countGoodArrays(n, m, k) {
         }
         return result;
     };
-    let top = 1n, bottom = 1n;
-    for (let i = 2; i < n; i++) top = top * BigInt(i) % MOD;
-    for (let i = 2; i <= k; i++) bottom = bottom * BigInt(i) % MOD;
-    for (let i = 2; i <= n - 1 - k; i++) bottom = bottom * BigInt(i) % MOD;
-    const ways = top * modPow(bottom, MOD - 2n) % MOD;
-    const answer = ways * BigInt(m) % MOD * modPow(m - 1, n - 1 - k) % MOD;
+    const spots = n - 1, changes = spots - k;
+    // shapes = spots! / (k! * changes!), with the division done by a modular inverse.
+    let orders = 1n, repeats = 1n;
+    for (let placed = 2; placed <= spots; placed++) orders = orders * BigInt(placed) % MOD;
+    for (let copy = 2; copy <= k; copy++) repeats = repeats * BigInt(copy) % MOD;
+    for (let change = 2; change <= changes; change++) repeats = repeats * BigInt(change) % MOD;
+    const undo = modPow(repeats, MOD - 2n);
+    const shapes = orders * undo % MOD;
+    const fills = BigInt(m) * modPow(m - 1, changes) % MOD;
+    const answer = shapes * fills % MOD;
     return Number(answer);
 }
