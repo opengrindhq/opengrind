@@ -1,17 +1,26 @@
 class Solution {
-    public String oddString(String[] words) {
-        List<String> keys = new ArrayList<>();
-        Map<String, Integer> counts = new HashMap<>();
-        for (String w : words) {
-            StringBuilder key = new StringBuilder();
-            for (int i = 0; i + 1 < w.length(); i++) {
-                key.append(w.charAt(i + 1) - w.charAt(i)).append(',');
-            }
-            keys.add(key.toString());
-            counts.merge(key.toString(), 1, Integer::sum);
+    // The gaps joined with commas, such as "1,1,": equal texts mean equal lists.
+    private String gapList(String word) {
+        int[] places = new int[word.length()];
+        for (int i = 0; i < places.length; i++) places[i] = word.charAt(i) - 'a';
+        StringBuilder gaps = new StringBuilder();
+        for (int i = 0; i + 1 < places.length; i++) {
+            gaps.append(places[i + 1] - places[i]).append(',');
         }
-        for (int i = 0; i < words.length; i++) {
-            if (counts.get(keys.get(i)) == 1) return words[i];
+        return gaps.toString();
+    }
+
+    public String oddString(String[] words) {
+        int n = words.length;
+        String[] lists = new String[n];
+        Map<String, Integer> counts = new HashMap<>();
+        for (int i = 0; i < n; i++) {
+            String gaps = gapList(words[i]);
+            lists[i] = gaps;
+            counts.merge(gaps, 1, Integer::sum);
+        }
+        for (int i = 0; i < n; i++) {
+            if (counts.get(lists[i]) == 1) return words[i];
         }
         return "";
     }

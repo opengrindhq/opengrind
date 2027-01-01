@@ -1,8 +1,10 @@
 You are given `words`, a list of lowercase words that all have the same length.
 
-For a word, list the gaps between neighbouring letters: the alphabet position of each letter minus the position of the letter before it, where `a` is 0 and `z` is 25. A word of length `m` gives `m - 1` gaps. For example, `ace` has the gaps 2 and 2, since `c` is 2 after `a` and `e` is 2 after `c`.
+Each word has a list of gaps, one for each pair of neighbouring letters. A gap is the alphabet position of a letter minus the position of the letter before it, where `a` is 0 and `z` is 25. So a word of length `m` has `m - 1` gaps, and a gap is negative when the letters step back. For example, `ace` has the gaps 2 and 2, and `cab` has the gaps -2 and 1.
 
-Every word but one has the same list of gaps. Return that one word, whose list of gaps differs from the rest.
+Every word but one has the same list of gaps. Return that one word.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -1,23 +1,31 @@
-#include <map>
 #include <string>
+#include <unordered_map>
 #include <vector>
 using namespace std;
 
 class Solution {
+    // The gaps joined with commas, such as "1,1,": equal texts mean equal lists.
+    string gapList(const string& word) {
+        vector<int> places;
+        for (char letter : word) places.push_back(letter - 'a');
+        string gaps;
+        for (size_t i = 0; i + 1 < places.size(); i++) {
+            gaps += to_string(places[i + 1] - places[i]) + ",";
+        }
+        return gaps;
+    }
+
 public:
     string oddString(vector<string>& words) {
-        vector<vector<int>> keys;
-        map<vector<int>, int> counts;
-        for (const string& w : words) {
-            vector<int> key;
-            for (size_t i = 0; i + 1 < w.size(); i++) {
-                key.push_back(w[i + 1] - w[i]);
-            }
-            counts[key]++;
-            keys.push_back(key);
+        vector<string> lists;
+        unordered_map<string, int> counts;
+        for (const string& word : words) {
+            string gaps = gapList(word);
+            lists.push_back(gaps);
+            counts[gaps]++;
         }
         for (size_t i = 0; i < words.size(); i++) {
-            if (counts[keys[i]] == 1) return words[i];
+            if (counts[lists[i]] == 1) return words[i];
         }
         return "";
     }
