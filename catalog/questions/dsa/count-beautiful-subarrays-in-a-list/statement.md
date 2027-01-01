@@ -1,8 +1,12 @@
-You get a list of whole numbers `nums`. A run is any block of neighbouring entries, at least one entry long.
+You get a list of whole numbers `nums`. A run is one or more numbers that sit next to each other in the list.
 
-A run is balanced when you can set every entry in it to 0 by making moves, as many as you like. One move picks two different entries of the run that both have bit `k` set in their binary form (bit 0 is the lowest bit), then takes `2^k` away from each of the two. An entry that is already 0 needs no moves.
+A move works inside one run. Pick two different positions of the run whose numbers both have bit `k` set in binary (bit 0 is the lowest), and subtract `2^k` from both. For example, one move on bit 1 turns 6, 6 into 4, 4.
 
-Return how many balanced runs there are in `nums`. The answer can be bigger than a 32-bit integer.
+A run is balanced when some number of moves, possibly none, brings all its numbers to 0. Each run is judged on its own, starting from the numbers in `nums`.
+
+<figure data-figure="question"></figure>
+
+Return how many runs of `nums` are balanced. Runs at different positions count separately. The answer can be too big for a 32-bit integer.
 
 ## Constraints
 
