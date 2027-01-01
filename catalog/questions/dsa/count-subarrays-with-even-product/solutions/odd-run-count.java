@@ -8,7 +8,9 @@ class Solution {
             } else {
                 oddRun++;
             }
-            total += (i + 1) - oddRun;
+            int endsHere = i + 1;
+            long evenHere = endsHere - oddRun;
+            total += evenHere;
         }
         return total;
     }
