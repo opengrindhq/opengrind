@@ -21,8 +21,8 @@ Once some letter has `k` copies, every longer substring from the same start has 
 
 ## Traps
 
-- **Counting one substring for each start.** Ask how many ends work from position 0 of `aabbb`. Let them run `example-1`.
-- **Asking for more than `k` copies.** Ask whether exactly `k` copies is enough. Let them run `repeat-once-apart`.
+- **Counting one substring for each start.** Ask how many ends work from position 0 of the string. Let them run `example-1`.
+- **Asking for more than k copies.** Ask whether exactly k copies is enough. Let them run `repeat-once-apart`.
 - **Leaving the old letter in the counts.** Ask what the counts should hold after the start moves. Let them run `repeat-at-ends`.
 - **Counting one end too few.** Ask whether the first good end itself counts. Let them run `single-letter`.
 
