@@ -25,7 +25,7 @@ What one swap can make from a number doesn't depend on its partner. So give each
 - **Treating the same digits as enough.** Ask how many swaps turn 1234 into 2143. Let them run `anagram-two-swaps`.
 - **Asking whether the two lists share any value.** That allows a swap in each number, which is two swaps. `anagram-two-swaps` catches this one too.
 - **Leaving the number itself off its list.** Ask what swaps a one-digit number has. Let them run `example-2`.
-- **Keeping the results as text.** Ask whether `03` and `3` match as text. Let them run `two-numbers-zero`.
+- **Keeping the results as text.** Ask whether 03 and 3 match as text. Let them run `two-numbers-zero`.
 
 ## Prerequisites
 
