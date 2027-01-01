@@ -1,20 +1,22 @@
-def number_of_components(properties, k):
+def number_of_components(properties: list[list[int]], k: int) -> int:
     n = len(properties)
-    present = [set(row) for row in properties]
+    distinct = [set(row) for row in properties]  # a repeated value is kept once
     parent = list(range(n))
 
-    def find(x):
+    def find(x: int) -> int:
         while parent[x] != x:
-            parent[x] = parent[parent[x]]
+            parent[x] = parent[parent[x]]  # shorten the path as we go
             x = parent[x]
         return x
 
-    components = n
-    for i in range(n):
+    groups = n
+    for i in range(n - 1):
         for j in range(i + 1, n):
-            if len(present[i] & present[j]) >= k:
-                a, b = find(i), find(j)
-                if a != b:
-                    parent[a] = b
-                    components -= 1
-    return components
+            shared = distinct[i] & distinct[j]
+            overlap = len(shared)
+            if overlap >= k:
+                root_i, root_j = find(i), find(j)
+                if root_i != root_j:
+                    parent[root_i] = root_j
+                    groups -= 1
+    return groups
