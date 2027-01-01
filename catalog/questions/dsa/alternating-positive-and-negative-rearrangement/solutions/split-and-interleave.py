@@ -1,6 +1,10 @@
 def rearrange_alternating(arr: list[int]) -> list[int]:
-    nonneg = [x for x in arr if x >= 0]
-    neg = [x for x in arr if x < 0]
+    nonneg, neg = [], []
+    for x in arr:
+        if x >= 0:
+            nonneg.append(x)
+        else:
+            neg.append(x)
     out = []
     i = 0
     while i < len(nonneg) and i < len(neg):
