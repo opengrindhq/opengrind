@@ -1,4 +1,6 @@
 function countVehicles(vehicles, wheels) {
-    const four = (wheels - 2 * vehicles) / 2;
-    return [vehicles - four, four];
+    const extra = wheels - 2 * vehicles;
+    const four = extra / 2;
+    const two = vehicles - four;
+    return [two, four];
 }

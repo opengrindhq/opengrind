@@ -1,6 +1,8 @@
 class Solution {
     public int[] countVehicles(int vehicles, int wheels) {
-        int four = (wheels - 2 * vehicles) / 2;
-        return new int[]{vehicles - four, four};
+        int extra = wheels - 2 * vehicles;
+        int four = extra / 2;
+        int two = vehicles - four;
+        return new int[]{two, four};
     }
 }
