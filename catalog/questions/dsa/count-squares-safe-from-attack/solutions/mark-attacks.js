@@ -17,8 +17,10 @@ function countSafeSquares(n, knights, rooks, bishops, queens) {
     for (const [group, directions] of sliders) {
         for (const [r, c] of group) {
             for (const [dr, dc] of directions) {
+                const line = []; // the squares attacked along this line
                 let nr = r + dr, nc = c + dc;
                 while (nr >= 0 && nr < n && nc >= 0 && nc < n && !blocked[nr][nc]) {
+                    line.push([nr, nc]);
                     attacked[nr][nc] = true;
                     nr += dr;
                     nc += dc;

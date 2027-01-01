@@ -1,3 +1,6 @@
+import java.util.ArrayList;
+import java.util.List;
+
 class Solution {
     public int countSafeSquares(int n, int[][] knights, int[][] rooks, int[][] bishops, int[][] queens) {
         boolean[][] blocked = new boolean[n][n];
@@ -20,8 +23,10 @@ class Solution {
         for (int g = 0; g < 3; g++) {
             for (int[] p : sliders[g]) {
                 for (int[] d : directions[g]) {
+                    List<int[]> line = new ArrayList<>(); // the squares attacked along this line
                     int nr = p[0] + d[0], nc = p[1] + d[1];
                     while (nr >= 0 && nr < n && nc >= 0 && nc < n && !blocked[nr][nc]) {
+                        line.add(new int[] {nr, nc});
                         attacked[nr][nc] = true;
                         nr += d[0];
                         nc += d[1];

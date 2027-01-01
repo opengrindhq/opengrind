@@ -12,6 +12,8 @@ A rook, bishop or queen attack stops at the first piece it meets, so the squares
 
 Return the number of empty squares where a king would not be attacked by any of the pieces.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= n <= 1000`

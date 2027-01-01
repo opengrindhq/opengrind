@@ -26,8 +26,10 @@ public:
         for (auto& slider : sliders) {
             for (auto& p : *slider.first) {
                 for (auto& d : *slider.second) {
+                    vector<pair<int, int>> line;  // the squares attacked along this line
                     int nr = p[0] + d[0], nc = p[1] + d[1];
                     while (nr >= 0 && nr < n && nc >= 0 && nc < n && !blocked[nr][nc]) {
+                        line.push_back({nr, nc});
                         attacked[nr][nc] = true;
                         nr += d[0];
                         nc += d[1];
