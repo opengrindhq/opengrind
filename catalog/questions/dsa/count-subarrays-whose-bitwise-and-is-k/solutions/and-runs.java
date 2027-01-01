@@ -1,21 +1,24 @@
 class Solution {
     public long countSubarrays(int[] nums, int k) {
         long total = 0;
-        // {AND value, subarrays ending here with that AND}, nearest start first.
-        List<long[]> runs = new ArrayList<>();
+        // {AND value, how many subarrays ending here give it}, nearest start first.
+        List<int[]> runs = new ArrayList<>();
         for (int x : nums) {
-            List<long[]> updated = new ArrayList<>();
-            updated.add(new long[]{x, 1});
-            for (long[] run : runs) {
-                long joined = run[0] & x;
-                long[] last = updated.get(updated.size() - 1);
-                if (last[0] == joined) last[1] += run[1];
-                else updated.add(new long[]{joined, run[1]});
+            List<int[]> joined = new ArrayList<>();
+            joined.add(new int[]{x, 1});
+            for (int[] run : runs) joined.add(new int[]{run[0] & x, run[1]});
+
+            List<int[]> merged = new ArrayList<>();
+            int found = 0;
+            for (int[] run : joined) {
+                int value = run[0], count = run[1];
+                int last = merged.size() - 1;
+                if (last >= 0 && merged.get(last)[0] == value) merged.get(last)[1] += count;
+                else merged.add(new int[]{value, count});
+                if (value == k) found += count;
             }
-            runs = updated;
-            for (long[] run : runs) {
-                if (run[0] == k) total += run[1];
-            }
+            runs = merged;
+            total += found;
         }
         return total;
     }

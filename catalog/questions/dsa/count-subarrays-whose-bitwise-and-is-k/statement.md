@@ -1,6 +1,10 @@
-Given an array `nums` and a number `k`, count the contiguous parts of `nums` whose values have a bitwise AND equal to `k`. A part made of a single value counts on its own.
+You are given an array `nums` and a number `k`. Count the subarrays whose bitwise AND is equal to `k`.
 
-Return that count. It can be larger than a 32-bit integer can hold.
+A subarray is one or more values next to each other in `nums`. The bitwise AND of its values has a 1 in a binary place only when every one of them has a 1 there. The AND of a single value is the value itself.
+
+<figure data-figure="question"></figure>
+
+Two subarrays at different positions count separately, even when they hold the same values. Return 0 when no subarray matches. The count can be larger than a 32-bit integer can hold.
 
 ## Constraints
 
