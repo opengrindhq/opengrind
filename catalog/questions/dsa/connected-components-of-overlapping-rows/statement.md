@@ -1,8 +1,12 @@
-You get `properties`, a grid of `n` rows with `m` values in each row, and a number `k`. Two different rows overlap by the count of distinct values they both contain. A value that appears more than once in one row counts once.
+You get `properties`, a grid of `n` rows with `m` integers in each row, and an integer `k`.
 
-Join two rows when they overlap by at least `k`. A row can be joined to any other row, and two rows can also be connected through a chain of joins.
+Two different rows are joined when they share at least `k` distinct values. A value that repeats within a row counts once.
 
-Return the number of groups of rows. Two rows are in the same group when a chain of joins connects them.
+Joins can chain. Two rows are in the same group when a chain of joins leads from one to the other. A row joined to no other row is a group of its own.
+
+Return the number of groups.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

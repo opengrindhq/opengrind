@@ -1,36 +1,36 @@
 class Solution {
     public int numberOfComponents(int[][] properties, int k) {
         int n = properties.length;
-        boolean[][] present = new boolean[n][101];
+        boolean[][] distinct = new boolean[n][101];  // a repeated value is marked once
         for (int i = 0; i < n; i++) {
-            for (int v : properties[i]) present[i][v] = true;
+            for (int value : properties[i]) distinct[i][value] = true;
         }
 
         int[] parent = new int[n];
         for (int i = 0; i < n; i++) parent[i] = i;
 
-        int components = n;
-        for (int i = 0; i < n; i++) {
+        int groups = n;
+        for (int i = 0; i < n - 1; i++) {
             for (int j = i + 1; j < n; j++) {
-                int common = 0;
-                for (int v = 1; v <= 100; v++) {
-                    if (present[i][v] && present[j][v]) common++;
+                int overlap = 0;
+                for (int value = 1; value <= 100; value++) {
+                    if (distinct[i][value] && distinct[j][value]) overlap++;
                 }
-                if (common >= k) {
-                    int a = find(parent, i), b = find(parent, j);
-                    if (a != b) {
-                        parent[a] = b;
-                        components--;
+                if (overlap >= k) {
+                    int rootI = find(parent, i), rootJ = find(parent, j);
+                    if (rootI != rootJ) {
+                        parent[rootI] = rootJ;
+                        groups--;
                     }
                 }
             }
         }
-        return components;
+        return groups;
     }
 
     private int find(int[] parent, int x) {
         while (parent[x] != x) {
-            parent[x] = parent[parent[x]];
+            parent[x] = parent[parent[x]];  // shorten the path as we go
             x = parent[x];
         }
         return x;
