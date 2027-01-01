@@ -7,6 +7,7 @@ def count_zero_square_substrings(s: str) -> int:
             if s[end] == '1':
                 ones += 1
             zeros = (end - start + 1) - ones
-            if zeros == ones * ones:
+            needed = ones * ones
+            if zeros == needed:
                 total += 1
     return total
