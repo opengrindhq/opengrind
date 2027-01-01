@@ -24,7 +24,7 @@ A whole lap changes nothing. So the move from `i` ends at `i + nums[i]`, give or
 - **Moving right for every value.** Ask: "Which way does a negative value move?" Let them run `left-moves-count`.
 - **Trusting `%` on a negative number.** In C++, Java and JavaScript it can give a negative position. Let them run `left-moves-count` in one of those.
 - **Adding one lap and stopping there.** Ask how far left a move can go in a short array. Let them run `limits-both-signs`.
-- **Writing answers into `nums`.** Ask what a later position reads once an earlier one has changed. Let them run `example-1`.
+- **Writing answers into the given array.** Ask what a later position reads once an earlier one has changed. Let them run `example-1`.
 
 ## Prerequisites
 
