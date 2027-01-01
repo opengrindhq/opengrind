@@ -8,7 +8,7 @@ A left-moving asteroid must get past the nearest survivor before it can reach th
 
 ## Questions that lead there
 
-1. Show `question`. Which way does each asteroid move, and which two in the first row collide first?
+1. Show `question`. Which way does each asteroid move, and which neighbours in the first row are heading into each other?
 2. Look at the `-4` in both rows. Which asteroid can it meet in the first query but not in the second?
 3. So could you play out the whole row once and use that for every query?
 4. How would you find one query's answer by hand, with no cleverness? Show `rescan`, then step through the first query.
