@@ -1,10 +1,14 @@
-Packs of apples are described by the array `apple`: pack `i` holds `apple[i]` apples. The array `capacity` lists the boxes, where box `j` can hold up to `capacity[j]` apples. The two arrays have lengths `n` and `m`.
+You have `n` packs of apples and `m` empty boxes. Pack `i` holds `apple[i]` apples, and box `j` can hold up to `capacity[j]` apples.
 
-Every apple from every pack has to go into a box. A single pack may be split across several boxes. Find the fewest boxes that can hold all of the apples, and return that count.
+Move every apple into a box. Apples from one pack may go into different boxes, and a box may hold apples from several packs or be only partly full.
+
+Return the smallest number of boxes that can hold all the apples.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= n == apple.length <= 50`
 - `1 <= m == capacity.length <= 50`
 - `1 <= apple[i], capacity[i] <= 50`
-- The input is generated so that all the apples fit into the boxes.
+- All the boxes together can always hold all the apples.
