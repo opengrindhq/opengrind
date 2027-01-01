@@ -6,11 +6,11 @@ One round needs three things: the current index `p`, the direction, and the valu
 
 The list comes out in index order. On the left side, the nearest match is the last one in the list. On the right side, it is the first. Add `x` to the value we leave, move, and flip the direction.
 
-The picture below runs this on the fourth example. Watch the grid fill: each round reads all six values, even those on the wrong side.
+The picture below runs this on the fourth example. Watch the grid fill: each round visits all six indices, even those on the wrong side.
 
 <figure data-figure="every-index"></figure>
 
-It is correct, but most of that reading is wasted. Half the array may be on the wrong side, and a match far away never beats a near one.
+It is correct, but many of those visits are wasted. Half the array may be on the wrong side, and a match far away never beats a near one.
 
 Each round takes O(n) time, and there are at most 25 rounds, as shown below. The copy and the list of matches take O(n) space.
 
@@ -24,7 +24,7 @@ The picture below runs it on the same example. Blank cells in the grid were neve
 
 <figure data-figure="nearest-first"></figure>
 
-Over the five rounds it reads 13 values. Checking every index read 30.
+Over the five rounds it reads 13 values. Checking every index visited 30.
 
 ### Why the walk ends
 
