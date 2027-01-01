@@ -20,7 +20,7 @@ It is correct, because no pair is skipped. But 100,000 values make about 5 billi
 
 Most of those pairs were never worth measuring. The pair 1 and 13 has 6 and 10 between its two values, so closer pairs exist inside it.
 
-The two closest values have nothing strictly between them. Once the values are sorted, such a pair stands side by side. A sorted list has only `n - 1` pairs of neighbours, so one walk measures them all.
+The two closest values have nothing strictly between them. Once the values are sorted, a closest pair stands side by side. A sorted list has only `n - 1` pairs of neighbours, so one walk measures them all.
 
 Each pair of neighbours is also a place to cut. Everything left of the cut is `nums1`, and everything right of it is `nums2`. The largest of `nums1` and the smallest of `nums2` are then the two values at the cut.
 
