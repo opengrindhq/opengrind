@@ -8,7 +8,7 @@ The picture below runs this on the last example, where 8 is the only shared numb
 
 <figure data-figure="every-jump"></figure>
 
-It is correct, because every path is tried. But each shared number splits the work in two. With `s` shared numbers that is O(2^s × (n + m)) time. The places of the shared numbers and the waiting calls take O(n + m) space. Fifty shared numbers are already far too many.
+It is correct, because every path is tried. But each shared number splits the work in two. With `s` shared numbers that is O(2^s × (n + m)) time. The map from each number to its place, and the waiting calls, take O(n + m) space. Fifty shared numbers are already far too many.
 
 The picture also shows the waste. Both starts reach 8, and both then ask for the same two rests. What lies ahead doesn't depend on how the path got there.
 
