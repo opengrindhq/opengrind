@@ -11,7 +11,10 @@ public:
             low = min(low, total);
             high = max(high, total);
         }
-        long long ways = (upper - high) - (lower - low) + 1;
+        // Any smaller first value sinks below lower, and any larger one climbs above upper.
+        long long lowestFirst = lower - low;
+        long long highestFirst = upper - high;
+        long long ways = highestFirst - lowestFirst + 1;
         return (int)max(0LL, ways);
     }
 };

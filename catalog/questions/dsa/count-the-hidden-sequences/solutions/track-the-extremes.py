@@ -4,5 +4,8 @@ def number_of_arrays(differences: list[int], lower: int, upper: int) -> int:
         total += step
         low = min(low, total)
         high = max(high, total)
-    # The first value can rise until the highest point reaches upper, and fall until the lowest point reaches lower.
-    return max(0, (upper - high) - (lower - low) + 1)
+    # Any smaller first value sinks below lower, and any larger one climbs above upper.
+    lowest_first = lower - low
+    highest_first = upper - high
+    ways = highest_first - lowest_first + 1
+    return max(0, ways)

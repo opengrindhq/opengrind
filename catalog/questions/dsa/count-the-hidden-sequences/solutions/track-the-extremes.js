@@ -11,5 +11,9 @@ function numberOfArrays(differences, lower, upper) {
         low = Math.min(low, total);
         high = Math.max(high, total);
     }
-    return Math.max(0, (upper - high) - (lower - low) + 1);
+    // Any smaller first value sinks below lower, and any larger one climbs above upper.
+    const lowestFirst = lower - low;
+    const highestFirst = upper - high;
+    const ways = highestFirst - lowestFirst + 1;
+    return Math.max(0, ways);
 }
