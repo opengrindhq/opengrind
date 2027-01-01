@@ -16,12 +16,15 @@ function maximumSubarrayXor(nums, queries) {
         const best = new Array(n).fill(0);
         score[lo] = nums[lo];
         for (let hi = lo + 1; hi < n; hi++) {
-            score[hi] = score[hi - 1] ^ scoreBelow[hi];
+            const withoutLast = score[hi - 1];
+            const withoutFirst = scoreBelow[hi];
+            score[hi] = withoutLast ^ withoutFirst;
         }
-        let prefixMax = 0;
+        let startsHere = 0; // the best score of a subarray that starts at lo and ends by hi
         for (let hi = lo; hi < n; hi++) {
-            prefixMax = Math.max(prefixMax, score[hi]);
-            best[hi] = Math.max(prefixMax, bestBelow[hi]);
+            startsHere = Math.max(startsHere, score[hi]);
+            const startsLater = bestBelow[hi];
+            best[hi] = Math.max(startsHere, startsLater);
         }
         for (const [hi, i] of asked[lo]) {
             answer[i] = best[hi];

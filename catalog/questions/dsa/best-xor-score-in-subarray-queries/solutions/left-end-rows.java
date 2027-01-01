@@ -17,12 +17,15 @@ class Solution {
             int[] best = new int[n];
             score[lo] = nums[lo];
             for (int hi = lo + 1; hi < n; hi++) {
-                score[hi] = score[hi - 1] ^ scoreBelow[hi];
+                int withoutLast = score[hi - 1];
+                int withoutFirst = scoreBelow[hi];
+                score[hi] = withoutLast ^ withoutFirst;
             }
-            int prefixMax = 0;
+            int startsHere = 0; // the best score of a subarray that starts at lo and ends by hi
             for (int hi = lo; hi < n; hi++) {
-                prefixMax = Math.max(prefixMax, score[hi]);
-                best[hi] = Math.max(prefixMax, bestBelow[hi]);
+                startsHere = Math.max(startsHere, score[hi]);
+                int startsLater = bestBelow[hi];
+                best[hi] = Math.max(startsHere, startsLater);
             }
             for (int[] q : asked[lo]) {
                 answer[q[1]] = best[q[0]];
