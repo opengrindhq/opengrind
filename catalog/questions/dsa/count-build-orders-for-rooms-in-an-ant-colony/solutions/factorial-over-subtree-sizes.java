@@ -14,12 +14,13 @@ class Solution {
         Arrays.fill(size, 1);
         for (int k = n - 1; k >= 1; k--) {
             int room = order[k];
-            size[prevRoom[room]] += size[room];
+            int above = prevRoom[room];
+            size[above] += size[room];
         }
         long product = 1;
         for (int i = 0; i < n; i++) product = product * size[i] % MOD;
         long ways = 1;
-        for (int i = 2; i <= n; i++) ways = ways * i % MOD;
+        for (int count = 2; count <= n; count++) ways = ways * count % MOD;
         return (int) (ways * power(product, MOD - 2, MOD) % MOD);
     }
 

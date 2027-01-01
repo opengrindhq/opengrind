@@ -6,8 +6,9 @@ def ways_to_build_rooms(prev_room):
     for room in range(1, n):
         kids[prev_room[room]] += 1
     product = 1
-    for k in kids:
-        product = product * (k + 1) % MOD
+    for room in range(n):
+        size = kids[room] + 1
+        product = product * size % MOD
     ways = 1
     for i in range(2, n + 1):
         ways = ways * i % MOD

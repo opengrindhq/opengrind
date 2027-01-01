@@ -1,6 +1,8 @@
-An ant is adding `n` new rooms to its colony. The rooms are numbered from 0 to `n - 1`, and room 0 is already built. For every other room `i`, `prev_room[i]` names the room that must be built before room `i`, and the two rooms are joined directly. `prev_room[0]` is -1.
+An ant colony has `n` rooms, numbered from 0 to `n - 1`. Room 0 is already built, and the ant builds the others one at a time.
 
-The ant builds one room at a time. A room can be built once the room it is joined to, `prev_room[i]`, is already built. Every room can be reached from room 0 through these joins.
+Each other room `i` is joined to one room, `prev_room[i]`, and can be built only after that room is built. The number `prev_room[i]` can be larger or smaller than `i`. `prev_room[0]` is -1.
+
+<figure data-figure="question"></figure>
 
 Return the number of different orders in which the ant can build all the rooms, modulo `10^9 + 7`.
 
