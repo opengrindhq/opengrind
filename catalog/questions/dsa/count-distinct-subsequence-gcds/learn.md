@@ -22,7 +22,7 @@ A choice with GCD `d` holds only multiples of `d`. Take the GCD of every multipl
 
 - **Counting every divisor.** Ask which choice from 9 and 4 has GCD 2. Let them run `trap-two-apart`.
 - **Forgetting single elements.** One element is a subsequence, and its GCD is itself. Let them run `single-one`.
-- **Starting the running GCD at 1.** Then it can never be anything else. It must start at 0, since the GCD of 0 and `x` is `x`. Let them run `example-2`.
+- **Starting the running GCD at 1.** Then it can never be anything else. It must start at 0, since the GCD of 0 and any number is that number. Let them run `example-2`.
 - **Stopping at the smallest element.** A GCD can be as large as the largest one. Let them run `example-1`.
 
 ## Prerequisites
