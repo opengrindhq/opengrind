@@ -15,12 +15,16 @@ public:
             }
             return a == 1;
         };
-        long long pairs[7][7];
-        memset(pairs, 0, sizeof(pairs));
+        // allowed[x][y]: 1 when roll y may come right after roll x
+        long long allowed[7][7];
+        memset(allowed, 0, sizeof(allowed));
         for (int x = 1; x <= 6; x++)
             for (int y = 1; y <= 6; y++)
-                if (x != y && coprime(x, y)) pairs[x][y] = 1;
-        for (int step = 0; step < n - 2; step++) {
+                if (x != y && coprime(x, y)) allowed[x][y] = 1;
+        // pairs[x][y]: sequences whose last two rolls are x, then y
+        long long pairs[7][7];
+        memcpy(pairs, allowed, sizeof(pairs));
+        for (int length = 3; length <= n; length++) {
             long long col[7];
             memset(col, 0, sizeof(col));
             for (int y = 1; y <= 6; y++)
@@ -29,7 +33,7 @@ public:
             memset(nxt, 0, sizeof(nxt));
             for (int y = 1; y <= 6; y++)
                 for (int w = 1; w <= 6; w++)
-                    if (w != y && coprime(y, w)) nxt[y][w] = ((col[y] - pairs[w][y]) % MOD + MOD) % MOD;
+                    if (allowed[y][w]) nxt[y][w] = ((col[y] - pairs[w][y]) % MOD + MOD) % MOD;
             memcpy(pairs, nxt, sizeof(pairs));
         }
         long long total = 0;
