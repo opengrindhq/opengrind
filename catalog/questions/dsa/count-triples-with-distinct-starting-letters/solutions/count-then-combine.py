@@ -8,5 +8,6 @@ def count_triples(strings: list[str]) -> int:
     for i in range(5):
         for j in range(i + 1, 5):
             for k in range(j + 1, 5):
-                total += vals[i] * vals[j] * vals[k]
+                ways = vals[i] * vals[j] * vals[k]
+                total += ways
     return total

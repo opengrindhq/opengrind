@@ -15,8 +15,10 @@ public:
         long long total = 0;
         for (int i = 0; i < 5; i++)
             for (int j = i + 1; j < 5; j++)
-                for (int k = j + 1; k < 5; k++)
-                    total += counts[i] * counts[j] * counts[k];
+                for (int k = j + 1; k < 5; k++) {
+                    long long ways = counts[i] * counts[j] * counts[k];
+                    total += ways;
+                }
         return total;
     }
 };
