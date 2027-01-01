@@ -7,12 +7,13 @@ function longestSemiRepetitiveSubstring(s) {
     for (let end = 1; end < s.length; end++) {
         if (s[end] === s[end - 1]) {
             if (lastRepeat !== -1) {
-                // The older repeat must leave the window before the newer one can stay.
+                // Two repeats is one too many: keep only the older repeat's second digit.
                 start = lastRepeat;
             }
             lastRepeat = end;
         }
-        best = Math.max(best, end - start + 1);
+        const length = end - start + 1;
+        best = Math.max(best, length);
     }
     return best;
 }

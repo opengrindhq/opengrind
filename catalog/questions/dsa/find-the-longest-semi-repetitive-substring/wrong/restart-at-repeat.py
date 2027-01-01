@@ -8,5 +8,6 @@ def longest_semi_repetitive_substring(s: str) -> int:
             if last_repeat != -1:
                 start = end - 1
             last_repeat = end
-        best = max(best, end - start + 1)
+        length = end - start + 1
+        best = max(best, length)
     return best
