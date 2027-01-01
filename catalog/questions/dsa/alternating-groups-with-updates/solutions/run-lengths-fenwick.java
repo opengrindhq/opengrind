@@ -2,20 +2,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 class Solution {
-    private static final long SHIFT = 1L << 20;
-
     // Cuts (equal neighbours) and the stretches they leave, each kept in a binary indexed tree.
     private static class Ring {
         final int n;
         final int top;
         final int[] cutTree;
-        final long[] lenTree;
+        final int[] stretchTree;
+        final int[] tileTree;
         int m = 0;
 
         Ring(int n) {
             this.n = n;
             this.cutTree = new int[n + 1];
-            this.lenTree = new long[n + 1];
+            this.stretchTree = new int[n + 1];
+            this.tileTree = new int[n + 1];
             int t = 1;
             while (t * 2 <= n) t *= 2;
             this.top = t;
@@ -43,14 +43,20 @@ class Solution {
         }
 
         void arcAdd(int length, int sign) {
-            long d = sign * (SHIFT + length);
-            for (int i = length; i <= n; i += i & -i) lenTree[i] += d;
+            int tiles = sign * length;
+            for (int i = length; i <= n; i += i & -i) {
+                stretchTree[i] += sign;
+                tileTree[i] += tiles;
+            }
         }
 
-        long arcPrefix(int length) {
-            long s = 0;
-            for (int i = length; i > 0; i -= i & -i) s += lenTree[i];
-            return s;
+        int[] arcPrefix(int length) {
+            int stretches = 0, tiles = 0;
+            for (int i = length; i > 0; i -= i & -i) {
+                stretches += stretchTree[i];
+                tiles += tileTree[i];
+            }
+            return new int[] {stretches, tiles};
         }
 
         int dist(int a, int b) {
@@ -108,12 +114,13 @@ class Solution {
                 if (ring.m == 0) {
                     answers.add(n);
                 } else {
-                    long packed = ring.arcPrefix(size - 1);
-                    long stretchesShort = packed >> 20;
-                    long tilesShort = packed & (SHIFT - 1);
-                    long stretchesLong = ring.m - stretchesShort;
-                    long tilesLong = n - tilesShort;
-                    answers.add((int) (tilesLong - (long) (size - 1) * stretchesLong));
+                    int tail = size - 1;
+                    int[] shorter = ring.arcPrefix(tail);
+                    int stretchesShort = shorter[0], tilesShort = shorter[1];
+                    int stretchesLong = ring.m - stretchesShort;
+                    int tilesLong = n - tilesShort;
+                    int count = tilesLong - tail * stretchesLong;
+                    answers.add(count);
                 }
             } else {
                 int idx = q[1], color = q[2];
