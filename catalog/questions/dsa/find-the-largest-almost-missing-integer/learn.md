@@ -23,7 +23,7 @@ When `k` is more than 1 and less than the length, every middle position is in at
 - **Counting every copy.** Ask: "How many windows is that?" Let them run `repeat-pair-trap`.
 - **Trusting an end number without looking for another copy.** In `example-1`, 6 is at an end but all three windows hold it.
 - **Using the ends rule when one window holds everything.** Let them run `repeat-pair-trap`: 5 has two copies and is still the answer.
-- **Using the ends rule when `k` is 1.** Let them run `short-window`: the answer is not at an end.
+- **Using the ends rule when k is 1.** Let them run `short-window`: the answer is not at an end.
 - **Returning 0 when nothing qualifies.** Let them run `example-3`: the answer is -1.
 
 ## Prerequisites
