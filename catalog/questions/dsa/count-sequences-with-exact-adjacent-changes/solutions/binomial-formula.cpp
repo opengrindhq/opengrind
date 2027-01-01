@@ -6,12 +6,16 @@ public:
         if (changes > later) return 0;
         long long top = 1, bottom = 1;
         for (int i = 0; i < changes; i++) {
-            top = top * (later - i) % MOD;
-            bottom = bottom * (i + 1) % MOD;
+            long long free = later - i; // positions the next change can still go to
+            top = top * free % MOD;
+            long long repeats = i + 1;
+            bottom = bottom * repeats % MOD;
         }
+        // Dividing by bottom, done as a multiplication because these are remainders.
         long long chosen = top * power(bottom, MOD - 2, MOD) % MOD;
-        long long result = chosen * (values % MOD) % MOD;
-        return (int)(result * power(values - 1, changes, MOD) % MOD);
+        long long fills = values * power(values - 1, changes, MOD) % MOD;
+        long long total = chosen * fills % MOD;
+        return (int)total;
     }
 
 private:
