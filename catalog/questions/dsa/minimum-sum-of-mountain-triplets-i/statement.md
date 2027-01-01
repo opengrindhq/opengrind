@@ -1,8 +1,10 @@
-Your input is a list of integers, `nums`, indexed from 0.
+You get a list of integers, `nums`, indexed from 0.
 
-Pick three positions `a < b < c`. The three values form a peak triple when the value at `b` is larger than the value at `a` and also larger than the value at `c`. The value at `b` is the peak; the other two sit on either side of it.
+Pick three positions `a < b < c`. They don't have to be next to each other. They form a peak triple when `nums[b]` is larger than both `nums[a]` and `nums[c]`.
 
-Return the smallest possible sum of the three values in a peak triple. If no peak triple exists, return `-1`.
+<figure data-figure="question"></figure>
+
+Return the smallest sum `nums[a] + nums[b] + nums[c]` of any peak triple. If there is no peak triple, return `-1`.
 
 ## Constraints
 
