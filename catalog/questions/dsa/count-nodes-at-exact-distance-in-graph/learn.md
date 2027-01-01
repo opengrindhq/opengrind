@@ -17,10 +17,11 @@ Handle nodes in the order they were reached. Then nearer nodes always come first
 7. In what order should the reached nodes be handled, so that nearer ones come first? Show `walk`, then step through it.
 8. At node 5, every neighbour already has a distance. Why is it safe to skip them?
 9. Node 7 never gets a distance. What should its entry hold, so that no query counts it?
+10. What if you followed one path to its end instead? Show `long-way`, then step through it. What number does node 5 get?
 
 ## Traps
 
-- **Following one path to its end.** Show `long-way`, then step through it. Ask: "How many edges is node 5 from the start?" Let them run `short-cut-trap`.
+- **Following one path to its end.** Ask: "Is the first route you find always the shortest?" Let them run `short-cut-trap`.
 - **Giving unreached nodes distance 0.** Ask what a query with `T = 0` counts then. Let them run `isolated-source`.
 - **Storing each edge in one direction only.** Ask whether you can go back along an edge. Let them run `star-hub`.
 - **Counting a node each time it leaves the line, without marking it when it joins.** Ask how many neighbours can add the same node. Let them run `example-1`.
