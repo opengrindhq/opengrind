@@ -1,10 +1,10 @@
-The input is a list of whole numbers, `nums`, with `n` entries.
+You get a list `nums` of `n` whole numbers. A cut, also called a partition, splits it in two after some position `i`. The left part is `nums[0]` through `nums[i]`, and the right part is every number after that. Neither part may be empty, so `0 <= i <= n - 2`.
 
-Picture slicing the array at one of the gaps between neighbouring positions. Gap `i`, for every `i` from `0` up to `n - 2`, leaves a prefix that ends at position `i` and a suffix that starts at position `i + 1`. Neither piece may be empty.
+A cut counts when the sum of the left part minus the sum of the right part is even. Zero and negative even numbers are even too.
 
-For each gap, take the prefix's total and subtract the suffix's total. Count how many gaps give an even result.
+<figure data-figure="question"></figure>
 
-Return that count.
+Return how many cuts count.
 
 ## Constraints
 
