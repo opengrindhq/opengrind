@@ -1,6 +1,6 @@
 You are given a string `s` of lowercase letters and an integer `k`.
 
-Choose exactly `k` positions of `s` so that the letters at those positions are all different. Call this a valid choice.
+Choose exactly `k` positions of `s` so that the letters at those positions are all different. Read in order, they spell a subsequence with no repeated letter. Call this a valid choice.
 
 The **beauty** of a valid choice is found from its letters. For each letter in it, count how many times that letter appears in the whole of `s`, then add up those counts.
 
