@@ -1,6 +1,8 @@
-You are given a very large integer `n`, written as a string, and a digit `x`. Every digit in `n` and the digit `x` are from 1 to 9. The number `n` may be negative, in which case its string starts with a minus sign.
+You are given a very large integer `n`, written as a string, and a digit `x`. Every digit in `n` is from 1 to 9, and so is `x`. If `n` is negative, its string starts with a minus sign.
 
-Insert `x` somewhere in the written form of `n`. You may put it before the first digit, after the last digit, or between any two digits. You may not put it in front of a minus sign.
+Insert `x` once into the string. It may go before the first digit, between any two digits, or after the last digit. It may not go in front of a minus sign.
+
+<figure data-figure="question"></figure>
 
 Return the largest value you can make, as a string.
 
