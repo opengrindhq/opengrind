@@ -1,6 +1,10 @@
-Think of `s` as a loop: the letter after the last one is the first one again. For each position `i` in `s`, count `k` places forward from `s[i]` along that loop. The letter you land on becomes the letter at position `i` of the answer.
+You are given a string `s` and an integer `k`. Think of `s` as a loop: after the last letter comes the first one again.
 
-Every letter is replaced at once, so each lookup reads from the original `s`. Return the new string.
+For each position `i`, start at `s[i]` and count `k` places forward along the loop. The letter you land on is the letter at position `i` of the answer.
+
+Always read from the original `s`, never from letters already replaced. Return the new string.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
