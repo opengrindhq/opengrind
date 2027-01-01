@@ -12,7 +12,7 @@ It is correct, because no spot is skipped.
 
 ### Cost
 
-There are about `n` spots, and each result takes O(n) to build and compare. That is O(n²) time. Two results are kept at once, so the space is O(n). For 100,000 digits we copy about 10 billion characters to find one spot.
+There are about `n` spots, and each result takes O(n) to build and compare. That is O(n²) time. Two results are kept at once, so the space is O(n). For 100,000 digits we copy about 10 billion characters to choose one spot, so let us look for a way to choose without building.
 
 ## Insert before the first worse digit
 
@@ -24,7 +24,7 @@ Take a positive number first, and read its digits from the left:
 - **The digit equals `x`.** Before it or after it, the number is the same. Move on.
 - **The digit is smaller than `x`.** Put `x` here and stop.
 
-The picture below runs this on `6428` again. The grid shows every result so that you can see what each comparison rules out. The code builds only the last one.
+The picture below runs this on `6428` again. The grid shows every result so that you can see what each comparison rules out. The code builds only the winning one.
 
 <figure data-figure="one-pass"></figure>
 
