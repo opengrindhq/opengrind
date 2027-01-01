@@ -21,7 +21,7 @@ A rectangle's largest square has the shorter side as its side. When a bigger sid
 
 - **Not resetting the count.** Ask what happens to the rectangles already counted when a bigger side arrives. Let them run `early-lead-trap`.
 - **Taking the longer side.** Ask them to fit a square of side 8 in a rectangle 8 by 3. Let them run `example-1`.
-- **Counting the new biggest twice.** With two separate `if`s, a bigger side sets the count to 1, then equals `best` and adds 1 more. Let them run `lone-rectangle`.
+- **Counting the new biggest twice.** With two separate checks, a bigger side sets the count to 1, then equals the new best and adds 1 more. Let them run `lone-rectangle`.
 - **Forgetting ties.** An equal side must add 1. Let them run `matched-pair`.
 - **Returning the side.** The answer is how many rectangles, not how big the square is. Let them run `example-1`.
 
