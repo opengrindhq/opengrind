@@ -12,7 +12,8 @@ public:
         for (string word : words) {
             int count = 0;
             for (char letter : word) {
-                if (wanted.count(letter)) count++;
+                bool found = wanted.count(letter) > 0;
+                if (found) count++;
             }
             if (count % 2 == 1) reverse(word.begin(), word.end());
             result.push_back(word);

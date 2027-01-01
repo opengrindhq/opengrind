@@ -3,7 +3,8 @@ function reverseOddCounts(words, chars) {
     return words.map(word => {
         let count = 0;
         for (const letter of word) {
-            if (wanted.has(letter)) count++;
+            const found = wanted.has(letter);
+            if (found) count++;
         }
         return count % 2 === 1 ? [...word].reverse().join('') : word;
     });
