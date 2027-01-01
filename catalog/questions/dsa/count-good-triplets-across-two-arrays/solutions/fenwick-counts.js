@@ -10,10 +10,13 @@ function goodTriplets(nums1, nums2) {
     const tree = new Array(n + 1).fill(0);
     let total = 0;
     for (let i = 0; i < n; i++) {
-        const p = pos2[nums1[i]];
+        const v = nums1[i];
+        const p = pos2[v];
         let left = 0;
         for (let j = p; j > 0; j -= j & -j) left += tree[j];
-        const right = (n - 1 - p) - (i - left);
+        const placesAfter = n - 1 - p;
+        const passedAfter = i - left;
+        const right = placesAfter - passedAfter;
         total += left * right;
         for (let j = p + 1; j <= n; j += j & -j) tree[j]++;
     }
