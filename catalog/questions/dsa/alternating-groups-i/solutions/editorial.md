@@ -12,7 +12,7 @@ It is correct, because every real tile is the middle exactly once. Each tile tak
 
 ## Check each tile against its two neighbours
 
-The copies only repeat tiles we already have. So go and read the real ones: **the left neighbour of the first tile is the last tile, and the right neighbour of the last tile is the first.**
+The copies only repeat tiles we already have. So go and read the real ones: **the tile before the first is the last one, and the tile after the last is the first.**
 
 One expression finds both. The tile after `i` is at `(i + 1) % n`. The `%` gives the remainder after dividing by `n`, so position `n` turns back into 0. The tile before `i` is at `(i - 1 + n) % n`. For tile 0 that is `n - 1`, the last tile. No tile needs a special case.
 
@@ -22,7 +22,7 @@ The picture below walks the same ring without copies. Watch the first and last s
 
 ### Why nothing is missed
 
-Every group has one middle tile, and the loop makes each tile the middle once. So each group is checked once, and none is counted twice. The test is the definition itself: the middle differs from both sides.
+Every group has one middle tile, and the loop makes each tile the middle once. So each group is checked once, and none is counted twice. The test is the definition itself: the middle differs from the tile before it and the tile after it.
 
 ### The traps
 
