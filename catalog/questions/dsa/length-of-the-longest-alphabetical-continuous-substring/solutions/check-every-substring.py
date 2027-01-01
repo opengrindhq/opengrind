@@ -1,9 +1,11 @@
 def longest_continuous_substring(s: str) -> int:
     best = 0
     n = len(s)
-    for i in range(n):
-        for j in range(i + 1, n + 1):
-            part = s[i:j]
+    for start in range(n):
+        longest = 0  # the longest alphabetical substring that begins at start
+        for end in range(start, n):
+            part = s[start:end + 1]
             if all(ord(b) - ord(a) == 1 for a, b in zip(part, part[1:])):
-                best = max(best, len(part))
+                longest = len(part)
+        best = max(best, longest)
     return best
