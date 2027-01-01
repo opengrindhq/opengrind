@@ -13,7 +13,7 @@ function maxGeneticDifference(parents, queries) {
   const size = n * BITS + 2;
   const left = new Int32Array(size);
   const right = new Int32Array(size);
-  const cnt = new Int32Array(size);
+  const count = new Int32Array(size);
   let freeNode = 1;
   const answers = new Array(queries.length).fill(0);
   const stack = [root];
@@ -29,7 +29,7 @@ function maxGeneticDifference(parents, queries) {
           if (one) right[cur] = nxt;
           else left[cur] = nxt;
         }
-        cnt[nxt]++;
+        count[nxt]++;
         cur = nxt;
       }
       for (const [val, qi] of asks[node]) {
@@ -38,7 +38,7 @@ function maxGeneticDifference(parents, queries) {
         for (let b = BITS - 1; b >= 0; b--) {
           const wantOne = 1 - ((val >> b) & 1);
           const child = wantOne ? right[cur] : left[cur];
-          if (child !== 0 && cnt[child] > 0) {
+          if (child !== 0 && count[child] > 0) {
             res |= 1 << b;
             cur = child;
           } else {
@@ -54,7 +54,7 @@ function maxGeneticDifference(parents, queries) {
       let cur = 0;
       for (let b = BITS - 1; b >= 0; b--) {
         cur = (leaving >> b) & 1 ? right[cur] : left[cur];
-        cnt[cur]--;
+        count[cur]--;
       }
     }
   }

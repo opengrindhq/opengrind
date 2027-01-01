@@ -16,7 +16,7 @@ class Solution {
         int size = n * BITS + 2;
         int[] left = new int[size];
         int[] right = new int[size];
-        int[] cnt = new int[size];
+        int[] count = new int[size];
         int freeNode = 1;
         int[] answers = new int[queries.length];
         Deque<Integer> stack = new ArrayDeque<>();
@@ -33,7 +33,7 @@ class Solution {
                         if (one) right[cur] = nxt;
                         else left[cur] = nxt;
                     }
-                    cnt[nxt]++;
+                    count[nxt]++;
                     cur = nxt;
                 }
                 for (int[] ask : asks.get(node)) {
@@ -44,7 +44,7 @@ class Solution {
                     for (int b = BITS - 1; b >= 0; b--) {
                         int wantOne = 1 - ((val >> b) & 1);
                         int child = wantOne == 1 ? right[cur] : left[cur];
-                        if (child != 0 && cnt[child] > 0) {
+                        if (child != 0 && count[child] > 0) {
                             res |= 1 << b;
                             cur = child;
                         } else {
@@ -60,7 +60,7 @@ class Solution {
                 int cur = 0;
                 for (int b = BITS - 1; b >= 0; b--) {
                     cur = ((leaving >> b) & 1) == 1 ? right[cur] : left[cur];
-                    cnt[cur]--;
+                    count[cur]--;
                 }
             }
         }
