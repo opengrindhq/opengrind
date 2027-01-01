@@ -4,7 +4,7 @@ Rectangles overlap and share corners, so it is hard to be sure we counted each o
 
 The simplest safe way is to test every group of four points. A rectangle has two corners on its left side and two on its right. So its x values come in two equal pairs, and so do its y values. No other four points pass that test, because all the points are distinct.
 
-The picture below runs this on the third example. Watch the red values: each one is a corner out of line.
+The picture below runs this on the third example. Sorted, the first two values must match, and so must the last two. Red marks a two that don't.
 
 <figure data-figure="every-four"></figure>
 
