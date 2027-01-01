@@ -20,11 +20,11 @@ Without multiplication, an expression is a sum of letters, each taken some numbe
 
 ## Traps
 
-- **Dropping the minus in front of a bracket.** Ask what sign `c` has in `a-(b+c)`. Let them run `bracket-sign-trap`.
+- **Dropping the minus in front of a bracket.** Ask what sign c has in a - (b + c). Let them run `bracket-sign-trap`.
 - **Flipping only the first letter of a bracket.** Ask which letters the minus covers. Let them run `example-2`.
-- **Going back to plus when a bracket closes.** Ask which bracket the last `a` of `-(a-(b)-a)` is in. Let them run `example-4`.
-- **Comparing totals without dropping zeros.** Ask what `a-a` is worth. Let them run `cancel-both-sides`.
-- **Comparing only which letters appear.** Ask whether `a-b` and `b-a` are the same. Let them run `swapped-operands`.
+- **Going back to plus when a bracket closes.** Ask which bracket the last a of -(a - (b) - a) is in. Let them run `example-4`.
+- **Comparing totals without dropping zeros.** Ask what a - a is worth. Let them run `cancel-both-sides`.
+- **Comparing only which letters appear.** Ask whether a - b and b - a are the same. Let them run `swapped-operands`.
 
 ## Prerequisites
 
