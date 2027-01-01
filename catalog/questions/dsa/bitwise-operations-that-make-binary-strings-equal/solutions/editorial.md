@@ -39,7 +39,7 @@ The bits are kept in a list and each position is visited once. That is O(n) time
 
 The question asks only whether the moves exist, not what they are. We now know they exist whenever both strings have a 1. So we don't need to make them.
 
-The picture below puts the four kinds of pair in one place.
+The picture below gives the answer for each of four cases: whether `s` has a 1, and whether `target` does.
 
 <figure data-figure="four-kinds"></figure>
 
