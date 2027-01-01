@@ -3,7 +3,7 @@ import heapq
 
 def cheapest_trip_home(start_pos: list[int], home_pos: list[int], row_costs: list[int], col_costs: list[int]) -> int:
     rows, cols = len(row_costs), len(col_costs)
-    INF = 2**31 - 1
+    INF = float("inf")
     # best[r][c] is the cheapest known cost to reach that cell.
     best = [[INF] * cols for _ in range(rows)]
     best[start_pos[0]][start_pos[1]] = 0
