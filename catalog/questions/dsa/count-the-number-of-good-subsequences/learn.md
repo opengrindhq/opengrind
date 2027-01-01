@@ -21,11 +21,11 @@ Once the common count `f` is fixed, each letter either stays out or keeps exactl
 
 ## Traps
 
-- **Stopping `f` at the rarest letter's count.** Ask: "Can `aa` be a pick of `aab`?" Let them run `aab-trap`.
-- **Taking away one empty pick in total.** There is one for each `f`. On `example-1` this gives 12, not 11.
+- **Stopping f at the rarest letter's count.** Ask: "Can aa be a pick of aab?" Let them run `aab-trap`.
+- **Taking away one empty pick in total.** There is one for each common count. On `example-1` this gives 12, not 11.
 - **Counting texts, not positions.** `example-3` has 3 different texts but 7 good subsequences.
 - **Forgetting that a letter may stay out.** Without the extra 1, `example-2` gives 1, not 7.
-- **Dividing remainders.** Ask whether `a / b` still holds after both are reduced modulo `10^9 + 7`. Let them run `all-same-letter`.
+- **Dividing remainders.** Ask whether a quotient survives when both parts are reduced modulo 10^9 + 7. Let them run `all-same-letter`.
 
 ## Prerequisites
 
