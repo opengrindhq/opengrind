@@ -4,9 +4,10 @@ using namespace std;
 class Solution {
 public:
     int countVowels(string s) {
+        const string vowels = "aeiouAEIOU";
         int count = 0;
-        for (char c : s) {
-            if (string("aeiouAEIOU").find(c) != string::npos) count++;
+        for (char ch : s) {
+            if (vowels.find(ch) != string::npos) count++;
         }
         return count;
     }
