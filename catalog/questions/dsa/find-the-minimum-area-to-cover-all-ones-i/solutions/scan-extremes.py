@@ -1,4 +1,14 @@
 def minimum_area(grid: list[list[int]]) -> int:
-    rows = [i for i, row in enumerate(grid) if any(row)]
-    cols = [j for j in range(len(grid[0])) if any(row[j] for row in grid)]
-    return (rows[-1] - rows[0] + 1) * (cols[-1] - cols[0] + 1)
+    m, n = len(grid), len(grid[0])
+    top, bottom, left, right = m, -1, n, -1
+    for i in range(m):
+        for j in range(n):
+            if grid[i][j] == 1:
+                top = min(top, i)
+                bottom = max(bottom, i)
+                left = min(left, j)
+                right = max(right, j)
+                height = bottom - top + 1
+                width = right - left + 1
+                area = height * width  # the smallest rectangle around the ones so far
+    return area
