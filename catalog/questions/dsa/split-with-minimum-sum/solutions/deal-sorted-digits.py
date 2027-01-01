@@ -1,5 +1,11 @@
 def split_num(num: int) -> int:
     digits = sorted(str(num))
-    first = int("".join(digits[0::2]))
-    second = int("".join(digits[1::2]))
-    return first + second
+    first = ""
+    second = ""
+    # Deal the sorted digits out in turn.
+    for i, digit in enumerate(digits):
+        if i % 2 == 0:
+            first += digit
+        else:
+            second += digit
+    return int(first) + int(second)
