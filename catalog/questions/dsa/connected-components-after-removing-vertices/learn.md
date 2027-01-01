@@ -24,7 +24,7 @@ Once the invaded kingdoms and their roads are gone, a group is exactly what one 
 - **Grouping first and removing after.** Ask: "How do 0 and 2 reach each other without kingdom 1?" Let them run `bridge-invader`.
 - **Starting a walk from an invaded kingdom.** It has no roads left, but it would still come out as a group of one. Let them run `star-hub`.
 - **Marking a kingdom only when it is taken off the stack.** Two neighbours can both put it on, so it is listed twice. Let them run `example-4`.
-- **Returning a group in the order it was reached.** Let them run `cycle-broken`.
+- **Returning a group in the order it was reached.** With a stack walk, `cycle-broken` shows it: let them run it.
 
 ## Prerequisites
 
