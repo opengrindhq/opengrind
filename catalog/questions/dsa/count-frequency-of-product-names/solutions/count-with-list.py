@@ -1,6 +1,10 @@
 def count_by_frequency(names: list[str]) -> list[list[str]]:
+    distinct = list(dict.fromkeys(names))  # each name once, in the order first seen
     groups = {}
-    for name in set(names):
-        c = names.count(name)
-        groups.setdefault(c, []).append(name)
-    return [sorted(groups[c]) for c in sorted(groups)]
+    for name in distinct:
+        count = names.count(name)  # reads the whole list
+        groups.setdefault(count, []).append(name)
+    result = []
+    for count in sorted(groups):
+        result.append(sorted(groups[count]))
+    return result

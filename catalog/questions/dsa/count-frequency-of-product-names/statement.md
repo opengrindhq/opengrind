@@ -1,8 +1,10 @@
-Given a list of product names, count how many times each unique name appears. Return the names grouped by that count.
+Given a list of product names, count how many times each distinct name appears. Put the names that appear the same number of times in one group.
 
-Each group holds the names that appear the same number of times. Order the groups by that count, smallest first. Inside a group, sort the names alphabetically by character code, so uppercase letters come before lowercase ones. Names are compared exactly, so upper and lower case letters make different names.
+Return the groups in order of their count, smallest first. Inside a group, sort the names by character code, so uppercase letters come before lowercase ones.
 
-Return the list of groups.
+Names are compared exactly, so `Pen` and `pen` are different names.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
