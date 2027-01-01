@@ -1,8 +1,10 @@
-You are given `n` nodes on a straight line. Node `i` sits at position `positions[i]`. Two nodes are connected directly when the distance between their positions is at most `threshold`. Connection also passes along a chain: if node `a` is connected to node `b`, and `b` is connected to node `c`, then `a` and `c` are connected, even when they are far apart.
+There are `n` nodes on a straight line. Node `i` sits at position `positions[i]`. The positions come in any order, and two nodes may share one.
 
-You are also given `queries`. Each query is a pair of node indices `[a, b]`. For each query, return true if nodes `a` and `b` are connected, and false otherwise. Every node is connected to itself.
+Two nodes are linked when the distance between them is at most `threshold`. Two nodes are **connected** when you can get from one to the other along links, through as many other nodes as you like. Every node is connected to itself.
 
-Return one answer per query, in the same order as the queries.
+You are also given `queries`. Each query is a pair of node numbers `[a, b]`. Return a list with one answer per query, in the same order: true if nodes `a` and `b` are connected, and false if not.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
