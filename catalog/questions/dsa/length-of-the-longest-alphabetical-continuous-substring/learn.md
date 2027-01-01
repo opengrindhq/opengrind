@@ -20,9 +20,9 @@ The longest stretch ending at a letter depends only on the letter before it. If 
 
 ## Traps
 
-- **Counting any rise.** Ask: "Is `c` one step after `a`?" Let them run `trap-increasing-gaps`.
+- **Counting any rise.** Ask: "Is the letter c one step after a?" Let them run `trap-increasing-gaps`.
 - **Going back to 0 after a break.** Ask which letter starts the new stretch. Let them run `example-1`.
-- **Letting `z` lead on to `a`.** Let them run `no-wrap-ends`.
+- **Letting the alphabet wrap around from z to a.** Let them run `no-wrap-ends`.
 - **Saving the best only when a stretch breaks.** Ask what happens to a stretch that reaches the end of the string. Let them run `break-in-middle`.
 - **Looking at the count only at the end of the string.** Let them run `example-3`.
 
