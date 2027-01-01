@@ -17,6 +17,8 @@ def count_prime_splits(s: str) -> int:
     ways[0] = 1
     for end in range(1, n + 1):
         for start in range(end):
-            if s[start] != '0' and is_prime(int(s[start:end])):
+            piece = s[start:end]  # the last piece, if the cut before it is at start
+            prime = s[start] != '0' and is_prime(int(piece))
+            if prime:
                 ways[end] += ways[start]
     return ways[n]

@@ -5,8 +5,9 @@ class Solution {
         ways[0] = 1;
         for (int end = 1; end <= n; end++) {
             for (int start = 0; start < end; start++) {
-                if (s.charAt(start) == '0') continue;
-                if (isPrime(Long.parseLong(s.substring(start, end)))) {
+                String piece = s.substring(start, end);  // the last piece, if the cut before it is at start
+                boolean prime = s.charAt(start) != '0' && isPrime(Long.parseLong(piece));
+                if (prime) {
                     ways[end] += ways[start];
                 }
             }
