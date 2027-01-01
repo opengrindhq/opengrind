@@ -14,7 +14,7 @@ The picture below runs this on the fourth example, where the letters `okbxobok` 
 
 It is correct, because every copy uses exactly the same letters. It doesn't matter which `o` a copy takes, so no other way of sharing them does better. Once a letter is missing, no later copy can be made either.
 
-The searching is the slow part. Each letter of each copy may look along the whole pile. At most `n` searches succeed, because each one removes a letter of `s`, and a copy that fails wastes at most `n` more. That is O(n²) time, where `n` is the length of `s`. The pile is a copy of `s`, so it takes O(n) space.
+The searching is the slow part. Each letter of each copy may look along the whole pile. At most `n` searches succeed, because each one takes a letter out for good, and the first search that fails ends it all. That is O(n²) time, where `n` is the length of `s`. The pile is a copy of `s`, so it takes O(n) space.
 
 ## Count the letters, then take the smallest ratio
 

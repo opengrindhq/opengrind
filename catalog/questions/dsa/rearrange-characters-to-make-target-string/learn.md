@@ -24,7 +24,7 @@ Where a letter sits doesn't matter, only how many there are. Each letter of the 
 
 - **Charging a doubled letter once.** Ask: "How many a does one copy of aa use?" Let them run `repeated-letters-trap`.
 - **Rounding up.** Ask how many copies of aaa ten a can finish. Let them run `ten-as-triple`.
-- **Skipping a letter that isn't there.** Taking the smallest over only the letters that `s` has misses a zero. Ask what a missing w allows. Let them run `missing-letter`.
+- **Skipping a letter that isn't there.** Taking the smallest over only the letters the string has misses a zero. Ask what a missing w allows. Let them run `missing-letter`.
 - **Dividing the two lengths.** Ask whether enough letters in total means the right letters. Let them run `example-3`.
 
 ## Prerequisites
