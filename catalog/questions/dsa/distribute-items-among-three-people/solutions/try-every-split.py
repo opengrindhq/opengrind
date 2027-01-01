@@ -3,7 +3,9 @@ def count_distributions(n: int) -> int:
     for a in range(1, n):
         for b in range(1, n - a):
             c = n - a - b
-            top = max(a, b, c)
-            if [a, b, c].count(top) == 1:
+            shares = [a, b, c]
+            top = max(shares)
+            holders = shares.count(top)
+            if holders == 1:
                 count += 1
     return count
