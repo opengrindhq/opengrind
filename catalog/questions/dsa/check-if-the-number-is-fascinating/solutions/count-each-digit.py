@@ -1,7 +1,8 @@
 def is_fascinating(n: int) -> bool:
-    doubled = 2 * n
-    tripled = 3 * n
-    joined = str(n) + str(doubled) + str(tripled)
+    joined = ""
+    for times in range(1, 4):
+        multiple = times * n
+        joined += str(multiple)
     if len(joined) != 9:
         return False
     for digit in range(1, 10):

@@ -1,8 +1,10 @@
 class Solution {
     public boolean isFascinating(int n) {
-        int doubled = 2 * n;
-        int tripled = 3 * n;
-        String joined = "" + n + doubled + tripled;
+        String joined = "";
+        for (int times = 1; times <= 3; times++) {
+            int multiple = times * n;
+            joined += multiple;
+        }
         if (joined.length() != 9) {
             return false;
         }

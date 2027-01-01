@@ -4,9 +4,11 @@ using namespace std;
 class Solution {
 public:
     bool isFascinating(int n) {
-        int doubled = 2 * n;
-        int tripled = 3 * n;
-        string joined = to_string(n) + to_string(doubled) + to_string(tripled);
+        string joined = "";
+        for (int times = 1; times <= 3; times++) {
+            int multiple = times * n;
+            joined += to_string(multiple);
+        }
         if (joined.size() != 9) {
             return false;
         }

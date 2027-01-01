@@ -3,9 +3,11 @@
  * @return {boolean}
  */
 function isFascinating(n) {
-    const doubled = 2 * n;
-    const tripled = 3 * n;
-    const joined = `${n}${doubled}${tripled}`;
+    let joined = "";
+    for (let times = 1; times <= 3; times++) {
+        const multiple = times * n;
+        joined += String(multiple);
+    }
     if (joined.length !== 9) {
         return false;
     }
