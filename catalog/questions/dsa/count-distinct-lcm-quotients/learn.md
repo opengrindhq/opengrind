@@ -21,10 +21,10 @@ The quotient is `a / gcd(x, a)`, and the gcd can be any divisor of `a` and nothi
 
 ## Traps
 
-- **Counting the square root twice.** Ask what 4 pairs with when `a` is 16. Let them run `square-16`.
-- **Stopping one short.** A loop with `d * d < a` never tests the root. Let them run `square-four`.
-- **Forgetting the partner.** Adding one for every `d` counts only the small half. Let them run `example-1`.
-- **Forgetting that `a` can be 0.** The loop never runs, so the count stays at 0. Let them run `example-3`.
+- **Counting the square root twice.** Ask what 4 pairs with when the input is 16. Let them run `square-16`.
+- **Stopping one short.** A loop that stops when d times d reaches a never tests the root. Let them run `square-four`.
+- **Forgetting the partner.** Adding one for each divisor found counts only the small half. Let them run `example-1`.
+- **Forgetting that the input can be 0.** The loop never runs, so the count stays at 0. Let them run `example-3`.
 
 ## Prerequisites
 

@@ -36,11 +36,11 @@ In the last picture, 2 divided 12, and so did 12 / 2 = 6. We tested both, but th
 
 Divisors come in pairs that multiply to `a`. The two can't both be above the square root of `a`, or their product would pass `a`. So every pair has one number at or below the root, and testing up to there finds them all.
 
-The picture below counts the divisors of 16. Watch the arrow lead from each small divisor to its partner, and what happens at 4.
+The picture below counts the divisors of 16. Blue marks the number tested and its partner. Watch how far down the grid the partners are, and what happens at 4.
 
 <figure data-figure="pairs"></figure>
 
-Four tests were enough. The numbers under the brace were never divided, yet 8 and 16 were counted.
+Four tests were enough. The three rows beside the brace were never tested, yet 8 and 16 were counted.
 
 ### The trap at a perfect square
 
