@@ -20,7 +20,7 @@ So keep that number and never start over. The next demand doesn't care how the b
 2. Otherwise subtract it. If what is left is below `threshold`, set `current` back to `capacity`.
 3. Output `current`.
 
-The picture below runs the same five demands. First compare the demand with the bag above it. Then compare what is left with the grey threshold below it.
+The picture below runs the same five demands. First compare the demand with the bag above it. Then compare what is left with the purple threshold below it.
 
 <figure data-figure="one-number"></figure>
 
