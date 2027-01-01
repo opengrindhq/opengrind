@@ -20,9 +20,9 @@ The pieces may go in any order, so their places don't matter. Only the number of
 
 ## Traps
 
-- **Checking without counting.** Each piece of `s` appears in `t`, but not as many times. Let them run `shared-pieces`.
-- **Cutting pieces of `k` letters.** `k` is the number of pieces, not their length. Let them run `example-1`, where three pieces have two letters each.
-- **Moving letters inside a piece.** Treating `xy` and `yx` as the same piece says yes too often. Let them run `example-2`.
+- **Checking without counting.** Each piece of s appears in t, but not as many times. Let them run `shared-pieces`.
+- **Cutting pieces of k letters.** k is the number of pieces, not their length. Let them run `example-1`, where three pieces have two letters each.
+- **Moving letters inside a piece.** Treating xy and yx as the same piece says yes too often. Let them run `example-2`.
 - **Comparing only the letters.** Both strings always use the same letters, so that check says yes every time. Let them run `whole-swap`, where the one piece can't change.
 
 ## Prerequisites
