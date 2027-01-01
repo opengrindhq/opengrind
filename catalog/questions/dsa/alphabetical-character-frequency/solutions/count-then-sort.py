@@ -3,4 +3,8 @@ def char_counts(s: str) -> list[str]:
     for c in s:
         if c != ' ':
             counts[c] = counts.get(c, 0) + 1
-    return [f'{c} {counts[c]}' for c in sorted(counts)]
+    order = sorted(counts)  # each different character once, lowest code first
+    out = []
+    for c in order:
+        out.append(f'{c} {counts[c]}')
+    return out
