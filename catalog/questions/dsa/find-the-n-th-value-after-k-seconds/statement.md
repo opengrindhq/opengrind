@@ -1,10 +1,12 @@
-You are given two whole numbers, `n` and `k`.
+You are given two integers, `n` and `k`.
 
-Begin with `n` cells, numbered from `0` to `n - 1`, and every cell holds `1`. Each second, all cells are replaced at the same time. A cell becomes the total of itself and every cell to its left.
+There are `n` cells in a row, numbered `0` to `n - 1`. At the start, every cell holds `1`.
 
-So after one second, cell `0` is still `1`, cell `1` holds `1 + 1` and cell `2` holds `1 + 1 + 1`, and so on.
+Each second, all cells are replaced at the same time. A cell's new value is the sum of its own value and the values of all cells to its left, as they were before that second.
 
-Once `k` seconds have passed, return the value in the last cell, `n - 1`, modulo `1000000007`.
+<figure data-figure="question"></figure>
+
+Return the value in the last cell, `n - 1`, after `k` seconds. It can be very large, so return it modulo `1000000007`.
 
 ## Constraints
 
