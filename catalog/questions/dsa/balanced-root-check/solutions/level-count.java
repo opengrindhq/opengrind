@@ -12,28 +12,29 @@ class Solution {
         int nxt = 1;
         while (head < tail) {
             int node = order[head++];
-            if (values[nxt] != -1) { left[node] = nxt; order[tail++] = nxt; }
-            nxt++;
-            if (values[nxt] != -1) { right[node] = nxt; order[tail++] = nxt; }
-            nxt++;
+            int leftEntry = nxt;
+            int rightEntry = nxt + 1;
+            nxt += 2;
+            if (values[leftEntry] != -1) { left[node] = leftEntry; order[tail++] = leftEntry; }
+            if (values[rightEntry] != -1) { right[node] = rightEntry; order[tail++] = rightEntry; }
         }
-        return levels(left, right, left[0]) == levels(left, right, right[0]);
-    }
 
-    private int levels(int[] left, int[] right, int start) {
-        if (start == -1) return 0;
-        int count = 0;
-        List<Integer> frontier = new ArrayList<>();
-        frontier.add(start);
-        while (!frontier.isEmpty()) {
-            count++;
-            List<Integer> next = new ArrayList<>();
-            for (int x : frontier) {
-                if (left[x] != -1) next.add(left[x]);
-                if (right[x] != -1) next.add(right[x]);
+        List<Integer> heights = new ArrayList<>();
+        for (int start : new int[] {left[0], right[0]}) {
+            int count = 0;
+            List<Integer> below = new ArrayList<>();
+            if (start != -1) below.add(start);
+            while (!below.isEmpty()) {
+                List<Integer> layer = below;
+                count++;
+                below = new ArrayList<>();
+                for (int x : layer) {
+                    if (left[x] != -1) below.add(left[x]);
+                    if (right[x] != -1) below.add(right[x]);
+                }
             }
-            frontier = next;
+            heights.add(count);
         }
-        return count;
+        return heights.get(0).equals(heights.get(1));
     }
 }

@@ -24,9 +24,9 @@ def equal_side_heights(values: list[int]) -> bool:
         hl = height[left[node]] if left[node] != -1 else 0
         hr = height[right[node]] if right[node] != -1 else 0
         height[node] = 1 + max(hl, hr)
-    for node in order:
-        hl = height[left[node]] if left[node] != -1 else 0
-        hr = height[right[node]] if right[node] != -1 else 0
-        if hl != hr:
+    for checked in order:
+        left_depth = height[left[checked]] if left[checked] != -1 else 0
+        right_depth = height[right[checked]] if right[checked] != -1 else 0
+        if left_depth != right_depth:
             return False
     return True

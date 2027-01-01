@@ -1,11 +1,20 @@
-You are handed a tree whose node values are integers, serialized as the list `values` in level order. Work out whether the depth of the left branch under the root matches the depth of the right branch under the root. Return true when they match and false otherwise. Only those two branches are compared; imbalances deeper down are ignored.
+You are given a binary tree as a list of integers, `values`, in level order. Return `true` if the left branch under the root is as deep as the right branch, and `false` if not.
 
-Depth of a branch counts the nodes along its longest downward route, so an empty branch has depth 0 and a lone node has depth 1. An absent child leaves its side empty.
+The depth of a branch is the number of nodes on its longest route down. An empty branch has depth 0, and a single node has depth 1. Only the two branches under the root are compared. It doesn't matter if a node lower down is lopsided.
 
-Layout of the list: the first entry is the root, or -1 when there is no tree at all. After that, every node that exists contributes two entries, visited row by row from the top and left to right within a row: first its left child, then its right child, with -1 for an absent child. Absent nodes contribute no entries.
+The list describes the tree like this:
+
+- The first entry is the root. If it is `-1`, there is no tree, both branches are empty, and the answer is `true`.
+- After it, every node has two entries: its left child, then its right child. A `-1` means that child is missing.
+- These pairs come in the order the nodes appear in the list: the root's pair first, then the next node's, and so on.
+- A missing child has no entries of its own.
+
+Values can repeat, and they don't affect the answer.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- The list has 1 plus 2 times the number of nodes entries, so its length is odd.
 - `1 <= values.length <= 100000`
-- Each node value is an integer from `0` to `10^4`; `-1` only marks a missing node: a missing child, or a missing root when the list is just `[-1]`.
+- `values.length == 1 + 2 * (number of nodes)`
+- Every node has a value from `0` to `10,000`.
