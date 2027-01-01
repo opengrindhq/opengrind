@@ -23,7 +23,8 @@ function countVisitedNodes(edges) {
     }
     for (let k = end - 1; k >= 0; k--) {
       const v = path[k];
-      answer[v] = answer[edges[v]] + 1;
+      const after = edges[v];
+      answer[v] = answer[after] + 1;
       state[v] = 2;
     }
   }

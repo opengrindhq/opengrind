@@ -26,7 +26,8 @@ class Solution {
             }
             for (int k = end - 1; k >= 0; k--) {
                 int v = path[k];
-                answer[v] = answer[edges[v]] + 1;
+                int after = edges[v];
+                answer[v] = answer[after] + 1;
                 state[v] = 2;
             }
         }
