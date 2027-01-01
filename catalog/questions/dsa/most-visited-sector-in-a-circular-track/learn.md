@@ -21,9 +21,9 @@ Write the visits one lap to a row. Every row begins at the first checkpoint, and
 
 ## Traps
 
-- **Forgetting that the last row can pass sector `n`.** Taking the smaller checkpoint up to the larger one looks right on the second example. Let them run `trap-wrap-small`, and ask which sectors the runner stands on.
+- **Forgetting that the last row can pass the highest sector.** Taking the smaller checkpoint up to the larger one looks right on the second example. Let them run `trap-wrap-small`, and ask which sectors the runner stands on.
 - **Counting a shared checkpoint twice.** In the step-by-step walk, adding a visit at the start of every leg makes the middle checkpoints look busy. Let them run `example-2`.
-- **Going from sector `n` to sector 0.** Ask what `(current + 1) % n` gives on sector `n - 1`. Let them run `example-1`.
+- **Going from the highest sector to sector 0.** Ask what the remainder by the number of sectors gives when the runner steps onto the highest one. Let them run `example-1`.
 - **Adding the two parts in the runner's order.** The list then starts with the high sectors. Let them run `example-4`.
 
 ## Prerequisites
