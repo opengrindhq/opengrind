@@ -5,7 +5,9 @@ class Solution {
         for (char ch : word.toCharArray()) {
             int target = ch - 'a';
             int gap = Math.abs(target - pos);
-            total += Math.min(gap, 26 - gap) + 1;
+            int other = 26 - gap;
+            int moves = Math.min(gap, other);
+            total += moves + 1;
             pos = target;
         }
         return total;

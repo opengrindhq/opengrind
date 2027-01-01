@@ -4,6 +4,8 @@ def min_time_to_type(word: str) -> int:
     for ch in word:
         target = ord(ch) - ord("a")
         gap = abs(target - pos)
-        total += min(gap, 26 - gap) + 1
+        other = 26 - gap
+        moves = min(gap, other)
+        total += moves + 1
         pos = target
     return total
