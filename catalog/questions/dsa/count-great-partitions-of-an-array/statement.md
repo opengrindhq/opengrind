@@ -1,8 +1,10 @@
-Take an array of positive integers `nums` and an integer `k`. Split the elements into two groups. Each element goes into exactly one group, and a group can be empty. Group one and group two are different groups.
+You are given an array `nums` of positive integers and an integer `k`. Put every element in exactly one of two groups, group one or group two. A group may be empty, and its sum is then 0.
 
-A split is great when the sum of each group is at least `k`.
+<figure data-figure="question"></figure>
 
-Two splits are different when some element goes into a different group in one of them. Return the number of great splits, modulo `10^9 + 7`.
+A split is great when both groups have a sum of at least `k`. Return the number of great splits, modulo `10^9 + 7`.
+
+Two splits are different when some element is in a different group. So swapping the two groups gives a different split, and equal values at different positions are different elements. If no split is great, return 0.
 
 ## Constraints
 
