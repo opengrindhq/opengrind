@@ -7,7 +7,13 @@ def convert_word(word: str) -> str:
         end -= 1
     core = word[start:end]
     i = 0
-    while i < len(core) and core[i].lower() not in "aeiou":
+    while i < len(core):
+        letter = core[i]
+        if letter.lower() in "aeiou":
+            break
         i += 1
     suffix = "way" if i == 0 else "ay"
-    return word[:start] + core[i:] + core[:i] + suffix + word[end:]
+    front = core[:i]
+    rest = core[i:]
+    answer = word[:start] + rest + front + suffix + word[end:]
+    return answer
