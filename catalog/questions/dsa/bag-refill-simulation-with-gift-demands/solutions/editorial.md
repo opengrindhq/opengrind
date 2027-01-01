@@ -32,7 +32,7 @@ Following the rules one demand at a time like this is called simulation. The num
 
 ### Two easy slips
 
-**Refilling at the threshold.** The bag refills when fewer than `threshold` gifts are left. Exactly `threshold` is enough to stay as it is. The picture below runs a version that uses `<=` in place of `<`, on the second example. One early refill spoils every output after it.
+**Refilling at the threshold.** The bag refills when fewer than `threshold` gifts are left. Exactly `threshold` is enough to stay as it is. The picture below runs a version that uses `<=` in place of `<`, on the second example. It refills early twice, and all three outputs come out wrong.
 
 <figure data-figure="early-refill"></figure>
 

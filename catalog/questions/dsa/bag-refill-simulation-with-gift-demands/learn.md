@@ -11,7 +11,7 @@ The next demand needs only the number of gifts in the bag now. Carry that one nu
 1. Show `question`. The first demand is 4. How many gifts are in the bag after it, and does it refill?
 2. What about the demand of 5? What are its output and the gifts the next demand finds?
 3. Could you give the output for a demand if you saw only that demand? What else do you need?
-4. With nothing remembered, how would you find what the bag holds before the fifth demand? Show `replay`, then step through it.
+4. Now take five demands. With nothing remembered, how would you find what the bag holds before the fifth? Show `replay`, then step through it.
 5. Which cells in each row are new work? What were the orange ones replayed for?
 6. What is the one thing to remember so that no row starts over? Show `one-number`, and step to the first demand.
 7. Before the second step: the demand is 5 and the bag holds 4. What is the output, and what does the next demand find?
