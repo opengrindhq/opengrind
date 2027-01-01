@@ -1,3 +1,5 @@
 function findRate(principal, difference) {
-    return Math.round(Math.sqrt(difference * 10000 / principal));
+    // Cut the principal into 10,000 equal parts. The difference is rate * rate of them.
+    const parts = difference * 10000 / principal;
+    return Math.round(Math.sqrt(parts));
 }
