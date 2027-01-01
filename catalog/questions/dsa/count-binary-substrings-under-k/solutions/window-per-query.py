@@ -12,7 +12,8 @@ def count_k_constraint_substrings(s: str, k: int, queries: list[list[int]]) -> l
                     break
                 zeros, ones = nz, no
                 end += 1
-            total += end - start + 1
+            count = end - start + 1
+            total += count
             if s[start] == "0":
                 zeros -= 1
             else:

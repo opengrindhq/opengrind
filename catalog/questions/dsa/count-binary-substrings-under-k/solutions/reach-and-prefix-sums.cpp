@@ -25,14 +25,20 @@ public:
         }
 
         vector<long long> prefix(n + 1, 0);
-        for (int i = 0; i < n; i++) prefix[i + 1] = prefix[i] + (reach[i] - i + 1);
+        for (int i = 0; i < n; i++) {
+            int count = reach[i] - i + 1;
+            prefix[i + 1] = prefix[i] + count;
+        }
 
         vector<long long> answers;
         for (const auto& query : queries) {
             int left = query[0], right = query[1];
             int firstFull = max(left, (int)(lower_bound(reach.begin(), reach.end(), right) - reach.begin()));
             long long m = right - firstFull + 1;
-            answers.push_back(prefix[firstFull] - prefix[left] + m * (m + 1) / 2);
+            long long before = prefix[firstFull] - prefix[left];
+            long long full = m * (m + 1) / 2;
+            long long answer = before + full;
+            answers.push_back(answer);
         }
         return answers;
     }

@@ -25,12 +25,16 @@ def count_k_constraint_substrings(s: str, k: int, queries: list[list[int]]) -> l
     # Each start i contributes reach[i] - i + 1 substrings that end inside its window.
     prefix = [0] * (n + 1)
     for i in range(n):
-        prefix[i + 1] = prefix[i] + reach[i] - i + 1
+        count = reach[i] - i + 1
+        prefix[i + 1] = prefix[i] + count
 
     answers = []
     for left, right in queries:
         # Starts from the first one whose window reaches right onward have every end up to right valid.
         first_full = max(left, bisect_left(reach, right))
         m = right - first_full + 1
-        answers.append(prefix[first_full] - prefix[left] + m * (m + 1) // 2)
+        before = prefix[first_full] - prefix[left]
+        full = m * (m + 1) // 2
+        answer = before + full
+        answers.append(answer)
     return answers

@@ -24,7 +24,10 @@ function countKConstraintSubstrings(s, k, queries) {
     }
 
     const prefix = new Array(n + 1).fill(0);
-    for (let i = 0; i < n; i++) prefix[i + 1] = prefix[i] + (reach[i] - i + 1);
+    for (let i = 0; i < n; i++) {
+        const count = reach[i] - i + 1;
+        prefix[i + 1] = prefix[i] + count;
+    }
 
     // First index whose reach is at least x. Reach never decreases as the start moves right.
     const lowerBound = (x) => {
@@ -40,6 +43,9 @@ function countKConstraintSubstrings(s, k, queries) {
     return queries.map(([left, right]) => {
         const firstFull = Math.max(left, lowerBound(right));
         const m = right - firstFull + 1;
-        return prefix[firstFull] - prefix[left] + (m * (m + 1)) / 2;
+        const before = prefix[firstFull] - prefix[left];
+        const full = (m * (m + 1)) / 2;
+        const answer = before + full;
+        return answer;
     });
 }
