@@ -12,8 +12,10 @@ public:
         long total = 0;
         int n = sizes.size();
         for (int i = 0; i < n; i++) {
-            int end = upper_bound(sizes.begin(), sizes.end(), 2 * sizes[i]) - sizes.begin();
-            total += end - i - 1;
+            long long limit = 2 * sizes[i];
+            int end = upper_bound(sizes.begin(), sizes.end(), limit) - sizes.begin();
+            int passing = end - i - 1;
+            total += passing;
         }
         return total;
     }
