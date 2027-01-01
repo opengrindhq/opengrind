@@ -1,8 +1,10 @@
-You are given a list of distinct points on a flat plane. Point `i` is `points[i] = [x, y]`.
+You are given `points`, a list of distinct points on a plane. Each point is a pair of integers `[x, y]`.
 
-Count the rectangles whose four corners are all in the list. A rectangle here has sides parallel to the axes, so its corners are `(x1, y1)`, `(x1, y2)`, `(x2, y1)` and `(x2, y2)` for some `x1 < x2` and `y1 < y2`.
+Count the rectangles whose four corners are all in the list. The sides must be parallel to the x and y axes, and a square counts. Rectangles may overlap or share corners, and other points may lie inside one or on its sides.
 
-Return the number of such rectangles.
+<figure data-figure="question"></figure>
+
+Return the number of such rectangles, or `0` if there are none.
 
 ## Constraints
 

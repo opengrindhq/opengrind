@@ -2,14 +2,18 @@ def count_rectangles(points: list[list[int]]) -> int:
     columns: dict[int, list[int]] = {}
     for x, y in points:
         columns.setdefault(x, []).append(y)
+    # How many columns have a point at both heights, for each pair (low, high).
     pair_counts: dict[tuple[int, int], int] = {}
-    for ys in columns.values():
+    for x, ys in columns.items():
         ys.sort()
         for i in range(len(ys)):
             for j in range(i + 1, len(ys)):
-                key = (ys[i], ys[j])
-                pair_counts[key] = pair_counts.get(key, 0) + 1
+                low, high = ys[i], ys[j]
+                sides = pair_counts.get((low, high), 0) + 1
+                pair_counts[(low, high)] = sides
     total = 0
-    for c in pair_counts.values():
-        total += c * (c - 1) // 2
+    for (low, high), sides in pair_counts.items():
+        # Any two of these sides make a rectangle.
+        rectangles = sides * (sides - 1) // 2
+        total += rectangles
     return total
