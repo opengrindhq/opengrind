@@ -35,7 +35,7 @@ In code, a set of primes is one integer with a bit for each prime, called a bit 
 
 Every subset without a repeated prime is counted once, in the box of the primes it uses. Bringing the values in one at a time gives each subset a single order, so none is counted twice. A box that takes a value always holds that value's primes afterwards. So the same value can't join it again in the same pass.
 
-Two near-misses are common. Merging equal values first loses subsets: on `[2, 2, 5]` it returns 3, but the answer is 5. Adding in the box with no primes counts the empty subset: on `[1, 1, 1]` the answer is 0.
+Two near-misses are common. Merging equal values first loses subsets: on `[2, 2, 5]` it returns 3, but the answer is 5. Adding in the box with no primes counts the empty subset: on `[1, 1, 1]` it returns 8, but the answer is 0.
 
 ### Cost
 
