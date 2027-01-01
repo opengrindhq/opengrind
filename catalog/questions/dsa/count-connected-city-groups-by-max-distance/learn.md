@@ -13,8 +13,8 @@ The roads form a tree, so each road inside a group joins two of its pieces. The 
 3. Take one group. How could a walk tell you whether it is connected? What else does the walk give you?
 4. Show `walk-groups`, then step through it. Why is the group of cities 2 and 3 left out?
 5. Which distances did you measure more than once?
-6. Show `count-pieces` up to the two groups. Put in the roads inside each group one at a time. What does each road do to the number of pieces?
-7. So how many pieces are left, and when is that one? Now show the pieces.
+6. Show `count-pieces` with no roads put in. How many pieces are there? Put in the roads one at a time. What does each road do to the number of pieces?
+7. So how many pieces does any group have, and when is that one?
 8. Could a connected group hold two cities but miss a city on the route between them? What does that say about their distance?
 9. So what can you measure before trying any group?
 10. Show `count-roads`, then step through it. What is the work for one group now?
@@ -22,9 +22,9 @@ The roads form a tree, so each road inside a group joins two of its pieces. The 
 ## Traps
 
 - **Measuring from one city only.** Ask: "Is your starting city always at an end of the group?" Let them run `trap-min-middle-four`.
-- **Skipping the connected check.** Ask: "Cities 2 and 3 are 2 apart on the map. Do they make a group on their own?" Let them run `example-4`.
+- **Skipping the connected check.** Ask: "Cities 2 and 3 are 2 apart on the map. Do they make a group on their own?" Let them run `three-cities`.
 - **Counting one-city groups.** Their spread is 0, and the list has no place for 0. Ask: "Where does your code put a group of one city?" Let them run `pair-reversed`.
-- **Bits that don't line up with city numbers.** City `n` uses bit `n - 1`. Ask: "Which bit is the last city, and does your loop ever set it?" Let them run `example-1`.
+- **Bits that don't line up with city numbers.** The last city uses the last bit, one place below its number. Ask: "Which bit is the last city, and does your loop ever set it?" Let them run `example-1`.
 
 ## Prerequisites
 

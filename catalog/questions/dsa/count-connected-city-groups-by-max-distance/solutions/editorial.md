@@ -31,11 +31,11 @@ Both tests can be done without walking inside a group.
 
 Start with the cities of the group and no roads, so each city is a piece of its own. Now put in the roads that have both ends in the group, one at a time. The roads of a tree never form a loop, so each road joins two separate pieces into one. The number of pieces drops by exactly one each time.
 
-So the pieces left are the cities minus the roads inside. The group is connected when that leaves one piece.
+The picture below does this for the group of cities 1, 2, 3 and 4.
 
 <figure data-figure="count-pieces"></figure>
 
-Group A has cities 1, 2, 4 and 5. Only one road lies inside it, so it is in three pieces. Group B has the same number of cities, and its three roads hold it together.
+So the pieces left are the cities minus the roads inside. The group is connected when that leaves one piece. Swap city 3 for city 5 and only the road between 1 and 2 lies inside, so that group is in three pieces.
 
 This count works only because the map is a tree. On a map with a loop, a group could have a road to spare in one part and a gap in another.
 
