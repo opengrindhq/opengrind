@@ -29,11 +29,14 @@ function getResults(queries) {
         }
     }
 
-    putObstacle(0);
+    // The start of the line behaves like an obstacle at 0.
+    let spot = 0;
+    putObstacle(spot);
     const results = [];
     for (const q of queries) {
         if (q[0] === 1) {
-            putObstacle(q[1]);
+            spot = q[1];
+            putObstacle(spot);
             continue;
         }
         const x = q[1], block = q[2];

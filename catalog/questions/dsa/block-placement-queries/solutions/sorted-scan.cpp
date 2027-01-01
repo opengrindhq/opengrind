@@ -24,7 +24,8 @@ public:
             pieces.push_back({start, x, x - start});
             int widest = 0;
             for (auto& piece : pieces) widest = max(widest, piece[2]);
-            results.push_back(widest >= block);
+            bool fits = widest >= block;
+            results.push_back(fits);
         }
         return results;
     }

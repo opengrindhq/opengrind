@@ -29,12 +29,15 @@ class Solution {
         java.util.Arrays.fill(first, -1);
         java.util.Arrays.fill(last, -1);
 
-        putObstacle(first, last, widest, size, 0);
+        // The start of the line behaves like an obstacle at 0.
+        int spot = 0;
+        putObstacle(first, last, widest, size, spot);
         boolean[] results = new boolean[checks];
         int next = 0;
         for (int[] q : queries) {
             if (q[0] == 1) {
-                putObstacle(first, last, widest, size, q[1]);
+                spot = q[1];
+                putObstacle(first, last, widest, size, spot);
                 continue;
             }
             int x = q[1], block = q[2];

@@ -25,11 +25,13 @@ def get_results(queries: list[list[int]]) -> list[bool]:
             i //= 2
 
     # The start of the line behaves like an obstacle at 0.
-    put_obstacle(0)
+    spot = 0
+    put_obstacle(spot)
     results = []
     for query in queries:
         if query[0] == 1:
-            put_obstacle(query[1])
+            spot = query[1]
+            put_obstacle(spot)
             continue
         x, block = query[1], query[2]
         # Nodes covering positions 0 to x, left to right.

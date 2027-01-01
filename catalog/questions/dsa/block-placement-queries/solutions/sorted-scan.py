@@ -19,5 +19,6 @@ def get_results(queries: list[list[int]]) -> list[bool]:
             start = spot
         pieces.append([start, x, x - start])
         widest = max(piece[2] for piece in pieces)
-        results.append(widest >= block)
+        fits = widest >= block
+        results.append(fits)
     return results

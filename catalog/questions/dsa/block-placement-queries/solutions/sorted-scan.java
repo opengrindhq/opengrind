@@ -27,7 +27,8 @@ class Solution {
             pieces.add(new int[] {start, x, x - start});
             int widest = 0;
             for (int[] piece : pieces) widest = Math.max(widest, piece[2]);
-            results[next++] = widest >= block;
+            boolean fits = widest >= block;
+            results[next++] = fits;
         }
         return results;
     }

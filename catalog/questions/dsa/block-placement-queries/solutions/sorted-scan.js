@@ -28,7 +28,8 @@ function getResults(queries) {
         pieces.push([start, x, x - start]);
         let widest = 0;
         for (const piece of pieces) widest = Math.max(widest, piece[2]);
-        results.push(widest >= block);
+        const fits = widest >= block;
+        results.push(fits);
     }
     return results;
 }

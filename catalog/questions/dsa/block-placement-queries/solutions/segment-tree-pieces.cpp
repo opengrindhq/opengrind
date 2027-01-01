@@ -28,11 +28,14 @@ public:
             }
         };
 
-        putObstacle(0);
+        // The start of the line behaves like an obstacle at 0.
+        int spot = 0;
+        putObstacle(spot);
         vector<bool> results;
         for (auto& q : queries) {
             if (q[0] == 1) {
-                putObstacle(q[1]);
+                spot = q[1];
+                putObstacle(spot);
                 continue;
             }
             int x = q[1], block = q[2];
