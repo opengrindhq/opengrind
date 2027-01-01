@@ -1,5 +1,5 @@
 def alternating_path_queries(heights: list[int], edges: list[int], queries: list[int]) -> list[bool]:
-    # Wrong on purpose: a flat step counts as a down step, so two flat steps can pass.
+    # Wrong on purpose: a flat step counts as a down step, so a flat step between two up steps passes.
     n = len(heights)
     heights = list(heights)
     adj = [[] for _ in range(n)]
