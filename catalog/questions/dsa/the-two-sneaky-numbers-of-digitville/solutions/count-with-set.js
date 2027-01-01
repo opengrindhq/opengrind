@@ -1,7 +1,8 @@
 function getSneakyNumbers(nums) {
     const seen = new Set();
     const sneaky = [];
-    for (const value of nums) {
+    for (let i = 0; i < nums.length; i++) {
+        const value = nums[i];
         if (seen.has(value)) {
             sneaky.push(value);
         } else {
