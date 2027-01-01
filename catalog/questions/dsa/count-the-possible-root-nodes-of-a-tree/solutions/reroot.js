@@ -25,7 +25,10 @@ function rootCount(edges, guesses, k) {
   for (const [u, v] of guesses) if (parent[v] === u) correct[0]++;
   for (let i = 1; i < n; i++) {
     const v = order[i], p = parent[v];
-    correct[v] = correct[p] - (guessed.has(p * n + v) ? 1 : 0) + (guessed.has(v * n + p) ? 1 : 0);
+    // Moving the root from p to v swaps who is the parent on this one edge, and on no other.
+    const lost = guessed.has(p * n + v) ? 1 : 0;
+    const gained = guessed.has(v * n + p) ? 1 : 0;
+    correct[v] = correct[p] - lost + gained;
   }
   let answer = 0;
   for (const c of correct) if (c >= k) answer++;

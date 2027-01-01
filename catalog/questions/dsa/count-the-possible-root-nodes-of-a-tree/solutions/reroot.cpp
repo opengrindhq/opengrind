@@ -31,8 +31,10 @@ public:
             if (parent[g[1]] == g[0]) correct[0]++;
         for (size_t i = 1; i < order.size(); i++) {
             int v = order[i], p = parent[v];
-            correct[v] = correct[p] - (guessed.count((long long)p * n + v) ? 1 : 0)
-                         + (guessed.count((long long)v * n + p) ? 1 : 0);
+            // Moving the root from p to v swaps who is the parent on this one edge, and on no other.
+            int lost = guessed.count((long long)p * n + v) ? 1 : 0;
+            int gained = guessed.count((long long)v * n + p) ? 1 : 0;
+            correct[v] = correct[p] - lost + gained;
         }
         int answer = 0;
         for (int c : correct)

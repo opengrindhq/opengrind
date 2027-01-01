@@ -9,6 +9,7 @@ def root_count(edges, guesses, k):
         adj[b].append(a)
     answer = 0
     for root in range(n):
+        # Walk outward from this root: whoever finds a node is its parent.
         parent = [-1] * n
         seen = [False] * n
         seen[root] = True
@@ -20,6 +21,7 @@ def root_count(edges, guesses, k):
                     seen[w] = True
                     parent[w] = u
                     queue.append(w)
-        if sum(1 for u, v in guesses if parent[v] == u) >= k:
+        correct = sum(1 for u, v in guesses if parent[v] == u)
+        if correct >= k:
             answer += 1
     return answer

@@ -18,6 +18,9 @@ def root_count(edges, guesses, k):
     correct = [0] * n
     correct[0] = sum(1 for u, v in guesses if parent[v] == u)
     for v in order[1:]:
+        # Moving the root from p to v swaps who is the parent on this one edge, and on no other.
         p = parent[v]
-        correct[v] = correct[p] - (1 if (p, v) in guessed else 0) + (1 if (v, p) in guessed else 0)
+        lost = 1 if (p, v) in guessed else 0
+        gained = 1 if (v, p) in guessed else 0
+        correct[v] = correct[p] - lost + gained
     return sum(1 for c in correct if c >= k)
