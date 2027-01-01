@@ -29,11 +29,12 @@ public:
             edges.push_back({b, a, scale * c - (strict ? 1 : 0)});
         }
         vector<int> dist(27, 0);
-        for (int pass = 0; pass < 28; pass++) {
+        for (int passesDone = 0; passesDone < 28; passesDone++) {
             bool changed = false;
             for (const auto& e : edges) {
-                if (dist[e[0]] + e[2] < dist[e[1]]) {
-                    dist[e[1]] = dist[e[0]] + e[2];
+                int most = dist[e[0]] + e[2];
+                if (most < dist[e[1]]) {
+                    dist[e[1]] = most;
                     changed = true;
                 }
             }

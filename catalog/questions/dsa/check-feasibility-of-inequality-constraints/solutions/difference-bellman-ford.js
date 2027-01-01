@@ -18,11 +18,12 @@ function checkConstraints(constraints) {
         edges.push([b, a, scale * c - (strict ? 1 : 0)]);
     }
     const dist = new Array(27).fill(0);
-    for (let pass = 0; pass < 28; pass++) {
+    for (let passesDone = 0; passesDone < 28; passesDone++) {
         let changed = false;
         for (const [u, v, w] of edges) {
-            if (dist[u] + w < dist[v]) {
-                dist[v] = dist[u] + w;
+            const most = dist[u] + w;
+            if (most < dist[v]) {
+                dist[v] = most;
                 changed = true;
             }
         }

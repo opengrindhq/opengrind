@@ -22,11 +22,12 @@ class Solution {
             edges.add(new int[]{b, a, scale * c - (strict ? 1 : 0)});
         }
         int[] dist = new int[27];
-        for (int pass = 0; pass < 28; pass++) {
+        for (int passesDone = 0; passesDone < 28; passesDone++) {
             boolean changed = false;
             for (int[] e : edges) {
-                if (dist[e[0]] + e[2] < dist[e[1]]) {
-                    dist[e[1]] = dist[e[0]] + e[2];
+                int most = dist[e[0]] + e[2];
+                if (most < dist[e[1]]) {
+                    dist[e[1]] = most;
                     changed = true;
                 }
             }
