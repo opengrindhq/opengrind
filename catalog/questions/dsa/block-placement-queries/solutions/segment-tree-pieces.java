@@ -29,12 +29,15 @@ class Solution {
         java.util.Arrays.fill(first, -1);
         java.util.Arrays.fill(last, -1);
 
-        putObstacle(first, last, widest, size, 0);
+        // The start of the line behaves like an obstacle at 0.
+        int spot = 0;
+        putObstacle(first, last, widest, size, spot);
         boolean[] results = new boolean[checks];
         int next = 0;
         for (int[] q : queries) {
             if (q[0] == 1) {
-                putObstacle(first, last, widest, size, q[1]);
+                spot = q[1];
+                putObstacle(first, last, widest, size, spot);
                 continue;
             }
             int x = q[1], block = q[2];
@@ -47,15 +50,22 @@ class Solution {
                 lo >>= 1;
                 hi >>= 1;
             }
+            int[] nodes = java.util.Arrays.copyOf(leftNodes, nLeft + nRight);
+            for (int k = 0; k < nRight; k++) nodes[nLeft + k] = rightNodes[nRight - 1 - k];
+            // best is the widest piece so far, and end is the last obstacle so far.
             int best = 0, end = -1;
-            for (int k = 0; k < nLeft + nRight; k++) {
-                int node = k < nLeft ? leftNodes[k] : rightNodes[nRight - 1 - (k - nLeft)];
+            for (int node : nodes) {
                 if (first[node] < 0) continue;
                 best = Math.max(best, widest[node]);
-                if (end >= 0) best = Math.max(best, first[node] - end);
+                if (end >= 0) {
+                    int gap = first[node] - end;
+                    best = Math.max(best, gap);
+                }
                 end = last[node];
             }
-            results[next++] = Math.max(best, x - end) >= block;
+            // The last piece runs from the last obstacle up to x.
+            int tail = x - end;
+            results[next++] = Math.max(best, tail) >= block;
         }
         return results;
     }

@@ -28,11 +28,14 @@ public:
             }
         };
 
-        putObstacle(0);
+        // The start of the line behaves like an obstacle at 0.
+        int spot = 0;
+        putObstacle(spot);
         vector<bool> results;
         for (auto& q : queries) {
             if (q[0] == 1) {
-                putObstacle(q[1]);
+                spot = q[1];
+                putObstacle(spot);
                 continue;
             }
             int x = q[1], block = q[2];
@@ -44,16 +47,22 @@ public:
                 lo >>= 1;
                 hi >>= 1;
             }
+            vector<int> nodes = leftNodes;
+            nodes.insert(nodes.end(), rightNodes.rbegin(), rightNodes.rend());
+            // best is the widest piece so far, and end is the last obstacle so far.
             int best = 0, end = -1;
-            auto take = [&](int node) {
-                if (first[node] < 0) return;
+            for (int node : nodes) {
+                if (first[node] < 0) continue;
                 best = max(best, widest[node]);
-                if (end >= 0) best = max(best, first[node] - end);
+                if (end >= 0) {
+                    int gap = first[node] - end;
+                    best = max(best, gap);
+                }
                 end = last[node];
-            };
-            for (int node : leftNodes) take(node);
-            for (int k = (int)rightNodes.size() - 1; k >= 0; k--) take(rightNodes[k]);
-            results.push_back(max(best, x - end) >= block);
+            }
+            // The last piece runs from the last obstacle up to x.
+            int tail = x - end;
+            results.push_back(max(best, tail) >= block);
         }
         return results;
     }
