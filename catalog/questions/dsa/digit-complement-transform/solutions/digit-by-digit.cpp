@@ -4,12 +4,16 @@ using namespace std;
 class Solution {
 public:
     int digitComplement(int n) {
-        long long result = 0, place = 1;
-        while (n > 0) {
-            result += (9 - n % 10) * place;
+        int rest = n;
+        long long total = 0, place = 1;
+        while (rest > 0) {
+            int digit = rest % 10;
+            int mapped = 9 - digit;
+            long long added = mapped * place;
+            total += added;
             place *= 10;
-            n /= 10;
+            rest /= 10;
         }
-        return (int)result;
+        return (int)total;
     }
 };
