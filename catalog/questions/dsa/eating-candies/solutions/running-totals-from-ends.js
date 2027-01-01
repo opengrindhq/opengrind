@@ -1,22 +1,29 @@
 function eatCandies(sizes) {
-    const n = sizes.length;
-    let leftTotal = sizes[0];
-    let rightTotal = 0;
+    let leftTotal = sizes[0], rightTotal = 0;
     let moves = 1;
-    let lo = 1, hi = n - 1;
-    let prev = leftTotal;
+    let last = sizes[0];  // what the previous move took
+    let lo = 1, hi = sizes.length - 1;  // the candies still in the row
     let leftTurn = false;
     while (lo <= hi) {
-        let s = 0;
+        let taken = 0;
+        while (lo <= hi && taken <= last) {
+            let candy;
+            if (leftTurn) {
+                candy = sizes[lo];
+                lo++;
+            } else {
+                candy = sizes[hi];
+                hi--;
+            }
+            taken += candy;
+        }
         if (leftTurn) {
-            while (lo <= hi && s <= prev) { s += sizes[lo]; lo++; }
-            leftTotal += s;
+            leftTotal += taken;
         } else {
-            while (lo <= hi && s <= prev) { s += sizes[hi]; hi--; }
-            rightTotal += s;
+            rightTotal += taken;
         }
         moves++;
-        prev = s;
+        last = taken;
         leftTurn = !leftTurn;
     }
     return [moves, leftTotal, rightTotal];

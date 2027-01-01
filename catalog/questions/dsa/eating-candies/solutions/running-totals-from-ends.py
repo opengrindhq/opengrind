@@ -1,24 +1,24 @@
 def eat_candies(sizes: list[int]) -> list[int]:
-    n = len(sizes)
-    left_total = sizes[0]
-    right_total = 0
+    left_total, right_total = sizes[0], 0
     moves = 1
-    lo, hi = 1, n - 1
-    prev = left_total
+    last = sizes[0]  # what the previous move took
+    lo, hi = 1, len(sizes) - 1  # the candies still in the row
     left_turn = False
     while lo <= hi:
-        s = 0
-        if left_turn:
-            while lo <= hi and s <= prev:
-                s += sizes[lo]
+        taken = 0
+        while lo <= hi and taken <= last:
+            if left_turn:
+                candy = sizes[lo]
                 lo += 1
-            left_total += s
-        else:
-            while lo <= hi and s <= prev:
-                s += sizes[hi]
+            else:
+                candy = sizes[hi]
                 hi -= 1
-            right_total += s
+            taken += candy
+        if left_turn:
+            left_total += taken
+        else:
+            right_total += taken
         moves += 1
-        prev = s
+        last = taken
         left_turn = not left_turn
     return [moves, left_total, right_total]
