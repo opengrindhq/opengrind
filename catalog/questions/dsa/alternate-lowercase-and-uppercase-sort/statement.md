@@ -1,6 +1,12 @@
-Given a string `s` made of lowercase and uppercase English letters, rearrange it into a new string.
+You are given a string `s` made of lowercase and uppercase English letters. Rearrange all its letters into a new string:
 
-The letters must alternate between lowercase and uppercase, starting with a lowercase letter. Within each case, the letters appear in sorted order. When one case runs out, append the letters left over from the other case, still in sorted order. If the string has no lowercase letters (or no uppercase letters), the result is just the sorted letters of the case that is present.
+- Lowercase and uppercase letters take turns, starting with a lowercase letter.
+- The lowercase letters appear in alphabetical order, and so do the uppercase letters.
+- When one case runs out, the letters left in the other case go at the end, still in order.
+
+If `s` has letters of only one case, the result is those letters in alphabetical order. Letters can repeat, and every copy is kept.
+
+<figure data-figure="question"></figure>
 
 Return the new string.
 
