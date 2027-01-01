@@ -1,7 +1,10 @@
 def closest_multiple(n: int, m: int) -> int:
     # Wrong on purpose: rounds toward zero, which is only right when n is not negative.
-    lo = int(n / m) * m
+    q = int(n / m)
+    lo = q * m
     hi = lo + m
-    if n - lo <= hi - n:
+    gap_down = n - lo
+    gap_up = hi - n
+    if gap_down <= gap_up:
         return lo
     return hi
