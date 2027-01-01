@@ -1,30 +1,33 @@
+import java.util.Arrays;
+
 class Solution {
-    private static final int NEG = -1000000000;
+    private static final int NEG = -1000000000; // No route gets here with exactly this many tools used.
 
     public int maximumAmount(int[][] coins) {
         int m = coins.length, n = coins[0].length;
+        // One entry for each column: the best totals with 0, 1 and 2 tools used.
         int[][] prev = new int[n][3];
-        int[][] cur = new int[n][3];
+        for (int[] totals : prev) Arrays.fill(totals, NEG);
         for (int i = 0; i < m; i++) {
+            int[][] cur = new int[n][3];
             for (int j = 0; j < n; j++) {
                 int v = coins[i][j];
-                int[] best = {NEG, NEG, NEG};
-                if (i == 0 && j == 0) relax(best, new int[]{0, NEG, NEG}, v);
-                if (i > 0) relax(best, prev[j], v);
-                if (j > 0) relax(best, cur[j - 1], v);
-                cur[j] = best;
+                int[] above = prev[j];
+                int[] left = j > 0 ? cur[j - 1] : new int[]{NEG, NEG, NEG};
+                int[] arrive = new int[3];
+                for (int k = 0; k < 3; k++) arrive[k] = Math.max(above[k], left[k]);
+                if (i == 0 && j == 0) arrive[0] = 0;
+                int[] best = cur[j];
+                for (int k = 0; k < 3; k++) {
+                    // Take the cell's number, and the count stays the same.
+                    int take = arrive[k] == NEG ? NEG : arrive[k] + v;
+                    // Or stop the robber: the total stays the same, and the count goes up by one.
+                    int stop = v < 0 && k > 0 ? arrive[k - 1] : NEG;
+                    best[k] = Math.max(take, stop);
+                }
             }
             prev = cur;
-            cur = new int[n][3];
         }
         return Math.max(prev[n - 1][0], Math.max(prev[n - 1][1], prev[n - 1][2]));
-    }
-
-    private void relax(int[] best, int[] src, int v) {
-        for (int k = 0; k < 3; k++) {
-            if (src[k] == NEG) continue;
-            best[k] = Math.max(best[k], src[k] + v);
-            if (v < 0 && k < 2) best[k + 1] = Math.max(best[k + 1], src[k]);
-        }
     }
 }
