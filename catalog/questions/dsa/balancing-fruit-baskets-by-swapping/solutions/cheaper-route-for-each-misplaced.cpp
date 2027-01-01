@@ -15,14 +15,17 @@ public:
             if (d % 2 != 0) return -1;
             for (int t = 0; t < (d < 0 ? -d : d) / 2; t++) misplaced.push_back(entry.first);
         }
-        if (misplaced.empty()) return 0;
         long long cheapest = min(*min_element(basket1.begin(), basket1.end()),
                                  *min_element(basket2.begin(), basket2.end()));
+        long long detour = 2 * cheapest;
         sort(misplaced.begin(), misplaced.end());
-        long long cost = 0;
-        for (size_t i = 0; i < misplaced.size() / 2; i++) {
-            cost += min((long long)misplaced[i], 2 * cheapest);
+        // Every swap settles two misplaced fruits, so only the cheaper half is ever paid for.
+        int swaps = misplaced.size() / 2;
+        long long total = 0;
+        for (int i = 0; i < swaps; i++) {
+            long long price = min((long long)misplaced[i], detour);
+            total += price;
         }
-        return cost;
+        return total;
     }
 };
