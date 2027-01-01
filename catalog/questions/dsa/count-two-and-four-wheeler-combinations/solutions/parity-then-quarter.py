@@ -1,4 +1,7 @@
 def count_combinations(wheels: int) -> int:
-    if wheels % 2 != 0:
+    spare = wheels % 2
+    if spare != 0:
         return 0
-    return wheels // 4 + 1
+    most_fours = wheels // 4
+    ways = most_fours + 1
+    return ways
