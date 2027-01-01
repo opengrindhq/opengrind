@@ -22,7 +22,7 @@ So read `t` once. For each letter, store its position in a table. A table that f
 
 Now walk `s`. For each letter, look up its position in `t`, take the distance, and add it to the total.
 
-In the next picture, each letter stands at its position in `s`. Every place it has to move becomes one tinted cell. Watch the tinted cells grow with the total.
+In the next picture, each letter stands at its position in `s`. Every place it has to move becomes one green cell. Watch the green cells grow with the total.
 
 <figure data-figure="add-gaps"></figure>
 

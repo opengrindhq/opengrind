@@ -1,8 +1,9 @@
 class Solution {
     public int findPermutationDifference(String s, String t) {
         int[] position = new int[26];
-        for (int j = 0; j < t.length(); j++) {
-            position[t.charAt(j) - 'a'] = j;
+        for (int k = 0; k < t.length(); k++) {
+            char letter = t.charAt(k);
+            position[letter - 'a'] = k;
         }
         int total = 0;
         for (int i = 0; i < s.length(); i++) {

@@ -6,8 +6,9 @@ class Solution {
 public:
     int findPermutationDifference(string s, string t) {
         int position[26] = {};
-        for (int j = 0; j < (int)t.size(); j++) {
-            position[t[j] - 'a'] = j;
+        for (int k = 0; k < (int)t.size(); k++) {
+            char letter = t[k];
+            position[letter - 'a'] = k;
         }
         int total = 0;
         for (int i = 0; i < (int)s.size(); i++) {

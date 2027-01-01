@@ -1,7 +1,8 @@
 function findPermutationDifference(s, t) {
     const position = new Map();
-    for (let j = 0; j < t.length; j++) {
-        position.set(t[j], j);
+    for (let k = 0; k < t.length; k++) {
+        const letter = t[k];
+        position.set(letter, k);
     }
     let total = 0;
     for (let i = 0; i < s.length; i++) {
