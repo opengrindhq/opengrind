@@ -1,10 +1,12 @@
-Picture `n` friends standing in a loop. They are labelled 1 to `n` as you walk round the loop in one direction, with friend `n` beside friend 1.
+`n` friends stand in a circle, numbered 1 to `n` in order. After friend `n` comes friend 1 again.
 
-Friend 1 starts with the ball. In round `r` (rounds are counted from 1), whoever holds the ball throws it forward `r * k` places along the loop. One place is the next friend, two places skips one friend, and the count wraps back to friend 1 after friend `n`.
+<figure data-figure="question"></figure>
 
-The game stops as soon as some friend catches the ball a second time. Friend 1 already counts as having caught it at the start.
+Friend 1 starts with the ball. In round 1, friend 1 throws it `k` places forward. In round 2, whoever caught it throws it `2 * k` places forward. In round `r`, the throw is `r * k` places, always in the same direction. One place forward is the next friend.
 
-Return the labels of the friends who never caught the ball, smallest first. The answer can be an empty list.
+The game ends as soon as a friend catches the ball for the second time. Friend 1 holding it at the start counts as the first catch. Friends the ball only flies past don't catch it.
+
+Return the numbers of the friends who never caught the ball, smallest first. If everyone caught it, return an empty list.
 
 ## Constraints
 
