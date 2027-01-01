@@ -10,7 +10,10 @@ public:
         sort(ordered.begin(), ordered.end());
         int best = INT_MAX;
         for (size_t i = 1; i < ordered.size(); i++) {
-            best = min(best, ordered[i] - ordered[i - 1]);
+            int low = ordered[i - 1];
+            int high = ordered[i];
+            int gap = high - low;
+            best = min(best, gap);
         }
         return best;
     }
