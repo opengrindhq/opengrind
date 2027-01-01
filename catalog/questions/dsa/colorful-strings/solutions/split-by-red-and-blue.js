@@ -1,4 +1,5 @@
 function countStrings(n, r, b, g) {
+    // c[i][j]: ways to choose j places out of i.
     const c = [];
     for (let i = 0; i <= n; i++) {
         c.push(new Array(n + 1).fill(0));
@@ -9,8 +10,12 @@ function countStrings(n, r, b, g) {
     }
     let total = 0;
     for (let red = r; red <= n - b - g; red++) {
+        const placeRed = c[n][red]; // ways to choose the places for R
         for (let blue = b; blue <= n - red - g; blue++) {
-            total += c[n][red] * c[n - red][blue];
+            const green = n - red - blue; // G takes every place still open
+            const placeBlue = c[blue + green][blue]; // ways to choose B's places from those left
+            const orders = placeRed * placeBlue;
+            total += orders;
         }
     }
     return total;

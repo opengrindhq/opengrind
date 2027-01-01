@@ -1,6 +1,14 @@
-You are given four integers `n`, `r`, `b` and `g`. Count the strings of length `n` in which every character is `R`, `B` or `G`, such that the string has at least `r` letters `R`, at least `b` letters `B` and at least `g` letters `G`.
+Count the strings of length `n` that use only the letters `R`, `B` and `G`, and hold enough of each. You are given `n` and the three minimums `r`, `b` and `g`. A string counts when all of these hold:
 
-Return the number of such strings. The answer fits in a 64-bit signed integer at the limits below.
+- It has at least `r` letters `R`.
+- It has at least `b` letters `B`.
+- It has at least `g` letters `G`.
+
+The letters can be in any order. The picture shows two strings of four letters that count when each minimum is 1, and two that don't.
+
+<figure data-figure="question"></figure>
+
+Return the number of strings that count. It can be larger than a 32-bit integer holds, but always fits in a signed 64-bit one.
 
 ## Constraints
 
