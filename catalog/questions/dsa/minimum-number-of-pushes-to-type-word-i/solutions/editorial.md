@@ -22,7 +22,7 @@ Look at the order in which the places filled up. The one-push row filled from ke
 
 So each row takes eight letters, and a letter's position in the word tells us its row. Count positions from 0. The letter at position `i` has `i` letters before it, and they fill `i // 8` whole rows. Here `//` divides and drops the remainder. The letter lands in the next row, so it costs `i // 8 + 1` pushes.
 
-The picture below shows this on an 18-letter word, all in a single step. Watch the small position numbers along each row.
+The picture below shows this on an 18-letter word, all in a single step. Each place shows the position of its letter. Watch which positions share a row.
 
 <figure data-figure="rows-of-eight"></figure>
 
@@ -37,7 +37,7 @@ Swapping two letters changes nothing, because each is typed once. That is why we
 Two slips break this:
 
 - **Seven keys instead of eight.** Keys 2 to 9 are eight keys. On `hgfedcba` the answer is 8, but rows of seven give 9.
-- **Counting positions from 1.** Then the eighth letter has 8 // 8 + 1 = 2 pushes, one too many. The same word gives 9 again.
+- **Counting positions from 1.** Then the eighth letter costs 8 // 8 + 1 = 2 pushes, one too many. The same word gives 9 again.
 
 ### Cost
 
