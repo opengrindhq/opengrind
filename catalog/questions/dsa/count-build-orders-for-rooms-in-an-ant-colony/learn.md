@@ -23,7 +23,7 @@ A room must be first among itself and every room below it. In a group of `k` roo
 ## Traps
 
 - **Counting only the rooms joined directly.** Ask which rooms wait for room 0 in a line of four. Let them run `four-chain`.
-- **Adding sizes in number order.** A room can be joined to a room with a larger number. Ask what happens when room 2 passes its size up before room 1 has joined it. Let them run `example-3`.
+- **Adding sizes from the biggest room number down.** A room can be joined to a room with a larger number. Ask what happens when room 2 passes its size up before room 1 has joined it. Let them run `example-3`.
 - **Dividing the two remainders.** It works while the numbers are small. Ask what is left of 19 factorial after the modulus. Let them run `twenty-star`.
 - **Multiplying only the orders of each room's children.** Rooms from different branches can also mix. Ask where room 2 can go in `example-4`. Let them run `example-4`.
 - **Recursing down the colony.** Ask how deep the calls go when the rooms form one line. Let them run `hundred-thousand-chain`.
