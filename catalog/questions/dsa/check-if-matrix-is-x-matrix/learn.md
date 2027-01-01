@@ -22,7 +22,7 @@ A cell is on the first diagonal when its row and column numbers are equal. It is
 
 ## Traps
 
-- **Using `n` for the second diagonal's sum.** Ask: "In a 3 by 3 grid, what do the row and column of the top right corner add up to?" Let them run `x-of-ones`.
+- **Getting the second diagonal's sum one too big.** Ask: "In a 3 by 3 grid, what do the row and column of the top right corner add up to?" Let them run `x-of-ones`.
 - **Forgetting the second diagonal must be non-zero too.** Ask: "How many diagonals does an X have?" Let them run `example-3`.
 - **Checking the diagonals and nothing else.** Ask: "What must a cell off both diagonals hold?" Let them run `stray-in-last-row`.
 - **Trusting the bottom half to match the top.** Ask: "Does anything force the bottom right corner to be non-zero?" Let them run `missing-bottom-corner`.
