@@ -71,19 +71,21 @@ function findCrossingTime(n, k, time) {
             const w = waitingRight.pop();
             t += workers[w][2];
             arrived += 1;
+            const ready = t + workers[w][3];
             if (arrived === n) return t;
-            putting.push([t + workers[w][3], w]);
+            putting.push([ready, w]);
         } else if (waitingLeft.size && toPick > 0) {
             const w = waitingLeft.pop();
             t += workers[w][0];
             toPick -= 1;
-            picking.push([t + workers[w][1], w]);
+            const ready = t + workers[w][1];
+            picking.push([ready, w]);
         } else {
             // The bridge stays free until the next worker finishes a step.
-            let next = -1;
-            if (picking.size) next = picking.peek()[0];
-            if (putting.size && (next < 0 || putting.peek()[0] < next)) next = putting.peek()[0];
-            t = next;
+            let nextFinish = -1;
+            if (picking.size) nextFinish = picking.peek()[0];
+            if (putting.size && (nextFinish < 0 || putting.peek()[0] < nextFinish)) nextFinish = putting.peek()[0];
+            t = nextFinish;
         }
     }
 }
