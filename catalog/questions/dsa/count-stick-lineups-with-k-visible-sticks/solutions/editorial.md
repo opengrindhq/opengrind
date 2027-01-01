@@ -41,7 +41,7 @@ The last row says 2, 3 and 1. Those are the six lineups from before, grouped by 
 
 Every lineup has exactly one shortest stick. Take it out and you get one smaller lineup and one place. Put it back in that place and you get the same lineup again. So each lineup is made once, from one smaller lineup, in one of the two cases.
 
-The place count is where code slips. Using `size - 2` places behind the others forgets one. On `n = 5, k = 3` that returns 5, but the answer is 35.
+The place count is where code slips. Using `size - 2` places behind the others forgets one. On `n = 5, k = 3` the count comes out far below the true 35.
 
 ### Cost
 

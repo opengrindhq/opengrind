@@ -22,7 +22,7 @@ The shortest stick never hides another. So it adds one to the number seen when i
 
 ## Traps
 
-- **One place too few.** The code uses two fewer than the number of sticks. Ask: "Three sticks are standing. How many places are behind one of them?" Let them run `five-three`: it returns 5, not 35.
+- **One place too few.** The code uses two fewer than the number of sticks. Ask: "Three sticks are standing. How many places are behind one of them?" Let them run `five-three`: it returns less than 35.
 - **One place too many.** The code uses the full number of sticks, so the front is counted twice. Ask which places hide the new stick. Let them run `min-size`: it returns 2, not 1.
 - **Counting the shortest stick as seen everywhere.** Ask what stands in front of it when it isn't first. Let them run `min-size`: it returns 0.
 - **Comparing each stick only with the one just before it.** In 3 1 2, the 2 is longer than the 1 but still hidden. Let them run `example-4`: it returns 4, not 3.
