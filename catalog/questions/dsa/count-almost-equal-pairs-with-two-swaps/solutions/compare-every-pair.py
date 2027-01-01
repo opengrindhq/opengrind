@@ -1,18 +1,22 @@
-def count_almost_equal_pairs(nums):
-    def reach(x):
-        s = str(x)
-        out = {x}
-        for i in range(len(s)):
-            for j in range(i + 1, len(s)):
-                t = list(s)
-                t[i], t[j] = t[j], t[i]
-                out.add(int("".join(t)))
-        return out
+def reach(x):
+    digits = str(x)
+    values = {x}
+    for a in range(len(digits)):
+        for b in range(a + 1, len(digits)):
+            swapped = digits[:a] + digits[b] + digits[a + 1:b] + digits[a] + digits[b + 1:]
+            values.add(int(swapped))
+    return values
 
-    reachable = [reach(x) for x in nums]
+
+def count_almost_equal_pairs(nums):
+    reachable = []
+    for x in nums:
+        values = reach(x)
+        reachable.append(values)
     count = 0
-    for i in range(len(nums)):
+    for i in range(len(nums) - 1):
         for j in range(i + 1, len(nums)):
-            if not reachable[i].isdisjoint(reachable[j]):
+            shared = reachable[i] & reachable[j]
+            if shared:
                 count += 1
     return count

@@ -1,17 +1,17 @@
-function countAlmostEqualPairs(nums) {
-  const reach = (x) => {
-    const s = String(x);
-    const out = new Set([x]);
-    for (let i = 0; i < s.length; i++) {
-      for (let j = i + 1; j < s.length; j++) {
-        const t = s.split("");
-        [t[i], t[j]] = [t[j], t[i]];
-        out.add(Number(t.join("")));
-      }
+const reach = (x) => {
+  const digits = String(x);
+  const values = new Set([x]);
+  for (let a = 0; a < digits.length; a++) {
+    for (let b = a + 1; b < digits.length; b++) {
+      const swapped = digits.split("");
+      [swapped[a], swapped[b]] = [swapped[b], swapped[a]];
+      values.add(Number(swapped.join("")));
     }
-    return out;
-  };
+  }
+  return values;
+};
 
+function countAlmostEqualPairs(nums) {
   let count = 0;
   const seen = new Map();
   const holders = new Map();
@@ -19,14 +19,15 @@ function countAlmostEqualPairs(nums) {
     const reachable = reach(x);
     const earlier = new Set();
     for (const z of reachable) {
-      const list = holders.get(z);
-      if (list) for (const v of list) earlier.add(v);
+      if (holders.has(z)) for (const v of holders.get(z)) earlier.add(v);
     }
-    for (const v of earlier) count += seen.get(v);
+    let found = 0;
+    for (const v of earlier) found += seen.get(v);
+    count += found;
     seen.set(x, (seen.get(x) || 0) + 1);
     for (const z of reachable) {
-      if (!holders.has(z)) holders.set(z, []);
-      holders.get(z).push(x);
+      if (!holders.has(z)) holders.set(z, new Set());
+      holders.get(z).add(x);
     }
   }
   return count;
