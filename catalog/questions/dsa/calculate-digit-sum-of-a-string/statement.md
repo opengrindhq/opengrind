@@ -1,8 +1,14 @@
 You are given a string `s` made of digits, and an integer `k`.
 
-While the length of `s` is more than `k`, play one round. In a round, cut `s` from left to right into chunks of `k` characters. The last chunk may hold fewer than `k` characters. Replace each chunk with the decimal text of the sum of its digits. Join the replacements in order to form the new `s`.
+While `s` is longer than `k`, play a round:
 
-Return `s` once its length is at most `k`.
+1. Cut `s` from left to right into chunks of `k` characters. The last chunk may be shorter.
+2. Replace each chunk with the sum of its digits, written in full. A chunk `357` becomes `15`.
+3. Join the sums in order. The result is the new `s`.
+
+Return `s` once its length is at most `k`. If it is already that short at the start, return it as it is. Zeros at the front stay.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
