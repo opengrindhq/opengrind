@@ -1,9 +1,15 @@
-You get a string made of lowercase letters, vertical bars `|`, and asterisks `*`. The bars pair up from left to right: the first and second bars form a pair, the third and fourth form a pair, and so on. Every bar belongs to exactly one pair.
+You get a string `s` made of lowercase letters, vertical bars `|` and asterisks `*`.
 
-Count the asterisks that do not sit between the two bars of any pair. Return that count.
+The bars pair up from left to right. The first and second bars form a pair, the third and fourth form the next pair, and so on. Every bar belongs to exactly one pair.
+
+Return how many asterisks are outside every pair. An asterisk between the two bars of one pair is not counted. An asterisk between two different pairs is outside both, so it is counted.
+
+The picture below shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= s.length <= 1000`
-- `s` contains only lowercase letters, `|`, and `*`.
-- `s` contains an even number of `|`.
+- `s` contains only lowercase letters, `|` and `*`.
+- `s` contains an even number of `|`, which may be zero.
