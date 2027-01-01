@@ -1,13 +1,16 @@
 class Solution {
     public int monkeyMove(int n) {
         final long MOD = 1000000007L;
-        long result = 1, base = 2;
-        int e = n;
-        while (e > 0) {
-            if ((e & 1) == 1) result = result * base % MOD;
-            base = base * base % MOD;
-            e >>= 1;
+        long total = 1, ways = 2;
+        int blocks = n;
+        while (blocks > 0) {
+            if (blocks % 2 == 1) {
+                long product = total * ways;
+                total = product % MOD;
+            }
+            ways = ways * ways % MOD;
+            blocks /= 2;
         }
-        return (int) ((result - 2 + MOD) % MOD);
+        return (int) ((total - 2 + MOD) % MOD);
     }
 }
