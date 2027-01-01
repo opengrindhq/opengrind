@@ -3,8 +3,10 @@ function countCompleteDayPairs(hours) {
     let pairs = 0;
     for (const h of hours) {
         const leftover = h % 24;
-        pairs += seen[(24 - leftover) % 24];
-        seen[leftover]++;
+        const partner = (24 - leftover) % 24;  // the last % 24 turns 24 into 0
+        const found = seen[partner];
+        pairs += found;
+        seen[leftover]++;  // after the lookup, so an entry never pairs with itself
     }
     return pairs;
 }

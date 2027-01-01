@@ -1,6 +1,10 @@
-You are given a list of durations, each one a whole number of hours. Count the pairs of entries, at positions `i` and `j` with `i` smaller than `j`, whose hours add up to a whole number of days. A whole number of days is a multiple of 24, so a total of 24, 48 or 72 counts, while 30 does not.
+You are given a list `hours`. Each entry is a length of time in whole hours.
 
-Return the number of such pairs.
+Count the pairs of entries whose two lengths add up to a whole number of days, that is, to a multiple of 24 hours. A pair is two different positions `i < j`, so equal entries still count separately. One entry may be in many pairs.
+
+Return the number of pairs, or 0 when there are none.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
