@@ -1,14 +1,18 @@
 function keypadSequence(sentence) {
     const keys = ["abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz"];
-    let out = "";
-    for (const ch of sentence) {
-        for (let k = 0; k < keys.length; k++) {
-            const pos = keys[k].indexOf(ch);
-            if (pos >= 0) {
-                out += String(k + 2).repeat(pos + 1);
-                break;
-            }
+    const table = new Map();
+    for (let k = 0; k < keys.length; k++) {
+        const digit = String(k + 2);
+        for (let place = 0; place < keys[k].length; place++) {
+            const letter = keys[k][place];
+            const presses = place + 1;
+            table.set(letter, digit.repeat(presses));
         }
     }
-    return out;
+    const out = [];
+    for (const ch of sentence) {
+        const typed = table.get(ch);
+        out.push(typed);
+    }
+    return out.join("");
 }
