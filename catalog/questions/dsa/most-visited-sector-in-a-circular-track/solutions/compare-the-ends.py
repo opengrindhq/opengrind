@@ -1,6 +1,12 @@
 def most_visited(n: int, rounds: list[int]) -> list[int]:
     start, end = rounds[0], rounds[-1]
-    if start <= end:
-        return list(range(start, end + 1))
-    # The race wraps past sector n, so the low sectors up to the end and the high sectors from the start are all busiest.
-    return list(range(1, end + 1)) + list(range(start, n + 1))
+    result = []
+    for sector in range(1, n + 1):
+        if start <= end:
+            busiest = start <= sector <= end
+        else:
+            # The last lap passes sector n and continues from sector 1.
+            busiest = sector >= start or sector <= end
+        if busiest:
+            result.append(sector)
+    return result

@@ -6,12 +6,12 @@ public:
     vector<int> mostVisited(int n, vector<int>& rounds) {
         int start = rounds.front(), end = rounds.back();
         vector<int> result;
-        if (start <= end) {
-            for (int s = start; s <= end; s++) result.push_back(s);
-            return result;
+        for (int sector = 1; sector <= n; sector++) {
+            // When start is above end, the last lap passes sector n and continues from sector 1.
+            bool busiest = start <= end ? (sector >= start && sector <= end)
+                                        : (sector >= start || sector <= end);
+            if (busiest) result.push_back(sector);
         }
-        for (int s = 1; s <= end; s++) result.push_back(s);
-        for (int s = start; s <= n; s++) result.push_back(s);
         return result;
     }
 };
