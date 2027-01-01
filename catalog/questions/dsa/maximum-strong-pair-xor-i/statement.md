@@ -1,8 +1,10 @@
-Call two values `x` and `y` a close pair when their difference, the larger minus the smaller, is at most the smaller of the two. A value may be paired with itself, and a pair does not need two different positions in the list.
+Two numbers `x` and `y` are a **close pair** when their difference, the larger minus the smaller, is at most the smaller of the two. Every number is a close pair with itself.
 
-Given an array `nums`, look at every close pair that can be made from it, and compute the bitwise XOR of each pair.
+You are given an array of integers `nums`, which may hold repeated values. Look at every close pair that can be made from its numbers, and take the bitwise XOR of each.
 
-Return the largest XOR among all close pairs. If the only close pairs are a value with itself, the answer is 0.
+Return the largest of these XORs. A number XOR itself is 0, so the answer is never less than 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
