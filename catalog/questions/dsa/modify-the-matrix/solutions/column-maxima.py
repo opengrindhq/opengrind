@@ -9,6 +9,7 @@ def modified_matrix(matrix: list[list[int]]) -> list[list[int]]:
     answer = [row[:] for row in matrix]
     for i in range(m):
         for j in range(n):
-            if matrix[i][j] == -1:
+            value = matrix[i][j]
+            if value == -1:
                 answer[i][j] = col_max[j]
     return answer

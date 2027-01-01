@@ -17,7 +17,8 @@ public:
         vector<vector<int>> answer = matrix;
         for (int i = 0; i < m; i++) {
             for (int j = 0; j < n; j++) {
-                if (matrix[i][j] == -1) {
+                int value = matrix[i][j];
+                if (value == -1) {
                     answer[i][j] = colMax[j];
                 }
             }

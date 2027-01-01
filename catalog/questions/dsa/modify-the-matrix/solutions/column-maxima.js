@@ -11,7 +11,8 @@ function modifiedMatrix(matrix) {
     const answer = matrix.map((row) => row.slice());
     for (let i = 0; i < m; i++) {
         for (let j = 0; j < n; j++) {
-            if (matrix[i][j] === -1) {
+            const value = matrix[i][j];
+            if (value === -1) {
                 answer[i][j] = colMax[j];
             }
         }
