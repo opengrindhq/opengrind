@@ -21,7 +21,7 @@ The next run starts exactly where the last one ended, so no letter needs a secon
 ## Traps
 
 - **Keeping only a longer run.** Ask: "Both runs are one letter long. Which one does the question want?" Let them run `two-letters`.
-- **Trusting `aabbaa` to test ties.** Both tied a-runs give the same string, so a wrong pick looks right. Ask for a string whose tied runs use different letters, and let them run `three-tied-triples` with the strict comparison.
+- **Testing ties only on `example-2`.** Both tied a-runs give the same string, so a wrong pick looks right. Ask for a string whose tied runs use different letters, and let them run `three-tied-triples` with the strict comparison.
 - **Forgetting the last run.** Ask: "Which letter tells you this run is over?" Let them run `tail-pair`.
 - **Walking from every start.** Ask how many letters that reads when 60,000 in a row are the same. Let them think about `one-long-run`.
 
