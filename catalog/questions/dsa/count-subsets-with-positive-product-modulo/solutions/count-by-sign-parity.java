@@ -11,11 +11,16 @@ class Solution {
         long[] inv = new long[n + 1];
         fact[0] = 1;
         for (int i = 1; i <= n; i++) fact[i] = fact[i - 1] * i % MOD;
+        // inv[i] undoes multiplying by i!, so it stands in for dividing by i!.
         inv[n] = power(fact[n], MOD - 2, MOD);
         for (int i = n; i > 0; i--) inv[i - 1] = inv[i] * i % MOD;
         long total = 0;
         for (int j = 0; j <= Math.min(neg, k); j += 2) {
-            total = (total + comb(fact, inv, neg, j, MOD) * comb(fact, inv, pos, k - j, MOD)) % MOD;
+            int need = k - j;
+            long negWays = comb(fact, inv, neg, j, MOD);
+            long posWays = comb(fact, inv, pos, need, MOD);
+            long ways = negWays * posWays % MOD;
+            total = (total + ways) % MOD;
         }
         return (int) total;
     }

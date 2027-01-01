@@ -24,6 +24,7 @@ public:
             }
             return r;
         };
+        // inv[i] undoes multiplying by i!, so it stands in for dividing by i!.
         inv[n] = power(fact[n], MOD - 2);
         for (int i = n; i > 0; i--) inv[i - 1] = inv[i] * i % MOD;
         auto comb = [&](int a, int b) -> long long {
@@ -32,7 +33,11 @@ public:
         };
         long long total = 0;
         for (int j = 0; j <= min(neg, k); j += 2) {
-            total = (total + comb(neg, j) * comb(pos, k - j)) % MOD;
+            int need = k - j;
+            long long negWays = comb(neg, j);
+            long long posWays = comb(pos, need);
+            long long ways = negWays * posWays % MOD;
+            total = (total + ways) % MOD;
         }
         return (int)total;
     }

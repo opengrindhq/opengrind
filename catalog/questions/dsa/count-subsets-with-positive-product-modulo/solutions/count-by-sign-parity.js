@@ -20,6 +20,7 @@ function countPositiveSubsets(nums, k) {
         }
         return r;
     };
+    // inv[i] undoes multiplying by i!, so it stands in for dividing by i!.
     inv[n] = power(fact[n], MOD - 2n);
     for (let i = n; i > 0; i--) inv[i - 1] = inv[i] * BigInt(i) % MOD;
     const comb = (a, b) => {
@@ -28,7 +29,11 @@ function countPositiveSubsets(nums, k) {
     };
     let total = 0n;
     for (let j = 0; j <= Math.min(neg, k); j += 2) {
-        total = (total + comb(neg, j) * comb(pos, k - j)) % MOD;
+        const need = k - j;
+        const negWays = comb(neg, j);
+        const posWays = comb(pos, need);
+        const ways = negWays * posWays % MOD;
+        total = (total + ways) % MOD;
     }
     return Number(total);
 }
