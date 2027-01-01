@@ -21,7 +21,7 @@ function maximumBinaryString(binary) {
     return cells.join("");
 }
 
-function replace(cells, left, pair) {
-    cells[left] = pair[0];
-    cells[left + 1] = pair[1];
+function replace(chars, left, pair) {
+    chars[left] = pair[0];
+    chars[left + 1] = pair[1];
 }

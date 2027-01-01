@@ -17,5 +17,5 @@ def maximum_binary_string(binary: str) -> str:
     return "".join(cells)
 
 
-def replace(cells, left, pair):
-    cells[left], cells[left + 1] = pair
+def replace(chars, left, pair):
+    chars[left], chars[left + 1] = pair

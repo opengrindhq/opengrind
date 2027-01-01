@@ -27,8 +27,8 @@ public:
     }
 
 private:
-    void replace(string& cells, int left, const char* pair) {
-        cells[left] = pair[0];
-        cells[left + 1] = pair[1];
+    void replace(string& chars, int left, const char* pair) {
+        chars[left] = pair[0];
+        chars[left + 1] = pair[1];
     }
 };

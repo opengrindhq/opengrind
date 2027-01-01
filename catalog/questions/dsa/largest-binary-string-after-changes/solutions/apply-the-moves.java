@@ -22,8 +22,8 @@ class Solution {
         return new String(cells);
     }
 
-    private void replace(char[] cells, int left, String pair) {
-        cells[left] = pair.charAt(0);
-        cells[left + 1] = pair.charAt(1);
+    private void replace(char[] chars, int left, String pair) {
+        chars[left] = pair.charAt(0);
+        chars[left + 1] = pair.charAt(1);
     }
 }

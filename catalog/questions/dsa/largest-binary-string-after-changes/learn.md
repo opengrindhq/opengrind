@@ -21,7 +21,7 @@ Every zero after the first can be stepped left to the kept zero and used up. Eac
 
 ## Traps
 
-- **Leaving the first zero in place.** Ask which of the two zeros in `00` becomes a one. Let them run `front-zeros-trap`.
+- **Leaving the first zero in place.** Ask which zero of a touching pair becomes a one. Let them run `front-zeros-trap`.
 - **Joining only zeros that already touch.** Ask what the second move is for. Let them run `one-lone-zero`.
 - **Forgetting to subtract one.** The first zero doesn't push itself. Let them run `single-zero`.
 - **Forgetting the ones at the front.** The kept zero starts at the first zero, and that may not be position 0. Let them run `ones-then-zeros`.
