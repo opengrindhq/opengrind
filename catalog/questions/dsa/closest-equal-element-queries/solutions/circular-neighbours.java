@@ -2,8 +2,8 @@ class Solution {
     public int[] solveQueries(int[] nums, int[] queries) {
         int n = nums.length;
         Map<Integer, List<Integer>> positions = new HashMap<>();
-        for (int i = 0; i < n; i++) {
-            positions.computeIfAbsent(nums[i], k -> new ArrayList<>()).add(i);
+        for (int index = 0; index < n; index++) {
+            positions.computeIfAbsent(nums[index], k -> new ArrayList<>()).add(index);
         }
         int[] best = new int[n];
         Arrays.fill(best, -1);
@@ -12,8 +12,10 @@ class Solution {
             if (m < 2) continue;
             for (int t = 0; t < m; t++) {
                 int i = group.get(t);
-                int forward = ((group.get((t + 1) % m) - i) % n + n) % n;
-                int backward = ((i - group.get((t - 1 + m) % m)) % n + n) % n;
+                int after = group.get((t + 1) % m);
+                int before = group.get((t - 1 + m) % m);
+                int forward = (after - i + n) % n;
+                int backward = (i - before + n) % n;
                 best[i] = Math.min(forward, backward);
             }
         }
