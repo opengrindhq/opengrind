@@ -14,11 +14,12 @@ function distinctPrimeFactors(nums) {
         }
     }
     const primes = new Set();
-    for (let value of nums) {
-        while (value > 1) {
-            const p = smallest[value];
+    for (const value of nums) {
+        let left = value;
+        while (left > 1) {
+            const p = smallest[left];
             primes.add(p);
-            while (value % p === 0) value /= p;
+            while (left % p === 0) left /= p;
         }
     }
     return primes.size;
