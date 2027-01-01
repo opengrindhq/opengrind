@@ -21,7 +21,7 @@ Only the cells right beside a zero can touch it. So each zero needs at most four
 
 - **Looking only right and down.** Ask where else a 1 could be. Let them run `one-above-zero`.
 - **Counting each 1 only once.** Ask what a 1 between two zeros should add. Let them run `single-row`.
-- **Reading outside the grid.** In Python, index -1 reads the other end of the row. Let them run `single-row` without the check for the edge.
+- **Reading outside the grid.** In Python, index -1 reads the other end of the row. Let them run `single-row` without the check that the column is not negative.
 - **Counting the diagonals.** Let them run `ring-around-zero`: eight 1s are near the zero, but only four touch it.
 
 ## Prerequisites

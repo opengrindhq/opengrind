@@ -30,7 +30,7 @@ One 1 can still add to the total several times. In the picture, the 1 in the top
 
 Looking only right and down loses pairs. On `[[1], [0]]` the 1 is above the zero, so that shortcut returns 0. The answer is 1.
 
-Check that a cell is inside the grid before you read it. In Python, `grid[i][-1]` doesn't fail. It reads the last cell of the row. On `[[0, 1, 0, 0, 1, 1]]` the first zero would then count the 1 at the far end, and the result is 4 instead of 3.
+Check that a cell is inside the grid before you read it. In Python, `grid[i][-1]` doesn't fail. It reads the last cell of the row. On `[[0, 1, 0, 0, 1, 1]]` a check that lets column -1 through makes the first zero count the 1 at the far end, and the result is 4 instead of 3.
 
 ### Cost
 
