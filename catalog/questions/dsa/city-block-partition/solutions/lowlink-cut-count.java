@@ -25,14 +25,16 @@ class Solution {
         int[] disc = new int[total];
         Arrays.fill(disc, -1);
         int[] low = new int[total];
+        Arrays.fill(low, -1);
         int[] parent = new int[total];
         Arrays.fill(parent, -1);
         int[] cuts = new int[total];
         int[] nxt = new int[total];
         int[] path = new int[total];
         int sp = 0;
-        disc[start] = 0;
+        disc[start] = low[start] = 0;
         int timer = 1;
+        int reach;  // the low worked out at this step
         path[sp++] = start;
         while (sp > 0) {
             int v = path[sp - 1];
@@ -40,19 +42,17 @@ class Solution {
                 int w = adj[v][nxt[v]++];
                 if (disc[w] == -1) {
                     parent[w] = v;
-                    disc[w] = timer;
-                    low[w] = timer;
-                    timer++;
+                    disc[w] = low[w] = reach = timer++;
                     path[sp++] = w;
                 } else if (w != parent[v]) {
-                    low[v] = Math.min(low[v], disc[w]);
+                    low[v] = reach = Math.min(low[v], disc[w]);
                 }
             } else {
                 sp--;
                 int p = parent[v];
                 if (p != -1) {
-                    low[p] = Math.min(low[p], low[v]);
                     if (low[v] >= disc[p]) cuts[p]++;
+                    low[p] = reach = Math.min(low[p], low[v]);
                 }
             }
         }

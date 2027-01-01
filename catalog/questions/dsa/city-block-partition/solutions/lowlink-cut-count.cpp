@@ -27,10 +27,11 @@ public:
             if (c > 0 && isOpen[v - 1]) adj[v].push_back(v - 1);
             if (c < n - 1 && isOpen[v + 1]) adj[v].push_back(v + 1);
         }
-        vector<int> disc(total, -1), low(total, 0), parent(total, -1), cuts(total, 0), nxt(total, 0);
+        vector<int> disc(total, -1), low(total, -1), parent(total, -1), cuts(total, 0), nxt(total, 0);
         vector<int> path;
-        disc[start] = 0;
+        disc[start] = low[start] = 0;
         int timer = 1;
+        int reach;  // the low worked out at this step
         path.push_back(start);
         while (!path.empty()) {
             int v = path.back();
@@ -38,17 +39,17 @@ public:
                 int w = adj[v][nxt[v]++];
                 if (disc[w] == -1) {
                     parent[w] = v;
-                    disc[w] = low[w] = timer++;
+                    disc[w] = low[w] = reach = timer++;
                     path.push_back(w);
                 } else if (w != parent[v]) {
-                    low[v] = min(low[v], disc[w]);
+                    low[v] = reach = min(low[v], disc[w]);
                 }
             } else {
                 path.pop_back();
                 int p = parent[v];
                 if (p != -1) {
-                    low[p] = min(low[p], low[v]);
                     if (low[v] >= disc[p]) cuts[p]++;
+                    low[p] = reach = min(low[p], low[v]);
                 }
             }
         }

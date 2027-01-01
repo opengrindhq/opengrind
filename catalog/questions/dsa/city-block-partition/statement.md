@@ -1,6 +1,8 @@
-You get a city grid with two rows of `n` blocks each, given as the strings `top` and `bottom`. A block is open (`.`) or closed (`x`). Two open blocks are connected when they share a side. All open blocks form at most one connected group, and there may be none.
+You get a city grid with two rows of `n` blocks each, given as the strings `top` and `bottom`. A block is open (`.`) or closed (`x`). Two open blocks are connected when they share a side. At the start, all the open blocks form one connected group, or no block is open at all.
 
-A block is critical when it is open and, if you close it (change `.` to `x`), the open blocks split into exactly 3 connected groups. Closing a block that leaves some other number of groups does not count.
+An open block is critical if closing it (changing its `.` to `x`) leaves the other open blocks in exactly 3 connected groups. Any other number of groups does not count.
+
+<figure data-figure="question"></figure>
 
 Return how many blocks are critical. If no block is open, return 0.
 
