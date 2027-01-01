@@ -3,6 +3,7 @@ class Solution {
         final long MOD = 1000000007L;
         long result = 1;
         for (long i = 1; i <= k; i++) {
+            long places = n - 1 + i;
             // Inverse of i modulo MOD, by fast exponentiation (MOD is prime).
             long inverse = 1;
             long base = i;
@@ -12,7 +13,7 @@ class Solution {
                 base = base * base % MOD;
                 exponent >>= 1;
             }
-            result = result * (n - 1 + i) % MOD * inverse % MOD;
+            result = result * places % MOD * inverse % MOD;
         }
         return (int) result;
     }
