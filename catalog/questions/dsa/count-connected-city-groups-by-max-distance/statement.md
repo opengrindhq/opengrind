@@ -1,10 +1,14 @@
-Cities are numbered from `1` to `n`. Roads join pairs of cities so that the roads form a tree: any two cities are linked by exactly one route of roads. You get `edges`, where each `[u, v]` is a road between cities `u` and `v`.
+There are `n` cities, numbered from `1` to `n`. Each `[u, v]` in `edges` is a road between cities `u` and `v`. The roads form a tree: exactly one route joins any two cities.
 
-A connected group is a set of cities that can reach each other using only roads whose both ends are inside the set. The distance between two cities is the number of roads on the route between them. The spread of a group is the largest distance between any two of its cities.
+A group is a set of cities. It is connected when you can travel between any two of its cities without leaving the group.
 
-For each `d` from `1` to `n - 1`, count the connected groups whose spread is exactly `d`. A group of one city has spread 0, so it never counts.
+The distance between two cities is the number of roads on the route between them. The spread of a group is the largest distance between any two of its cities.
 
-Return a list of `n - 1` counts. The entry at position `d`, counting from 1, is the number of connected groups with spread `d`.
+<figure data-figure="question"></figure>
+
+For each `d` from `1` to `n - 1`, count the connected groups whose spread is exactly `d`. Return the `n - 1` counts in a list, with the count for `d = 1` first. When no group has spread `d`, its count is `0`.
+
+A group of one city has spread `0`, so it is never counted.
 
 ## Constraints
 
