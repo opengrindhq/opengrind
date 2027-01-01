@@ -22,7 +22,10 @@ function countEqualEnds(low, high) {
         let total = 0;
         for (let d = 1; d <= len; d++) {
             const bound = d === len ? s : '9'.repeat(d);
-            for (let a = 1; a <= 9; a++) total += countWithEnds(bound, d, a);
+            // One count for each first digit, 1 to 9.
+            const counts = [];
+            for (let a = 1; a <= 9; a++) counts.push(countWithEnds(bound, d, a));
+            for (const ways of counts) total += ways;
         }
         return total;
     }

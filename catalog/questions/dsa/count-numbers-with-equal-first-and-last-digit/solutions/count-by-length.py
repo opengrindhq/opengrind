@@ -6,8 +6,9 @@ def count_equal_ends(low: int, high: int) -> int:
         total = 0
         for d in range(1, len(s) + 1):
             bound = s if d == len(s) else '9' * d
-            for a in range(1, 10):
-                total += count_with_ends(bound, d, a)
+            # One count for each first digit, 1 to 9.
+            counts = [count_with_ends(bound, d, a) for a in range(1, 10)]
+            total += sum(counts)
         return total
 
     def count_with_ends(bound: str, d: int, a: int) -> int:

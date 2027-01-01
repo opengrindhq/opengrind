@@ -11,7 +11,10 @@ class Solution {
         long total = 0;
         for (int d = 1; d <= len; d++) {
             String bound = (d == len) ? s : "9".repeat(d);
-            for (int a = 1; a <= 9; a++) total += countWithEnds(bound, d, a);
+            // One count for each first digit, 1 to 9.
+            long[] counts = new long[9];
+            for (int a = 1; a <= 9; a++) counts[a - 1] = countWithEnds(bound, d, a);
+            for (long ways : counts) total += ways;
         }
         return total;
     }
