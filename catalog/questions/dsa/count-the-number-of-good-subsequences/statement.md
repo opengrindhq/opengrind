@@ -1,6 +1,8 @@
-A string `s` of lowercase letters is given. Count the subsequences of `s` that are non-empty and good. A subsequence is good when every distinct letter in it appears the same number of times in it.
+You get a string `s` of lowercase letters. A subsequence keeps some of its positions, in order, and drops the rest. It is good when it is not empty and every letter in it appears the same number of times.
 
-Two subsequences are different when they use different sets of positions, even if they spell the same text. Return the count modulo `10^9 + 7`.
+Count the good subsequences. Two subsequences are different when they keep different positions, even if they spell the same text. Return the count modulo `10^9 + 7`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

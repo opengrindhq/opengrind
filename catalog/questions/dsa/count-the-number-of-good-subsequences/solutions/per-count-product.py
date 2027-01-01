@@ -15,11 +15,13 @@ def count_good_subsequences(s: str) -> int:
         inv[i - 1] = inv[i] * i % MOD
     m = max(counts.values())
     prod = [1] * (m + 1)
-    for c in counts.values():
+    for letter, c in counts.items():
         for f in range(1, c + 1):
             binom = fact[c] * inv[f] % MOD * inv[c - f] % MOD
-            prod[f] = prod[f] * (1 + binom) % MOD
+            ways = 1 + binom
+            prod[f] = prod[f] * ways % MOD
     total = 0
     for f in range(1, m + 1):
-        total = (total + prod[f] - 1) % MOD
+        good = prod[f] - 1
+        total = (total + good) % MOD
     return total
