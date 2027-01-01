@@ -10,10 +10,10 @@ Each new part of a product needs both old parts. So compute the new real part, `
 
 1. Show `question`. What must the object remember between calls?
 2. What does `plus` do to each part? Does either sum need the other part?
-3. What is i times i? So what is 3 + i, times i?
+3. What is i times i? So what is 4 + i, times i?
 4. You can already add. How could you multiply by 2 + 3i using only adding? Show `copies`, then step through it.
 5. How many rounds of adding does it take to multiply by 10,000 + 10,000i? What could replace adding the same value many times?
-6. Multiply out (3 + i)(2 + 3i) by hand. How many products are there, and which of them are real? Show `products`, then step through it.
+6. Multiply out (4 + i)(2 + 3i) by hand. How many products are there, and which of them are real? Show `products`, then step through it.
 7. Why is one of the two real products taken away?
 8. Suppose you store the new real part as soon as you have it. What does the next line read?
 9. What should `print` give when the imaginary part is negative? Show `whole-run` and step through every call.

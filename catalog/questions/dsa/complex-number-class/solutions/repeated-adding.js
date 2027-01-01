@@ -10,21 +10,22 @@ class ComplexNumber {
     }
 
     multiply(real, imag) {
-        let sumReal = 0;
-        let sumImag = 0;
-        // Add one copy of this number for each 1 in the given real part.
         const copyReal = real < 0 ? -this.real : this.real;
         const copyImag = real < 0 ? -this.imag : this.imag;
-        for (let added = 1; added <= Math.abs(real); added++) {
-            sumReal += copyReal;
-            sumImag += copyImag;
-        }
-        // Add one copy times i for each 1 in the given imaginary part.
+        // The same number times i: the parts trade places, and the old imaginary part changes sign.
         const turnReal = imag < 0 ? this.imag : -this.imag;
         const turnImag = imag < 0 ? -this.real : this.real;
-        for (let turned = 1; turned <= Math.abs(imag); turned++) {
+        let sumReal = 0, sumImag = 0;
+        let added = 0, turned = 0;
+        while (added < Math.abs(real)) {
+            sumReal += copyReal;
+            sumImag += copyImag;
+            added++;
+        }
+        while (turned < Math.abs(imag)) {
             sumReal += turnReal;
             sumImag += turnImag;
+            turned++;
         }
         this.real = sumReal;
         this.imag = sumImag;

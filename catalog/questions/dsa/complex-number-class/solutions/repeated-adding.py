@@ -8,22 +8,24 @@ class ComplexNumber:
         self.imag += imag
 
     def multiply(self, real: int, imag: int) -> None:
-        sum_real = 0
-        sum_imag = 0
-        # Add one copy of this number for each 1 in the given real part.
         copy_real, copy_imag = self.real, self.imag
+        # The same number times i: the parts trade places, and the old imaginary part changes sign.
+        turn_real, turn_imag = -self.imag, self.real
+        # A negative part adds opposite copies.
         if real < 0:
             copy_real, copy_imag = -copy_real, -copy_imag
-        for added in range(1, abs(real) + 1):
-            sum_real += copy_real
-            sum_imag += copy_imag
-        # Add one copy times i for each 1 in the given imaginary part.
-        turn_real, turn_imag = -self.imag, self.real
         if imag < 0:
             turn_real, turn_imag = -turn_real, -turn_imag
-        for turned in range(1, abs(imag) + 1):
+        sum_real = sum_imag = 0
+        added = turned = 0
+        while added < abs(real):
+            sum_real += copy_real
+            sum_imag += copy_imag
+            added += 1
+        while turned < abs(imag):
             sum_real += turn_real
             sum_imag += turn_imag
+            turned += 1
         self.real = sum_real
         self.imag = sum_imag
 

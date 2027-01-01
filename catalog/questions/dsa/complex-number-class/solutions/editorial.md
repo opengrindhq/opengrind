@@ -1,12 +1,12 @@
-The object holds two integers, and most of the methods are one line each. The hard part is `multiply`. Each new part needs both old parts, and one of the signs is easy to get wrong.
-
 ## Multiply by adding copies
+
+The object holds two integers, and most of the methods are one line each. The hard part is `multiply`. Each new part needs both old parts, and one of the signs is easy to get wrong.
 
 Store the real part and the imaginary part as two integers. `plus` adds real to real and imaginary to imaginary. `print` joins the two parts with ` + i` between them.
 
 For `multiply`, we can use the adding we already have. Multiplying by 2 + 3i means two copies of the number, plus three copies of the number times i.
 
-What does "times i" do? Take 3 + i. Three times i is 3i, so the real part becomes the imaginary part. Then i times i is −1, so the imaginary part comes back as a real −1. The result is −1 + 3i: the parts trade places, and the old imaginary part changes sign. We call this a turned copy.
+What does "times i" do? Take 4 + i. Four times i is 4i, so the real part becomes the imaginary part. Then i times i is −1, so the imaginary part comes back as a real −1. The result is −1 + 4i: the parts trade places, and the old imaginary part changes sign. We call this a turned copy.
 
 The picture below runs this on the `multiply` call of the last example. Watch what a turned copy does to the real part.
 
@@ -18,7 +18,7 @@ This is correct, but the work grows with the numbers. Multiplying by 10,000 + 10
 
 ## Store two integers and update them in place
 
-Adding 3 to a sum twice is just 3 × 2. So each group of copies becomes two products, one for each part. That makes four products in all, and no loop.
+Adding 4 to a sum twice is just 4 × 2. So each group of copies becomes two products, one for each part. That makes four products in all, and no loop.
 
 They are the four you get by multiplying out the brackets:
 
