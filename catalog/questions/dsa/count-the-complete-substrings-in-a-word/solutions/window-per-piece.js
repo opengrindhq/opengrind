@@ -3,9 +3,13 @@ function countCompleteSubstrings(word, k) {
     let total = 0;
     let start = 0;
     for (let end = 1; end <= n; end++) {
-        if (end < n && Math.abs(word.charCodeAt(end) - word.charCodeAt(end - 1)) <= 2) {
-            continue;
+        if (end < n) {
+            const gap = Math.abs(word.charCodeAt(end) - word.charCodeAt(end - 1));
+            if (gap <= 2) {
+                continue;
+            }
         }
+        // The letters from start to end - 1 are one piece: no neighbours in it are more than two apart.
         const seen = new Array(26).fill(false);
         let distinct = 0;
         for (let i = start; i < end; i++) {
@@ -17,27 +21,30 @@ function countCompleteSubstrings(word, k) {
         }
         const length = end - start;
         for (let m = 1; m <= Math.min(distinct, Math.floor(length / k)); m++) {
+            // A window of m * k letters is complete when m letters appear exactly k times each.
             const size = m * k;
             const count = new Array(26).fill(0);
-            let good = 0;
-            for (let r = start; r < end; r++) {
-                const c = word.charCodeAt(r) - 97;
-                count[c]++;
-                if (count[c] === k) {
+            let good = 0; // letters that appear exactly k times in the window
+            for (let right = start; right < end; right++) {
+                const joins = word.charCodeAt(right) - 97;
+                count[joins]++;
+                if (count[joins] === k) {
                     good++;
-                } else if (count[c] === k + 1) {
+                } else if (count[joins] === k + 1) {
                     good--;
                 }
-                if (r - start >= size) {
-                    const d = word.charCodeAt(r - size) - 97;
-                    if (count[d] === k) {
+                const left = Math.max(start, right - size + 1);
+                if (left > start) {
+                    const leaves = word.charCodeAt(left - 1) - 97;
+                    if (count[leaves] === k) {
                         good--;
-                    } else if (count[d] === k + 1) {
+                    } else if (count[leaves] === k + 1) {
                         good++;
                     }
-                    count[d]--;
+                    count[leaves]--;
                 }
-                if (r - start >= size - 1 && good === m) {
+                const width = right - left + 1;
+                if (width === size && good === m) {
                     total++;
                 }
             }

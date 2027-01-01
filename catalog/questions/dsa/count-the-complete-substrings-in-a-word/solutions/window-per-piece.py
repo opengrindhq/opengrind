@@ -1,34 +1,37 @@
 def count_complete_substrings(word: str, k: int) -> int:
-    # Cut the word wherever neighbouring letters are more than two apart.
-    pieces = []
-    start = 0
-    for i in range(1, len(word) + 1):
-        if i == len(word) or abs(ord(word[i]) - ord(word[i - 1])) > 2:
-            pieces.append(word[start:i])
-            start = i
-
+    n = len(word)
     total = 0
-    for piece in pieces:
-        letters = [ord(ch) - ord("a") for ch in piece]
-        distinct = len(set(letters))
-        for m in range(1, min(distinct, len(letters) // k) + 1):
-            # A window of length m * k is complete when exactly m letters appear k times each.
+    start = 0
+    for end in range(1, n + 1):
+        if end < n:
+            gap = abs(ord(word[end]) - ord(word[end - 1]))
+            if gap <= 2:
+                continue
+        # word[start:end] is one piece: no neighbours in it are more than two apart.
+        distinct = len({word[i] for i in range(start, end)})
+        length = end - start
+        for m in range(1, min(distinct, length // k) + 1):
+            # A window of m * k letters is complete when m letters appear exactly k times each.
             size = m * k
             count = [0] * 26
             good = 0  # letters that appear exactly k times in the window
-            for r, c in enumerate(letters):
-                count[c] += 1
-                if count[c] == k:
+            for right in range(start, end):
+                joins = ord(word[right]) - ord("a")
+                count[joins] += 1
+                if count[joins] == k:
                     good += 1
-                elif count[c] == k + 1:
+                elif count[joins] == k + 1:
                     good -= 1
-                if r >= size:
-                    d = letters[r - size]
-                    if count[d] == k:
+                left = max(start, right - size + 1)
+                if left > start:
+                    leaves = ord(word[left - 1]) - ord("a")
+                    if count[leaves] == k:
                         good -= 1
-                    elif count[d] == k + 1:
+                    elif count[leaves] == k + 1:
                         good += 1
-                    count[d] -= 1
-                if r >= size - 1 and good == m:
+                    count[leaves] -= 1
+                width = right - left + 1
+                if width == size and good == m:
                     total += 1
+        start = end
     return total
