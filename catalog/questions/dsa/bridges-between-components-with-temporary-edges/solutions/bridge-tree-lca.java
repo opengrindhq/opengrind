@@ -98,10 +98,21 @@ class Solution {
             int b = comp[q[1]];
             int c = comp[q[2]];
             int d = comp[q[3]];
+            int ab = dist(depth, up, levels, a, b);
             int cd = dist(depth, up, levels, c, d);
-            int o1 = (dist(depth, up, levels, a, b) + cd - dist(depth, up, levels, a, c) - dist(depth, up, levels, b, d)) / 2;
-            int o2 = (dist(depth, up, levels, a, b) + cd - dist(depth, up, levels, a, d) - dist(depth, up, levels, b, c)) / 2;
-            answers[i] = cd - Math.max(0, Math.max(o1, o2));
+            int ac = dist(depth, up, levels, a, c);
+            int bd = dist(depth, up, levels, b, d);
+            int ad = dist(depth, up, levels, a, d);
+            int bc = dist(depth, up, levels, b, c);
+            // Bridges on the path from C to D that also lie on the path from A to B stop being bridges.
+            // Pair the four ends the other way: each shared bridge is in ab + cd twice, and in the shorter pairing not at all.
+            int both = ab + cd;
+            int straight = ac + bd;
+            int crossed = ad + bc;
+            int shorter = Math.min(straight, crossed);
+            int saved = both - shorter;
+            int overlap = Math.max(0, saved) / 2;
+            answers[i] = cd - overlap;
         }
         return answers;
     }

@@ -97,9 +97,15 @@ def max_bridges_on_path(n: int, edges: list[list[int]], queries: list[list[int]]
     answers = []
     for A, B, C, D in queries:
         a, b, c, d = comp[A], comp[B], comp[C], comp[D]
-        cd = dist(c, d)
+        ab, cd = dist(a, b), dist(c, d)
+        ac, bd = dist(a, c), dist(b, d)
+        ad, bc = dist(a, d), dist(b, c)
         # Bridges on the path from C to D that also lie on the path from A to B stop being bridges.
-        overlap = max(0, (dist(a, b) + cd - dist(a, c) - dist(b, d)) // 2,
-                      (dist(a, b) + cd - dist(a, d) - dist(b, c)) // 2)
+        # Pair the four ends the other way: each shared bridge is in ab + cd twice, and in the shorter pairing not at all.
+        both = ab + cd
+        straight, crossed = ac + bd, ad + bc
+        shorter = min(straight, crossed)
+        saved = both - shorter
+        overlap = max(0, saved) // 2
         answers.append(cd - overlap)
     return answers
