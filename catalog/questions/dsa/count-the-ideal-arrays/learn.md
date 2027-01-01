@@ -20,8 +20,8 @@ An ideal array is fixed by two things: its different values in order, and the ga
 
 ## Traps
 
-- **Starting the multiples at `d`.** A chain then repeats a value, and constant arrays are counted again. Ask: "Is going from 2 to 2 a rise?" Let them run `example-1`.
-- **Choosing among `n` places.** Rises happen between neighbours. Ask how many gaps five places have. Let them run `two-values-only`.
+- **Counting a repeat as a rise.** Starting the multiples at the value itself lets a chain repeat it, and constant arrays are counted again. Ask: "Is going from 2 to 2 a rise?" Let them run `example-1`.
+- **Choosing among the places, not the gaps.** Rises happen between neighbours. Ask how many gaps five places have. Let them run `two-values-only`.
 - **Stopping at ten different values.** Ask how many values the array 1, 2, 4 and on to 1024 uses. Let them run `long-climb`.
 - **Leaving out the last round.** The number of rises runs from 0 up to and including the most that fit. Ask which arrays have no rise at all. Let them run `example-3`.
 
