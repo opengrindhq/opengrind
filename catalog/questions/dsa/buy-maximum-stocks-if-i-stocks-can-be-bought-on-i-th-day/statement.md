@@ -1,8 +1,12 @@
-Each day has a stock price, and you have a fixed budget. Every stock costs the price of the day you buy it on.
+One stock is on sale every day, and its price may change from day to day. You have a fixed budget.
 
-The list `prices` gives the price of one stock on each day, counting days from 1, so `prices[i - 1]` is the price on day `i`. On day `i` you may buy at most `i` stocks at that price. Each day's limit is separate: it doesn't depend on what you bought on other days. There is an unlimited supply of stock.
+Days are counted from 1. The list `prices` holds the price on each day, so `prices[i - 1]` is the price of one stock on day `i`. On day `i` you may buy at most `i` stocks, each at that day's price. What you buy on one day doesn't change the limit of another.
 
-Given the list `prices` and the budget `amount`, return the most stocks you can buy without spending more than `amount`. You may buy nothing.
+The picture below shows the first example.
+
+<figure data-figure="question"></figure>
+
+Given `prices` and the budget `amount`, return the most stocks you can buy without spending more than `amount`. You don't have to buy on every day, or spend all the money. If you can't afford any stock, return 0.
 
 ## Constraints
 

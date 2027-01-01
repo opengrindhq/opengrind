@@ -10,14 +10,14 @@ public:
             days.push_back({prices[i], i + 1});
         }
         sort(days.begin(), days.end());
-        long long budget = amount;
-        long long total = 0;
-        for (auto& d : days) {
-            long long price = d.first, limit = d.second;
-            long long buy = min(limit, budget / price);
+        int left = amount, total = 0;
+        for (auto& [price, day] : days) {
+            int affordable = left / price;
+            int buy = min(day, affordable);
+            int cost = buy * price;
             total += buy;
-            budget -= buy * price;
+            left -= cost;
         }
-        return (int)total;
+        return total;
     }
 };

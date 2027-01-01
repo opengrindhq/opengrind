@@ -1,8 +1,11 @@
 def max_stocks(prices: list[int], amount: int) -> int:
-    days = sorted((p, i + 1) for i, p in enumerate(prices))
+    days = sorted((price, i + 1) for i, price in enumerate(prices))
+    left = amount
     total = 0
-    for price, limit in days:
-        buy = min(limit, amount // price)
+    for price, day in days:
+        affordable = left // price
+        buy = min(day, affordable)
+        cost = buy * price
         total += buy
-        amount -= buy * price
+        left -= cost
     return total
