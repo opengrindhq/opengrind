@@ -29,8 +29,9 @@ function countSuitableSweets(sweet, expiry, queries) {
             added++;
             p++;
         }
+        const upTo = upperBound(y);
         let atOrBelow = 0;
-        for (let i = upperBound(y); i > 0; i -= i & -i) atOrBelow += tree[i];
+        for (let i = upTo; i > 0; i -= i & -i) atOrBelow += tree[i];
         answers[j] = added - atOrBelow;
     }
     return answers;
