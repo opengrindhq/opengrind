@@ -16,7 +16,7 @@ The left part is easy to keep. It gains one number per step, so one set can foll
 
 The right part loses one number per step, and that is the problem. In the third example, the first 9 leaves the right part, but another 9 is still there. A set holds each value once, so it can't tell us.
 
-The insight is to walk the other way. From the end of the list to the start, the right part only gains numbers. So one set can count every tail in a single pass. `suffix[i]` records how many distinct values there are from `i` to the end.
+The insight is to walk the other way. From the end of the list to the start, the right part only gains numbers. So one set can count every tail in a single pass. `suffix[j]` records how many distinct values there are from index `j` to the end.
 
 The picture below fills `suffix`. Watch the 9 and the 1 when they come up a second time: the count stays the same.
 

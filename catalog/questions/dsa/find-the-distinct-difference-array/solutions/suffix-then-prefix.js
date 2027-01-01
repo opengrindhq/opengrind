@@ -2,9 +2,9 @@ function distinctDifferenceArray(nums) {
   const n = nums.length;
   const suffix = new Array(n + 1).fill(0);
   const seen = new Set();
-  for (let i = n - 1; i >= 0; i--) {
-    seen.add(nums[i]);
-    suffix[i] = seen.size;
+  for (let j = n - 1; j >= 0; j--) {
+    seen.add(nums[j]);
+    suffix[j] = seen.size;
   }
   const diff = [];
   const prefix = new Set();

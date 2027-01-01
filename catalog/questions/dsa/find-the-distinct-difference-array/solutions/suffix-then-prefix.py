@@ -1,11 +1,11 @@
 def distinct_difference_array(nums: list[int]) -> list[int]:
     n = len(nums)
-    # suffix[i] is the number of distinct values in nums[i:]; suffix[n] is the empty tail.
+    # suffix[j] is the number of distinct values in nums[j:]; suffix[n] is the empty tail.
     suffix = [0] * (n + 1)
     seen = set()
-    for i in range(n - 1, -1, -1):
-        seen.add(nums[i])
-        suffix[i] = len(seen)
+    for j in range(n - 1, -1, -1):
+        seen.add(nums[j])
+        suffix[j] = len(seen)
     diff = []
     prefix = set()
     for i in range(n):

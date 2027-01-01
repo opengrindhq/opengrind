@@ -8,9 +8,9 @@ public:
         int n = nums.size();
         vector<int> suffix(n + 1, 0);
         unordered_set<int> seen;
-        for (int i = n - 1; i >= 0; i--) {
-            seen.insert(nums[i]);
-            suffix[i] = (int)seen.size();
+        for (int j = n - 1; j >= 0; j--) {
+            seen.insert(nums[j]);
+            suffix[j] = (int)seen.size();
         }
         vector<int> diff(n);
         unordered_set<int> prefix;

@@ -3,9 +3,9 @@ class Solution {
         int n = nums.length;
         int[] suffix = new int[n + 1];
         Set<Integer> seen = new HashSet<>();
-        for (int i = n - 1; i >= 0; i--) {
-            seen.add(nums[i]);
-            suffix[i] = seen.size();
+        for (int j = n - 1; j >= 0; j--) {
+            seen.add(nums[j]);
+            suffix[j] = seen.size();
         }
         int[] diff = new int[n];
         Set<Integer> prefix = new HashSet<>();
