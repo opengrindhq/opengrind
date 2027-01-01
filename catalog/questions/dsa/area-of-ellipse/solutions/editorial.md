@@ -39,7 +39,7 @@ Two slips are common:
 - **Squaring one length.** `π × a × a` is the area of a circle of radius `a`. On `a = 2`, `b = 3` it gives about 12.57, but the answer is about 18.85.
 - **Using the full width and height.** `a` and `b` are measured from the centre. Doubling both gives four times the area.
 
-Use the language's own value of π. Writing 3.14 is wrong by about 1 part in 2,000, far more than the allowed error.
+Use the language's own value of π. Writing 3.14 is wrong by about 1 part in 2,000. Unless the ellipse is tiny, that is far more than the allowed error.
 
 ### Cost
 
