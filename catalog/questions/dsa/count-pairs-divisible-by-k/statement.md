@@ -1,8 +1,12 @@
-Given an array `arr` of integers and a positive integer `k`, count the pairs of positions `i < j` where `arr[i] + arr[j]` is divisible by `k`.
+You are given a list of integers `arr` and a positive integer `k`.
 
-Two positions form a pair even when their values are equal. Each pair of positions is counted once.
+Count the pairs of positions `i < j` where `arr[i] + arr[j]` is a multiple of `k`.
 
-Return the number of such pairs.
+<figure data-figure="question"></figure>
+
+Values can repeat. Equal values at different positions make separate pairs. A position never pairs with itself. If no pair fits, return 0.
+
+Return the number of pairs. It can be larger than a 32-bit integer holds.
 
 ## Constraints
 
