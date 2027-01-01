@@ -7,11 +7,11 @@ class Solution {
     string gapList(const string& word) {
         vector<int> places;
         for (char letter : word) places.push_back(letter - 'a');
-        string gaps;
+        string key;
         for (size_t i = 0; i + 1 < places.size(); i++) {
-            gaps += to_string(places[i + 1] - places[i]) + ",";
+            key += to_string(places[i + 1] - places[i]) + ",";
         }
-        return gaps;
+        return key;
     }
 
 public:

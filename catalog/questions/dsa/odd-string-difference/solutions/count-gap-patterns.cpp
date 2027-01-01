@@ -8,11 +8,11 @@ class Solution {
     string gapList(const string& word) {
         vector<int> places;
         for (char letter : word) places.push_back(letter - 'a');
-        string gaps;
+        string key;
         for (size_t i = 0; i + 1 < places.size(); i++) {
-            gaps += to_string(places[i + 1] - places[i]) + ",";
+            key += to_string(places[i + 1] - places[i]) + ",";
         }
-        return gaps;
+        return key;
     }
 
 public:
@@ -25,7 +25,8 @@ public:
             counts[gaps]++;
         }
         for (size_t i = 0; i < words.size(); i++) {
-            if (counts[lists[i]] == 1) return words[i];
+            int count = counts[lists[i]];
+            if (count == 1) return words[i];
         }
         return "";
     }

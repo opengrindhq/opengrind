@@ -3,11 +3,11 @@ class Solution {
     private String gapList(String word) {
         int[] places = new int[word.length()];
         for (int i = 0; i < places.length; i++) places[i] = word.charAt(i) - 'a';
-        StringBuilder gaps = new StringBuilder();
+        StringBuilder key = new StringBuilder();
         for (int i = 0; i + 1 < places.length; i++) {
-            gaps.append(places[i + 1] - places[i]).append(',');
+            key.append(places[i + 1] - places[i]).append(',');
         }
-        return gaps.toString();
+        return key.toString();
     }
 
     public String oddString(String[] words) {
@@ -20,7 +20,8 @@ class Solution {
             counts.merge(gaps, 1, Integer::sum);
         }
         for (int i = 0; i < n; i++) {
-            if (counts.get(lists[i]) == 1) return words[i];
+            int count = counts.get(lists[i]);
+            if (count == 1) return words[i];
         }
         return "";
     }

@@ -20,9 +20,9 @@ Every normal word has the same gap list, and there are at least two of them. So 
 ## Traps
 
 - **Trusting the first word.** Ask: "What if the first word is the odd one?" Let them run `first-word-is-odd`.
-- **Dropping the sign of a gap.** Ask whether `cba` and `xyz` step the same way. Let them run `five-words`.
+- **Dropping the sign of a gap.** Ask whether cba and xyz step the same way. Let them run `five-words`.
 - **Comparing only the first and last letters.** The steps in between can differ while the ends agree. Let them run `full-alphabet-gap`.
-- **Wrapping round from z to a.** From `a` to `z` is 25 forward, not 1 back. Let them run `gap-of-minus-one-and-25`.
+- **Wrapping round from z to a.** From a to z is 25 forward, not 1 back. Let them run `gap-of-minus-one-and-25`.
 
 ## Prerequisites
 

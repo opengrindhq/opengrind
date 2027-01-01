@@ -6,7 +6,8 @@ function gapList(word) {
     for (let i = 0; i + 1 < places.length; i++) {
         gaps.push(places[i + 1] - places[i]);
     }
-    return gaps.join(",");
+    const key = gaps.join(",");
+    return key;
 }
 
 /**
@@ -22,7 +23,8 @@ function oddString(words) {
         counts.set(gaps, (counts.get(gaps) || 0) + 1);
     }
     for (let i = 0; i < words.length; i++) {
-        if (counts.get(lists[i]) === 1) return words[i];
+        const count = counts.get(lists[i]);
+        if (count === 1) return words[i];
     }
     return "";
 }

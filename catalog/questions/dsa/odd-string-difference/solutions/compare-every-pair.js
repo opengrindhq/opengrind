@@ -6,7 +6,8 @@ function gapList(word) {
     for (let i = 0; i + 1 < places.length; i++) {
         gaps.push(places[i + 1] - places[i]);
     }
-    return gaps.join(",");
+    const key = gaps.join(",");
+    return key;
 }
 
 /**
