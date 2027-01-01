@@ -13,8 +13,8 @@ One good move settles a position as a win at once. A position is lost only when 
 3. What do you need to know to say who wins from here? Does it matter how they got here?
 4. So a position is three things. How many positions can an 8 by 8 grid have?
 5. Which positions are over before anyone moves, and who has won each?
-6. Show `two-rules` with only the two positions. On the left, one move ends on the food. What does that settle?
-7. On the right, one cat move is bad. Is the position settled? What are you waiting for?
+6. Show `two-rules` with only the two positions. In the first tree, one move ends on the food. What does that settle?
+7. In the second tree, one cat move is bad. Is the position settled? What are you waiting for?
 8. How could you use those two rules to fill in every position? Show `sweeps`, then step through it.
 9. How many positions did the last sweep look at, and how many did it change?
 10. When a position has just been settled, which other positions could change because of it? How do you find them?
