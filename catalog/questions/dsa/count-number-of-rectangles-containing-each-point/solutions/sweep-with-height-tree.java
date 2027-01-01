@@ -19,9 +19,9 @@ class Solution {
                 joined++;
                 k++;
             }
-            int atMost = 0;
-            for (int p = y - 1; p > 0; p -= p & -p) atMost += tree[p];
-            result[j] = joined - atMost;
+            int lower = 0;  // joined, but below the point's y
+            for (int p = y - 1; p > 0; p -= p & -p) lower += tree[p];
+            result[j] = joined - lower;
         }
         return result;
     }

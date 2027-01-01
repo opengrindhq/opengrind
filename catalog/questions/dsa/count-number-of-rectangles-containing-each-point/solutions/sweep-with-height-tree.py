@@ -26,5 +26,6 @@ def count_rectangles(rectangles, points):
             add(rectangles[by_length[k]][1])
             joined += 1
             k += 1
-        result[j] = joined - count_at_most(y - 1)
+        lower = count_at_most(y - 1)  # joined, but below the point's y
+        result[j] = joined - lower
     return result
