@@ -4,7 +4,11 @@ There are `m` students and `m` mentors. Student `i` gave the answers in `student
 
 Every student is paired with exactly one mentor, and every mentor is paired with exactly one student. The score of a pair is the number of questions on which the student's answer and the mentor's answer are the same.
 
-Return the largest total score that some pairing can reach.
+Return the largest total score that any full pairing can reach.
+
+The picture shows the third example. `S0` is student 0 and `M0` is mentor 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

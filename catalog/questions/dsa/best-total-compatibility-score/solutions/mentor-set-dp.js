@@ -31,7 +31,10 @@ function maxCompatibilitySum(students, mentors) {
                 continue;
             }
             const nxt = taken | (1 << j);
-            best[nxt] = Math.max(best[nxt], best[taken] + score[k][j]);
+            const gain = score[k][j];
+            const total = best[taken] + gain;
+            const kept = Math.max(best[nxt], total);
+            best[nxt] = kept;
         }
     }
     return best[(1 << m) - 1];
