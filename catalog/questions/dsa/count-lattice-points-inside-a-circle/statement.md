@@ -1,8 +1,10 @@
-You are given `circles`, where `circles[i] = [x, y, r]` describes a circle with its centre at the grid point `(x, y)` and radius `r`.
+You are given a list `circles`. Each entry `[x, y, r]` is a circle with its centre at `(x, y)` and radius `r`.
 
-A lattice point is a point with whole-number coordinates. A point counts as inside a circle when it lies on the circle's edge or within it.
+A lattice point is a point whose two coordinates are both integers. It is inside a circle when it lies within the circle or exactly on its edge.
 
-Return the number of lattice points that are inside at least one of the circles. Each point is counted once, however many circles contain it.
+<figure data-figure="question"></figure>
+
+Return the number of lattice points inside at least one circle. Count each point once, however many circles hold it. The same circle may appear more than once.
 
 ## Constraints
 
