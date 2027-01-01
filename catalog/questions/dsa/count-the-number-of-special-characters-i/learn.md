@@ -20,9 +20,9 @@ A letter is special exactly when it is in both sets, the lowercase letters seen 
 
 ## Traps
 
-- **Deciding too early.** They count a letter at its uppercase copy, and only if the lowercase one was read before. Ask: "What if the uppercase copy comes first?" Show `order-slip`, and let them run `upper-first`.
+- **Deciding too early.** They count a letter at its uppercase copy, and only if the lowercase one was read before. Ask: "What if the uppercase copy comes first?" Show the picture order-slip, and let them run `upper-first`.
 - **Counting copies, not letters.** They add one for each lowercase letter that has an uppercase copy. Ask what `kKkKkK` should give, then let them run `repeated-pair`.
-- **Comparing the two cases as they are.** `b` and `B` are different characters, so the two records share nothing and the count is 0. Let them run `one-pair`.
+- **Comparing the two cases as they are.** A lowercase b and an uppercase B are different characters, so the two records share nothing and the count is 0. Let them run `one-pair`.
 - **Counting every different letter.** They ignore case and count the letters in the word. Let them run `all-lower-alphabet`, where no letter has an uppercase copy.
 
 ## Prerequisites

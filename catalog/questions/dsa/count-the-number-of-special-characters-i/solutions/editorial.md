@@ -4,7 +4,7 @@ A letter's two copies can sit anywhere in the word. When you meet a `b`, its `B`
 
 The simplest way is to go and look. A special letter has a lowercase copy, so start from the lowercase letters. For each one, scan the whole word for its uppercase copy. If the scan finds one, count the letter. If the letter comes up again in lowercase, skip it, because it is already counted.
 
-The picture below runs this on `KbaBkDb`. The word is written down the side and across the top, and each step works along one row.
+The picture below runs this on `KbaBkbD`. The word is written down the side and across the top, and each step works along one row.
 
 <figure data-figure="scan-each"></figure>
 
