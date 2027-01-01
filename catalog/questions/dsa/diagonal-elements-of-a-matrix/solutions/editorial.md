@@ -20,7 +20,7 @@ One question is left: how far does `i` go? It is tempting to use every row. But 
 
 The cell `(i, i)` needs a row `i` and a column `i`. So `i` must stay below the number of rows and below the number of columns. Both hold exactly when `i` is below the smaller of the two, `min(rows, cols)`.
 
-Now the walk stops in time. In the picture below, watch the gray cells: they are never read. The last step points at the cell that isn't there.
+Now the walk stops in time. In the picture below, watch the gray cells: they are never read.
 
 <figure data-figure="walk"></figure>
 
