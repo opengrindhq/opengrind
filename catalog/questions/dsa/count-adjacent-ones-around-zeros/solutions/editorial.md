@@ -24,7 +24,7 @@ The picture below runs this on the same example. Watch the tinted sides. Each on
 
 Every touching pair has exactly one zero in it. We find the pair when we visit that zero, and at no other time. So no pair is missed, and none is counted twice.
 
-One 1 can still add to the total several times. In the picture, the 1 in the top left corner touches two zeros, so it counts for both. Counting each 1 only once would return 3 there, and the answer is 4.
+One 1 can still add to the total several times. In the picture, the 1 in the top right corner touches two zeros, so it counts for both. Counting each 1 only once would return 3 there, and the answer is 4.
 
 ### Two mistakes to avoid
 

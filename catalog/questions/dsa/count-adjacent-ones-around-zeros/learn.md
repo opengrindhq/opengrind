@@ -14,7 +14,7 @@ Only the cells right beside a zero can touch it. So each zero needs at most four
 4. What do all the crossed-out boxes have in common?
 5. For one zero, which cells could possibly touch it?
 6. So what should we do at each zero, and what at each 1? Show `look-around`, then step through it.
-7. The top left 1 is counted twice. Is that right?
+7. The top right 1 is counted twice. Is that right?
 8. Why is no touching pair counted twice?
 
 ## Traps
