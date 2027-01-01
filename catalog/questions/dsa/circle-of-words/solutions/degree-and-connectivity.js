@@ -17,8 +17,8 @@ function canFormCircle(words) {
         inDeg[b]++;
         used[a] = true;
         used[b] = true;
-        const ra = findRoot(a);
-        parent[ra] = findRoot(b);
+        const rootA = findRoot(a), rootB = findRoot(b);
+        parent[rootA] = rootB;  // no change when they are already one group
     }
     for (let c = 0; c < 26; c++) {
         if (outDeg[c] !== inDeg[c]) return false;

@@ -16,9 +16,10 @@ def can_form_circle(words: list[str]) -> bool:
         out_deg[a] += 1
         in_deg[b] += 1
         used[a] = used[b] = True
-        parent[find(a)] = find(b)
+        root_a, root_b = find(a), find(b)
+        parent[root_a] = root_b  # no change when they are already one group
 
-    if out_deg != in_deg:
+    if out_deg != in_deg:  # some letter has more starts than ends, or fewer
         return False
     roots = {find(c) for c in range(26) if used[c]}
     return len(roots) == 1

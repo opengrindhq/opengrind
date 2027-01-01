@@ -20,7 +20,8 @@ public:
             outDeg[a]++;
             inDeg[b]++;
             used[a] = used[b] = 1;
-            parent[findRoot(parent, a)] = findRoot(parent, b);
+            int rootA = findRoot(parent, a), rootB = findRoot(parent, b);
+            parent[rootA] = rootB;  // no change when they are already one group
         }
         for (int c = 0; c < 26; c++)
             if (outDeg[c] != inDeg[c]) return false;
