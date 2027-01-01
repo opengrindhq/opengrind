@@ -1,4 +1,3 @@
-from itertools import compress
 from math import gcd
 
 
@@ -9,8 +8,9 @@ def count_distinct_gcds(nums: list[int]) -> int:
         present[x] = 1
     count = 0
     for d in range(1, top + 1):
-        # The values that are multiples of d: if their GCD is exactly d, then d is a subsequence GCD.
-        multiples = compress(range(d, top + 1, d), present[d::d])
-        if gcd(*multiples) == d:
+        # Step through d, 2d, 3d, ... and keep the ones that are in nums.
+        multiples = [m for m in range(d, top + 1, d) if present[m]]
+        g = gcd(*multiples)  # 0 when there are none
+        if g == d:
             count += 1
     return count

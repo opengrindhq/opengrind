@@ -11,10 +11,13 @@ public:
         for (int x : nums) present[x] = 1;
         int count = 0;
         for (int d = 1; d <= top; d++) {
-            int g = 0;
+            vector<int> multiples;
+            // Step through d, 2d, 3d, ... and keep the ones that are in nums.
             for (int m = d; m <= top; m += d) {
-                if (present[m]) g = gcd(g, m);
+                if (present[m]) multiples.push_back(m);
             }
+            int g = 0;  // stays 0 when there are none
+            for (int m : multiples) g = gcd(g, m);
             if (g == d) count++;
         }
         return count;
