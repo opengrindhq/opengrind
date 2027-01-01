@@ -45,4 +45,4 @@ One more trap is size. A product can reach 10¹², so it needs a 64-bit integer.
 
 ### Cost
 
-Each node is handed up at most once for each child, five nodes at a time, so all the lists together hold at most about 6n nodes. Sorting them takes O(n log n) time at worst, when one node has almost every other as a child. The links, the walk's order and the kept nodes take O(n) space.
+Each node hands at most five nodes to its parent, and does so once. So all the gathered lists together hold at most about 6n nodes. Sorting them takes O(n log n) time at worst, when one node has almost every other as a child. The links, the walk's order and the kept nodes take O(n) space.
