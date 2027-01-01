@@ -13,9 +13,9 @@ Every test takes the same one percent from all the devices still ahead. So one n
 3. Look at the tinted cells. How many batteries does one test have to go through?
 4. In one tinted row, does any device lose more than another? What about one already at zero?
 5. So when the scan reaches a device, what single number tells you how much it has lost?
-6. How do you decide from its starting battery and that number? Show `rising-line`, then step through it.
-7. The line can stand above a column's top. What is the real battery then, and does it matter?
-8. What happens to the line when a device is skipped?
+6. How do you decide from its starting battery and that number? Show `shared-drain`, then step through it.
+7. More rows can be shaded than a device had boxes. What is its real battery then, and does the extra matter?
+8. What happens to the shading when a device is skipped?
 
 ## Traps
 

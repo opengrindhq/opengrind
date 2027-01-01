@@ -18,9 +18,9 @@ Look at what one test does. It takes the same one percent from every device stil
 
 When the scan reaches a device, compare its starting battery with that number. If the battery is larger, some is left: the device is tested, and the number goes up by one. Otherwise the battery ran out, or was never there, and the device is skipped.
 
-In the picture below, the columns are the starting batteries, and they never change. The line stands at the number of tests run. Watch for columns that stand above the line.
+The picture below gives each device a % box for each percent it starts with. Each test shades one more row, across all the devices ahead. Watch for a device that still has an unshaded % box when the scan reaches it.
 
-<figure data-figure="rising-line"></figure>
+<figure data-figure="shared-drain"></figure>
 
 The tests go to the same three devices as before, and no battery was rewritten. A single count that moves along with the scan like this is often called a running counter.
 
