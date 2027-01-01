@@ -10,7 +10,7 @@ The picture below does this for every pair of 31, 130, 103 and 31. The triangle 
 
 Both sides matter. No swap in 31 can make 130, because a swap never adds a digit. Only 130 can lose one, by moving a zero to the front.
 
-This is correct, because every pair and every swap is tried. But each number is swapped again for every partner. These four numbers need 8 different swaps, and the run made 24. With `n` numbers of `d` digits, a number has about `d²/2` swaps, and each one writes out `d` digits. That gives O(n² · d³) time and O(d²) space.
+This is correct, because every pair and every swap is tried. But each number is swapped again for every partner. Swapping each of these four numbers once takes 8 swaps, but the run made 24. With `n` numbers of `d` digits, a number has about `d²/2` swaps, and each one writes out `d` digits. That gives O(n² · d³) time and O(d²) space.
 
 ## Make each number's swaps once
 
