@@ -22,7 +22,7 @@ Each new value is the one on its left plus its own old one. That is also how rou
 
 - **Summing cells already replaced this second.** Ask: "When you reach the third cell, what do the two before it hold?" Let them run `example-1`, where it gives 8 instead of 6.
 - **Dividing after taking the remainder.** Small answers hide it. Let them run `equal-sides`.
-- **One move too many.** A route starts in cell 0, so it makes `n - 1` moves right, not `n`. Let them run `one-cell-one-second`: using `n + k` gives 2, but the answer is 1.
+- **One move too many.** A route starts in cell 0, so it makes one move right fewer than there are cells. Let them run `one-cell-one-second`: counting one move too many gives 2, but the answer is 1.
 - **No remainder until the end.** In a language with fixed-size integers the values overflow. Let them run `modulus-hit`.
 
 ## Prerequisites
