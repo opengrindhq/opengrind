@@ -24,7 +24,7 @@ In a subarray that holds `k`, give each value above `k` a +1, each value below i
 - **Taking the right middle value.** Looking up one more, not one less, than the total at the end. Let them run `even-trap`: it returns 3, not 1.
 - **Looking up only the equal total.** That misses every even size. Let them run `left-middle`: it returns 1, not 2.
 - **Counting subarrays without k.** Ask: "The signs of 2 and 4 add up to 0. Is 3 their median?" Let them run `short-run`: it returns 5, not 2.
-- **Counting starts after k as well.** Let them run `left-middle`: it returns 3, not 2.
+- **Counting starts after k as well.** Let them run `left-middle`: it returns 4, not 2.
 - **Noting that a total came up, but not how many times.** Let them run `six-values`: it returns 4, not 6.
 
 ## Prerequisites
