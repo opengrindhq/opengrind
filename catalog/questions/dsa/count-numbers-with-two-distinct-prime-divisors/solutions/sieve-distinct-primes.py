@@ -4,4 +4,8 @@ def count_two_prime_divisors(n: int) -> int:
         if distinct[p] == 0:
             for m in range(p, n + 1, p):
                 distinct[m] += 1
-    return sum(1 for k in range(1, n + 1) if distinct[k] == 2)
+    answer = 0
+    for k in range(1, n + 1):
+        if distinct[k] == 2:
+            answer += 1
+    return answer
