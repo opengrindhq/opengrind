@@ -4,6 +4,8 @@ The presses are sorted by time, from earliest to latest, and no two share a time
 
 The time a press takes is the time since the previous press, or since time `0` for the first press. Each button may be pressed many times, and each press is measured on its own.
 
+<figure data-figure="question"></figure>
+
 Return the index of the button whose single press took the longest. If several presses share the longest time, return the smallest button index among them.
 
 ## Constraints
