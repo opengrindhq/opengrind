@@ -2,13 +2,13 @@
 
 Each item has only two possible values, yet the number of ways to pick `k` of them grows very fast.
 
-The direct way is to pick the items one at a time. Try `a` for the first item, then `b`, and do the same for every item after it. When all `k` are picked, record the total. A set, which keeps each value only once, holds the totals.
+The direct way is to pick the items one at a time. Try `a` for the first item, then `b`, and do the same for every item after it. When all `k` are picked, record the total. At the end, put the totals in a set, which keeps each value only once, and sort them.
 
-The picture below picks three items worth 5 or 1. Each way down the tree is one full pick. Watch how often the bottom boxes repeat.
+The picture below picks three items worth 5 or 1. Each way down the tree is one full pick. Equal totals share a colour: watch how often they repeat.
 
 <figure data-figure="every-pick"></figure>
 
-It is correct, because every pick is tried. But each extra item doubles the number of picks. That is O(2^k) time, and `k` can be 5,000. The space is O(k): the calls go `k` deep, and the set holds at most `k + 1` totals.
+It is correct, because every pick is tried. But each extra item doubles the number of picks. That is O(2^k) time, and O(2^k) space for the recorded totals. `k` can be 5,000, so this never finishes.
 
 ## Try every split
 

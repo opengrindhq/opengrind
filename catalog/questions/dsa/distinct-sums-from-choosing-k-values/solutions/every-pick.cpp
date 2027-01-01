@@ -5,20 +5,21 @@ using namespace std;
 class Solution {
 public:
     vector<int> distinctSums(int a, int b, int k) {
-        set<int> sums;
-        pick(k, 0, a, b, sums);
-        return vector<int>(sums.begin(), sums.end());
+        vector<int> totals;
+        pick(k, 0, a, b, totals);
+        set<int> distinct(totals.begin(), totals.end());
+        return vector<int>(distinct.begin(), distinct.end());
     }
 
 private:
-    void pick(int left, int soFar, int a, int b, set<int>& sums) {
+    void pick(int left, int soFar, int a, int b, vector<int>& totals) {
         if (left == 0) {
             int total = soFar;
-            sums.insert(total);
+            totals.push_back(total);
             return;
         }
         for (int worth : {a, b}) {
-            pick(left - 1, soFar + worth, a, b, sums);
+            pick(left - 1, soFar + worth, a, b, totals);
         }
     }
 };

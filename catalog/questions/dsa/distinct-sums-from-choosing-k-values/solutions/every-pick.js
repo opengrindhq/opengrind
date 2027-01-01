@@ -1,10 +1,10 @@
 function distinctSums(a, b, k) {
-    const sums = new Set();
+    const totals = [];
 
     function pick(left, soFar) {
         if (left === 0) {
             const total = soFar;
-            sums.add(total);
+            totals.push(total);
             return;
         }
         for (const worth of [a, b]) {
@@ -13,5 +13,5 @@ function distinctSums(a, b, k) {
     }
 
     pick(k, 0);
-    return [...sums].sort((x, y) => x - y);
+    return [...new Set(totals)].sort((x, y) => x - y);
 }
