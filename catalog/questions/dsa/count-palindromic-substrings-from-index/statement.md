@@ -1,8 +1,10 @@
-You are given a string `s` of lowercase letters, a 1-based position `start` and a minimum length `min_len`.
+You are given a string `s`, a position `start` and a minimum length `min_len`. Positions are counted from 1.
 
-Count the palindromic substrings of `s` that begin at position `start` and have length at least `min_len`. A substring is a contiguous, non-empty piece of `s`. A palindrome reads the same forwards and backwards. Substrings of different lengths count separately, even when they begin at the same position.
+Count the substrings of `s` that begin at position `start`, have at least `min_len` letters, and are palindromes. A substring is an unbroken piece of the string. A palindrome reads the same forwards and backwards, so a single letter is one.
 
-Return that count.
+<figure data-figure="question"></figure>
+
+Return the count. Two substrings that end at different positions count separately. If none qualifies, return 0.
 
 ## Constraints
 
