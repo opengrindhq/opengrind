@@ -4,18 +4,25 @@ class Solution {
         long total = 0;
         for (int v : nums) total += v;
         if (total < 2L * k) return 0;
-        // small[s] counts the groups of small elements (each below k) whose sum is exactly s.
+        // small[s] counts the groups with a sum of exactly s, for every s below k.
         long[] small = new long[k];
-        small[0] = 1;
+        small[0] = 1;  // the empty group
         for (int v : nums) {
-            if (v >= k) continue;
-            for (int s = k - 1; s >= v; s--) small[s] = (small[s] + small[s - v]) % MOD;
+            if (v >= k) continue;  // a group below k can't hold v
+            // Going down, small[rest] has not counted v yet, so each element is used at most once.
+            for (int s = k - 1; s >= v; s--) {
+                int rest = s - v;
+                long skip = small[s];     // v stays out of the group
+                long take = small[rest];  // v goes into the group
+                small[s] = (skip + take) % MOD;
+            }
         }
-        // A failing group sums to less than k, so it holds only small elements.
-        long bad = 0;
-        for (long c : small) bad = (bad + c) % MOD;
-        long all = 1;
-        for (int i = 0; i < nums.length; i++) all = all * 2 % MOD;
-        return (int) (((all - 2 * bad) % MOD + MOD) % MOD);
+        long allSplits = 1;
+        for (int i = 0; i < nums.length; i++) allSplits = allSplits * 2 % MOD;
+        long bad = 0;  // the splits where group one is below k
+        for (long ways : small) bad = (bad + ways) % MOD;
+        long oneOk = (allSplits - bad + MOD) % MOD;  // the splits where group one reaches k
+        long great = (oneOk - bad + MOD) % MOD;  // of those, drop the splits where group two is below k
+        return (int) great;
     }
 }
