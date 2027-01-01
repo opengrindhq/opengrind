@@ -20,9 +20,9 @@ Every value below `k` must be deleted, one operation each. A value of at least `
 
 ## Traps
 
-- **Counting values equal to `k`.** Ask: "Is 10 at least 10?" Let them run `equal-to-k`.
+- **Counting values equal to k.** Ask: "Is 10 at least 10?" Let them run `equal-to-k`.
 - **Counting each different value once.** One operation deletes one copy, so four 3s take four operations. Let them run `repeated-low`.
-- **Stopping the walk at the first value that reaches `k`.** The list isn't in order, so a smaller value may come later. Let them run `example-1`.
+- **Stopping the walk at the first value that reaches k.** The list isn't in order, so a smaller value may come later. Let them run `example-1`.
 
 ## Prerequisites
 

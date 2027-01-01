@@ -4,7 +4,7 @@ The list isn't in order, so the next value to delete could be anywhere. The simp
 
 We need the smallest value quickly, many times over. A **min-heap** does that. It is a structure that always keeps its smallest value at the front, and after a deletion it brings the next smallest there.
 
-The picture below runs this on the first example, with `k = 7`. Watch the front of the heap. While it is below the line, we have to go on.
+The picture below runs this on the last example, with `k = 5`. Watch the front of the heap. While it is below the line, we have to go on.
 
 <figure data-figure="smallest-first"></figure>
 
@@ -25,7 +25,7 @@ So the answer is the number of values below `k`. One walk over the list finds it
 
 <figure data-figure="one-walk"></figure>
 
-The heap deleted 2, then 3, then 6. The walk met 6, then 3, then 2. The order differs, but the values are the same three, so the count is the same.
+The heap deleted 1, then 2, then 3. The walk met 3, then 1, then 2. The order differs, but the values are the same three, so the count is the same.
 
 ### The trap at k itself
 
