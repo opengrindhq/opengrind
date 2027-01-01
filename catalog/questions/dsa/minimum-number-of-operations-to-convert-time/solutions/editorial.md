@@ -18,7 +18,7 @@ This is correct, because every possible last step is tried. Each box takes a few
 
 These four sizes are special: each one fits exactly into the next. Five 1s make a 5, three 5s make a 15, and four 15s make a 60. So a full group of small steps can always be swapped for one bigger step.
 
-The picture below covers the same hour four times. Look at how the cuts line up, and how many operations each swap saves.
+The picture below covers the same minutes with each size in turn. Look at how the cuts line up, and how many operations each swap saves.
 
 <figure data-figure="swaps"></figure>
 
