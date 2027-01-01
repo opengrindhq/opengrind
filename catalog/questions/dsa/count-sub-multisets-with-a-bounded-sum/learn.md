@@ -24,7 +24,7 @@ For each value, only the number of copies matters. Taking 0 to `count` copies ad
 
 - **Treating each copy as its own item.** Ask whether taking the first 2 differs from taking the second. Let them run `twin-trap`.
 - **Forgetting the zeros.** Ask how many picks `[0, 0, 0]` has. Let them run `zero-only`.
-- **Going back `count` values, not `count + 1`.** Ask which number of copies just went missing. Let them run `single-value`.
+- **Going back one value too few.** Ask which number of copies just went missing. Let them run `single-value`.
 - **Keeping only the running total.** Ask how many copies it allows. Let them run `mixed-small`.
 
 ## Prerequisites
