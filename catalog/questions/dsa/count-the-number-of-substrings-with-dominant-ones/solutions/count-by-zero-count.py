@@ -8,14 +8,14 @@ def number_of_substrings(s: str) -> int:
     for start in range(n):
         room = n - start  # characters from the start to the end of s
         for z in range(m - k + 1):
-            reach = start if z == 0 else zeros_at[k + z - 1]  # first end that gives z zeros
+            reach = zeros_at[k + z - 1] if z else start  # first end that gives z zeros
             shortest = z + z * z  # z zeros, and the z * z ones they need
             enough = start + shortest - 1  # first end that makes it long enough
-            first = max(reach, enough)
+            first = enough if enough > reach else reach
             if shortest > room:
                 break  # more zeros need an even longer substring
             last = zeros_at[k + z] - 1  # the next zero ends this group
-            found = max(0, last - first + 1)
+            found = last - first + 1 if last >= first else 0
             total += found
         if s[start] == "0":
             k += 1
