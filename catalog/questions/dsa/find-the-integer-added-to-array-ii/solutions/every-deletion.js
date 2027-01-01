@@ -7,7 +7,7 @@ function minimumAddedInteger(nums1, nums2) {
     const a = [...nums1].sort((p, q) => p - q);
     const b = [...nums2].sort((p, q) => p - q);
     let best = Infinity;
-    for (let i = 0; i < a.length; i++) {
+    for (let i = 0; i < a.length - 1; i++) {
         for (let j = i + 1; j < a.length; j++) {
             // Delete positions i and j. The smallest value left must land on the smallest of nums2.
             const kept = a.filter((_, k) => k !== i && k !== j);

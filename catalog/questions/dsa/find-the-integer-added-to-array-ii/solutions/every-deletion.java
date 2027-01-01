@@ -6,7 +6,7 @@ class Solution {
         Arrays.sort(b);
         int n = a.length;
         int best = Integer.MAX_VALUE;
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n - 1; i++) {
             for (int j = i + 1; j < n; j++) {
                 // Delete positions i and j. The smallest value left must land on the smallest of nums2.
                 int[] kept = new int[n - 2];

@@ -11,7 +11,7 @@ public:
         sort(b.begin(), b.end());
         int n = a.size();
         int best = INT_MAX;
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n - 1; i++) {
             for (int j = i + 1; j < n; j++) {
                 // Delete positions i and j. The smallest value left must land on the smallest of nums2.
                 vector<int> kept;
