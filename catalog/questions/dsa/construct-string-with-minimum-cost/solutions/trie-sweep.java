@@ -1,40 +1,35 @@
 class Solution {
+    private static final long INF = Long.MAX_VALUE / 4;
+
+    private static class Node {
+        Map<Character, Node> children = new HashMap<>();
+        long cost = INF; // the cheapest word ending here, or INF if none does
+    }
+
     public int minimumCost(String target, String[] words, int[] costs) {
-        long inf = Long.MAX_VALUE / 4;
-        // Prefix tree of the words. Node 0 is the root; cost holds the cheapest word ending at each node, or inf.
-        List<Map<Character, Integer>> children = new ArrayList<>();
-        List<Long> cost = new ArrayList<>();
-        children.add(new HashMap<>());
-        cost.add(inf);
+        Node root = new Node();
         for (int w = 0; w < words.length; w++) {
-            int node = 0;
-            for (int p = 0; p < words[w].length(); p++) {
-                char ch = words[w].charAt(p);
-                if (!children.get(node).containsKey(ch)) {
-                    children.get(node).put(ch, children.size());
-                    children.add(new HashMap<>());
-                    cost.add(inf);
-                }
-                node = children.get(node).get(ch);
+            Node node = root;
+            for (char letter : words[w].toCharArray()) {
+                node = node.children.computeIfAbsent(letter, k -> new Node());
             }
-            cost.set(node, Math.min(cost.get(node), (long) costs[w]));
+            node.cost = Math.min(node.cost, costs[w]);
         }
 
         int n = target.length();
         long[] best = new long[n + 1]; // best[i] is the cheapest cost of building the first i letters
-        Arrays.fill(best, inf);
+        Arrays.fill(best, INF);
         best[0] = 0;
         for (int start = 0; start < n; start++) {
-            if (best[start] == inf) continue;
-            int node = 0;
+            if (best[start] == INF) continue;
+            Node node = root;
             for (int end = start + 1; end <= n; end++) {
-                Integer next = children.get(node).get(target.charAt(end - 1));
-                if (next == null) break;
-                node = next;
-                long total = best[start] + cost.get(node);
+                node = node.children.get(target.charAt(end - 1));
+                if (node == null) break;
+                long total = best[start] + node.cost;
                 if (total < best[end]) best[end] = total;
             }
         }
-        return best[n] == inf ? -1 : (int) best[n];
+        return best[n] == INF ? -1 : (int) best[n];
     }
 }

@@ -1,18 +1,19 @@
+class Node {
+    constructor() {
+        this.children = new Map();
+        this.cost = Infinity; // the cheapest word ending here, or Infinity if none does
+    }
+}
+
 function minimumCost(target, words, costs) {
-    // Prefix tree of the words. Node 0 is the root; cost[node] is the cheapest word ending there, or Infinity.
-    const children = [new Map()];
-    const cost = [Infinity];
+    const root = new Node();
     for (let w = 0; w < words.length; w++) {
-        let node = 0;
-        for (const ch of words[w]) {
-            if (!children[node].has(ch)) {
-                children[node].set(ch, children.length);
-                children.push(new Map());
-                cost.push(Infinity);
-            }
-            node = children[node].get(ch);
+        let node = root;
+        for (const letter of words[w]) {
+            if (!node.children.has(letter)) node.children.set(letter, new Node());
+            node = node.children.get(letter);
         }
-        cost[node] = Math.min(cost[node], costs[w]);
+        node.cost = Math.min(node.cost, costs[w]);
     }
 
     const n = target.length;
@@ -20,11 +21,11 @@ function minimumCost(target, words, costs) {
     best[0] = 0;
     for (let start = 0; start < n; start++) {
         if (best[start] === Infinity) continue;
-        let node = 0;
+        let node = root;
         for (let end = start + 1; end <= n; end++) {
-            node = children[node].get(target[end - 1]);
+            node = node.children.get(target[end - 1]);
             if (node === undefined) break;
-            const total = best[start] + cost[node];
+            const total = best[start] + node.cost;
             if (total < best[end]) best[end] = total;
         }
     }

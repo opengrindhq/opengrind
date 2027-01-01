@@ -1,63 +1,63 @@
+#include <deque>
 #include <string>
 #include <unordered_map>
 #include <vector>
 using namespace std;
 
 class Solution {
+    static constexpr long long INF = 1LL << 60;
+
+    struct Node {
+        unordered_map<char, Node*> children;
+        int depth = 0;          // how many letters are on the path to this node
+        long long cost = INF;   // the cheapest word ending here, or INF if none does
+        Node* fail = nullptr;   // the node for the longest proper suffix of this node's letters
+        Node* out = nullptr;    // the first node where a word ends: this one, or the nearest along the links
+    };
+
 public:
     int minimumCost(string target, vector<string>& words, vector<int>& costs) {
-        const long long INF = 1LL << 60;
-        // Prefix tree of the words. cost[node] is the cheapest word ending exactly there, depth[node] its length.
-        vector<unordered_map<char, int>> children(1);
-        vector<int> parent(1, -1);
-        string letter(1, ' ');
-        vector<long long> cost(1, INF);
-        vector<int> depth(1, 0);
+        deque<Node> nodes(1);  // owns every node; a deque never moves the ones it holds
+        Node* root = &nodes[0];
         for (size_t w = 0; w < words.size(); w++) {
-            int node = 0;
-            for (char ch : words[w]) {
-                if (!children[node].count(ch)) {
-                    children[node][ch] = (int)children.size();
-                    children.emplace_back();
-                    parent.push_back(node);
-                    letter.push_back(ch);
-                    cost.push_back(INF);
-                    depth.push_back(depth[node] + 1);
+            Node* node = root;
+            for (char letter : words[w]) {
+                if (!node->children.count(letter)) {
+                    nodes.emplace_back();
+                    nodes.back().depth = node->depth + 1;
+                    node->children[letter] = &nodes.back();
                 }
-                node = children[node][ch];
+                node = node->children[letter];
             }
-            cost[node] = min(cost[node], (long long)costs[w]);
+            node->cost = min(node->cost, (long long)costs[w]);
         }
 
-        // Failure links: fail[node] is the longest proper suffix of the node's text that is also a node. out[node] is
-        // the nearest node on its chain of links (itself included) that ends a word, or 0 if none.
-        vector<int> fail(children.size(), 0), out(children.size(), 0), queue;
-        for (auto& branch : children[0]) queue.push_back(branch.second);
+        // Breadth first, so a node's link is ready before its children need it.
+        vector<Node*> queue = {root};
         for (size_t head = 0; head < queue.size(); head++) {
-            int node = queue[head];
-            if (parent[node] != 0) {
-                int link = fail[parent[node]];
-                while (link != 0 && !children[link].count(letter[node])) link = fail[link];
-                auto next = children[link].find(letter[node]);
-                fail[node] = next == children[link].end() ? 0 : next->second;
+            Node* node = queue[head];
+            for (auto& [letter, child] : node->children) {
+                Node* link = node->fail;
+                while (link && !link->children.count(letter)) link = link->fail;
+                child->fail = link ? link->children[letter] : root;
+                child->out = child->cost < INF ? child : child->fail->out;
+                queue.push_back(child);
             }
-            out[node] = cost[node] < INF ? node : out[fail[node]];
-            for (auto& branch : children[node]) queue.push_back(branch.second);
         }
 
         int n = target.size();
         vector<long long> best(n + 1, INF);  // best[i] is the cheapest cost of building the first i letters
         best[0] = 0;
-        int state = 0;
+        Node* state = root;
         for (int end = 1; end <= n; end++) {
             char ch = target[end - 1];
-            while (state != 0 && !children[state].count(ch)) state = fail[state];
-            auto next = children[state].find(ch);
-            state = next == children[state].end() ? 0 : next->second;
+            while (state != root && !state->children.count(ch)) state = state->fail;
+            auto next = state->children.find(ch);
+            state = next == state->children.end() ? root : next->second;
             // Every word ending here is on this chain, and no two have the same length.
-            for (int match = out[state]; match != 0; match = out[fail[match]]) {
-                int start = end - depth[match];
-                long long total = best[start] + cost[match];
+            for (Node* match = state->out; match; match = match->fail->out) {
+                int start = end - match->depth;
+                long long total = best[start] + match->cost;
                 if (total < best[end]) best[end] = total;
             }
         }

@@ -1,26 +1,31 @@
+#include <deque>
 #include <string>
 #include <unordered_map>
 #include <vector>
 using namespace std;
 
 class Solution {
+    static constexpr long long INF = 1LL << 60;
+
+    struct Node {
+        unordered_map<char, Node*> children;
+        long long cost = INF;  // the cheapest word ending here, or INF if none does
+    };
+
 public:
     int minimumCost(string target, vector<string>& words, vector<int>& costs) {
-        const long long INF = 1LL << 60;
-        // Prefix tree of the words. Node 0 is the root; cost[node] is the cheapest word ending there, or INF.
-        vector<unordered_map<char, int>> children(1);
-        vector<long long> cost(1, INF);
+        deque<Node> nodes(1);  // owns every node; a deque never moves the ones it holds
+        Node* root = &nodes[0];
         for (size_t w = 0; w < words.size(); w++) {
-            int node = 0;
-            for (char ch : words[w]) {
-                if (!children[node].count(ch)) {
-                    children[node][ch] = (int)children.size();
-                    children.emplace_back();
-                    cost.push_back(INF);
+            Node* node = root;
+            for (char letter : words[w]) {
+                if (!node->children.count(letter)) {
+                    nodes.emplace_back();
+                    node->children[letter] = &nodes.back();
                 }
-                node = children[node][ch];
+                node = node->children[letter];
             }
-            cost[node] = min(cost[node], (long long)costs[w]);
+            node->cost = min(node->cost, (long long)costs[w]);
         }
 
         int n = target.size();
@@ -28,12 +33,12 @@ public:
         best[0] = 0;
         for (int start = 0; start < n; start++) {
             if (best[start] == INF) continue;
-            int node = 0;
+            Node* node = root;
             for (int end = start + 1; end <= n; end++) {
-                auto next = children[node].find(target[end - 1]);
-                if (next == children[node].end()) break;
+                auto next = node->children.find(target[end - 1]);
+                if (next == node->children.end()) break;
                 node = next->second;
-                long long total = best[start] + cost[node];
+                long long total = best[start] + node->cost;
                 if (total < best[end]) best[end] = total;
             }
         }
