@@ -28,7 +28,7 @@ This is correct, but it is a lot of code for one fixed shape. Every step is a ch
 
 The shape never changes, so we can write it down once and let a library do the reading. A text pattern like this is called a regular expression.
 
-Our pattern is the five parts again. Between them, and at both ends, goes `[ \t\r\n]*`, which means any amount of whitespace, or none. The word is written `(success|failed)`. The brackets make the library hand back the word it found.
+Our pattern is the five parts again. Between them, and at both ends, goes `[ \t\r\n]*`, which means any amount of whitespace, or none. The word is written `(success|failed)`. The round brackets make the library hand back the word it found.
 
 The picture below matches the three entries of the second example.
 
@@ -53,4 +53,4 @@ Two shortcuts also fail:
 
 The pattern has a fixed size, and no character can be both whitespace and the start of a part. So the library never has to try many ways to fit an entry. The time is O(total length of entries).
 
-We keep three counts. The library's own notes cover one entry, which is at most 100 characters, so the space is O(1).
+We keep three counts. While matching, the library tracks only one entry, at most 100 characters, so the space is O(1).
