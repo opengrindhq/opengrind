@@ -11,11 +11,13 @@ public:
         int i = 0;
         while (i >= 0 && i < n && !visited[i]) {
             visited[i] = true;
-            if (instructions[i] == "add") {
-                score += values[i];
+            const string& action = instructions[i];
+            int value = values[i];
+            if (action == "add") {
+                score += value;
                 i++;
             } else {
-                i += values[i];
+                i += value;
             }
         }
         return score;
