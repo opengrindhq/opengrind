@@ -28,7 +28,7 @@ A rising front and a rising back are not enough. The last value in front must al
 
 Now take the next start. It keeps one more value in front, and that value is higher than the last. An end that failed for the shorter front fails again, so `j` never has to move left.
 
-The picture below runs this. Watch the brace over the removed part: both its ends only move right.
+The picture below runs this. Watch the brace over the removed part: neither of its ends ever moves left.
 
 <figure data-figure="first-end"></figure>
 

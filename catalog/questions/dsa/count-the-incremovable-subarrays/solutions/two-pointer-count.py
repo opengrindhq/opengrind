@@ -16,8 +16,10 @@ def incremovable_subarray_count(nums: list[int]) -> int:
     for i in range(last_start + 1):
         # The removed part is nums[i..j]. As i grows, the first valid j never moves left.
         j = max(j, i)
-        while j < n - 1 and i > 0 and not nums[i - 1] < nums[j + 1]:
-            j += 1
+        if i > 0:
+            last_kept = nums[i - 1]  # the front's last value must be below the back's first
+            while j < n - 1 and last_kept >= nums[j + 1]:
+                j += 1
         works = n - j
         total += works
     return total

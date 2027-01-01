@@ -14,7 +14,10 @@ class Solution {
         for (int i = 0; i <= lastStart; i++) {
             // The removed part is nums[i..j]. As i grows, the first valid j never moves left.
             j = Math.max(j, i);
-            while (j < n - 1 && i > 0 && !(nums[i - 1] < nums[j + 1])) j++;
+            if (i > 0) {
+                int lastKept = nums[i - 1]; // the front's last value must be below the back's first
+                while (j < n - 1 && lastKept >= nums[j + 1]) j++;
+            }
             int works = n - j;
             total += works;
         }
