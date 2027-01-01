@@ -15,7 +15,7 @@ A digit is a repeat exactly when its value is already among the values read befo
 5. For the last 2, which values did we read again that we had already read?
 6. What could we write down as we go, so that we never look back?
 7. How many different values can a digit have? Show `seen-set` at the start, with its ten boxes.
-8. Box 2 is blank when we read a 2. What does that tell us, and what do we do next? Step through `seen-set`.
+8. Box 2 is not marked when we first read a 2. What does that tell us, and what do we do next? Step through `seen-set`.
 9. Should we check the box before marking it, or after?
 
 ## Traps
