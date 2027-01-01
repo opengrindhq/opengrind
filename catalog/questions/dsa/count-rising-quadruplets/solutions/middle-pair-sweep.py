@@ -1,7 +1,3 @@
-from itertools import accumulate, chain
-from operator import mul
-
-
 def count_rising_quadruplets(nums: list[int]) -> int:
     n = len(nums)
     # above[u]: how many values above u still sit after the current position.
@@ -15,14 +11,20 @@ def count_rising_quadruplets(nums: list[int]) -> int:
         run += still[u]
     total = 0
     for k in range(n):
-        v = nums[k]
-        if k:
-            # The position k is now the third one, so its value leaves the "after" counts.
-            above[:v] = [x - 1 for x in above[:v]]
+        third = nums[k]
+        if k >= 1:
+            # Position k is no longer after the third position, so its value leaves the counts.
+            for u in range(third):
+                above[u] -= 1
         if k < 2:
             continue
-        # A second value can only be bigger than v, so the other values count as zero.
-        masked = [0] * (v + 1) + above[v + 1:]
-        smaller_before = accumulate(chain((0,), map(v.__gt__, nums[:k - 1])))
-        total += sum(map(mul, smaller_before, map(masked.__getitem__, nums[:k])))
+        smaller_before = 0
+        for j in range(k):
+            second = nums[j]
+            if second > third:
+                bigger_after = above[second]
+                groups = smaller_before * bigger_after
+                total += groups
+            else:
+                smaller_before += 1
     return total

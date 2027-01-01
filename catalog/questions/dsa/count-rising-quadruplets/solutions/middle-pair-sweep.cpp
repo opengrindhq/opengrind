@@ -17,15 +17,19 @@ public:
         }
         long long total = 0;
         for (int k = 0; k < n; k++) {
-            int v = nums[k];
+            int third = nums[k];
             if (k >= 1) {
-                for (int u = 0; u < v; u++) above[u]--;
+                // Position k is no longer after the third position, so its value leaves the counts.
+                for (int u = 0; u < third; u++) above[u]--;
             }
             if (k < 2) continue;
             long long smallerBefore = 0;
             for (int j = 0; j < k; j++) {
-                if (nums[j] > v) {
-                    total += smallerBefore * above[nums[j]];
+                int second = nums[j];
+                if (second > third) {
+                    long long biggerAfter = above[second];
+                    long long groups = smallerBefore * biggerAfter;
+                    total += groups;
                 } else {
                     smallerBefore++;
                 }
