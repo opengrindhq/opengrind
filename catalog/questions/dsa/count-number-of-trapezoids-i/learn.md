@@ -24,7 +24,7 @@ A row goes with every earlier side in the same way. So multiply its sides once b
 - **Counting each side twice.** Ask how many sides three points give, and have them list them. Let them run `example-1`, where `count × (count - 1)` returns 12 instead of 3.
 - **Pairing a row with itself.** Adding the row's sides to the sum before multiplying does this. Let them run `one-row-only`: one row can't make a trapezoid, but this returns 36.
 - **Leaving out the remainder.** Ask how large the count can get. Let them run `two-rows-big`.
-- **Using 32-bit integers in C++ or Java.** Ask how many sides 50,000 points on one row give. Let them run `two-rows-big`.
+- **Using 32-bit integers in C++ or Java.** Ask how large `count × (count - 1)` gets for 50,000 points on one row. Let them run `two-rows-big`.
 
 ## Prerequisites
 
