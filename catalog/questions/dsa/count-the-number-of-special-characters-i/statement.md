@@ -1,6 +1,8 @@
-You get a string `word`. A letter is special when `word` contains it as a lowercase letter and also contains the same letter in uppercase.
+You get a string `word` of English letters. A letter is special when `word` contains it both in lowercase and in uppercase. The two copies can be anywhere in the word, in either order.
 
-Return the number of special letters in `word`.
+<figure data-figure="question"></figure>
+
+Return how many letters are special. Count each letter once, however often it appears. If none is special, return 0.
 
 ## Constraints
 
