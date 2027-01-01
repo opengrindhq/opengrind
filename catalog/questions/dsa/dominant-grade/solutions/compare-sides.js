@@ -1,17 +1,17 @@
 function dominantGrade(grades) {
-    let high = 0;
-    let minHigh = 'Z', minLow = 'Z', minAll = 'Z';
-    for (const g of grades) {
-        if (g < minAll) minAll = g;
-        if (g <= 'C') {
-            high++;
-            if (g < minHigh) minHigh = g;
-        } else if (g < minLow) {
-            minLow = g;
-        }
+  let high = 0, low = 0;
+  let bestHigh = 'Z', bestLow = 'Z', bestAll = 'Z'; // Z: none yet, it comes after every grade
+  for (const g of grades) {
+    if (g < bestAll) bestAll = g;
+    if (g <= 'C') {
+      high++;
+      if (g < bestHigh) bestHigh = g;
+    } else {
+      low++;
+      if (g < bestLow) bestLow = g;
     }
-    const low = grades.length - high;
-    if (high > low) return minHigh;
-    if (low > high) return minLow;
-    return minAll;
+  }
+  if (high > low) return bestHigh;
+  if (low > high) return bestLow;
+  return bestAll;
 }

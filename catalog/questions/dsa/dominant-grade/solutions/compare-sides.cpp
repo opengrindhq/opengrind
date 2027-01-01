@@ -1,24 +1,23 @@
-#include <algorithm>
 #include <string>
 using namespace std;
 
 class Solution {
 public:
     char dominantGrade(string grades) {
-        int high = 0;
-        char minHigh = 'Z', minLow = 'Z', minAll = 'Z';
+        int high = 0, low = 0;
+        char bestHigh = 'Z', bestLow = 'Z', bestAll = 'Z'; // Z: none yet, it comes after every grade
         for (char g : grades) {
-            minAll = min(minAll, g);
+            if (g < bestAll) bestAll = g;
             if (g <= 'C') {
                 high++;
-                minHigh = min(minHigh, g);
+                if (g < bestHigh) bestHigh = g;
             } else {
-                minLow = min(minLow, g);
+                low++;
+                if (g < bestLow) bestLow = g;
             }
         }
-        int low = (int)grades.size() - high;
-        if (high > low) return minHigh;
-        if (low > high) return minLow;
-        return minAll;
+        if (high > low) return bestHigh;
+        if (low > high) return bestLow;
+        return bestAll;
     }
 };
