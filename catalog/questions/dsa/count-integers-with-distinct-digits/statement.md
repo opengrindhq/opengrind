@@ -1,6 +1,8 @@
-A positive integer counts as distinct when none of its decimal digits repeats. So 7, 25 and 9876 are distinct, while 11 and 1011 are not.
+A positive integer is distinct when no digit appears in it more than once. So 7, 25 and 9876 are distinct, while 11 and 1011 are not.
 
-Given a positive integer `n`, return how many distinct integers lie between 1 and `n`, both included.
+<figure data-figure="question"></figure>
+
+Given a positive integer `n`, return how many distinct integers there are from 1 to `n`, both included.
 
 ## Constraints
 

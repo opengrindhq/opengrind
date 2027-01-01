@@ -13,12 +13,12 @@ function countDistinctDigitNumbers(n) {
         }
         return ways;
     };
-    let total = 0;
+    let shorter = 0;
     for (let size = 1; size < length; size++) {
-        const ways = arrangements(9, size - 1);
-        const block = 9 * ways;
-        total += block;
+        const group = 9 * arrangements(9, size - 1);
+        shorter += group;
     }
+    let total = shorter;
     const used = new Array(10).fill(false);
     for (let pos = 0; pos < length; pos++) {
         const current = Number(digits[pos]);

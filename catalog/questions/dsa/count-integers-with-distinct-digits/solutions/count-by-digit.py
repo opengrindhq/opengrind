@@ -10,11 +10,11 @@ def count_distinct_digit_numbers(n: int) -> int:
             ways *= unused - step
         return ways
 
-    total = 0
+    shorter = 0
     for size in range(1, length):
-        ways = arrangements(9, size - 1)
-        block = 9 * ways
-        total += block
+        group = 9 * arrangements(9, size - 1)
+        shorter += group
+    total = shorter
     used = set()
     for pos in range(length):
         current = int(digits[pos])

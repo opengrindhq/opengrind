@@ -6,12 +6,12 @@ public:
     int countDistinctDigitNumbers(int n) {
         string digits = to_string(n);
         int length = digits.size();
-        int total = 0;
+        int shorter = 0;
         for (int size = 1; size < length; size++) {
-            int ways = arrangements(9, size - 1);
-            int block = 9 * ways;
-            total += block;
+            int group = 9 * arrangements(9, size - 1);
+            shorter += group;
         }
+        int total = shorter;
         bool used[10] = {false};
         for (int pos = 0; pos < length; pos++) {
             int current = digits[pos] - '0';
