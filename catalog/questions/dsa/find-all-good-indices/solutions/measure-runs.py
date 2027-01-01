@@ -1,17 +1,17 @@
 def good_indices(nums: list[int], k: int) -> list[int]:
     n = len(nums)
-    # dec[p]: length of the non-increasing run that ends at position p.
+    # dec[end]: length of the non-increasing run that ends at position end.
     dec = [1] * n
-    for p in range(1, n):
-        q = p - 1
-        if nums[q] >= nums[p]:
-            dec[p] = dec[q] + 1
-    # inc[p]: length of the non-decreasing run that starts at position p.
+    for end in range(1, n):
+        prev = end - 1
+        if nums[prev] >= nums[end]:
+            dec[end] = dec[prev] + 1
+    # inc[start]: length of the non-decreasing run that starts at position start.
     inc = [1] * n
-    for p in range(n - 2, -1, -1):
-        q = p + 1
-        if nums[p] <= nums[q]:
-            inc[p] = inc[q] + 1
+    for start in range(n - 2, -1, -1):
+        nxt = start + 1
+        if nums[start] <= nums[nxt]:
+            inc[start] = inc[nxt] + 1
     out = []
     for i in range(k, n - k):
         before = dec[i - 1]
