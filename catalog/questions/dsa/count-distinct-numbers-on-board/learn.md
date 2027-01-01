@@ -20,9 +20,9 @@ Dividing `x` by `x - 1` leaves 1 for every `x` of 3 or more. So each number writ
 
 ## Traps
 
-- **Forgetting that `n` can be 1.** `n - 1` gives 0, but the 1 written at the start stays on the board. Let them run `one-number`.
-- **Counting 1 as well.** Stepping the chain on from 2 to 1 gives `n` instead of `n - 1`. Ask: "What is 2 % 1?" Let them run `example-1`.
-- **Checking only the first number.** The numbers that `n` writes can write more. On `example-1`, 4 writes only 3, and it is 3 that writes 2.
+- **Forgetting that n can be 1.** Returning n - 1 gives 0, but the 1 written at the start stays on the board. Let them run `one-number`.
+- **Counting 1 as well.** Stepping the chain on from 2 to 1 gives n instead of n - 1. Ask: "What is 2 % 1?" Let them run `example-1`.
+- **Checking only the first number.** The numbers that n writes can write more. On `example-1`, 4 writes only 3, and it is 3 that writes 2.
 
 ## Prerequisites
 
