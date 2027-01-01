@@ -21,9 +21,9 @@ Only numbers in both arrays can clash. If each of them sits after the one before
 ## Traps
 
 - **Comparing only the first and last shared numbers.** The middle can still be swapped. Let them run `middle-swap-trap`.
-- **Comparing only numbers that stand next to each other in `arr1`.** A number that `arr2` doesn't hold may stand between two that clash. Let them run `end-swap-trap`.
+- **Comparing only numbers that stand next to each other in arr1.** A number that arr2 doesn't hold may stand between two that clash. Let them run `end-swap-trap`.
 - **Giving a missing number position 0.** It then looks like a step back. Let them run `interleaved-ok`.
-- **Returning false when nothing is shared.** Ask what could go wrong if `arr2` simply follows `arr1`. Let them run `disjoint-blocks`.
+- **Returning false when nothing is shared.** Ask what could go wrong if arr2 simply follows arr1. Let them run `disjoint-blocks`.
 
 ## Prerequisites
 
