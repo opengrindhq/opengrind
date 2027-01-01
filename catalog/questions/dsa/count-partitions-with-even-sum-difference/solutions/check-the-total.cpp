@@ -5,8 +5,8 @@ class Solution {
 public:
     int countPartitions(vector<int>& nums) {
         int total = 0;
-        for (int x : nums) total += x;
-        // The difference is the total minus twice the right sum, so its parity is the total's parity.
+        for (int num : nums) total += num;
+        // The difference is the total minus the right sum twice, so it is even exactly when the total is.
         return total % 2 == 0 ? (int)nums.size() - 1 : 0;
     }
 };
