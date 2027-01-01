@@ -7,8 +7,9 @@ def count_non_decreasing_subarrays(nums, k):
         for right in range(left, n):
             if nums[right] > highest:
                 highest = nums[right]
-            cost += highest - nums[right]
+            lift = highest - nums[right]  # nums[right] must reach the highest value so far
+            cost += lift
             if cost > k:
-                break
+                break  # a longer subarray costs at least as much
             total += 1
     return total

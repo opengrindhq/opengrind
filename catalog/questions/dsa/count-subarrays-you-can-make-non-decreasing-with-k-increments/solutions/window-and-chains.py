@@ -7,17 +7,19 @@ def count_non_decreasing_subarrays(nums, k):
         while stack and nums[stack[-1]] < value:
             next_greater[stack.pop()] = i
         stack.append(i)
-    # chain[i]: the cost of the running highs from i to the end, one run per next larger value.
+    # chain[i]: the running highs from i to the end, added up.
     chain = [0] * (n + 1)
     for i in range(n - 1, -1, -1):
-        chain[i] = nums[i] * (next_greater[i] - i) + chain[next_greater[i]]
+        stop = next_greater[i]
+        own = nums[i] * (stop - i)  # nums[i] stays the highest until stop
+        chain[i] = own + chain[stop]
     prefix = [0] * (n + 1)
-    for i, value in enumerate(nums):
-        prefix[i + 1] = prefix[i] + value
+    for j, value in enumerate(nums):
+        prefix[j + 1] = prefix[j] + value
 
     total = 0
     left = 0
-    window = []  # indices with decreasing values; the first live one is the highest in the window
+    window = []  # indices that can still be the highest, values never rising; live ones start at head
     head = 0
     for right in range(n):
         while len(window) > head and nums[window[-1]] < nums[right]:
@@ -27,10 +29,15 @@ def count_non_decreasing_subarrays(nums, k):
             while window[head] < left:
                 head += 1
             peak = window[head]
-            highs = chain[left] - chain[peak] + nums[peak] * (right - peak + 1)
-            cost = highs - (prefix[right + 1] - prefix[left])
+            high = nums[peak]
+            before = chain[left] - chain[peak]  # running highs from left up to the peak
+            flat = high * (right - peak + 1)  # from the peak on, the high stays the same
+            values = prefix[right + 1] - prefix[left]
+            cost = before + flat - values
             if cost <= k:
                 break
-            left += 1
-        total += right - left + 1
+            gone = left  # left and every later right cost too much
+            left = gone + 1
+        count = right - left + 1  # left and every start after it
+        total += count
     return total

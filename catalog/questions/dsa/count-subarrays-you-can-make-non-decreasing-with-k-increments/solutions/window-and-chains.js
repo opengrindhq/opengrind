@@ -9,15 +9,19 @@ function countNonDecreasingSubarrays(nums, k) {
         }
         open.push(i);
     }
+    // chain[i]: the running highs from i to the end, added up.
     const chain = new Array(n + 1).fill(0);
     const prefix = new Array(n + 1).fill(0);
     for (let i = n - 1; i >= 0; i--) {
-        chain[i] = nums[i] * (nextGreater[i] - i) + chain[nextGreater[i]];
+        const stop = nextGreater[i];
+        const own = nums[i] * (stop - i); // nums[i] stays the highest until stop
+        chain[i] = own + chain[stop];
     }
-    for (let i = 0; i < n; i++) prefix[i + 1] = prefix[i] + nums[i];
+    for (let j = 0; j < n; j++) prefix[j + 1] = prefix[j] + nums[j];
 
     let total = 0;
     let left = 0;
+    // Indices that can still be the highest, values never rising.
     const window = [];
     let head = 0;
     for (let right = 0; right < n; right++) {
@@ -26,12 +30,17 @@ function countNonDecreasingSubarrays(nums, k) {
         while (true) {
             while (window[head] < left) head++;
             const peak = window[head];
-            const highs = chain[left] - chain[peak] + nums[peak] * (right - peak + 1);
-            const cost = highs - (prefix[right + 1] - prefix[left]);
+            const high = nums[peak];
+            const before = chain[left] - chain[peak]; // running highs from left up to the peak
+            const flat = high * (right - peak + 1); // from the peak on, the high stays the same
+            const values = prefix[right + 1] - prefix[left];
+            const cost = before + flat - values;
             if (cost <= k) break;
-            left++;
+            const gone = left; // left and every later right cost too much
+            left = gone + 1;
         }
-        total += right - left + 1;
+        const count = right - left + 1; // left and every start after it
+        total += count;
     }
     return total;
 }
