@@ -4,6 +4,7 @@ def min_time_to_type(word: str) -> int:
     pos = 0
     for ch in word:
         target = ord(ch) - ord("a")
-        total += abs(target - pos) + 1
+        gap = abs(target - pos)
+        total += gap + 1
         pos = target
     return total

@@ -11,7 +11,9 @@ public:
         for (char ch : word) {
             int target = ch - 'a';
             int gap = abs(target - pos);
-            total += min(gap, 26 - gap) + 1;
+            int other = 26 - gap;
+            int moves = min(gap, other);
+            total += moves + 1;
             pos = target;
         }
         return total;
