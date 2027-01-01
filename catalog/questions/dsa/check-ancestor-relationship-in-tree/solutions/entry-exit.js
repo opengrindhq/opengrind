@@ -20,5 +20,13 @@ function isAncestor(parent, xs, ys) {
         stack.push([v, true]);
         for (const c of children[v]) stack.push([c, false]);
     }
-    return xs.map((x, i) => tin[x] <= tin[ys[i]] && tin[ys[i]] < tout[x]);
+    const answer = [];
+    for (let i = 0; i < xs.length; i++) {
+        const x = xs[i], y = ys[i];
+        const first = tin[x], end = tout[x];
+        const at = tin[y];
+        const inside = first <= at && at < end;
+        answer.push(inside);
+    }
+    return answer;
 }

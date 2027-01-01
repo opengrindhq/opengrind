@@ -31,7 +31,10 @@ public:
         vector<bool> answer(xs.size());
         for (size_t i = 0; i < xs.size(); i++) {
             int x = xs[i], y = ys[i];
-            answer[i] = tin[x] <= tin[y] && tin[y] < tout[x];
+            int first = tin[x], end = tout[x];
+            int at = tin[y];
+            bool inside = first <= at && at < end;
+            answer[i] = inside;
         }
         return answer;
     }
