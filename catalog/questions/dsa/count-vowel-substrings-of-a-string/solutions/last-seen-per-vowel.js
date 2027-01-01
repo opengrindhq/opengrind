@@ -1,3 +1,7 @@
+/**
+ * @param {string} word
+ * @return {number}
+ */
 function countVowelSubstrings(word) {
   const vowels = "aeiou";
   let total = 0;
@@ -12,7 +16,10 @@ function countVowelSubstrings(word) {
     }
     lastSeen[v] = end;
     const earliest = Math.min(...lastSeen);
-    if (earliest >= 0) total += earliest - runStart + 1;
+    if (earliest >= 0) {
+      const starts = earliest - runStart + 1;
+      total += starts;
+    }
   }
   return total;
 }

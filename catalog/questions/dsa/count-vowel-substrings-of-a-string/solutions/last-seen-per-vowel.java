@@ -15,7 +15,10 @@ class Solution {
             lastSeen[v] = end;
             int earliest = Integer.MAX_VALUE;
             for (int last : lastSeen) earliest = Math.min(earliest, last);
-            if (earliest >= 0) total += earliest - runStart + 1;
+            if (earliest >= 0) {
+                int starts = earliest - runStart + 1;
+                total += starts;
+            }
         }
         return total;
     }

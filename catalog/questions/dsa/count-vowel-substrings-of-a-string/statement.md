@@ -1,6 +1,8 @@
-The vowels are `a`, `e`, `i`, `o` and `u`. Call a substring of `word` a vowel run when every letter in it is a vowel and all five vowels appear in it at least once.
+You are given a word, `word`. Its vowels are the letters `a`, `e`, `i`, `o` and `u`. Every other letter is a consonant.
 
-Return how many vowel runs `word` contains. Substrings are told apart by where they sit in `word`, so two substrings that spell the same letters but start or end at different places count separately.
+<figure data-figure="question"></figure>
+
+Return how many substrings of `word` are made only of vowels and hold all five vowels at least once. A substring is one or more letters next to each other. Two substrings that start or end at different places count separately, even when they spell the same letters.
 
 ## Constraints
 
