@@ -16,10 +16,10 @@ public:
         }
         vector<bool> seen(n, false);
         vector<vector<int>> result;
-        for (int s = 0; s < n; s++) {
-            if (gone[s] || seen[s]) continue;
-            seen[s] = true;
-            vector<int> stack{s}, group;
+        for (int start = 0; start < n; start++) {
+            if (gone[start] || seen[start]) continue;
+            seen[start] = true;
+            vector<int> stack{start}, group;
             while (!stack.empty()) {
                 int x = stack.back();
                 stack.pop_back();
