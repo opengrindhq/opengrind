@@ -3,11 +3,15 @@ class Solution {
         Map<Integer, Integer> counts = new HashMap<>();
         long total = 0;
         for (int j = 0; j < code.length; j++) {
-            if (j - k - 1 >= 0) {
-                counts.merge(code[j - k - 1], -1, Integer::sum);
+            int value = code[j];
+            int gone = j - k - 1;  // the position that has just become too far back
+            if (gone >= 0) {
+                int old = code[gone];
+                counts.put(old, counts.get(old) - 1);
             }
-            total += counts.getOrDefault(code[j], 0);
-            counts.merge(code[j], 1, Integer::sum);
+            int partners = counts.getOrDefault(value, 0);
+            total += partners;
+            counts.put(value, partners + 1);
         }
         return total;
     }
