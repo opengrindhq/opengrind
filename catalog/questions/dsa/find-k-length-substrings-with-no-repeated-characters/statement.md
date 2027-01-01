@@ -1,8 +1,8 @@
 Given a string `s` and an integer `k`, count the substrings of `s` that have length `k` and in which no letter appears more than once.
 
-A substring is a run of letters that sits unbroken inside `s`. Substrings that overlap are counted separately.
+A substring is a run of letters that sit side by side in `s`. Substrings may overlap. If the same letters appear at several places, count each place. If no substring fits, return 0.
 
-Return that count.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
