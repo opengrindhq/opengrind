@@ -37,7 +37,7 @@ The first pairs the smallest number with the largest: every pair adds to `s - 1`
 
 ### Why it's correct
 
-The sizes run from 1 to `s`, so no size loses more rows or columns than the grid has. Each cell a size can't start in is taken away once: twice by its row and column, then added back, if it is in the corner. What is left is the count from the first approach.
+The sizes run from 1 to `s`, so no size loses more rows or columns than the grid has. Each cell a size can't start in ends up taken away once. A corner cell is taken twice, by its row and its column, then added back once. What is left is the count from the first approach.
 
 ### Keep the numbers in range
 
