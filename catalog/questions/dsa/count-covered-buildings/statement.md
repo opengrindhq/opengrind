@@ -1,8 +1,13 @@
-An `n` by `n` grid has columns and rows numbered from 1. Building `i` stands at column `xs[i]` and row `ys[i]`. No two buildings share a cell.
+An `n` by `n` grid has columns and rows numbered from 1. Building `i` stands at column `xs[i]` and row `ys[i]`. Column numbers grow to the east, and row numbers grow to the north.
 
-Two buildings are in the same row when their rows match, and in the same column when their columns match. Lower column numbers count as west and higher ones as east. Lower row numbers count as south and higher ones as north.
+A building is covered when all four of these hold:
 
-A building is covered when it has another building somewhere to its west and another somewhere to its east in its row, and another to its north and another to its south in its column.
+- another building in its row is somewhere to its west, and another is somewhere to its east
+- another building in its column is somewhere to its south, and another is somewhere to its north
+
+They don't have to be in the next cell.
+
+<figure data-figure="question"></figure>
 
 Return the number of covered buildings.
 
@@ -11,4 +16,4 @@ Return the number of covered buildings.
 - `2 <= n <= 10^5`
 - `1 <= xs.length == ys.length <= 10^5`
 - `1 <= xs[i] <= n` and `1 <= ys[i] <= n`
-- Every pair `(xs[i], ys[i])` is different from every other pair.
+- No two buildings share a cell.
