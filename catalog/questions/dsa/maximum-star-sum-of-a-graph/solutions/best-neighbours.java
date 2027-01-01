@@ -15,14 +15,12 @@ class Solution {
         }
         long best = Long.MIN_VALUE;
         for (int c = 0; c < n; c++) {
-            Arrays.sort(around[c]);  // ascending, so the largest values are at the end
-            // Only positive neighbours raise the sum, and the largest ones come first.
+            // Only positive neighbours can raise the sum, and a star takes the largest of them.
+            int[] positive = Arrays.stream(around[c]).filter(v -> v > 0).sorted().toArray();
+            int taken = Math.min(k, positive.length);  // how many the star takes
             long total = vals[c];
-            int taken = 0;
-            for (int i = around[c].length - 1; i >= 0 && taken < k && around[c][i] > 0; i--) {
-                total += around[c][i];
-                taken++;
-            }
+            // Java sorts from smallest to largest, so the largest values are at the end.
+            for (int i = 0; i < taken; i++) total += positive[positive.length - 1 - i];
             best = Math.max(best, total);
         }
         return (int) best;

@@ -6,8 +6,8 @@ def max_star_sum(vals, edges, k):
         around[b].append(vals[a])
     best = None
     for c in range(n):
-        top = sorted(around[c], reverse=True)[:k]
-        total = vals[c] + sum(top)
+        taken = sorted(around[c], reverse=True)[:k]
+        total = vals[c] + sum(taken)
         if best is None or total > best:
             best = total
     return best

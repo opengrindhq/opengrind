@@ -1,10 +1,14 @@
-There is an undirected graph with `n` nodes numbered from `0` to `n - 1`. `vals[i]` is the value of node `i`. Each entry `edges[i] = [a, b]` joins nodes `a` and `b` with an edge.
+You are given an undirected graph with `n` nodes, numbered from `0` to `n - 1`. `vals[i]` is the value of node `i`, and it can be negative. Each `edges[i] = [a, b]` joins nodes `a` and `b`.
 
-A star is a centre node together with some of its neighbours, using only the edges from the centre to those neighbours. A star may have no neighbours at all, in which case it is just the centre. A star may use at most `k` edges.
+A star is one centre node together with some of the nodes joined to it. It uses one edge for each of those neighbours, and it may use at most `k` edges. It may also take no neighbours at all, and then it is just the centre.
 
-The sum of a star is the total value of every node in it: the centre plus the neighbours it takes.
+The sum of a star is the value of its centre plus the values of the neighbours it takes.
 
-Return the largest sum that any star can have.
+Return the largest sum that any star in the graph can have.
+
+The picture below shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
