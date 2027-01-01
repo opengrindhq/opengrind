@@ -18,12 +18,13 @@ def count_special_digit_numbers(d: int, e: int, f: int) -> int:
             allowed = [1, 4, 6, 8, 9]
         else:
             allowed = [0, 1, 4, 6, 8, 9]
-        nxt = [0] * e
-        for r in range(e):
-            if ways[r] == 0:
-                continue
+        before = ways
+        ways = [0] * e
+        # Only a remainder some prefix leaves has anything to extend.
+        reached = [r for r in range(e) if before[r] > 0]
+        for r in reached:
             for c in allowed:
-                nr = (r * 10 + c) % e
-                nxt[nr] = (nxt[nr] + ways[r]) % MOD
-        ways = nxt
+                value = r * 10 + c
+                nr = value % e
+                ways[nr] = (ways[nr] + before[r]) % MOD
     return ways[f] % MOD

@@ -21,15 +21,19 @@ public:
             if (isPrime[k]) allowed = {2, 3, 5, 7};
             else if (k == 1) allowed = {1, 4, 6, 8, 9};
             else allowed = {0, 1, 4, 6, 8, 9};
-            vector<long long> nxt(e, 0);
-            for (int r = 0; r < e; r++) {
-                if (ways[r] == 0) continue;
+            vector<long long> before = ways;
+            ways.assign(e, 0);
+            // Only a remainder some prefix leaves has anything to extend.
+            vector<int> reached;
+            for (int r = 0; r < e; r++)
+                if (before[r] > 0) reached.push_back(r);
+            for (int r : reached) {
                 for (int c : allowed) {
-                    int nr = (r * 10 + c) % e;
-                    nxt[nr] = (nxt[nr] + ways[r]) % MOD;
+                    int value = r * 10 + c;
+                    int nr = value % e;
+                    ways[nr] = (ways[nr] + before[r]) % MOD;
                 }
             }
-            ways = nxt;
         }
         return (int)(ways[f] % MOD);
     }

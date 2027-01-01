@@ -15,15 +15,18 @@ function countSpecialDigitNumbers(d, e, f) {
         if (isPrime[k]) allowed = [2, 3, 5, 7];
         else if (k === 1) allowed = [1, 4, 6, 8, 9];
         else allowed = [0, 1, 4, 6, 8, 9];
-        const nxt = new Array(e).fill(0);
-        for (let r = 0; r < e; r++) {
-            if (ways[r] === 0) continue;
+        const before = ways;
+        ways = new Array(e).fill(0);
+        // Only a remainder some prefix leaves has anything to extend.
+        const reached = [];
+        for (let r = 0; r < e; r++) if (before[r] > 0) reached.push(r);
+        for (const r of reached) {
             for (const c of allowed) {
-                const nr = (r * 10 + c) % e;
-                nxt[nr] = (nxt[nr] + ways[r]) % MOD;
+                const value = r * 10 + c;
+                const nr = value % e;
+                ways[nr] = (ways[nr] + before[r]) % MOD;
             }
         }
-        ways = nxt;
     }
     return ways[f] % MOD;
 }
