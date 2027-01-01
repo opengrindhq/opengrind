@@ -20,9 +20,9 @@ Each round takes one copy of a letter, always the earliest. So a letter's copy n
 
 ## Traps
 
-- **Keeping the first copies.** Ask which copy a round takes first. Let them run `abba-order`: the first copies give `ab`, but the answer is `ba`.
-- **Listing the letters from a to z.** The answer keeps the order of the string. Let them run `three-way-tie`, where the answer starts with `n`.
-- **Keeping every copy of a top letter.** Ask how many copies are left when the final round starts. Let them run `repeated-letter`, where only one `k` stands.
+- **Keeping the first copies.** Ask which copy a round takes first. Let them run `abba-order`: the first copies give "ab", but the answer is "ba".
+- **Listing the letters from a to z.** The answer keeps the order of the string. Let them run `three-way-tie`, where the answer starts with "n".
+- **Keeping every copy of a top letter.** Ask how many copies are left when the final round starts. Let them run `repeated-letter`, where only one "k" stands.
 - **Keeping only one top letter.** Several letters can share the top count. Let them run `tie-two-letters`.
 
 ## Prerequisites
