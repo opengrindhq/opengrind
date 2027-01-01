@@ -1,9 +1,15 @@
-Given an array of integers `nums`, count the pairs of positions `i` and `j` with `i < j`. For each pair, let `x = nums[i]` and `y = nums[j]`. The pair counts when both of these hold:
+You are given an array of integers `nums`. Count the pairs of positions `i` and `j`, with `i < j`, that pass the test below.
+
+For a pair, let `x = nums[i]` and `y = nums[j]`. The pair passes when both of these hold:
 
 - `min(|x - y|, |x + y|) <= min(|x|, |y|)`
 - `max(|x - y|, |x + y|) >= max(|x|, |y|)`
 
-Return the number of pairs that count. The answer can be larger than a 32-bit integer.
+Here `|x|` is the absolute value of `x`: its distance from 0. Values can repeat, and pairs at different positions are counted separately.
+
+<figure data-figure="question"></figure>
+
+Return the number of pairs that pass, or 0 if none do. It can be too large for a 32-bit integer.
 
 ## Constraints
 

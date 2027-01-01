@@ -5,17 +5,19 @@ class Solution {
         Arrays.sort(sizes);
         long total = 0;
         for (int i = 0; i < sizes.length; i++) {
-            int end = upperBound(sizes, 2 * sizes[i]);
-            total += end - i - 1;
+            long limit = 2 * sizes[i];
+            int end = upperBound(sizes, limit);
+            int passing = end - i - 1;
+            total += passing;
         }
         return total;
     }
 
-    private int upperBound(long[] a, long key) {
-        int lo = 0, hi = a.length;
+    private int upperBound(long[] sizes, long limit) {
+        int lo = 0, hi = sizes.length;
         while (lo < hi) {
             int mid = (lo + hi) >>> 1;
-            if (a[mid] <= key) lo = mid + 1;
+            if (sizes[mid] <= limit) lo = mid + 1;
             else hi = mid;
         }
         return lo;
