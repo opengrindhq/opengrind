@@ -21,7 +21,7 @@ That leaves 24 kinds of task, 0 to 23. Each kind can be completed by only one ki
 
 So take the tasks in order, and count how many earlier tasks left each number of hours. A new task reads one count, the one it needs. That number is how many pairs it makes with earlier tasks. Then the task joins its own count. This is called counting remainders, or counting modulo 24.
 
-The picture below runs it on the same five tasks. The counts are folded in two, so the two that fill a day face each other. Watch the task of 8 hours. Two earlier tasks leave 16, so one look finds both pairs.
+The picture below runs it on the same five tasks. The grid holds all 24 counts: add the row and column labels to get the hours left over. Watch the task of 8 hours. Two earlier tasks leave 16, so one look finds both pairs.
 
 <figure data-figure="count-leftovers"></figure>
 
