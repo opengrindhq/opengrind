@@ -1,8 +1,12 @@
-A binary string `s` writes a number `n` in base 2. It starts with `1`.
+You get a binary string `s`. It is a positive integer `n` written in base 2, with no leading zeros.
 
-Call a positive integer k-reducible when it can be turned into 1 with at most `k` steps. One step replaces the number with how many of its binary digits are 1. A number that is already 1 needs no steps.
+One step replaces a number with how many 1s its binary form has. For example, 6 is `110`, so one step turns it into 2.
 
-Count the positive integers smaller than `n` that are k-reducible. Return the count modulo `10^9 + 7`.
+A positive integer is k-reducible when it reaches 1 in at most `k` steps. The number 1 is already there, so it needs no steps.
+
+Count the k-reducible integers from 1 up to, but not including, `n`. Return the count modulo `10^9 + 7`. When `n` is 1, there are none, so return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

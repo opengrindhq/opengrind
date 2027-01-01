@@ -6,33 +6,39 @@
 function countKReducibleNumbers(s, k) {
     const MOD = 1000000007;
     const L = s.length;
-    const popcount = (x) => {
-        let c = 0;
-        for (; x > 0; x >>= 1) c += x & 1;
-        return c;
+    const countOnes = (x) => {
+        let found = 0;
+        for (; x > 0; x >>= 1) found += x & 1;
+        return found;
     };
+    const budget = k - 1; // a number above 1 spends one step becoming its count of 1 bits
     // steps[c]: steps a count c needs to reach 1 (1 needs none).
     const steps = new Array(L + 1).fill(0);
-    for (let c = 2; c <= L; c++) steps[c] = 1 + steps[popcount(c)];
-    // Pascal's triangle of binomial coefficients, modulo MOD.
+    for (let c = 2; c <= L; c++) {
+        const after = countOnes(c);
+        steps[c] = 1 + steps[after];
+    }
+    // C[i][j]: ways to fill i free places with exactly j ones, modulo MOD (binomial coefficients).
     const C = [];
     for (let i = 0; i <= L; i++) C.push(new Array(L + 1).fill(0));
     for (let i = 0; i <= L; i++) {
         C[i][0] = 1;
         for (let j = 1; j <= i; j++) C[i][j] = (C[i - 1][j - 1] + C[i - 1][j]) % MOD;
     }
+    // counts[c]: numbers below n with exactly c ones. Where s has a 1, put a 0 there and let the places after it be free.
     const counts = new Array(L + 1).fill(0);
-    let ones = 0;
-    for (let i = 0; i < L; i++) {
-        if (s[i] === "1") {
-            const rest = L - i - 1;
+    let ones = 0; // ones in the digits of s kept so far
+    for (let place = 0; place < L; place++) {
+        const digit = s[place];
+        const rest = L - place - 1;
+        if (digit === "1") {
             for (let t = 0; t <= rest; t++) counts[ones + t] = (counts[ones + t] + C[rest][t]) % MOD;
             ones++;
         }
     }
-    let ans = 0;
-    for (let c = 1; c <= L; c++) {
-        if (steps[c] <= k - 1) ans = (ans + counts[c]) % MOD;
+    let total = 0;
+    for (let row = 1; row <= L; row++) { // every number with this many ones shares one fate
+        if (steps[row] <= budget) total = (total + counts[row]) % MOD;
     }
-    return ans;
+    return total;
 }
