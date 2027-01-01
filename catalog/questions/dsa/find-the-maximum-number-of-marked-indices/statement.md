@@ -1,6 +1,12 @@
-You get a list of positive whole numbers. Any number of times, you may pick two different indices that are both still free, `i` and `j`, provided `2 * nums[i] <= nums[j]`. Picking them marks both indices, and a marked index can never be picked again.
+You get a list of positive whole numbers, `nums`. Every index starts unmarked.
 
-Return the largest number of indices you can mark this way.
+In one move, pick two different unmarked indices `i` and `j` where `2 * nums[i] <= nums[j]`, and mark them both. You may make as many moves as you like, in any order.
+
+<figure data-figure="question"></figure>
+
+Return the largest number of indices that can end up marked. If no move is possible, return `0`.
+
+Values may repeat, and `nums` may come in any order.
 
 ## Constraints
 

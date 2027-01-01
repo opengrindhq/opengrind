@@ -10,7 +10,10 @@ public:
         int half = values.size() / 2;
         int small = 0;
         for (int big = half; big < (int)values.size(); big++) {
-            if (small < half && 2LL * values[small] <= values[big]) {
+            int waiting = values[small];
+            int partner = values[big];
+            long long need = 2LL * waiting;
+            if (small < half && need <= partner) {
                 small++;
             }
         }
