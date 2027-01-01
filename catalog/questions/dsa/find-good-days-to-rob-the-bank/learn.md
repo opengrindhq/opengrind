@@ -22,8 +22,8 @@ If the guards don't rise from one day to the next, the stretch that never rises 
 
 - **Checking only the days before.** Ask what the days after must look like. Let them run `falling-steps`, where the guards keep falling.
 - **Breaking on equal days.** With `>` and `<`, level stretches count as nothing. Let them run `all-equal-run`.
-- **Asking for more than `time` steps.** A count equal to `time` is enough. Let them run `example-1`, where day 3 has exactly 2 steps after it.
-- **Checking each day from scratch.** It is right but slow. Ask how many comparisons `plateau` needs, with 100,000 equal days and a `time` of 30,000.
+- **Asking for more than time steps.** A count equal to time is enough. Let them run `example-1`, where day 3 has exactly 2 steps after it.
+- **Checking each day from scratch.** It is right but slow. Ask how many comparisons `plateau` needs, with 100,000 equal days and a time of 30,000.
 
 ## Prerequisites
 
