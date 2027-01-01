@@ -5,7 +5,8 @@ class Solution {
         long total = 0;
         for (int i = 0; i < nums.length; i++) {
             largest = Math.max(largest, nums[i]);
-            total += nums[i] + largest;
+            long converted = nums[i] + largest;
+            total += converted;
             answer[i] = total;
         }
         return answer;

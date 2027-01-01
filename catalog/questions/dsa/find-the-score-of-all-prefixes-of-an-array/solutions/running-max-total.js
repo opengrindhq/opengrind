@@ -8,7 +8,8 @@ function findPrefixScore(nums) {
     const answer = [];
     for (const x of nums) {
         if (x > largest) largest = x;
-        total += x + largest;
+        const converted = x + largest;
+        total += converted;
         answer.push(total);
     }
     return answer;

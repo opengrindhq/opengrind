@@ -5,6 +5,7 @@ def find_prefix_score(nums):
     for x in nums:
         if x > largest:
             largest = x
-        total += x + largest
+        converted = x + largest
+        total += converted
         answer.append(total)
     return answer
