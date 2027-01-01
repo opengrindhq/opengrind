@@ -20,7 +20,7 @@ A digit's count depends on the whole string, not on the pair it sits in. Count e
 
 ## Traps
 
-- **Forgetting that the digits must differ.** Ask what happens when a digit that fits sits next to its copy. Let them run `equal-pair-trap`, which then returns `22`.
+- **Forgetting that the digits must differ.** Ask what happens when a digit that fits sits next to its copy. Let them run `equal-pair-trap`, which then returns the pair 22.
 - **Choosing while still counting.** Ask: "How many 3s have you read when you judge the first pair?" Let them run `example-1`, which then returns an empty string.
 - **Counting only inside the pair.** Ask how often a 3 can appear in two characters. Let them run `short-valid`, which then returns an empty string.
 
