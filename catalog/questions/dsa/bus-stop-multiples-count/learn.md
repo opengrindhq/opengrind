@@ -12,7 +12,7 @@ When we reach a stop, every smaller stop has already taken its buses away. So wh
 2. Stop 1 has 2 buses. Could any of them have started somewhere else?
 3. Stop 4 has 6 buses. Which stops could they have started at?
 4. How would you work out each stop with no cleverness? Show `by-column`, then step through it.
-5. How many of the shaded cells were dots? What happens to that waste with 100,000 stops?
+5. How many of the blue cells were dots? What happens to that waste with 100,000 stops?
 6. You know how many buses start at stop 2. Can you list the stops they reach without searching?
 7. So what can you do for those stops as soon as stop 2 is settled? Show `by-row`, then step through it.
 8. When you reach a stop, why can its leftover number never change again?
