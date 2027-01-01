@@ -16,4 +16,9 @@ def is_ancestor(parent: list[int], xs: list[int], ys: list[int]) -> list[bool]:
         tin[v] = timer
         timer += 1
         stack.extend(children[v])
-    return [tin[x] <= tin[y] for x, y in zip(xs, ys)]
+    answer = []
+    for x, y in zip(xs, ys):
+        first = tin[x]
+        at = tin[y]
+        answer.append(first <= at)
+    return answer

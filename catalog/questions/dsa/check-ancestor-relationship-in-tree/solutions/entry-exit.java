@@ -27,7 +27,10 @@ class Solution {
         boolean[] answer = new boolean[xs.length];
         for (int i = 0; i < xs.length; i++) {
             int x = xs[i], y = ys[i];
-            answer[i] = tin[x] <= tin[y] && tin[y] < tout[x];
+            int first = tin[x], end = tout[x];
+            int at = tin[y];
+            boolean inside = first <= at && at < end;
+            answer[i] = inside;
         }
         return answer;
     }

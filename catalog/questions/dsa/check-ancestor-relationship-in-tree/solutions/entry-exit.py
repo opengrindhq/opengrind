@@ -21,4 +21,10 @@ def is_ancestor(parent: list[int], xs: list[int], ys: list[int]) -> list[bool]:
         stack.append((v, True))
         for c in children[v]:
             stack.append((c, False))
-    return [tin[x] <= tin[y] < tout[x] for x, y in zip(xs, ys)]
+    answer = []
+    for x, y in zip(xs, ys):
+        first, end = tin[x], tout[x]
+        at = tin[y]
+        inside = first <= at < end
+        answer.append(inside)
+    return answer
