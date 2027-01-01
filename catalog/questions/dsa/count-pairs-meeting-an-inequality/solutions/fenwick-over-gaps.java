@@ -4,13 +4,13 @@ class Solution {
         final int size = 40001;
         int[] tree = new int[size + 1];
         long count = 0;
-        for (int p = 0; p < nums1.length; p++) {
-            int gap = nums1[p] - nums2[p];
+        for (int j = 0; j < nums1.length; j++) {
+            int gap = nums1[j] - nums2[j];
             int bound = Math.min(gap + diff, 20000);
             if (bound >= -20000) {
-                for (int i = bound + offset; i > 0; i -= i & -i) count += tree[i];
+                for (int block = bound + offset; block > 0; block -= block & -block) count += tree[block];
             }
-            for (int i = gap + offset; i <= size; i += i & -i) tree[i]++;
+            for (int block = gap + offset; block <= size; block += block & -block) tree[block]++;
         }
         return count;
     }
