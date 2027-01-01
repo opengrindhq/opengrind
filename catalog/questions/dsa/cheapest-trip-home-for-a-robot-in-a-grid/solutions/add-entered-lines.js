@@ -6,15 +6,20 @@
  * @return {number}
  */
 function cheapestTripHome(startPos, homePos, rowCosts, colCosts) {
-    // Each line from the start toward the home is entered once. The start line itself is never entered.
-    const enteredCost = (costs, from, to) => {
-        let total = 0;
-        if (to > from) {
-            for (let i = from + 1; i <= to; i++) total += costs[i];
+    let row = startPos[0], col = startPos[1];
+    const homeRow = homePos[0], homeCol = homePos[1];
+    let total = 0;
+    // Walk straight home, paying for each line as we enter it. The start lines are never entered.
+    while (row !== homeRow || col !== homeCol) {
+        let paid;
+        if (row !== homeRow) {
+            row += homeRow > row ? 1 : -1;
+            paid = rowCosts[row];
         } else {
-            for (let i = to; i < from; i++) total += costs[i];
+            col += homeCol > col ? 1 : -1;
+            paid = colCosts[col];
         }
-        return total;
-    };
-    return enteredCost(rowCosts, startPos[0], homePos[0]) + enteredCost(colCosts, startPos[1], homePos[1]);
+        total += paid;
+    }
+    return total;
 }
