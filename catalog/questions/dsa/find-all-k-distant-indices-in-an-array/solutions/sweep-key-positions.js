@@ -9,10 +9,12 @@ function findKDistantIndices(nums, key, k) {
     const answer = [];
     let p = 0;
     for (let i = 0; i < n; i++) {
-        while (p < keyPositions.length && keyPositions[p] < i - k) {
+        const start = Math.max(0, i - k);
+        const end = Math.min(n - 1, i + k);
+        while (p < keyPositions.length && keyPositions[p] < start) {
             p++;
         }
-        if (p < keyPositions.length && keyPositions[p] <= i + k) {
+        if (p < keyPositions.length && keyPositions[p] <= end) {
             answer.push(i);
         }
     }

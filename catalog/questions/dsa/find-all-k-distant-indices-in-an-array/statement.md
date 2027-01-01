@@ -1,6 +1,10 @@
-You are given a list `nums` of integers, a value `key` that appears in `nums`, and a distance `k`. An index `i` counts as k-distant when there is some index `j` with `nums[j]` equal to `key` and `|i - j| <= k`. The index `j` may be the same as `i`.
+You are given a list `nums` of integers, a value `key` that appears in `nums`, and a distance `k`. An index `i` counts when some index `j` holds the key, so `nums[j]` equals `key`, and `|i - j| <= k`. The two may be the same index, so a position that holds the key always counts.
 
-Return every k-distant index, sorted in increasing order.
+Return every index that counts, once each, in increasing order.
+
+The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
