@@ -1,8 +1,10 @@
-Given two arrays `nums1` and `nums2`, both of length `n`, plus an integer `diff`, count the position pairs `(i, j)` with `i < j` for which this holds:
+You are given two lists of integers, `nums1` and `nums2`, of the same length, and an integer `diff`. Count the pairs of positions `(i, j)` with `i < j` for which this holds:
 
 `(nums1[i] - nums2[i]) - (nums1[j] - nums2[j]) <= diff`
 
-Positions start at 0. Return how many pairs qualify. The count may not fit in a 32-bit integer.
+<figure data-figure="question"></figure>
+
+Return how many pairs count. Positions start at 0. Values can repeat, and `diff` can be negative. The count may not fit in a 32-bit integer.
 
 ## Constraints
 

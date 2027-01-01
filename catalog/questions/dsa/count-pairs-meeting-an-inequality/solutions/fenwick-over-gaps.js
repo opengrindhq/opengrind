@@ -3,13 +3,13 @@ function numberOfPairs(nums1, nums2, diff) {
     const size = 40001;
     const tree = new Array(size + 1).fill(0);
     let count = 0;
-    for (let p = 0; p < nums1.length; p++) {
-        const gap = nums1[p] - nums2[p];
+    for (let j = 0; j < nums1.length; j++) {
+        const gap = nums1[j] - nums2[j];
         const bound = Math.min(gap + diff, 20000);
         if (bound >= -20000) {
-            for (let i = bound + offset; i > 0; i -= i & -i) count += tree[i];
+            for (let block = bound + offset; block > 0; block -= block & -block) count += tree[block];
         }
-        for (let i = gap + offset; i <= size; i += i & -i) tree[i]++;
+        for (let block = gap + offset; block <= size; block += block & -block) tree[block]++;
     }
     return count;
 }
