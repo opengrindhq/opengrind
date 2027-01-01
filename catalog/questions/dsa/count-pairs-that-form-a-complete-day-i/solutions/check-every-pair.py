@@ -1,8 +1,10 @@
 def count_complete_day_pairs(hours: list[int]) -> int:
-    count = 0
+    pairs = 0
     n = len(hours)
-    for i in range(n):
+    for i in range(n - 1):
         for j in range(i + 1, n):
-            if (hours[i] + hours[j]) % 24 == 0:
-                count += 1
-    return count
+            combined = hours[i] + hours[j]
+            over = combined % 24  # hours past the last whole day
+            if over == 0:
+                pairs += 1
+    return pairs
