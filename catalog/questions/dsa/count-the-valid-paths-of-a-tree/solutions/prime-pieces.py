@@ -9,29 +9,33 @@ def count_paths(n, edges):
     for u, v in edges:
         adj[u].append(v)
         adj[v].append(u)
-    # Label each piece of non-prime nodes and record its size.
-    comp = [-1] * (n + 1)
-    sizes = []
+    # Give each piece of non-prime nodes a number and keep its nodes.
+    piece_of = [-1] * (n + 1)
+    pieces = []
     for s in range(1, n + 1):
-        if prime[s] or comp[s] != -1:
+        if prime[s] or piece_of[s] != -1:
             continue
-        cid = len(sizes)
-        comp[s] = cid
-        stack, size = [s], 0
-        while stack:
-            u = stack.pop()
-            size += 1
+        piece = len(pieces)
+        piece_of[s] = piece
+        pending, members = [s], []
+        while pending:
+            u = pending.pop()
+            members.append(u)
             for w in adj[u]:
-                if not prime[w] and comp[w] == -1:
-                    comp[w] = cid
-                    stack.append(w)
-        sizes.append(size)
+                if not prime[w] and piece_of[w] == -1:
+                    piece_of[w] = piece
+                    pending.append(w)
+        pieces.append(members)
     total = 0
-    # A valid path has exactly one prime p: its ends are in two different pieces touching p, or one end is p.
     for p in range(1, n + 1):
         if not prime[p]:
             continue
-        parts = [sizes[comp[w]] for w in adj[p] if not prime[w]]
-        s = sum(parts)
-        total += s + (s * s - sum(x * x for x in parts)) // 2
+        before = 0  # nodes in the pieces of p already counted
+        for w in adj[p]:
+            size = 0 if prime[w] else len(pieces[piece_of[w]])
+            # Each node of this piece pairs with p itself and with every node counted before.
+            partners = 1 + before
+            added = size * partners
+            total += added
+            before += size
     return total
