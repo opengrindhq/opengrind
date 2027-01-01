@@ -1,6 +1,10 @@
-You need a set of `n` distinct positive integers. The set is good when no two different numbers in it add up to `k`. A number never breaks the rule by itself, even when it is exactly half of `k`, because it has no different partner to pair with.
+You are given two positive integers, `n` and `k`. Choose a set of `n` different positive integers. No two different numbers in the set may add up to `k`.
 
-Return the smallest possible sum of a good set that has exactly `n` numbers.
+A number doesn't clash with itself. So the set may contain exactly half of `k`.
+
+Return the smallest sum such a set can have. A valid set always exists.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
