@@ -1,6 +1,8 @@
-Given two 32-bit signed integers `a` and `b`, return `true` if their product lies outside the 32-bit signed integer range, and `false` if it lies inside it.
+A 32-bit signed integer can hold every integer from `-2147483648` to `2147483647`, and nothing outside that range.
 
-A 32-bit signed integer holds every integer from `-2147483648` to `2147483647`.
+You are given two 32-bit signed integers, `a` and `b`. Return `true` if `a × b` is outside the range, and `false` if it is inside. Both ends of the range count as inside.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
