@@ -20,7 +20,7 @@ One new element can change the missing values in only one way: it can remove its
 
 Keep a set of the values still needed, starting with 1 to `k`. A set can look up or remove a value in about constant time. For each element from the end, count one operation and remove its value from the set. When the set is empty, return the count.
 
-The picture below runs this on the same example. Watch the values at the bottom: each is crossed off once. The 5 and the second 2 change nothing there, but both are counted.
+The picture below runs this on the same example. Watch the values at the bottom: each is crossed off once. The 5 and the second 2 turn grey: they change nothing there, but both are counted.
 
 <figure data-figure="cross-off"></figure>
 

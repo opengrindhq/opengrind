@@ -22,7 +22,7 @@ A new element can only cross off its own value. So one lookup per operation is e
 
 - **Counting a repeat as a new value.** Ask: "You hold two elements, both 2. Have you got a 1?" Let them run `repeat-at-end-trap`.
 - **Counting only the elements that helped.** An element that crosses nothing off still costs an operation. Let them run `big-values-front`.
-- **Collecting every value in a set and stopping when its size is `k`.** Values above `k` fill it too. Let them run `first-value-deepest`.
+- **Collecting every value in a set and stopping when its size is k.** Values above k fill it too. Let them run `first-value-deepest`.
 - **Starting from the front.** Operations can only reach the end first. Let them run `first-value-deepest`.
 
 ## Prerequisites
