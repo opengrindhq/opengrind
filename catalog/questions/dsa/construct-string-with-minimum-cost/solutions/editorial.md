@@ -22,7 +22,7 @@ Now one walk from a box finds every word that fits there. Start at the root, rea
 
 <figure data-figure="walk"></figure>
 
-The number of words no longer matters, but their length does. Take a target of 50,000 letters `a` and a word of 25,000. Every box starts a long walk over letters already read, over 900 million steps in all. The time is O(n × L + S), where L is the longest word. The tree and the boxes take O(S + n) space.
+The number of words no longer matters, but their length does. Take a target of 50,000 letters `a`, with the words `a` and 25,000 letters `a`. Every box starts a long walk over letters already read, over 900 million steps in all. The time is O(n × L + S), where L is the longest word. The tree and the boxes take O(S + n) space.
 
 ## Link the trie and read the target once
 

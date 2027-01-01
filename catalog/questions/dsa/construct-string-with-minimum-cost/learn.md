@@ -15,7 +15,7 @@ The lowest total for the first few letters is all the rest needs to know. And ev
 5. How many comparisons is that for 50,000 words and 50,000 letters?
 6. Several words may begin with the same letters. How could they share the work? Show `build`, then step through it. What does ∞ on a node mean?
 7. Show `walk`, then step through it. What ends a walk?
-8. The target is 50,000 letters `a`, and one word is 25,000 of them. What does each walk read again?
+8. The target is 50,000 letters `a`, and the words are `a` and 25,000 of them. What does each walk read again?
 9. We have just read `abc`. Which shorter endings could also begin or be a word? Show `links`, then step through it. Why must the parent's link be ready first?
 10. Show `sweep`, then step through it. After `abc`, the next letter is `b`. Where do we go, and what did we not read again?
 11. At one letter, how many different words can end if all the words together have 50,000 letters?
