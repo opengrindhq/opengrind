@@ -1,25 +1,27 @@
 function countPaths(grid, k) {
     const MOD = 1000000007;
     const n = grid.length, m = grid[0].length;
-    let prev = Array.from({length: m}, () => new Array(k + 1).fill(0));
+    const nobody = new Array(k + 1).fill(0);
+    let aboveRow = Array.from({length: m}, () => new Array(k + 1).fill(0));
     for (let i = 0; i < n; i++) {
-        const cur = Array.from({length: m}, () => new Array(k + 1).fill(0));
+        // row[j][total] is how many paths reach cell (i, j) with exactly that many coins.
+        const row = Array.from({length: m}, () => new Array(k + 1).fill(0));
         for (let j = 0; j < m; j++) {
-            const c = grid[i][j];
-            if (c > k) continue;
+            const coins = grid[i][j];
+            const boxes = row[j];
             if (i === 0 && j === 0) {
-                cur[j][c] = 1;
+                if (coins <= k) boxes[coins] = 1;
                 continue;
             }
-            const add = (src) => {
-                for (let s = 0; s + c <= k; s++) {
-                    cur[j][s + c] = (cur[j][s + c] + src[s]) % MOD;
-                }
-            };
-            if (i > 0) add(prev[j]);
-            if (j > 0) add(cur[j - 1]);
+            const above = aboveRow[j];  // all zeros in the first row
+            const left = j > 0 ? row[j - 1] : nobody;
+            // Totals above k have no box: coins are never negative, so they can't come back down.
+            for (let total = coins; total <= k; total++) {
+                const before = total - coins;
+                boxes[total] = (above[before] + left[before]) % MOD;
+            }
         }
-        prev = cur;
+        aboveRow = row;
     }
-    return prev[m - 1][k];
+    return aboveRow[m - 1][k];
 }

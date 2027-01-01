@@ -4,27 +4,30 @@ using namespace std;
 class Solution {
 public:
     int countPaths(vector<vector<int>>& grid, int k) {
-        const long long MOD = 1000000007LL;
+        const int MOD = 1000000007;
         int n = grid.size(), m = grid[0].size();
-        vector<vector<long long>> prev(m, vector<long long>(k + 1, 0)), cur;
+        vector<int> nobody(k + 1, 0);
+        vector<vector<int>> aboveRow(m, vector<int>(k + 1, 0));
         for (int i = 0; i < n; i++) {
-            cur.assign(m, vector<long long>(k + 1, 0));
+            // row[j][total] is how many paths reach cell (i, j) with exactly that many coins.
+            vector<vector<int>> row(m, vector<int>(k + 1, 0));
             for (int j = 0; j < m; j++) {
-                int c = grid[i][j];
-                if (c > k) continue;
+                int coins = grid[i][j];
+                vector<int>& boxes = row[j];
                 if (i == 0 && j == 0) {
-                    cur[j][c] = 1;
+                    if (coins <= k) boxes[coins] = 1;
                     continue;
                 }
-                auto add = [&](const vector<long long>& src) {
-                    for (int s = 0; s + c <= k; s++)
-                        cur[j][s + c] = (cur[j][s + c] + src[s]) % MOD;
-                };
-                if (i > 0) add(prev[j]);
-                if (j > 0) add(cur[j - 1]);
+                const vector<int>& above = aboveRow[j];  // all zeros in the first row
+                const vector<int>& left = j > 0 ? row[j - 1] : nobody;
+                // Totals above k have no box: coins are never negative, so they can't come back down.
+                for (int total = coins; total <= k; total++) {
+                    int before = total - coins;
+                    boxes[total] = (int)(((long long)above[before] + left[before]) % MOD);
+                }
             }
-            prev = cur;
+            aboveRow = row;
         }
-        return (int)prev[m - 1][k];
+        return aboveRow[m - 1][k];
     }
 };

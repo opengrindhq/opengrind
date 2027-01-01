@@ -1,28 +1,29 @@
 class Solution {
     public int countPaths(int[][] grid, int k) {
-        final long MOD = 1000000007L;
+        final int MOD = 1_000_000_007;
         int n = grid.length, m = grid[0].length;
-        long[][] prev = new long[m][k + 1];
+        int[] nobody = new int[k + 1];
+        int[][] aboveRow = new int[m][k + 1];
         for (int i = 0; i < n; i++) {
-            long[][] cur = new long[m][k + 1];
+            // row[j][total] is how many paths reach cell (i, j) with exactly that many coins.
+            int[][] row = new int[m][k + 1];
             for (int j = 0; j < m; j++) {
-                int c = grid[i][j];
-                if (c > k) continue;
+                int coins = grid[i][j];
+                int[] boxes = row[j];
                 if (i == 0 && j == 0) {
-                    cur[j][c] = 1;
+                    if (coins <= k) boxes[coins] = 1;
                     continue;
                 }
-                if (i > 0) addShifted(cur[j], prev[j], c, k, MOD);
-                if (j > 0) addShifted(cur[j], cur[j - 1], c, k, MOD);
+                int[] above = aboveRow[j];  // all zeros in the first row
+                int[] left = j > 0 ? row[j - 1] : nobody;
+                // Totals above k have no box: coins are never negative, so they can't come back down.
+                for (int total = coins; total <= k; total++) {
+                    int before = total - coins;
+                    boxes[total] = (int) (((long) above[before] + left[before]) % MOD);
+                }
             }
-            prev = cur;
+            aboveRow = row;
         }
-        return (int) prev[m - 1][k];
-    }
-
-    private void addShifted(long[] target, long[] src, int c, int k, long mod) {
-        for (int s = 0; s + c <= k; s++) {
-            target[s + c] = (target[s + c] + src[s]) % mod;
-        }
+        return aboveRow[m - 1][k];
     }
 }
