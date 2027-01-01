@@ -11,12 +11,12 @@ function powMod(base, exp) {
   return result;
 }
 
-// C(top, e) modulo MOD, for a small e.
-function choose(top, e) {
+// C(spots, e) modulo MOD, for a small e.
+function choose(spots, e) {
   let num = 1n;
   let den = 1n;
   for (let i = 1; i <= e; i++) {
-    num = (num * BigInt(top - e + i)) % MOD;
+    num = (num * BigInt(spots - e + i)) % MOD;
     den = (den * BigInt(i)) % MOD;
   }
   return (num * powMod(den, MOD - 2n)) % MOD;
@@ -33,8 +33,15 @@ function waysToFillArray(queries) {
         rest /= p;
         e++;
       }
-      if (e > 0) ways = (ways * choose(n + e - 1, e)) % MOD;
+      let shares = 1n;
+      if (e > 0) {
+        // A line of e copies and n - 1 dividers: choose which spots hold the copies.
+        const spots = n + e - 1;
+        shares = choose(spots, e);
+      }
+      ways = (ways * shares) % MOD;
     }
+    // What is left is one prime to the first power: n ways to pick its slot.
     if (rest > 1) ways = (ways * BigInt(n)) % MOD;
     answers.push(Number(ways));
   }

@@ -14,11 +14,11 @@ long long power(long long base, long long exp) {
     return result;
 }
 
-// C(top, e) modulo MOD, for a small e.
-long long choose(long long top, long long e) {
+// C(spots, e) modulo MOD, for a small e.
+long long choose(long long spots, long long e) {
     long long num = 1, den = 1;
     for (long long i = 1; i <= e; i++) {
-        num = num * ((top - e + i) % MOD) % MOD;
+        num = num * ((spots - e + i) % MOD) % MOD;
         den = den * i % MOD;
     }
     return num * power(den, MOD - 2) % MOD;
@@ -38,8 +38,15 @@ public:
                     rest /= p;
                     e++;
                 }
-                if (e > 0) ways = ways * choose(n + e - 1, e) % MOD;
+                long long shares = 1;
+                if (e > 0) {
+                    // A line of e copies and n - 1 dividers: choose which spots hold the copies.
+                    long long spots = n + e - 1;
+                    shares = choose(spots, e);
+                }
+                ways = ways * shares % MOD;
             }
+            // What is left is one prime to the first power: n ways to pick its slot.
             if (rest > 1) ways = ways * n % MOD;
             answers.push_back((int)ways);
         }
