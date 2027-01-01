@@ -15,15 +15,12 @@ class Solution {
             fail[i] = matched;
         }
         // step[st][c]: matched length after reading letter c from matched length st. m means evil appeared.
-        int[][] step = new int[m][26];
+        int[][] step = new int[m][];
         for (int st = 0; st < m; st++) {
-            for (int c = 0; c < 26; c++) {
-                if (evil.charAt(st) == 'a' + c) {
-                    step[st][c] = st + 1;
-                } else if (st > 0) {
-                    step[st][c] = step[fail[st - 1]][c];
-                }
-            }
+            int back = st > 0 ? fail[st - 1] : 0; // the shorter match left when the next letter doesn't continue
+            int[] row = st > 0 ? step[back].clone() : new int[26];
+            row[evil.charAt(st) - 'a'] = st + 1;
+            step[st] = row;
         }
         // moves[st]: pairs {next matched length, how many letters lead there}, leaving out letters that finish evil.
         int[][][] moves = new int[m][][];
@@ -55,27 +52,33 @@ class Solution {
         int tight = 0;
         boolean alive = true;
         for (int i = 0; i < n; i++) {
-            long[] nxt = new long[m];
+            char letter = bound.charAt(i);
+            long[] before = ways;
+            long[] carried = new long[m]; // strings that were already below, one letter longer
             for (int st = 0; st < m; st++) {
-                if (ways[st] == 0) {
+                if (before[st] == 0) {
                     continue;
                 }
                 for (int[] mv : moves[st]) {
-                    nxt[mv[0]] = (nxt[mv[0]] + ways[st] * mv[1]) % MOD;
+                    carried[mv[0]] = (carried[mv[0]] + before[st] * mv[1]) % MOD;
                 }
             }
+            long[] joined = new long[m]; // strings that go below the bound at this letter
             if (alive) {
-                int limit = bound.charAt(i) - 'a';
+                int limit = letter - 'a'; // how many letters are smaller
                 for (int c = 0; c < limit; c++) {
                     int to = step[tight][c];
                     if (to < m) {
-                        nxt[to] = (nxt[to] + 1) % MOD;
+                        joined[to]++;
                     }
                 }
                 tight = step[tight][limit];
                 alive = tight < m;
             }
-            ways = nxt;
+            ways = new long[m];
+            for (int st = 0; st < m; st++) {
+                ways[st] = (carried[st] + joined[st]) % MOD;
+            }
         }
         long total = 0;
         for (long w : ways) {
