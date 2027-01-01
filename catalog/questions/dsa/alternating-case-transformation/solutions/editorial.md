@@ -18,7 +18,7 @@ For `n` characters that is `0 + 1 + 2 + … + (n - 1)` looks, which is O(n²) ti
 
 Moving one character to the right changes the count by at most one. It grows by 1 if we just passed a letter, and stays the same if we didn't. So there is no need to look back. Keep one count, and raise it after each letter.
 
-The picture below runs this on the same string. The number under each box is the count it receives. Watch what the dash does to it: nothing.
+The picture below runs this on the same string. The middle row is the count each character receives. Watch the dash: the count is the same before and after it.
 
 <figure data-figure="carry-count"></figure>
 
