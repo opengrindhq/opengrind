@@ -1,10 +1,12 @@
-You have candy of `n` types, numbered from 0 to `n - 1`. Type `i` has `candies_count[i]` pieces.
+You have candies of `n` types, numbered `0` to `n - 1`. There are `candies_count[i]` candies of type `i`.
 
-You eat in a fixed order: every candy of type 0 first, then every candy of type 1, and so on. Eating starts on day 0. Each day you must eat at least one candy and at most the daily cap, and you keep going until every candy is gone. Days after that do not count.
+You eat them in a fixed order: every candy of type 0, then every candy of type 1, and so on. Eating starts on day 0. Each day you eat at least one candy and at most the daily cap, until every candy is gone. One day may cover candies of several types.
 
-Each query is `[favorite_type, favorite_day, daily_cap]`. Queries are independent: a query asks whether, with its own daily cap, you can eat a candy of `favorite_type` on day `favorite_day`. Within one day you may eat candies of more than one type, as long as the order above is kept.
+Each query is `[favorite_type, favorite_day, daily_cap]`. It asks whether some way of eating, with that daily cap, has you eat at least one candy of type `favorite_type` on day `favorite_day`. Every query starts again with all the candies.
 
-Return one boolean per query: `true` when it is possible, and `false` when it is not.
+<figure data-figure="question"></figure>
+
+Return a list with one boolean for each query, in order: `true` if it is possible, `false` if not.
 
 ## Constraints
 
