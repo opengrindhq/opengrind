@@ -17,10 +17,11 @@ The parent of a new node is the innermost pair still open. Keep the open nodes i
 7. What does an opening bracket do to the list of open nodes? What does a closing bracket do? At which end?
 8. So which node is the parent of the next opening bracket? Show `open-nodes`, then step through it.
 9. What is left in the list after the last bracket?
+10. What if you remembered only the last node opened? Show `never-up`, then step through it.
 
 ## Traps
 
-- **Hanging a node under the last one opened, even after it closed.** Ask: "Which pair is this bracket directly inside?" Let them run `sibling-trap`, or show `never-up` and step through it.
+- **Hanging a node under the last one opened, even after it closed.** Ask: "Which pair is this bracket directly inside?" Let them run `sibling-trap`.
 - **Going all the way back to the root at a closing bracket.** One closing bracket closes one pair, so go up one level. Let them run `deep-branch`.
 - **Numbering a node when its pair closes.** The number comes from the opening bracket, so a parent comes before its children. Let them run `example-1`.
 - **Looking back with no record of open nodes.** It gives the right tree but reads closed pairs again and again. Let them run `wide-star`.
