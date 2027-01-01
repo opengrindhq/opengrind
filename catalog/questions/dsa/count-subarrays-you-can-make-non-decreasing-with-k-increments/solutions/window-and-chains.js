@@ -17,7 +17,7 @@ function countNonDecreasingSubarrays(nums, k) {
         const own = nums[i] * (stop - i); // nums[i] stays the highest until stop
         chain[i] = own + chain[stop];
     }
-    for (let i = 0; i < n; i++) prefix[i + 1] = prefix[i] + nums[i];
+    for (let j = 0; j < n; j++) prefix[j + 1] = prefix[j] + nums[j];
 
     let total = 0;
     let left = 0;

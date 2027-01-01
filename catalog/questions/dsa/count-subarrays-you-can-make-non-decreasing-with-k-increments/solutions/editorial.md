@@ -8,7 +8,7 @@ In general, each value must reach the highest value before it in the subarray, o
 
 So fix a start and walk right. Track the highest value and the cost so far. A longer subarray never costs less, so stop as soon as the cost passes `k`.
 
-The picture below runs this on `nums = [6, 4, 3, 1, 5]` with `k = 3`. Watch the orange block: it is how far the new value must rise.
+The picture below runs this on `nums = [6, 4, 3, 1, 5]` with `k = 3`. Watch the orange above the values: it shows how far they rise, and it adds up to the cost.
 
 <figure data-figure="every-start"></figure>
 

@@ -20,7 +20,7 @@ class Solution {
             long own = (long) nums[i] * (stop - i); // nums[i] stays the highest until stop
             chain[i] = own + chain[stop];
         }
-        for (int i = 0; i < n; i++) prefix[i + 1] = prefix[i] + nums[i];
+        for (int j = 0; j < n; j++) prefix[j + 1] = prefix[j] + nums[j];
 
         long total = 0;
         int left = 0;

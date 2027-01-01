@@ -24,10 +24,10 @@ Each value must reach the highest value before it. That cost never falls as a su
 ## Traps
 
 - **Adding only the drops between neighbours.** Ask: "You raised the 1 to 5. What must the 3 reach now?" Let them run `chained-raise`.
-- **Dropping a subarray whose cost equals `k`.** At most `k` means equal is fine. Let them run `exact-budget`.
+- **Dropping a subarray whose cost equals the budget.** "At most" means equal is fine. Let them run `exact-budget`.
 - **Taking the window's first value as its highest.** Ask what happens when a larger value comes in later. Let them run `example-2`.
 - **Reading the back of the deque for the highest.** The back is the newest value, the front is the highest. Let them run `descending-tail`.
-- **Counting one subarray for each `right`.** Every start from `left` to `right` counts. Let them run `all-equal-run`.
+- **Counting one subarray for each right end.** Every start from the left end to the right end counts. Let them run `all-equal-run`.
 - **32-bit sums.** In C++ and Java the sums and the answer can pass 2 billion. Let them run `near-equal-large`.
 
 ## Prerequisites

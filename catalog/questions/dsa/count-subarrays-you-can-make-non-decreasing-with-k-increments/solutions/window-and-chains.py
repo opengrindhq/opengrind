@@ -14,8 +14,8 @@ def count_non_decreasing_subarrays(nums, k):
         own = nums[i] * (stop - i)  # nums[i] stays the highest until stop
         chain[i] = own + chain[stop]
     prefix = [0] * (n + 1)
-    for i, value in enumerate(nums):
-        prefix[i + 1] = prefix[i] + value
+    for j, value in enumerate(nums):
+        prefix[j + 1] = prefix[j] + value
 
     total = 0
     left = 0
