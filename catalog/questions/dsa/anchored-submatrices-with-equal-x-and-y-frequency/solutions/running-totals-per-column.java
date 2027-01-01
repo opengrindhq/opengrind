@@ -13,8 +13,10 @@ class Solution {
                 } else if (grid[r][c] == 'Y') {
                     rowDiff--;
                 }
-                diff[c] += rowDiff;
-                xs[c] += rowX;
+                // The rectangle one row up is already worked out. Add this row, from the left edge to column c.
+                int aboveDiff = diff[c], aboveX = xs[c];
+                diff[c] = aboveDiff + rowDiff;
+                xs[c] = aboveX + rowX;
                 if (diff[c] == 0 && xs[c] > 0) total++;
             }
         }
