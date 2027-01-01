@@ -34,7 +34,7 @@ The common mistake is to let a line run on through a piece. The picture below sh
 
 <figure data-figure="passes-through"></figure>
 
-The opposite mistake is to stop at a square that is already marked. A mark is not a piece. In the fourth example, the rook's line to the right would stop at the square the knight marked, and the one after it would be missed. That version returns 20, not 18.
+The opposite mistake is to stop at a square that is already marked. A mark is not a piece. In the fourth example, the knight marks two squares first. The rook's line to the right would stop at one, and a bishop's line at the other. Each then misses a square. That version returns 20, not 18.
 
 ### Cost
 

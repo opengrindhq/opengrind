@@ -18,4 +18,4 @@ Return the number of empty squares where a king would not be attacked by any of 
 
 - `1 <= n <= 1000`
 - The four lists hold at most 1000 pieces in total.
-- Every square is on the board, and no two pieces share a square.
+- Every square is on the board.
