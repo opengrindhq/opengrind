@@ -1,8 +1,10 @@
 You get a list of positive integers, `nums`, and a positive integer `k`.
 
-Put every number in `nums` into one order. Write the decimal form of each number in that order, one after another, to make one long number. The order is good if that long number is divisible by `k`.
+Put all the numbers in some order and write their digits one after another, to make one long number. The order is good if `k` divides that long number.
 
-Return the good order that comes first when two orders are compared one number at a time, as integers. Each number must be used exactly once, even when values repeat. If no order is good, return an empty list.
+<figure data-figure="question"></figure>
+
+Return the good order that comes first when orders are compared one number at a time, as integers. So an order that starts with 2 comes before one that starts with 10. Use each number exactly once, even when values repeat. If no order is good, return an empty list.
 
 ## Constraints
 
