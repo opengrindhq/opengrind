@@ -21,30 +21,31 @@ function criticalBlocks(top, bottom) {
         if (c < n - 1 && isOpen[v + 1]) adj[v].push(v + 1);
     }
     const disc = new Array(total).fill(-1);
-    const low = new Array(total).fill(0);
+    const low = new Array(total).fill(-1);
     const parent = new Array(total).fill(-1);
     const cuts = new Array(total).fill(0);
     const nxt = new Array(total).fill(0);
     const path = [start];
-    disc[start] = 0;
+    disc[start] = low[start] = 0;
     let timer = 1;
+    let reach;  // the low worked out at this step
     while (path.length > 0) {
         const v = path[path.length - 1];
         if (nxt[v] < adj[v].length) {
             const w = adj[v][nxt[v]++];
             if (disc[w] === -1) {
                 parent[w] = v;
-                disc[w] = low[w] = timer++;
+                disc[w] = low[w] = reach = timer++;
                 path.push(w);
             } else if (w !== parent[v]) {
-                low[v] = Math.min(low[v], disc[w]);
+                low[v] = reach = Math.min(low[v], disc[w]);
             }
         } else {
             path.pop();
             const p = parent[v];
             if (p !== -1) {
-                low[p] = Math.min(low[p], low[v]);
                 if (low[v] >= disc[p]) cuts[p]++;
+                low[p] = reach = Math.min(low[p], low[v]);
             }
         }
     }
