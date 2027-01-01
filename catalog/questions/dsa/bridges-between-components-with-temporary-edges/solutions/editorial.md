@@ -42,7 +42,7 @@ We don't know which way to pair them, so try both, `A`–`C` with `B`–`D` and 
 
 <figure data-figure="overlap"></figure>
 
-If the paths share no bridge, swapping ends can't make the total smaller. The saving is then zero or less, and the overlap is 0. The third query shows this. Trying only one pairing fails on `example-4`, where the first query needs the other one.
+If the paths share no bridge, swapping ends can't make the total smaller. The saving is then zero or less, and the overlap is 0. The third query shows this. Trying only one pairing fails on `example-4`: its first query needs one, its second the other.
 
 ### Distances without walking
 
