@@ -6,7 +6,7 @@ The simplest way is to look back. If the same number appears earlier in the row,
 
 We also keep a list of who holds a computer. An arrival joins the list if it has fewer than `k` people. Otherwise we count them as turned away. A departure leaves the list, if it was on it.
 
-The picture below walks the fourth example, with two computers. The shaded numbers are the ones each visit is checked against.
+The picture below walks the fourth example, with two computers. The shaded numbers are the ones each visit is checked against, and an earlier match turns orange.
 
 <figure data-figure="look-back"></figure>
 

@@ -22,8 +22,8 @@ Only a person who took a computer gives one back. So a departure must check who 
 
 - **Freeing a computer at every departure.** Ask: "Did this person ever have one?" Let them run `trap-departure-of-turned`.
 - **Using only the group of computer holders to tell arrivals from departures.** A person who was turned away isn't in it, so their departure looks like a second arrival. Let them run `turned-away-then-free`.
-- **Adding a turned-away person to the group of holders.** The group grows past `k`, and its size stops being the busy count. Let them run `freed-then-reused`.
-- **Never freeing anything.** Taking the number of people minus `k` ignores computers that come free. Let them run `example-2`.
+- **Adding a turned-away person to the group of holders.** The group grows larger than the number of computers, and its size stops being the busy count. Let them run `freed-then-reused`.
+- **Never freeing anything.** Taking the number of people minus the number of computers ignores computers that come free. Let them run `example-2`.
 
 ## Prerequisites
 
