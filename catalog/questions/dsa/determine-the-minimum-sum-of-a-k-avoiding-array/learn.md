@@ -21,7 +21,7 @@ Each number clashes with only one other number, `k - x`. Keep the smaller of the
 
 ## Traps
 
-- **Skipping half of k.** Ask: "How many 3s does the set hold?" Let them run `trap-even-half`.
+- **Skipping half of k.** Ask: "How many 3s does the set hold?" Let them run `trap-even-half-long`.
 - **Skipping k itself.** Ask which positive number could be added to k to give k. Let them run `trap-small-k`.
 - **Taking all numbers up to half of k when fewer are needed.** Let them run `example-3`, where n is 1 and half of k is 25.
 - **Stopping after visiting n numbers.** Skipped numbers don't count. Let them run `example-4`.
