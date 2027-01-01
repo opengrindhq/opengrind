@@ -12,15 +12,19 @@ function countRisingQuadruplets(nums) {
   }
   let total = 0;
   for (let k = 0; k < n; k++) {
-    const v = nums[k];
+    const third = nums[k];
     if (k >= 1) {
-      for (let u = 0; u < v; u++) above[u]--;
+      // Position k is no longer after the third position, so its value leaves the counts.
+      for (let u = 0; u < third; u++) above[u]--;
     }
     if (k < 2) continue;
     let smallerBefore = 0;
     for (let j = 0; j < k; j++) {
-      if (nums[j] > v) {
-        total += smallerBefore * above[nums[j]];
+      const second = nums[j];
+      if (second > third) {
+        const biggerAfter = above[second];
+        const groups = smallerBefore * biggerAfter;
+        total += groups;
       } else {
         smallerBefore++;
       }

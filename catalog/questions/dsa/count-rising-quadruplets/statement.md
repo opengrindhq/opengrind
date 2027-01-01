@@ -1,8 +1,10 @@
-You are given a permutation `nums` of the integers from 1 to n, where n is the length of the array. Every value appears exactly once.
+You are given an array `nums` that holds every integer from 1 to n exactly once, where n is its length.
 
-Positions start at 0. Count the groups of four positions `i`, `j`, `k`, `l` with `i < j < k < l` that satisfy `nums[i] < nums[k] < nums[j] < nums[l]`.
+Choose four positions `i`, `j`, `k`, `l` with `i < j < k < l`. They form a group when `nums[i] < nums[k] < nums[j] < nums[l]`: the values go low, high, middle, highest.
 
-Return the number of such groups.
+<figure data-figure="question"></figure>
+
+Return the number of groups, or 0 if there are none. Two groups are different when at least one position differs. Positions start at 0.
 
 ## Constraints
 
