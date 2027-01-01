@@ -24,8 +24,8 @@ Two paths that reach the same cell with the same total have the same futures. So
 - **Adding up the whole last strip.** Ask: "Does a path that collects 7 count when the target is 8?" Let them run `trap-exact`.
 - **Leaving out the first cell's coins.** Starting the first cell at total 0 makes every total too small. Let them run `one-cell-hit`.
 - **Keeping only which totals are possible, not how many paths reach each.** Ask what happens when two paths meet with the same total. Let them run `example-2`.
-- **Putting totals above `k` in the last box.** A path past the target would count as a hit. Let them run `one-cell-miss`.
-- **Treating a path as finished when it reaches `k`.** Cells with no coins may still lie ahead, with choices between them. Let them run `zero-grid`.
+- **Putting totals above the target in the last box.** A path past the target would count as a hit. Let them run `one-cell-miss`.
+- **Treating a path as finished when it reaches the target.** Cells with no coins may still lie ahead, with choices between them. Let them run `zero-grid`.
 
 ## Prerequisites
 
