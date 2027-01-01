@@ -1,10 +1,13 @@
-You get two strings `s` and `t`. Each letter appears at most once in `s`, and `t` has the same letters as `s`, in any order.
+You get two strings, `s` and `t`. No letter appears twice in `s`, and `t` has the same letters as `s`, in any order.
 
-For each letter, find its position in `s` and its position in `t`. Positions start at 0. Take the gap between the two positions as a whole number with no minus sign. Add up the gaps for all letters and return the total.
+Each letter has one position in `s` and one position in `t`. Positions start at 0. The letter's gap is how far apart its two positions are, so it is never negative. A letter at the same position in both strings has a gap of 0.
+
+<figure data-figure="question"></figure>
+
+Add up the gaps of all the letters and return the total.
 
 ## Constraints
 
 - `1 <= s.length <= 26`
-- Each letter occurs at most once in `s`.
+- `s` contains only lowercase English letters, each at most once.
 - `t` is a rearrangement of `s`.
-- `s` contains only lowercase English letters.
