@@ -21,7 +21,7 @@ As the index moves right, its reach moves right too. So a key position that is t
 ## Traps
 
 - **Marking only the indices after a key.** Ask: "Can a key to the right of an index make it count?" Let them run `left-side-missed`.
-- **Leaving out a key exactly `k` away.** Ask whether the rule says "less than `k`" or "at most `k`". Let them run `exact-distance-only`.
+- **Leaving out a key exactly at the limit.** Ask whether the rule says "less than k" or "at most k". Let them run `exact-distance-only`.
 - **Listing an index twice.** This happens when each key adds its whole reach to the answer. Ask what two keys close together do. Let them run `overlapping-keys`.
 - **Reading past the last key position.** Ask what is left to read once every key is too far left. Let them run `key-at-start`.
 - **Using only the first key.** Let them run `two-far-keys`.
