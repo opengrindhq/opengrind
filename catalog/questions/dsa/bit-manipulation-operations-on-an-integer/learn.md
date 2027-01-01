@@ -21,7 +21,7 @@ Bit masks: build a number with a 1 only at the position you care about, then let
 
 ## Traps
 
-- **Returning `n >> i` for the check.** Ask what sits to the left of bit `i` after the shift. Let them run `high-bits-trap`.
+- **Returning `n >> i` for the check.** Ask what sits to the left of the chosen bit after the shift. Let them run `high-bits-trap`.
 - **Returning `n & mask` for the check.** Ask what that gives when bit 2 is set. Let them run `example-2`, which gives 4 in place of 1.
 - **Clearing with XOR.** Ask what happens when the bit is already 0. Let them run `low-zero-bit`.
 - **Setting by adding the bit's value.** Ask what happens when the bit is already 1. Let them run `high-bits-trap`.

@@ -31,7 +31,7 @@ In the second example the bit is 1. Now setting changes nothing, and clearing an
 
 ### Traps
 
-`n & mask` is the value of the bit, such as 4. It isn't 1 unless `i` is 0. Return 1 when it is not zero. Shifting right, `n >> i`, has a similar problem, since the higher bits are still there. On `high-bits-trap`, `n = 6` and `i = 1`, it gives 3. `(n >> i) & 1` keeps just the one bit.
+When bit `i` is set, `n & mask` is what the bit is worth, such as 4, not 1. So return 1 whenever it is not zero. Shifting right, `n >> i`, has a similar problem, since the higher bits are still there. On `high-bits-trap`, `n = 6` and `i = 1`, it gives 3. `(n >> i) & 1` keeps just the one bit.
 
 XOR can't stand in for clearing. On `low-zero-bit`, `n = 6` and `i = 0`, the bit is already 0, so XOR turns it on and gives 7. The answer is 6.
 
@@ -45,4 +45,4 @@ Taking 1 away from a number turns its lowest 1 into 0 and the 0s to its right in
 
 ### Cost
 
-The first four answers take a fixed number of operations, so they are O(1) here, where `n` fits in one machine integer. The count takes O(k) time, where `k` is the number of set bits, at most 30. Only a few integers are stored, so the space is O(1).
+The first four answers take a fixed number of operations, so they are O(1) here, where `n` fits in one machine integer. The count takes O(k) time, where `k` is the number of set bits, at most 29 for these inputs. Only a few integers are stored, so the space is O(1).
