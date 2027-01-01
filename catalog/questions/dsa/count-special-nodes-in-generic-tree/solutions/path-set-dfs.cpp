@@ -27,7 +27,8 @@ public:
             int item = stack.back();
             stack.pop_back();
             if (item < 0) {
-                path.erase(values[~item]);
+                int node = ~item;
+                path.erase(values[node]);
                 continue;
             }
             int v = values[item];

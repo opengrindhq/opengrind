@@ -22,7 +22,8 @@ def count_special_nodes(encoding: list[int]) -> int:
     while stack:
         item = stack.pop()
         if item < 0:
-            path.discard(values[~item])
+            node = ~item
+            path.discard(values[node])
             continue
         v = values[item]
         if v in path:

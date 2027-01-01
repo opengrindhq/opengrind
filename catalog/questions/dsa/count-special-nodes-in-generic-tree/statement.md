@@ -1,13 +1,18 @@
-You are given a generic tree of integers. Every node can have any number of children, and each value is an integer.
+You are given a tree of integers as one list, `encoding`. A node can have any number of children.
 
-The tree comes as one list of integers, `encoding`, in level order: the order you get by visiting the root, then its children, then their children, and so on, with each level read left to right. The list starts with the root's value. Then, for each node in that same order, it gives the node's number of children, followed by that node's children's values.
+A node is **special** when the path from the root down to it holds no value twice. The path includes the root and the node itself. Return how many nodes are special.
 
-A node is special when every value on the path from the root down to it, including the root and the node itself, is different from every other value on that path.
+The list describes the tree like this:
 
-Return how many nodes in the tree are special.
+- It starts with the root's value.
+- Then it takes the nodes level by level from the root, each level from left to right. For each node it gives the number of children, followed by the children's values from left to right.
+
+The picture below shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= number of nodes <= 10^5`
-- `-10^9 <= value <= 10^9`
-- `encoding` always describes one valid tree, so its length is twice the number of nodes
+- The tree has at least 1 and at most 100,000 nodes.
+- Each value is an integer from -10^9 to 10^9. Values can repeat.
+- `encoding` always describes one valid tree. Its length is twice the number of nodes.

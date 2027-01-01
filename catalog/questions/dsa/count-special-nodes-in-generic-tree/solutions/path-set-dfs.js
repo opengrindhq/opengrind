@@ -20,7 +20,8 @@ function countSpecialNodes(encoding) {
     while (stack.length > 0) {
         const item = stack.pop();
         if (item < 0) {
-            path.delete(values[~item]);
+            const node = ~item;
+            path.delete(values[node]);
             continue;
         }
         const v = values[item];
