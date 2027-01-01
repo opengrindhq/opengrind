@@ -10,7 +10,8 @@ function minOperations(s, letters, k) {
         }
         let best = 0;
         for (const c of allowed) best = Math.max(best, count.get(c) || 0);
-        total += size - best;
+        const changes = size - best;
+        total += changes;
     }
     return total;
 }

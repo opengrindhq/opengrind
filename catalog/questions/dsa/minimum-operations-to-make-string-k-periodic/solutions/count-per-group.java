@@ -13,7 +13,8 @@ class Solution {
             int best = 0;
             for (int c = 0; c < 26; c++)
                 if (allowed[c]) best = Math.max(best, count[c]);
-            total += size - best;
+            int changes = size - best;
+            total += changes;
         }
         return total;
     }
