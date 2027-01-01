@@ -4,13 +4,21 @@
  */
 function minimumRightShifts(nums) {
     const n = nums.length;
-    // Positions where a value is bigger than the one after it, wrapping from the last value to the first.
-    const breaks = [];
+    let drops = 0;
+    let at = n - 1;
     for (let i = 0; i < n; i++) {
-        if (nums[i] > nums[(i + 1) % n]) breaks.push(i);
+        // After the last value comes the first one: the row is read as a ring.
+        const j = (i + 1) % n;
+        const value = nums[i];
+        const after = nums[j];
+        if (value > after) {
+            drops++;
+            at = i;
+        }
     }
-    if (breaks.length === 0) return 0;
-    if (breaks.length > 1) return -1;
-    // The smallest value sits right after the single break and must travel to index 0.
-    return n - 1 - breaks[0];
+    if (drops > 1) {
+        return -1;
+    }
+    // The values after the drop must all come round to the front, one for each shift.
+    return n - 1 - at;
 }

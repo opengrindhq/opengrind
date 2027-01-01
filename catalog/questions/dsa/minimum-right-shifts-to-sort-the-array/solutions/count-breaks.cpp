@@ -4,15 +4,23 @@ using namespace std;
 class Solution {
 public:
     int minimumRightShifts(vector<int>& nums) {
-        int n = nums.size();
-        // Positions where a value is bigger than the one after it, wrapping from the last value to the first.
-        vector<int> breaks;
+        int n = (int)nums.size();
+        int drops = 0;
+        int at = n - 1;
         for (int i = 0; i < n; i++) {
-            if (nums[i] > nums[(i + 1) % n]) breaks.push_back(i);
+            // After the last value comes the first one: the row is read as a ring.
+            int j = (i + 1) % n;
+            int value = nums[i];
+            int after = nums[j];
+            if (value > after) {
+                drops++;
+                at = i;
+            }
         }
-        if (breaks.empty()) return 0;
-        if (breaks.size() > 1) return -1;
-        // The smallest value sits right after the single break and must travel to index 0.
-        return n - 1 - breaks[0];
+        if (drops > 1) {
+            return -1;
+        }
+        // The values after the drop must all come round to the front, one for each shift.
+        return n - 1 - at;
     }
 };
