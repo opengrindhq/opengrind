@@ -9,13 +9,14 @@ function countIsolatedLetters(grid) {
             for (let dr = 0; dr < 3; dr++)
                 for (let dc = 0; dc < 3; dc++)
                     key += grid[r + dr][c + dc];
-            if (!(key in letters)) continue;
-            let alone = true;
+            const letter = key in letters ? letters[key] : -1;
+            if (letter < 0) continue;
+            const touching = [];  // the 1s beside the block, at most 12
             for (const [dr, dc] of border) {
                 const x = r + dr, y = c + dc;
-                if (x >= 0 && x < m && y >= 0 && y < n && grid[x][y] === 1) alone = false;
+                if (x >= 0 && x < m && y >= 0 && y < n && grid[x][y] === 1) touching.push([x, y]);
             }
-            if (alone) counts[letters[key]]++;
+            if (touching.length === 0) counts[letter]++;
         }
     }
     return counts;

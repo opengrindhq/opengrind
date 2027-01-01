@@ -1,4 +1,5 @@
 #include <string>
+#include <utility>
 #include <vector>
 using namespace std;
 
@@ -19,12 +20,12 @@ public:
                 for (int k = 0; k < 3; k++)
                     if (letters[k] == key) letter = k;
                 if (letter < 0) continue;
-                bool alone = true;
+                vector<pair<int, int>> touching;  // the 1s beside the block, at most 12
                 for (auto &d : border) {
                     int x = r + d[0], y = c + d[1];
-                    if (x >= 0 && x < m && y >= 0 && y < n && grid[x][y] == 1) alone = false;
+                    if (x >= 0 && x < m && y >= 0 && y < n && grid[x][y] == 1) touching.push_back({x, y});
                 }
-                if (alone) counts[letter]++;
+                if (touching.empty()) counts[letter]++;
             }
         }
         return counts;
