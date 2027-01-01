@@ -1,12 +1,18 @@
-Two integer arrays, `nums1` and `nums2`, each hold `n` entries, and a positive integer `k` is also given.
+You are given two integer arrays of the same length, `nums1` and `nums2`, and a positive integer `k`.
 
-Work through the positions one at a time. For position `i`, gather the `nums2` values sitting at positions whose `nums1` entry is strictly below `nums1[i]`. Pick no more than `k` of those values, aiming for the biggest total possible. Store that total as `answer[i]`, using `0` when there are no such values.
+Answer every position `i` on its own:
 
-Return `answer`.
+- Look at every position `j` where `nums1[j]` is strictly less than `nums1[i]`. Equal values don't count.
+- From the `nums2` values at those positions, choose at most `k` with the largest possible sum.
+- `answer[i]` is that sum, or `0` when no position qualifies.
+
+<figure data-figure="question"></figure>
+
+Return `answer`, in the order of the original positions.
 
 ## Constraints
 
 - `n == nums1.length == nums2.length`
 - `1 <= n <= 10^5`
 - `1 <= nums1[i], nums2[i] <= 10^6`
-- `1 <= k <= n`
+- `1 <= k <= 10^5`
