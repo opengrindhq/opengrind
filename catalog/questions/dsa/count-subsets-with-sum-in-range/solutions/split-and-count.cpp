@@ -11,7 +11,11 @@ public:
         sort(right.begin(), right.end());
         long long total = 0;
         for (long long s : left) {
-            total += upper_bound(right.begin(), right.end(), high - s) - lower_bound(right.begin(), right.end(), low - s);
+            long long least = low - s, most = high - s;
+            auto first = lower_bound(right.begin(), right.end(), least);
+            auto past = upper_bound(right.begin(), right.end(), most);
+            long long matches = past - first;
+            total += matches;
         }
         return (int)total;
     }
