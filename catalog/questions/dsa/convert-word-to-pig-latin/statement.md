@@ -1,14 +1,15 @@
-Given a word, convert it to Pig Latin, preserving case, punctuation, and spacing, and return the converted string.
+Convert a word to Pig Latin and return the new string.
 
-The input is one word, possibly with spaces or punctuation before or after it.
+The input is one word. Spaces or punctuation may stand before and after its letters.
 
-The rules:
+- If the first letter is a vowel, add "way" after the last letter.
+- Otherwise, move the letters in front of the first vowel to the end, in the same order. Then add "ay". If there is no vowel, every letter moves, so the letters keep their order.
 
-- If the word starts with a vowel (a, e, i, o or u, in either case), add "way" to the end.
-- Otherwise, move the letters in front of the first vowel to the end, then add "ay". If there is no vowel, move every letter to the end and add "ay".
-- Y is not a vowel.
-- Letters keep their own case when they move. The ending is always lowercase.
-- Spaces and punctuation before the first letter and after the last letter stay where they are.
+The vowels are a, e, i, o and u, small or capital. Y is not a vowel.
+
+Each letter keeps its own case when it moves. The ending is always lowercase. Spaces and punctuation stay outside the letters, where they were.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

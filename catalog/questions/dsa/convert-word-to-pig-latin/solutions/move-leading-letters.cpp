@@ -11,8 +11,15 @@ public:
         while (end > start && !isalpha((unsigned char)word[end - 1])) end--;
         string core = word.substr(start, end - start);
         int i = 0;
-        while (i < (int)core.size() && string("aeiou").find((char)tolower((unsigned char)core[i])) == string::npos) i++;
+        while (i < (int)core.size()) {
+            char letter = core[i];
+            if (string("aeiou").find((char)tolower((unsigned char)letter)) != string::npos) break;
+            i++;
+        }
         string suffix = i == 0 ? "way" : "ay";
-        return word.substr(0, start) + core.substr(i) + core.substr(0, i) + suffix + word.substr(end);
+        string front = core.substr(0, i);
+        string rest = core.substr(i);
+        string answer = word.substr(0, start) + rest + front + suffix + word.substr(end);
+        return answer;
     }
 };
