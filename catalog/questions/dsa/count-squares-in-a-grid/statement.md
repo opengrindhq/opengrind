@@ -1,6 +1,10 @@
-You are given several test cases. Each one is a grid of `N` rows and `M` columns of unit cells. For each grid, count every square that can be drawn with its sides along the cell edges. Squares of every size count, from one cell up to the largest that fits.
+You are given several grids. Each one is `[N, M]`: a grid of `N` rows and `M` columns of unit cells.
 
-Return one answer per test case, in the same order, each taken modulo `1000000007`.
+For each grid, count the squares that can be drawn with their sides along the cell edges. Squares of every size count, from a single cell up to the largest that fits. Two squares of the same size in different places are different squares.
+
+<figure data-figure="question"></figure>
+
+Return one count for each grid, in the same order, each taken modulo `1000000007`.
 
 ## Constraints
 
