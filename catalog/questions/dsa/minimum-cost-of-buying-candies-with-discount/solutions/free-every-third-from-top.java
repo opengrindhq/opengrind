@@ -5,9 +5,11 @@ class Solution {
         int n = ordered.length;
         int total = 0;
         for (int i = 0; i < n; i++) {
-            // Position from the top of the sorted list: every third one, counting from the top, is free.
-            if ((n - 1 - i) % 3 != 2) {
-                total += ordered[i];
+            int price = ordered[i];
+            // The sort is lowest first, so count from the other end.
+            int spot = (n - 1 - i) % 3;  // its place in the deal: 0 and 1 are paid for, 2 is free
+            if (spot != 2) {
+                total += price;
             }
         }
         return total;

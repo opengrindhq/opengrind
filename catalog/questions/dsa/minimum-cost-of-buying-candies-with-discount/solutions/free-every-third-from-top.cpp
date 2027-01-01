@@ -10,8 +10,10 @@ public:
         sort(ordered.begin(), ordered.end(), greater<int>());
         int total = 0;
         for (int i = 0; i < (int)ordered.size(); i++) {
-            if (i % 3 != 2) {
-                total += ordered[i];
+            int price = ordered[i];
+            int spot = i % 3;  // its place in the deal: 0 and 1 are paid for, 2 is free
+            if (spot != 2) {
+                total += price;
             }
         }
         return total;
