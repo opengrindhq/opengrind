@@ -28,7 +28,8 @@ def construct_grid_layout(n, edges):
 
     corner = next(v for v in range(n) if len(adj[v]) == 2)
     dist_a = bfs(corner)
-    total = max(dist_a) + 2                                # rows + columns
+    farthest = max(dist_a)                                 # (rows - 1) + (columns - 1)
+    total = farthest + 2                                   # rows + columns
     diff = int(round((total * total - 4 * n) ** 0.5))      # columns - rows
     cols = (total + diff) // 2
     rows = n // cols
@@ -37,6 +38,7 @@ def construct_grid_layout(n, edges):
     dist_b = bfs(other)
     grid = [[0] * cols for _ in range(rows)]
     for v in range(n):
-        j = (dist_a[v] - dist_b[v] + cols - 1) // 2
-        grid[dist_a[v] - j][j] = v
+        col = (dist_a[v] - dist_b[v] + cols - 1) // 2
+        row = dist_a[v] - col
+        grid[row][col] = v
     return grid

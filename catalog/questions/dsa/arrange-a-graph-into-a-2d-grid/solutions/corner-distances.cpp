@@ -66,8 +66,9 @@ public:
         vector<int> distB = bfs(other);
         vector<vector<int>> grid(rows, vector<int>(cols, 0));
         for (int v = 0; v < n; v++) {
-            int j = (distA[v] - distB[v] + cols - 1) / 2;
-            grid[distA[v] - j][j] = v;
+            int col = (distA[v] - distB[v] + cols - 1) / 2;
+            int row = distA[v] - col;
+            grid[row][col] = v;
         }
         return grid;
     }

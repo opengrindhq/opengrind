@@ -47,8 +47,9 @@ function constructGridLayout(n, edges) {
     const distB = bfs(other);
     const grid = Array.from({ length: rows }, () => new Array(cols).fill(0));
     for (let v = 0; v < n; v++) {
-        const j = (distA[v] - distB[v] + cols - 1) / 2;
-        grid[distA[v] - j][j] = v;
+        const col = (distA[v] - distB[v] + cols - 1) / 2;
+        const row = distA[v] - col;
+        grid[row][col] = v;
     }
     return grid;
 }
