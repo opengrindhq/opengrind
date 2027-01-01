@@ -1,20 +1,20 @@
 class Solution {
     public int[] checkoutConversionPermille(int[] sessionIds, int[] steps, int flowLength) {
         List<Set<Integer>> seen = new ArrayList<>();
-        for (int s = 0; s < flowLength; s++) {
+        for (int step = 0; step < flowLength; step++) {
             seen.add(new HashSet<>());
         }
         for (int i = 0; i < steps.length; i++) {
-            seen.get(steps[i]).add(sessionIds[i]);
+            int session = sessionIds[i], step = steps[i];
+            // A set keeps one copy, so a repeat changes nothing.
+            seen.get(step).add(session);
         }
-        int[] counts = new int[flowLength];
-        for (int s = 0; s < flowLength; s++) {
-            counts[s] = seen.get(s).size();
+        int[] rates = new int[flowLength - 1];
+        for (int step = 0; step + 1 < flowLength; step++) {
+            int here = seen.get(step).size();
+            int following = seen.get(step + 1).size();
+            rates[step] = here == 0 ? 0 : 1000 * following / here;
         }
-        int[] result = new int[flowLength - 1];
-        for (int i = 0; i + 1 < flowLength; i++) {
-            result[i] = counts[i] == 0 ? 0 : 1000 * counts[i + 1] / counts[i];
-        }
-        return result;
+        return rates;
     }
 }

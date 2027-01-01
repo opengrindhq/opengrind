@@ -7,12 +7,16 @@
 function checkoutConversionPermille(sessionIds, steps, flowLength) {
     const seen = Array.from({ length: flowLength }, () => new Set());
     for (let i = 0; i < steps.length; i++) {
-        seen[steps[i]].add(sessionIds[i]);
+        const session = sessionIds[i];
+        const step = steps[i];
+        // A set keeps one copy, so a repeat changes nothing.
+        seen[step].add(session);
     }
-    const counts = seen.map(s => s.size);
-    const result = [];
-    for (let i = 0; i + 1 < flowLength; i++) {
-        result.push(counts[i] === 0 ? 0 : Math.floor(1000 * counts[i + 1] / counts[i]));
+    const rates = [];
+    for (let step = 0; step + 1 < flowLength; step++) {
+        const here = seen[step].size;
+        const following = seen[step + 1].size;
+        rates.push(here === 0 ? 0 : Math.floor(1000 * following / here));
     }
-    return result;
+    return rates;
 }
