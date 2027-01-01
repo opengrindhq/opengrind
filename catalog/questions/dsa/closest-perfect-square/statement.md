@@ -1,8 +1,10 @@
-You get a list of positive whole numbers. For each number `N`, find the perfect square closest to `N`, and how far that square is from `N`.
+You get a list of positive whole numbers. For each number, find the closest perfect square and how far away it is.
 
-A perfect square is a whole number multiplied by itself, such as 1, 4, 9 and 16. For any positive whole number there is exactly one closest perfect square, so the answer is always unique.
+A perfect square is a whole number multiplied by itself, such as 1, 4, 9 and 16. No number in the list is exactly halfway between two perfect squares, so there is always one closest square. A number that is a perfect square is its own closest square, at distance 0.
 
-Return one pair per input number, in the same order. The first value of each pair is the closest perfect square, and the second is its distance from `N`.
+<figure data-figure="question"></figure>
+
+Return one pair for each number, in the order given: the closest perfect square, then its distance from the number. A distance is never negative.
 
 ## Constraints
 
