@@ -39,15 +39,17 @@ function placedCoins(edges, cost) {
         top[v] = ranked.slice(-3);
     }
     const coins = [];
-    for (let v = 0; v < n; v++) {
-        if (size[v] < 3) {
+    for (let u = 0; u < n; u++) {
+        if (size[u] < 3) {
             coins.push(1);
             continue;
         }
-        const hi = top[v];
-        const lo = low[v];
-        const productTop = cost[hi[0]] * cost[hi[1]] * cost[hi[2]];
-        const productMixed = cost[hi[2]] * cost[lo[0]] * cost[lo[1]];
+        const hi = top[u];
+        const lo = low[u];
+        const [third, second, largest] = hi.map((x) => cost[x]);
+        const [smallest, nextSmallest] = lo.map((x) => cost[x]);
+        const productTop = largest * second * third;
+        const productMixed = largest * smallest * nextSmallest;
         coins.push(Math.max(0, productTop, productMixed));
     }
     return coins;

@@ -31,13 +31,15 @@ def placed_coins(edges: list[list[int]], cost: list[int]) -> list[int]:
         low[v] = ranked[:2]
         top[v] = ranked[-3:]
     coins = []
-    for v in range(n):
-        if size[v] < 3:
+    for u in range(n):
+        if size[u] < 3:
             coins.append(1)
             continue
-        hi = top[v]
-        lo = low[v]
-        product_top = cost[hi[0]] * cost[hi[1]] * cost[hi[2]]
-        product_mixed = cost[hi[2]] * cost[lo[0]] * cost[lo[1]]
+        hi = top[u]
+        lo = low[u]
+        third, second, largest = cost[hi[0]], cost[hi[1]], cost[hi[2]]
+        smallest, next_smallest = cost[lo[0]], cost[lo[1]]
+        product_top = largest * second * third
+        product_mixed = largest * smallest * next_smallest
         coins.append(max(product_top, product_mixed, 0))
     return coins
