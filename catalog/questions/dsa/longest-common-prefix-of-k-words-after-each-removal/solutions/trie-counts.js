@@ -36,16 +36,18 @@ function longestCommonPrefix(words, k) {
     }
 
     return paths.map((path) => {
-        let result = 0;
+        let onPath = 0; // the longest prefix still shared by k words on the removed word's path
+        let offPath = 0; // the longest one in the branches that leave the path
         for (let t = 0; t < path.length; t++) {
             const node = path[t];
-            if (count[node] >= k + 1) result = Math.max(result, depth[node]);
+            const left = count[node] - 1; // the removed word no longer passes through this node
+            if (left >= k) onPath = Math.max(onPath, depth[node]);
             const following = t + 1 < path.length ? path[t + 1] : -1;
             for (let slot = 0; slot < 26; slot++) {
                 const child = next[node][slot];
-                if (child !== -1 && child !== following) result = Math.max(result, best[child]);
+                if (child !== -1 && child !== following) offPath = Math.max(offPath, best[child]);
             }
         }
-        return result;
+        return Math.max(onPath, offPath);
     });
 }
