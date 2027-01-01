@@ -1,20 +1,16 @@
 def max_median(lows: list[int], highs: list[int], budget: int) -> int:
-    n = len(lows)
-    need = (n + 1) // 2
+    need = (len(lows) + 1) // 2
     base = sum(lows)
-
-    def feasible(v: int) -> bool:
-        # Students who can reach v, with the largest lows (cheapest to raise) first.
-        eligible = sorted((lows[i] for i in range(n) if highs[i] >= v), reverse=True)
-        if len(eligible) < need:
-            return False
-        extra = sum(max(0, v - low) for low in eligible[:need])
-        return base + extra <= budget
-
     lo, hi = 1, max(highs)
     while lo < hi:
         mid = (lo + hi + 1) // 2
-        if feasible(mid):
+        # Only students whose range reaches mid can be lifted to it, largest lows first.
+        reach = sorted((low for low, high in zip(lows, highs) if high >= mid), reverse=True)
+        count = len(reach)
+        picked = reach[:need]
+        lift = sum(max(0, mid - low) for low in picked)
+        total = base + lift
+        if count >= need and total <= budget:
             lo = mid
         else:
             hi = mid - 1

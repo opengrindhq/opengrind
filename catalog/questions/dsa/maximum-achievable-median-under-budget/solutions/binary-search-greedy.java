@@ -8,20 +8,18 @@ class Solution {
         for (int high : highs) hi = Math.max(hi, high);
         while (lo < hi) {
             int mid = (lo + hi + 1) / 2;
-            if (feasible(lows, highs, need, base, budget, mid)) lo = mid;
+            List<Integer> reach = new ArrayList<>();
+            for (int i = 0; i < n; i++)
+                if (highs[i] >= mid) reach.add(lows[i]);
+            reach.sort(Collections.reverseOrder());
+            int count = reach.size();
+            int picked = Math.min(need, count);
+            long lift = 0;
+            for (int i = 0; i < picked; i++) lift += Math.max(0, mid - reach.get(i));
+            long total = base + lift;
+            if (count >= need && total <= budget) lo = mid;
             else hi = mid - 1;
         }
         return lo;
-    }
-
-    private boolean feasible(int[] lows, int[] highs, int need, long base, int budget, int v) {
-        List<Integer> eligible = new ArrayList<>();
-        for (int i = 0; i < lows.length; i++)
-            if (highs[i] >= v) eligible.add(lows[i]);
-        if (eligible.size() < need) return false;
-        eligible.sort(Collections.reverseOrder());
-        long extra = 0;
-        for (int i = 0; i < need; i++) extra += Math.max(0, v - eligible.get(i));
-        return base + extra <= budget;
     }
 }

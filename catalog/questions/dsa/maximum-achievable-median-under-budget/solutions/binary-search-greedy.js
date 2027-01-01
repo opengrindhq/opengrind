@@ -8,20 +8,19 @@ function maxMedian(lows, highs, budget) {
     const n = lows.length;
     const need = Math.floor((n + 1) / 2);
     const base = lows.reduce((a, b) => a + b, 0);
-    const feasible = (v) => {
-        const eligible = [];
-        for (let i = 0; i < n; i++) if (highs[i] >= v) eligible.push(lows[i]);
-        if (eligible.length < need) return false;
-        eligible.sort((a, b) => b - a);
-        let extra = 0;
-        for (let i = 0; i < need; i++) extra += Math.max(0, v - eligible[i]);
-        return base + extra <= budget;
-    };
     let lo = 1;
     let hi = highs.reduce((a, b) => Math.max(a, b), 0);
     while (lo < hi) {
         const mid = Math.floor((lo + hi + 1) / 2);
-        if (feasible(mid)) lo = mid;
+        const reach = [];
+        for (let i = 0; i < n; i++) if (highs[i] >= mid) reach.push(lows[i]);
+        reach.sort((a, b) => b - a);
+        const count = reach.length;
+        const picked = reach.slice(0, need);
+        let lift = 0;
+        for (const low of picked) lift += Math.max(0, mid - low);
+        const total = base + lift;
+        if (count >= need && total <= budget) lo = mid;
         else hi = mid - 1;
     }
     return lo;

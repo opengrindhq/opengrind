@@ -9,20 +9,19 @@ public:
         int n = lows.size();
         int need = (n + 1) / 2;
         long long base = accumulate(lows.begin(), lows.end(), 0LL);
-        auto feasible = [&](int v) {
-            vector<int> eligible;
-            for (int i = 0; i < n; i++)
-                if (highs[i] >= v) eligible.push_back(lows[i]);
-            if ((int)eligible.size() < need) return false;
-            sort(eligible.rbegin(), eligible.rend());
-            long long extra = 0;
-            for (int i = 0; i < need; i++) extra += max(0, v - eligible[i]);
-            return base + extra <= budget;
-        };
         int lo = 1, hi = *max_element(highs.begin(), highs.end());
         while (lo < hi) {
             int mid = (lo + hi + 1) / 2;
-            if (feasible(mid)) lo = mid;
+            vector<int> reach;
+            for (int i = 0; i < n; i++)
+                if (highs[i] >= mid) reach.push_back(lows[i]);
+            sort(reach.rbegin(), reach.rend());
+            int count = reach.size();
+            int picked = min(need, count);
+            long long lift = 0;
+            for (int i = 0; i < picked; i++) lift += max(0, mid - reach[i]);
+            long long total = base + lift;
+            if (count >= need && total <= budget) lo = mid;
             else hi = mid - 1;
         }
         return lo;
