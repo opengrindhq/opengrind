@@ -21,7 +21,7 @@ The first digit fixes the last one, so only the middle digits are open. Those ca
 
 ## Traps
 
-- **Taking away the count up to `low`.** That removes `low` itself. Let them run `single-eleven`.
+- **Taking away the count up to low.** That removes low itself. Let them run `single-eleven`.
 - **Forgetting the limit itself.** When every digit matches, one more number fits. Let them run `example-4`, where 3523 is lost.
 - **Not checking the last digit against the limit.** Up to 10, the number 11 must not be counted. Let them run `single-ten`.
 - **Leaving out one-digit numbers.** Their first and last digit are the same digit. Let them run `example-3`.
