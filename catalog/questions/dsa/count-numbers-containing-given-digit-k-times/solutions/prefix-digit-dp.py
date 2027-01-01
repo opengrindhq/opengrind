@@ -1,27 +1,32 @@
 def count_digit_times(low, high, digit, times):
-    def count_upto(n):
-        s = str(n)
+    def count_up_to(limit):
+        s = str(limit)
         memo = {}
 
-        def go(pos, seen, tight, started):
-            if seen > times:
+        # How many ways the places from pos on can finish a matching number.
+        # used: copies of digit so far. begun: a non-zero digit has appeared.
+        # tight: the digits so far are still the same as limit's.
+        def go(pos, used, begun, tight):
+            if used > times:
                 return 0
             if pos == len(s):
-                return 1 if started and seen == times else 0
-            key = (pos, seen, tight, started)
-            if key in memo:
-                return memo[key]
-            limit = int(s[pos]) if tight else 9
-            total = 0
-            for d in range(limit + 1):
-                next_tight = tight and d == limit
-                if not started and d == 0:
-                    total += go(pos + 1, seen, next_tight, False)
-                else:
-                    total += go(pos + 1, seen + int(d == digit), next_tight, True)
-            memo[key] = total
-            return total
+                return int(begun and used == times)
+            key = (pos, used, begun, tight)
+            known = key in memo
+            if known:
+                ways = memo[key]
+                return ways
+            top = int(s[pos]) if tight else 9
+            # A 0 before the number has begun is not one of its digits, so it is never a copy.
+            ways = sum(
+                go(pos + 1, used + int(d == digit and (begun or d > 0)), begun or d > 0, tight and d == top)
+                for d in range(top + 1)
+            )
+            memo[key] = ways
+            return ways
 
-        return go(0, 0, True, False)
+        return go(0, 0, False, True)
 
-    return count_upto(high) - count_upto(low - 1)
+    up_to_high = count_up_to(high)
+    below_low = count_up_to(low - 1)
+    return up_to_high - below_low

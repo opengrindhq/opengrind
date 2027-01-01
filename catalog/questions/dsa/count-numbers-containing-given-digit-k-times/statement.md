@@ -1,6 +1,8 @@
-Given four integers `low`, `high`, `digit` and `times`, return how many whole numbers `n` with `low <= n <= high` have the decimal digit `digit` appearing exactly `times` times in them.
+Given four integers `low`, `high`, `digit` and `times`, count the integers from `low` to `high`, both included, whose decimal form contains `digit` exactly `times` times. Return that count, or 0 if no number qualifies.
 
-Write each number the usual way, with no leading zeros. So 7 has no zero digit, and 100 has two zero digits.
+Numbers are written the usual way, with no zeros in front. So 7 contains no 0, and 100 contains two.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
