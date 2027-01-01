@@ -8,23 +8,28 @@ public:
         int cols = cost[0].size();
         int size = 1 << cols;
         const int INF = 1000000000;
+        // best[mask]: least total so far, with every second-group point in mask linked (others may be too)
         vector<int> best(size, INF);
         best[0] = 0;
         for (const auto& row : cost) {
-            int cheapest = *min_element(row.begin(), row.end());
+            // linked[mask]: the same, once this first-group point has a link of its own
             vector<int> linked(size, INF);
             for (int j = 0; j < cols; j++) {
-                int bit = 1 << j;
                 for (int mask = 0; mask < size; mask++) {
-                    if (mask & bit) continue;
                     int start = min(best[mask], linked[mask]);
-                    if (start >= INF) continue;
-                    if (start + row[j] < linked[mask | bit]) linked[mask | bit] = start + row[j];
+                    if ((mask >> j & 1) || start == INF) continue;
+                    int into = mask | 1 << j;
+                    int total = start + row[j];
+                    linked[into] = min(linked[into], total);
                 }
             }
+            // a point that adds no new link to the mask still pays for its cheapest link
+            int price = *min_element(row.begin(), row.end());
             for (int mask = 0; mask < size; mask++) {
-                best[mask] = min(best[mask] + cheapest, linked[mask]);
+                if (best[mask] == INF) continue;
+                linked[mask] = min(linked[mask], best[mask] + price);
             }
+            best = linked;
         }
         return best[size - 1];
     }
