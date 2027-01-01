@@ -10,5 +10,6 @@ function countLargestGroup(n) {
         sizes[total]++;
     }
     const largest = Math.max(...sizes);
-    return sizes.filter((size) => size === largest).length;
+    const count = sizes.filter((size) => size === largest).length;
+    return count;
 }
