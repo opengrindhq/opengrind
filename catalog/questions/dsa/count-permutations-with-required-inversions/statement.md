@@ -1,10 +1,12 @@
-Two inputs arrive: a whole number `n`, and a 2D array of pairs, `requirements`, in which each pair is `[end_i, cnt_i]`.
+You are given an integer `n` and a list of pairs, `requirements`. Each pair is `[end_i, cnt_i]`.
 
-An inversion in a sequence is a pair of positions `i < j` where the value at `i` is larger than the value at `j`.
+An inversion is a pair of positions `i < j` where the value at `i` is larger than the value at `j`.
 
-Count the permutations `perm` of the numbers `0` to `n - 1` that satisfy every requirement at once. A requirement `[end_i, cnt_i]` is satisfied when the first `end_i + 1` values of `perm` contain exactly `cnt_i` inversions among themselves.
+Count the permutations of the numbers `0` to `n - 1` that meet every requirement. A permutation meets `[end_i, cnt_i]` when its values from position `0` to position `end_i` have exactly `cnt_i` inversions among them.
 
-Return the count modulo `10^9 + 7`.
+<figure data-figure="question"></figure>
+
+Return the count modulo `10^9 + 7`. If no permutation meets every requirement, return `0`.
 
 ## Constraints
 
