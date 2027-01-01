@@ -1,15 +1,17 @@
 class Solution {
     public String alternatingCase(String s) {
-        StringBuilder sb = new StringBuilder();
-        int count = 0;
-        for (char c : s.toCharArray()) {
-            if (Character.isLetter(c)) {
-                sb.append(count % 2 == 0 ? Character.toLowerCase(c) : Character.toUpperCase(c));
+        StringBuilder out = new StringBuilder();
+        int count = 0;  // letters passed so far
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (Character.isLetter(ch)) {
+                int turn = count % 2;  // 0: lowercase, 1: uppercase
+                out.append(turn == 0 ? Character.toLowerCase(ch) : Character.toUpperCase(ch));
                 count++;
             } else {
-                sb.append(c);
+                out.append(ch);
             }
         }
-        return sb.toString();
+        return out.toString();
     }
 }
