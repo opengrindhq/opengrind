@@ -24,7 +24,6 @@ An XOR is below a bound exactly when, at the first digit where the two differ, t
 
 - **Forgetting to add one to the upper bound.** Ask whether a pair with XOR exactly equal to the upper end is nice. Let them run `trap-exact-high`.
 - **Counting each pair of groups twice.** Ask how often the loop meets groups 11 and 01. Let them run `example-1`.
-- **Pairing a number with itself.** Ask how many pairs a group of one number has. Let them run `min-pair-in-range`.
 - **Counting at a digit where the bound has a 0.** Ask whether an XOR can drop below the bound there. Let them run `example-2`.
 
 ## Prerequisites
