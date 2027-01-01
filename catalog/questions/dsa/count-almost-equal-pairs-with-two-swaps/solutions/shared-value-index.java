@@ -1,35 +1,38 @@
 class Solution {
     public int countAlmostEqualPairs(int[] nums) {
+        int width = Integer.toString(Arrays.stream(nums).max().getAsInt()).length();
         Map<Integer, Integer> seen = new HashMap<>();
-        Map<Integer, List<Integer>> holders = new HashMap<>();
+        Map<Integer, Set<Integer>> holders = new HashMap<>();
         long count = 0;
         for (int x : nums) {
-            Set<Integer> reachable = reach(x);
+            Set<Integer> reachable = reach(x, width);
             Set<Integer> earlier = new HashSet<>();
             for (int z : reachable) {
-                List<Integer> list = holders.get(z);
-                if (list != null) earlier.addAll(list);
+                if (holders.containsKey(z)) earlier.addAll(holders.get(z));
             }
-            for (int v : earlier) count += seen.get(v);
+            long found = 0;
+            for (int v : earlier) found += seen.get(v);
+            count += found;
             seen.merge(x, 1, Integer::sum);
-            for (int z : reachable) holders.computeIfAbsent(z, key -> new ArrayList<>()).add(x);
+            for (int z : reachable) holders.computeIfAbsent(z, key -> new HashSet<>()).add(x);
         }
         return (int) count;
     }
 
-    private static Set<Integer> reach(int x) {
-        String s = Integer.toString(x);
-        Set<Integer> out = new HashSet<>();
-        out.add(x);
-        for (int i = 0; i < s.length(); i++) {
-            for (int j = i + 1; j < s.length(); j++) {
-                char[] t = s.toCharArray();
-                char tmp = t[i];
-                t[i] = t[j];
-                t[j] = tmp;
-                out.add(Integer.parseInt(new String(t)));
+    private static Set<Integer> reach(int x, int width) {
+        String digits = Integer.toString(x);
+        digits = "0".repeat(width - digits.length()) + digits;
+        Set<Integer> values = new HashSet<>();
+        values.add(x);
+        for (int a = 0; a < digits.length(); a++) {
+            for (int b = a + 1; b < digits.length(); b++) {
+                char[] swapped = digits.toCharArray();
+                char tmp = swapped[a];
+                swapped[a] = swapped[b];
+                swapped[b] = tmp;
+                values.add(Integer.parseInt(new String(swapped)));
             }
         }
-        return out;
+        return values;
     }
 }
