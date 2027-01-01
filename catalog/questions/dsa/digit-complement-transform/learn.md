@@ -22,7 +22,7 @@ Each digit changes on its own and keeps its place. So the answer is the sum of e
 
 - **Building the answer backwards.** Multiplying the total by ten puts the last digit in front. Ask: "Which digit went in first, and where is it now?" Let them run `two-digits`.
 - **Returning the joined text.** The zero at the front stays. Ask what 90 should give. Let them run `example-2`.
-- **Subtracting from a fixed number of nines.** 999999999 − n is right only when `n` has nine digits. Ask how many nines 1234 needs. Let them run `example-1`.
+- **Subtracting from a fixed number of nines.** 999999999 − n is right only when n has nine digits. Ask how many nines 1234 needs. Let them run `example-1`.
 
 ## Prerequisites
 
