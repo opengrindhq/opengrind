@@ -1,8 +1,10 @@
-You are given an array of integers `nums`. Pick some of its elements, keeping their original order, to form a list `sub`.
+You are given a list of positive integers `nums`. Keep some of them, in their original order, and drop the rest.
 
-Call `sub` good when all of its neighbouring pairs have sums of the same parity. That means the sum of `sub[0]` and `sub[1]`, the sum of `sub[1]` and `sub[2]`, and so on, all leave the same remainder when divided by 2. A list with only two numbers is always good, because it has one pair.
+The kept list is good when the sums of its neighbours are all even, or all odd. Neighbours are two numbers next to each other in the kept list, even if other numbers stood between them in `nums`.
 
-Find the largest number of elements that a good list taken from `nums` can have.
+Return the largest number of elements a good list can have. Numbers may repeat. Any two numbers make a good list, because they have only one sum.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
