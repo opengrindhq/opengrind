@@ -43,7 +43,7 @@ The sizes run from 1 to `s`, so no size loses more rows or columns than the grid
 
 With both sides at a billion, the sum is near `3 × 10^26`. That is too big for 64 bits. In C++ and Java, take the modulo after each product.
 
-Two steps then need care. Dividing by 6 after a modulo gives a wrong number, so multiply by `166666668` instead. It undoes a multiplication by 6 under this modulo, because `6 × 166666668` leaves remainder 1. And a subtraction can go below zero, so add the modulo before the last remainder. The test `max-square` catches both mistakes.
+Two steps then need care. Dividing by 6 after a modulo gives a wrong number, so multiply by `166666668` instead. It undoes a multiplication by 6 under this modulo, because `6 × 166666668` leaves remainder 1. And a subtraction can go below zero, so add the modulo before the last remainder. The test `max-square` catches the first mistake, and `random-sizes` the second.
 
 Python and JavaScript's `BigInt` hold the full value, so one modulo at the end is enough.
 
