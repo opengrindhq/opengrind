@@ -22,7 +22,7 @@ OR never removes a 1. So every number we pick must end in 0, which means it is e
 
 - **Accepting a single even number.** Ask what it would be picked with. Let them run `lone-even-trap`.
 - **Combining the whole list.** Ask whether every number has to be picked. Let them run `mixed-evens`.
-- **Pairing a number with itself.** Starting the second loop at `i` uses one position twice. Let them run `even-and-odd-pair`.
+- **Pairing a number with itself.** Starting the second loop at the first number's own position uses one position twice. Let them run `even-and-odd-pair`.
 - **Counting different values.** Putting the numbers in a set loses equal ones. Let them run `example-3`.
 
 ## Prerequisites
