@@ -3,7 +3,8 @@ def even_odd_bit(n):
     odd = 0
     position = 0
     while n > 0:
-        if n & 1:
+        bit = n & 1
+        if bit == 1:
             if position % 2 == 0:
                 even += 1
             else:
