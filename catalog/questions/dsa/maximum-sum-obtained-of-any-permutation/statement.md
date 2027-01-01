@@ -1,6 +1,12 @@
-You have a list `nums` of `n` whole numbers, and a list `requests` of index ranges. Request `i` is `[start, end]`. It asks for the sum of the values at positions `start` through `end`, with both ends included, once the numbers are arranged.
+You have a list `nums` of `n` whole numbers, and a list `requests` of ranges of positions. Each request is a pair `[start, end]`. Its sum is the sum of the values at positions `start` through `end`, with both ends included. Positions are counted from 0.
 
-Before the requests are read, you may put the numbers of `nums` into any order you like. Return the largest total of all the requests together, over every arrangement. The total can be very large, so return it modulo `10^9 + 7`.
+You may first put the numbers of `nums` in any order you like. The same order is used for every request.
+
+Find the largest total that all the request sums can add up to. The total can be very large, so return it modulo `10^9 + 7`.
+
+A number may appear more than once in `nums`, and so may a request in `requests`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
