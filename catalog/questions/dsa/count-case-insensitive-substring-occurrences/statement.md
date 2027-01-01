@@ -1,6 +1,10 @@
-Given a string `parent` and a string `sub`, return how many times `sub` occurs in `parent`. Letter case is ignored, so `A` and `a` match each other.
+Given two strings, `parent` and `sub`, return how many times `sub` occurs in `parent`. Ignore letter case: `A` and `a` match each other. Digits and spaces match only themselves.
 
-Matches may overlap. For example, `aa` occurs twice in `aaa`, starting at positions 0 and 1.
+Occurrences may overlap, and each one counts. For example, `aa` occurs twice in `aaa`, at positions 0 and 1.
+
+<figure data-figure="question"></figure>
+
+If `sub` doesn't occur, or is longer than `parent`, return 0.
 
 ## Constraints
 
