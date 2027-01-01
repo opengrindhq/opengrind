@@ -1,35 +1,40 @@
 class Solution {
-    private static Map<String, Long> sideCounts(String side) {
-        Map<String, Long> counts = new HashMap<>();
-        for (String molecule : side.split("[+]", -1)) {
+    // Adds the atoms of every molecule on one side to that side's totals.
+    private static void addSide(String[] molecules, Map<String, Long> totals) {
+        for (String molecule : molecules) {
             int i = 0;
             long coefficient = 0;
             while (i < molecule.length() && Character.isDigit(molecule.charAt(i))) {
                 coefficient = coefficient * 10 + (molecule.charAt(i) - '0');
                 i++;
             }
-            if (coefficient == 0) coefficient = 1;
+            if (coefficient == 0) coefficient = 1;  // no number in front means one molecule
             while (i < molecule.length()) {
-                StringBuilder element = new StringBuilder();
-                element.append(molecule.charAt(i++));
-                while (i < molecule.length() && Character.isLowerCase(molecule.charAt(i))) {
-                    element.append(molecule.charAt(i++));
-                }
+                int start = i;
+                i++;
+                while (i < molecule.length() && Character.isLowerCase(molecule.charAt(i))) i++;
+                String element = molecule.substring(start, i);
                 long count = 0;
                 while (i < molecule.length() && Character.isDigit(molecule.charAt(i))) {
                     count = count * 10 + (molecule.charAt(i) - '0');
                     i++;
                 }
-                if (count == 0) count = 1;
-                counts.merge(element.toString(), coefficient * count, Long::sum);
+                if (count == 0) count = 1;  // no number after the name means one atom
+                long atoms = coefficient * count;
+                totals.merge(element, atoms, Long::sum);
             }
         }
-        return counts;
     }
 
     public boolean isBalanced(String equation) {
         String compact = equation.replace(" ", "");
         int eq = compact.indexOf('=');
-        return sideCounts(compact.substring(0, eq)).equals(sideCounts(compact.substring(eq + 1)));
+        String[] leftMolecules = compact.substring(0, eq).split("[+]", -1);
+        String[] rightMolecules = compact.substring(eq + 1).split("[+]", -1);
+        Map<String, Long> leftTotals = new HashMap<>();
+        Map<String, Long> rightTotals = new HashMap<>();
+        addSide(leftMolecules, leftTotals);
+        addSide(rightMolecules, rightTotals);
+        return leftTotals.equals(rightTotals);
     }
 }
