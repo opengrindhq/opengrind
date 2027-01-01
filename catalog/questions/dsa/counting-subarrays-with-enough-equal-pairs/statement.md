@@ -1,8 +1,12 @@
 You are given an array `nums` of positive integers and an integer `k`.
 
-Two positions `i < j` form an equal pair when `nums[i] == nums[j]`. A subarray is good when it contains at least `k` equal pairs, counting only pairs whose two positions both lie inside the subarray. A subarray is a contiguous, non-empty part of the array.
+An equal pair is two different positions that hold the same value. They don't have to be next to each other. Three copies of a value make three equal pairs, since any two of them form one.
 
-Return the number of good subarrays. The answer can be larger than a 32-bit integer.
+A subarray is one or more neighboring values, taken in order. The whole array is a subarray too. A subarray is good when it contains at least `k` equal pairs. A pair counts only when both of its positions are inside the subarray.
+
+<figure data-figure="question"></figure>
+
+Return the number of good subarrays. Count by position: subarrays that start or end at different places count separately, even when their values match. The answer can be larger than a 32-bit integer. If no subarray is good, return 0.
 
 ## Constraints
 
