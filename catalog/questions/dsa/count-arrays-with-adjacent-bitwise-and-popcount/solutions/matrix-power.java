@@ -3,28 +3,37 @@ class Solution {
 
     public int countGreatArrays(int n, int m, int k) {
         int size = m + 1;
-        long[][] c = new long[size + 1][size + 1];
-        for (int i = 0; i <= size; i++) {
-            c[i][0] = 1;
-            for (int j = 1; j <= i; j++) c[i][j] = (c[i - 1][j - 1] + c[i - 1][j]) % MOD;
+        // Pascal's triangle: choose[a][b] is the number of ways to pick b of a places.
+        long[][] choose = new long[size][size];
+        for (int a = 0; a < size; a++) {
+            choose[a][0] = 1;
+            for (int b = 1; b <= a; b++) choose[a][b] = choose[a - 1][b - 1] + choose[a - 1][b];
         }
-        long[][] base = new long[size][size];
+        // paths[r][q]: ways to go from one given value with r ones to any value with q ones, `jump` places away.
+        // For a jump of 1 these are its partners: share k ones, and put the other q - k where it has a 0.
+        long[][] paths = new long[size][size];
         for (int r = 0; r < size; r++)
-            for (int q = 0; q < size; q++)
-                base[r][q] = binom(c, r, k) * binom(c, m - r, q - k) % MOD;
-        long[] ways = new long[size];
-        Arrays.fill(ways, 1L);
-        for (int steps = n - 1; steps > 0; steps >>= 1) {
-            if ((steps & 1) == 1) ways = matVec(base, ways, size);
-            base = matMul(base, base, size);
-        }
-        long ans = 0;
-        for (int p = 0; p < size; p++) ans = (ans + binom(c, m, p) * ways[p]) % MOD;
-        return (int) ans;
-    }
+            for (int q = k; q < size; q++)
+                paths[r][q] = choose[r][k] * choose[m - r][q - k] % MOD;
+        long[] values = choose[m]; // how many values have r ones
 
-    private static long binom(long[][] c, int a, int b) {
-        return (b < 0 || b > a) ? 0 : c[a][b];
+        long[] ways = new long[size]; // good arrays of this length that end at one given value with r ones
+        Arrays.fill(ways, 1L);
+        int length = 1;
+        int jump = 1;
+        while (length < n) {
+            int left = n - length;
+            if ((left & jump) != 0) { // this jump is one of the powers of two that add up to n - 1
+                ways = matVec(paths, ways, size);
+                length += jump;
+            }
+            paths = matMul(paths, paths, size);
+            jump *= 2;
+        }
+
+        long answer = 0;
+        for (int r = 0; r < size; r++) answer = (answer + values[r] * ways[r]) % MOD;
+        return (int) answer;
     }
 
     private static long[][] matMul(long[][] a, long[][] b, int size) {
