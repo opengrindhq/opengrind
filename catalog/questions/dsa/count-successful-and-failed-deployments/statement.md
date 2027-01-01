@@ -1,10 +1,14 @@
 You get a list of deployment results. Each entry is the text of one record, and the text should be JSON.
 
-An entry is successful if it is a JSON object whose only member is "status" with the string value "success". An entry is failed if its only member is "status" with the string value "failed". Every other entry is invalid. That includes text that is not JSON, JSON that is not an object, objects with other members or other status values, and empty text.
+- An entry is **successful** if it is a JSON object whose only member is `"status"` with the value `"success"`.
+- An entry is **failed** if it is a JSON object whose only member is `"status"` with the value `"failed"`.
+- Every other entry is **invalid**. That includes empty text, text that is not JSON, and objects with other members, a repeated `"status"` or another value.
 
-Spaces, tabs and line breaks are allowed around JSON tokens, and the colon may or may not have spaces around it. Values are case-sensitive. The key and the value are compared as written in the text, so an escape sequence such as `\u0065` in place of a letter makes the entry invalid.
+Spaces, tabs and line breaks may come before, after and between the JSON tokens (the braces, the colon and the quoted words). Upper and lower case matter. The key and the value are compared as written in the text, so an escape sequence such as `\u0065` in place of a letter makes the entry invalid.
 
-Return the three counts as a list: successful, failed, invalid, in that order. The three counts always add up to the number of entries.
+Return three counts as a list, in this order: successful, failed, invalid.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 - `1 <= entries.length <= 10^5`
