@@ -18,7 +18,10 @@ public:
             }
             lastSeen[v] = end;
             int earliest = *min_element(lastSeen.begin(), lastSeen.end());
-            if (earliest >= 0) total += earliest - runStart + 1;
+            if (earliest >= 0) {
+                int starts = earliest - runStart + 1;
+                total += starts;
+            }
         }
         return total;
     }
