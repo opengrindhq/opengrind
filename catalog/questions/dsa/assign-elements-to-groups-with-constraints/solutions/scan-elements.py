@@ -1,10 +1,10 @@
 def assign_elements(groups: list[int], elements: list[int]) -> list[int]:
-    out = []
-    for g in groups:
-        pick = -1
+    # out[i]: -1 until an element fits group i
+    out = [-1] * len(groups)
+    for i, g in enumerate(groups):
         for j, e in enumerate(elements):
-            if g % e == 0:
-                pick = j
+            rest = g % e
+            if rest == 0:
+                out[i] = j
                 break
-        out.append(pick)
     return out

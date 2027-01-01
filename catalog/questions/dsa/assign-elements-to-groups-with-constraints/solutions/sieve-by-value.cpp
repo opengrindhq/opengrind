@@ -6,15 +6,20 @@ class Solution {
 public:
     vector<int> assignElements(vector<int>& groups, vector<int>& elements) {
         int limit = *max_element(groups.begin(), groups.end());
+        // inf is one past the last index, so it means "no element"
         int inf = (int)elements.size();
-        vector<int> first(limit + 1, inf), best(limit + 1, inf);
+        // first[v]: the smallest index of an element with value v
+        vector<int> first(limit + 1, inf);
+        // best[s]: the smallest index of an element that divides group size s
+        vector<int> best(limit + 1, inf);
         for (int j = 0; j < (int)elements.size(); j++) {
             int e = elements[j];
             if (e <= limit && first[e] == inf) first[e] = j;
         }
         for (int d = 1; d <= limit; d++) {
-            if (first[d] == inf) continue;
-            for (int s = d; s <= limit; s += d) best[s] = min(best[s], first[d]);
+            int index = first[d];
+            if (index == inf) continue;
+            for (int s = d; s <= limit; s += d) best[s] = min(best[s], index);
         }
         vector<int> out;
         out.reserve(groups.size());
