@@ -27,27 +27,32 @@ class Solution {
             long[] fact = new long[n + 1];
             long[] inv = new long[n + 1];
             fact[0] = 1;
-            for (int i = 1; i <= n; i++) fact[i] = fact[i - 1] * i % MOD;
+            for (int j = 1; j <= n; j++) fact[j] = fact[j - 1] * j % MOD;
             inv[n] = powMod(fact[n], MOD - 2);
-            for (int i = n; i >= 1; i--) inv[i - 1] = inv[i] * i % MOD;
+            for (int j = n; j >= 1; j--) inv[j - 1] = inv[j] * j % MOD;
             ways[0] = 1;
-            for (int m = 1; m <= n; m++) {
-                long c = (m - 1 < r) ? 0 : fact[m - 1] * inv[r] % MOD * inv[m - 1 - r] % MOD;
-                ways[m] = ((2 * ways[m - 1] - c) % MOD + MOD) % MOD;
+            for (int m = 1; m <= n - 2; m++) {
+                // Each old pick leaves the new element out or takes it, but a pick of r is full.
+                long old = ways[m - 1];
+                long full = (m - 1 < r) ? 0 : fact[m - 1] * inv[r] % MOD * inv[m - 1 - r] % MOD;
+                ways[m] = ((2 * old - full) % MOD + MOD) % MOD;
             }
         }
 
         long running = 0;
-        for (int m = 0; m < n; m++) {
+        for (int m = 0; m < n - 1; m++) {
             running = (running + ways[m]) % MOD;
             prefix[m] = running;
         }
 
         long total = 0;
         for (int i = 0; i < n; i++) {
-            long after = (n - 2 - i >= 0) ? prefix[n - 2 - i] : 0;
-            long before = (i - 1 >= 0) ? prefix[i - 1] : 0;
-            total = (total + 2 * a[i] % MOD + a[i] * after % MOD + a[i] * before % MOD) % MOD;
+            long value = a[i];
+            long asSmallest = (n - 2 - i >= 0) ? prefix[n - 2 - i] : 0;
+            long asLargest = (i - 1 >= 0) ? prefix[i - 1] : 0;
+            // Alone, it is both the smallest and the largest, so it counts twice.
+            long added = value * ((2 + asSmallest + asLargest) % MOD) % MOD;
+            total = (total + added) % MOD;
         }
         return (int) total;
     }
