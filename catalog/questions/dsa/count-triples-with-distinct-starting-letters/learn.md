@@ -23,7 +23,7 @@ Names with the same first letter are interchangeable. So three letters make as m
 
 - **Reading the first letter of an empty name.** Ask what the first letter of an empty name is. Let them run `empty-name-trap`.
 - **Looking for the letters anywhere in a name.** Only the first letter matters. Let them run `letters-not-first`, where no triple counts.
-- **Letting two of the letters be the same.** Inner loops that start at `i` and `j`, not one past them, multiply a count by itself. Let them run `same-letter`.
+- **Letting two of the letters be the same.** Inner loops that start at the letter already chosen, not one past it, multiply a count by itself. Let them run `same-letter`.
 - **A total too small for the answer.** In C++ or Java a 32-bit total overflows. Let them run `max-balanced`, where the answer is 80 billion.
 
 ## Prerequisites
