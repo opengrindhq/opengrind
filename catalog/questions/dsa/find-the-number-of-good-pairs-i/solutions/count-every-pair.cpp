@@ -7,7 +7,9 @@ public:
         int count = 0;
         for (int a : nums1) {
             for (int b : nums2) {
-                if (a % (b * k) == 0) {
+                int divisor = b * k;
+                int remainder = a % divisor;
+                if (remainder == 0) {
                     count++;
                 }
             }
