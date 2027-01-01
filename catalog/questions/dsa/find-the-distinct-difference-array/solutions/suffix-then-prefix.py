@@ -10,5 +10,8 @@ def distinct_difference_array(nums: list[int]) -> list[int]:
     prefix = set()
     for i in range(n):
         prefix.add(nums[i])
-        diff.append(len(prefix) - suffix[i + 1])
+        left = len(prefix)
+        right = suffix[i + 1]
+        entry = left - right
+        diff.append(entry)
     return diff

@@ -16,7 +16,10 @@ public:
         unordered_set<int> prefix;
         for (int i = 0; i < n; i++) {
             prefix.insert(nums[i]);
-            diff[i] = (int)prefix.size() - suffix[i + 1];
+            int left = prefix.size();
+            int right = suffix[i + 1];
+            int entry = left - right;
+            diff[i] = entry;
         }
         return diff;
     }

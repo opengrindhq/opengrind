@@ -10,7 +10,10 @@ function distinctDifferenceArray(nums) {
   const prefix = new Set();
   for (let i = 0; i < n; i++) {
     prefix.add(nums[i]);
-    diff.push(prefix.size - suffix[i + 1]);
+    const left = prefix.size;
+    const right = suffix[i + 1];
+    const entry = left - right;
+    diff.push(entry);
   }
   return diff;
 }

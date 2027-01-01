@@ -11,7 +11,10 @@ class Solution {
         Set<Integer> prefix = new HashSet<>();
         for (int i = 0; i < n; i++) {
             prefix.add(nums[i]);
-            diff[i] = prefix.size() - suffix[i + 1];
+            int left = prefix.size();
+            int right = suffix[i + 1];
+            int entry = left - right;
+            diff[i] = entry;
         }
         return diff;
     }
