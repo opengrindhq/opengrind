@@ -1,59 +1,61 @@
-from collections import deque
+from math import inf
 
 FOREVER = 10 ** 9
-UNREACHED = 2 * 10 ** 9
 
 
 def maximum_minutes(grid: list[list[int]]) -> int:
     rows, cols = len(grid), len(grid[0])
+    safehouse = (rows - 1, cols - 1)
 
-    # fire[r][c]: the minute the fire reaches the cell if it starts now.
-    fire = [[UNREACHED] * cols for _ in range(rows)]
-    queue = deque()
-    for r in range(rows):
-        for c in range(cols):
-            if grid[r][c] == 1:
-                fire[r][c] = 0
-                queue.append((r, c))
-    while queue:
-        r, c = queue.popleft()
-        for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
-            if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] != 2 and fire[nr][nc] == UNREACHED:
-                fire[nr][nc] = fire[r][c] + 1
-                queue.append((nr, nc))
+    # fire[r][c]: the minute the fire reaches the cell if it starts now; inf if it never does.
+    fire = [[0 if cell == 1 else inf for cell in row] for row in grid]
+    burning = {(r, c) for r in range(rows) for c in range(cols) if grid[r][c] == 1}
+    minute = 0
+    while burning:
+        minute += 1
+        # The cells beside a burning one that are not walls and have no fire time yet.
+        burning = {
+            (nr, nc)
+            for r, c in burning
+            for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1))
+            if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] != 2 and fire[nr][nc] == inf
+        }
+        for r, c in burning:
+            fire[r][c] = minute
 
-    def can_wait(wait: int) -> bool:
-        # Walk from the start after waiting `wait` minutes. Entering a cell at minute t is fine only if
-        # the fire gets there later; the safehouse may be reached in the same minute the fire arrives.
+    def walk(wait: int) -> list[list[int | None]]:
+        # Wait, then walk. Returns the minute you arrive at each cell, or None where you don't get in time.
+        arrive = [[None] * cols for _ in range(rows)]
         if wait >= fire[0][0]:
-            return False
-        steps = [[-1] * cols for _ in range(rows)]
-        steps[0][0] = 0
-        queue = deque([(0, 0)])
-        while queue:
-            r, c = queue.popleft()
-            for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
-                if not (0 <= nr < rows and 0 <= nc < cols) or grid[nr][nc] == 2 or steps[nr][nc] != -1:
-                    continue
-                arrive = wait + steps[r][c] + 1
-                if (nr, nc) == (rows - 1, cols - 1):
-                    if arrive <= fire[nr][nc]:
-                        return True
-                elif arrive < fire[nr][nc]:
-                    steps[nr][nc] = steps[r][c] + 1
-                    queue.append((nr, nc))
-        return False
+            return arrive  # the fire reached the start while you waited
+        arrive[0][0] = minute = wait
+        front = {(0, 0)}
+        while front and safehouse not in front:
+            minute += 1
+            # The new cells you get to before the fire, or together with it at the safehouse.
+            front = {
+                (nr, nc)
+                for r, c in front
+                for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1))
+                if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] != 2 and arrive[nr][nc] is None
+                and (minute < fire[nr][nc] or (nr, nc) == safehouse and minute == fire[nr][nc])
+            }
+            for r, c in front:
+                arrive[r][c] = minute
+        return arrive
 
-    if not can_wait(0):
+    arrive = walk(0)
+    if arrive[rows - 1][cols - 1] is None:
         return -1
-    if can_wait(FOREVER):
+    if walk(FOREVER)[rows - 1][cols - 1] is not None:
         return FOREVER
-    # Any wait of rows * cols minutes or more is no safer than waiting forever, which already failed.
+    # Waiting rows * cols minutes outlasts every fire time, so it fails just as waiting forever does.
     low, high = 0, rows * cols
     while high - low > 1:
         middle = (low + high) // 2
-        if can_wait(middle):
-            low = middle
+        arrive = walk(middle)
+        if arrive[rows - 1][cols - 1] is not None:
+            low = middle  # every shorter wait works too
         else:
-            high = middle
+            high = middle  # every longer wait fails too
     return low
