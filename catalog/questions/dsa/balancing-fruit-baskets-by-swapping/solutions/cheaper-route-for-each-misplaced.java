@@ -9,13 +9,16 @@ class Solution {
             if (d % 2 != 0) return -1;
             for (int t = 0; t < Math.abs(d) / 2; t++) misplaced.add(entry.getKey());
         }
-        if (misplaced.isEmpty()) return 0;
         long cheapest = Math.min(Arrays.stream(basket1).min().getAsInt(), Arrays.stream(basket2).min().getAsInt());
+        long detour = 2 * cheapest;
         Collections.sort(misplaced);
-        long cost = 0;
-        for (int i = 0; i < misplaced.size() / 2; i++) {
-            cost += Math.min(misplaced.get(i), 2 * cheapest);
+        // Every swap settles two misplaced fruits, so only the cheaper half is ever paid for.
+        int swaps = misplaced.size() / 2;
+        long total = 0;
+        for (int i = 0; i < swaps; i++) {
+            long price = Math.min(misplaced.get(i), detour);
+            total += price;
         }
-        return cost;
+        return total;
     }
 }

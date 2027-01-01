@@ -9,9 +9,13 @@ def min_cost(basket1: list[int], basket2: list[int]) -> int:
         if diff % 2:
             return -1
         misplaced += [cost] * (abs(diff) // 2)
-    if not misplaced:
-        return 0
     cheapest = min(min(basket1), min(basket2))
+    detour = 2 * cheapest
     misplaced.sort()
-    # Every swap moves two misplaced fruits, one from each side, so the cheaper half is what gets paid for.
-    return sum(min(cost, 2 * cheapest) for cost in misplaced[: len(misplaced) // 2])
+    # Every swap settles two misplaced fruits, so only the cheaper half is ever paid for.
+    swaps = len(misplaced) // 2
+    total = 0
+    for i in range(swaps):
+        price = min(misplaced[i], detour)
+        total += price
+    return total

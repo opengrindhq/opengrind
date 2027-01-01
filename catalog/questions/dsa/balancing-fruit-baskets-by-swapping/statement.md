@@ -1,8 +1,12 @@
-Two baskets each hold `n` fruits. Fruit `i` in basket 1 costs `basket1[i]`, and fruit `j` in basket 2 costs `basket2[j]`. Two baskets count as equal when, after sorting each one by cost, they hold exactly the same costs.
+Two baskets each hold `n` fruits. `basket1` and `basket2` list what each fruit costs.
 
-You may swap any fruit in basket 1 with any fruit in basket 2, as many times as you like. A swap costs the smaller of the two fruit costs.
+In one swap, you choose one fruit from each basket and exchange them. The swap costs the smaller of their two costs. You may make as many swaps as you like, or none.
 
-Return the least total cost that makes the two baskets equal, or `-1` if it cannot be done.
+The baskets are equal when they hold the same costs, each the same number of times. Order doesn't matter.
+
+<figure data-figure="question"></figure>
+
+Return the least total cost that makes the two baskets equal, or `-1` if it can't be done.
 
 ## Constraints
 
