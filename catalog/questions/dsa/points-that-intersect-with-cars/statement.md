@@ -1,6 +1,8 @@
-Some cars are parked along a number line. Car `i` occupies every integer point from `nums[i][0]` to `nums[i][1]`, and both of those end points are included.
+Some cars are parked along a number line. Each `nums[i] = [start, end]` is one car. It covers every integer point from `start` to `end`, both ends included.
 
-A point is covered when at least one car occupies it. Return how many integer points are covered by at least one car.
+The cars come in any order, and they can overlap. Return how many integer points are covered by at least one car.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
