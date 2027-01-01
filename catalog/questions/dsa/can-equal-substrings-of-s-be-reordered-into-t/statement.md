@@ -1,8 +1,10 @@
-You get two strings, `s` and `t`, of the same length, and an integer `k`. The two strings use the same letters, each the same number of times, and `k` divides their length.
+You get two strings, `s` and `t`, of the same length, and an integer `k` that divides this length. Both strings use the same letters, each the same number of times.
 
-Cut `s` into `k` pieces of equal length, from left to right. You may then reorder these pieces in any order and join them back together. Can the joined result be exactly `t`?
+Cut `s` from left to right into `k` pieces of equal length. You may put the pieces in any order, but you can't change the letters inside a piece. Every piece is used exactly once.
 
-Return `true` if so, otherwise `false`.
+<figure data-figure="question"></figure>
+
+Return `true` if the pieces can be joined to spell exactly `t`. Otherwise return `false`.
 
 ## Constraints
 
