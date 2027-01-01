@@ -1,12 +1,13 @@
 class Solution {
     public long beautifulSubstrings(String s, int k) {
-        // The smallest r with r * r a multiple of k: a vowel count is a multiple of k's root exactly when its square is.
+        // The smallest number whose square is a multiple of k. v * v is a multiple of k exactly when v is a multiple of it.
         long root = 1;
         while (root * root % k != 0) root++;
         int n = s.length();
+        // One number holds the balance and the remainder. Adding n keeps the balance from going below zero.
         HashMap<Long, Long> seen = new HashMap<>();
-        seen.put((long) n * root, 1L);
-        long vowels = 0, balance = 0, total = 0;
+        seen.put(n * root, 1L);
+        long vowels = 0, balance = 0, count = 0;
         for (char ch : s.toCharArray()) {
             if ("aeiou".indexOf(ch) >= 0) {
                 vowels++;
@@ -14,11 +15,12 @@ class Solution {
             } else {
                 balance--;
             }
-            long key = (balance + n) * root + vowels % root;
-            long before = seen.getOrDefault(key, 0L);
-            total += before;
-            seen.put(key, before + 1);
+            long remainder = vowels % root;
+            long key = (balance + n) * root + remainder;
+            long found = seen.getOrDefault(key, 0L);
+            count += found;
+            seen.put(key, found + 1);
         }
-        return total;
+        return count;
     }
 }
