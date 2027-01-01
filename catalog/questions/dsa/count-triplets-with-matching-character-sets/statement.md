@@ -1,8 +1,15 @@
-Given a string `s` of lowercase English letters, count the triples `(i, j, k)` with `i <= j < k` such that the substring `s[i..j]` and the substring `s[j+1..k]` contain the same set of distinct letters.
+You are given a string `s` of lowercase English letters. A triple `(i, j, k)` with `i <= j < k` picks two pieces of `s` that touch:
 
-Indices are 0-based, and both ends of `s[a..b]` are included. Only which letters appear matters: order and repeats are ignored. Each triple is counted once.
+- the left piece, from position `i` to position `j`
+- the right piece, from position `j + 1` to position `k`
 
-Return the number of triples. The answer can be larger than a 32-bit integer.
+Positions start at 0, and a piece includes both of its ends.
+
+<figure data-figure="question"></figure>
+
+A triple counts when both pieces use exactly the same set of letters. Order and repeats don't matter: `ab` and `bba` use the same set.
+
+Return the number of triples that count. It can be larger than a 32-bit integer, and it is 0 when no triple counts.
 
 ## Constraints
 
