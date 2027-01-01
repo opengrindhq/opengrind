@@ -1,18 +1,26 @@
+/**
+ * @param {string} s
+ * @param {number} k
+ * @return {number}
+ */
 function numberOfSubstrings(s, k) {
   const n = s.length;
-  // counts[c] is how often letter c appears in the window [left, right).
+  // counts holds the copies of each letter in the window, s[left] up to s[right - 1].
   const counts = new Array(26).fill(0);
-  const maxCount = () => Math.max(...counts);
   let right = 0;
   let total = 0;
   for (let left = 0; left < n; left++) {
-    while (right < n && maxCount() < k) {
+    let most = Math.max(...counts);
+    while (right < n && most < k) {
       counts[s.charCodeAt(right) - 97]++;
       right++;
+      most = Math.max(...counts);
     }
-    if (maxCount() >= k) {
-      // The window [left, right - 1] qualifies, so every substring from left ending at or after it does too.
-      total += n - right + 1;
+    if (most >= k) {
+      // firstEnd is the first end that works, so every end from there on works too.
+      const firstEnd = right - 1;
+      const ends = n - firstEnd;
+      total += ends;
     }
     counts[s.charCodeAt(left) - 97]--;
   }

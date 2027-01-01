@@ -1,26 +1,30 @@
-#include <string>
 #include <algorithm>
+#include <string>
 using namespace std;
 
 class Solution {
 public:
     int numberOfSubstrings(string s, int k) {
         int n = s.size();
-        // counts[c] is how often letter c appears in the window [left, right).
+        // counts holds the copies of each letter in the window, s[left] up to s[right - 1].
         int counts[26] = {0};
         int right = 0;
-        long long total = 0;
+        int total = 0;
         for (int left = 0; left < n; left++) {
-            while (right < n && *max_element(counts, counts + 26) < k) {
+            int most = *max_element(counts, counts + 26);
+            while (right < n && most < k) {
                 counts[s[right] - 'a']++;
                 right++;
+                most = *max_element(counts, counts + 26);
             }
-            if (*max_element(counts, counts + 26) >= k) {
-                // The window [left, right - 1] qualifies, so every substring from left ending at or after it does too.
-                total += n - right + 1;
+            if (most >= k) {
+                // firstEnd is the first end that works, so every end from there on works too.
+                int firstEnd = right - 1;
+                int ends = n - firstEnd;
+                total += ends;
             }
             counts[s[left] - 'a']--;
         }
-        return (int)total;
+        return total;
     }
 };

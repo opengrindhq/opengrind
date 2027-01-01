@@ -1,6 +1,10 @@
-You are given a string `s` of lowercase letters and an integer `k`. A substring is a run of consecutive characters taken from `s`.
+You are given a string `s` of lowercase letters and an integer `k`. Count the substrings of `s` in which at least one letter appears at least `k` times, and return that count.
 
-Count the substrings in which at least one letter appears at least `k` times. Substrings at different positions count separately, even when they spell the same letters. Return the total.
+A substring is a run of one or more letters that sit next to each other in `s`. All of `s` is one too.
+
+<figure data-figure="question"></figure>
+
+Count by position: two substrings that start or end at different places count as two, even when they spell the same letters. If no substring has a letter `k` times, return `0`.
 
 ## Constraints
 
