@@ -25,7 +25,7 @@ Adding numbers to a subarray never takes a pair away. So if one start works for 
 - **Dropping only one number for each end.** Ask whether the window could still spare another number after the first drop. Let them run `counterexample-trap`.
 - **Taking away the full count when a number leaves.** Ask whether a number pairs with itself. Let them run `example-2`.
 - **Adding one for each end.** That counts only the shortest good subarray. Ask which earlier starts work too. Let them run `example-3`.
-- **Adding `left + 1` before there are enough pairs.** While the window is short of pairs, `left` is 0, and the sum would still add 1. Let them run `all-distinct`.
+- **Adding starts before there are enough pairs.** While the window is short of pairs, its left end is at 0, and the sum would still add 1. Let them run `all-distinct`.
 - **A total in 32 bits.** Ask how many subarrays 100,000 equal numbers have. Let them run `all-equal-large`.
 
 ## Prerequisites
