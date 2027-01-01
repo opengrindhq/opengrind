@@ -20,7 +20,7 @@ Each position needs only a yes or a no: is this letter in `chars`? A set answers
 
 ## Traps
 
-- **Adding up each entry of `chars`.** A letter listed twice then counts twice. Ask what the word abc gives when `chars` is a and a. Let them run `duplicate-chars-trap`.
+- **Adding up each entry of chars.** A letter listed twice then counts twice. Ask what the word abc gives when chars is a and a. Let them run `duplicate-chars-trap`.
 - **Counting different letters of the word.** Ask how many positions of three hold an e. Let them run `three-words`.
 - **Reversing on an even count.** Ask what should happen to a word with no match. Let them run `no-match`.
 - **Not starting the count again for each word.** Ask what the count is before the first letter of the second word. Let them run `swap-pair`.
