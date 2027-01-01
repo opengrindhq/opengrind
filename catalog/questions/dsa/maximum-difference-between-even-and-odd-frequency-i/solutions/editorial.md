@@ -12,7 +12,7 @@ The simplest way on is to try every pair. Split the counts into odd and even, su
 
 <figure data-figure="every-pair"></figure>
 
-The answer is 1, from `a` and `c`. Notice that `b` has the most letters, but its count is even, so it can only be taken away.
+The answer is 1, from `a` and `c`. Notice that `b` appears most often, but its count is even, so it can only be taken away.
 
 No pair is skipped, so this is correct. Counting takes O(n) time for `n` letters. With `k` different letters there are at most k² pairs, so the whole takes O(n + k²) time. We also store the differences, which is O(k²) space. There are only 26 letters, so that is at most 13 × 13 = 169 pairs. It is fast enough, but most of that work isn't needed.
 
