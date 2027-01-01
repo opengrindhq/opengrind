@@ -1,26 +1,33 @@
 class Solution {
     public int countPairs(int[] nums) {
         int n = nums.length;
+        // options.get(k) is the number itself (no swap) plus every value one digit swap can make.
         List<Set<Integer>> options = new ArrayList<>();
+        for (int x : nums) {
+            options.add(new HashSet<>(List.of(x)));
+        }
         for (int k = 0; k < n; k++) {
             char[] digits = Integer.toString(nums[k]).toCharArray();
-            Set<Integer> reachable = new HashSet<>();
-            reachable.add(nums[k]);
-            for (int i = 0; i < digits.length; i++) {
-                for (int j = i + 1; j < digits.length; j++) {
+            for (int a = 0; a < digits.length - 1; a++) {
+                for (int b = a + 1; b < digits.length; b++) {
                     char[] swapped = digits.clone();
-                    char tmp = swapped[i];
-                    swapped[i] = swapped[j];
-                    swapped[j] = tmp;
-                    reachable.add(Integer.parseInt(new String(swapped)));
+                    swapped[a] = digits[b];
+                    swapped[b] = digits[a];
+                    int value = Integer.parseInt(new String(swapped));
+                    options.get(k).add(value);
                 }
             }
-            options.add(reachable);
         }
+
         int count = 0;
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n - 1; i++) {
             for (int j = i + 1; j < n; j++) {
-                if (options.get(i).contains(nums[j]) || options.get(j).contains(nums[i])) {
+                int x = nums[i];
+                int y = nums[j];
+                Set<Integer> fromX = options.get(i);
+                Set<Integer> fromY = options.get(j);
+                // One swap on either side is enough; a swap on both sides is not allowed.
+                if (fromX.contains(y) || fromY.contains(x)) {
                     count++;
                 }
             }
