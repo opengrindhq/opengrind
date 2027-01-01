@@ -26,7 +26,7 @@ Two neighbours that match cut the ring. Every tile of a long enough stretch star
 - **Answering 0 when there are no cuts.** Every start gives a group then. Let them run `min-ring`: it gives 0, not 4.
 - **Giving a single cut no stretch.** One cut leaves one stretch as long as the ring. Let them run `seven-tiles-one-query`: it gives 0, not 5.
 - **Checking only the pair after the changed tile.** The pair before it can change too. Let them run `update-closes-the-ring`: it gives 3, not 6.
-- **Keeping the old stretch after a split.** Ask what happened to the stretch that was cut. Let them run `eight-tiles-two-changes`: the second answer comes out as 0, not 3.
+- **Keeping the old stretch after a split.** Ask what happened to the stretch that was cut. Let them run `twelve-mixed`: a later answer comes out too high.
 - **Flipping the colour instead of setting it.** A change may set the colour a tile already has. Let them run `same-colour-update`: it gives 0, not 3.
 
 ## Prerequisites

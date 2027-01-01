@@ -12,7 +12,7 @@ One walk round the ring answers one query. With 50,000 tiles and 50,000 queries,
 
 ## Cut the ring into stretches and count them by length
 
-In that picture, only the two starts just before the matching pair failed. So cut the ring wherever two neighbours match. Between two cuts lies a **stretch**, where every pair differs.
+In that picture, only the last two tiles before the cross failed as starts. So cut the ring wherever two neighbours match. Between two cuts lies a **stretch**, where every pair differs.
 
 **Every tile of a long enough stretch starts a group, except its last `size - 1`.** Where the stretch sits doesn't matter, only its length. So add up the tiles in all stretches of at least `size`, and take away `size - 1` for each stretch.
 
