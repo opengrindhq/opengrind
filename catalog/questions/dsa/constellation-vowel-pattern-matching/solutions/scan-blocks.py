@@ -11,15 +11,18 @@ def vowel_galaxies(universe: list[list[str]]) -> str:
     current = []
     c = 0
     while c < n:
-        if universe[0][c] == '#':
+        top = universe[0][c]
+        if top == '#':
             if current:
                 groups.append(''.join(current))
                 current = []
             c += 1
         else:
-            key = '/'.join(''.join(universe[r][c:c + 3]) for r in range(3))
+            last = c + 2
+            key = '/'.join(''.join(universe[r][c:last + 1]) for r in range(3))
             current.append(letters[key])
-            c += 3
+            c = last + 1
     if current:
         groups.append(''.join(current))
-    return '#'.join(groups)
+    answer = '#'.join(groups)
+    return answer

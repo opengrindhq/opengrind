@@ -13,28 +13,30 @@ public:
         string current;
         int c = 0;
         while (c < n) {
-            if (universe[0][c] == '#') {
+            char top = universe[0][c];
+            if (top == '#') {
                 if (!current.empty()) {
                     groups.push_back(current);
                     current.clear();
                 }
                 c++;
             } else {
+                int last = c + 2;
                 string key;
                 for (int r = 0; r < 3; r++) {
-                    for (int k = 0; k < 3; k++) key += universe[r][c + k];
+                    for (int k = c; k <= last; k++) key += universe[r][k];
                     if (r < 2) key += '/';
                 }
                 current += letters[key];
-                c += 3;
+                c = last + 1;
             }
         }
         if (!current.empty()) groups.push_back(current);
-        string result;
+        string answer;
         for (size_t i = 0; i < groups.size(); i++) {
-            if (i) result += '#';
-            result += groups[i];
+            if (i) answer += '#';
+            answer += groups[i];
         }
-        return result;
+        return answer;
     }
 };
