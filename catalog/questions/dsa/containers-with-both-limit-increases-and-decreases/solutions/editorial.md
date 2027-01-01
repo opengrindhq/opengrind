@@ -6,7 +6,7 @@ The simplest way is to go and find it. For each update, read the whole input. Am
 
 Keep two sets of container ids: those that rose and those that fell. A set is a collection that holds each value once. At the end, count the ids that are in both.
 
-The picture below walks the last example, one update at a time. Green is the update being checked. Purple is the one just before it in time. Watch how far apart they can sit.
+The picture below walks the last example, one update at a time. Green is the update being checked. Pink is the one just before it in time. Watch how far apart they can sit.
 
 <figure data-figure="look-back"></figure>
 
@@ -18,9 +18,9 @@ All that time goes on searching for the update just before. So put the updates i
 
 Sort them by container first, then by timestamp. Now each container's updates sit together, oldest first. The update just before one in time is its left neighbour. If the left neighbour belongs to another container, this is the container's first update, and there is nothing to compare.
 
-So one pass is enough. Keep two yes-or-no flags, `rose` and `fell`, for the current container. Both start at no for each new container. When its updates end, count it if both flags are yes.
+So one pass is enough. Keep two true-or-false flags, `rose` and `fell`, for the current container. Both start as false for each new container. When its updates end, count it if both flags are true.
 
-The picture below shows the updates as given, and then in order. Watch the two flags when container 7 starts.
+The picture below shows the updates as given, and then in order. A blue limit is a rise and an orange one is a fall. A gray limit is a container's first, with nothing to compare. Watch the two flags when container 7 starts.
 
 <figure data-figure="scan"></figure>
 
@@ -33,7 +33,7 @@ Timestamps of one container never repeat, so each container has exactly one time
 Two slips give wrong counts:
 
 - **Skipping the sort by time.** In input order, container 7 in the last example goes 6, 1, 4. That looks like a fall and a rise. Over time it goes 1, 4, 6 and only rises.
-- **Keeping the flags from the last container.** Container 3 ends with both flags at yes. If they are not reset, container 7 is counted too, and the answer is 2 instead of 1.
+- **Keeping the flags from the last container.** Container 3 ends with both flags true. If they are not reset, container 7 is counted too, and the answer is 2 instead of 1.
 
 ### Cost
 
