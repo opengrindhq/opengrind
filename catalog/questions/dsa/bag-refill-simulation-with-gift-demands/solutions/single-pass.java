@@ -8,8 +8,9 @@ class Solution {
                 result[i] = -1;
                 continue;
             }
-            current -= demand;
-            if (current < threshold) {
+            int left = current - demand;
+            current = left;
+            if (left < threshold) {
                 current = capacity;
             }
             result[i] = current;

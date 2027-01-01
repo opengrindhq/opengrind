@@ -11,8 +11,9 @@ public:
                 result.push_back(-1);
                 continue;
             }
-            current -= demand;
-            if (current < threshold) {
+            int left = current - demand;
+            current = left;
+            if (left < threshold) {
                 current = capacity;
             }
             result.push_back(current);
