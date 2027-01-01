@@ -23,11 +23,12 @@ def check_constraints(constraints: list[str]) -> bool:
             a, b, c, strict = y, x, -k, False
         edges.append((b, a, scale * c - (1 if strict else 0)))
     dist = [0] * 27
-    for _ in range(28):
+    for passes_done in range(28):
         changed = False
         for u, v, w in edges:
-            if dist[u] + w < dist[v]:
-                dist[v] = dist[u] + w
+            most = dist[u] + w
+            if most < dist[v]:
+                dist[v] = most
                 changed = True
         if not changed:
             return True

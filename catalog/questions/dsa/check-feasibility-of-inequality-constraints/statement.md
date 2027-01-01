@@ -1,14 +1,20 @@
-Given a list of inequalities, decide whether one assignment of values to the letters makes every inequality true at the same time.
+You are given a list of inequalities. Decide whether you can give each letter a value so that every inequality is true at the same time.
 
-Each inequality has the form `x op y`, with exactly one space between the three parts. `x` is a variable: a single lowercase letter. `op` is one of `<`, `<=`, `>` or `>=`. `y` is either another variable or an integer constant.
+Each inequality is a string `x op y`, with exactly one space between its parts:
 
-Values can be any real numbers, so they need not be integers, and there are no other limits on them.
+- `x` is a variable, one lowercase letter.
+- `op` is `<`, `<=`, `>` or `>=`.
+- `y` is a variable or an integer.
 
-Return `true` if some assignment satisfies every inequality, and `false` otherwise.
+A variable has the same value everywhere it appears. Values can be any real numbers, such as 7.5 or -2.
+
+Return `true` if some set of values makes every inequality true, and `false` otherwise.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= constraints.length <= 10^5`
-- Each string has the form `x op y` with exactly one space between the parts.
 - Every variable is a lowercase letter from `a` to `z`.
-- A constant is an integer from `-10^4` to `10^4`.
+- `x` and `y` may be the same variable.
+- An integer `y` is from `-10^4` to `10^4`.
