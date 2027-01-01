@@ -1,8 +1,13 @@
-A camel has to carry bananas along a straight road to a destination `distance` km away. The camel can carry at most `capacity` bananas at a time. It eats one banana for every km it travels, on the way out and on the way back. You start at the beginning of the road with `bananas` bananas and only the camel; no other transport is allowed.
+A camel carries bananas along a straight road to a destination `distance` km away. You start with `bananas` bananas at the beginning of the road, and the camel is the only transport.
 
-The camel moves in whole-km steps. Bananas can be left lying on the road only at whole-km points, and picked up on a later trip. The camel can only carry what it holds, and it must have a banana to eat for every km it moves.
+- The camel carries at most `capacity` bananas at a time.
+- It moves in whole-km steps, forward or back. Each km it moves, in either direction, it eats one banana from its load. It can't move without one.
+- At any whole-km point it can leave bananas on the road, and pick them up on a later trip.
+- It doesn't have to come back after its last trip.
 
-Return the most bananas that can reach the destination.
+Return the most bananas that can reach the destination, or 0 if none can.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
