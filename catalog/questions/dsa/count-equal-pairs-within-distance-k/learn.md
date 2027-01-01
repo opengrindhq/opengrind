@@ -20,7 +20,7 @@ A position's partners are the equal numbers among the `k` positions before it. O
 
 ## Traps
 
-- **Removing a position one step too early.** Position `j - k` is exactly `k` back and still counts. Ask: "How far back is the oldest position you still keep?" Let them run `gap-exactly-k`.
+- **Removing a position one step too early.** A position exactly k back still counts. Ask: "How far back is the oldest position you still keep?" Let them run `gap-exactly-k`.
 - **Adding the number before the look.** Each position then counts itself. Let them run `single-value`, which has no pair at all.
 - **Never removing anything.** Equal numbers too far apart get counted. Let them run `far-apart`.
 - **Keeping only the last position of each number.** A position can have several partners. Let them run `all-equal-small`.
