@@ -1,4 +1,4 @@
-## Try every triple
+## Try every triplet
 
 Each triplet is easy to check: XOR its three values, then count the 1s in the result. What's hard is the number of triplets.
 
@@ -20,7 +20,7 @@ Write three values under each other and look at one column. Two 1s in the same c
 
 Taking away pairs never turns an even number odd, or an odd one even. So the XOR has an even count of 1s exactly when the three values' counts add up to an even number. That sum is even when none or two of the three counts are odd.
 
-So a value matters only through its side, even or odd. One pass over each array counts how many values fall on each side.
+So a value matters only through its side, set by its count of 1s and not by the value itself. The number 3 is odd, but it has two 1s, so it is on the even side. One pass over each array counts the values on each side.
 
 <figure data-figure="counts"></figure>
 
