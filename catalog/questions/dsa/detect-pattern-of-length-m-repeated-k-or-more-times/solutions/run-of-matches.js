@@ -2,7 +2,8 @@ function containsPattern(arr, m, k) {
   const needed = m * (k - 1);
   let run = 0;
   for (let i = 0; i + m < arr.length; i++) {
-    if (arr[i] === arr[i + m]) {
+    const ahead = i + m;
+    if (arr[i] === arr[ahead]) {
       run++;
       if (run >= needed) {
         return true;
