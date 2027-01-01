@@ -12,11 +12,20 @@ public:
         }
         int k = (int)diffs.size();
         if (k % 2 == 1) return -1;
+        int pairs = k / 2;
+        int bill = pairs * x;  // every pair cleared by a flip costing x
+        // saving[j]: the most taken off the bill using only the first j differences.
         vector<int> saving(k + 1, 0);
         for (int j = 2; j <= k; j++) {
-            int gain = x - (diffs[j - 1] - diffs[j - 2]);
-            saving[j] = max(saving[j - 1], saving[j - 2] + max(0, gain));
+            int left = diffs[j - 2];
+            int right = diffs[j - 1];
+            int gap = right - left;
+            int refund = max(0, x - gap);
+            int joined = saving[j - 2] + refund;
+            int skipped = saving[j - 1];
+            int most = max(skipped, joined);
+            saving[j] = most;
         }
-        return (k / 2) * x - saving[k];
+        return bill - saving[k];
     }
 };
