@@ -22,7 +22,7 @@ Settle the XOR one binary digit at a time, from the biggest. A digit that differ
 ## Traps
 
 - **Never taking a node out.** Ask which branch the picked node is in. Let them run `sibling-branch`. If their walk visits the first child first, let them run `mixed-nine`.
-- **Taking a node out, but walking into boxes at 0.** Ask what a count of 0 means for a query. Let them run `sibling-branch`.
+- **Taking a node out, but walking into boxes at 0.** Ask what a count of 0 means for a query. Let them run `sibling-branch`. If their walk visits the first child first, let them run `mixed-nine`.
 - **Asking before the node itself is added.** The path includes the query's own node. Let them run `two-nodes`.
 - **Using 17 digits because node numbers fit in 17.** Query values go up to 200,000. Let them run `top-of-range`.
 - **Picking the biggest node on the path.** Let them run `example-1`.
