@@ -1,35 +1,45 @@
-function countGoodIntegers(n, k) {
-    const factorial = [1];
-    for (let i = 1; i <= 10; i++) factorial[i] = factorial[i - 1] * i;
-    const arrangements = (counts) => {
-        let total = 0;
-        for (const c of counts) total += c;
-        let result = factorial[total];
-        for (const c of counts) result /= factorial[c];
-        return result;
-    };
+// Every n-digit palindrome divisible by k. The first half decides the rest.
+function kPalindromes(n, k) {
     const half = Math.floor((n + 1) / 2);
-    const low = 10 ** (half - 1);
-    const high = 10 ** half;
-    const patterns = new Set();
-    for (let first = low; first < high; first++) {
+    const found = [];
+    for (let first = 10 ** (half - 1); first < 10 ** half; first++) {
         const s = String(first);
-        const head = n % 2 === 1 ? s.slice(0, -1) : s;
-        const palindrome = s + head.split('').reverse().join('');
-        if (Number(palindrome) % k === 0) {
-            const counts = new Array(10).fill(0);
-            for (const ch of palindrome) counts[Number(ch)]++;
-            patterns.add(counts.join(','));
-        }
+        const back = s.slice(0, Math.floor(n / 2));
+        const palindrome = s + back.split('').reverse().join('');
+        if (Number(palindrome) % k === 0) found.push(palindrome);
     }
+    return found;
+}
+
+function factorial(m) {
+    let result = 1;
+    for (let i = 2; i <= m; i++) result *= i;
+    return result;
+}
+
+// How many different orders these digits have. Equal digits can trade places unseen.
+function arrangements(digits) {
+    let result = factorial(digits.length);
+    for (const d of '0123456789') result /= factorial(digits.split(d).length - 1);
+    return result;
+}
+
+/**
+ * @param {number} n
+ * @param {number} k
+ * @return {number}
+ */
+function countGoodIntegers(n, k) {
+    const numbers = new Map();
     let total = 0;
-    for (const key of patterns) {
-        const counts = key.split(',').map(Number);
-        total += arrangements(counts);
-        if (counts[0] > 0) {
-            counts[0]--;
-            total -= arrangements(counts);
-        }
+    for (const palindrome of kPalindromes(n, k)) {
+        const digits = palindrome.split('').sort().join('');
+        if (numbers.has(digits)) continue;
+        const orders = arrangements(digits);
+        // Sorted digits start with their smallest. With a 0 fixed in front, the rest can take any order.
+        const zeroFirst = digits[0] === '0' ? arrangements(digits.slice(1)) : 0;
+        numbers.set(digits, orders - zeroFirst);
+        total += orders - zeroFirst;
     }
     return total;
 }
