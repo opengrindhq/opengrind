@@ -4,7 +4,8 @@ class Solution {
             return true;
         }
         for (int i = 0; i + 1 < nums.length; i++) {
-            if (nums[i] + nums[i + 1] >= m) {
+            int pairSum = nums[i] + nums[i + 1];
+            if (pairSum >= m) {
                 return true;
             }
         }
