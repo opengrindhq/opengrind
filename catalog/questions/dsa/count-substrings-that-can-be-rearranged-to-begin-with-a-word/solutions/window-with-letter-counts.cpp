@@ -12,15 +12,19 @@ public:
         int right = 0;
         for (int left = 0; left < n; left++) {
             while (right < n && missing > 0) {
-                int c = word1[right] - 'a';
-                if (have[c] < need[c]) missing--;
-                have[c]++;
+                int entering = word1[right] - 'a';
+                if (have[entering] < need[entering]) missing--;
+                have[entering]++;
                 right++;
             }
-            if (missing == 0) total += n - right + 1;
-            int c = word1[left] - 'a';
-            have[c]--;
-            if (have[c] < need[c]) missing++;
+            if (missing == 0) {
+                int first = right - 1;  // the first end that works from left; every later end works too
+                int works = n - first;
+                total += works;
+            }
+            int leaving = word1[left] - 'a';
+            have[leaving]--;
+            if (have[leaving] < need[leaving]) missing++;
         }
         return total;
     }

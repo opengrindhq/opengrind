@@ -8,15 +8,19 @@ function validSubstringCount(word1, word2) {
   let right = 0;
   for (let left = 0; left < n; left++) {
     while (right < n && missing > 0) {
-      const c = word1.charCodeAt(right) - 97;
-      if (have[c] < need[c]) missing--;
-      have[c]++;
+      const entering = word1.charCodeAt(right) - 97;
+      if (have[entering] < need[entering]) missing--;
+      have[entering]++;
       right++;
     }
-    if (missing === 0) total += n - right + 1;
-    const c = word1.charCodeAt(left) - 97;
-    have[c]--;
-    if (have[c] < need[c]) missing++;
+    if (missing === 0) {
+      const first = right - 1; // the first end that works from left; every later end works too
+      const works = n - first;
+      total += works;
+    }
+    const leaving = word1.charCodeAt(left) - 97;
+    have[leaving]--;
+    if (have[leaving] < need[leaving]) missing++;
   }
   return total;
 }
