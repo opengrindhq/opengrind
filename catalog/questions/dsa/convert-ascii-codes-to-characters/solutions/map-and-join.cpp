@@ -5,11 +5,13 @@ using namespace std;
 class Solution {
 public:
     string asciiToString(vector<int>& codes) {
-        string result;
-        result.reserve(codes.size());
-        for (int code : codes) {
-            result += (char)code;
+        string pieces;
+        pieces.reserve(codes.size());
+        for (size_t i = 0; i < codes.size(); i++) {
+            int code = codes[i];
+            char ch = (char)code;
+            pieces += ch;
         }
-        return result;
+        return pieces;
     }
 };
