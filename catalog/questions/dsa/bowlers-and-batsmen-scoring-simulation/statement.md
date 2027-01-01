@@ -1,18 +1,22 @@
-There are `M` bowlers and `N` batsmen, and each player has a whole-number power. Every batsman faces every bowler exactly once, giving `M * N` deliveries.
+You are given the powers of some bowlers and some batsmen. Every batsman faces every bowler exactly once. Each meeting is one delivery.
 
-To settle one delivery, compare the batsman's power `b` with the bowler's power `w`. Test these cases in this order and stop at the first that applies:
+<figure data-figure="question"></figure>
 
-- `b >= 2 * w`: a six, worth 6 runs.
-- `w >= 2 * b`: the batsman is dismissed.
-- `b > w`: one run is taken.
-- anything else, including equal powers: a dot ball with no runs.
+Two powers settle a delivery: the batsman's power `b` and the bowler's power `w`. Check these rules in order and stop at the first that holds:
 
-For each batsman, tally the runs, the dot balls, the dismissals, and a mean. The mean is runs divided by dismissals, rounded down; with no dismissals it is 0.
+1. `b >= 2 * w`: a six, worth 6 runs.
+2. `w >= 2 * b`: the batsman is out.
+3. `b > w`: one run.
+4. Anything else, equal powers included: a dot, with no runs.
 
-Return one `[runs, dots, outs, average]` list for each batsman, in input order.
+A batsman who is out still faces the remaining bowlers.
+
+For each batsman, count the runs, the dots and the outs. His average is runs divided by outs, rounded down, or 0 if he was never out.
+
+Return one list `[runs, dots, outs, average]` for each batsman, in the order of `batsmen`.
 
 ## Constraints
 
-- `1 <= bowlers.length <= 1000`
-- `1 <= batsmen.length <= 1000`
-- `1 <= power <= 10^4` for every bowler and every batsman
+- `1 <= bowlers.length, batsmen.length <= 1000`
+- `1 <= bowlers[i], batsmen[j] <= 10^4`
+- All powers are integers, and a power may appear more than once.
