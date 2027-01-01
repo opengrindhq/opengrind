@@ -1,10 +1,12 @@
-Given three positive integers `a`, `b` and `c`, each with exactly three digits, find the digit that appears in all three numbers.
+You are given three positive integers `a`, `b` and `c`. Each has exactly three digits.
 
-A digit counts once, even if it appears twice in the same number. The three numbers share at most one digit: no more than one digit value appears in all of them.
+Return the digit that appears in all three numbers, as a number. It may sit in a different place in each. If no digit appears in all three, return -1.
 
-Return that digit as a number. If no digit appears in all three numbers, return -1.
+At most one digit value appears in all three numbers, so there is never more than one answer. That digit may appear more than once in the same number.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `100 <= a, b, c <= 999`
-- The three numbers share at most one digit value.
+- At most one digit value appears in all three numbers.
