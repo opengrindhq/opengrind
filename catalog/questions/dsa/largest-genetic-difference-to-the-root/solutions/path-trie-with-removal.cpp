@@ -17,7 +17,7 @@ public:
         for (int qi = 0; qi < (int)queries.size(); qi++) asks[queries[qi][0]].push_back({queries[qi][1], qi});
 
         int size = n * BITS + 2;
-        vector<int> left(size, 0), right(size, 0), cnt(size, 0);
+        vector<int> left(size, 0), right(size, 0), count(size, 0);
         int freeNode = 1;
         vector<int> answers(queries.size(), 0);
         vector<int> stack = {root};
@@ -34,7 +34,7 @@ public:
                         if (one) right[cur] = nxt;
                         else left[cur] = nxt;
                     }
-                    cnt[nxt]++;
+                    count[nxt]++;
                     cur = nxt;
                 }
                 for (auto &ask : asks[node]) {
@@ -44,7 +44,7 @@ public:
                     for (int b = BITS - 1; b >= 0; b--) {
                         int wantOne = 1 - ((val >> b) & 1);
                         int child = wantOne ? right[cur] : left[cur];
-                        if (child != 0 && cnt[child] > 0) {
+                        if (child != 0 && count[child] > 0) {
                             res |= 1 << b;
                             cur = child;
                         } else {
@@ -60,7 +60,7 @@ public:
                 int cur = 0;
                 for (int b = BITS - 1; b >= 0; b--) {
                     cur = ((leaving >> b) & 1) ? right[cur] : left[cur];
-                    cnt[cur]--;
+                    count[cur]--;
                 }
             }
         }
