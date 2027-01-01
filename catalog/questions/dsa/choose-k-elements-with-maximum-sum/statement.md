@@ -15,4 +15,4 @@ Return `answer`, in the order of the original positions.
 - `n == nums1.length == nums2.length`
 - `1 <= n <= 10^5`
 - `1 <= nums1[i], nums2[i] <= 10^6`
-- `1 <= k <= n`
+- `1 <= k <= 10^5`
