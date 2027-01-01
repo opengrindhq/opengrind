@@ -1,8 +1,8 @@
-Given two strings, `word1` and `word2`, build a new string in two steps. First, pick a non-empty subsequence of `word1`. Then pick a non-empty subsequence of `word2`. Join the two picks, with the piece from `word1` first.
+You are given two strings, `word1` and `word2`. Pick some letters from `word1`, then some letters from `word2`, at least one from each. Letters may be skipped, but the ones you pick stay in order. Join the two picks, with the one from `word1` first.
 
-Return the length of the longest palindrome you can build this way. If no palindrome can be built, return 0.
+Return the length of the longest palindrome you can build this way. A palindrome reads the same forwards and backwards. If you can't build one, return 0.
 
-A subsequence keeps the order of the letters it takes, and it may skip letters. A palindrome reads the same forwards and backwards.
+<figure data-figure="question"></figure>
 
 ## Constraints
 

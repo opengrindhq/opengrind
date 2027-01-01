@@ -3,17 +3,23 @@ def longest_palindrome(word1: str, word2: str) -> int:
     s = word1 + word2
     n = len(s)
     best = 0
-    below = [0] * n  # the row for the stretch starting one letter later
+    under = [0] * n  # the row for the stretches that start one letter later
     for i in range(n - 1, -1, -1):
+        first = s[i]
         row = [0] * n
         row[i] = 1
         for j in range(i + 1, n):
-            if s[i] == s[j]:
-                row[j] = below[j - 1] + 2
-                # Only a pair with its left letter in word1 and its right letter in word2 may score.
-                if i < split <= j and row[j] > best:
-                    best = row[j]
+            last = s[j]
+            if first == last:
+                inside = under[j - 1]
+                row[j] = inside + 2
             else:
-                row[j] = max(below[j], row[j - 1])
-        below = row
+                # Both ends can't stay: drop the first (below) or the last (left).
+                below, left = under[j], row[j - 1]
+                row[j] = below if below > left else left
+            # Only a pair with its first letter in word1 and its last in word2 may score.
+            scores = first == last and i < split <= j
+            if scores and row[j] > best:
+                best = row[j]
+        under = row
     return best
