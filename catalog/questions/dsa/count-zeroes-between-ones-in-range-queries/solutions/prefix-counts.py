@@ -1,11 +1,14 @@
 def count_zeros_between_ones(nums: list[int], queries: list[list[int]]) -> list[int]:
     n = len(nums)
-    prefix = [0] * (n + 1)
-    for i, v in enumerate(nums):
-        prefix[i + 1] = prefix[i] + v
+    # prefix[i] is how many 1s sit before index i.
+    prefix = [0]
+    for v in nums:
+        prefix.append(prefix[-1] + v)
+    # next_one[i] is the nearest 1 at or after index i, or n if there is none.
     next_one = [n] * (n + 1)
     for i in range(n - 1, -1, -1):
         next_one[i] = i if nums[i] == 1 else next_one[i + 1]
+    # prev_one[i] is the nearest 1 at or before index i, or -1 if there is none.
     prev_one = [-1] * n
     last = -1
     for i in range(n):
@@ -19,6 +22,9 @@ def count_zeros_between_ones(nums: list[int], queries: list[list[int]]) -> list[
             result.append(0)
             continue
         last_one = prev_one[r]
-        ones = prefix[last_one + 1] - prefix[first]
-        result.append((last_one - first + 1) - ones)
+        up_to_last = prefix[last_one + 1]
+        before_first = prefix[first]
+        ones = up_to_last - before_first
+        span = last_one - first + 1
+        result.append(span - ones)
     return result

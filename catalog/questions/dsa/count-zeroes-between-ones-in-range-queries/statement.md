@@ -1,8 +1,12 @@
-You get a binary array `nums`, which holds only 0s and 1s, and a list of queries. Each query is a range `[l, r]` of positions, both ends included.
+You get a list `nums` that holds only 0s and 1s, and a list of queries. Positions count from 0. Each query `[l, r]` is the range of positions from `l` to `r`, both ends included.
 
-For each query, count the zeroes inside its range that have a 1 inside the same range somewhere to their left and a 1 somewhere to their right. Zeroes before the first 1 in the range, and zeroes after the last 1 in the range, do not count.
+For each query, count the zeroes in its range that have a 1 somewhere to their left and a 1 somewhere to their right. Both 1s must be inside the same range. They don't have to be next to the zero.
 
-Return one count per query, in the same order as the queries.
+A range with fewer than two 1s gives 0. Queries can repeat and come in any order.
+
+Return one count per query, in the order of the queries.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
