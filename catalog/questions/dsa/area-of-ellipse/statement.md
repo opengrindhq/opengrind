@@ -7,7 +7,7 @@ These are the ellipse's semi-axes. Return its area.
 
 <figure data-figure="question"></figure>
 
-An answer within an absolute or relative error of `10^-6` is accepted.
+An answer is accepted when it is within `10^-6` of the exact area.
 
 ## Constraints
 

@@ -14,13 +14,12 @@ function areaOfEllipse(a, b) {
     let strips = 4;
     let area = stripSum(a, b, strips);
     let change = area;
-    let limit = area * 1e-6;
+    const limit = 1e-6;
     while (change > limit) {
         strips *= 4;
         const finer = stripSum(a, b, strips);
         change = Math.abs(area - finer);
         area = finer;
-        limit = area * 1e-6;
     }
     return area;
 }

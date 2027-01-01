@@ -12,11 +12,10 @@ def area_of_ellipse(a: float, b: float) -> float:
     strips = 4
     area = strip_sum(a, b, strips)
     change = area
-    limit = area * 1e-6
+    limit = 1e-6
     while change > limit:
         strips *= 4
         finer = strip_sum(a, b, strips)
         change = abs(area - finer)
         area = finer
-        limit = area * 1e-6
     return area

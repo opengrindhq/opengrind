@@ -4,17 +4,19 @@ A rectangle's area is width times height. An ellipse has no single height: it is
 
 So cut it into upright strips. A thin strip is almost a rectangle, and the height hardly changes across it. At a point `x` from the centre, the ellipse is `2 × b × √(1 - (x / a)²)` tall. Use the height at each strip's middle, and add up width times height.
 
-How many strips are enough? Start with 4, then cut each strip in 4 again. Stop when the sum moves by less than a millionth of the area.
+How many strips are enough? Start with 4, then cut each strip in 4 again. Stop when the sum moves by less than `10^-6`, the error we are allowed.
 
-The picture below runs this on the first example. Watch the last column: the sum moves less each time.
+The picture below runs this on the first example. Watch the last column: each change is about an eighth of the one before.
 
 <figure data-figure="cut-finer"></figure>
 
 The last sum is within the allowed error, though it is still not exact.
 
-The cost is O(n) time for n strips in the last cut, because the earlier cuts add up to less than that. On this example, n is 65,536. Only a few numbers are kept, so it is O(1) space.
+The cost is O(n) time for n strips in the last cut, because the earlier cuts add up to less than that. Only a few numbers are kept, so it is O(1) space.
 
-That is a lot of square roots for one area. But look at what each strip multiplies. Every width has `a` in it, and every height has `b`. Nothing else in the sum depends on them. So the sum is `a × b` times one fixed number, the same for every ellipse. We only need to know that number.
+But n grows with the ellipse. The allowed error stays the same while the area gets bigger, so a large ellipse needs far more strips. This small one already took 262,144. With both lengths at 10,000, even 4 billion strips are not enough, and adding up that many is far too slow.
+
+Look at what each strip multiplies, though. Every width has `a` in it, and every height has `b`. Nothing else in the sum depends on them. So the sum is `a × b` times one fixed number, the same for every ellipse. We only need to know that number.
 
 ## Stretch a circle
 
