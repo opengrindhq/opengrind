@@ -1,5 +1,5 @@
 def binary_fraction(n: float) -> str:
-    # Wrong on purpose: allows 32 digits after the point, one more than the answer limit allows.
+    # Wrong on purpose: allows 32 digits after the point, but the 0. at the front leaves room for only 30.
     if n == 0:
         return "0"
     bits = []
