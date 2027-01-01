@@ -11,9 +11,10 @@ function countAtDistance(n, edges, queries) {
         const queue = [s];
         for (let head = 0; head < queue.length; head++) {
             const u = queue[head];
+            const far = dist[u] + 1;
             for (const w of adj[u]) {
                 if (dist[w] < 0) {
-                    dist[w] = dist[u] + 1;
+                    dist[w] = far;
                     queue.push(w);
                 }
             }
