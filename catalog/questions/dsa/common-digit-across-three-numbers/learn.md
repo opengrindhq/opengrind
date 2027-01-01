@@ -21,7 +21,7 @@ A digit that one number lacks can never be the answer. So each number only shrin
 ## Traps
 
 - **Comparing place by place.** Ask: "Could the digit be first in one number and last in another?" Let them run `same-position-trap`.
-- **Stopping at two numbers.** A digit in `a` and `b` may be missing from `c`. Let them run `two-of-three`.
+- **Stopping at two numbers.** A digit in the first two numbers may be missing from the third. Let them run `two-of-three`.
 - **Counting copies.** Waiting for a total count of exactly 3 fails when a number repeats the digit. Let them run `repeated-digit`.
 - **Treating 0 as "nothing found".** Ask what the code returns when the shared digit is 0. Let them run `zero-shared`.
 
