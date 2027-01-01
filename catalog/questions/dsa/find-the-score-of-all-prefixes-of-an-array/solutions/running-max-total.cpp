@@ -10,7 +10,8 @@ public:
         long long total = 0;
         for (int x : nums) {
             if (x > largest) largest = x;
-            total += x + largest;
+            long long converted = x + largest;
+            total += converted;
             answer.push_back(total);
         }
         return answer;
