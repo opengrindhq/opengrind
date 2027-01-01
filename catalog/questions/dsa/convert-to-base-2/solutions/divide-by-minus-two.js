@@ -4,7 +4,8 @@ function baseNeg2(n) {
   while (n !== 0) {
     const bit = n & 1;
     digits.push(bit);
-    n = (n - bit) / -2;
+    const rest = n - bit;
+    n = rest / -2;
   }
   return digits.reverse().join("");
 }

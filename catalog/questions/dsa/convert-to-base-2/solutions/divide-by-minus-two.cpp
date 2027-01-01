@@ -10,7 +10,8 @@ public:
         while (n != 0) {
             int bit = n & 1;
             digits += char('0' + bit);
-            n = (n - bit) / -2;
+            int rest = n - bit;
+            n = rest / -2;
         }
         reverse(digits.begin(), digits.end());
         return digits;
