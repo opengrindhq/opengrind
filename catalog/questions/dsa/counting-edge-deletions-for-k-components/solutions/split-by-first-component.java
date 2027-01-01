@@ -8,29 +8,29 @@ class Solution {
                 binom[i][j] = (binom[i - 1][j - 1] + binom[i - 1][j]) % mod;
             }
         }
+        // graphs[size]: all graphs on size vertices, connected or not
         long[] graphs = new long[n + 1];
-        for (int s = 0; s <= n; s++) {
-            graphs[s] = powMod(2, (long) s * (s - 1) / 2, mod);
+        for (int size = 0; size <= n; size++) {
+            graphs[size] = powMod(2, (long) size * (size - 1) / 2, mod);
         }
-        long[] conn = new long[n + 1];
-        for (int s = 1; s <= n; s++) {
-            long total = graphs[s];
-            for (int t = 1; t < s; t++) {
-                long term = binom[s - 1][t - 1] * conn[t] % mod * graphs[s - t] % mod;
-                total = (total - term + mod) % mod;
-            }
-            conn[s] = total;
-        }
+        long[] conn = connectedCounts(n, mod, binom, graphs);
+        // ways[size][pieces]: graphs on size vertices in exactly that many pieces
         long[][] ways = new long[n + 1][k + 1];
         ways[0][0] = 1 % mod;
         for (int size = 1; size <= n; size++) {
-            for (int comps = 1; comps <= Math.min(k, size); comps++) {
-                long total = 0;
-                for (int s = 1; s <= size; s++) {
-                    long term = binom[size - 1][s - 1] * conn[s] % mod * ways[size - s][comps - 1] % mod;
-                    total = (total + term) % mod;
+            for (int pieces = 1; pieces <= Math.min(k, size); pieces++) {
+                // splits[piece]: graphs where vertex 1's piece has that many vertices
+                long[] splits = new long[size + 1];
+                for (int piece = 1; piece <= size; piece++) {
+                    int others = size - piece;
+                    long choose = binom[size - 1][piece - 1];
+                    splits[piece] = choose * conn[piece] % mod * ways[others][pieces - 1] % mod;
                 }
-                ways[size][comps] = total;
+                long total = 0;
+                for (long split : splits) {
+                    total += split;
+                }
+                ways[size][pieces] = total % mod;
             }
         }
         long answer = ways[n][k];
@@ -38,6 +38,22 @@ class Solution {
             answer = (answer - 1 + mod) % mod;
         }
         return (int) answer;
+    }
+
+    private static long[] connectedCounts(int n, long mod, long[][] binom, long[] graphs) {
+        // conn[size]: connected graphs on size vertices
+        long[] conn = new long[n + 1];
+        for (int size = 1; size <= n; size++) {
+            conn[size] = graphs[size];
+            // take away the graphs where vertex 1's piece misses someone
+            for (int piece = 1; piece < size; piece++) {
+                int others = size - piece;
+                long choose = binom[size - 1][piece - 1];
+                long split = choose * conn[piece] % mod * graphs[others] % mod;
+                conn[size] = (conn[size] - split + mod) % mod;
+            }
+        }
+        return conn;
     }
 
     private static long powMod(long base, long exp, long mod) {

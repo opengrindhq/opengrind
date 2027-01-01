@@ -1,8 +1,12 @@
-Take the complete undirected graph on `n` vertices. Every pair of vertices is joined by an edge. You may delete any set of edges.
+A complete graph has `n` vertices, numbered 1 to `n`, and one edge between every two of them. You may delete any set of its edges.
 
-Count the sets of deleted edges for which the remaining graph has exactly `k` connected components. Return that count modulo `m`, so the answer is between 0 and `m - 1`.
+After the deletions, the vertices fall into connected components. Two vertices are in the same component when a path of remaining edges joins them. A vertex with no edges left is a component by itself.
 
-If `k` is 1, at least one edge must be deleted, so deleting nothing does not count.
+<figure data-figure="question"></figure>
+
+Count the sets of edges whose deletion leaves exactly `k` connected components. Return the count modulo `m`.
+
+Deleting nothing is not allowed. This matters only when `k` is 1, because the untouched graph is one component.
 
 ## Constraints
 
