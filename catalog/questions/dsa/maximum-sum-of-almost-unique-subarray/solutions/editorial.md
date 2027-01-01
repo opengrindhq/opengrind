@@ -23,7 +23,7 @@ Two neighboring windows share all but two values. When the window moves one plac
 
 The number of entries is then the number of different values.
 
-The picture below runs this on the same example. The first two steps only fill the first window. After that, watch which entry stays and which one goes.
+The picture below runs this on the same example. The first two steps only fill the first window. After that, watch the counts: see when an entry goes and when it stays.
 
 <figure data-figure="next-windows"></figure>
 
