@@ -1,6 +1,10 @@
-Given a string `s` and a character `c`, return how many times `c` appears in `s`.
+You get a string `s` and a character `c`. Return how many times `c` appears in `s`.
 
-Every character in `s` is a lowercase letter, and `c` is a lowercase letter too. Each position counts on its own, so repeated letters each add one.
+Every position counts on its own, so two equal letters side by side count as two. If `c` is not in `s`, return 0.
+
+<figure data-figure="question"></figure>
+
+Positions start at 0.
 
 ## Constraints
 
