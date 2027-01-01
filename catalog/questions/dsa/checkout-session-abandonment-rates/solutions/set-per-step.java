@@ -10,10 +10,10 @@ class Solution {
             seen.get(step).add(session);
         }
         int[] rates = new int[flowLength - 1];
-        for (int step = 0; step + 1 < flowLength; step++) {
-            int here = seen.get(step).size();
-            int following = seen.get(step + 1).size();
-            rates[step] = here == 0 ? 0 : 1000 * following / here;
+        for (int start = 0; start + 1 < flowLength; start++) {
+            int here = seen.get(start).size();
+            int following = seen.get(start + 1).size();
+            rates[start] = here == 0 ? 0 : 1000 * following / here;
         }
         return rates;
     }

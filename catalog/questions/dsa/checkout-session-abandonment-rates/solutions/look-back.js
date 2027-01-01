@@ -21,9 +21,9 @@ function checkoutConversionPermille(sessionIds, steps, flowLength) {
         }
     }
     const rates = [];
-    for (let step = 0; step + 1 < flowLength; step++) {
-        const here = reached[step];
-        const following = reached[step + 1];
+    for (let start = 0; start + 1 < flowLength; start++) {
+        const here = reached[start];
+        const following = reached[start + 1];
         rates.push(here === 0 ? 0 : Math.floor(1000 * following / here));
     }
     return rates;

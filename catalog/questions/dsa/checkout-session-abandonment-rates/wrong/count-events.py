@@ -4,8 +4,8 @@ def checkout_conversion_permille(session_ids: list[int], steps: list[int], flow_
     for step in steps:
         counts[step] += 1
     rates = []
-    for step in range(flow_length - 1):
-        here = counts[step]
-        following = counts[step + 1]
+    for start in range(flow_length - 1):
+        here = counts[start]
+        following = counts[start + 1]
         rates.append(1000 * following // here if here else 0)
     return rates

@@ -19,9 +19,9 @@ public:
             }
         }
         vector<int> rates;
-        for (int step = 0; step + 1 < flowLength; step++) {
-            int here = reached[step];
-            int following = reached[step + 1];
+        for (int start = 0; start + 1 < flowLength; start++) {
+            int here = reached[start];
+            int following = reached[start + 1];
             rates.push_back(here == 0 ? 0 : 1000 * following / here);
         }
         return rates;

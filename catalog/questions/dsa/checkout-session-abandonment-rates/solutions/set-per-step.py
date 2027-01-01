@@ -4,8 +4,8 @@ def checkout_conversion_permille(session_ids: list[int], steps: list[int], flow_
         # A set keeps one copy, so a repeat changes nothing.
         seen[step].add(session)
     rates = []
-    for step in range(flow_length - 1):
-        here = len(seen[step])
-        following = len(seen[step + 1])
+    for start in range(flow_length - 1):
+        here = len(seen[start])
+        following = len(seen[start + 1])
         rates.append(1000 * following // here if here else 0)
     return rates

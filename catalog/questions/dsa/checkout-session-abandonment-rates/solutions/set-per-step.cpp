@@ -12,9 +12,9 @@ public:
             seen[step].insert(session);
         }
         vector<int> rates;
-        for (int step = 0; step + 1 < flowLength; step++) {
-            int here = (int)seen[step].size();
-            int following = (int)seen[step + 1].size();
+        for (int start = 0; start + 1 < flowLength; start++) {
+            int here = (int)seen[start].size();
+            int following = (int)seen[start + 1].size();
             rates.push_back(here == 0 ? 0 : 1000 * following / here);
         }
         return rates;
