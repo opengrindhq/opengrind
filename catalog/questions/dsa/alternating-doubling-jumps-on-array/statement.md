@@ -1,6 +1,14 @@
-Given a list `arr` of `n` positive integers, a starting index `start`, and a positive integer `x`, run a walk that alternates direction in rounds.
+You are given an array `arr` of `n` positive integers, an index `start` and a positive integer `x`. You start at index `start` and walk in rounds.
 
-Round 1 looks left, round 2 looks right, round 3 left again, and so on. In each round, look from the current index in that direction for the nearest index whose value is exactly double the value at the current index. If there is none, the walk stops. If there is one, add `x` to the value at the current index, then move to the index you found and start the next round.
+Round 1 looks left, round 2 looks right, round 3 looks left again, and so on. Each round does this:
+
+1. Look in the round's direction for the nearest index whose value is exactly double the value at your current index.
+2. If there is none, the walk stops and nothing changes.
+3. If there is one, add `x` to the value at your current index. Then move to the index you found.
+
+Changes stay in the array, so later rounds see them.
+
+<figure data-figure="question"></figure>
 
 Return the array as it is when the walk stops.
 

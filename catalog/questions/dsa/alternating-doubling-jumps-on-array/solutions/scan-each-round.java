@@ -5,7 +5,8 @@ class Solution {
         int p = start;
         boolean goLeft = true;
         while (true) {
-            int target = 2 * a[p];
+            int value = a[p];
+            int target = 2 * value;
             int found = -1;
             if (goLeft) {
                 for (int k = p - 1; k >= 0; k--) {
@@ -17,7 +18,8 @@ class Solution {
                 }
             }
             if (found < 0) return a;
-            a[p] += x;
+            int raised = value + x;
+            a[p] = raised;
             p = found;
             goLeft = !goLeft;
         }
