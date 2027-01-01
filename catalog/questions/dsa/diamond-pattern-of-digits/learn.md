@@ -22,7 +22,7 @@ Each step away from the middle line takes one cell off each end. So a line at di
 
 - **Writing 0 after 9.** The count modulo 10 has ten values, and the pattern has nine. Ask what the tenth digit of a line is. Let them run `n-6`, the first size that shows it.
 - **Writing 10 after 9.** Turning the position plus one into text works up to nine digits, then writes two characters. Let them run `n-6`.
-- **Padding by `n`.** The middle line then starts with a space. Let them run `single-row`, where the answer has no space at all.
+- **One space too many.** A line padded by its distance plus one keeps the shape but shifts it. The middle line then starts with a space. Let them run `single-row`, where the answer has no space at all.
 - **Spaces after the digits.** The line looks right on screen, but the string is longer. Let them run `example-1`.
 - **Building the middle line twice.** One loop for the top half and one for the bottom half can both include it. Let them run `single-row`, which should give one line.
 
