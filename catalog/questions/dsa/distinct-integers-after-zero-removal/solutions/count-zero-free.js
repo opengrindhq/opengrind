@@ -1,18 +1,21 @@
 function distinctAfterZeroRemoval(n) {
     const digits = String(n);
-    const k = digits.length;
-    let total = 0;
-    for (let d = 1; d < k; d++) total += power9(d);
-    for (let i = 0; i < k; i++) {
-        const c = Number(digits[i]);
-        if (c === 0) return total;
-        total += (c - 1) * power9(k - i - 1);
+    const places = digits.length;
+    // Numbers shorter than n are all below it, so each place can hold any of 1 to 9.
+    let shorter = 0;
+    for (let length = 1; length < places; length++) shorter += 9 ** length;
+    let total = shorter;
+    for (let i = 0; i < places; i++) {
+        // Every place before this one matches n.
+        const digit = Number(digits[i]);
+        // No zero-free number can match n here, and any digit from 1 up is too big.
+        if (digit === 0) return total;
+        const smaller = digit - 1;
+        const free = 9 ** (places - i - 1);
+        const added = smaller * free;
+        total += added;
     }
-    return total + 1;
-}
-
-function power9(e) {
-    let p = 1;
-    for (let j = 0; j < e; j++) p *= 9;
-    return p;
+    // n has no zero, so n itself counts.
+    total += 1;
+    return total;
 }
