@@ -5,9 +5,12 @@ class Solution {
         while (limit * limit <= k) {
             limit++;
         }
-        for (int copies = 1; copies <= limit; copies++) {
-            int value = (k + copies - 1) / copies;  // rounded up, so copies times value reaches k
-            best = Math.min(best, copies + value - 2);
+        for (int count = 1; count <= limit; count++) {
+            int value = (k + count - 1) / count;  // rounded up, so count times value reaches k
+            int adds = value - 1;
+            int copies = count - 1;
+            int cost = adds + copies;
+            best = Math.min(best, cost);
         }
         return best;
     }
