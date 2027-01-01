@@ -43,6 +43,6 @@ Two slips break this:
 
 ### Cost
 
-Sorting takes O(n log n) time. The walk depends on the numbers. When all of them lie within a double of the smallest, nothing is skipped, and there are n(n − 1)/2 pairs. So the worst case is still O(n²) time, with at least half the tests gone. The sorted copy takes O(n) space.
+Sorting takes O(n log n) time. The walk depends on the numbers. When all of them lie within a double of the smallest, nothing is skipped, and there are n(n − 1)/2 pairs. So the worst case is still O(n²) time, with fewer than half of the first version's n² tests. The sorted copy takes O(n) space.
 
 For a list of 50 numbers, either version is a good answer. For tens of thousands of numbers, n² is too slow. There we would keep only the numbers within reach of the current one in a binary trie, a tree that branches on each binary digit. It finds the best XOR partner in one step per digit.
