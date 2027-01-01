@@ -2,14 +2,14 @@
 
 Counting one character is easy: read the string and add one each time you see it. But the string may hold dozens of different characters, mixed together, and the answer wants them in code order.
 
-So put the characters in order first. A character code is the number a computer stores for a character: 72 for `H`, 100 for `d`. Sort the whole string by code, and equal characters end up side by side.
+So put the characters in order first. A character code is the number a computer stores for a character: 84 for `T`, 116 for `t`. Sort the whole string by code, and equal characters end up side by side.
 
 1. Sort every character of the string into a copy.
 2. Start at the first box. Move right while the character stays the same. That stretch is one run.
 3. If the run isn't spaces, list its character with the length of the run.
 4. Start again just after the run, until the copy ends.
 
-The picture below does this on the first example. Each step takes one run and lists it.
+The picture below does this on `To Tattoo`. Each step takes one run and lists it.
 
 <figure data-figure="runs"></figure>
 
@@ -21,11 +21,11 @@ Sorting `n` characters takes O(n log n) time, and the sorted copy takes O(n) spa
 
 Counting doesn't need any order. A character adds one to its own count, wherever it stands in the string.
 
-So read the string once, and keep a count for each different character. Skip the spaces. Watch the two l's in Hello: the second one makes no new box, it only raises the count.
+So read the string once, and keep a count for each different character. Skip the spaces. In the picture, watch the second capital `T`: it makes no new box, it only raises the count.
 
 <figure data-figure="counting"></figure>
 
-The counts are right, but they stand in the order the characters were met. Now sort, and only the different characters. The first example has seven of them. Then list each one with its count.
+The counts are right, but they stand in the order the characters were met. Now sort, and only the different characters. `To Tattoo` has four of them. Then list each one with its count.
 
 <figure data-figure="listing"></figure>
 

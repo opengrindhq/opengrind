@@ -7,8 +7,8 @@ class Solution {
         List<Character> order = new ArrayList<>(counts.keySet());
         Collections.sort(order); // each different character once, lowest code first
         List<String> out = new ArrayList<>();
-        for (char c : order) {
-            out.add(c + " " + counts.get(c));
+        for (char key : order) {
+            out.add(key + " " + counts.get(key));
         }
         return out;
     }

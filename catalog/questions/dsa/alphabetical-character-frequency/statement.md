@@ -4,7 +4,7 @@ Given a string `s`, count how many times each character appears in it. Spaces ar
 
 Capitals and small letters are different characters, so `A` and `a` are counted separately.
 
-Return a list with one entry for each character that appears: the character, one space, then its count, such as `l 3`. List the entries in order of character code, lowest first. Digits come before capital letters, and capitals before small letters.
+Return a list with one entry for each character that appears: the character, one space, then its count, such as `o 3`. List the entries in order of character code, lowest first. Digits come before capital letters, and capitals before small letters.
 
 If the string holds only spaces, return an empty list.
 

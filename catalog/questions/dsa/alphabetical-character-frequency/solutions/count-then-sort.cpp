@@ -15,7 +15,7 @@ public:
         for (const auto& entry : counts) order.push_back(entry.first);
         sort(order.begin(), order.end());
         vector<string> out;
-        for (char c : order) out.push_back(string(1, c) + " " + to_string(counts[c]));
+        for (char key : order) out.push_back(string(1, key) + " " + to_string(counts[key]));
         return out;
     }
 };

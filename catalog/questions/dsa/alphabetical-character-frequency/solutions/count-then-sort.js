@@ -5,8 +5,8 @@ function charCounts(s) {
     }
     const order = [...counts.keys()].sort(); // each different character once, lowest code first
     const out = [];
-    for (const c of order) {
-        out.push(`${c} ${counts.get(c)}`);
+    for (const key of order) {
+        out.push(`${key} ${counts.get(key)}`);
     }
     return out;
 }
