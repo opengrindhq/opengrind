@@ -1,24 +1,35 @@
 function coolSequence(n) {
     if (n <= 2) return [-1];
     if (n === 3) return [2, 3, 25];
-    const pool = [];
-    for (let x = 4; x <= 60000; x++) if (x % 2 === 0 || x % 3 === 0) pool.push(x);
-    const k = n - 2;
-    const chosen = pool.slice(0, k);
-    let total = 0;
-    for (const x of chosen) total += x;
-    const d = ((1 - total) % 6 + 6) % 6;
-    if (d !== 0) {
-        const byRes = [null, null, null, null, null, null];
-        for (const x of chosen) if (byRes[x % 6] === null) byRes[x % 6] = x;
-        for (let i = k; i < pool.length; i++) {
-            const y = pool[i];
-            const need = ((y - d) % 6 + 6) % 6;
-            if (byRes[need] !== null) {
-                chosen[chosen.indexOf(byRes[need])] = y;
+    const picks = [2, 3];
+    let total = 5;
+    let x = 4;
+    while (picks.length < n && x <= 60000) {
+        if (x % 2 === 0 || x % 3 === 0) {
+            picks.push(x);
+            total += x;
+        }
+        x++;
+    }
+    const over = total % 6;
+    if (over === 0) return picks;
+    // left[r] is the first pick after 2 and 3 that leaves r when divided by 6, or 0.
+    const left = [0, 0, 0, 0, 0, 0];
+    for (let i = 2; i < picks.length; i++) {
+        const p = picks[i];
+        if (left[p % 6] === 0) left[p % 6] = p;
+    }
+    for (let spare = x; spare <= 60000; spare++) {
+        if (spare % 2 === 0 || spare % 3 === 0) {
+            const grown = total + spare;
+            const need = grown % 6;
+            const old = left[need];
+            if (old > 0) {
+                picks[picks.indexOf(old)] = spare;
+                total = grown - old;
                 break;
             }
         }
     }
-    return [2, 3, ...chosen];
+    return picks;
 }

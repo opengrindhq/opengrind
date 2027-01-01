@@ -7,31 +7,36 @@ public:
     vector<int> coolSequence(int n) {
         if (n <= 2) return {-1};
         if (n == 3) return {2, 3, 25};
-        vector<int> pool;
-        for (int x = 4; x <= 60000; x++)
-            if (x % 2 == 0 || x % 3 == 0) pool.push_back(x);
-        int k = n - 2;
-        vector<int> chosen(pool.begin(), pool.begin() + k);
-        long long total = 0;
-        for (int x : chosen) total += x;
-        int d = (int)(((1 - total) % 6 + 6) % 6);
-        if (d != 0) {
-            int byRes[6];
-            fill(byRes, byRes + 6, -1);
-            for (int x : chosen)
-                if (byRes[x % 6] < 0) byRes[x % 6] = x;
-            for (int i = k; i < (int)pool.size(); i++) {
-                int y = pool[i];
-                int need = (int)(((y - d) % 6 + 6) % 6);
-                if (byRes[need] >= 0) {
-                    for (int j = 0; j < k; j++)
-                        if (chosen[j] == byRes[need]) { chosen[j] = y; break; }
+        vector<int> picks = {2, 3};
+        long long total = 5;
+        int x = 4;
+        while ((int)picks.size() < n && x <= 60000) {
+            if (x % 2 == 0 || x % 3 == 0) {
+                picks.push_back(x);
+                total += x;
+            }
+            x++;
+        }
+        int over = (int)(total % 6);
+        if (over == 0) return picks;
+        // left[r] is the first pick after 2 and 3 that leaves r when divided by 6, or 0.
+        vector<int> left(6, 0);
+        for (int i = 2; i < (int)picks.size(); i++) {
+            int p = picks[i];
+            if (left[p % 6] == 0) left[p % 6] = p;
+        }
+        for (int spare = x; spare <= 60000; spare++) {
+            if (spare % 2 == 0 || spare % 3 == 0) {
+                long long grown = total + spare;
+                int need = (int)(grown % 6);
+                int old = left[need];
+                if (old > 0) {
+                    *find(picks.begin(), picks.end(), old) = spare;
+                    total = grown - old;
                     break;
                 }
             }
         }
-        vector<int> ans = {2, 3};
-        ans.insert(ans.end(), chosen.begin(), chosen.end());
-        return ans;
+        return picks;
     }
 };
