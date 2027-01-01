@@ -16,15 +16,16 @@ The row number gives both facts about a row. Row `i` starts at position `i - 1`,
 6. Now take letter `k` of that row. What is its position? Let them answer, then step through `letter-by-letter`.
 7. How do you turn a position into a letter in your language?
 8. Show `jump-to-start`. What happened to the crossed cells?
-9. What does the code return when `n` is 0? Does that need a special case?
-10. Why does the question stop at 13 rows? Where would row 14 end?
+9. What if the letter never went back between rows? Which row goes wrong first? Let them answer, then step through `keep-counting`.
+10. What does the code return when `n` is 0? Does that need a special case?
+11. Why does the question stop at 13 rows? Where would row 14 end?
 
 ## Traps
 
-- **Carrying on from the row above.** Rows 1 and 2 still come out right. Ask where row 3 should start, then let them run `three-rows` and show `keep-counting`.
-- **Starting at position `i`.** Counting from 0, the `i`-th letter is at `i - 1`. Let them run `example-2`, where the only row comes out as B.
-- **Stopping one row early.** A loop that ends before `n` loses the last row. Let them run `example-2`, where nothing comes back.
-- **Returning one blank row for `n = 0`.** No rows means an empty list. Let them run `no-rows`.
+- **Carrying on from the row above.** Rows 1 and 2 still come out right. Ask where row 3 should start, then let them run `three-rows`.
+- **Starting one letter late.** Counting from 0, row 1 starts at position 0, not 1. Let them run `example-2`, where the only row comes out as B.
+- **Stopping one row early.** A loop that ends too soon loses the last row. Let them run `example-2`, where nothing comes back.
+- **Returning one blank row when n is 0.** No rows means an empty list. Let them run `no-rows`.
 
 ## Prerequisites
 
