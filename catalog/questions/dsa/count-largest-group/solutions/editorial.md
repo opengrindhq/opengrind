@@ -4,7 +4,7 @@ The question asks for two things in a row. First we need the size of every group
 
 A group is named by its digit sum. To find the size of group 1, add up the digits of every number from 1 to `n` and count the ones that come to 1. Then do the same for group 2, and so on. Once every number has a group, we can stop, because any higher group is empty.
 
-The picture below does this for `n = 11`. A row is a group and a column is a number. Each step fills one row.
+The picture below does this for `n = 12`. A row is a group and a column is a number. Each step fills one row.
 
 <figure data-figure="one-group"></figure>
 
