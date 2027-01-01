@@ -21,8 +21,8 @@ Deleting a zero makes a number smaller, and a number with no zero is its own res
 
 ## Traps
 
-- **Going on past a zero in n.** No number with no zero can match `n` there, so nothing after it counts. Let them run `three-oh-five`.
-- **Forgetting n itself.** When `n` has no zero, it is a result too. Let them run `nine`.
+- **Going on past a zero in n.** No number with no zero can match n there, so nothing after it counts. Let them run `three-oh-five`.
+- **Forgetting n itself.** When n has no zero, it is a result too. Let them run `nine`.
 - **Giving each place ten choices.** Zero is not allowed, so there are nine. Let them run `example-3`.
 - **Dropping only the numbers that end in zero.** A zero can sit in the middle. Let them run `one-oh-one`.
 
