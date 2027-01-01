@@ -1,8 +1,12 @@
-Your position is a point on a flat grid. Each point is a pair of whole numbers `[x, y]`. Walking from one point to another costs the difference in `x` plus the difference in `y`, each taken as a size. For example, walking from `[2, 6]` to `[5, 1]` costs 8.
+You are at a point on a flat grid, and each point is a pair of whole numbers `[x, y]`. Walking from one point to another costs the difference in `x` plus the difference in `y`, both counted as positive. For example, walking from `[2, 6]` to `[5, 1]` costs 3 + 5 = 8.
 
-You start at `start` and want to reach `goal`. Some one-way shortcut roads are also available. A shortcut is written `[x1, y1, x2, y2, cost]`. It lets you go from the point `[x1, y1]` to the point `[x2, y2]` for `cost`. Shortcuts run one way only. You may use any shortcut as many times as you like, and you may walk between points as much as you like.
+You want to get from `start` to `goal`. Some one-way shortcut roads can help. A shortcut `[x1, y1, x2, y2, cost]` takes you from `[x1, y1]` to `[x2, y2]` for `cost`, and never the other way.
 
-Return the least total cost to get from `start` to `goal`.
+You may walk between any points, and use any shortcut any number of times. A shortcut can cost more than walking, and you don't have to use one.
+
+<figure data-figure="question"></figure>
+
+Return the least total cost to get from `start` to `goal`. If they are the same point, the answer is 0.
 
 ## Constraints
 
