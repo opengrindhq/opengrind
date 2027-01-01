@@ -1,10 +1,12 @@
-You are given a list of `N` integers and a number `K`. Count the ways to select exactly `K` of the integers so that their product is a positive number.
+You are given a list of integers `nums` and an integer `k`. Count the ways to select exactly `k` of the integers so that their product is a positive number.
+
+<figure data-figure="question"></figure>
 
 Two selections are different when they use different positions. So equal values at different positions count as separate choices.
 
-A selection that contains a zero has product zero, which is not positive, so it is not counted.
+A product of zero is not positive. If `k` is 1, the product is the value itself. If no selection works, the answer is 0.
 
-Return the count modulo 1000000007.
+The count can be huge, so return it modulo 1000000007: the remainder after dividing by 1000000007.
 
 ## Constraints
 
