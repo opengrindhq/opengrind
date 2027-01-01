@@ -21,8 +21,8 @@ Positions `k` apart must end equal, so each group becomes one letter. Its cost i
 ## Traps
 
 - **Keeping the most common letter without checking the list.** Ask whether that letter may be in the finished text. Let them run `letters-trap`.
-- **Assuming every column has the same size.** Ask how long the last column is when `k` doesn't divide the length. Let them run `already-periodic`.
-- **Taking `k` neighbours as a group.** Ask which position must equal position 0. Let them run `banana-k1`.
+- **Assuming every column has the same size.** Ask how long the last column is when k doesn't divide the length. Let them run `already-periodic`.
+- **Taking k neighbours as a group.** Ask which position must equal position 0. Let them run `banana-k1`.
 - **Charging nothing for a column with no allowed letter.** Ask whether its characters can stay. Let them run `all-equal-foreign`.
 
 ## Prerequisites
