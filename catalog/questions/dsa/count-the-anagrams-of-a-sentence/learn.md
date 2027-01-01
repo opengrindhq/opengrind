@@ -21,7 +21,7 @@ If a letter appears `c` times, its copies can trade places in `c!` ways and the 
 
 ## Traps
 
-- **Counting every order.** Ask what happens when the two `a`s in `aab` trade places. Let them run `unequal-repeats`.
+- **Counting every order.** Ask what happens when the two equal letters trade places. Let them run `unequal-repeats`.
 - **Dividing the remainders.** Ask whether a remainder must still divide evenly. Let them run `one-letter-repeated`, where integer division gives 0.
 - **Letting letters cross between words.** Ask whether a letter can leave its word. Let them run `pair-of-words`.
 - **Factorials only up to the first word's length.** Ask which word is the longest. Let them run `short-then-long`.
