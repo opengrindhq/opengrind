@@ -5,13 +5,15 @@ function splitPainting(segments) {
         change.set(start, (change.get(start) || 0) + color);
         change.set(end, (change.get(end) || 0) - color);
     }
-    const points = [...change.keys()].sort((a, b) => a - b);
+    const points = [...change].sort((a, b) => a[0] - b[0]);
     const painting = [];
     let total = 0;
-    // The set of colors cannot change between two neighbouring change points, so each gap between them is one piece.
+    // The set of colors cannot change between two neighbouring points, so each stretch between them is one piece or bare.
     for (let i = 0; i + 1 < points.length; i++) {
-        total += change.get(points[i]);
-        if (total > 0) painting.push([points[i], points[i + 1], total]);
+        const [left, delta] = points[i];
+        const right = points[i + 1][0];
+        total += delta;
+        if (total > 0) painting.push([left, right, total]);
     }
     return painting;
 }

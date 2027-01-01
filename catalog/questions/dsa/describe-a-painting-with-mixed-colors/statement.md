@@ -1,8 +1,14 @@
-Picture a long, thin painting laid out along a number line. Several segments were painted over it, and each segment has its own color. The entry `segments[i] = [start, end, color]` paints the half-open range from `start` up to, but not including, `end`. No two segments share a color.
+A long, thin painting lies along a number line. It was painted in segments, each with its own color. The entry `segments[i] = [start, end, color]` paints the half-open range `[start, end)`: from `start` up to, but not including, `end`. Colors are positive integers, and no two segments share one.
 
-Where segments overlap, their colors mix into one mixed color: the set of every color that covers that spot. To keep the answer short, a mixed color is reported only as the sum of its colors.
+Where segments overlap, their colors mix. The mixed color of a spot is the set of all colors that cover it. In the answer, a mixed color is written only as the sum of its colors.
 
-Describe the finished painting with as few pieces as possible. Each piece is a half-open range `[left, right)` in which the set of mixed colors stays exactly the same from one end to the other. Two neighbouring stretches with the same sum still count as two pieces if their sets of colors differ. Leave out any stretch that no segment covers.
+<figure data-figure="question"></figure>
+
+Describe the finished painting with as few pieces as possible:
+
+- A piece is a half-open range `[left, right)` with the same set of colors all the way along.
+- Two stretches that touch and have the same sum are still two pieces if their sets of colors differ.
+- A stretch that no segment covers is left out.
 
 Return the pieces as `[left, right, sum]` lists, in any order.
 
