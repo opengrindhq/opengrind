@@ -1,57 +1,67 @@
+#include <algorithm>
 #include <vector>
 using namespace std;
 
-struct Seg {
-    bool empty;
-    bool ok;
-    int first;
-    int last;
-    int fdir;
-    int ldir;
+// What a stretch keeps. A step is 1 for up, -1 for down and 0 for none.
+struct Summary {
+    bool empty = true;
+    bool ok = false;
+    int firstHeight = 0, lastHeight = 0;
+    int firstStep = 0, lastStep = 0;
 };
 
-Seg emptySeg() { return Seg{true, false, 0, 0, 0, 0}; }
-
-Seg makeLeaf(int x) { return Seg{false, true, x, x, 0, 0}; }
-
-Seg mergeSeg(const Seg& a, const Seg& b) {
-    if (a.empty) return b;
-    if (b.empty) return a;
-    if (!a.ok || !b.ok) return Seg{false, false, a.first, b.last, 0, 0};
-    int d = (b.first > a.last) - (b.first < a.last);
-    bool ok = d != 0 && d != a.ldir && d != b.fdir;
-    return Seg{false, ok, a.first, b.last, a.fdir != 0 ? a.fdir : d, b.ldir != 0 ? b.ldir : d};
-}
-
-Seg flipSeg(const Seg& a) {
-    if (a.empty) return a;
-    return Seg{false, a.ok, a.last, a.first, -a.ldir, -a.fdir};
-}
-
-void buildTree(vector<Seg>& t, const vector<int>& vals, int node, int lo, int hi) {
-    if (lo == hi) { t[node] = makeLeaf(vals[lo]); return; }
-    int mid = (lo + hi) / 2;
-    buildTree(t, vals, 2 * node, lo, mid);
-    buildTree(t, vals, 2 * node + 1, mid + 1, hi);
-    t[node] = mergeSeg(t[2 * node], t[2 * node + 1]);
-}
-
-void setValue(vector<Seg>& t, int node, int lo, int hi, int i, int x) {
-    if (lo == hi) { t[node] = makeLeaf(x); return; }
-    int mid = (lo + hi) / 2;
-    if (i <= mid) setValue(t, 2 * node, lo, mid, i, x);
-    else setValue(t, 2 * node + 1, mid + 1, hi, i, x);
-    t[node] = mergeSeg(t[2 * node], t[2 * node + 1]);
-}
-
-Seg querySeg(const vector<Seg>& t, int node, int lo, int hi, int l, int r) {
-    if (r < lo || hi < l) return emptySeg();
-    if (l <= lo && hi <= r) return t[node];
-    int mid = (lo + hi) / 2;
-    return mergeSeg(querySeg(t, 2 * node, lo, mid, l, r), querySeg(t, 2 * node + 1, mid + 1, hi, l, r));
-}
-
 class Solution {
+    int leaves = 1;
+    vector<int> parent, depth, head, pos;
+    vector<Summary> tree;
+
+    static Summary single(int height) { return {false, true, height, height, 0, 0}; }
+
+    static Summary merge(const Summary& p, const Summary& q) {
+        if (p.empty) return q;
+        if (q.empty) return p;
+        // The only new step is from p's last height to q's first.
+        int step = (q.firstHeight > p.lastHeight) - (q.firstHeight < p.lastHeight);
+        bool ok = p.ok && q.ok && step != 0 && step != p.lastStep && step != q.firstStep;
+        return {false, ok, p.firstHeight, q.lastHeight, p.firstStep ? p.firstStep : step, q.lastStep ? q.lastStep : step};
+    }
+
+    // The same stretch read from its other end.
+    static Summary flip(const Summary& p) {
+        return {p.empty, p.ok, p.lastHeight, p.firstHeight, -p.lastStep, -p.firstStep};
+    }
+
+    // Join the few nodes that exactly cover positions low to high, in order.
+    Summary read(int low, int high) const {
+        Summary front, back;
+        for (int i = low + leaves, j = high + leaves + 1; i < j; i /= 2, j /= 2) {
+            if (i % 2 == 1) front = merge(front, tree[i++]);
+            if (j % 2 == 1) back = merge(tree[--j], back);
+        }
+        return merge(front, back);
+    }
+
+    bool pathOk(int a, int b) const {
+        Summary left, right;
+        while (head[a] != head[b]) {
+            // Take the chain whose head is deeper, up to its head, then step to the head's parent.
+            if (depth[head[a]] >= depth[head[b]]) {
+                int low = pos[head[a]], high = pos[a];
+                left = merge(left, flip(read(low, high)));
+                a = parent[head[a]];
+            } else {
+                int low = pos[head[b]], high = pos[b];
+                right = merge(read(low, high), right);
+                b = parent[head[b]];
+            }
+        }
+        int low = min(pos[a], pos[b]), high = max(pos[a], pos[b]);
+        Summary middle = read(low, high);
+        if (pos[a] > pos[b]) middle = flip(middle);
+        Summary total = merge(merge(left, middle), right);
+        return total.ok;
+    }
+
 public:
     vector<bool> alternatingPathQueries(vector<int>& heights, vector<int>& edges, vector<int>& queries) {
         int n = heights.size();
@@ -60,58 +70,64 @@ public:
             adj[edges[i]].push_back(edges[i + 1]);
             adj[edges[i + 1]].push_back(edges[i]);
         }
-        vector<int> parent(n, -1), depth(n, 0), order, sz(n, 1), heavy(n, -1), head(n), pos(n);
-        vector<bool> seen(n, false);
-        seen[0] = true;
-        vector<int> todo{0};
-        while (!todo.empty()) {
-            int v = todo.back();
-            todo.pop_back();
-            order.push_back(v);
+
+        // Root the tree at city 0. order lists every parent before its children.
+        parent.assign(n, -1);
+        depth.assign(n, 0);
+        vector<int> order{0};
+        for (size_t k = 0; k < order.size(); k++) {
+            int v = order[k];
             for (int w : adj[v]) {
-                if (!seen[w]) { seen[w] = true; parent[w] = v; depth[w] = depth[v] + 1; todo.push_back(w); }
-            }
-        }
-        for (int k = n - 1; k >= 0; k--) {
-            int v = order[k], p = parent[v];
-            if (p >= 0) {
-                sz[p] += sz[v];
-                if (heavy[p] == -1 || sz[v] > sz[heavy[p]]) heavy[p] = v;
-            }
-        }
-        int cur = 0;
-        vector<int> work{0};
-        while (!work.empty()) {
-            int top = work.back();
-            work.pop_back();
-            for (int u = top; u != -1; u = heavy[u]) {
-                head[u] = top;
-                pos[u] = cur++;
-                for (int w : adj[u]) if (w != parent[u] && w != heavy[u]) work.push_back(w);
-            }
-        }
-        vector<int> values(n);
-        for (int v = 0; v < n; v++) values[pos[v]] = heights[v];
-        vector<Seg> tree(4 * n);
-        buildTree(tree, values, 1, 0, n - 1);
-        vector<bool> answers;
-        for (size_t i = 0; i < queries.size(); i += 3) {
-            int kind = queries[i], x = queries[i + 1], y = queries[i + 2];
-            if (kind == 1) { setValue(tree, 1, 0, n - 1, pos[x], y); continue; }
-            Seg left = emptySeg(), right = emptySeg();
-            int a = x, b = y;
-            while (head[a] != head[b]) {
-                if (depth[head[a]] >= depth[head[b]]) {
-                    left = mergeSeg(left, flipSeg(querySeg(tree, 1, 0, n - 1, pos[head[a]], pos[a])));
-                    a = parent[head[a]];
-                } else {
-                    right = mergeSeg(querySeg(tree, 1, 0, n - 1, pos[head[b]], pos[b]), right);
-                    b = parent[head[b]];
+                if (w != parent[v]) {
+                    parent[w] = v;
+                    depth[w] = depth[v] + 1;
+                    order.push_back(w);
                 }
             }
-            Seg middle = pos[a] >= pos[b] ? flipSeg(querySeg(tree, 1, 0, n - 1, pos[b], pos[a])) : querySeg(tree, 1, 0, n - 1, pos[a], pos[b]);
-            Seg total = mergeSeg(mergeSeg(left, middle), right);
-            answers.push_back(total.empty || total.ok);
+        }
+
+        // size: cities in this part of the tree. heavy: the child with the largest part.
+        vector<int> size(n, 1), heavy(n, -1);
+        for (int k = n - 1; k > 0; k--) {
+            int v = order[k], p = parent[v];
+            size[p] += size[v];
+            if (heavy[p] == -1 || size[v] > size[heavy[p]]) heavy[p] = v;
+        }
+
+        // A chain starts at the root and at every child that isn't the heavy one.
+        // Lay the chains out one after the other on a line, so part of a chain is a range of positions.
+        head.assign(n, -1);
+        pos.assign(n, -1);
+        vector<int> line;
+        for (int top : order) {
+            if (top != 0 && heavy[parent[top]] == top) continue;
+            for (int u = top; u != -1; u = heavy[u]) {
+                head[u] = top;
+                pos[u] = line.size();
+                line.push_back(u);
+            }
+        }
+
+        // A segment tree over the line: the children of a node are 2 * node and 2 * node + 1, the leaves start at leaves.
+        leaves = 1;
+        while (leaves < n) leaves *= 2;
+        tree.assign(2 * leaves, Summary());
+        for (int i = 0; i < n; i++) tree[leaves + i] = single(heights[line[i]]);
+        for (int node = leaves - 1; node > 0; node--) tree[node] = merge(tree[2 * node], tree[2 * node + 1]);
+
+        vector<bool> answers;
+        for (size_t q = 0; q < queries.size(); q += 3) {
+            int kind = queries[q], x = queries[q + 1], y = queries[q + 2];
+            if (kind == 2) {
+                answers.push_back(pathOk(x, y));
+                continue;
+            }
+            int node = pos[x] + leaves;
+            tree[node] = single(y);
+            while (node > 1) {
+                node /= 2;
+                tree[node] = merge(tree[2 * node], tree[2 * node + 1]);
+            }
         }
         return answers;
     }
