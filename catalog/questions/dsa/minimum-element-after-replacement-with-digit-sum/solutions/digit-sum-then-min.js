@@ -1,8 +1,13 @@
 function minElement(nums) {
     let best = Infinity;
-    for (let n of nums) {
+    for (const x of nums) {
         let total = 0;
-        for (; n > 0; n = Math.floor(n / 10)) total += n % 10;
+        let rest = x;
+        while (rest > 0) {
+            const digit = rest % 10;
+            total += digit;
+            rest = Math.floor(rest / 10);
+        }
         best = Math.min(best, total);
     }
     return best;
