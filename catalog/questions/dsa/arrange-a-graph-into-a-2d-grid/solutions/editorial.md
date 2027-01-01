@@ -43,7 +43,7 @@ The edges are promised to form a grid, so some valid layout exists. We can flip 
 
 Any other corner won't do as the second one. On the test `three-by-five`, a corner down the short side is 2 steps away, not 4, and the sums point outside the grid.
 
-A grid with one row has no cell like this: its ends have one neighbour. So when some node has just one neighbour, walk the path from it and return that single row. The second example, `0, 2, 3, 1`, is such a path.
+A grid with one row or column has no corner with two neighbours: its ends have one. So when some node has just one neighbour, walk the path from it and return that single row. The second example, `0, 2, 3, 1`, is such a path.
 
 ### Cost
 
