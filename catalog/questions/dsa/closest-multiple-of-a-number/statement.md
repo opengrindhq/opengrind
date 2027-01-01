@@ -1,6 +1,8 @@
-You are given two integers `n` and `m`. Find the integer that is divisible by `m` and has the smallest absolute difference from `n`.
+You are given two integers `n` and `m`. Return the multiple of `m` that is closest to `n`.
 
-If two such integers are equally close to `n`, return the smaller one.
+A multiple of `m` is `m` times any integer, so it can be zero or negative. The distance between two integers is their absolute difference. If two multiples are equally close to `n`, return the smaller one.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
