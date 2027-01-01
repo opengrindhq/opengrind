@@ -11,7 +11,7 @@ If the guards don't rise from one day to the next, the stretch that never rises 
 1. Show `question`. With `time` 2, which days have enough days on both sides at all?
 2. Take day 3. What must hold before it, and what must hold after it?
 3. How would you check every day with no cleverness? Show `every-day`, then step through it.
-4. Look down one column of the grid. What does it mean when it has more than one tint?
+4. Look down one column of the grid. What does it mean when more than one box in it is tinted?
 5. Suppose you know that 2 steps in a row, ending at day 2, never rise. Day 3 has fewer guards than day 2. How many steps is it for day 3?
 6. And if day 4 has more guards than day 3? Show `falling-pass`, then step through it.
 7. For the days after, which neighbour's count do you need first? So which way do you walk? Show `rising-pass`, then step through it.
