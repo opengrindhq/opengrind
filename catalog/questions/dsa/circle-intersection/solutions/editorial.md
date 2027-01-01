@@ -5,7 +5,7 @@ Two circles can miss each other in two ways. They can be too far apart, or one c
 Only one length changes the answer: the distance between the centers. Each way of missing puts a limit on it.
 
 - **The far limit is `r1 + r2`.** Lay the two radii end to end. If they can't cover the distance, the circles are apart.
-- **The near limit is `|r1 - r2|`.** To get from the big circle's center to its outline, the small circle must move out by that much. Any closer and it stays inside.
+- **The near limit is `|r1 - r2|`.** Start both on one center. The small circle must move out that far to reach the big outline. Any closer and it stays inside.
 
 So the outlines meet exactly when the distance is from the near limit to the far limit, both included. On a limit, the circles touch.
 
