@@ -11,12 +11,14 @@ public:
             while (low * low > n) low--;
             while ((low + 1) * (low + 1) <= n) low++;
             long long high = low + 1;
-            long long down = n - low * low;
-            long long up = high * high - n;
+            long long below = low * low;
+            long long above = high * high;
+            long long down = n - below;
+            long long up = above - n;
             if (down <= up) {
-                result.push_back({(int)(low * low), (int)down});
+                result.push_back({(int)below, (int)down});
             } else {
-                result.push_back({(int)(high * high), (int)up});
+                result.push_back({(int)above, (int)up});
             }
         }
         return result;

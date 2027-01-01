@@ -6,12 +6,14 @@ class Solution {
             while (low * low > n) low--;
             while ((low + 1) * (low + 1) <= n) low++;
             long high = low + 1;
-            long down = n - low * low;
-            long up = high * high - n;
+            long below = low * low;
+            long above = high * high;
+            long down = n - below;
+            long up = above - n;
             if (down <= up) {
-                result.add(Arrays.asList((int) (low * low), (int) down));
+                result.add(Arrays.asList((int) below, (int) down));
             } else {
-                result.add(Arrays.asList((int) (high * high), (int) up));
+                result.add(Arrays.asList((int) above, (int) up));
             }
         }
         return result;

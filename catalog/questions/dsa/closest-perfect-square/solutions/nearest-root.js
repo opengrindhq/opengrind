@@ -5,12 +5,14 @@ function closestSquares(numbers) {
         while (low * low > n) low--;
         while ((low + 1) * (low + 1) <= n) low++;
         const high = low + 1;
-        const down = n - low * low;
-        const up = high * high - n;
+        const below = low * low;
+        const above = high * high;
+        const down = n - below;
+        const up = above - n;
         if (down <= up) {
-            result.push([low * low, down]);
+            result.push([below, down]);
         } else {
-            result.push([high * high, up]);
+            result.push([above, up]);
         }
     }
     return result;

@@ -6,10 +6,12 @@ def closest_squares(numbers: list[int]) -> list[list[int]]:
     for n in numbers:
         low = math.isqrt(n)
         high = low + 1
-        down = n - low * low
-        up = high * high - n
+        below = low * low
+        above = high * high
+        down = n - below
+        up = above - n
         if down <= up:
-            result.append([low * low, down])
+            result.append([below, down])
         else:
-            result.append([high * high, up])
+            result.append([above, up])
     return result
