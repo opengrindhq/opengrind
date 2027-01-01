@@ -15,16 +15,16 @@ One more letter changes the counts by one small step, so nothing is read again. 
 5. So what should you remember while the substring grows, and when do you reset it?
 6. With `k` equal to 1, you reach a second consonant. Can a longer substring from this start still count?
 7. Put up `extend` and step through it. What does a red cell mean, and why do the cells after it stay white?
-8. In the first row, why is `aeiou` grey? Why are there two green cells?
+8. In the first row, why is `aeiou` blue, not green? Why are there two green cells?
 9. Start 6 meets no consonant too many. Why does it still find nothing?
 10. How many letters does each walk read at most? What does that make for the whole word?
 
 ## Traps
 
 - **Moving on after the first match.** Ask: "You found one that counts. The next letter is a vowel. Does the longer one count?" Let them run `repeated-vowels`.
-- **Counting at least k.** Ask: "Does `aeiouxb` count when k is 1?" Let them run `at-least-trap`.
-- **Forgetting the lower side.** All five vowels are in, but there are fewer than `k` consonants. Ask: "Does `aeiou` count when k is 2?" Let them run `example-1`.
-- **Counting vowels, not different vowels.** Ask: "Does `aaeei` hold all five?" Let them run `repeated-vowels`.
+- **Counting at least k.** Ask: "Does aeiouxb count when k is 1?" Let them run `at-least-trap`.
+- **Forgetting the lower side.** All five vowels are in, but there are fewer than k consonants. Ask: "Does aeiou count when k is 2?" Let them run `example-1`.
+- **Counting vowels, not different vowels.** Ask: "Does aaeei hold all five?" Let them run `repeated-vowels`.
 - **Checking before the new letter is counted.** Ask: "When is the substring that ends at the last letter checked?" Let them run `exact-five`.
 
 ## Prerequisites

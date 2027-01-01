@@ -8,7 +8,7 @@ The picture below does this on `aeiouxabe` with `k = 1`. The grid has a cell for
 
 <figure data-figure="from-scratch"></figure>
 
-No substring is skipped, so the answer, 3, is right. But look at one row. Each cell reads everything the cell before it read, plus one letter. That makes 165 letter reads for a word of 9 letters.
+No substring is skipped, so the answer, 3, is right. But look at one row. Each cell reads everything the cell before it read, plus one letter. That makes 165 letter reads for a word of 9 letters. The Python code goes over them twice, once for each count.
 
 There are about n² / 2 substrings, and each costs up to n reads, so the time is O(n³). For 250 letters that is about 2.6 million reads. The space is O(1).
 
@@ -28,7 +28,7 @@ The picture below runs this on the same word. Watch the cells on the right that 
 
 <figure data-figure="extend"></figure>
 
-The same grid now costs one letter read for each coloured cell, 39 in all.
+The same grid now costs one letter read for each blue, green or red cell, 39 in all.
 
 ### Why nothing is missed
 
