@@ -8,7 +8,7 @@ The picture below runs this on the second example. Watch the orange zeroes: only
 
 <figure data-figure="every-scan"></figure>
 
-This is correct, but the same zeroes are read for all three queries. With 100,000 positions and 100,000 long ranges, that is up to 10 billion reads. For `n` positions and `q` queries the time is O(n × q). The extra space is O(1).
+This is correct, but the zeroes at positions 1 and 2 are read by all three queries. With 100,000 positions and 100,000 long ranges, that is up to 10 billion reads. For `n` positions and `q` queries the time is O(n × q). The extra space is O(1).
 
 ## Prefix counts and nearest ones
 
@@ -22,9 +22,9 @@ For every position, store the nearest 1 at or after it. Walking from right to le
 
 <figure data-figure="build-next"></figure>
 
-A second walk, from left to right, stores the nearest 1 at or before each position in the same way. It uses -1 for "no 1 found".
+A second walk, from left to right, stores the nearest 1 at or before each position (the previous 1) in the same way. It uses -1 for "no 1 found".
 
-Now a query reads one entry at `l` and one at `r`. The picture below does this for the first example. If the next 1 after `l` is already past `r`, the range holds no 1 and the answer is 0.
+Now a query reads one entry at `l` and one at `r`. The picture below does this for the fourth example. If the next 1 after `l` is already past `r`, the range holds no 1 and the answer is 0.
 
 <figure data-figure="outer-ones"></figure>
 

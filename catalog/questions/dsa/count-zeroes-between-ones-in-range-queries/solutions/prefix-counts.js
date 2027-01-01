@@ -6,12 +6,12 @@ function countZerosBetweenOnes(nums, queries) {
     // nextOne[i] is the nearest 1 at or after index i, or n if there is none.
     const nextOne = new Array(n + 1).fill(n);
     for (let i = n - 1; i >= 0; i--) nextOne[i] = nums[i] === 1 ? i : nextOne[i + 1];
-    // prevOne[i] is the nearest 1 at or before index i, or -1 if there is none.
+    // prevOne[j] is the nearest 1 at or before index j, or -1 if there is none.
     const prevOne = new Array(n).fill(-1);
     let last = -1;
-    for (let i = 0; i < n; i++) {
-        if (nums[i] === 1) last = i;
-        prevOne[i] = last;
+    for (let j = 0; j < n; j++) {
+        if (nums[j] === 1) last = j;
+        prevOne[j] = last;
     }
     const result = [];
     for (const [l, r] of queries) {

@@ -8,12 +8,12 @@ class Solution {
         int[] nextOne = new int[n + 1];
         nextOne[n] = n;
         for (int i = n - 1; i >= 0; i--) nextOne[i] = nums[i] == 1 ? i : nextOne[i + 1];
-        // prevOne[i] is the nearest 1 at or before index i, or -1 if there is none.
+        // prevOne[j] is the nearest 1 at or before index j, or -1 if there is none.
         int[] prevOne = new int[n];
         int last = -1;
-        for (int i = 0; i < n; i++) {
-            if (nums[i] == 1) last = i;
-            prevOne[i] = last;
+        for (int j = 0; j < n; j++) {
+            if (nums[j] == 1) last = j;
+            prevOne[j] = last;
         }
         int[] result = new int[queries.length];
         for (int k = 0; k < queries.length; k++) {

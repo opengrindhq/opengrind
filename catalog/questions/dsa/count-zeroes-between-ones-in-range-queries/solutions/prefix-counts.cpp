@@ -11,12 +11,12 @@ public:
         // nextOne[i] is the nearest 1 at or after index i, or n if there is none.
         vector<int> nextOne(n + 1, n);
         for (int i = n - 1; i >= 0; i--) nextOne[i] = nums[i] == 1 ? i : nextOne[i + 1];
-        // prevOne[i] is the nearest 1 at or before index i, or -1 if there is none.
+        // prevOne[j] is the nearest 1 at or before index j, or -1 if there is none.
         vector<int> prevOne(n, -1);
         int last = -1;
-        for (int i = 0; i < n; i++) {
-            if (nums[i] == 1) last = i;
-            prevOne[i] = last;
+        for (int j = 0; j < n; j++) {
+            if (nums[j] == 1) last = j;
+            prevOne[j] = last;
         }
         vector<int> result;
         for (auto& q : queries) {

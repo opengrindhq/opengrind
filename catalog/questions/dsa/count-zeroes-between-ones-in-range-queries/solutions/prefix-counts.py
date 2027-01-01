@@ -8,13 +8,13 @@ def count_zeros_between_ones(nums: list[int], queries: list[list[int]]) -> list[
     next_one = [n] * (n + 1)
     for i in range(n - 1, -1, -1):
         next_one[i] = i if nums[i] == 1 else next_one[i + 1]
-    # prev_one[i] is the nearest 1 at or before index i, or -1 if there is none.
+    # prev_one[j] is the nearest 1 at or before index j, or -1 if there is none.
     prev_one = [-1] * n
     last = -1
-    for i in range(n):
-        if nums[i] == 1:
-            last = i
-        prev_one[i] = last
+    for j in range(n):
+        if nums[j] == 1:
+            last = j
+        prev_one[j] = last
     result = []
     for l, r in queries:
         first = next_one[l]
