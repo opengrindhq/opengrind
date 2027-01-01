@@ -15,7 +15,7 @@ There are only 450 even three-digit numbers. The list can build one exactly when
 5. So what could we loop over instead of the picks?
 6. Take one such number, 800. What would you ask the list `[8, 8, 0]` about it?
 7. Is it enough that each digit appears? What about 888?
-8. What do we need to know about the list to refuse both? Show `count-check`, which starts with the list's counts.
+8. What do we need to know about the list to refuse both? Show `count-check`, and step to the list's counts.
 9. Step on through `count-check`. Which column makes each number fail? Why do 808 and 880 both fit?
 10. Why do the answers need no sorting at the end?
 
