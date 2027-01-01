@@ -41,8 +41,10 @@ public:
                 if (mu[k] == 0) continue;
                 for (int l = 1; l <= lim; l++) {
                     if (mu[l] == 0) continue;
-                    long long term = pairs(g * k, g * l) * (mu[k] * mu[l]);
-                    total = ((total + term) % MOD + MOD) % MOD;
+                    int a = g * k, b = g * l;
+                    int sign = mu[k] * mu[l];
+                    long long part = pairs(a, b);
+                    total = ((total + sign * part) % MOD + MOD) % MOD;
                 }
             }
         }

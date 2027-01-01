@@ -1,4 +1,4 @@
-from math import gcd
+from math import lcm
 
 MOD = 1_000_000_007
 
@@ -31,9 +31,8 @@ def subsequence_pair_count(nums):
 
     def pairs(a, b):
         # Disjoint picks, the first from multiples of a and the second from multiples of b, both non-empty.
-        ca, cb = multiples[a], multiples[b]
-        l = a // gcd(a, b) * b
-        both = multiples[l] if l <= top else 0
+        shared = lcm(a, b)
+        ca, cb, both = multiples[a], multiples[b], multiples[shared] if shared <= top else 0
         ways = pow3[both] * pow2[ca - both] % MOD * pow2[cb - both] % MOD
         return (ways - pow2[ca] - pow2[cb] + 1) % MOD
 
@@ -46,5 +45,7 @@ def subsequence_pair_count(nums):
             for l in range(1, lim + 1):
                 if mu[l] == 0:
                     continue
-                total += mu[k] * mu[l] * pairs(g * k, g * l)
+                a, b, sign = g * k, g * l, mu[k] * mu[l]
+                part = pairs(a, b)
+                total += sign * part
     return total % MOD
