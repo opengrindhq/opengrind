@@ -15,8 +15,8 @@ Once the row is chosen, the column must be `q - i`. So each row gives one cell o
 5. Go one row down. Where does the matching cell move? Show `far-rows` at its start.
 6. So where can the failing rows be: top, bottom or middle?
 7. Columns stop at `n`. What is the first row that works? Step `far-rows` once.
-8. Columns start at 1. What is the last row that works? Step to the end.
-9. How many rows are there from `low` to `high`, both included?
+8. Columns start at 1. What is the last row that works? Step it once more.
+9. How many rows are there from `low` to `high`, both included? Step to the end.
 10. What changes when `q` is small? Show `near-rows`, then step through it.
 
 ## Traps
