@@ -21,12 +21,14 @@ def count_good_integers(num1: str, num2: str, min_sum: int, max_sum: int) -> int
                 base = prefix + d
                 lo = max(0, min_sum - base)
                 hi = min(max_sum - base, max_digit_sum)
-                for t in range(lo, hi + 1):
-                    total += ways[rest][t]
+                found = sum(ways[rest][t] for t in range(lo, hi + 1))
+                total += found
             prefix += digit
-        if min_sum <= prefix <= max_sum:
-            total += 1
+        found = 1 if min_sum <= prefix <= max_sum else 0
+        total += found
         return total % MOD
 
-    in_range = min_sum <= sum(int(c) for c in num1) <= max_sum
-    return (count_upto(num2) - count_upto(num1) + (1 if in_range else 0)) % MOD
+    up_to_high = count_upto(num2)
+    up_to_low = count_upto(num1)
+    low_itself = 1 if min_sum <= sum(int(c) for c in num1) <= max_sum else 0
+    return (up_to_high - up_to_low + low_itself) % MOD

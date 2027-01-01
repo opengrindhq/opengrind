@@ -11,12 +11,12 @@ class Solution {
                 for (int d = 0; d <= 9 && d <= s; d++)
                     ways[k][s] = (ways[k][s] + ways[k - 1][s - d]) % MOD;
 
-        long answer = countUpTo(num2, minSum, maxSum, maxDigitSum, ways)
-                - countUpTo(num1, minSum, maxSum, maxDigitSum, ways);
+        long upToHigh = countUpTo(num2, minSum, maxSum, maxDigitSum, ways);
+        long upToLow = countUpTo(num1, minSum, maxSum, maxDigitSum, ways);
         int digitSum1 = 0;
         for (char c : num1.toCharArray()) digitSum1 += c - '0';
-        if (digitSum1 >= minSum && digitSum1 <= maxSum) answer += 1;
-        answer %= MOD;
+        long lowItself = digitSum1 >= minSum && digitSum1 <= maxSum ? 1 : 0;
+        long answer = (upToHigh - upToLow + lowItself) % MOD;
         if (answer < 0) answer += MOD;
         return (int) answer;
     }
@@ -31,11 +31,13 @@ class Solution {
                 int base = prefix + d;
                 int lo = Math.max(0, minSum - base);
                 int hi = Math.min(maxSum - base, maxDigitSum);
-                for (int t = lo; t <= hi; t++) total = (total + ways[rest][t]) % MOD;
+                long found = 0;
+                for (int t = lo; t <= hi; t++) found = (found + ways[rest][t]) % MOD;
+                total = (total + found) % MOD;
             }
             prefix += digit;
         }
-        if (prefix >= minSum && prefix <= maxSum) total = (total + 1) % MOD;
-        return total;
+        long found = prefix >= minSum && prefix <= maxSum ? 1 : 0;
+        return (total + found) % MOD;
     }
 }

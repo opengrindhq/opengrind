@@ -26,18 +26,22 @@ public:
                     int base = prefix + d;
                     int lo = max(0, minSum - base);
                     int hi = min(maxSum - base, maxDigitSum);
-                    for (int t = lo; t <= hi; t++) total = (total + ways[rest][t]) % MOD;
+                    long long found = 0;
+                    for (int t = lo; t <= hi; t++) found = (found + ways[rest][t]) % MOD;
+                    total = (total + found) % MOD;
                 }
                 prefix += digit;
             }
-            if (prefix >= minSum && prefix <= maxSum) total = (total + 1) % MOD;
-            return total;
+            long long found = prefix >= minSum && prefix <= maxSum ? 1 : 0;
+            return (total + found) % MOD;
         };
 
+        long long upToHigh = countUpTo(num2);
+        long long upToLow = countUpTo(num1);
         int digitSum1 = 0;
         for (char c : num1) digitSum1 += c - '0';
-        long long inRange = (digitSum1 >= minSum && digitSum1 <= maxSum) ? 1 : 0;
-        long long answer = (countUpTo(num2) - countUpTo(num1) + inRange) % MOD;
+        long long lowItself = (digitSum1 >= minSum && digitSum1 <= maxSum) ? 1 : 0;
+        long long answer = (upToHigh - upToLow + lowItself) % MOD;
         if (answer < 0) answer += MOD;
         return (int)answer;
     }

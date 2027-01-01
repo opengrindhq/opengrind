@@ -27,18 +27,22 @@ function countGoodIntegers(num1, num2, minSum, maxSum) {
                 const base = prefix + d;
                 const lo = Math.max(0, minSum - base);
                 const hi = Math.min(maxSum - base, maxDigitSum);
-                for (let t = lo; t <= hi; t++) total = (total + ways[rest][t]) % MOD;
+                let found = 0;
+                for (let t = lo; t <= hi; t++) found = (found + ways[rest][t]) % MOD;
+                total = (total + found) % MOD;
             }
             prefix += digit;
         }
-        if (prefix >= minSum && prefix <= maxSum) total = (total + 1) % MOD;
-        return total;
+        const found = prefix >= minSum && prefix <= maxSum ? 1 : 0;
+        return (total + found) % MOD;
     };
 
+    const upToHigh = countUpTo(num2);
+    const upToLow = countUpTo(num1);
     let digitSum1 = 0;
     for (let i = 0; i < num1.length; i++) digitSum1 += num1.charCodeAt(i) - 48;
-    const inRange = digitSum1 >= minSum && digitSum1 <= maxSum ? 1 : 0;
-    let answer = (countUpTo(num2) - countUpTo(num1) + inRange) % MOD;
+    const lowItself = digitSum1 >= minSum && digitSum1 <= maxSum ? 1 : 0;
+    let answer = (upToHigh - upToLow + lowItself) % MOD;
     if (answer < 0) answer += MOD;
     return answer;
 }
