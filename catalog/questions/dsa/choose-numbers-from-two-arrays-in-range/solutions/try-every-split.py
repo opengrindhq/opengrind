@@ -17,5 +17,6 @@ def count_balanced_ways(nums1: list[int], nums2: list[int]) -> int:
     total = 0
     for start in range(n):
         found = extend(start, 0)
-        total = (total + found) % MOD
+        tally = total + found
+        total = tally % MOD
     return total

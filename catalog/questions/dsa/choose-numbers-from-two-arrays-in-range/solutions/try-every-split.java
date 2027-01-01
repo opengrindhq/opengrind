@@ -20,7 +20,8 @@ class Solution {
         int total = 0;
         for (int start = 0; start < nums1.length; start++) {
             int found = extend(start, 0);
-            total = (total + found) % MOD;
+            int tally = total + found;
+            total = tally % MOD;
         }
         return total;
     }

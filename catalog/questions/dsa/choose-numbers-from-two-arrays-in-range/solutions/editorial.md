@@ -6,7 +6,7 @@ One number tells us how a split stands: the sum taken from `nums1` minus the sum
 
 So start at each index in turn, and try both numbers at every index after it. Each time the difference is 0, count one. The empty range also has difference 0, but it is not a range, so the check comes only after a number is taken.
 
-The picture below does this for the fourth example, `nums1 = [1, 2, 1]` and `nums2 = [2, 1, 1]`. Each step fills in one start.
+The picture below does this for the fourth example, `nums1 = [1, 2, 1]` and `nums2 = [2, 1, 1]`. Each step counts the zeros from one start.
 
 <figure data-figure="every-split"></figure>
 

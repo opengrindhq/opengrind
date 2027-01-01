@@ -17,7 +17,8 @@ function countBalancedWays(nums1, nums2) {
     let total = 0;
     for (let start = 0; start < n; start++) {
         const found = extend(start, 0);
-        total = (total + found) % MOD;
+        const tally = total + found;
+        total = tally % MOD;
     }
     return total;
 }

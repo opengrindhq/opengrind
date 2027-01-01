@@ -22,7 +22,8 @@ public:
         int total = 0;
         for (size_t start = 0; start < nums1.size(); start++) {
             int found = extend(nums1, nums2, start, 0);
-            total = (total + found) % MOD;
+            int tally = total + found;
+            total = tally % MOD;
         }
         return total;
     }
