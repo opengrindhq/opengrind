@@ -4,7 +4,7 @@ Digit DP: walk the bits of a bound, remember only how much of the pattern the bi
 
 ## Key insight
 
-Put a 0 where the bound has a 1, and every bit after it is free. How many of those numbers match depends only on how many bits are free and how much of 101 comes just before them.
+Put a 0 where the bound has a 1, and every bit after it is free. How many of those numbers match depends only on how many bits are free, whether 101 has already appeared, and if not, how much of it the bits end with.
 
 ## Questions that lead there
 
