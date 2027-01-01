@@ -1,8 +1,10 @@
 You are given two arrays, `nums1` and `nums2`, of the same length `n`. Each array holds every value from `0` to `n - 1` exactly once, in its own order.
 
-Call three distinct values a, b and c a good triplet when they keep the same left-to-right order in both arrays. That means a comes before b, and b comes before c, in `nums1`, and also a comes before b, and b comes before c, in `nums2`.
+Three different values a, b and c form a good triplet when a comes before b, and b comes before c, in both arrays. Other values may sit between them.
 
-Return the number of good triplets. Each set of three values counts once.
+<figure data-figure="question"></figure>
+
+Return the number of good triplets. It can be larger than a 32-bit integer holds.
 
 ## Constraints
 
