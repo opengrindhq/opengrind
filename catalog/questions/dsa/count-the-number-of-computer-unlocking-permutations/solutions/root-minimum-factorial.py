@@ -5,5 +5,6 @@ def count_unlocking_permutations(complexity: list[int]) -> int:
             return 0
     result = 1
     for k in range(2, len(complexity)):
-        result = result * k % MOD
+        after = result  # orders for the others, once one of the k is unlocked
+        result = k * after % MOD
     return result

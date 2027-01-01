@@ -10,7 +10,8 @@ public:
         }
         long long result = 1;
         for (size_t k = 2; k < complexity.size(); k++) {
-            result = result * (long long)k % MOD;
+            long long after = result;  // orders for the others, once one of the k is unlocked
+            result = (long long)k * after % MOD;
         }
         return (int)result;
     }

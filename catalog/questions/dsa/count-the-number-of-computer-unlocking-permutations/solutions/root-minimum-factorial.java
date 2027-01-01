@@ -6,7 +6,8 @@ class Solution {
         }
         long result = 1;
         for (int k = 2; k < complexity.length; k++) {
-            result = result * k % MOD;
+            long after = result; // orders for the others, once one of the k is unlocked
+            result = k * after % MOD;
         }
         return (int) result;
     }

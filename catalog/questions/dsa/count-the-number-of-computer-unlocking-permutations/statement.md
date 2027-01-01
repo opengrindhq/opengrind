@@ -1,8 +1,16 @@
-We have `n` machines numbered from 0 to `n-1`, given as the array `complexity`, where machine `i` has level `complexity[i]`. Machine 0 starts open and acts as the root of the unlocking.
+There are `n` computers, numbered from 0 to `n - 1`. Computer `i` has a password of complexity `complexity[i]`. Only computer 0 is unlocked at the start.
 
-A machine `i` other than 0 may be opened using the credential of any machine `j` that was opened before it, with `j` smaller than `i` and `complexity[j]` strictly smaller than `complexity[i]`.
+You unlock the others one at a time. Computer `i` can be unlocked with the password of a computer `j` when all of these hold:
 
-Count the sequences that begin with machine 0 and include every machine exactly once, where each machine can be opened at its own step. Give the count modulo `10^9 + 7`.
+- computer `j` is already unlocked,
+- `j < i`,
+- `complexity[j] < complexity[i]`, strictly.
+
+An order lists every computer once, in the order they are unlocked. It always begins with computer 0. Return how many orders are possible, modulo `10^9 + 7`. If some computer can never be unlocked, no order is possible and the answer is 0.
+
+Complexities can repeat.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
