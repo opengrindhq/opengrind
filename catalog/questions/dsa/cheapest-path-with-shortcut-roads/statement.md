@@ -1,4 +1,4 @@
-You are at a point on a flat grid, and each point is a pair of whole numbers `[x, y]`. Walking from one point to another costs the difference in `x` plus the difference in `y`, both counted as positive. For example, walking from `[2, 6]` to `[5, 1]` costs 3 + 5 = 8.
+You are at a point on a flat grid, and each point is a pair of whole numbers `[x, y]`. Walking from one point to another costs the difference in `x` plus the difference in `y`, each without its sign. For example, walking from `[2, 6]` to `[5, 1]` costs 3 + 5 = 8.
 
 You want to get from `start` to `goal`. Some one-way shortcut roads can help. A shortcut `[x1, y1, x2, y2, cost]` takes you from `[x1, y1]` to `[x2, y2]` for `cost`, and never the other way.
 
