@@ -4,19 +4,22 @@ function numberOfSubsequences(nums) {
     let total = 0;
     for (let r = 0; r < n; r++) {
         // Quotients nums[s] / nums[r] for every s at least two places after r.
-        const right = new Map();
+        const rightTally = new Map();
         for (let s = r + 2; s < n; s++) {
-            const key = nums[s] / nums[r];
-            right.set(key, (right.get(key) || 0) + 1);
+            const quotient = nums[s] / nums[r];
+            rightTally.set(quotient, (rightTally.get(quotient) || 0) + 1);
         }
-        for (const [key, count] of right) {
-            total += (leftTally.get(key) || 0) * count;
+        let found = 0;
+        for (const [quotient, timesRight] of rightTally) {
+            const timesLeft = leftTally.get(quotient) || 0;
+            found += timesLeft * timesRight;
         }
+        total += found;
         // The next r needs the left picks for q = r - 1 (p at most q - 2) in the tally.
         const q = r - 1;
         for (let p = 0; p < q - 1; p++) {
-            const key = nums[p] / nums[q];
-            leftTally.set(key, (leftTally.get(key) || 0) + 1);
+            const joining = nums[p] / nums[q];
+            leftTally.set(joining, (leftTally.get(joining) || 0) + 1);
         }
     }
     return total;
