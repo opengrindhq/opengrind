@@ -1,6 +1,8 @@
-You are given a list of points in the plane. Point `i` is at (`xs[i]`, `ys[i]`).
+You are given two lists of integers, `xs` and `ys`, of the same length. Point `i` is at (`xs[i]`, `ys[i]`).
 
-Count the squares whose four corners are all among these points. Squares may be tilted, so their sides need not run parallel to the axes. Return that count.
+<figure data-figure="question"></figure>
+
+Count the squares whose four corners are all among these points. A square may be tilted, so its sides need not run along the axes. Two squares may share corners, and each one counts. Return the count, or 0 if there are none.
 
 ## Constraints
 

@@ -1,12 +1,17 @@
 def count_squares(xs: list[int], ys: list[int]) -> int:
-    pts = set(zip(xs, ys))
+    n = len(xs)
+    points = set(zip(xs, ys))
     count = 0
-    for x1, y1 in pts:
-        for x2, y2 in pts:
-            if (x1, y1) == (x2, y2):
+    for i in range(n):
+        for j in range(n):
+            if i == j:
                 continue
-            dx, dy = x2 - x1, y2 - y1
-            # Each square is found once for each of its four sides, walked in one direction.
-            if (x1 - dy, y1 + dx) in pts and (x2 - dy, y2 + dx) in pts:
+            dx, dy = xs[j] - xs[i], ys[j] - ys[i]
+            # A quarter turn to the left makes the step (dx, dy) into (-dy, dx).
+            ax, ay = xs[i] - dy, ys[i] + dx
+            bx, by = xs[j] - dy, ys[j] + dx
+            found = (ax, ay) in points and (bx, by) in points
+            if found:
                 count += 1
+    # Each square is found once for each of its four sides, walked in one direction.
     return count // 4
