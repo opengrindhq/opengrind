@@ -7,6 +7,15 @@ function sortLetters(s) {
     upper.sort();
     lower.sort();
     const letters = upper.concat(lower);
-    let k = 0;
-    return s.split('').map(c => ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) ? letters[k++] : c).join('');
+
+    const chars = s.split('');
+    let k = 0;  // the next letter to write
+    for (let i = 0; i < chars.length; i++) {
+        if (isLetter(chars[i])) chars[i] = letters[k++];
+    }
+    return chars.join('');
+}
+
+function isLetter(c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 }

@@ -13,10 +13,17 @@ public:
         sort(upper.begin(), upper.end());
         sort(lower.begin(), lower.end());
         string letters = upper + lower;
-        size_t k = 0;
-        for (char &c : s) {
-            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) c = letters[k++];
+
+        string chars = s;
+        size_t k = 0;  // the next letter to write
+        for (size_t i = 0; i < chars.size(); i++) {
+            if (isLetter(chars[i])) chars[i] = letters[k++];
         }
-        return s;
+        return chars;
+    }
+
+private:
+    bool isLetter(char c) {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
     }
 };

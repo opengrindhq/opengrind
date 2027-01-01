@@ -1,6 +1,12 @@
-You are given a string `s`. Sort only its letters so that every uppercase letter comes before every lowercase letter, the uppercase letters are in ascending order, and the lowercase letters are in ascending order.
+You are given a string `s`. Reorder its letters, and only its letters, to build a new string:
 
-Every character that is not a letter (digits, spaces and symbols) stays at its original index. Return the resulting string.
+- Every uppercase letter comes before every lowercase letter.
+- The uppercase letters are in alphabetical order, and so are the lowercase letters.
+- Every character that is not a letter (a digit, a space or a symbol) stays at its original index.
+
+<figure data-figure="question"></figure>
+
+Return the new string. Letters can repeat. A string with no letters comes back unchanged.
 
 ## Constraints
 
