@@ -7,19 +7,25 @@ using namespace std;
 class Solution {
 public:
     long long countPairs(vector<int>& nums, int k) {
+        // Only the part of each number that it shares with k decides whether a pair works.
         map<long long, long long> counts;
         for (int x : nums) {
-            counts[std::gcd(x, k)]++;
+            int shared = std::gcd(x, k);
+            counts[shared]++;
         }
+
         vector<pair<long long, long long>> groups(counts.begin(), counts.end());
         long long total = 0;
-        long long kk = k;
         for (size_t a = 0; a < groups.size(); a++) {
             long long g1 = groups[a].first, c1 = groups[a].second;
-            if ((g1 * g1) % kk == 0) total += c1 * (c1 - 1) / 2;
-            for (size_t b = a + 1; b < groups.size(); b++) {
+            for (size_t b = a; b < groups.size(); b++) {
                 long long g2 = groups[b].first, c2 = groups[b].second;
-                if ((g1 * g2) % kk == 0) total += c1 * c2;
+                long long product = g1 * g2;
+                long long pairs = 0;
+                if (product % k == 0) {
+                    pairs = a == b ? c1 * (c1 - 1) / 2 : c1 * c2;
+                }
+                total += pairs;
             }
         }
         return total;

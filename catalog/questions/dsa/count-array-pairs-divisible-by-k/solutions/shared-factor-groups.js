@@ -4,21 +4,33 @@
  * @return {number}
  */
 function countPairs(nums, k) {
-    const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
+    // Only the part of each number that it shares with k decides whether a pair works.
     const counts = new Map();
     for (const x of nums) {
-        const g = gcd(x, k);
-        counts.set(g, (counts.get(g) || 0) + 1);
+        const shared = gcd(x, k);
+        counts.set(shared, (counts.get(shared) || 0) + 1);
     }
+
     const groups = [...counts.entries()];
     let total = 0;
     for (let a = 0; a < groups.length; a++) {
         const [g1, c1] = groups[a];
-        if ((g1 * g1) % k === 0) total += (c1 * (c1 - 1)) / 2;
-        for (let b = a + 1; b < groups.length; b++) {
+        for (let b = a; b < groups.length; b++) {
             const [g2, c2] = groups[b];
-            if ((g1 * g2) % k === 0) total += c1 * c2;
+            const product = g1 * g2;
+            let pairs = 0;
+            if (product % k === 0) {
+                pairs = a === b ? (c1 * (c1 - 1)) / 2 : c1 * c2;
+            }
+            total += pairs;
         }
     }
     return total;
+}
+
+function gcd(a, b) {
+    while (b !== 0) {
+        [a, b] = [b, a % b];
+    }
+    return a;
 }
