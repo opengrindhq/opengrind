@@ -7,7 +7,8 @@ public:
         bool seen[128] = {false};
         for (char ch : s) seen[(int)ch] = true;
         for (char upper = 'Z'; upper >= 'A'; upper--) {
-            if (seen[(int)upper] && seen[(int)upper + 32]) return string(1, upper);
+            char lower = upper + 32;
+            if (seen[(int)upper] && seen[(int)lower]) return string(1, upper);
         }
         return "";
     }
