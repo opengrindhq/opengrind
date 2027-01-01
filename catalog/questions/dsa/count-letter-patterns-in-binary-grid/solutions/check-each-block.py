@@ -6,13 +6,14 @@ def count_isolated_letters(grid: list[list[int]]) -> list[int]:
     for r in range(m - 2):
         for c in range(n - 2):
             key = ''.join(str(grid[r + dr][c + dc]) for dr in range(3) for dc in range(3))
-            if key not in letters:
+            letter = letters.get(key, -1)
+            if letter < 0:
                 continue
-            alone = True
+            touching = []  # the 1s beside the block, at most 12
             for dr, dc in border:
                 x, y = r + dr, c + dc
                 if 0 <= x < m and 0 <= y < n and grid[x][y] == 1:
-                    alone = False
-            if alone:
-                counts[letters[key]] += 1
+                    touching.append((x, y))
+            if not touching:
+                counts[letter] += 1
     return counts
