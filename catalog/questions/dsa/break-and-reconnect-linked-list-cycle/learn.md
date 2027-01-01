@@ -25,7 +25,7 @@ The loop is only the story. The task is to pick one node, and a node beats the b
 - **Returning the value, not its position.** Let them run `example-1`: the value is 4, and the answer is 3.
 - **Returning 0 when nothing is above.** Position 0 is a real node. Let them run `nothing-above`, where the answer is -1.
 - **Letting the start value count.** With "at least" in place of "greater than", the start node picks itself. Let them run `example-3`.
-- **Reading `values[best]` while `best` is -1.** In Python that is the last value, with no error. Let them run `example-1`.
+- **Using best as an index while it is still -1.** In Python that is the last value, with no error. Let them run `example-1`.
 
 ## Prerequisites
 
