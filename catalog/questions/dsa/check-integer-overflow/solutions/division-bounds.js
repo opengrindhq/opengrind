@@ -3,8 +3,19 @@ function multiplyOverflows(a, b) {
     if (a === 0 || b === 0) return false;
     if (a === -1) return b === low;
     if (b === -1) return a === low;
-    if (a > 0 && b > 0) return a > Math.trunc(top / b);
-    if (a < 0 && b < 0) return a < Math.trunc(top / b);
-    if (a > 0) return a > Math.trunc(low / b);
-    return b > Math.trunc(low / a);
+    let limit, outside;
+    if (a > 0 && b > 0) {
+        limit = Math.trunc(top / b);
+        outside = a > limit;
+    } else if (a < 0 && b < 0) {
+        limit = Math.trunc(top / b);
+        outside = a < limit;
+    } else if (a > 0) {
+        limit = Math.trunc(low / b);
+        outside = a > limit;
+    } else {
+        limit = Math.trunc(low / a);
+        outside = b > limit;
+    }
+    return outside;
 }

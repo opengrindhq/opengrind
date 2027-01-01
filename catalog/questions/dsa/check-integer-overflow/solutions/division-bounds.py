@@ -11,9 +11,15 @@ def multiply_overflows(a: int, b: int) -> bool:
     if b == -1:
         return a == low
     if a > 0 and b > 0:
-        return a > quot(top, b)
-    if a < 0 and b < 0:
-        return a < quot(top, b)
-    if a > 0:
-        return a > quot(low, b)
-    return b > quot(low, a)
+        limit = quot(top, b)
+        outside = a > limit
+    elif a < 0 and b < 0:
+        limit = quot(top, b)
+        outside = a < limit
+    elif a > 0:
+        limit = quot(low, b)
+        outside = a > limit
+    else:
+        limit = quot(low, a)
+        outside = b > limit
+    return outside
