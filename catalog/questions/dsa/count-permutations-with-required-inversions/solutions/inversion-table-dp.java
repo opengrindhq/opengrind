@@ -12,9 +12,11 @@ class Solution {
             required[r[0]] = r[1];
         }
         // ways[t]: how many ways the first few values can be placed so the prefix has t inversions.
-        long[] ways = new long[cap + 1];
-        ways[0] = 1;
+        long[] start = new long[cap + 1];
+        start[0] = 1;
+        long[] ways = start;
         for (int i = 0; i < n; i++) {
+            // prefix[x] adds up the first x counts.
             // The value at position i adds between 0 and i inversions.
             long[] prefix = new long[cap + 2];
             for (int t = 0; t <= cap; t++) {
@@ -23,7 +25,9 @@ class Solution {
             long[] fresh = new long[cap + 1];
             for (int t = 0; t <= cap; t++) {
                 int low = Math.max(0, t - i);
-                fresh[t] = ((prefix[t + 1] - prefix[low]) % MOD + MOD) % MOD;
+                long whole = prefix[t + 1];
+                long cut = prefix[low];
+                fresh[t] = ((whole - cut) % MOD + MOD) % MOD;
             }
             if (required[i] >= 0) {
                 for (int t = 0; t <= cap; t++) {
