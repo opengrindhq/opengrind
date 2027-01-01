@@ -1,9 +1,11 @@
-You have a number of men and a number of women to pick from. Choose exactly three different people from the whole group, where the order of picking does not matter. Count only the mixed selections, meaning the trios that contain people of both genders. A trio drawn from one gender alone does not count. Return the count as one integer.
+You have `men` men and `women` women. Choose a committee of exactly three different people from the whole group. The committee must have at least one man and at least one woman.
 
-The inputs are `men` and `women`, the head counts of each group.
+Return the number of committees you can choose. The order of picking does not matter: the same three people are one committee. If no committee fits the rule, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `0 <= men <= 100000`
 - `0 <= women <= 100000`
-- The answer can be larger than a 32-bit integer can hold.
+- The answer can be too large for a 32-bit integer.
