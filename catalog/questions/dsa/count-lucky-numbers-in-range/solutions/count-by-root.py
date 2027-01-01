@@ -4,10 +4,16 @@ def count_lucky_numbers(l: int, r: int) -> int:
     def up_to(n: int) -> int:
         if n <= 0:
             return 0
-        s = math.isqrt(n)
-        total = 3 * (s - 1)
-        for x in (s * s, s * s + s, s * s + 2 * s):
-            if x <= n:
-                total += 1
+        root = math.isqrt(n)
+        full = 3 * (root - 1)  # every smaller root has all three of its lucky numbers
+        total = full
+        for k in range(3):
+            x = root * root + k * root
+            counted = 1 if x <= n else 0
+            total += counted
         return total
-    return up_to(r) - up_to(l - 1)
+
+    high = up_to(r)
+    low = up_to(l - 1)
+    answer = high - low
+    return answer
