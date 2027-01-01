@@ -1,6 +1,10 @@
-You get two lists of the same length. Entry i of `managers` is the manager of leave request i, and entry i of `statuses` is that request's status: `pending`, `approved` or `rejected`.
+You get two lists of the same length. Entry `i` of `managers` is the name of the manager who handles leave request `i`. Entry `i` of `statuses` is that request's status: `pending`, `approved` or `rejected`.
 
-Return one string for each manager who appears in at least one request. Each string is the manager's name, a colon, and the number of that manager's requests that are still pending. The strings must be in alphabetical order by name. A manager whose requests are all approved or rejected still gets a string, ending in `:0`.
+Return one string for each manager who appears in `managers`. Each string is the manager's name, a colon, and how many of that manager's requests are `pending`, such as `ana:2`. A manager with no pending requests still gets a string, ending in `:0`.
+
+List the strings in alphabetical order of the names.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
