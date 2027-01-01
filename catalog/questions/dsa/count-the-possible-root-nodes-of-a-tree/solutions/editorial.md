@@ -29,7 +29,7 @@ So `correct[v] = correct[p] − lost + gained`, where `lost` and `gained` are ea
 
 We need one count to start from. Walk the tree once from node 0, and count its correct guesses in full. Then visit the other nodes with every parent before its children, so the parent's count is always ready.
 
-The picture below runs this on the same example. Watch the two rows that could change at each edge: some moves lose a guess, some gain one, and some do neither or both.
+The picture below runs this on the same example. Watch the guesses about each edge: some moves lose a guess, some gain one, and some do neither or both.
 
 <figure data-figure="walk"></figure>
 
