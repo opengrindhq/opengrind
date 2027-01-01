@@ -23,7 +23,7 @@ When the queries are in time order, the window only moves right, so each request
 
 - **Dropping a server with its first request to leave.** Ask: "Does server 1 have another request inside?" Let them run `example-4`.
 - **Counting requests instead of servers.** Two requests from one server are still one busy server. Let them run `repeat-requests`.
-- **Leaving out the edges.** A request at exactly `q - x` is inside: run `start-edge-counts`. So is one at exactly `q`: run `example-2`.
+- **Leaving out the edges.** A request at the very start of the window is inside: run `start-edge-counts`. So is one at exactly the query time: run `example-2`.
 - **Returning the answers in sorted order.** Each answer goes back to its query's own position. Let them run `example-4`.
 - **Removing before adding.** A request that comes and goes between two queries stays counted for the later one. Let them run `scattered-week`.
 
