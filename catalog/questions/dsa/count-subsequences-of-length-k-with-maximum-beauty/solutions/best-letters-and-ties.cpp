@@ -16,29 +16,33 @@ public:
         }
         sort(counts.begin(), counts.end(), greater<long long>());
         if ((int)counts.size() < k) return 0;
-        long long cutoff = counts[k - 1];
+        long long cutoff = counts[k - 1];  // the count of the k-th best letter
         long long ways = 1;
         int above = 0;
         int ties = 0;
-        for (long long c : counts) {
-            if (c > cutoff) {
-                ways = ways * c % MOD;
+        for (long long count : freq) {
+            if (count > cutoff) {  // every best choice uses this letter
+                ways = ways * count % MOD;
                 above++;
-            } else if (c == cutoff) {
+            } else if (count == cutoff) {  // this letter may fill one of the remaining places
                 ties++;
             }
         }
         int need = k - above;
-        // Choose which tied letters fill the remaining places: C(ties, need), done with Pascal's rule.
+        // choose[i][j]: the ways to take j of the first i tied letters.
         vector<vector<long long>> choose(ties + 1, vector<long long>(need + 1, 0));
-        for (int i = 0; i <= ties; i++) {
+        choose[0][0] = 1;
+        for (int i = 1; i <= ties; i++) {
             choose[i][0] = 1;
             for (int j = 1; j <= min(i, need); j++) {
-                choose[i][j] = (choose[i - 1][j - 1] + (j <= i - 1 ? choose[i - 1][j] : 0)) % MOD;
+                long long leave = choose[i - 1][j];
+                long long take = choose[i - 1][j - 1];
+                choose[i][j] = (leave + take) % MOD;
             }
         }
-        long long power = 1;
+        long long sets = choose[ties][need];
+        long long power = 1;  // each tied letter taken can sit at any of its positions
         for (int t = 0; t < need; t++) power = power * cutoff % MOD;
-        return (int)(ways * choose[ties][need] % MOD * power % MOD);
+        return (int)(ways * sets % MOD * power % MOD);
     }
 };

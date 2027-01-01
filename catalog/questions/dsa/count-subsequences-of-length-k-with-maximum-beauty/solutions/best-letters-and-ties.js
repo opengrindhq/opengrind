@@ -9,30 +9,34 @@ function countKSubsequencesWithMaxBeauty(s, k) {
     for (const ch of s) freq[ch.charCodeAt(0) - 97]++;
     const counts = freq.filter((f) => f > 0).sort((a, b) => b - a);
     if (counts.length < k) return 0;
-    const cutoff = counts[k - 1];
+    const cutoff = counts[k - 1]; // the count of the k-th best letter
     let ways = 1n;
     let above = 0;
     let ties = 0;
-    for (const c of counts) {
-        if (c > cutoff) {
-            ways = ways * BigInt(c) % MOD;
+    for (const count of freq) {
+        if (count > cutoff) { // every best choice uses this letter
+            ways = ways * BigInt(count) % MOD;
             above++;
-        } else if (c === cutoff) {
+        } else if (count === cutoff) { // this letter may fill one of the remaining places
             ties++;
         }
     }
     const need = k - above;
-    // Choose which tied letters fill the remaining places: C(ties, need), done with Pascal's rule.
+    // choose[i][j]: the ways to take j of the first i tied letters.
     const choose = [];
     for (let i = 0; i <= ties; i++) {
         choose.push(new Array(need + 1).fill(0n));
         choose[i][0] = 1n;
+    }
+    for (let i = 1; i <= ties; i++) {
         for (let j = 1; j <= Math.min(i, need); j++) {
-            const fromAbove = j <= i - 1 ? choose[i - 1][j] : 0n;
-            choose[i][j] = (choose[i - 1][j - 1] + fromAbove) % MOD;
+            const leave = choose[i - 1][j];
+            const take = choose[i - 1][j - 1];
+            choose[i][j] = (leave + take) % MOD;
         }
     }
-    let power = 1n;
+    const sets = choose[ties][need];
+    let power = 1n; // each tied letter taken can sit at any of its positions
     for (let t = 0; t < need; t++) power = power * BigInt(cutoff) % MOD;
-    return Number(ways * choose[ties][need] % MOD * power % MOD);
+    return Number(ways * sets % MOD * power % MOD);
 }
