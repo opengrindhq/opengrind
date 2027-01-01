@@ -1,8 +1,12 @@
 def transform_after_k(arr, k):
     if k == 0:
         return list(arr)
-    if k % 2 == 1:
-        mx = max(arr)
-        return [mx - x for x in arr]
-    mn = min(arr)
-    return [x - mn for x in arr]
+    largest = max(arr)
+    smallest = min(arr)
+    result = []
+    for i, x in enumerate(arr):
+        if k % 2 == 1:
+            result.append(largest - x)   # the same as after one round
+        else:
+            result.append(x - smallest)  # the same as after two rounds
+    return result
