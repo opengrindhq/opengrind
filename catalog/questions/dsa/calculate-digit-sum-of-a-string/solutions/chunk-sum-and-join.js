@@ -1,15 +1,15 @@
 function digitSum(s, k) {
     while (s.length > k) {
-        let next = "";
+        let joined = "";
         for (let start = 0; start < s.length; start += k) {
-            const end = Math.min(s.length, start + k);
+            const chunk = s.slice(start, start + k);
             let total = 0;
-            for (let i = start; i < end; i++) {
-                total += s.charCodeAt(i) - 48;
+            for (const digit of chunk) {
+                total += Number(digit);
             }
-            next += total;
+            joined += total;
         }
-        s = next;
+        s = joined;
     }
     return s;
 }
