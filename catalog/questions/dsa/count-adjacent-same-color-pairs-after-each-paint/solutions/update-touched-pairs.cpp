@@ -13,10 +13,11 @@ public:
         };
         for (auto& query : queries) {
             int index = query[0], color = query[1];
-            // Only the two pairs that touch the painted cell can change.
-            samePairs -= matched(index - 1) + matched(index);
+            // Only the pairs that touch the painted cell can change: at most two.
+            int lost = matched(index - 1) + matched(index);
             colors[index] = color;
-            samePairs += matched(index - 1) + matched(index);
+            int gained = matched(index - 1) + matched(index);
+            samePairs += gained - lost;
             answer.push_back(samePairs);
         }
         return answer;

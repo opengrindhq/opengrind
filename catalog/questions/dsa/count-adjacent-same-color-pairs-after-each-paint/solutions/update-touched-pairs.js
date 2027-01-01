@@ -5,10 +5,11 @@ function colorTheArray(n, queries) {
     let samePairs = 0;
     const answer = [];
     for (const [index, color] of queries) {
-        // Only the two pairs that touch the painted cell can change.
-        samePairs -= matched(index - 1) + matched(index);
+        // Only the pairs that touch the painted cell can change: at most two.
+        const lost = matched(index - 1) + matched(index);
         colors[index] = color;
-        samePairs += matched(index - 1) + matched(index);
+        const gained = matched(index - 1) + matched(index);
+        samePairs += gained - lost;
         answer.push(samePairs);
     }
     return answer;

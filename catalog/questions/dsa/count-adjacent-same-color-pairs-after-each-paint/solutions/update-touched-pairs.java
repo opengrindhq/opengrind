@@ -5,10 +5,11 @@ class Solution {
         int[] answer = new int[queries.length];
         for (int t = 0; t < queries.length; t++) {
             int index = queries[t][0], color = queries[t][1];
-            // Only the two pairs that touch the painted cell can change.
-            samePairs -= matched(colors, index - 1) + matched(colors, index);
+            // Only the pairs that touch the painted cell can change: at most two.
+            int lost = matched(colors, index - 1) + matched(colors, index);
             colors[index] = color;
-            samePairs += matched(colors, index - 1) + matched(colors, index);
+            int gained = matched(colors, index - 1) + matched(colors, index);
+            samePairs += gained - lost;
             answer[t] = samePairs;
         }
         return answer;
