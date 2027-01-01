@@ -23,7 +23,7 @@ From the top left corner, a node's steps are its row plus its column. From the t
 
 - **Assuming a square.** Ask how many columns 15 nodes have. Let them run `three-by-five`.
 - **Taking any other corner as the second one.** Ask how far each of the other three corners is from the first. Let them run `three-by-five`.
-- **Taking the farthest corner as the second one.** Ask whether the two counts can ever differ for nodes on the same diagonal. Let them run `example-1`.
+- **Taking the farthest corner as the second one.** Ask whether the second count can then tell apart two nodes with the same first count. Let them run `example-1`.
 - **Forgetting the single row.** Ask how many neighbours the end of a path has. Let them run `example-2`, then `one-by-seven`.
 
 ## Prerequisites
