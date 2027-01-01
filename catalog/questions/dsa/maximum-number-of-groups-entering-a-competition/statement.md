@@ -1,11 +1,13 @@
-You are given `grades`, the grades of a set of students. Split every student into groups, so that each group has at least one student and each student is in exactly one group.
+You are given `grades`, the grades of a set of students. Split all the students into groups, so that each student is in exactly one group and no group is empty. You may pick the students of a group from anywhere in the list.
 
-The groups are numbered from first to last. Each group must beat the one before it on both counts:
+The groups are in order, from first to last. Each group must beat the one before it on both counts:
 
-- the total of the grades in the group is strictly larger than the total in the group before it;
-- the number of students in the group is strictly larger than the number in the group before it.
+- its total of grades is strictly larger;
+- its number of students is strictly larger.
 
-Return the largest number of groups you can form.
+Return the largest number of groups you can form. Grades can repeat.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
