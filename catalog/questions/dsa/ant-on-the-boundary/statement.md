@@ -1,11 +1,11 @@
-An ant starts on a boundary point of an infinite line. It makes a series of moves given by the array `nums`, one after another from the first entry to the last. Each entry is a non-zero integer:
+An ant stands on the boundary, which is position 0 on a line with no ends. It makes the moves in the array `nums`, in order from the first entry to the last. Each entry is a non-zero integer:
 
 - A positive entry moves the ant right by that many units.
 - A negative entry moves the ant left by its size, so `-3` moves it three units left.
 
-The ant is on the boundary only when a move ends exactly on it. A move that passes over the boundary in the middle does not count. The starting point does not count either.
+Return how many moves end with the ant exactly on the boundary. A move that only passes over the boundary does not count, and neither does the start.
 
-Return how many moves end with the ant on the boundary.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
