@@ -1,8 +1,10 @@
-You get two lists of integers, `nums1` and `nums2`, of the same length. Every value in `nums1` had the same integer `x` added to it. The number `x` can be negative. After that, `nums1` holds exactly the same values as `nums2`, with the same counts, though possibly in a different order.
+You get two lists of integers, `nums1` and `nums2`, of the same length.
 
-Return `x`.
+Adding one integer `x` to every value of `nums1` gives exactly the values of `nums2`: the same values, each appearing the same number of times. They may be in a different order. `x` can be negative or zero.
 
-The tests are built so that such an `x` always exists.
+<figure data-figure="question"></figure>
+
+Return `x`. Every input has exactly one such `x`.
 
 ## Constraints
 
