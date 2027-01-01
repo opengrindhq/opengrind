@@ -1,0 +1,19 @@
+class Solution {
+    public int countValidPairs(int[] arr, int k, int x) {
+        int total = 0;
+        int n = arr.length;
+        for (int i = 0; i < n; i++) {
+            for (int j = i + 1; j < n; j++) {
+                int lo = arr[i], hi = arr[j];
+                if (lo <= hi) {
+                    int inside = 0;
+                    for (int v : arr) {
+                        if (lo <= v && v <= hi && v % x == 0) inside++;
+                    }
+                    if (inside == k) total++;
+                }
+            }
+        }
+        return total;
+    }
+}

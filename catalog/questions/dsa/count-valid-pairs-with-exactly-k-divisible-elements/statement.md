@@ -1,8 +1,12 @@
-Given an array `arr` of integers and integers `k` and `x`, count the pairs of positions (i, j) with i < j and `arr[i] <= arr[j]`. A pair is valid when the closed interval from `arr[i]` to `arr[j]` contains exactly `k` elements of `arr` that are divisible by `x`.
+You are given an array `arr` of integers, and two integers `k` and `x`.
 
-Every element of `arr` counts toward the interval, whatever its position. Both endpoints count too.
+Take a pair of positions `i < j` with `arr[i] <= arr[j]`. Look at every value from `arr[i]` to `arr[j]`, both ends included. The pair is valid when exactly `k` elements of `arr` have a value in that range and are divisible by `x`.
 
-Return the number of valid pairs.
+<figure data-figure="question"></figure>
+
+Elements anywhere in `arr` count, not only those between positions `i` and `j`. Values can repeat, and each copy counts separately.
+
+Return the number of valid pairs. If there are none, return 0.
 
 ## Constraints
 
