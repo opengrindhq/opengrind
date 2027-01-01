@@ -2,11 +2,12 @@ class Solution {
     public int[] balancedRowSubset(int[][] grid) {
         int m = grid.length;
         int n = grid[0].length;
-        // Only a few dozen rows could ever finish, so the bits of a long are enough.
-        for (long subset = 1; subset < (1L << m); subset++) {
+        // One bit for each row. Trying all sets of 62 rows would take years, so later rows are never reached.
+        int reach = Math.min(m, 62);
+        for (long subset = 1; subset < (1L << reach); subset++) {
             int[] rows = new int[Long.bitCount(subset)];
             int k = 0;
-            for (int i = 0; i < m; i++)
+            for (int i = 0; i < reach; i++)
                 if ((subset >> i & 1) == 1) rows[k++] = i;
             int limit = rows.length / 2;
             int[] sums = new int[n];

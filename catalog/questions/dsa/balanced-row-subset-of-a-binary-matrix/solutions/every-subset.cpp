@@ -7,10 +7,11 @@ public:
     vector<int> balancedRowSubset(vector<vector<int>>& grid) {
         int m = grid.size();
         int n = grid[0].size();
-        // Only a few dozen rows could ever finish, so the bits of a long long are enough.
-        for (long long subset = 1; subset < (1LL << m); subset++) {
+        // One bit for each row. Trying all sets of 62 rows would take years, so later rows are never reached.
+        int reach = min(m, 62);
+        for (long long subset = 1; subset < (1LL << reach); subset++) {
             vector<int> rows;
-            for (int i = 0; i < m; i++)
+            for (int i = 0; i < reach; i++)
                 if (subset >> i & 1) rows.push_back(i);
             int limit = rows.size() / 2;
             vector<int> sums(n, 0);
