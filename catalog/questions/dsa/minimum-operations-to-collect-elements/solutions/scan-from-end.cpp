@@ -11,8 +11,9 @@ public:
         }
         int ops = 0;
         for (int i = (int)nums.size() - 1; i >= 0; i--) {
+            int value = nums[i];
             ops++;
-            needed.erase(nums[i]);
+            needed.erase(value);
             if (needed.empty()) {
                 return ops;
             }
