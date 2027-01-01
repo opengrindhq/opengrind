@@ -1,12 +1,17 @@
-You are given distinct coin denominations, a target amount, and a gap. A combination is a multiset of coins: it uses any number of each denomination and at least one coin in total. Count the combinations whose coins add up to the target, with one extra rule: any two distinct denominations that both appear in the combination must differ by at least the gap.
+You are given a list of coin denominations, `coins`, all different and in any order. You have as many of each as you like. Return how many combinations of coins add up to exactly `target` and obey the gap rule.
 
-Two combinations are different when some denomination is used a different number of times. Denominations a combination does not use don't matter.
+**The gap rule:** any two different denominations in the same combination must differ by at least `gap`. Several coins of the same denomination are always allowed.
 
-Return the count modulo 1000000007.
+A combination is set by how many coins of each denomination it uses. The order of the coins doesn't matter.
+
+- If no combination works, return `0`.
+- The count can be very large, so return it modulo `1000000007`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= coins.length <= 100`
-- `1 <= coins[i] <= 1000`, all coins distinct
+- `1 <= coins[i] <= 1000`, all different
 - `1 <= target <= 1000`
 - `1 <= gap <= 1000`
