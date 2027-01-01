@@ -1,8 +1,10 @@
-You are given a string `s`. Run rounds on it until nothing is left.
+You are given a string `s`. Delete its letters in rounds until nothing is left.
 
-In each round, go through the letters from `a` to `z`. For each letter, delete its earliest copy that is still in the string. A letter with no copies left is skipped. Once a round is done, the next round starts from what remains.
+In one round, go through the letters from `a` to `z`. For each letter, delete its earliest copy still in the string. Skip a letter that has no copies left. The next round starts from what remains.
 
-Return the string as it stands just before the round that empties it.
+Return the string as it stands just before the round that empties it. Its letters stay in the order they have in `s`. If the first round empties the string, return `s` itself.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
