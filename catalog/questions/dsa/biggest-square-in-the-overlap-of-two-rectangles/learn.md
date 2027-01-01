@@ -13,7 +13,7 @@ A third rectangle can only cut a shared part down. So any square that fits in a 
 3. Now ask the same going up. What shape is the shared part? Show the next stage.
 4. The shared part is 4 wide and 2 tall. How big a square fits? Show the last stage.
 5. The task allows two or more rectangles. How would you try every choice? Show `every-group`, then step through it.
-6. Stop where rectangle 3 joins 1 and 2. What happened to the pink part? Could it ever have grown?
+6. Stop where rectangle 3 joins 1 and 2. The pink still shows what 1 and 2 share. Where is the part all three share? Could it ever have grown?
 7. How many groups could 1,000 rectangles make?
 8. If a third rectangle never helps, which groups are left to check? Show `every-pair`, then step through it.
 9. Rectangles 0 and 2 are apart. What does the width come out as, and what should the code do with it?
