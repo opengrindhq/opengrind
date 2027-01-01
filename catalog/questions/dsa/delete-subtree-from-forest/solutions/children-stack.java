@@ -1,10 +1,11 @@
 class Solution {
-    public int[] deleteSubtree(int[] parents, int target) {
+    public List<Integer> deleteSubtree(int[] parents, int target) {
         int n = parents.length;
         List<List<Integer>> children = new ArrayList<>();
         for (int i = 0; i < n; i++) children.add(new ArrayList<>());
         for (int i = 0; i < n; i++) {
-            if (parents[i] != -1) children.get(parents[i]).add(i);
+            int parent = parents[i];
+            if (parent != -1) children.get(parent).add(i);
         }
         boolean[] removed = new boolean[n];
         Deque<Integer> stack = new ArrayDeque<>();
@@ -12,16 +13,12 @@ class Solution {
         while (!stack.isEmpty()) {
             int node = stack.pop();
             removed[node] = true;
-            for (int c : children.get(node)) stack.push(c);
+            List<Integer> below = children.get(node);
+            for (int child : below) stack.push(child);
         }
-        int count = 0;
-        for (boolean r : removed) {
-            if (!r) count++;
-        }
-        int[] kept = new int[count];
-        int k = 0;
+        List<Integer> kept = new ArrayList<>();
         for (int i = 0; i < n; i++) {
-            if (!removed[i]) kept[k++] = i;
+            if (!removed[i]) kept.add(i);
         }
         return kept;
     }
