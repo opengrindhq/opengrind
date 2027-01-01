@@ -1,6 +1,10 @@
-Each entry of `hours` is how many whole hours a task took. Count the pairs of entries, one at a position `i` (positions count from 0) and one at a later position `j`, whose hours add up to a whole number of days. A whole number of days is a multiple of 24, such as 24, 48 or 72.
+`hours[i]` is how long task `i` took, in hours.
 
-Return the number of such pairs.
+Count the pairs of tasks whose times add up to a whole number of days. In other words, count the pairs of positions `i < j` where `hours[i] + hours[j]` is a multiple of 24, such as 24, 48 or 72.
+
+<figure data-figure="question"></figure>
+
+Pairs are counted by position, so two tasks that took equally long are still two tasks. Return the number of pairs, or 0 if there are none.
 
 ## Constraints
 
