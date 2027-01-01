@@ -8,4 +8,6 @@ def min_climb_cost(stairs: int, cost_one: int, cost_two: int, cost_three: int) -
         if i >= 3:
             options.append(best[i - 3] + cost_three)
         best[i] = min(options)
+        jump = options.index(best[i]) + 1  # the size of the jump it chose, only for reading along
+        start = i - jump
     return best[stairs]
