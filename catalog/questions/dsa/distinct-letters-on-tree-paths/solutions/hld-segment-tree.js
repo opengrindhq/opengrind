@@ -18,16 +18,13 @@ function distinctLettersOnPaths(n, letters, edges, ops) {
     const heavy = new Array(n).fill(-1);
     const head = new Array(n).fill(0);
     const pos = new Array(n).fill(0);
-    const seen = new Array(n).fill(false);
     const order = [];
-    seen[0] = true;
     let stack = [0];
     while (stack.length) {
         const u = stack.pop();
         order.push(u);
         for (const w of adj[u]) {
-            if (!seen[w]) {
-                seen[w] = true;
+            if (w !== parent[u]) {
                 parent[w] = u;
                 depth[w] = depth[u] + 1;
                 stack.push(w);
@@ -42,13 +39,14 @@ function distinctLettersOnPaths(n, letters, edges, ops) {
         const p = parent[u];
         if (p >= 0 && (heavy[p] === -1 || size[u] > size[heavy[p]])) heavy[p] = u;
     }
-    let counter = 0;
+    const line = [];
     stack = [0];
     while (stack.length) {
         const top = stack.pop();
         for (let u = top; u !== -1; u = heavy[u]) {
             head[u] = top;
-            pos[u] = counter++;
+            pos[u] = line.length;
+            line.push(u);
             for (const w of adj[u]) {
                 if (w !== parent[u] && w !== heavy[u]) stack.push(w);
             }
@@ -57,13 +55,19 @@ function distinctLettersOnPaths(n, letters, edges, ops) {
     const tree = new Array(2 * n).fill(0);
     for (let u = 0; u < n; u++) tree[n + pos[u]] = 1 << (letters.charCodeAt(u) - 97);
     for (let i = n - 1; i > 0; i--) tree[i] = tree[2 * i] | tree[2 * i + 1];
-    const rangeOr = (l, r) => {
-        let res = 0;
-        l += n;
-        r += n + 1;
+    const rangeOr = (start, end) => {
+        let res = 0, l = n + start, r = n + end + 1;
         while (l < r) {
-            if (l & 1) res |= tree[l++];
-            if (r & 1) res |= tree[--r];
+            if (l & 1) {
+                const node = l++;
+                const block = tree[node];
+                res |= block;
+            }
+            if (r & 1) {
+                const node = --r;
+                const block = tree[node];
+                res |= block;
+            }
             l >>= 1;
             r >>= 1;
         }
@@ -74,28 +78,38 @@ function distinctLettersOnPaths(n, letters, edges, ops) {
         if (type === 1) {
             let i = n + pos[a];
             tree[i] = 1 << b;
-            for (i >>= 1; i > 0; i >>= 1) tree[i] = tree[2 * i] | tree[2 * i + 1];
+            while (i > 1) {
+                i >>= 1;
+                const left = tree[2 * i], right = tree[2 * i + 1];
+                const both = left | right;
+                tree[i] = both;
+            }
         } else {
-            power = power * 3 % MOD;
-            let res = 0, u = a, v = b;
+            let found = 0, u = a, v = b;
             while (head[u] !== head[v]) {
                 if (depth[head[u]] < depth[head[v]]) {
                     const t = u;
                     u = v;
                     v = t;
                 }
-                res |= rangeOr(pos[head[u]], pos[u]);
-                u = parent[head[u]];
+                const top = head[u], up = parent[top];
+                const start = pos[top], end = pos[u];
+                const piece = rangeOr(start, end);
+                found |= piece;
+                u = up;
             }
             if (depth[u] > depth[v]) {
                 const t = u;
                 u = v;
                 v = t;
             }
-            res |= rangeOr(pos[u], pos[v]);
-            let c = 0;
-            for (let m = res; m; m &= m - 1) c++;
-            total = (total + c * power) % MOD;
+            const start = pos[u], end = pos[v];
+            const piece = rangeOr(start, end);
+            found |= piece;
+            let count = 0;
+            for (let m = found; m; m &= m - 1) count++;
+            power = power * 3 % MOD;
+            total = (total + count * power) % MOD;
         }
     }
     return total;

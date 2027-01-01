@@ -7,21 +7,18 @@ class Solution {
             adj.get(e[0]).add(e[1]);
             adj.get(e[1]).add(e[0]);
         }
-        int[] parent = new int[n], depth = new int[n], size = new int[n], heavy = new int[n], head = new int[n], pos = new int[n], order = new int[n];
+        int[] parent = new int[n], depth = new int[n], size = new int[n], heavy = new int[n], head = new int[n], pos = new int[n], order = new int[n], line = new int[n];
         Arrays.fill(parent, -1);
         Arrays.fill(heavy, -1);
         Arrays.fill(size, 1);
-        boolean[] seen = new boolean[n];
         int oc = 0;
         Deque<Integer> stack = new ArrayDeque<>();
-        seen[0] = true;
         stack.push(0);
         while (!stack.isEmpty()) {
             int u = stack.pop();
             order[oc++] = u;
             for (int w : adj.get(u)) {
-                if (!seen[w]) {
-                    seen[w] = true;
+                if (w != parent[u]) {
                     parent[w] = u;
                     depth[w] = depth[u] + 1;
                     stack.push(w);
@@ -42,7 +39,8 @@ class Solution {
             int top = stack.pop();
             for (int u = top; u != -1; u = heavy[u]) {
                 head[u] = top;
-                pos[u] = counter++;
+                pos[u] = counter;
+                line[counter++] = u;
                 for (int w : adj.get(u)) {
                     if (w != parent[u] && w != heavy[u]) stack.push(w);
                 }
@@ -56,38 +54,55 @@ class Solution {
             if (op[0] == 1) {
                 int i = n + pos[op[1]];
                 tree[i] = 1 << op[2];
-                for (i >>= 1; i > 0; i >>= 1) tree[i] = tree[2 * i] | tree[2 * i + 1];
+                while (i > 1) {
+                    i >>= 1;
+                    int left = tree[2 * i], right = tree[2 * i + 1];
+                    int both = left | right;
+                    tree[i] = both;
+                }
             } else {
-                power = power * 3 % MOD;
-                int u = op[1], v = op[2], res = 0;
+                int u = op[1], v = op[2], found = 0;
                 while (head[u] != head[v]) {
                     if (depth[head[u]] < depth[head[v]]) {
                         int t = u;
                         u = v;
                         v = t;
                     }
-                    res |= rangeOr(tree, n, pos[head[u]], pos[u]);
-                    u = parent[head[u]];
+                    int top = head[u], up = parent[top];
+                    int start = pos[top], end = pos[u];
+                    int piece = rangeOr(tree, n, start, end);
+                    found |= piece;
+                    u = up;
                 }
                 if (depth[u] > depth[v]) {
                     int t = u;
                     u = v;
                     v = t;
                 }
-                res |= rangeOr(tree, n, pos[u], pos[v]);
-                total = (total + (long) Integer.bitCount(res) * power) % MOD;
+                int start = pos[u], end = pos[v];
+                int piece = rangeOr(tree, n, start, end);
+                found |= piece;
+                long count = Integer.bitCount(found);
+                power = power * 3 % MOD;
+                total = (total + count * power) % MOD;
             }
         }
         return (int) total;
     }
 
-    private static int rangeOr(int[] tree, int n, int l, int r) {
-        int res = 0;
-        l += n;
-        r += n + 1;
+    private static int rangeOr(int[] tree, int n, int start, int end) {
+        int res = 0, l = n + start, r = n + end + 1;
         while (l < r) {
-            if ((l & 1) == 1) res |= tree[l++];
-            if ((r & 1) == 1) res |= tree[--r];
+            if ((l & 1) == 1) {
+                int node = l++;
+                int block = tree[node];
+                res |= block;
+            }
+            if ((r & 1) == 1) {
+                int node = --r;
+                int block = tree[node];
+                res |= block;
+            }
             l >>= 1;
             r >>= 1;
         }

@@ -19,11 +19,13 @@ def distinct_letters_on_paths(n: int, letters: str, edges: list[list[int]], ops:
                 if parent[w] == -1:
                     parent[w] = x
                     queue.append(w)
-        seen = {names[a]}
         x = b
+        path = [x]
         while x != a:
-            seen.add(names[x])
             x = parent[x]
+            path.append(x)
+        found = sorted({names[x] for x in path})
+        count = len(found)
         power = power * 3 % MOD
-        total = (total + len(seen) * power) % MOD
+        total = (total + count * power) % MOD
     return total
