@@ -24,7 +24,7 @@ A join either merges two groups, which leaves one fewer, or finds both rows alre
 - **Taking one away for every joined pair.** Ask what a join does when both rows are already together. Let them run `same-value-rows`, which gives 0 this way.
 - **Comparing only neighbouring rows.** Ask: "What if two rows that join are far apart?" Let them run `example-1`.
 - **Missing the chains.** Collecting only the rows joined to the first one leaves rows out. Let them run `chain-of-pairs`.
-- **Asking for more than `k` shared values.** Exactly `k` is enough. Let them run `two-rows-same`.
+- **Asking for more than k shared values.** Exactly k is enough. Let them run `two-rows-same`.
 
 ## Prerequisites
 
