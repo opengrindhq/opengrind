@@ -1,13 +1,17 @@
-You are given a list of N distinct integers, and two integers A and B with A + B = N. The function receives the list as complexities (the N values), and A and B as a and b.
+You are given a list of `n` distinct integers, `complexities`, in any order. You are also given two integers `a` and `b`, with `a + b = n`.
 
-Count the integers X such that exactly A values in the list are greater than or equal to X, and exactly B values are less than X.
+An integer `X` is valid when both of these hold:
 
-Return that count.
+- exactly `a` values in the list are greater than or equal to `X`;
+- exactly `b` values in the list are less than `X`.
+
+<figure data-figure="question"></figure>
+
+Return how many integers `X` are valid. `X` doesn't have to be in the list.
 
 ## Constraints
 
-- `2 <= N <= 10^5`
-- `1 <= A, B <= N`
-- `A + B = N`
-- `1 <= each value <= 10^9`
-- The values are pairwise distinct.
+- `2 <= n <= 10^5`
+- `a >= 1`, `b >= 1` and `a + b = n`
+- `1 <= complexities[i] <= 10^9`
+- All values in `complexities` are distinct.
