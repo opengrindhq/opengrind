@@ -6,11 +6,11 @@
 function numberOfAlternatingGroups(colors, queries) {
     const n = colors.length;
     const col = colors.slice();
-    const SHIFT = 2 ** 20;
     const cut = new Array(n);
     for (let p = 0; p < n; p++) cut[p] = col[p] === col[(p + 1) % n];
     const cutTree = new Array(n + 1).fill(0);
-    const lenTree = new Array(n + 1).fill(0);
+    const stretchTree = new Array(n + 1).fill(0);
+    const tileTree = new Array(n + 1).fill(0);
     let top = 1;
     while (top * 2 <= n) top *= 2;
     let m = 0;
@@ -34,13 +34,19 @@ function numberOfAlternatingGroups(colors, queries) {
         return pos;
     };
     const arcAdd = (length, sign) => {
-        const d = sign * (SHIFT + length);
-        for (let i = length; i <= n; i += i & -i) lenTree[i] += d;
+        const tiles = sign * length;
+        for (let i = length; i <= n; i += i & -i) {
+            stretchTree[i] += sign;
+            tileTree[i] += tiles;
+        }
     };
     const arcPrefix = (length) => {
-        let s = 0;
-        for (let i = length; i > 0; i -= i & -i) s += lenTree[i];
-        return s;
+        let stretches = 0, tiles = 0;
+        for (let i = length; i > 0; i -= i & -i) {
+            stretches += stretchTree[i];
+            tiles += tileTree[i];
+        }
+        return [stretches, tiles];
     };
     const dist = (a, b) => {
         const d = ((b - a) % n + n) % n;
@@ -88,12 +94,12 @@ function numberOfAlternatingGroups(colors, queries) {
             if (m === 0) {
                 answers.push(n);
             } else {
-                const packed = arcPrefix(size - 1);
-                const stretchesShort = Math.floor(packed / SHIFT);
-                const tilesShort = packed - stretchesShort * SHIFT;
+                const tail = size - 1;
+                const [stretchesShort, tilesShort] = arcPrefix(tail);
                 const stretchesLong = m - stretchesShort;
                 const tilesLong = n - tilesShort;
-                answers.push(tilesLong - (size - 1) * stretchesLong);
+                const count = tilesLong - tail * stretchesLong;
+                answers.push(count);
             }
         } else {
             const idx = q[1], color = q[2];

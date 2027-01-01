@@ -1,3 +1,4 @@
+#include <utility>
 #include <vector>
 using namespace std;
 
@@ -6,11 +7,11 @@ public:
     vector<int> numberOfAlternatingGroups(vector<int>& colors, vector<vector<int>>& queries) {
         int n = colors.size();
         vector<int> col = colors;
-        const long long SHIFT = 1LL << 20;
         vector<int> cut(n);
         for (int p = 0; p < n; p++) cut[p] = col[p] == col[(p + 1) % n];
         vector<int> cutTree(n + 1, 0);
-        vector<long long> lenTree(n + 1, 0);
+        vector<int> stretchTree(n + 1, 0);
+        vector<int> tileTree(n + 1, 0);
         int top = 1;
         while (top * 2 <= n) top *= 2;
         int m = 0;
@@ -34,13 +35,19 @@ public:
             return pos;
         };
         auto arcAdd = [&](int length, int sign) {
-            long long d = sign * (SHIFT + length);
-            for (int i = length; i <= n; i += i & -i) lenTree[i] += d;
+            int tiles = sign * length;
+            for (int i = length; i <= n; i += i & -i) {
+                stretchTree[i] += sign;
+                tileTree[i] += tiles;
+            }
         };
         auto arcPrefix = [&](int length) {
-            long long s = 0;
-            for (int i = length; i > 0; i -= i & -i) s += lenTree[i];
-            return s;
+            int stretches = 0, tiles = 0;
+            for (int i = length; i > 0; i -= i & -i) {
+                stretches += stretchTree[i];
+                tiles += tileTree[i];
+            }
+            return pair<int, int>(stretches, tiles);
         };
         auto dist = [&](int a, int b) {
             int d = ((b - a) % n + n) % n;
@@ -88,12 +95,13 @@ public:
                 if (m == 0) {
                     answers.push_back(n);
                 } else {
-                    long long packed = arcPrefix(size - 1);
-                    long long stretchesShort = packed >> 20;
-                    long long tilesShort = packed & (SHIFT - 1);
-                    long long stretchesLong = m - stretchesShort;
-                    long long tilesLong = n - tilesShort;
-                    answers.push_back((int)(tilesLong - (long long)(size - 1) * stretchesLong));
+                    int tail = size - 1;
+                    pair<int, int> shorter = arcPrefix(tail);
+                    int stretchesShort = shorter.first, tilesShort = shorter.second;
+                    int stretchesLong = m - stretchesShort;
+                    int tilesLong = n - tilesShort;
+                    int count = tilesLong - tail * stretchesLong;
+                    answers.push_back(count);
                 }
             } else {
                 int idx = q[1], color = q[2];

@@ -5,9 +5,8 @@ def number_of_alternating_groups(colors: list[int], queries: list[list[int]]) ->
     # alternating tiles; a stretch of length L holds max(0, L - size + 1) groups of `size` tiles.
     cut = [colors[p] == colors[(p + 1) % n] for p in range(n)]
     cut_tree = [0] * (n + 1)  # counts cuts by position
-    # Stretch lengths: each slot packs (number of stretches) * 2^20 + (total length), both from one tree.
-    SHIFT = 1 << 20
-    len_tree = [0] * (n + 1)
+    stretch_tree = [0] * (n + 1)  # counts stretches by length
+    tile_tree = [0] * (n + 1)  # adds up the tiles in those stretches
     top = 1
     while top * 2 <= n:
         top *= 2
@@ -35,18 +34,20 @@ def number_of_alternating_groups(colors: list[int], queries: list[list[int]]) ->
         return pos
 
     def arc_add(length: int, sign: int) -> None:
-        d = sign * (SHIFT + length)
+        tiles = sign * length
         i = length
         while i <= n:
-            len_tree[i] += d
+            stretch_tree[i] += sign
+            tile_tree[i] += tiles
             i += i & -i
 
-    def arc_prefix(length: int) -> int:  # packed count and total of stretches up to this length
-        s, i = 0, length
+    def arc_prefix(length: int) -> tuple[int, int]:  # stretches up to this length, and their tiles
+        stretches, tiles, i = 0, 0, length
         while i > 0:
-            s += len_tree[i]
+            stretches += stretch_tree[i]
+            tiles += tile_tree[i]
             i -= i & -i
-        return s
+        return stretches, tiles
 
     def dist(a: int, b: int) -> int:  # tiles from cut a to cut b; a single cut spans the whole ring
         d = (b - a) % n
@@ -95,12 +96,12 @@ def number_of_alternating_groups(colors: list[int], queries: list[list[int]]) ->
             if m == 0:
                 answers.append(n)  # no cuts: every starting tile begins an alternating group
             else:
-                packed = arc_prefix(size - 1)
-                stretches_short = packed >> 20
-                tiles_short = packed & (SHIFT - 1)
+                tail = size - 1  # the last tiles of a stretch, too close to its end to start a group
+                stretches_short, tiles_short = arc_prefix(tail)
                 stretches_long = m - stretches_short
                 tiles_long = n - tiles_short
-                answers.append(tiles_long - (size - 1) * stretches_long)
+                count = tiles_long - tail * stretches_long
+                answers.append(count)
         else:
             idx, color = q[1], q[2]
             if colors[idx] != color:
