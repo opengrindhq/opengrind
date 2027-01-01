@@ -17,18 +17,18 @@ function countPaths(n, edges) {
         adj[u].push(v);
         adj[v].push(u);
     }
-    // Give each piece of non-prime nodes a number and record its size.
+    // Give each piece of non-prime nodes a number and keep its nodes.
     const pieceOf = new Array(n + 1).fill(-1);
-    const sizes = [];
+    const pieces = [];
     for (let s = 1; s <= n; s++) {
         if (prime[s] || pieceOf[s] !== -1) continue;
-        const piece = sizes.length;
+        const piece = pieces.length;
         pieceOf[s] = piece;
         const pending = [s];
-        let size = 0;
+        const members = [];
         while (pending.length) {
             const u = pending.pop();
-            size++;
+            members.push(u);
             for (const w of adj[u]) {
                 if (!prime[w] && pieceOf[w] === -1) {
                     pieceOf[w] = piece;
@@ -36,14 +36,14 @@ function countPaths(n, edges) {
                 }
             }
         }
-        sizes.push(size);
+        pieces.push(members);
     }
     let total = 0;
     for (let p = 1; p <= n; p++) {
         if (!prime[p]) continue;
         let before = 0; // nodes in the pieces of p already counted
         for (const w of adj[p]) {
-            const size = prime[w] ? 0 : sizes[pieceOf[w]];
+            const size = prime[w] ? 0 : pieces[pieceOf[w]].length;
             // Each node of this piece pairs with p itself and with every node counted before.
             const partners = 1 + before;
             const added = size * partners;

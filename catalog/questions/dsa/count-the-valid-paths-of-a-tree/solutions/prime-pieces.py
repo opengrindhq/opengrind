@@ -9,30 +9,30 @@ def count_paths(n, edges):
     for u, v in edges:
         adj[u].append(v)
         adj[v].append(u)
-    # Give each piece of non-prime nodes a number and record its size.
+    # Give each piece of non-prime nodes a number and keep its nodes.
     piece_of = [-1] * (n + 1)
-    sizes = []
+    pieces = []
     for s in range(1, n + 1):
         if prime[s] or piece_of[s] != -1:
             continue
-        piece = len(sizes)
+        piece = len(pieces)
         piece_of[s] = piece
-        pending, size = [s], 0
+        pending, members = [s], []
         while pending:
             u = pending.pop()
-            size += 1
+            members.append(u)
             for w in adj[u]:
                 if not prime[w] and piece_of[w] == -1:
                     piece_of[w] = piece
                     pending.append(w)
-        sizes.append(size)
+        pieces.append(members)
     total = 0
     for p in range(1, n + 1):
         if not prime[p]:
             continue
         before = 0  # nodes in the pieces of p already counted
         for w in adj[p]:
-            size = 0 if prime[w] else sizes[piece_of[w]]
+            size = 0 if prime[w] else len(pieces[piece_of[w]])
             # Each node of this piece pairs with p itself and with every node counted before.
             partners = 1 + before
             added = size * partners

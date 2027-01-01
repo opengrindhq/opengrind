@@ -16,17 +16,17 @@ It is correct, because every pair is looked at once. But there are `n` walks ove
 
 ## Group the non-prime nodes, then join through each prime
 
-The walks repeat work. Nodes 1 and 4 in the fourth example are neighbours and neither is prime. A path from either one to a node elsewhere meets the same primes. We can count them together.
+The walks repeat work. Take the fourth example, with the edges 2-1, 2-6, 1-4, 1-3, 3-7 and 6-5. Nodes 1 and 4 are neighbours and neither is prime. A path from either one to a node elsewhere meets the same primes. We can count them together.
 
 So cut out every prime. The other nodes fall into pieces, and no path inside a piece holds a prime. To find a piece, start at a node without one and spread along the edges, stopping at every prime. This is a depth-first search, and the pieces are the connected components of the non-prime nodes.
 
-The picture below finds the pieces and their sizes.
+The picture below finds the pieces of the fourth example and counts their nodes.
 
 <figure data-figure="cut-pieces"></figure>
 
 Now put one prime `p` back. A valid path through `p` holds no other prime, so each of its ends is either `p` itself or a node in a piece touching `p`.
 
-Take the pieces touching `p` one at a time. Every node in the new piece has the same partners: `p`, and every node in the earlier pieces of `p`. So the piece adds `size × (1 + before)` paths, where `before` counts the nodes in those earlier pieces.
+Take the pieces touching `p` one at a time. Every node in the new piece has the same partners: `p`, and every node in the earlier pieces of `p`. So the piece adds `size × (1 + before)` paths, where `size` is the number of nodes in the piece and `before` counts the nodes in the earlier ones.
 
 Watch the `partners` column below. It starts at 1 for each prime and grows when a second piece joins.
 
@@ -40,6 +40,6 @@ The prime can be an end too. Dropping the 1 from `1 + before` loses those paths.
 
 ### Cost
 
-The sieve takes O(n log log n) time, which is very close to linear. Finding the pieces visits each node once and each edge twice. The joining step looks only at the edges of primes. So the sieve decides the total: O(n log log n) time. The marks, the edges and the sizes take O(n) space.
+The sieve takes O(n log log n) time, which is very close to linear. Finding the pieces visits each node once and each edge twice. The joining step looks only at the edges of primes. So the sieve decides the total: O(n log log n) time. The primes, the edges and the pieces take O(n) space.
 
 The answer can pass what a 32-bit integer holds. In a star with a prime in the middle, every pair of non-prime nodes is a valid path. So keep the total in a 64-bit integer.

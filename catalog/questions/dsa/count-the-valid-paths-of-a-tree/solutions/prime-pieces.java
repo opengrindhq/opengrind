@@ -15,20 +15,20 @@ class Solution {
             adj.get(e[0]).add(e[1]);
             adj.get(e[1]).add(e[0]);
         }
-        // Give each piece of non-prime nodes a number and record its size.
+        // Give each piece of non-prime nodes a number and keep its nodes.
         int[] pieceOf = new int[n + 1];
         Arrays.fill(pieceOf, -1);
-        List<Long> sizes = new ArrayList<>();
+        List<List<Integer>> pieces = new ArrayList<>();
         for (int s = 1; s <= n; s++) {
             if (prime[s] || pieceOf[s] != -1) continue;
-            int piece = sizes.size();
+            int piece = pieces.size();
             pieceOf[s] = piece;
             Deque<Integer> pending = new ArrayDeque<>();
             pending.push(s);
-            long size = 0;
+            List<Integer> members = new ArrayList<>();
             while (!pending.isEmpty()) {
                 int u = pending.pop();
-                size++;
+                members.add(u);
                 for (int w : adj.get(u)) {
                     if (!prime[w] && pieceOf[w] == -1) {
                         pieceOf[w] = piece;
@@ -36,14 +36,14 @@ class Solution {
                     }
                 }
             }
-            sizes.add(size);
+            pieces.add(members);
         }
         long total = 0;
         for (int p = 1; p <= n; p++) {
             if (!prime[p]) continue;
             long before = 0; // nodes in the pieces of p already counted
             for (int w : adj.get(p)) {
-                long size = prime[w] ? 0 : sizes.get(pieceOf[w]);
+                long size = prime[w] ? 0 : pieces.get(pieceOf[w]).size();
                 // Each node of this piece pairs with p itself and with every node counted before.
                 long partners = 1 + before;
                 long added = size * partners;

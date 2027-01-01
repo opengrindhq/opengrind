@@ -17,19 +17,19 @@ public:
             adj[e[0]].push_back(e[1]);
             adj[e[1]].push_back(e[0]);
         }
-        // Give each piece of non-prime nodes a number and record its size.
+        // Give each piece of non-prime nodes a number and keep its nodes.
         vector<int> pieceOf(n + 1, -1);
-        vector<long long> sizes;
+        vector<vector<int>> pieces;
         for (int s = 1; s <= n; s++) {
             if (prime[s] || pieceOf[s] != -1) continue;
-            int piece = sizes.size();
+            int piece = pieces.size();
             pieceOf[s] = piece;
             vector<int> pending = {s};
-            long long size = 0;
+            vector<int> members;
             while (!pending.empty()) {
                 int u = pending.back();
                 pending.pop_back();
-                size++;
+                members.push_back(u);
                 for (int w : adj[u]) {
                     if (!prime[w] && pieceOf[w] == -1) {
                         pieceOf[w] = piece;
@@ -37,14 +37,14 @@ public:
                     }
                 }
             }
-            sizes.push_back(size);
+            pieces.push_back(members);
         }
         long long total = 0;
         for (int p = 1; p <= n; p++) {
             if (!prime[p]) continue;
             long long before = 0; // nodes in the pieces of p already counted
             for (int w : adj[p]) {
-                long long size = prime[w] ? 0 : sizes[pieceOf[w]];
+                long long size = prime[w] ? 0 : (long long)pieces[pieceOf[w]].size();
                 // Each node of this piece pairs with p itself and with every node counted before.
                 long long partners = 1 + before;
                 long long added = size * partners;
