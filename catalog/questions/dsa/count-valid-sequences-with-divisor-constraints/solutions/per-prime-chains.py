@@ -1,44 +1,49 @@
 def count_nice_sequences(arr: list[int]) -> int:
     MOD = 10**9 + 7
     n = len(arr)
-    sieve = [True] * (n + 1)
+    is_prime = [True] * (n + 1)
     primes = []
     for i in range(2, n + 1):
-        if sieve[i]:
+        if is_prime[i]:
             primes.append(i)
             for j in range(i * i, n + 1, i):
-                sieve[j] = False
-    # fixed[(p, j)] is the only allowed remainder of a value modulo p to the power j
-    fixed = {}
+                is_prime[j] = False
+
+    # known[position] is the value a power of a prime must hold, or -1 while it is free.
+    known = [-1] * (n + 1)
     for m in range(1, n + 1):
-        x = arr[m - 1]
-        if x == -1:
+        entry = arr[m - 1]
+        if entry == -1:
             continue
-        if x < 0 or x >= m:
+        if entry < 0 or entry >= m:
             return 0
-        for p in primes:
-            if p > m:
+        for factor in primes:
+            if factor > m:
                 break
-            pj, j = p, 1
-            while m % pj == 0:
-                r = x % pj
-                if fixed.get((p, j), r) != r:
+            power = factor
+            while m % power == 0:
+                position = power
+                before = known[position]
+                needed = entry % position
+                if before != -1 and before != needed:
                     return 0
-                fixed[(p, j)] = r
-                pj *= p
-                j += 1
+                known[position] = needed
+                power *= factor
+
     result = 1
     for p in primes:
-        chain = [1]
-        prev = 1
-        pj, j = p, 1
-        while pj <= n:
-            r = fixed.get((p, j))
-            cur = [0] * pj
-            for w in range(pj):
-                if r is None or w == r:
-                    cur[w] = chain[w % prev]
-            chain, prev = cur, pj
-            pj, j = pj * p, j + 1
-        result = result * (sum(chain) % MOD) % MOD
+        ways = [1]
+        previous = 1
+        power = p
+        while power <= n:
+            position = power
+            row = [0] * position
+            for value in range(position):
+                if known[position] == -1 or known[position] == value:
+                    row[value] = ways[value % previous]
+            ways = row
+            previous = position
+            power *= p
+        choices = sum(ways)
+        result = result * choices % MOD
     return result

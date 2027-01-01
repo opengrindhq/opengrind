@@ -1,48 +1,52 @@
 function countNiceSequences(arr) {
     const MOD = 1000000007;
     const n = arr.length;
-    const composite = new Array(n + 1).fill(false);
+    const isPrime = new Array(n + 1).fill(true);
     const primes = [];
     for (let i = 2; i <= n; i++) {
-        if (composite[i]) continue;
+        if (!isPrime[i]) continue;
         primes.push(i);
-        for (let j = i * i; j <= n; j += i) composite[j] = true;
+        for (let j = i * i; j <= n; j += i) isPrime[j] = false;
     }
-    const required = new Map();
+
+    // known[position] is the value a power of a prime must hold, or -1 while it is free.
+    const known = new Array(n + 1).fill(-1);
     for (let m = 1; m <= n; m++) {
-        const x = arr[m - 1];
-        if (x === -1) continue;
-        if (x < 0 || x >= m) return 0;
-        for (const p of primes) {
-            if (p > m) break;
-            let pj = p;
-            for (let j = 1; m % pj === 0; j++) {
-                const r = x % pj;
-                const key = p * 100 + j;
-                if (required.has(key) && required.get(key) !== r) return 0;
-                required.set(key, r);
-                pj *= p;
+        const entry = arr[m - 1];
+        if (entry === -1) continue;
+        if (entry < 0 || entry >= m) return 0;
+        for (const factor of primes) {
+            if (factor > m) break;
+            let power = factor;
+            while (m % power === 0) {
+                const position = power;
+                const before = known[position];
+                const needed = entry % position;
+                if (before !== -1 && before !== needed) return 0;
+                known[position] = needed;
+                power *= factor;
             }
         }
     }
+
     let result = 1;
     for (const p of primes) {
-        let chain = [1];
-        let prev = 1;
-        let pj = p;
-        for (let j = 1; pj <= n; j++) {
-            const fixed = required.has(p * 100 + j) ? required.get(p * 100 + j) : null;
-            const cur = new Array(pj).fill(0);
-            for (let w = 0; w < pj; w++) {
-                if (fixed === null || w === fixed) cur[w] = chain[w % prev];
+        let ways = [1];
+        let previous = 1;
+        let power = p;
+        while (power <= n) {
+            const position = power;
+            const row = new Array(position).fill(0);
+            for (let value = 0; value < position; value++) {
+                if (known[position] === -1 || known[position] === value) row[value] = ways[value % previous];
             }
-            chain = cur;
-            prev = pj;
-            pj *= p;
+            ways = row;
+            previous = position;
+            power *= p;
         }
-        let total = 0;
-        for (const v of chain) total += v;
-        result = (result * (total % MOD)) % MOD;
+        let choices = 0;
+        for (const way of ways) choices += way;
+        result = (result * choices) % MOD;
     }
     return result;
 }
