@@ -8,7 +8,7 @@ Every graph has exactly one component that holds vertex 1. Choose its members, c
 
 ## Questions that lead there
 
-1. Show `question`. Which edges were deleted on the right, and can you find another set that leaves two pieces?
+1. Show `question`. Which edges were deleted in the second drawing, and can you find another set that leaves two pieces?
 2. How would you count the sets with no cleverness at all? Show `every-set`, then step through it. Why is the first box crossed out?
 3. Each new edge doubles the sets. How many edges do 100 vertices have?
 4. Choosing what to delete is choosing what stays. How many graphs on 4 numbered vertices are there in all?
@@ -21,10 +21,10 @@ Every graph has exactly one component that holds vertex 1. Choose its members, c
 
 ## Traps
 
-- **Keeping the untouched graph.** When `k` is 1, the full graph is connected but deletes nothing. Let them run `k1-four-trap`: it gives 38, not 37.
+- **Keeping the untouched graph.** When k is 1, the full graph is connected but deletes nothing. Let them run `k1-four-trap`: it gives 38, not 37.
 - **Picking the piece from all the vertices.** Ask: "A graph has two pieces. How many times did you count it?" Let them run `five-two`: it gives 460, twice the answer.
 - **Making the others connected too early.** In the first count the others may be joined in any way. Taking away only the ones where they are connected leaves too many. Let them run `k1-four-trap`: it gives 40.
-- **Counting by the number of edges left.** Keeping `n - k` edges is not the same as leaving `k` pieces, because edges can close a cycle. Let them run `five-three`: it gives 45, not 55.
+- **Counting by the number of edges left.** Keeping n − k edges is not the same as leaving k pieces, because edges can close a cycle. Let them run `five-three`: it gives 45, not 55.
 
 ## Prerequisites
 

@@ -49,14 +49,15 @@ function connectedCounts(n, mod, binom, graphs) {
     // conn[size]: connected graphs on size vertices
     const conn = new Array(n + 1).fill(0n);
     for (let size = 1; size <= n; size++) {
-        conn[size] = graphs[size];
+        let left = graphs[size];
         // take away the graphs where vertex 1's piece misses someone
         for (let piece = 1; piece < size; piece++) {
             const others = size - piece;
             const choose = binom[size - 1][piece - 1];
             const split = choose * conn[piece] % mod * graphs[others] % mod;
-            conn[size] = (conn[size] - split + mod) % mod;
+            left = (left - split + mod) % mod;
         }
+        conn[size] = left;
     }
     return conn;
 }

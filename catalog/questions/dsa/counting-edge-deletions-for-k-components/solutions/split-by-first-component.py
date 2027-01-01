@@ -2,13 +2,14 @@ def connected_counts(n: int, m: int, binom: list[list[int]], graphs: list[int]) 
     # conn[size]: connected graphs on size vertices
     conn = [0] * (n + 1)
     for size in range(1, n + 1):
-        conn[size] = graphs[size]
+        left = graphs[size]
         # take away the graphs where vertex 1's piece misses someone
         for piece in range(1, size):
             others = size - piece
             choose = binom[size - 1][piece - 1]
             split = choose * conn[piece] % m * graphs[others] % m
-            conn[size] = (conn[size] - split) % m
+            left = (left - split) % m
+        conn[size] = left
     return conn
 
 

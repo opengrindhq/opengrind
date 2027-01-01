@@ -44,14 +44,15 @@ class Solution {
         // conn[size]: connected graphs on size vertices
         long[] conn = new long[n + 1];
         for (int size = 1; size <= n; size++) {
-            conn[size] = graphs[size];
+            long left = graphs[size];
             // take away the graphs where vertex 1's piece misses someone
             for (int piece = 1; piece < size; piece++) {
                 int others = size - piece;
                 long choose = binom[size - 1][piece - 1];
                 long split = choose * conn[piece] % mod * graphs[others] % mod;
-                conn[size] = (conn[size] - split + mod) % mod;
+                left = (left - split + mod) % mod;
             }
+            conn[size] = left;
         }
         return conn;
     }

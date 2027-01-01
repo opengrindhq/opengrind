@@ -1,6 +1,6 @@
 ## Try every set of edges
 
-Very different sets of deletions can leave the same number of components. So we can't count them by how many edges go.
+Two sets that delete the same number of edges can leave different numbers of components. So counting edges is not enough.
 
 The safe way is to try them all. Delete a set, then start with every vertex as its own piece. Each remaining edge that joins two pieces makes them one. Count the set if exactly `k` pieces are left and something was deleted.
 
@@ -8,7 +8,7 @@ The picture below does this for the second example, three vertices and one piece
 
 <figure data-figure="every-set"></figure>
 
-It is correct, because no set is skipped. But `n` vertices have `n(n - 1)/2` edges, and each edge doubles the number of sets. Seven vertices already have over two million. The time is O(2^(n²/2) × n²), and the space is O(n²) for the list of edges. With 100 vertices this never ends.
+It is correct, because no set is skipped. But `n` vertices have `n(n - 1)/2` edges, and each edge doubles the number of sets. Seven vertices already have over two million. The time is O(2^(n²/2) × n²), and the space is O(n²) for the list of edges.
 
 ## Split off the component of vertex 1
 
@@ -28,7 +28,7 @@ Some of those are split: vertex 1 cannot reach everyone. Say its piece has `piec
 
 Multiply the three, and take the result away. After every size from 1 to `size - 1`, only connected graphs are left. Counting everything and taking away what doesn't fit is called inclusion-exclusion.
 
-The picture below fills the counts up to four vertices. Watch the green box shrink as each kind of split graph leaves it.
+The picture below fills the counts up to four vertices. Watch the number in the green box shrink as each kind of split graph is taken away.
 
 <figure data-figure="connected"></figure>
 
