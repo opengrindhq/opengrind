@@ -16,7 +16,9 @@ class Solution {
             while (ones[end + 1] - ones[firstOne] > k) {
                 firstOne++;
             }
-            total += end - Math.min(firstZero, firstOne) + 1;
+            int start = Math.min(firstZero, firstOne);  // one limit is enough, so the smaller edge decides
+            int good = end - start + 1;
+            total += good;
         }
         return total;
     }
