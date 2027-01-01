@@ -23,7 +23,8 @@ class Solution {
                     long[] item = stack.pop();
                     int v = (int) item[0];
                     long parent = item[1], dist = item[2];
-                    if (dist % signalSpeed == 0) {
+                    long rest = dist % signalSpeed;
+                    if (rest == 0) {
                         group++;
                     }
                     for (long[] next : adj.get(v)) {

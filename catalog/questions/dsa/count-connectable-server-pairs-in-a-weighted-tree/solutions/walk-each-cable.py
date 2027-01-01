@@ -14,7 +14,8 @@ def count_pairs_of_connectable_servers(edges: list[list[int]], signal_speed: int
             stack = [(first, center, w)]
             while stack:
                 v, parent, dist = stack.pop()
-                if dist % signal_speed == 0:
+                rest = dist % signal_speed
+                if rest == 0:
                     group += 1
                 for u, wu in adj[v]:
                     if u != parent:
