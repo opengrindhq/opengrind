@@ -1,23 +1,28 @@
 class Solution {
-    public String sortAlternating(String s) {
-        StringBuilder lo = new StringBuilder();
-        StringBuilder up = new StringBuilder();
+    private void splitAndSort(String s, List<Character> low, List<Character> up) {
         for (char c : s.toCharArray()) {
-            if (c >= 'a' && c <= 'z') lo.append(c);
-            else up.append(c);
+            if (c >= 'a' && c <= 'z') low.add(c);
+            else up.add(c);
         }
-        char[] lower = lo.toString().toCharArray();
-        char[] upper = up.toString().toCharArray();
-        Arrays.sort(lower);
-        Arrays.sort(upper);
+        Collections.sort(low);
+        Collections.sort(up);
+    }
+
+    public String sortAlternating(String s) {
+        List<Character> lower = new ArrayList<>();
+        List<Character> upper = new ArrayList<>();
+        splitAndSort(s, lower, upper);
+
         StringBuilder out = new StringBuilder();
         int i = 0;
-        while (i < lower.length && i < upper.length) {
-            out.append(lower[i]).append(upper[i]);
+        while (i < lower.size() && i < upper.size()) {
+            out.append(lower.get(i));
+            out.append(upper.get(i));
             i++;
         }
-        for (int j = i; j < lower.length; j++) out.append(lower[j]);
-        for (int j = i; j < upper.length; j++) out.append(upper[j]);
+        // At most one of these two loops runs: one list is already used up.
+        while (i < lower.size()) out.append(lower.get(i++));
+        while (i < upper.size()) out.append(upper.get(i++));
         return out.toString();
     }
 }
