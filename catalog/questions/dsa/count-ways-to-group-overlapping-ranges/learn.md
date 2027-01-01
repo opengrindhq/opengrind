@@ -12,7 +12,7 @@ Ranges linked by shared whole numbers, directly or through a chain, move as one 
 2. If one range shares a number with two others, can those two be in different groups?
 3. How would you find everything that must stay together, starting from one range? Show `spread`, then step through it. Before a step, ask: which ranges does this one bring in?
 4. Show `choices` up to the blue cluster. How many choices does a whole cluster have?
-5. Does the blue cluster's choice limit the orange one? Show the orange cluster, then the purple one. What does each new cluster do to the count?
+5. Does the blue cluster's choice limit the orange one? Show the orange cluster, then the pink one. What does each new cluster do to the count?
 6. Look back at the grid of checks in `spread`. How many checks is that for 100,000 ranges?
 7. Do we need to know who is in each cluster, or only how many there are?
 8. If we meet the bars from left to right, when do we know a cluster is complete?
