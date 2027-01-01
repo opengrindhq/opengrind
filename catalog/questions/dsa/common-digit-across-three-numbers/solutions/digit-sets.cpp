@@ -5,17 +5,17 @@ using namespace std;
 class Solution {
 public:
     int commonDigit(int a, int b, int c) {
-        set<char> sa = digitSet(a), sb = digitSet(b), sc = digitSet(c);
-        for (char ch : sa) {
-            if (sb.count(ch) && sc.count(ch)) return ch - '0';
+        set<int> shared = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}; // before reading anything, any digit could be the one
+        for (int number : {a, b, c}) {
+            set<int> digits;
+            for (char ch : to_string(number)) digits.insert(ch - '0');
+            set<int> kept;
+            for (int digit : shared) {
+                if (digits.count(digit)) kept.insert(digit); // drop every digit this number lacks
+            }
+            shared = kept;
         }
-        return -1;
-    }
-
-private:
-    static set<char> digitSet(int n) {
-        set<char> s;
-        for (char ch : to_string(n)) s.insert(ch);
-        return s;
+        if (shared.empty()) return -1;
+        return *shared.begin();
     }
 };
