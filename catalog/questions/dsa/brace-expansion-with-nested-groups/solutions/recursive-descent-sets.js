@@ -22,11 +22,11 @@ function expandBraces(expression) {
                 atom = new Set([expression[pos]]);
                 pos++;
             }
-            const next = new Set();
+            const joined = new Set();
             for (const a of words) {
-                for (const b of atom) next.add(a + b);
+                for (const b of atom) joined.add(a + b);
             }
-            words = next;
+            words = joined;
         }
         return words;
     };

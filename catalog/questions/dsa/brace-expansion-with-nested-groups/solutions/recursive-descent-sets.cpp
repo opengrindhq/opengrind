@@ -29,10 +29,10 @@ class Solution {
                 atom.insert(string(1, (*expr)[pos]));
                 pos++;
             }
-            set<string> next;
+            set<string> joined;
             for (const string& a : words)
-                for (const string& b : atom) next.insert(a + b);
-            words = next;
+                for (const string& b : atom) joined.insert(a + b);
+            words = joined;
         }
         return words;
     }
