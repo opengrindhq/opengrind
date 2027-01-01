@@ -3,9 +3,11 @@ def digit_count(num: str) -> bool:
     counts = [0] * 10
     for ch in num:
         counts[int(ch)] += 1
-    for i, ch in enumerate(num):
-        if ch == "0":
+    for i in range(len(num)):
+        need = int(num[i])
+        count = counts[i]
+        if need == 0:
             continue
-        if counts[i] != int(ch):
+        if count != need:
             return False
     return True
