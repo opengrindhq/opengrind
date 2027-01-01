@@ -1,13 +1,15 @@
 You get a rectangle of digits, `grid`, with `m` rows and `n` columns. Rows and columns are numbered from 0, starting at the top left.
 
-Each cell must pass two checks:
+The grid is valid when both rules hold for every cell:
 
-- If a cell sits directly above another cell, the two must hold the same value.
-- If a cell sits directly to the left of another cell, the two must hold different values.
+- It equals the cell directly below it, if there is one.
+- It differs from the cell directly to its right, if there is one.
 
-A cell on the bottom row has no cell below it, so only the second check applies to it there. A cell in the last column has no cell to its right, so only the first check applies to it there.
+Return `true` if the grid is valid, and `false` otherwise.
 
-Return true if every cell passes its checks, and false otherwise.
+The picture below shows the first example, with the two rules for one of its cells.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
