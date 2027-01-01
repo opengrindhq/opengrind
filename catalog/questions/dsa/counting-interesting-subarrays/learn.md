@@ -22,9 +22,9 @@ A part's marks are the count at its end minus the count just before it. The test
 
 ## Traps
 
-- **Asking for exactly k marks.** Ask: "Does a part with three marks pass when modulo is 2 and k is 1?" Let them run `repeat-mark-trap`, then show `exact`.
-- **A negative remainder.** In C++, Java and JavaScript, a count of 0 minus a `k` of 1 stays negative. Let them run `example-1`.
-- **Recording the count before the lookup.** With `k` as 0, each number then finds its own count. Let them run `example-2`.
+- **Asking for exactly k marks.** Ask: "Does a part with three marks pass when modulo is 2 and k is 1?" Let them run `repeat-mark-trap`, then show the exact-counts picture and step through it.
+- **A negative remainder.** In C++, Java and JavaScript, a count of 0 minus a k of 1 stays negative. Let them run `example-1`.
+- **Recording the count before the lookup.** With k as 0, each number then finds its own count. Let them run `example-2`.
 - **Leaving out the empty start.** Ask what the only part in `one-value-marked` needs to find in the table.
 - **Remembering only whether a count was seen.** Ask how many parts end at the last number of `modulo-one`, then let them run it.
 
