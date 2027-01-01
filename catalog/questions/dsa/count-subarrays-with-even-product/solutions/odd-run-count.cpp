@@ -12,7 +12,9 @@ public:
             } else {
                 oddRun++;
             }
-            total += (i + 1) - oddRun;
+            int endsHere = i + 1;
+            long long evenHere = endsHere - oddRun;
+            total += evenHere;
         }
         return total;
     }

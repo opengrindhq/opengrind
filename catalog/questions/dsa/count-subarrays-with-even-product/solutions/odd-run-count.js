@@ -7,7 +7,9 @@ function countEvenProductSubarrays(nums) {
         } else {
             oddRun++;
         }
-        total += (i + 1) - oddRun;
+        const endsHere = i + 1;
+        const evenHere = endsHere - oddRun;
+        total += evenHere;
     }
     return total;
 }

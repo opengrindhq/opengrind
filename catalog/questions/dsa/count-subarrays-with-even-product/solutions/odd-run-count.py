@@ -6,5 +6,7 @@ def count_even_product_subarrays(nums: list[int]) -> int:
             odd_run = 0
         else:
             odd_run += 1
-        total += (i + 1) - odd_run
+        ends_here = i + 1
+        even_here = ends_here - odd_run
+        total += even_here
     return total
