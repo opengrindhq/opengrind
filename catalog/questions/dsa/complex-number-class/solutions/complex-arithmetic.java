@@ -13,8 +13,14 @@ class ComplexNumber {
     }
 
     public void multiply(int real, int imag) {
-        int newReal = this.real * real - this.imag * imag;
-        int newImag = this.real * imag + this.imag * real;
+        // The four products all read the old parts. Each name says old part first, then given part.
+        int realReal = this.real * real;
+        int realImag = this.real * imag;
+        int imagReal = this.imag * real;
+        int imagImag = this.imag * imag;
+        // i times i is -1, so the product of the two imaginary parts is taken away.
+        int newReal = realReal - imagImag;
+        int newImag = realImag + imagReal;
         this.real = newReal;
         this.imag = newImag;
     }
