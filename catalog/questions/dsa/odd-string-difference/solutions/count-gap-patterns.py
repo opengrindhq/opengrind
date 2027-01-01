@@ -1,9 +1,21 @@
+def gap_list(word: str) -> tuple[int, ...]:
+    places = [ord(letter) - ord("a") for letter in word]
+    gaps = []
+    for i in range(len(places) - 1):
+        gaps.append(places[i + 1] - places[i])
+    key = tuple(gaps)  # a list can't be a dictionary key, a tuple can
+    return key
+
+
 def odd_string(words: list[str]) -> str:
-    keys = [tuple(ord(w[i + 1]) - ord(w[i]) for i in range(len(w) - 1)) for w in words]
+    lists = []
     counts: dict[tuple[int, ...], int] = {}
-    for key in keys:
-        counts[key] = counts.get(key, 0) + 1
-    for word, key in zip(words, keys):
-        if counts[key] == 1:
-            return word
+    for word in words:
+        gaps = gap_list(word)
+        lists.append(gaps)
+        counts[gaps] = counts.get(gaps, 0) + 1
+    for i in range(len(words)):
+        count = counts[lists[i]]
+        if count == 1:
+            return words[i]
     return ""
