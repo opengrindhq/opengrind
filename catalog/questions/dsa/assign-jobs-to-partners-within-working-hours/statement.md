@@ -1,8 +1,10 @@
-Each partner works one day, from `start` to `end` in whole hours, where `partners[i]` is `[start, end]`.
+A team of partners takes on customer jobs for one day. Partner `i` works from `start` to `end`, where `partners[i]` is `[start, end]` in whole hours. Partners are numbered from 0.
 
-Each customer job is also a slot `[start, end]` on that day, in whole hours.
+Each job is also `[start, end]` in whole hours on that day. A partner covers a job when they start at or before the job starts, and finish at or after it ends.
 
-Give every job the lowest-numbered partner whose working hours cover the whole job. A partner covers a job when the partner starts at or before the job starts, and finishes at or after the job ends. If no partner covers the job, give it -1.
+<figure data-figure="question"></figure>
+
+Give every job the lowest-numbered partner who covers it, or -1 if nobody does. Each job is answered on its own, so one partner can be given many jobs, even at the same hour.
 
 Return one answer per job, in the same order as `jobs`.
 
