@@ -50,7 +50,7 @@ The return trips are easy to forget. Counting only the trips out gives 5 instead
 
 ### Cost
 
-The search makes about log₂(bananas) tries, at most 17 here. Each walks up to `distance` km, so this is O(distance log bananas) time. Only a few numbers are stored, so it is O(1) space.
+The search makes about log₂(bananas) tries, at most 17 for 100,000 bananas. Each walks up to `distance` km, so this is O(distance log bananas) time. Only a few numbers are stored, so it is O(1) space.
 
 ### One walk is enough
 
