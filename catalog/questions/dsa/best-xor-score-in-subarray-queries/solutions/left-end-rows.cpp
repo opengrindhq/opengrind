@@ -17,12 +17,15 @@ public:
             vector<int> score(n, 0), best(n, 0);
             score[lo] = nums[lo];
             for (int hi = lo + 1; hi < n; hi++) {
-                score[hi] = score[hi - 1] ^ scoreBelow[hi];
+                int withoutLast = score[hi - 1];
+                int withoutFirst = scoreBelow[hi];
+                score[hi] = withoutLast ^ withoutFirst;
             }
-            int prefixMax = 0;
+            int startsHere = 0;  // the best score of a subarray that starts at lo and ends by hi
             for (int hi = lo; hi < n; hi++) {
-                prefixMax = max(prefixMax, score[hi]);
-                best[hi] = max(prefixMax, bestBelow[hi]);
+                startsHere = max(startsHere, score[hi]);
+                int startsLater = bestBelow[hi];
+                best[hi] = max(startsHere, startsLater);
             }
             for (size_t k = 0; k < asked[lo].size(); k++) {
                 answer[asked[lo][k].second] = best[asked[lo][k].first];
