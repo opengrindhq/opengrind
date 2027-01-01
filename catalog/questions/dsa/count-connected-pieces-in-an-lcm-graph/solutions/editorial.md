@@ -24,11 +24,11 @@ The picture below shows a pair that shares a multiple, then a pair that doesn't.
 
 So let each value walk its own multiples: `value`, `2 × value` and so on, up to `threshold`. For each number `m`, remember the first value that reached it. Any later value that reaches `m` joins that first one.
 
-Watch the columns in the picture below. A join happens when a step marks a column that already has a mark.
+Watch the columns in the picture below. A step can join groups only when it marks a column that already has a mark.
 
 <figure data-figure="meet"></figure>
 
-The edge between 6 and 4 is never used. At 12, both join 3, and that already puts them together. Joining the first value is enough, however many values share a multiple.
+The edge between 6 and 4 is never used. Both join 3, 4 at 12 and 6 already at 6, and that puts them together. Joining the first value is enough, however many values share a multiple.
 
 ### Keep the groups
 
