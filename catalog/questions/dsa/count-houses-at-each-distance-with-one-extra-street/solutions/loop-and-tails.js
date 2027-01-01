@@ -11,10 +11,10 @@ function countPairsByDistance(n, x, y) {
   const around = new Array(half + 1).fill(0);
 
   // Two ring houses. Going once round meets each pair from both of its ends.
-  for (let t = 1; t <= half; t++) {
-    around[t] = 2 * t < ring ? 2 : 1;
-    const found = Math.floor(ring * around[t] / 2);
-    pairs[t] += found;
+  for (let gap = 1; gap <= half; gap++) {
+    around[gap] = 2 * gap < ring ? 2 : 1;
+    const found = Math.floor(ring * around[gap] / 2);
+    pairs[gap] += found;
   }
 
   for (const size of [left, right]) {
@@ -37,10 +37,10 @@ function countPairsByDistance(n, x, y) {
 
   // One house in each tail, with the extra street between them.
   const jumps = new Array(n + 4).fill(0);
-  for (let d = 1; d <= left; d++) {
-    const first = d + 1 + 1, last = d + 1 + right;
-    jumps[first] += 1;
-    jumps[last + 1] -= 1;
+  for (let back = 1; back <= left; back++) {
+    const near = back + 1 + 1, far = back + 1 + right;
+    jumps[near] += 1;
+    jumps[far + 1] -= 1;
   }
   const crossing = new Array(n + 4).fill(0);
   for (let k = 1; k <= n; k++) {

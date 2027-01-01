@@ -18,7 +18,7 @@ The houses from `x` to `y`, closed by the extra street, form a ring. The other h
 
 Every pair belongs to one of four groups. We count each pair once, and double at the end.
 
-**Two ring houses.** From a ring house you can go round either way. So two others are `t` streets away, or only one when `t` is exactly half the ring.
+**Two ring houses.** From a ring house you can go round either way. So two others are `gap` streets away, or only one when `gap` is exactly half the ring.
 
 <figure data-figure="round-the-ring"></figure>
 

@@ -17,10 +17,10 @@ public:
         vector<long long> around(half + 1, 0);
 
         // Two ring houses. Going once round meets each pair from both of its ends.
-        for (int t = 1; t <= half; t++) {
-            around[t] = 2 * t < ring ? 2 : 1;
-            long long found = ring * around[t] / 2;
-            pairs[t] += found;
+        for (int gap = 1; gap <= half; gap++) {
+            around[gap] = 2 * gap < ring ? 2 : 1;
+            long long found = ring * around[gap] / 2;
+            pairs[gap] += found;
         }
 
         for (int size : {left, right}) {
@@ -43,10 +43,10 @@ public:
 
         // One house in each tail, with the extra street between them.
         vector<long long> jumps(n + 4, 0);
-        for (int d = 1; d <= left; d++) {
-            int first = d + 1 + 1, last = d + 1 + right;
-            jumps[first] += 1;
-            jumps[last + 1] -= 1;
+        for (int back = 1; back <= left; back++) {
+            int near = back + 1 + 1, far = back + 1 + right;
+            jumps[near] += 1;
+            jumps[far + 1] -= 1;
         }
         vector<long long> crossing(n + 4, 0);
         for (int k = 1; k <= n; k++) {

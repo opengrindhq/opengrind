@@ -12,10 +12,10 @@ class Solution {
         long[] around = new long[half + 1];
 
         // Two ring houses. Going once round meets each pair from both of its ends.
-        for (int t = 1; t <= half; t++) {
-            around[t] = 2 * t < ring ? 2 : 1;
-            long found = ring * around[t] / 2;
-            pairs[t] += found;
+        for (int gap = 1; gap <= half; gap++) {
+            around[gap] = 2 * gap < ring ? 2 : 1;
+            long found = ring * around[gap] / 2;
+            pairs[gap] += found;
         }
 
         for (int size : new int[] {left, right}) {
@@ -38,10 +38,10 @@ class Solution {
 
         // One house in each tail, with the extra street between them.
         long[] jumps = new long[n + 4];
-        for (int d = 1; d <= left; d++) {
-            int first = d + 1 + 1, last = d + 1 + right;
-            jumps[first] += 1;
-            jumps[last + 1] -= 1;
+        for (int back = 1; back <= left; back++) {
+            int near = back + 1 + 1, far = back + 1 + right;
+            jumps[near] += 1;
+            jumps[far + 1] -= 1;
         }
         long[] crossing = new long[n + 4];
         for (int k = 1; k <= n; k++) {

@@ -8,10 +8,10 @@ def count_pairs_by_distance(n, x, y):
     around = [0] * (half + 1)
 
     # Two ring houses. Going once round meets each pair from both of its ends.
-    for t in range(1, half + 1):
-        around[t] = 2 if 2 * t < ring else 1
-        found = ring * around[t] // 2
-        pairs[t] += found
+    for gap in range(1, half + 1):
+        around[gap] = 2 if 2 * gap < ring else 1
+        found = ring * around[gap] // 2
+        pairs[gap] += found
 
     for size in [left, right]:
         # The tail's houses with the ring end it hangs from, then with each other.
@@ -31,10 +31,10 @@ def count_pairs_by_distance(n, x, y):
 
     # One house in each tail, with the extra street between them.
     jumps = [0] * (n + 4)
-    for d in range(1, left + 1):
-        first, last = d + 1 + 1, d + 1 + right
-        jumps[first] += 1
-        jumps[last + 1] -= 1
+    for back in range(1, left + 1):
+        near, far = back + 1 + 1, back + 1 + right
+        jumps[near] += 1
+        jumps[far + 1] -= 1
     crossing = [0] * (n + 4)
     for k in range(1, n + 1):
         crossing[k] = crossing[k - 1] + jumps[k]
