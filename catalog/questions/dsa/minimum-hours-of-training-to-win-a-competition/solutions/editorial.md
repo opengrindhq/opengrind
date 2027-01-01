@@ -10,7 +10,7 @@ The picture below runs this on the first example. Each row is one try. Watch the
 
 Every hour here is forced. Suppose you reach an opponent with too little energy. Extra experience can't change that, because fights cost the same energy either way. So every winning plan starts with more energy than this try did. The same holds for experience. No hour is wasted, and the first try that wins gives the fewest hours.
 
-Each hour replays up to `n` fights. That is O(n × answer) time and O(1) space. With 100 opponents of 100 energy and 100 experience each, the answer is 10,100 hours. That means about 500,000 fights, most of them repeats.
+Each hour replays up to `n` fights. That is O(n × answer) time and O(1) space. With 100 opponents of 100 energy and 100 experience each, and a start of 1 in both, the answer is 10,100 hours. That means about 500,000 fights, most of them repeats.
 
 ## Train each stat to its own minimum
 
@@ -37,7 +37,7 @@ A smaller start in either stat loses to the opponent that set the minimum. A sta
 Two slips are easy to make:
 
 - **Training energy to exactly the total cost.** With 2 energy against a cost of 2, you tie, and a tie loses. The answer is 1 hour, not 0.
-- **Training past the strongest opponent's experience.** Start with experience 1 against 5, 10 and 15. You reach the last one with the 15 that the first two gave. A start of 6 is enough, not 16.
+- **Training past the strongest opponent's experience.** Start with experience 1 against 5, 10 and 15. You reach the last one with your start plus the 15 that the first two gave. A start of 6 is enough, not 16.
 
 This is a greedy method: take the smallest start that each fight allows, and never look back.
 
