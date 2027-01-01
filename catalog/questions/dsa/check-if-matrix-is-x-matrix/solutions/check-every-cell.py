@@ -2,9 +2,12 @@ def check_x_matrix(grid: list[list[int]]) -> bool:
     n = len(grid)
     for i in range(n):
         for j in range(n):
-            on_diagonal = i == j or i + j == n - 1
-            if on_diagonal and grid[i][j] == 0:
+            value = grid[i][j]
+            on_first = i == j
+            on_second = i + j == n - 1
+            on_diagonal = on_first or on_second
+            if on_diagonal and value == 0:
                 return False
-            if not on_diagonal and grid[i][j] != 0:
+            if not on_diagonal and value != 0:
                 return False
     return True
