@@ -16,7 +16,7 @@ Most of a path hasn't changed since the last question. If a stretch is known to 
 
 <figure data-figure="join"></figure>
 
-Only the step between the two stretches is new. So a stretch keeps five things: whether it alternates, its first and last heights, and the directions of its first and last steps. Joining two stretches takes constant time. A stretch of one city has no steps, so its directions are 0.
+Only the step between the two stretches is new. So a stretch keeps whether it alternates and four facts: its first and last heights, and the directions of its first and last steps. Joining two stretches takes constant time. A stretch of one city has no steps, so its directions are 0.
 
 ### Cut the tree into chains
 
@@ -28,7 +28,7 @@ Climbing out of a chain at least doubles the number of cities below you. That ca
 
 ### Keep the stretches in a tree of boxes
 
-On the line, a part of a chain is a range of positions. Keep the five facts for the whole line, its halves, their halves, and so on down to single positions. This is a segment tree. Any range is made of O(log n) of its boxes.
+On the line, a part of a chain is a range of positions. Keep these facts for the whole line, its halves, their halves, and so on down to single positions. This is a segment tree. Any range is made of O(log n) of its boxes.
 
 A box may cover cities that no road joins. Its facts mean nothing by themselves, but we only ever read ranges inside one chain.
 
@@ -48,9 +48,9 @@ Positions grow downwards, but the left end of the path climbs. So its stretches 
 
 The stretches cover every city of the path once, in path order. Every step is either inside a stretch or between two neighbours, so each is checked exactly once. Each pair of steps in a row is compared inside a stretch or at a join.
 
-Checking each stretch alone isn't enough. In Example 4, all three alternate, yet the first answer is false, because the fault lies between two of them.
+Checking each stretch alone isn't enough. In the last picture all three stretches alternate, yet the answer is false. The fault lies between two of them.
 
-Another trap is to compare the depths of the two cities, not of their chains' starts. In Example 3 that climbs past the meeting city.
+Another trap is to compare the depths of the two cities, not of their chains' starts. On a path from city 3 to city 1 of the first picture's tree, that climbs past the city where the two ends meet.
 
 ### Cost
 

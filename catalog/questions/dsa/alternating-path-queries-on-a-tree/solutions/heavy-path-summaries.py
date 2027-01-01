@@ -70,9 +70,29 @@ def alternating_path_queries(heights: list[int], edges: list[int], queries: list
             i, j = i // 2, j // 2
         return merge(front, back)
 
-    def path_ok(a, b):
+    answers = []
+    for q in range(0, len(queries), 3):
+        kind, x, y = queries[q], queries[q + 1], queries[q + 2]
+        if kind == 1:
+            # Rewrite the leaf, then every node above it.
+            node = pos[x] + leaves
+            tree[node] = redone = (True, y, y, 0, 0)
+            while node > 1:
+                node //= 2
+                tree[node] = merge(tree[2 * node], tree[2 * node + 1])
+                redone = tree[node]
+            continue
+        a, b = x, y
         left = right = None
-        while head[a] != head[b]:
+        while True:
+            if head[a] == head[b]:
+                # Both ends are on one chain: read between them and join everything.
+                low, high = min(pos[a], pos[b]), max(pos[a], pos[b])
+                middle = read(low, high)
+                if pos[a] > pos[b]:
+                    middle = flip(middle)
+                total = merge(merge(left, middle), right)
+                break
             # Take the chain whose head is deeper, up to its head, then step to the head's parent.
             if depth[head[a]] >= depth[head[b]]:
                 low, high = pos[head[a]], pos[a]
@@ -82,22 +102,5 @@ def alternating_path_queries(heights: list[int], edges: list[int], queries: list
                 low, high = pos[head[b]], pos[b]
                 right = merge(read(low, high), right)
                 b = parent[head[b]]
-        low, high = min(pos[a], pos[b]), max(pos[a], pos[b])
-        middle = read(low, high)
-        if pos[a] > pos[b]:
-            middle = flip(middle)
-        total = merge(merge(left, middle), right)
-        return total[0]
-
-    answers = []
-    for q in range(0, len(queries), 3):
-        kind, x, y = queries[q], queries[q + 1], queries[q + 2]
-        if kind == 2:
-            answers.append(path_ok(x, y))
-            continue
-        node = pos[x] + leaves
-        tree[node] = redone = (True, y, y, 0, 0)
-        while node > 1:
-            node //= 2
-            tree[node] = redone = merge(tree[2 * node], tree[2 * node + 1])
+        answers.append(total[0])
     return answers
