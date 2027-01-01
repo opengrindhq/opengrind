@@ -1,32 +1,32 @@
+class Node:
+    def __init__(self):
+        self.children = {}
+        self.cost = float("inf")  # the cheapest word ending here, or infinity if none does
+
+
 def minimum_cost(target, words, costs):
-    # Prefix tree of the words. Node 0 is the root; cheapest[node] is the cheapest word ending there, or None.
-    children = [{}]
-    cheapest = [None]
-    for word, cost in zip(words, costs):
-        node = 0
+    INF = float("inf")
+    root = Node()
+    for word, price in zip(words, costs):
+        node = root
         for letter in word:
-            nxt = children[node].get(letter)
-            if nxt is None:
-                nxt = len(children)
-                children.append({})
-                cheapest.append(None)
-                children[node][letter] = nxt
-            node = nxt
-        if cheapest[node] is None or cost < cheapest[node]:
-            cheapest[node] = cost
+            if letter not in node.children:
+                node.children[letter] = Node()
+            node = node.children[letter]
+        node.cost = min(node.cost, price)
 
     n = len(target)
-    INF = float("inf")
-    best = [INF] * (n + 1)  # best[i] is the cheapest cost of building target[:i]
+    best = [INF] * (n + 1)  # best[i] is the cheapest cost of building the first i letters
     best[0] = 0
     for start in range(n):
         if best[start] == INF:
             continue
-        node = 0
-        for end in range(start, n):
-            node = children[node].get(target[end])
+        node = root
+        for end in range(start + 1, n + 1):
+            node = node.children.get(target[end - 1])
             if node is None:
                 break
-            if cheapest[node] is not None:
-                best[end + 1] = min(best[end + 1], best[start] + cheapest[node])
+            total = best[start] + node.cost
+            if total < best[end]:
+                best[end] = total
     return best[n] if best[n] != INF else -1

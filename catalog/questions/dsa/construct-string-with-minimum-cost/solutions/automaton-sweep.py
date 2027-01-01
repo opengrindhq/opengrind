@@ -1,53 +1,49 @@
+class Node:
+    def __init__(self, depth):
+        self.children = {}
+        self.depth = depth  # how many letters are on the path to this node
+        self.cost = float("inf")  # the cheapest word ending here, or infinity if none does
+        self.fail = None  # the node for the longest proper suffix of this node's letters
+        self.out = None  # the first node where a word ends: this one, or the nearest along the links
+
+
 def minimum_cost(target, words, costs):
     INF = float("inf")
-    # Prefix tree of the words. cost[node] is the cheapest word ending exactly there, depth[node] its length.
-    nxt = [[-1] * 26]
-    cost = [INF]
-    depth = [0]
-    for word, c in zip(words, costs):
-        node = 0
-        for ch in word:
-            k = ord(ch) - 97
-            if nxt[node][k] < 0:
-                nxt[node][k] = len(nxt)
-                nxt.append([-1] * 26)
-                cost.append(INF)
-                depth.append(depth[node] + 1)
-            node = nxt[node][k]
-        cost[node] = min(cost[node], c)
+    root = Node(0)
+    for word, price in zip(words, costs):
+        node = root
+        for letter in word:
+            if letter not in node.children:
+                node.children[letter] = Node(node.depth + 1)
+            node = node.children[letter]
+        node.cost = min(node.cost, price)
 
-    # Failure links: fail[v] is the longest proper suffix of v's text that is also a node. out[v] is the nearest
-    # node on the fail chain of v (v included) that ends a word, or 0 if none.
-    size = len(nxt)
-    fail = [0] * size
-    out = [0] * size
-    queue = []
-    for k in range(26):
-        if nxt[0][k] < 0:
-            nxt[0][k] = 0
-        else:
-            queue.append(nxt[0][k])
-    for node in queue:  # the list grows while we walk it, which gives breadth-first order
-        out[node] = node if cost[node] < INF else out[fail[node]]
-        for k in range(26):
-            v = nxt[node][k]
-            if v < 0:
-                nxt[node][k] = nxt[fail[node]][k]
-            else:
-                fail[v] = nxt[fail[node]][k]
-                queue.append(v)
+    # Breadth first, so a node's link is ready before its children need it. The list grows while we walk it.
+    queue = [root]
+    for node in queue:
+        for letter, child in node.children.items():
+            link = node.fail
+            while link is not None and letter not in link.children:
+                link = link.fail
+            child.fail = root if link is None else link.children[letter]
+            child.out = child if child.cost < INF else child.fail.out
+            queue.append(child)
 
     n = len(target)
-    best = [INF] * (n + 1)  # best[i] is the cheapest cost of building target[:i]
+    best = [INF] * (n + 1)  # best[i] is the cheapest cost of building the first i letters
     best[0] = 0
-    state = 0
-    for i in range(n):
-        state = nxt[state][ord(target[i]) - 97]
-        node = out[state]
+    state = root
+    for end in range(1, n + 1):
+        ch = target[end - 1]
+        while state is not root and ch not in state.children:
+            state = state.fail
+        state = state.children.get(ch, root)
+        match = state.out
         # Every word ending here is on this chain, and no two have the same length.
-        while node:
-            cand = best[i + 1 - depth[node]] + cost[node]
-            if cand < best[i + 1]:
-                best[i + 1] = cand
-            node = out[fail[node]]
+        while match is not None:
+            start = end - match.depth
+            total = best[start] + match.cost
+            if total < best[end]:
+                best[end] = total
+            match = match.fail.out
     return best[n] if best[n] != INF else -1

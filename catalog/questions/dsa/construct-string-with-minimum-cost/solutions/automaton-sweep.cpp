@@ -1,63 +1,64 @@
-#include <array>
+#include <deque>
 #include <string>
+#include <unordered_map>
 #include <vector>
 using namespace std;
 
 class Solution {
+    static constexpr long long INF = 1LL << 60;
+
+    struct Node {
+        unordered_map<char, Node*> children;
+        int depth = 0;          // how many letters are on the path to this node
+        long long cost = INF;   // the cheapest word ending here, or INF if none does
+        Node* fail = nullptr;   // the node for the longest proper suffix of this node's letters
+        Node* out = nullptr;    // the first node where a word ends: this one, or the nearest along the links
+    };
+
 public:
     int minimumCost(string target, vector<string>& words, vector<int>& costs) {
-        const long long INF = 1LL << 60;
-        vector<array<int, 26>> nxt(1);
-        nxt[0].fill(-1);
-        vector<long long> cost(1, INF);
-        vector<int> depth(1, 0);
+        deque<Node> nodes(1);  // owns every node; a deque never moves the ones it holds
+        Node* root = &nodes[0];
         for (size_t w = 0; w < words.size(); w++) {
-            int node = 0;
-            for (char ch : words[w]) {
-                int k = ch - 'a';
-                if (nxt[node][k] < 0) {
-                    nxt[node][k] = nxt.size();
-                    array<int, 26> blank;
-                    blank.fill(-1);
-                    nxt.push_back(blank);
-                    cost.push_back(INF);
-                    depth.push_back(depth[node] + 1);
+            Node* node = root;
+            for (char letter : words[w]) {
+                if (!node->children.count(letter)) {
+                    nodes.emplace_back();
+                    nodes.back().depth = node->depth + 1;
+                    node->children[letter] = &nodes.back();
                 }
-                node = nxt[node][k];
+                node = node->children[letter];
             }
-            if (costs[w] < cost[node]) cost[node] = costs[w];
+            node->cost = min(node->cost, (long long)costs[w]);
         }
 
-        int size = nxt.size();
-        vector<int> fail(size, 0), out(size, 0), queue;
-        for (int k = 0; k < 26; k++) {
-            if (nxt[0][k] < 0) nxt[0][k] = 0;
-            else queue.push_back(nxt[0][k]);
-        }
+        // Breadth first, so a node's link is ready before its children need it.
+        vector<Node*> queue = {root};
         for (size_t head = 0; head < queue.size(); head++) {
-            int node = queue[head];
-            out[node] = cost[node] < INF ? node : out[fail[node]];
-            for (int k = 0; k < 26; k++) {
-                int v = nxt[node][k];
-                if (v < 0) {
-                    nxt[node][k] = nxt[fail[node]][k];
-                } else {
-                    fail[v] = nxt[fail[node]][k];
-                    queue.push_back(v);
-                }
+            Node* node = queue[head];
+            for (auto& [letter, child] : node->children) {
+                Node* link = node->fail;
+                while (link && !link->children.count(letter)) link = link->fail;
+                child->fail = link ? link->children[letter] : root;
+                child->out = child->cost < INF ? child : child->fail->out;
+                queue.push_back(child);
             }
         }
 
         int n = target.size();
-        vector<long long> best(n + 1, INF);
+        vector<long long> best(n + 1, INF);  // best[i] is the cheapest cost of building the first i letters
         best[0] = 0;
-        int state = 0;
-        for (int i = 0; i < n; i++) {
-            state = nxt[state][target[i] - 'a'];
+        Node* state = root;
+        for (int end = 1; end <= n; end++) {
+            char ch = target[end - 1];
+            while (state != root && !state->children.count(ch)) state = state->fail;
+            auto next = state->children.find(ch);
+            state = next == state->children.end() ? root : next->second;
             // Every word ending here is on this chain, and no two have the same length.
-            for (int node = out[state]; node != 0; node = out[fail[node]]) {
-                long long cand = best[i + 1 - depth[node]] + cost[node];
-                if (cand < best[i + 1]) best[i + 1] = cand;
+            for (Node* match = state->out; match; match = match->fail->out) {
+                int start = end - match->depth;
+                long long total = best[start] + match->cost;
+                if (total < best[end]) best[end] = total;
             }
         }
         return best[n] >= INF ? -1 : (int)best[n];

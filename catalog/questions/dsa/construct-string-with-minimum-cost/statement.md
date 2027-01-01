@@ -1,8 +1,12 @@
 You are given a string `target`, a list of strings `words`, and a list of integers `costs`. The two lists have the same length, and `costs[i]` is the price of `words[i]`.
 
-Start with an empty string `s`. You may repeat the following step any number of times, including zero. Pick an index `i` and append `words[i]` to `s`. The step costs `costs[i]`. The same word may be picked again as often as you like.
+Start with an empty string `s`. In one step, pick an index `i`, append `words[i]` to the end of `s`, and pay `costs[i]`. You may take any number of steps, and pick the same index again.
 
-Return the smallest total cost that makes `s` equal to `target`. If `target` cannot be built this way, return `-1`.
+Return the smallest total cost that makes `s` equal to `target`. If no steps can build `target`, return `-1`.
+
+The same word may be in `words` more than once, at different prices.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

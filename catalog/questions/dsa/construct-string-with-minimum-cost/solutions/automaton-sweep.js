@@ -1,56 +1,50 @@
+class Node {
+    constructor(depth) {
+        this.children = new Map();
+        this.depth = depth; // how many letters are on the path to this node
+        this.cost = Infinity; // the cheapest word ending here, or Infinity if none does
+        this.fail = null; // the node for the longest proper suffix of this node's letters
+        this.out = null; // the first node where a word ends: this one, or the nearest along the links
+    }
+}
+
 function minimumCost(target, words, costs) {
-    const INF = Infinity;
-    const nxt = [new Array(26).fill(-1)];
-    const cost = [INF];
-    const depth = [0];
+    const root = new Node(0);
     for (let w = 0; w < words.length; w++) {
-        let node = 0;
-        for (let p = 0; p < words[w].length; p++) {
-            const k = words[w].charCodeAt(p) - 97;
-            if (nxt[node][k] < 0) {
-                nxt[node][k] = nxt.length;
-                nxt.push(new Array(26).fill(-1));
-                cost.push(INF);
-                depth.push(depth[node] + 1);
-            }
-            node = nxt[node][k];
+        let node = root;
+        for (const letter of words[w]) {
+            if (!node.children.has(letter)) node.children.set(letter, new Node(node.depth + 1));
+            node = node.children.get(letter);
         }
-        if (costs[w] < cost[node]) cost[node] = costs[w];
+        node.cost = Math.min(node.cost, costs[w]);
     }
 
-    const size = nxt.length;
-    const fail = new Array(size).fill(0);
-    const out = new Array(size).fill(0);
-    const queue = [];
-    for (let k = 0; k < 26; k++) {
-        if (nxt[0][k] < 0) nxt[0][k] = 0;
-        else queue.push(nxt[0][k]);
-    }
-    for (let head = 0; head < queue.length; head++) {
-        const node = queue[head];
-        out[node] = cost[node] < INF ? node : out[fail[node]];
-        for (let k = 0; k < 26; k++) {
-            const v = nxt[node][k];
-            if (v < 0) {
-                nxt[node][k] = nxt[fail[node]][k];
-            } else {
-                fail[v] = nxt[fail[node]][k];
-                queue.push(v);
-            }
+    // Breadth first, so a node's link is ready before its children need it. The list grows while we walk it.
+    const queue = [root];
+    for (const node of queue) {
+        for (const [letter, child] of node.children) {
+            let link = node.fail;
+            while (link !== null && !link.children.has(letter)) link = link.fail;
+            child.fail = link === null ? root : link.children.get(letter);
+            child.out = child.cost < Infinity ? child : child.fail.out;
+            queue.push(child);
         }
     }
 
     const n = target.length;
-    const best = new Array(n + 1).fill(INF);
+    const best = new Array(n + 1).fill(Infinity); // best[i] is the cheapest cost of building the first i letters
     best[0] = 0;
-    let state = 0;
-    for (let i = 0; i < n; i++) {
-        state = nxt[state][target.charCodeAt(i) - 97];
+    let state = root;
+    for (let end = 1; end <= n; end++) {
+        const ch = target[end - 1];
+        while (state !== root && !state.children.has(ch)) state = state.fail;
+        state = state.children.get(ch) ?? root;
         // Every word ending here is on this chain, and no two have the same length.
-        for (let node = out[state]; node !== 0; node = out[fail[node]]) {
-            const cand = best[i + 1 - depth[node]] + cost[node];
-            if (cand < best[i + 1]) best[i + 1] = cand;
+        for (let match = state.out; match !== null; match = match.fail.out) {
+            const start = end - match.depth;
+            const total = best[start] + match.cost;
+            if (total < best[end]) best[end] = total;
         }
     }
-    return best[n] === INF ? -1 : best[n];
+    return best[n] === Infinity ? -1 : best[n];
 }
