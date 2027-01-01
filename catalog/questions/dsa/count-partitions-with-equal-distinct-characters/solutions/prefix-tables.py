@@ -14,5 +14,9 @@ def count_partitions(s: str) -> int:
             if not seen[c]:
                 seen[c] = True
                 distinct += 1
-            ways[distinct][i] = (ways[distinct][i] + ways[distinct][j]) % MOD
-    return sum(ways[d][n] for d in range(1, 27)) % MOD
+            before = ways[distinct][j]
+            ways[distinct][i] = (ways[distinct][i] + before) % MOD
+    total = 0
+    for d in range(1, 27):
+        total = (total + ways[d][n]) % MOD
+    return total

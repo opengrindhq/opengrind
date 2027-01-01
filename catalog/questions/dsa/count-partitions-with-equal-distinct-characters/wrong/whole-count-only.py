@@ -7,6 +7,8 @@ def count_partitions(s: str) -> int:
     f[0] = 1
     for i in range(1, n + 1):
         for j in range(i):
-            if len(set(s[j:i])) == target:
-                f[i] = (f[i] + f[j]) % MOD
+            distinct = len(set(s[j:i]))
+            if distinct == target:
+                before = f[j]
+                f[i] = (f[i] + before) % MOD
     return f[n]
