@@ -1,10 +1,11 @@
 class Solution {
     public int countAlmostEqualPairs(int[] nums) {
+        int width = Integer.toString(Arrays.stream(nums).max().getAsInt()).length();
         Map<Integer, Integer> seen = new HashMap<>();
         Map<Integer, Set<Integer>> holders = new HashMap<>();
         long count = 0;
         for (int x : nums) {
-            Set<Integer> reachable = reach(x);
+            Set<Integer> reachable = reach(x, width);
             Set<Integer> earlier = new HashSet<>();
             for (int z : reachable) {
                 if (holders.containsKey(z)) earlier.addAll(holders.get(z));
@@ -18,8 +19,9 @@ class Solution {
         return (int) count;
     }
 
-    private static Set<Integer> reach(int x) {
+    private static Set<Integer> reach(int x, int width) {
         String digits = Integer.toString(x);
+        digits = "0".repeat(width - digits.length()) + digits;
         Set<Integer> values = new HashSet<>();
         values.add(x);
         for (int a = 0; a < digits.length(); a++) {

@@ -1,5 +1,5 @@
-def reach(x):
-    digits = str(x)
+def reach(x, width):
+    digits = str(x).zfill(width)
     values = {x}
     for a in range(len(digits)):
         for b in range(a + 1, len(digits)):
@@ -9,9 +9,10 @@ def reach(x):
 
 
 def count_almost_equal_pairs(nums):
+    width = len(str(max(nums)))
     reachable = []
     for x in nums:
-        values = reach(x)
+        values = reach(x, width)
         reachable.append(values)
     count = 0
     for i in range(len(nums) - 1):

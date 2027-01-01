@@ -1,5 +1,5 @@
-const reach = (x) => {
-  const digits = String(x);
+const reach = (x, width) => {
+  const digits = String(x).padStart(width, "0");
   const values = new Set([x]);
   for (let a = 0; a < digits.length; a++) {
     for (let b = a + 1; b < digits.length; b++) {
@@ -12,11 +12,12 @@ const reach = (x) => {
 };
 
 function countAlmostEqualPairs(nums) {
+  const width = String(nums.reduce((a, b) => Math.max(a, b))).length;
   let count = 0;
   const seen = new Map();
   const holders = new Map();
   for (const x of nums) {
-    const reachable = reach(x);
+    const reachable = reach(x, width);
     const earlier = new Set();
     for (const z of reachable) {
       if (holders.has(z)) for (const v of holders.get(z)) earlier.add(v);
