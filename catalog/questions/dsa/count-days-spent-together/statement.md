@@ -1,13 +1,14 @@
-Two travelers, Alice and Bob, are each visiting a city for a stay. Each stay includes its first day and its last day.
+Alice and Bob each visit the same city once in the same year. You get four dates as strings in `MM-DD` form: `arrive_alice` and `leave_alice` for Alice's stay, and `arrive_bob` and `leave_bob` for Bob's.
 
-You get four strings in `MM-DD` form: `arrive_alice` and `leave_alice` for Alice, and `arrive_bob` and `leave_bob` for Bob.
+A person is in the city on the arrival day, on the departure day and on every day between them.
 
-Count the days on which both of them are in the city at the same time.
+<figure data-figure="question"></figure>
 
-All four dates fall in one year that has no leap day, so February has 28 days. Every date is a real calendar day, and each arrival is on or before the matching departure.
+Return the number of days on which both are in the city. If there is no such day, return 0.
+
+The year is not a leap year, so February has 28 days.
 
 ## Constraints
 
-- Each date is exactly 5 characters in `MM-DD` form.
-- Each date is a real day in a year with no leap day.
-- Each arrival is on or before its departure.
+- Each date is a real day of that year, written with exactly 5 characters.
+- Each arrival is on or before the same person's departure.

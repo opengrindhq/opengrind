@@ -7,15 +7,19 @@ class Solution {
         static const int monthLengths[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
         int month = stoi(date.substr(0, 2));
         int day = stoi(date.substr(3, 2));
-        int total = day;
-        for (int m = 0; m < month - 1; m++) total += monthLengths[m];
-        return total;
+        int before = 0;
+        for (int m = 0; m < month - 1; m++) before += monthLengths[m];
+        int number = before + day;
+        return number;
     }
 
 public:
     int countDaysTogether(string arriveAlice, string leaveAlice, string arriveBob, string leaveBob) {
-        int first = max(dayNumber(arriveAlice), dayNumber(arriveBob));
-        int last = min(dayNumber(leaveAlice), dayNumber(leaveBob));
-        return max(0, last - first + 1);
+        int aliceFirst = dayNumber(arriveAlice), aliceLast = dayNumber(leaveAlice);
+        int bobFirst = dayNumber(arriveBob), bobLast = dayNumber(leaveBob);
+        int first = max(aliceFirst, bobFirst);
+        int last = min(aliceLast, bobLast);
+        int days = last - first + 1;
+        return max(0, days);
     }
 };
