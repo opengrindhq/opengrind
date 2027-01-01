@@ -1,8 +1,9 @@
 def count_pairs(nums, low, high):
     n = len(nums)
     count = 0
-    for i in range(n):
+    for i in range(n - 1):
         for j in range(i + 1, n):
-            if low <= nums[i] ^ nums[j] <= high:
+            value = nums[i] ^ nums[j]
+            if low <= value <= high:
                 count += 1
     return count
