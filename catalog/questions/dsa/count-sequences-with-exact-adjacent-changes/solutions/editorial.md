@@ -9,7 +9,7 @@ Build a sequence one element at a time. Each later element does one of two thing
 
 Those numbers are the same whatever the last value was. So for each position we only need one fact: how many sequences have used 0 changes, 1 change, 2 changes, and so on. This is dynamic programming: each position's counts come from the counts of the position before.
 
-The picture below uses 5 elements, 3 values and 2 changes. Each step fills one cell. Watch the arrows: straight down is a repeat, and down to the right is a switch.
+The picture below uses 5 elements, 3 values and 2 changes. Each step fills one cell. Watch the two tinted cells in the row above: blue is a repeat, and orange is a switch.
 
 <figure data-figure="by-position"></figure>
 
