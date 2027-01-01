@@ -1,13 +1,15 @@
-You are given a string `s` of lowercase English letters. Count the substrings of `s` that have length greater than 1 and are special palindromes.
+You are given a string `s` of lowercase English letters. Count the substrings of `s` that are **special palindromes**.
 
-A substring is a special palindrome in one of two cases:
+A substring is a stretch of neighbouring letters. It is a special palindrome when it has at least 2 letters and one of these holds:
 
-- All of its characters are the same.
-- Its length is odd, its middle character is different, and every other character is the same.
+- All its letters are the same, such as `aa` or `aaa`.
+- Its length is odd, and all its letters are the same except the one in the exact middle, such as `aba` or `aabaa`.
 
-For example, `cdc` is a special palindrome, but `cdcc` is not. Substrings count separately when they start at different positions, even if their letters match.
+So `cdc` counts, but `cdcc` doesn't. Substrings at different positions count separately, even when they read the same.
 
-Return the number of special palindromic substrings in `s`.
+<figure data-figure="question"></figure>
+
+Return how many there are, or 0 if there are none.
 
 ## Constraints
 
