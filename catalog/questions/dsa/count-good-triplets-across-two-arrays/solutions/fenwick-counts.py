@@ -12,9 +12,13 @@ def good_triplets(nums1, nums2):
         while j > 0:
             left += tree[j]
             j -= j & -j
-        # Values after v in nums2 are either after v in nums1 too (right) or were already placed (left).
-        right = (n - 1 - p) - (i - left)
+        # Of the i values already passed, left sit before p, so the rest sit after it. The other
+        # places after p hold values that come later in nums1 too.
+        places_after = n - 1 - p
+        passed_after = i - left
+        right = places_after - passed_after
         total += left * right
+        # Mark place p as passed. The tree counts from slot 1, so place p is slot p + 1.
         j = p + 1
         while j <= n:
             tree[j] += 1

@@ -6,10 +6,13 @@ class Solution {
         int[] tree = new int[n + 1];
         long total = 0;
         for (int i = 0; i < n; i++) {
-            int p = pos2[nums1[i]];
+            int v = nums1[i];
+            int p = pos2[v];
             long left = 0;
             for (int j = p; j > 0; j -= j & -j) left += tree[j];
-            long right = (n - 1 - p) - (i - left);
+            int placesAfter = n - 1 - p;
+            long passedAfter = i - left;
+            long right = placesAfter - passedAfter;
             total += left * right;
             for (int j = p + 1; j <= n; j += j & -j) tree[j]++;
         }
