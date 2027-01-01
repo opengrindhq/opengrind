@@ -4,12 +4,16 @@ function countSequences(length, values, changes) {
     if (changes > later) return 0;
     let top = 1n, bottom = 1n;
     for (let i = 0; i < changes; i++) {
-        top = top * BigInt(later - i) % MOD;
-        bottom = bottom * BigInt(i + 1) % MOD;
+        const free = BigInt(later - i); // positions the next change can still go to
+        top = top * free % MOD;
+        const repeats = BigInt(i + 1);
+        bottom = bottom * repeats % MOD;
     }
+    // Dividing by bottom, done as a multiplication because these are remainders.
     const chosen = top * modPow(bottom, MOD - 2n, MOD) % MOD;
-    const result = chosen * (BigInt(values) % MOD) % MOD;
-    return Number(result * modPow(BigInt(values - 1), BigInt(changes), MOD) % MOD);
+    const fills = BigInt(values) * modPow(BigInt(values - 1), BigInt(changes), MOD) % MOD;
+    const total = chosen * fills % MOD;
+    return Number(total);
 }
 
 function modPow(base, exp, mod) {

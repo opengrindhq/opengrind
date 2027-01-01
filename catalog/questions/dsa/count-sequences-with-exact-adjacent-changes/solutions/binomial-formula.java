@@ -5,12 +5,16 @@ class Solution {
         if (changes > later) return 0;
         long top = 1, bottom = 1;
         for (int i = 0; i < changes; i++) {
-            top = top * (later - i) % MOD;
-            bottom = bottom * (i + 1) % MOD;
+            long free = later - i; // positions the next change can still go to
+            top = top * free % MOD;
+            long repeats = i + 1;
+            bottom = bottom * repeats % MOD;
         }
+        // Dividing by bottom, done as a multiplication because these are remainders.
         long chosen = top * power(bottom, MOD - 2, MOD) % MOD;
-        long result = chosen * (values % MOD) % MOD;
-        return (int) (result * power(values - 1, changes, MOD) % MOD);
+        long fills = values * power(values - 1, changes, MOD) % MOD;
+        long total = chosen * fills % MOD;
+        return (int) total;
     }
 
     private static long power(long base, long exp, long mod) {
