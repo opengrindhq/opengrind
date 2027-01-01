@@ -7,6 +7,7 @@ def count_adjacent_ones(grid: list[list[int]]) -> int:
                 continue
             for di, dj in ((-1, 0), (1, 0), (0, -1), (0, 1)):
                 r, c = i + di, j + dj
-                if 0 <= r < n and 0 <= c < m and grid[r][c] == 1:
+                inside = 0 <= r < n and 0 <= c < m
+                if inside and grid[r][c] == 1:
                     total += 1
     return total
