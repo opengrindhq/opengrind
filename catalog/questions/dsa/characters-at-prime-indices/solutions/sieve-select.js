@@ -4,7 +4,9 @@ function primeIndexChars(text) {
     for (let i = 2; i < n; i++) isPrime[i] = true;
     for (let i = 2; i < n; i++) {
         if (isPrime[i]) {
-            for (let j = i * i; j < n; j += i) isPrime[j] = false;
+            // A multiple between i and i * i has a smaller prime factor, so it is already struck out.
+            const square = i * i;
+            for (let j = square; j < n; j += i) isPrime[j] = false;
         }
     }
     let out = "";
