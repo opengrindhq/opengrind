@@ -21,7 +21,7 @@ For the faster way: splits whose values share a divisor are easy to count, becau
 9. Forget exact GCDs for a moment. The first side takes only multiples of 1, the second only multiples of 2. How many choices does each number in `[2, 2, 1]` have? Show `choices` one stage at a time.
 10. Which cells of the table does that count cover?
 11. We want only the top left cell. Which blocks would you add, and which would you take away? Show `blocks`, then step through it.
-12. Why is the corner cell added back?
+12. Why is the bottom right cell added back?
 13. What sign should the block for 6 get, and why is the one for 4 skipped?
 
 ## Traps

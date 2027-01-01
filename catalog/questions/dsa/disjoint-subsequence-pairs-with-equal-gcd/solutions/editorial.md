@@ -8,11 +8,11 @@ The picture below does this for two positions that both hold 3. Watch the first 
 
 <figure data-figure="every-split"></figure>
 
-Every allowed split comes up exactly once, so the count is right. But `n` numbers have `3ⁿ` splits, and each takes about `n` GCD steps to check. That is O(3ⁿ · n · log M) time, where `M` is the largest value, and O(n) space. Even 20 numbers make over 3 billion splits.
+Every allowed split comes up once, so the count is right. But `n` numbers have `3ⁿ` splits, each with up to `n` GCDs to work out. That is O(3ⁿ · n · log M) time, where `M` is the largest value, and O(n) space. Even 20 numbers make over 3 billion splits.
 
 ## Keep a count for each pair of GCDs
 
-Most of that work is repeated. Suppose the second side is empty, and the first side holds one of two 2s, or both. Those three splits look different, but their GCDs are the same.
+Most of that work is repeated. Look at splits 2, 4 and 5 in the picture above. Different positions are on the first side, but the two GCDs are the same: 3 and empty.
 
 When a new number joins a side, the new GCD depends only on the old GCD and that number. **So later numbers can't tell apart two splits with the same pair of GCDs, and one count can stand for all of them.**
 
@@ -42,7 +42,7 @@ The picture below counts this for `a = 1` and `b = 2`.
 
 A multiple of both `a` and `b` is a multiple of their least common multiple. So three counts of multiples and some powers of 2 and 3 are enough.
 
-But those 7 splits aren't all GCD 1 against GCD 2. The first side may have GCD 2 as well. In the table, this count covers a block of cells: every GCD that is a multiple of `a` or `b`.
+But those 7 splits aren't all GCD 1 against GCD 2. The first side may have GCD 2 as well. In the table, this count covers a block of cells: the rows that are multiples of `a`, in the columns that are multiples of `b`.
 
 **Add and take away such blocks, and everything but the cell we want cancels.** The picture below does it for the same numbers. The cells with GCD 1 on both sides come first, then GCD 2.
 
