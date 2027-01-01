@@ -10,23 +10,31 @@ public:
         sort(workers.begin(), workers.end());
         int n = tasks.size(), m = workers.size();
 
+        // The k easiest tasks against the k strongest workers, walked from the weakest of them up.
         auto canFinish = [&](int k) {
-            deque<long long> window;  // tasks some worker can reach with a pill, easiest at the front
+            deque<int> window;  // positions of untaken tasks within reach of a pill, easiest at the front
             int nextTask = 0;
             int left = pills;
             for (int i = m - k; i < m; i++) {
                 long long w = workers[i];
-                while (nextTask < k && tasks[nextTask] <= w + strength) {
-                    window.push_back(tasks[nextTask++]);
+                long long reach = w + strength;
+                while (nextTask < k && tasks[nextTask] <= reach) {
+                    window.push_back(nextTask);
+                    nextTask++;
                 }
-                if (!window.empty() && window.front() <= w) {
+                bool alone = !window.empty() && tasks[window.front()] <= w;
+                int task;
+                if (alone) {
+                    task = window.front();  // the easiest task, with no pill
                     window.pop_front();
                 } else if (!window.empty() && left > 0) {
-                    window.pop_back();
                     left--;
+                    task = window.back();  // the hardest task a pill can reach
+                    window.pop_back();
                 } else {
-                    return false;
+                    task = -1;
                 }
+                if (task < 0) return false;  // this worker has nothing to do, so k is too many
             }
             return true;
         };
@@ -35,9 +43,9 @@ public:
         while (lo < hi) {
             int mid = (lo + hi + 1) / 2;
             if (canFinish(mid)) {
-                lo = mid;
+                lo = mid;  // mid works, so every smaller count does too
             } else {
-                hi = mid - 1;
+                hi = mid - 1;  // mid is too many, so every bigger count is too
             }
         }
         return lo;
