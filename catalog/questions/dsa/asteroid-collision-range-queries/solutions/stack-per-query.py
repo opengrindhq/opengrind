@@ -1,14 +1,17 @@
 def count_survivors(asteroids: list[int], lefts: list[int], rights: list[int]) -> list[int]:
     out = []
-    for l, r in zip(lefts, rights):
+    for k in range(len(lefts)):
+        l, r = lefts[k], rights[k]
         stack = []
-        for x in asteroids[l:r + 1]:
+        for i in range(l, r + 1):
+            x = asteroids[i]
+            size = abs(x)
             alive = True
             while alive and x < 0 and stack and stack[-1] > 0:
                 top = stack[-1]
-                if top < -x:
+                if top < size:
                     stack.pop()
-                elif top == -x:
+                elif top == size:
                     stack.pop()
                     alive = False
                 else:
