@@ -34,7 +34,7 @@ There is a catch. A number that gets no primes is a 1, and the question doesn't 
 
 ### Removing the ones
 
-For length `k`, pick one place and set it to 1. The other places can be filled in `ways[k - 1]` ways. Do this for each place and take those away.
+Let `ways[m]` count the sequences of `m` numbers, 1s allowed. For length `k`, pick one place and set it to 1. The other places can be filled in `ways[k - 1]` ways. Do this for each place and take those away.
 
 That takes away too much. A sequence with two 1s goes twice, once for each 1. So add back the sequences for each pair of places, then take away each three, and so on. The picture below follows each kind of sequence of three numbers.
 
