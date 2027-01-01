@@ -1,8 +1,12 @@
-Your input is a list `digits` of single digits. It may hold repeats. Build a three-digit number by picking three of the digits and arranging them in any order. Each digit may be used no more times than it appears in `digits`.
+You are given a list `digits` of single digits. A digit may appear more than once.
 
-A valid number has no leading zero, and its last digit is even.
+Build three-digit numbers by picking three of the digits and placing them in any order. Each digit may be used no more times than it appears in `digits`.
 
-Return every valid number you can build, with no repeats, sorted in ascending order.
+A number is valid when it does not start with zero and it is even.
+
+<figure data-figure="question"></figure>
+
+Return every valid number, each one once, in ascending order. If there are none, return an empty list.
 
 ## Constraints
 
