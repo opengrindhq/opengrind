@@ -1,10 +1,16 @@
-Each update describes one container. Update `i` says that container `container[i]` had limit `limit[i]` as of time `timestamp[i]`. The updates are not given in any particular order.
+You are given a list of limit updates for some containers. Update `i` says that container `container[i]` had limit `limit[i]` from time `timestamp[i]`. The updates are in no particular order.
 
-Look at one container's updates in time order. Each update after the first is compared with the one just before it: the limit went up if it is larger, went down if it is smaller, and did not change if it is equal.
+Take one container's updates in time order. Compare each one after the first with the one just before it:
+
+- a larger limit is an **increase**
+- a smaller limit is a **decrease**
+- an equal limit is no change
 
 Return how many containers had at least one increase and at least one decrease.
 
-Updates for the same container have different timestamps.
+The picture shows the last example, one column for each update.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
