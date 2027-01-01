@@ -1,12 +1,12 @@
 function alternatingRings(n, m) {
-    const grid = [];
+    const grid = Array.from({ length: n }, () => new Array(m).fill(''));
     for (let i = 0; i < n; i++) {
-        const row = [];
         for (let j = 0; j < m; j++) {
-            const ring = Math.min(i, j, n - 1 - i, m - 1 - j);
-            row.push(ring % 2 === 0 ? 'X' : '0');
+            const up = i, down = n - 1 - i;
+            const left = j, right = m - 1 - j;
+            const ring = Math.min(up, down, left, right);
+            grid[i][j] = ring % 2 === 0 ? 'X' : '0';
         }
-        grid.push(row);
     }
     return grid;
 }
