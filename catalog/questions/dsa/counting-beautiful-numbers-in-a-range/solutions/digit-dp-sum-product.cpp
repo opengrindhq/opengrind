@@ -1,44 +1,52 @@
 #include <map>
 #include <string>
 #include <utility>
+#include <vector>
 using namespace std;
 
 class Solution {
 public:
     int beautifulNumbers(int l, int r) {
-        return (int)(countUpto(r) - countUpto(l - 1));
+        long long upToR = countUpto(r);
+        long long belowL = countUpto(l - 1);
+        return (int)(upToR - belowL);
     }
 
 private:
+    struct Start {
+        int s;
+        long long p, n;
+        int top;
+    };
+
     long long countUpto(long long x) {
         string digits = to_string(x);
-        // Numbers already below the bound, keyed by (digit sum, digit product).
-        map<pair<int, long long>, long long> freeCounts;
-        int ts = 0;
-        long long tp = 1;
+        // How many starts are already below x, for each (digit sum, digit product). Sum 0 means no nonzero digit yet.
+        map<pair<int, long long>, long long> below;
+        int ownSum = 0;  // the digits of x itself so far
+        long long ownProduct = 1;
         for (char ch : digits) {
             int bound = ch - '0';
-            map<pair<int, long long>, long long> nxt;
-            for (auto& entry : freeCounts) {
-                int s = entry.first.first;
-                long long p = entry.first.second;
-                for (int d = 0; d < 10; d++) {
+            // A start below x can take any next digit. The digits of x itself drop below x only with a smaller one.
+            vector<Start> starts;
+            for (auto& entry : below) {
+                starts.push_back({entry.first.first, entry.first.second, entry.second, 10});
+            }
+            starts.push_back({ownSum, ownProduct, 1, bound});
+            below.clear();
+            for (auto& [s, p, n, top] : starts) {
+                for (int d = 0; d < top; d++) {
                     pair<int, long long> key = (s || d) ? make_pair(s + d, p * d) : make_pair(0, 1LL);
-                    nxt[key] += entry.second;
+                    below[key] += n;
                 }
             }
-            for (int d = 0; d < bound; d++) {
-                pair<int, long long> key = (ts || d) ? make_pair(ts + d, tp * d) : make_pair(0, 1LL);
-                nxt[key] += 1;
+            if (ownSum || bound) {
+                ownSum += bound;
+                ownProduct *= bound;
             }
-            if (ts || bound) {
-                ts += bound;
-                tp *= bound;
-            }
-            freeCounts.swap(nxt);
         }
-        long long total = (ts > 0 && tp % ts == 0) ? 1 : 0;
-        for (auto& entry : freeCounts) {
+        long long total = (ownSum > 0 && ownProduct % ownSum == 0) ? 1 : 0;
+        for (auto& entry : below) {
             int s = entry.first.first;
             long long p = entry.first.second;
             if (s > 0 && p % s == 0) total += entry.second;
