@@ -11,21 +11,18 @@ public:
         int m = evil.size();
         vector<int> fail(m, 0);
         int matched = 0;
-        for (int i = 1; i < m; i++) {
-            while (matched > 0 && evil[i] != evil[matched]) matched = fail[matched - 1];
-            if (evil[i] == evil[matched]) matched++;
-            fail[i] = matched;
+        for (int end = 1; end < m; end++) {
+            while (matched > 0 && evil[end] != evil[matched]) matched = fail[matched - 1];
+            if (evil[end] == evil[matched]) matched++;
+            fail[end] = matched;
         }
         // step[st][c]: matched length after reading letter c from matched length st. m means evil appeared.
-        vector<vector<int>> step(m, vector<int>(26, 0));
+        vector<vector<int>> step;
         for (int st = 0; st < m; st++) {
-            for (int c = 0; c < 26; c++) {
-                if (evil[st] == 'a' + c) {
-                    step[st][c] = st + 1;
-                } else if (st > 0) {
-                    step[st][c] = step[fail[st - 1]][c];
-                }
-            }
+            int back = st > 0 ? fail[st - 1] : 0;  // the shorter match left when the next letter doesn't continue
+            vector<int> row = st > 0 ? step[back] : vector<int>(26, 0);
+            row[evil[st] - 'a'] = st + 1;
+            step.push_back(row);
         }
         // moves[st]: (next matched length, how many letters lead there), leaving out letters that finish evil.
         vector<vector<pair<int, long long>>> moves(m);
@@ -42,23 +39,28 @@ public:
             int tight = 0;
             bool alive = true;
             for (int i = 0; i < n; i++) {
-                vector<long long> nxt(m, 0);
+                char letter = bound[i];
+                vector<long long> before = ways;
+                vector<long long> carried(m, 0);  // strings that were already below, one letter longer
                 for (int st = 0; st < m; st++) {
-                    if (ways[st] == 0) continue;
+                    if (before[st] == 0) continue;
                     for (const auto& mv : moves[st]) {
-                        nxt[mv.first] = (nxt[mv.first] + ways[st] * mv.second) % MOD;
+                        carried[mv.first] = (carried[mv.first] + before[st] * mv.second) % MOD;
                     }
                 }
+                vector<long long> joined(m, 0);  // strings that go below the bound at this letter
                 if (alive) {
-                    int limit = bound[i] - 'a';
+                    int limit = letter - 'a';  // how many letters are smaller
                     for (int c = 0; c < limit; c++) {
                         int to = step[tight][c];
-                        if (to < m) nxt[to] = (nxt[to] + 1) % MOD;
+                        if (to < m) joined[to]++;
                     }
                     tight = step[tight][limit];
                     alive = tight < m;
                 }
-                ways = nxt;
+                vector<long long> after(m, 0);
+                for (int st = 0; st < m; st++) after[st] = (carried[st] + joined[st]) % MOD;
+                ways = after;
             }
             long long total = 0;
             for (long long w : ways) total = (total + w) % MOD;

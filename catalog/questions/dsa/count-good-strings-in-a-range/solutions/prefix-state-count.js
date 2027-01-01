@@ -10,22 +10,18 @@ function findGoodStrings(n, s1, s2, evil) {
     const m = evil.length;
     const fail = new Array(m).fill(0);
     let matched = 0;
-    for (let i = 1; i < m; i++) {
-        while (matched > 0 && evil[i] !== evil[matched]) matched = fail[matched - 1];
-        if (evil[i] === evil[matched]) matched++;
-        fail[i] = matched;
+    for (let end = 1; end < m; end++) {
+        while (matched > 0 && evil[end] !== evil[matched]) matched = fail[matched - 1];
+        if (evil[end] === evil[matched]) matched++;
+        fail[end] = matched;
     }
     // step[st][c]: matched length after reading letter c from matched length st. m means evil appeared.
     const step = [];
     for (let st = 0; st < m; st++) {
-        step.push(new Array(26).fill(0));
-        for (let c = 0; c < 26; c++) {
-            if (evil[st] === String.fromCharCode(97 + c)) {
-                step[st][c] = st + 1;
-            } else if (st > 0) {
-                step[st][c] = step[fail[st - 1]][c];
-            }
-        }
+        const back = st > 0 ? fail[st - 1] : 0; // the shorter match left when the next letter doesn't continue
+        const row = st > 0 ? step[back].slice() : new Array(26).fill(0);
+        row[evil.charCodeAt(st) - 97] = st + 1;
+        step.push(row);
     }
     // moves[st]: [next matched length, how many letters lead there], leaving out letters that finish evil.
     const moves = [];
@@ -44,23 +40,27 @@ function findGoodStrings(n, s1, s2, evil) {
         let tight = 0;
         let alive = true;
         for (let i = 0; i < n; i++) {
-            const nxt = new Array(m).fill(0);
+            const letter = bound[i];
+            const before = ways;
+            const carried = new Array(m).fill(0); // strings that were already below, one letter longer
             for (let st = 0; st < m; st++) {
-                if (ways[st] === 0) continue;
+                if (before[st] === 0) continue;
                 for (const [to, mult] of moves[st]) {
-                    nxt[to] = (nxt[to] + ways[st] * mult) % MOD;
+                    carried[to] = (carried[to] + before[st] * mult) % MOD;
                 }
             }
+            const joined = new Array(m).fill(0); // strings that go below the bound at this letter
             if (alive) {
-                const limit = bound.charCodeAt(i) - 97;
+                const limit = letter.charCodeAt(0) - 97; // how many letters are smaller
                 for (let c = 0; c < limit; c++) {
                     const to = step[tight][c];
-                    if (to < m) nxt[to] = (nxt[to] + 1) % MOD;
+                    if (to < m) joined[to]++;
                 }
                 tight = step[tight][limit];
                 alive = tight < m;
             }
-            ways = nxt;
+            const after = carried.map((count, st) => (count + joined[st]) % MOD);
+            ways = after;
         }
         let total = 0;
         for (const w of ways) total = (total + w) % MOD;
