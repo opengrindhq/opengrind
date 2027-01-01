@@ -17,10 +17,11 @@ The colors change at every start and every end, and nowhere else. So each covere
 7. Box 4 ends at 0. May we throw it away?
 8. With the boxes in position order, how do you get the sum of each stretch? Show `walk`, then step through it.
 9. The running sum is 0 from 8 to 9. What does that say about the stretch, and why can't some colors be there?
+10. What if we joined two pieces that touch whenever their sums match? Show `joined`, then step through it.
 
 ## Traps
 
-- **Joining pieces with equal sums.** Ask: "Are the same colors on both sides?" Let them run `same-sum-neighbours`, then show `joined`.
+- **Joining pieces with equal sums.** Ask: "Are the same colors on both sides?" Let them run `same-sum-neighbours`.
 - **Dropping a box whose change is 0.** The sum stays, but the colors don't. The test `same-sum-neighbours` catches this too.
 - **Keeping bare stretches.** A stretch with sum 0 is not a piece. Let them run `gap-between`.
 - **A change that overwrites the one before.** Several segments can start or end at one position, so add to the box. Let them run `identical-ranges`.
