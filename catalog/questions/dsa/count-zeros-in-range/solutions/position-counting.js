@@ -5,8 +5,9 @@ function countZeros(n) {
         const cur = Math.floor(n / p) % 10;
         const low = n % p;
         if (high > 0) {
-            total += (high - 1) * p;
-            total += cur === 0 ? low + 1 : p;
+            const full = (high - 1) * p;
+            const last = cur === 0 ? low + 1 : p;
+            total += full + last;
         }
     }
     return total;
