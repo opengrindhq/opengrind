@@ -22,9 +22,9 @@ For one end, the start has two limits. It must come after the last consonant, an
 
 ## Traps
 
-- **Letting a consonant sit inside.** Ask what the `x` does to the substrings that cross it. Let them run `consonant-splits`.
-- **Keeping the old places after a consonant.** Ask whether the first `u` can help a substring that starts after the `b`. Let them run `example-4`.
-- **Counting one substring for each end.** Ask how many starts work for the first `o`. Let them run `heavy-u`.
+- **Letting a consonant sit inside.** Ask what the letter x does to the substrings that cross it. Let them run `consonant-splits`.
+- **Keeping the old places after a consonant.** Ask whether the first letter u can help a substring that starts after the letter b. Let them run `example-4`.
+- **Counting one substring for each end.** Ask how many starts work for the first letter o. Let them run `heavy-u`.
 - **Using the latest of the five places.** Ask which vowel goes missing first as the start moves right. Let them run `exact-run`.
 
 ## Prerequisites
