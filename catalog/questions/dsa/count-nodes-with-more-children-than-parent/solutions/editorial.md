@@ -4,7 +4,7 @@ Comparing two child counts is easy. But a pair such as `[5, 7]` doesn't say whic
 
 We do know one thing: node `0` is the root. So if a pair holds node `0`, the other end is its child. The same works one level down. Once a node is connected to the root, any pair that joins it to an unplaced node makes it that node's parent.
 
-So read all the pairs, and use each one that has exactly one placed end. Then read them all again, until a sweep places nothing new. The picture below runs this on the fourth example. Watch how little the later sweeps find.
+So read all the pairs, and use each one that has exactly one placed end. Then read them all again, until a sweep places nothing new. The picture below runs this on the fourth example. Watch the last two sweeps. Each reads every pair again, to place one node and then none.
 
 <figure data-figure="sweeps"></figure>
 
