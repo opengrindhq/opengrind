@@ -30,7 +30,7 @@ Watch index 5 in the picture. It copies a radius of 1, then steps on past the br
 
 <figure data-figure="scan"></figure>
 
-This is Manacher's algorithm. Without the cut, a copied radius can claim letters nobody compared. On `ababb-middle` it counts `ab` as a palindrome.
+This is Manacher's algorithm. Without the cut, a copied radius can claim letters nobody compared. On `ababb-middle` it counts `abb` as a palindrome.
 
 ### Test each piece
 

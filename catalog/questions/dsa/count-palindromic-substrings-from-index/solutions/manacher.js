@@ -32,7 +32,8 @@ function countPalindromesFrom(s, start, minLen) {
         const length = last - first + 1;
         const middle = first + last + 1;
         // The radius at a middle is also the length of the longest palindrome there.
-        if (radius[middle] >= length) count++;
+        const reach = radius[middle];
+        if (reach >= length) count++;
     }
     return count;
 }

@@ -29,6 +29,7 @@ def count_palindromes_from(s: str, start: int, min_len: int) -> int:
         length = last - first + 1
         middle = first + last + 1
         # The radius at a middle is also the length of the longest palindrome there.
-        if radius[middle] >= length:
+        reach = radius[middle]
+        if reach >= length:
             count += 1
     return count

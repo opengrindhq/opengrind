@@ -22,7 +22,7 @@ A piece is a palindrome exactly when the match around its middle reaches its end
 
 - **Forgetting the minimum length.** Ask which pieces are too short to count. Let them run `racecar-long-min`.
 - **Copying the whole mirrored radius.** Ask what is known about letters past the brace. Let them run `ababb-middle`.
-- **Only middles that are letters.** Ask where the middle of `aa` is. Let them run `two-equal`.
+- **Only middles that are letters.** Ask where the middle of two equal letters is. Let them run `two-equal`.
 - **Counting positions from 0.** The start is counted from 1. Let them run `second-letter`.
 
 ## Prerequisites
