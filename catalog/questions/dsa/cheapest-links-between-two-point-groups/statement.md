@@ -6,6 +6,8 @@ Link the two groups so that every point in the first group has at least one link
 
 Return the least total price of such links.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= size2 <= size1 <= 12`

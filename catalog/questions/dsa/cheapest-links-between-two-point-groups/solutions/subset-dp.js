@@ -1,20 +1,26 @@
 function connectTwoGroups(cost) {
-    const cols = cost[0].length;
-    const size = 1 << cols;
+    const size = 1 << cost[0].length;
+    // best[mask]: least total so far, with every second-group point in mask linked (others may be too)
     let best = new Array(size).fill(Infinity);
     best[0] = 0;
     for (const row of cost) {
-        const cheapest = Math.min(...row);
+        // linked[mask]: the same, once this first-group point has a link of its own
         const linked = new Array(size).fill(Infinity);
-        for (let j = 0; j < cols; j++) {
-            const bit = 1 << j;
+        for (let j = 0; j < row.length; j++) {
             for (let mask = 0; mask < size; mask++) {
-                if (mask & bit) continue;
                 const start = Math.min(best[mask], linked[mask]);
-                if (start + row[j] < linked[mask | bit]) linked[mask | bit] = start + row[j];
+                if ((mask >> j) & 1 || start === Infinity) continue;
+                const into = mask | (1 << j);
+                const total = start + row[j];
+                linked[into] = Math.min(linked[into], total);
             }
         }
-        best = best.map((value, mask) => Math.min(value + cheapest, linked[mask]));
+        // a point that adds no new link to the mask still pays for its cheapest link
+        const price = Math.min(...row);
+        for (let mask = 0; mask < size; mask++) {
+            linked[mask] = Math.min(linked[mask], best[mask] + price);
+        }
+        best = linked;
     }
     return best[size - 1];
 }
