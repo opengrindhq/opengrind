@@ -3,6 +3,7 @@ MOD = 1_000_000_007
 
 
 def prime_mask(v: int) -> int:
+    """The primes of v, one bit for each. 0 when a prime divides v twice."""
     mask = 0
     for i, p in enumerate(PRIMES):
         if v % p == 0:
@@ -14,18 +15,28 @@ def prime_mask(v: int) -> int:
 
 
 def count_good_subsets(nums: list[int]) -> int:
-    ones = nums.count(1)
     counts = [0] * 31
     for v in nums:
         counts[v] += 1
-    ways = [0] * (1 << len(PRIMES))
-    ways[0] = 1
+    ones = counts[1]
+
+    # ways[used]: how many subsets so far use exactly the primes in used. A set not reached yet has no entry.
+    ways = {0: 1}
     for v in range(2, 31):
-        m = prime_mask(v)
-        if m == 0 or counts[v] == 0:
+        copies = counts[v]
+        if copies == 0:
             continue
-        for mask in range(len(ways) - 1, -1, -1):
-            if (mask & m) == 0 and ways[mask]:
-                ways[mask | m] = (ways[mask | m] + ways[mask] * counts[v]) % MOD
-    total = sum(ways[1:]) % MOD
-    return total * pow(2, ones, MOD) % MOD
+        m = prime_mask(v)
+        square_free = m > 0
+        if not square_free:
+            continue
+        for used, count in list(ways.items()):
+            if used & m:
+                continue
+            joined = used | m
+            added = count * copies
+            ways[joined] = (ways.get(joined, 0) + added) % MOD
+
+    total = (sum(ways.values()) - ways[0]) % MOD
+    answer = total * pow(2, ones, MOD) % MOD
+    return answer
