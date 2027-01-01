@@ -12,9 +12,9 @@ public:
         sort(childIds.begin(), childIds.end());
         auto found = ids.find(childIds);
         if (found != ids.end()) return found->second;
-        int id = (int)ids.size();
-        ids[childIds] = id;
-        return id;
+        int number = (int)ids.size();
+        ids[childIds] = number;
+        return number;
     }
 
     int subtreeId(int u, const vector<vector<int>>& kids) {
@@ -24,9 +24,10 @@ public:
     }
 
     int buildWithGraft(int v, int leaf, int graft, const vector<vector<int>>& kids) {
+        // A leaf has no children of its own, so the hung branch is its only child.
+        if (v == leaf) return nodeId({graft});
         vector<int> childIds;
         for (int c : kids[v]) childIds.push_back(buildWithGraft(c, leaf, graft, kids));
-        if (v == leaf) childIds.push_back(graft);
         return nodeId(childIds);
     }
 
@@ -48,7 +49,8 @@ public:
             if (!kids1[leaf].empty()) continue;
             for (int u = 0; u < (int)secondParent.size(); u++) {
                 int graft = subtreeId(u, kids2);
-                seen.insert(buildWithGraft(root1, leaf, graft, kids1));
+                int shape = buildWithGraft(root1, leaf, graft, kids1);
+                seen.insert(shape);
             }
         }
         return (int)seen.size();

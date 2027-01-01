@@ -5,9 +5,9 @@ class Solution {
         Collections.sort(childIds);
         Integer found = ids.get(childIds);
         if (found != null) return found;
-        int id = ids.size();
-        ids.put(childIds, id);
-        return id;
+        int number = ids.size();
+        ids.put(childIds, number);
+        return number;
     }
 
     private int subtreeId(int u, List<List<Integer>> kids) {
@@ -18,8 +18,9 @@ class Solution {
 
     private int buildWithGraft(int v, int leaf, int graft, List<List<Integer>> kids) {
         List<Integer> childIds = new ArrayList<>();
-        for (int c : kids.get(v)) childIds.add(buildWithGraft(c, leaf, graft, kids));
+        // A leaf has no children of its own, so the hung branch is its only child.
         if (v == leaf) childIds.add(graft);
+        for (int c : kids.get(v)) childIds.add(buildWithGraft(c, leaf, graft, kids));
         return nodeId(childIds);
     }
 
@@ -45,7 +46,8 @@ class Solution {
             if (!kids1.get(leaf).isEmpty()) continue;
             for (int u = 0; u < secondParent.length; u++) {
                 int graft = subtreeId(u, kids2);
-                seen.add(buildWithGraft(root1, leaf, graft, kids1));
+                int shape = buildWithGraft(root1, leaf, graft, kids1);
+                seen.add(shape);
             }
         }
         return seen.size();

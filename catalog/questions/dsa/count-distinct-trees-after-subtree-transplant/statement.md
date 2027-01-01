@@ -1,8 +1,15 @@
-Two rooted trees are given as parent arrays. Tree 1 is `first_parent` and tree 2 is `second_parent`. Entry `i` holds the index of node `i`'s parent, and the root's entry is `-1`. Nodes are numbered from 0.
+Two rooted trees are given as parent arrays: `first_parent` for tree 1 and `second_parent` for tree 2. Entry `i` is the parent of node `i`, and the root's entry is `-1`. Nodes are numbered from 0.
 
-Pick any node `U` of tree 2 and lift out its branch: `U` together with all of its descendants. Pick any leaf `L` of tree 1, meaning a node with no children, and hang that branch onto `L` as one new child. A tree with a single node has that node as its only leaf.
+Make a new tree with one pick from each:
 
-Across every such pick of `U` and `L`, count how many distinct rooted shapes can arise. Two trees have the same shape when one can be made from the other by permuting children at any nodes. Return that count.
+- Pick any node `U` of tree 2. Its branch is `U` with everything below it.
+- Pick any leaf `L` of tree 1, a node with no children. Hang a copy of the branch on `L`, so that `U` becomes the only child of `L`.
+
+A tree with a single node has one leaf, its root.
+
+Two trees have the same shape when one can be turned into the other by reordering the children of any nodes. Node numbers don't matter. Return how many different shapes all the picks can make.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
