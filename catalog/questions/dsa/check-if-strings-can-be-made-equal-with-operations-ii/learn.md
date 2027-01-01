@@ -23,7 +23,7 @@ An even gap keeps a letter on even positions or on odd ones for good, and inside
 - **Comparing the letters of the whole strings.** Ask whether the letter at position 1 can ever move to position 0. Let them run `cross-group-trap`.
 - **Checking only the even positions.** Let them run `odd-group-differs`.
 - **Checking only the odd positions.** Let them run `even-group-differs`.
-- **Comparing which letters appear, not how many times.** The counts in a group must match too. Ask what goes wrong with aaaab and aabab: each even group uses a and b, and each odd group only a.
+- **Comparing which letters appear, not how many times.** The counts in a group must match too. Ask what goes wrong with aaaab and aabab: each even group uses a and b, and each odd group only a. Let them run `thirteen-near-miss`.
 
 ## Prerequisites
 
