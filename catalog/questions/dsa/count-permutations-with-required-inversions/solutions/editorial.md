@@ -30,7 +30,7 @@ The picture below runs the fourth example, which wants 1 inversion up to positio
 
 Nothing is missed or counted twice. Take the last value off any order and exactly one shorter order is left. Building answers from smaller ones like this is called dynamic programming.
 
-Two slips break it. If only the last requirement is applied, `n = 3` with `[[1, 1], [2, 1]]` returns 2 instead of 1. If position `i` may add `i + 1`, then `n = 3` with `[[2, 4]]` gives 4, but three values have at most 3 inversions.
+Two slips break it. If only the last requirement is applied, `n = 3` with `[[1, 1], [2, 1]]` returns 2 instead of 1. If position `i` may add `i + 1`, then `n = 3` with `[[2, 3]]` returns 6. Only 2, 1, 0 has 3 inversions, so the answer is 1.
 
 Let `K` be the largest count asked for. There are `n × K` boxes, and each adds up to `n` others. That is O(n² · K) time. The counts and the requirements by position take O(n + K) space.
 
