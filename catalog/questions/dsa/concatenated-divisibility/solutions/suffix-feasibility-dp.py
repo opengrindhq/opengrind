@@ -8,12 +8,13 @@ def concatenated_divisibility(nums: list[int], k: int) -> list[int]:
     good[full][0] = True
     for mask in range(full - 1, -1, -1):
         for rem in range(k):
-            for j in range(n):
-                if not mask >> j & 1 and good[mask | 1 << j][(rem * pw[j] + nums[j]) % k]:
-                    good[mask][rem] = True
-                    break
+            # Can one of the numbers left land on a box that can finish?
+            good[mask][rem] = any(
+                good[mask | 1 << j][(rem * pw[j] + nums[j]) % k] for j in range(n) if not mask >> j & 1
+            )
     if not good[0][0]:
         return []
+    # Take the smallest number that can still finish, one place at a time.
     order = sorted(range(n), key=lambda i: nums[i])
     out = []
     mask, rem = 0, 0
@@ -21,10 +22,11 @@ def concatenated_divisibility(nums: list[int], k: int) -> list[int]:
         for j in order:
             if mask >> j & 1:
                 continue
+            after = mask | 1 << j
             nr = (rem * pw[j] + nums[j]) % k
-            if good[mask | 1 << j][nr]:
+            if good[after][nr]:
                 out.append(nums[j])
-                mask |= 1 << j
+                mask = after
                 rem = nr
                 break
     return out

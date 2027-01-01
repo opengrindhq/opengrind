@@ -31,10 +31,11 @@ function concatenatedDivisibility(nums, k) {
     while (mask !== full) {
         for (const j of order) {
             if ((mask >> j) & 1) continue;
+            const after = mask | (1 << j);
             const nr = (rem * pw[j] + nums[j]) % k;
-            if (good[mask | (1 << j)][nr]) {
+            if (good[after][nr]) {
                 out.push(nums[j]);
-                mask |= 1 << j;
+                mask = after;
                 rem = nr;
                 break;
             }
