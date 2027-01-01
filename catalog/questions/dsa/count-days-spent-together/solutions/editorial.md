@@ -44,4 +44,4 @@ So return the larger of the sum and 0. The third example hides this trap. Alice 
 
 ### Cost
 
-There are always four dates. Each one adds up at most eleven months, and then two comparisons and one subtraction finish the work. The time is O(1), however long the stays are. Only a few numbers and the fixed list of month lengths are stored, so the space is O(1).
+There are always four dates. Each one adds up at most eleven months, and then a few comparisons and one short sum finish the work. The time is O(1), however long the stays are. Only a few numbers and the fixed list of month lengths are stored, so the space is O(1).
