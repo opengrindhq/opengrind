@@ -6,7 +6,10 @@ class Solution {
             low = Math.min(low, total);
             high = Math.max(high, total);
         }
-        long ways = (upper - high) - (lower - low) + 1;
+        // Any smaller first value sinks below lower, and any larger one climbs above upper.
+        long lowestFirst = lower - low;
+        long highestFirst = upper - high;
+        long ways = highestFirst - lowestFirst + 1;
         return (int) Math.max(0, ways);
     }
 }
