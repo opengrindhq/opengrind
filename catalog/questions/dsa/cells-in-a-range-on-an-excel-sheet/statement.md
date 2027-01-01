@@ -1,11 +1,13 @@
-A spreadsheet cell is named by a column letter followed by a row number, such as `B7`. Columns run from `A` for the first column, to `B` for the second, and so on up to `Z`. Rows start at 1.
+A spreadsheet cell is named by its column letter and then its row number, such as `B7`. Columns run from `A` to `Z`, left to right. Rows are numbered from 1, top to bottom.
 
-A range is written as two cells joined by a colon, such as `B3:C4`. The first cell is the top left corner of the range, and the second cell is its bottom right corner.
+A range is two cells joined by a colon, such as `B3:C4`. The first is the top left corner of a block of cells, and the second is its bottom right corner. The two corners can be the same cell.
 
-Return every cell inside the range, each written as a string like `B3`. Order the list by column, from left to right. Within each column, order the cells from top to bottom.
+<figure data-figure="question"></figure>
+
+Given a range `s`, return the names of all the cells in the block, corners included. Go column by column, from left to right. Within a column, go from top to bottom.
 
 ## Constraints
 
-- `s` has exactly five characters, in the form `<letter><digit>:<letter><digit>`
-- The letters are `A` to `Z`, and the first letter is no later than the second.
-- The digits are `1` to `9`, and the first digit is no larger than the second.
+- `s` has exactly five characters, in the form `<letter><digit>:<letter><digit>`.
+- The letters are `A` to `Z`, and the first is never later than the second.
+- The digits are `1` to `9`, and the first is never larger than the second.

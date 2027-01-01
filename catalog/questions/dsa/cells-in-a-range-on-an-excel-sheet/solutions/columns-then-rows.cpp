@@ -1,10 +1,14 @@
 class Solution {
 public:
     vector<string> cellsInRange(string s) {
+        int firstCol = s[0], firstRow = s[1] - '0';
+        int lastCol = s[3], lastRow = s[4] - '0';
         vector<string> cells;
-        for (char col = s[0]; col <= s[3]; col++) {
-            for (int row = s[1] - '0'; row <= s[4] - '0'; row++) {
-                cells.push_back(string(1, col) + to_string(row));
+        for (int col = firstCol; col <= lastCol; col++) {
+            string letter(1, (char)col);
+            for (int row = firstRow; row <= lastRow; row++) {
+                string cell = letter + to_string(row);
+                cells.push_back(cell);
             }
         }
         return cells;
