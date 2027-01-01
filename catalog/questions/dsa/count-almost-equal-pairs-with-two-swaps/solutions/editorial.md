@@ -4,7 +4,7 @@ A pair may use its two swaps in several ways: both on one number, or one on each
 
 But a swap can be undone by swapping back. So it doesn't matter which number takes the swaps. If 1200 becomes 0210 and then 0012, the value 0210 is one swap from 1200 and one swap from 0012. Two swaps in total always pass through such a value in the middle.
 
-To see it from both sides, write every number equally wide, with zeros in front. Written as 12, the smaller number has no zeros to swap, so it would never find 0210. The extra zeros add no new pairs: a swap on the padded number is a swap on the longer one, undone.
+To see it from both sides, write every number equally wide, with zeros in front. Written as 12, the smaller number has no zeros to swap, so it would never find 0210. The extra zeros add no new pairs. Swaps only need the places where two numbers differ, and those all lie inside the longer one.
 
 Now each number gets a short list: itself, and every value one swap away. A number has at most seven digits, so that is at most 22 values. The picture below lists them for the fourth example.
 
