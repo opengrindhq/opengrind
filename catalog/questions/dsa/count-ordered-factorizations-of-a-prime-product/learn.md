@@ -25,7 +25,7 @@ For a fixed length, each prime can be shared between the numbers on its own, if 
 - **Taking away once and stopping.** Ask how often 1, 1, 12 was taken away. Let them run `example-2`.
 - **Stopping the length at the largest exponent.** Ask how long a sequence can be when every exponent is 1. Let them run `example-1`.
 - **Factorials that stop too soon.** Ask for the largest top number in C(a + m - 1, m - 1). Let them run `max-pair`.
-- **A count below zero.** In C++, Java and JavaScript, the remainder of a negative number is negative. Ask what the code returns if the last subtraction dips below zero. Let them run `lopsided`.
+- **A count below zero.** In C++, Java and JavaScript, the remainder of a negative number is negative. Ask what the code returns if the total ends below zero. Let them run `max-four` if they reduce at every step, or `mixed-small` if they reduce once at the end.
 
 ## Prerequisites
 
