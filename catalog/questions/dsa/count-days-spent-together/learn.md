@@ -20,7 +20,7 @@ The first shared day is the later arrival, and the last is the earlier departure
 ## Traps
 
 - **Forgetting to add one.** Ask: "Both are there on July 4 only. What does your subtraction give?" Let them run `same-day-only`.
-- **Returning a negative count.** Ask: "What if Alice has left days before Bob arrives?" Let them run `apart-by-days`, then show `apart`. The third example doesn't catch this, because its sum is exactly 0.
+- **Returning a negative count.** Ask: "What if Alice has left days before Bob arrives?" Let them run `apart-by-days`, then show the picture apart. The third example doesn't catch this, because its sum is exactly 0.
 - **Treating every month as 30 days.** Ask: "How many days is it from February 28 to March 1?" Let them run `leap-free-february`.
 - **Assuming Alice arrives first.** Ask: "What if Bob is there already when Alice comes?" Let them run `mirror-stays`.
 
