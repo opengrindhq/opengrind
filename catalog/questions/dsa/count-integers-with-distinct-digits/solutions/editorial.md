@@ -28,7 +28,7 @@ Now a number can have four digits and still be too big. Compare it with `n` from
 
 Put a smaller digit there, and the number is below `n` whatever follows. So the places after it can hold any unused digits. We count them with a product, as we did for the shorter numbers.
 
-So we walk along `n`. At each place we count the unused digits smaller than `n`'s digit. Each of those choices leads to the same number of ways to fill the rest. Then we keep `n`'s own digit, mark it used, and move on.
+So we walk along `n`. At each place we count the unused digits smaller than `n`'s digit. At the first place, 0 is left out. Each of those choices leads to the same number of ways to fill the rest. Then we keep `n`'s own digit, mark it used, and move on.
 
 The picture below does this for 2408. Watch the crosses: at the last place, 0, 2 and 4 are smaller than 8 but already used.
 
@@ -46,7 +46,7 @@ The order matters here. We count the smaller digits first, and only then ask whe
 
 Take any distinct number below `n`. Either it is shorter than `n`, or there is exactly one first place where it has a smaller digit. So it falls in exactly one group. Only `n` itself is left, and it is checked at the end.
 
-This is a small case of digit dynamic programming, or digit DP: building numbers place by place against a limit. Here a product replaces the usual table, because the ways to fill the rest depend only on how many digits are unused.
+This is a small case of digit dynamic programming, or digit DP: building numbers place by place against a limit. Here a product replaces the usual table, because the ways to fill the rest depend only on how many digits are unused and how many places are left.
 
 ### Cost
 
