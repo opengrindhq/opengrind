@@ -1,15 +1,16 @@
+import java.util.ArrayList;
+import java.util.List;
+
 class Solution {
     public int[] mostVisited(int n, int[] rounds) {
         int start = rounds[0], end = rounds[rounds.length - 1];
-        if (start <= end) {
-            int[] result = new int[end - start + 1];
-            for (int i = 0; i < result.length; i++) result[i] = start + i;
-            return result;
+        List<Integer> result = new ArrayList<>();
+        for (int sector = 1; sector <= n; sector++) {
+            // When start is above end, the last lap passes sector n and continues from sector 1.
+            boolean busiest = start <= end ? (sector >= start && sector <= end)
+                                           : (sector >= start || sector <= end);
+            if (busiest) result.add(sector);
         }
-        int[] result = new int[end + (n - start + 1)];
-        int k = 0;
-        for (int s = 1; s <= end; s++) result[k++] = s;
-        for (int s = start; s <= n; s++) result[k++] = s;
-        return result;
+        return result.stream().mapToInt(Integer::intValue).toArray();
     }
 }
