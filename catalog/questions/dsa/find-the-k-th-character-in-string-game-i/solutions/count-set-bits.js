@@ -3,10 +3,12 @@
  * @return {string}
  */
 function kthCharacter(k) {
-    let x = k - 1, ones = 0;
-    while (x > 0) {
-        ones += x & 1;
-        x >>= 1;
+    let rest = k - 1;  // the place, counted from 0
+    let shifts = 0;
+    while (rest > 0) {
+        const digit = rest & 1;  // the last binary digit
+        shifts += digit;
+        rest >>= 1;  // drop that digit
     }
-    return String.fromCharCode(97 + (ones % 26));
+    return String.fromCharCode(97 + (shifts % 26));
 }
