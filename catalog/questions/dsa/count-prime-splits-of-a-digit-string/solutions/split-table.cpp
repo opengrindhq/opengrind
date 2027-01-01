@@ -19,9 +19,9 @@ public:
         ways[0] = 1;
         for (int end = 1; end <= n; end++) {
             for (int start = 0; start < end; start++) {
-                if (s[start] == '0') continue;
-                long long value = stoll(s.substr(start, end - start));
-                if (isPrime(value)) {
+                string piece = s.substr(start, end - start);  // the last piece, if the cut before it is at start
+                bool prime = s[start] != '0' && isPrime(stoll(piece));
+                if (prime) {
                     ways[end] += ways[start];
                 }
             }

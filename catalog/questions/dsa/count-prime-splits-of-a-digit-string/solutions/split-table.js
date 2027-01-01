@@ -8,8 +8,9 @@ function countPrimeSplits(s) {
     ways[0] = 1;
     for (let end = 1; end <= n; end++) {
         for (let start = 0; start < end; start++) {
-            if (s[start] === '0') continue;
-            if (isPrime(parseInt(s.substring(start, end), 10))) {
+            const piece = s.substring(start, end);  // the last piece, if the cut before it is at start
+            const prime = s[start] !== '0' && isPrime(parseInt(piece, 10));
+            if (prime) {
                 ways[end] += ways[start];
             }
         }
