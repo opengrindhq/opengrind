@@ -1,19 +1,38 @@
 function countPalindromesFrom(s, start, minLen) {
-    const n = s.length;
-    const m = 2 * n + 1;
-    const t = new Array(m).fill('#');
-    for (let k = 0; k < n; k++) t[2 * k + 1] = s[k];
-    const p = new Array(m).fill(0);
-    let c = 0, r = 0;
+    // A separator on each side of every letter, so odd and even lengths both have a middle.
+    const text = ['#'];
+    for (const letter of s) text.push(letter, '#');
+    const m = text.length;
+
+    // radius[i]: how many steps out from i the two sides still match.
+    const radius = new Array(m).fill(0);
+    // The palindrome found so far that ends furthest right.
+    let left = 0, right = 0;
     for (let i = 0; i < m; i++) {
-        if (i < r) p[i] = Math.min(r - i, p[2 * c - i]);
-        while (i - p[i] - 1 >= 0 && i + p[i] + 1 < m && t[i - p[i] - 1] === t[i + p[i] + 1]) p[i]++;
-        if (i + p[i] > r) { c = i; r = i + p[i]; }
+        let known = 0;
+        if (i < right) {
+            const mirror = left + right - i;
+            known = Math.min(right - i, radius[mirror]);
+        }
+        let low = i - known - 1, high = i + known + 1;
+        while (low >= 0 && high < m && text[low] === text[high]) {
+            low--;
+            high++;
+        }
+        radius[i] = high - i - 1;
+        if (high - 1 > right) {
+            left = low + 1;
+            right = high - 1;
+        }
     }
-    const l = start - 1;
+
+    const first = start - 1;
     let count = 0;
-    for (let right = l + minLen - 1; right < n; right++) {
-        if (p[l + right + 1] >= right - l + 1) count++;
+    for (let last = first + minLen - 1; last < s.length; last++) {
+        const length = last - first + 1;
+        const middle = first + last + 1;
+        // The radius at a middle is also the length of the longest palindrome there.
+        if (radius[middle] >= length) count++;
     }
     return count;
 }

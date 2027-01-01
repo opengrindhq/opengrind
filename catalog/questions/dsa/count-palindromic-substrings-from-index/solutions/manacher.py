@@ -1,21 +1,34 @@
 def count_palindromes_from(s: str, start: int, min_len: int) -> int:
-    n = len(s)
-    t = ['#'] * (2 * n + 1)
-    for k in range(n):
-        t[2 * k + 1] = s[k]
-    m = len(t)
-    p = [0] * m
-    c = r = 0
+    # A separator on each side of every letter, so odd and even lengths both have a middle.
+    text = ["#"]
+    for letter in s:
+        text.append(letter)
+        text.append("#")
+    m = len(text)
+
+    # radius[i]: how many steps out from i the two sides still match.
+    radius = [0] * m
+    # The palindrome found so far that ends furthest right.
+    left = right = 0
     for i in range(m):
-        if i < r:
-            p[i] = min(r - i, p[2 * c - i])
-        while i - p[i] - 1 >= 0 and i + p[i] + 1 < m and t[i - p[i] - 1] == t[i + p[i] + 1]:
-            p[i] += 1
-        if i + p[i] > r:
-            c, r = i, i + p[i]
-    l = start - 1
+        known = 0
+        if i < right:
+            mirror = left + right - i
+            known = min(right - i, radius[mirror])
+        low, high = i - known - 1, i + known + 1
+        while low >= 0 and high < m and text[low] == text[high]:
+            low -= 1
+            high += 1
+        radius[i] = high - i - 1
+        if high - 1 > right:
+            left, right = low + 1, high - 1
+
+    first = start - 1
     count = 0
-    for right in range(l + min_len - 1, n):
-        if p[l + right + 1] >= right - l + 1:
+    for last in range(first + min_len - 1, len(s)):
+        length = last - first + 1
+        middle = first + last + 1
+        # The radius at a middle is also the length of the longest palindrome there.
+        if radius[middle] >= length:
             count += 1
     return count

@@ -6,20 +6,45 @@ using namespace std;
 class Solution {
 public:
     int countPalindromesFrom(string s, int start, int minLen) {
-        int n = s.size();
-        int m = 2 * n + 1;
-        string t(m, '#');
-        for (int k = 0; k < n; k++) t[2 * k + 1] = s[k];
-        vector<int> p(m, 0);
-        int c = 0, r = 0;
-        for (int i = 0; i < m; i++) {
-            if (i < r) p[i] = min(r - i, p[2 * c - i]);
-            while (i - p[i] - 1 >= 0 && i + p[i] + 1 < m && t[i - p[i] - 1] == t[i + p[i] + 1]) p[i]++;
-            if (i + p[i] > r) { c = i; r = i + p[i]; }
+        // A separator on each side of every letter, so odd and even lengths both have a middle.
+        string text = "#";
+        for (char letter : s) {
+            text += letter;
+            text += '#';
         }
-        int l = start - 1, count = 0;
-        for (int right = l + minLen - 1; right < n; right++)
-            if (p[l + right + 1] >= right - l + 1) count++;
+        int m = text.size();
+
+        // radius[i]: how many steps out from i the two sides still match.
+        vector<int> radius(m, 0);
+        // The palindrome found so far that ends furthest right.
+        int left = 0, right = 0;
+        for (int i = 0; i < m; i++) {
+            int known = 0;
+            if (i < right) {
+                int mirror = left + right - i;
+                known = min(right - i, radius[mirror]);
+            }
+            int low = i - known - 1, high = i + known + 1;
+            while (low >= 0 && high < m && text[low] == text[high]) {
+                low--;
+                high++;
+            }
+            radius[i] = high - i - 1;
+            if (high - 1 > right) {
+                left = low + 1;
+                right = high - 1;
+            }
+        }
+
+        int n = s.size();
+        int first = start - 1;
+        int count = 0;
+        for (int last = first + minLen - 1; last < n; last++) {
+            int length = last - first + 1;
+            int middle = first + last + 1;
+            // The radius at a middle is also the length of the longest palindrome there.
+            if (radius[middle] >= length) count++;
+        }
         return count;
     }
 };
