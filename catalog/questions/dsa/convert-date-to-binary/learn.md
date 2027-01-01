@@ -16,13 +16,13 @@ Put a number of dots in pairs. Pairs only add twos, so what is left over is the 
 6. Now put 6 dots in pairs. Can what is left over ever be 2? Show `pairing`, one group at a time.
 7. Which digit did we find first, and where does it go?
 8. When does the halving stop, and which digit is found last? Show `halve-parts`, then step through it.
-9. So can a zero ever stand in front?
+9. So can a zero ever stand in front? Show `padded` once they have met the January case.
 
 ## Traps
 
-- **Padding the month and the day to two digits.** Ask how many digits 1 has in base 2. Let them run `january-trap`, then show `padded`.
-- **Joining the digits in the order they were found.** Ask what number `011` is. Let them run `example-4`.
-- **Cutting zeros from the end as well.** Ask whether `110` and `11` are the same number. Let them run `example-4`.
+- **Padding the month and the day to two digits.** Ask how many digits 1 has in base 2. Let them run `january-trap`, then show the picture of padding.
+- **Joining the digits in the order they were found.** Ask what number 011 is in base 2. Let them run `example-4`.
+- **Cutting zeros from the end as well.** Ask whether 110 and 11 are the same number in base 2. Let them run `example-4`.
 - **Starting the list of places at 1024.** Ask for the largest year the input allows. Let them run `top-of-range`.
 - **Stopping the loop at 1 instead of 0.** The first digit goes missing. Let them run `new-year-trap`.
 

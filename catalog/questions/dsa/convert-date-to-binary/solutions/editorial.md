@@ -20,7 +20,7 @@ We can start from the other end, where neither problem exists.
 
 Think of the number as dots, and put the dots in pairs. **Pairs only add twos, so what is left over must be the last digit.** It is 0 or 1, because two dots would make another pair.
 
-The pairs hold the rest of the number. Now pair the pairs, and what is left over is the next digit. The picture below does this for the month, 6. Follow it from right to left.
+The pairs hold the rest of the number. Now pair the pairs, and what is left over is the next digit. The picture below does this for the month, 6. Orange groups move on, and purple is left over.
 
 <figure data-figure="pairing"></figure>
 
