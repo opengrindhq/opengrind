@@ -1,8 +1,15 @@
-Given a lowercase text `s`, a list `letters` of lowercase letters, and an integer `k` at least 1, we want the text to repeat with period `k`. A text repeats with period `k` when each character matches the one exactly `k` steps later.
+You are given a lowercase string `s`, a list `letters` of lowercase letters, and an integer `k`.
 
-Each move overwrites a single position with any letter taken from `letters`, and the same letter can be used repeatedly. Every letter of the finished text must come from `letters`.
+One move overwrites a single position of `s` with any letter from `letters`. The same letter can be used any number of times.
 
-Find the smallest number of moves needed.
+After your moves, two things must hold:
+
+- Every character of `s` is one of `letters`. A character that isn't in `letters` can't stay.
+- `s` repeats with period `k`: every character equals the one exactly `k` positions later, whenever that position exists. The length of `s` need not be a multiple of `k`.
+
+Return the smallest number of moves needed.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
@@ -10,4 +17,4 @@ Find the smallest number of moves needed.
 - `1 <= m <= 20000`, where `m` is the length of `letters`
 - `1 <= k <= n`
 - `s` contains only lowercase letters
-- `letters` contains only lowercase letters, and duplicates are allowed
+- `letters` contains only lowercase letters, and the same letter may appear more than once
