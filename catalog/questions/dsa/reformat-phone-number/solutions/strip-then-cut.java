@@ -7,7 +7,8 @@ class Solution {
         List<String> blocks = new ArrayList<>();
         String digits = sb.toString();
         while (digits.length() > 4) {
-            blocks.add(digits.substring(0, 3));
+            String block = digits.substring(0, 3);
+            blocks.add(block);
             digits = digits.substring(3); // everything after the block is copied into a new string
         }
         if (digits.length() == 4) {

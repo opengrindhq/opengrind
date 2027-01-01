@@ -11,7 +11,8 @@ public:
             if (ch >= '0' && ch <= '9') digits += ch;
         }
         while (digits.size() > 4) {
-            blocks.push_back(digits.substr(0, 3));
+            string block = digits.substr(0, 3);
+            blocks.push_back(block);
             digits = digits.substr(3);  // everything after the block is copied into a new string
         }
         if (digits.size() == 4) {

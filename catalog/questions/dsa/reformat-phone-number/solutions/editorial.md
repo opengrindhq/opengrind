@@ -8,7 +8,7 @@ Now cut three digits off the front while more than four remain. This is always s
 
 That leaves two, three or four digits. Two or three make one block. Four can't be three and one, so they become two pairs.
 
-The picture below runs this on the fourth example. Watch the row of uncut digits shrink, and see what happens when it reaches four.
+The picture below runs this on the fourth example. Watch the row of digits shrink, and see what happens when it reaches four.
 
 <figure data-figure="cut-front"></figure>
 
