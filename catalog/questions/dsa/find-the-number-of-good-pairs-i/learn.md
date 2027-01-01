@@ -18,7 +18,7 @@ Whether a pair is good depends on that pair alone. Multiply the `nums2` number b
 
 ## Traps
 
-- **Leaving out `k`.** Ask: "What exactly are you dividing by?" Let them run `k-changes-the-divisor`, where the answer is 0.
+- **Leaving out k.** Ask: "What exactly are you dividing by?" Let them run `k-changes-the-divisor`, where the answer is 0.
 - **Dividing the wrong way round.** Ask which number is being divided. Let them run `divisor-bigger-than-number`, where the answer is 0.
 - **Dropping repeated values.** Each position makes its own pairs. Let them run `repeated-divisor`, where the three equal numbers all count.
 
