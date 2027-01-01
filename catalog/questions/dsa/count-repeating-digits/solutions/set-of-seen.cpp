@@ -8,9 +8,9 @@ public:
         string digits = to_string(n);
         unordered_set<char> seen;
         int repeats = 0;
-        for (char d : digits) {
-            if (seen.count(d)) repeats++;
-            else seen.insert(d);
+        for (char digit : digits) {
+            if (seen.count(digit)) repeats++;
+            else seen.insert(digit);
         }
         return repeats;
     }

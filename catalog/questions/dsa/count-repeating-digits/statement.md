@@ -1,6 +1,10 @@
-Given a non-negative integer `n`, read its decimal digits from left to right. A digit is a repeat when the same digit value already appeared somewhere to its left. Return how many digits are repeats.
+You are given a non-negative integer `n`. Read its decimal digits from left to right.
 
-A digit value that appears three times gives two repeats.
+A digit is a repeat when the same digit value appears somewhere to its left. So a value that appears three times gives two repeats.
+
+<figure data-figure="question"></figure>
+
+Return how many digits of `n` are repeats.
 
 ## Constraints
 
