@@ -1,3 +1,12 @@
 def is_fascinating(n: int) -> bool:
-    joined = str(n) + str(2 * n) + str(3 * n)
-    return len(joined) == 9 and "0" not in joined and len(set(joined)) == 9
+    doubled = 2 * n
+    tripled = 3 * n
+    joined = str(n) + str(doubled) + str(tripled)
+    if len(joined) != 9:
+        return False
+    seen = set()
+    for digit in joined:
+        if digit == "0" or digit in seen:
+            return False
+        seen.add(digit)
+    return True

@@ -5,11 +5,19 @@ using namespace std;
 class Solution {
 public:
     bool isFascinating(int n) {
-        string joined = to_string(n) + to_string(2 * n) + to_string(3 * n);
-        if (joined.size() != 9 || joined.find('0') != string::npos) {
+        int doubled = 2 * n;
+        int tripled = 3 * n;
+        string joined = to_string(n) + to_string(doubled) + to_string(tripled);
+        if (joined.size() != 9) {
             return false;
         }
-        set<char> digits(joined.begin(), joined.end());
-        return digits.size() == 9;
+        set<char> seen;
+        for (char digit : joined) {
+            if (digit == '0' || seen.count(digit) > 0) {
+                return false;
+            }
+            seen.insert(digit);
+        }
+        return true;
     }
 };
