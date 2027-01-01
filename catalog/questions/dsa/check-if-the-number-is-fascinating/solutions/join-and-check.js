@@ -3,9 +3,20 @@
  * @return {boolean}
  */
 function isFascinating(n) {
-    const joined = `${n}${2 * n}${3 * n}`;
-    if (joined.length !== 9 || joined.includes("0")) {
+    let joined = "";
+    for (let times = 1; times <= 3; times++) {
+        const multiple = times * n;
+        joined += String(multiple);
+    }
+    if (joined.length !== 9) {
         return false;
     }
-    return new Set(joined).size === 9;
+    const seen = new Set();
+    for (const digit of joined) {
+        if (digit === "0" || seen.has(digit)) {
+            return false;
+        }
+        seen.add(digit);
+    }
+    return true;
 }

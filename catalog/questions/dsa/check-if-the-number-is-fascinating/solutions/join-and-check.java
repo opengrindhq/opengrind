@@ -1,13 +1,20 @@
 class Solution {
     public boolean isFascinating(int n) {
-        String joined = "" + n + (2 * n) + (3 * n);
-        if (joined.length() != 9 || joined.indexOf('0') >= 0) {
+        String joined = "";
+        for (int times = 1; times <= 3; times++) {
+            int multiple = times * n;
+            joined += multiple;
+        }
+        if (joined.length() != 9) {
             return false;
         }
-        Set<Character> digits = new HashSet<>();
-        for (char c : joined.toCharArray()) {
-            digits.add(c);
+        Set<Character> seen = new HashSet<>();
+        for (char digit : joined.toCharArray()) {
+            if (digit == '0' || seen.contains(digit)) {
+                return false;
+            }
+            seen.add(digit);
         }
-        return digits.size() == 9;
+        return true;
     }
 }
