@@ -25,7 +25,7 @@ Once a start is below the bound, its later digits are free. Two such starts with
 - **Counting 1 as a prime.** Then 1 and 10 count too. Let them run `one-is-prime-trap`.
 - **Taking off the count up to A.** That drops A when A qualifies. Let them run `example-3`, where the answer becomes 0.
 - **Storing counts without the remainder.** Starts that need different last digits then share one count. Let them run `random-mid`.
-- **Letting the bound's own digit be free.** Numbers above the bound slip in. Let them run `example-2`, which has no answer to count.
+- **Letting the bound's own digit be free.** Numbers above the bound slip in. Let them run `example-2`, where the answer should be 0.
 
 ## Prerequisites
 
