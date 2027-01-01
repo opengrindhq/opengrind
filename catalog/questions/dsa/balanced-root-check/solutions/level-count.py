@@ -10,21 +10,23 @@ def equal_side_heights(values: list[int]) -> bool:
     while head < len(order):
         node = order[head]
         head += 1
-        if values[nxt] != -1:
-            left[node] = nxt
-            order.append(nxt)
-        nxt += 1
-        if values[nxt] != -1:
-            right[node] = nxt
-            order.append(nxt)
-        nxt += 1
+        left_entry = nxt
+        right_entry = nxt + 1
+        nxt += 2
+        if values[left_entry] != -1:
+            left[node] = left_entry
+            order.append(left_entry)
+        if values[right_entry] != -1:
+            right[node] = right_entry
+            order.append(right_entry)
 
-    def levels(start: int) -> int:
+    heights = []
+    for start in (left[0], right[0]):
         count = 0
-        frontier = [start] if start != -1 else []
-        while frontier:
+        below = [start] if start != -1 else []
+        while below:
+            layer = below
             count += 1
-            frontier = [c for x in frontier for c in (left[x], right[x]) if c != -1]
-        return count
-
-    return levels(left[0]) == levels(right[0])
+            below = [c for x in layer for c in (left[x], right[x]) if c != -1]
+        heights.append(count)
+    return heights[0] == heights[1]

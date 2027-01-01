@@ -13,28 +13,29 @@ public:
         int nxt = 1;
         while (head < order.size()) {
             int node = order[head++];
-            if (values[nxt] != -1) { left[node] = nxt; order.push_back(nxt); }
-            nxt++;
-            if (values[nxt] != -1) { right[node] = nxt; order.push_back(nxt); }
-            nxt++;
+            int leftEntry = nxt;
+            int rightEntry = nxt + 1;
+            nxt += 2;
+            if (values[leftEntry] != -1) { left[node] = leftEntry; order.push_back(leftEntry); }
+            if (values[rightEntry] != -1) { right[node] = rightEntry; order.push_back(rightEntry); }
         }
-        return levels(left, right, left[0]) == levels(left, right, right[0]);
-    }
 
-private:
-    int levels(const vector<int>& left, const vector<int>& right, int start) {
-        if (start == -1) return 0;
-        int count = 0;
-        vector<int> frontier = {start};
-        while (!frontier.empty()) {
-            count++;
-            vector<int> next;
-            for (int x : frontier) {
-                if (left[x] != -1) next.push_back(left[x]);
-                if (right[x] != -1) next.push_back(right[x]);
+        vector<int> heights;
+        for (int start : {left[0], right[0]}) {
+            int count = 0;
+            vector<int> below;
+            if (start != -1) below.push_back(start);
+            while (!below.empty()) {
+                vector<int> layer = below;
+                count++;
+                below.clear();
+                for (int x : layer) {
+                    if (left[x] != -1) below.push_back(left[x]);
+                    if (right[x] != -1) below.push_back(right[x]);
+                }
             }
-            frontier = next;
+            heights.push_back(count);
         }
-        return count;
+        return heights[0] == heights[1];
     }
 };
