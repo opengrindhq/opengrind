@@ -1,10 +1,13 @@
 function circleIntersections(cases) {
-    return cases.map(([x1, y1, x2, y2, r1, r2]) => {
-        const dx = BigInt(x1 - x2);
-        const dy = BigInt(y1 - y2);
+    const out = [];
+    for (const [x1, y1, x2, y2, r1, r2] of cases) {
+        const dx = BigInt(x2 - x1);
+        const dy = BigInt(y2 - y1);
         const d2 = dx * dx + dy * dy;
-        const diff = BigInt(r1 - r2);
-        const sum = BigInt(r1 + r2);
-        return diff * diff <= d2 && d2 <= sum * sum ? 'YES' : 'NO';
-    });
+        const nearest2 = BigInt(r1 - r2) ** 2n;
+        const farthest2 = BigInt(r1 + r2) ** 2n;
+        const answer = nearest2 <= d2 && d2 <= farthest2 ? 'YES' : 'NO';
+        out.push(answer);
+    }
+    return out;
 }

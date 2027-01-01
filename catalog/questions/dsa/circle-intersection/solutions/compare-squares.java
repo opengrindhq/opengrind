@@ -3,12 +3,15 @@ class Solution {
         String[] out = new String[cases.length];
         for (int i = 0; i < cases.length; i++) {
             int[] c = cases[i];
-            long dx = (long) c[0] - c[2];
-            long dy = (long) c[1] - c[3];
+            long dx = (long) c[2] - c[0];
+            long dy = (long) c[3] - c[1];
             long d2 = dx * dx + dy * dy;
-            long sum = (long) c[4] + c[5];
-            long diff = (long) c[4] - c[5];
-            out[i] = (diff * diff <= d2 && d2 <= sum * sum) ? "YES" : "NO";
+            long nearest = (long) c[4] - c[5];
+            long farthest = (long) c[4] + c[5];
+            long nearest2 = nearest * nearest;
+            long farthest2 = farthest * farthest;
+            String answer = nearest2 <= d2 && d2 <= farthest2 ? "YES" : "NO";
+            out[i] = answer;
         }
         return out;
     }
