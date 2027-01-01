@@ -38,7 +38,7 @@ Go through the bound's digits from the left. At each place there are three cases
 - **The same digit** keeps us on the bound, so go on to the next place.
 - **A larger digit** passes the bound, so it is never tried.
 
-The picture counts up to 121 with a band of 2 to 3. Watch the "still needed" column. It is the band minus the sum so far, and it picks the cells to add.
+The picture counts up to 121 with a band of 2 to 3. Watch the two "need" columns. They are the band minus the sum so far, and they pick the cells to add.
 
 <figure data-figure="walk"></figure>
 
@@ -46,9 +46,9 @@ Choosing digits from the left, and reading stored counts for the rest, is called
 
 ### Why nothing is missed
 
-Take any number below the bound, with zeros in front to match its length. It first differs from the bound at one place, and its digit there is smaller. So it is counted once, in the row for that place and that digit. The bound differs nowhere, so it gets a check of its own at the end.
+Take any number below the bound, with zeros in front to match its length. It first differs from the bound at one place, and its digit there is smaller. So it is counted once, in the group for that place and that digit. The bound differs nowhere, so it gets a check of its own at the end.
 
-Zeros in front are harmless, because they add nothing to a digit sum. The number 0 is in the first row too, but its sum is 0 and the band starts at 1 or more.
+Zeros in front are harmless, because they add nothing to a digit sum. The number 0 is in the first group too, but its sum is 0 and the band starts at 1 or more.
 
 ### Keep the counts small
 

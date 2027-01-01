@@ -17,14 +17,14 @@ Once a digit is smaller than the bound's digit, every digit after it is free. Ho
 7. How many ways can two free digits add up to 3? And three free digits? Show `free-digits`, then step through it.
 8. The first digit is 0 and the band is 2 to 3. Which cells of that grid do you add?
 9. What if the first digit is 1, the same as the bound's? Show `walk`, then step through it.
-10. Which number up to 121 is in none of the rows with a smaller digit?
+10. Which number up to 121 is in none of the groups with a smaller digit?
 11. How many cells does the grid of ways have when the bound has 23 digits?
 
 ## Traps
 
-- **Dropping the low end.** The count up to `num1` takes `num1` off as well. Let them run `single-in-range`, which then gives 0 and not 1.
+- **Dropping the low end.** The count up to the low end takes the low end off as well. Let them run `single-in-range`, which then gives 0 and not 1.
 - **Forgetting the bound itself.** The walk only counts numbers that go below the bound at some place. Let them run `zero-digits` without that last check: it gives 2 and not 1, because 101 is added back without ever being taken off.
-- **Freeing digits after an equal digit.** An equal digit keeps us on the bound, so the next digit is still capped. Let them run `example-4`, where numbers such as 130 slip in.
+- **Freeing digits after an equal digit.** An equal digit keeps us on the bound, so the next digit is still capped. Let them run `wide-small`, where 1001 to 1999 slip in and the total is 1999.
 - **Letting the counts grow.** The counts up to 10^22 pass 64 bits in C++ and Java. Let them run `full-span`.
 
 ## Prerequisites
