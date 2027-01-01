@@ -10,15 +10,18 @@ public:
         int left = 0;
         while (left + 1 < n && nums[left] < nums[left + 1]) left++;
         if (left == n - 1) return (long long)n * (n + 1) / 2;
+        int lastStart = left + 1; // starting later would keep a front that stops rising
         int right = n - 1;
         while (right - 1 >= 0 && nums[right - 1] < nums[right]) right--;
+        int firstEnd = right - 1; // ending earlier would keep a back that doesn't rise
         long long total = 0;
-        int j = 0;
-        for (int i = 0; i <= left + 1; i++) {
+        int j = firstEnd;
+        for (int i = 0; i <= lastStart; i++) {
             // The removed part is nums[i..j]. As i grows, the first valid j never moves left.
-            j = max(j, max(i, right - 1));
+            j = max(j, i);
             while (j < n - 1 && i > 0 && !(nums[i - 1] < nums[j + 1])) j++;
-            total += n - j;
+            int works = n - j;
+            total += works;
         }
         return total;
     }
