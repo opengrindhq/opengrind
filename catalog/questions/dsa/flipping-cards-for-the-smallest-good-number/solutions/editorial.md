@@ -8,7 +8,7 @@ The picture below does this on the last example. Watch the `up` row: when `v` st
 
 <figure data-figure="try-each"></figure>
 
-This is correct, because the other cards never matter: a card without `v` can't show it. But every number on the cards lays out all `n` cards again. With 1,000 cards, that is 2,000 layouts of 1,000 cards, or 2 million card reads. The time is O(n²). The `up` row takes O(n) space.
+This is correct, because the other cards never matter: a card without `v` can't show it. But for every side of every card, we lay out all `n` cards again. With 1,000 cards, that is 2,000 layouts of 1,000 cards, or 2 million card reads. The time is O(n²). The `up` row takes O(n) space.
 
 ## Collect the stuck numbers first
 
@@ -20,7 +20,7 @@ So a number is stuck exactly when one card has it on both sides. We can find all
 
 Watch the 4 on card 1. That card could hide it, but card 2 always shows 4. One such card rules out every copy of the number.
 
-Every number that isn't stuck can be good. So the answer is the smallest of them. The picture below reads each number once and asks only whether it is stuck.
+Every number that isn't stuck can be good. So the answer is the smallest of them. The picture below reads each side of each card once and asks only whether that number is stuck.
 
 <figure data-figure="smallest"></figure>
 
