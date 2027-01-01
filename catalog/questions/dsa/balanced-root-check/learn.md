@@ -25,7 +25,7 @@ The longest route down takes one node from each layer. So a side is as deep as i
 - **Looking for the children of entry j at 2j + 1 and 2j + 2.** Ask: "Does a -1 have two entries of its own?" Let them run `matching-chains`.
 - **Counting an empty side as 1 deep.** Ask: "How many nodes are on a route through nothing?" Let them run `zero-leaf`.
 - **Comparing how many nodes each side has.** Ask: "Can two nodes side by side make a branch deeper?" Let them run `root-only-trap`.
-- **Measuring depth with a function that calls itself.** Ask: "How many calls are open at once when the tree is one line of 49,999 nodes?" Let them run `skewed-chain`.
+- **Measuring depth with a function that calls itself.** Ask: "How many calls are open at once when the tree is one line of 49,999 nodes?" `skewed-chain` is that line, but the runner here allows very deep calls, so it may well pass.
 
 ## Prerequisites
 
