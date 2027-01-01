@@ -1,4 +1,5 @@
 #include <string>
+#include <vector>
 using namespace std;
 
 class Solution {
@@ -16,7 +17,10 @@ private:
         long long total = 0;
         for (int d = 1; d <= len; d++) {
             string bound = (d == len) ? s : string(d, '9');
-            for (int a = 1; a <= 9; a++) total += countWithEnds(bound, d, a);
+            // One count for each first digit, 1 to 9.
+            vector<long long> counts;
+            for (int a = 1; a <= 9; a++) counts.push_back(countWithEnds(bound, d, a));
+            for (long long ways : counts) total += ways;
         }
         return total;
     }
