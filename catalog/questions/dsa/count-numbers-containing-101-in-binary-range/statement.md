@@ -1,6 +1,8 @@
-Given two integers `low` and `high`, count the integers `x` with `low <= x <= high` whose binary representation contains the substring `101`.
+Given two integers `low` and `high`, count the integers `x` with `low <= x <= high` whose binary form contains `101`, three bits side by side. Binary is written without leading zeros, so 5 is `101` and 4 is `100`.
 
-Return that count.
+A number with `101` in more than one place still counts once. Return the count.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
