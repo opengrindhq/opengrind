@@ -6,11 +6,11 @@ class Solution {
 public:
     bool isIsogram(string text) {
         bool seen[26] = {false};
-        for (char c : text) {
-            if (!isalpha((unsigned char)c)) continue;
-            int k = tolower((unsigned char)c) - 'a';
-            if (seen[k]) return false;
-            seen[k] = true;
+        for (char letter : text) {
+            char low = (char)tolower((unsigned char)letter);
+            if (low < 'a' || low > 'z') continue;
+            if (seen[low - 'a']) return false;
+            seen[low - 'a'] = true;
         }
         return true;
     }
