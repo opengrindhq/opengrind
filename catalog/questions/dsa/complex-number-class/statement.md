@@ -1,17 +1,20 @@
-Write a class named ComplexNumber for a complex number whose real part and imaginary part are both integers.
+A complex number has a real part and an imaginary part. It is written `a + ib`, where `i * i = -1`.
 
-The constructor takes the real part and then the imaginary part.
+Build a class `ComplexNumber` for a complex number whose two parts are integers:
 
-plus(real, imag) adds the complex number real + i*imag to this number. This number changes, and the method returns nothing.
+- `ComplexNumber(real, imag)` sets the two parts.
+- `plus(real, imag)` adds the complex number `real + i*imag` to this number. It changes this number and returns nothing.
+- `multiply(real, imag)` multiplies this number by `real + i*imag`. It changes this number and returns nothing.
+- `print()` returns this number as text, in the form `a + ib`.
 
-multiply(real, imag) multiplies this number by real + i*imag. This number changes, and the method returns nothing.
+In the text, the plus sign is always there, with one space on each side. The imaginary part follows the `i` with no space, and a negative one keeps its minus sign. So the parts 7 and -2 give `7 + i-2`. A part that is zero is still printed.
 
-print() returns this number as text in the form a + ib: the real part, a space, a plus sign, a space, the letter i, then the imaginary part with no space in between. A negative imaginary part keeps its minus sign, so the parts 7 and -2 give 7 + i-2.
+The picture shows the calls of the last example, and the text it ends with.
 
-A test runs its calls in order. The constructor is always first. The answer lists what each call returns, with null for the constructor, plus and multiply.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= number of calls in a test <= 100,000`, counting the constructor
 - `-10^4 <= every real or imaginary part passed in <= 10^4`
-- Every part of the number stays within the 32-bit signed integer range.
+- Both parts of the number always fit in a 32-bit signed integer.
