@@ -19,9 +19,9 @@ A cell's ring is the smallest of four counts: the cells above it, below it, to i
 
 ## Traps
 
-- **Counting only from the top and left.** The smaller of `i` and `j` ignores two edges. Let them run `three-by-three`.
+- **Counting only from the top and left.** The smaller of the row and column numbers ignores two edges. Let them run `three-by-three`.
 - **Using n - i for the cells below.** The last row would then have 1 below it, not 0. Let them run `example-1`, then look at its bottom row.
-- **Swapping n and m.** Columns are counted with `m`, rows with `n`. Let them run `example-1`, which isn't square.
+- **Swapping n and m.** Columns are counted with m, rows with n. Let them run `example-1`, which isn't square.
 - **Only two cases, the rim and the rest.** Everything inside the rim would be 0, but the third ring is X again. Let them run `example-4`.
 - **Starting with the wrong character.** Ring 0 is even and holds X. Let them run `one-by-one`.
 
