@@ -1,8 +1,12 @@
-You get two strings, `s1` and `s2`, of the same length `n`. Each one uses only lowercase English letters.
+You get two strings, `s1` and `s2`, of the same length `n`.
 
-A move picks two positions `i` and `j` in one string, with `i` before `j` and an even gap between them (`j - i` is even). It then swaps the two letters at those positions. You may make as many moves as you like, on either string, in any order.
+In one move, you pick either string and two positions `i < j` in it, where `j - i` is even. You swap the letters at those two positions. You may make any number of moves, including none, on either string.
 
-Return `true` if some sequence of moves makes `s1` equal to `s2`, and `false` otherwise.
+Return `true` if the two strings can be made equal, and `false` if they can't.
+
+In the picture below, the arrow joins two positions of `s1` that one move can swap.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
