@@ -44,4 +44,4 @@ Dividing is safe here. Equal fractions always give the same double, such as 2 ÷
 
 Each `r` looks at the indices after it once, and adds at most `n` left pairs. That is O(n) work for each of `n` values, so O(n²) time.
 
-The left tally can hold a different quotient for almost every left pair, so it takes O(n²) space. The answer can pass 40 billion, so the total needs a 64-bit integer.
+The left tally can hold hundreds of thousands of different quotients at the limits, so it takes O(n²) space. The answer can pass 40 billion, so the total needs a 64-bit integer.
