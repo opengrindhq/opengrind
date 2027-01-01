@@ -10,6 +10,7 @@ public:
         for (int start = 0; start < n; start++) {
             int mask = 0;
             int consonants = 0;
+            int found = 0;
             for (int end = start; end < n; end++) {
                 size_t p = vowels.find(word[end]);
                 if (p != string::npos) {
@@ -17,13 +18,14 @@ public:
                 } else {
                     consonants++;
                     if (consonants > k) {
-                        break;
+                        break; // every longer substring holds these consonants too
                     }
                 }
                 if (consonants == k && mask == 31) {
-                    total++;
+                    found++;
                 }
             }
+            total += found;
         }
         return total;
     }

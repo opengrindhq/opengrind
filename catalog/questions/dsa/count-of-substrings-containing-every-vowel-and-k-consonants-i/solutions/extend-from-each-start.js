@@ -9,6 +9,7 @@ function countOfSubstrings(word, k) {
     for (let start = 0; start < word.length; start++) {
         let mask = 0;
         let consonants = 0;
+        let found = 0;
         for (let end = start; end < word.length; end++) {
             const p = vowels.indexOf(word[end]);
             if (p >= 0) {
@@ -16,13 +17,14 @@ function countOfSubstrings(word, k) {
             } else {
                 consonants++;
                 if (consonants > k) {
-                    break;
+                    break; // every longer substring holds these consonants too
                 }
             }
             if (consonants === k && mask === 31) {
-                total++;
+                found++;
             }
         }
+        total += found;
     }
     return total;
 }
