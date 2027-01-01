@@ -1,10 +1,17 @@
-A line segment joins point A and point B on a flat plane. Point P sits somewhere on that plane too. Every point has integer x and y coordinates: P is (px, py), A is (ax, ay) and B is (bx, by).
+A segment is the straight piece between two points, A and B, on a flat plane. A third point, P, lies anywhere on the same plane.
 
-Work out the smallest straight-line gap between P and any spot lying on the segment, endpoints counted. When A and B are identical, the segment has no length, and the gap is measured from P to A alone.
+You are given the coordinates as six integers: P is `(px, py)`, A is `(ax, ay)` and B is `(bx, by)`. Return the distance from P to the nearest spot on the segment.
 
-Give back that gap as a floating-point number. Answers within 10^-6 of the exact value, absolute or relative, are accepted.
+<figure data-figure="question"></figure>
+
+- The ends A and B count as part of the segment.
+- The nearest spot may lie anywhere on it, and its coordinates needn't be integers.
+- P may lie on the segment. The distance is then `0`.
+- A and B may be the same point. Return the distance from P to that point.
+
+Return a floating-point number. An answer within `10^-6` of the exact value, absolute or relative, is accepted.
 
 ## Constraints
 
-- Coordinates px, py, ax, ay, bx and by are integers.
-- -10^4 <= each coordinate <= 10^4
+- `px`, `py`, `ax`, `ay`, `bx` and `by` are integers.
+- `-10^4 <= each coordinate <= 10^4`
