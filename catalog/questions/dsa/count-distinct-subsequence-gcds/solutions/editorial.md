@@ -36,7 +36,7 @@ Listing the multiples of each number in turn like this is the idea behind a siev
 
 ### The trap: a divisor is not always a GCD
 
-It is tempting to count every number that divides some element. On `[9, 4]` that counts 1, 2, 3, 4 and 9, which is five. But the only multiple of 2 there is 4, and its GCD is 4. The same goes for 3 and 9. The answer is 3.
+It is tempting to count every number that divides some element. On `[9, 4]` that counts 1, 2, 3, 4 and 9, which is five. But the only multiple of 2 there is 4, and its GCD is 4. The only multiple of 3 is 9, so 3 never appears either. The answer is 3: the GCDs 1, 4 and 9.
 
 So finding a multiple of `d` is not enough. The GCD of all of them must come out as exactly `d`.
 
