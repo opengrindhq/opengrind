@@ -1,8 +1,10 @@
-You are given a list of whole numbers `nums`, and two whole numbers `modulo` and `k`. A position is marked when `nums[i] % modulo` equals `k`.
+You get a list of positive integers `nums` and two integers, `modulo` and `k`. A position `i` is marked when `nums[i] % modulo` equals `k`.
 
-A contiguous, non-empty part of the list is interesting when the number of marked positions inside it, call that `cnt`, satisfies `cnt % modulo == k`.
+A part is one or more numbers that sit next to each other in the list. Let `cnt` be the number of marked positions in a part. The part is interesting when `cnt % modulo` equals `k`.
 
-Return how many contiguous parts of the list are interesting.
+Return how many parts are interesting. Parts at different positions count separately, even when they hold the same numbers.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

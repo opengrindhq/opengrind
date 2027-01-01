@@ -1,14 +1,12 @@
-from collections import defaultdict
-
-
 def count_interesting_subarrays(nums: list[int], modulo: int, k: int) -> int:
-    seen = defaultdict(int)  # how many earlier running counts had each remainder
-    seen[0] = 1              # the empty start, before the first position
-    count = 0                # running count of marked positions, kept mod modulo
+    seen = {0: 1}  # how many times each running count has come up; the empty start counts once
+    count = 0      # marked positions so far, kept mod modulo
     answer = 0
     for x in nums:
-        if x % modulo == k:
-            count = (count + 1) % modulo
-        answer += seen[(count - k) % modulo]
-        seen[count] += 1
+        mark = 1 if x % modulo == k else 0
+        count = (count + mark) % modulo
+        need = (count - k) % modulo  # the count just before a part that ends here and passes
+        found = seen.get(need, 0)
+        answer += found
+        seen[count] = seen.get(count, 0) + 1
     return answer

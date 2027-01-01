@@ -5,13 +5,18 @@ using namespace std;
 class Solution {
 public:
     long long countInterestingSubarrays(vector<int>& nums, int modulo, int k) {
-        unordered_map<long long, long long> seen;  // how many earlier running counts had each remainder
-        seen[0] = 1;                               // the empty start, before the first position
-        long long count = 0;                       // running count of marked positions, kept mod modulo
+        unordered_map<int, int> seen;  // how many times each running count has come up
+        seen[0] = 1;                   // the empty start counts once
+        int count = 0;                 // marked positions so far, kept mod modulo
         long long answer = 0;
         for (int x : nums) {
-            if (x % modulo == k) count = (count + 1) % modulo;
-            answer += seen[((count - k) % modulo + modulo) % modulo];
+            int mark = x % modulo == k ? 1 : 0;
+            count = (count + mark) % modulo;
+            // The count just before a part that ends here and passes. Adding modulo keeps it from going negative.
+            int need = (count - k + modulo) % modulo;
+            auto it = seen.find(need);
+            int found = it != seen.end() ? it->second : 0;
+            answer += found;
             seen[count]++;
         }
         return answer;
