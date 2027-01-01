@@ -22,7 +22,7 @@ Each start's valid ends form one unbroken stretch, and its furthest end never mo
 ## Traps
 
 - **Adding whole rows for every start.** Ask: "This start reaches past the query. Should all its ends count?" Let them run `example-2`.
-- **Forgetting that the first start to reach `right` may lie before `left`.** Ask what happens on a string of equal characters. Let them run `all-ones`.
+- **Forgetting that the first start to reach the right end may lie before the query.** Ask what happens on a string of equal characters. Let them run `all-ones`.
 - **Requiring both counts to be at most k.** Ask whether 001 is valid when k is 1. Let them run `balanced-trap`.
 - **Stopping once the zeros pass k, whatever the ones are.** Ask about a string of zeros only. Let them run `all-zeros`.
 - **Answers that overflow.** Ask how many substrings 100,000 zeros have. Let them run `all-zeros-large`.

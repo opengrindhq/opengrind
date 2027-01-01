@@ -18,7 +18,7 @@ Each query is counted correctly, and its window crosses its part only once. But 
 
 The furthest end of a start depends on the string, not on the query. So find it once for every start, and let all the queries share it.
 
-Call it the start's reach. The same window finds it, now over the whole string. Watch how each row begins with the purple cells it gets for free.
+Call it the start's reach. The same window finds it, now over the whole string. Watch how each row begins with the pink cells it gets for free.
 
 <figure data-figure="reach"></figure>
 
@@ -29,7 +29,7 @@ Now a query is a region of that grid: rows `left` to `right`, and no column past
 
 One thing is left: where the second kind begins. Reach never falls, so binary search finds the first start whose reach is at least `right`. If that start lies before the query, use `left` instead.
 
-The picture below first fills the running totals, one row at a time. Then it answers both queries. Green is the full triangle, and blue is the rows before it.
+The picture below first fills the running totals, one row at a time. Then it answers both queries. Green is the full triangle, blue is the rows before it, and crossed-out cells lie outside the query.
 
 <figure data-figure="answer"></figure>
 
