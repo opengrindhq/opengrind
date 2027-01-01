@@ -23,7 +23,7 @@ Two pointers moving the same way, one in each array. Neither ever goes back.
 - **Stopping at the first partner.** It is the closest one. Ask whether a later one could also be valid. Let them run `closest-is-not-farthest`.
 - **Taking j itself as the partner.** It is one too far. Let them run `one-each`, which gives 1 instead of 0.
 - **Comparing with a strict "greater than".** Equal values make a valid pair. Let them run `all-equal-run`, which gives 0 instead of 3.
-- **Starting j again from i in every row.** The answer is right, but it is as slow as checking every pair. Let them run `staircase`.
+- **Starting j again from i in every row.** The answer is right, but the worst case is as slow as checking every pair. Ask how often the second pointer moves on `staircase`: billions of times.
 
 ## Prerequisites
 

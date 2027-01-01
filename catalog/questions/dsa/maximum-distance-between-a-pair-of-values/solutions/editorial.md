@@ -37,4 +37,4 @@ Stopping at the first partner is the usual mistake. On `nums1 = [3]`, `nums2 = [
 
 `j` only moves right, so it passes each value of `nums2` at most once. Each `i` adds at most one failed check. That is O(n + m) time. We store a few positions and the best distance, so it is O(1) space.
 
-Searching each row by halves also works, because the valid pairs of a row sit together at its start. That takes O(n log m) time, so the walk is faster and no harder to write.
+Searching each row by halves also works, because the valid pairs of a row sit together at its start. That takes O(n log m) time. When the arrays are about the same length, the walk is faster and no harder to write.
