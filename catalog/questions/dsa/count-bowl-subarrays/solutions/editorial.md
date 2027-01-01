@@ -16,10 +16,10 @@ Look at the two green cells again. In the first bowl the tallest wall inside is 
 
 Take one wall, and suppose it is the tallest wall inside a bowl. Where can the ends be?
 
-- An end must be taller than our wall. So it can't come before the nearest taller wall on that side.
+- An end must be taller than our wall. So it can't be closer than the nearest taller wall on that side.
 - It can't be past that nearest taller wall either. Then a taller wall would be inside, and ours would not be the tallest.
 
-**So each wall is the tallest inside at most one bowl, the one between its nearest taller walls.** Every bowl has exactly one tallest wall inside, because the numbers are distinct. Counting bowls is the same as counting walls that have a taller wall on both sides.
+**So each wall is the tallest inside at most one bowl, the one between its nearest taller walls.** Every bowl has exactly one tallest wall inside, because the numbers are distinct. A wall with a taller one on both sides does get a bowl, since nothing between those two is taller than it. So count those walls.
 
 The picture below takes each wall in turn. Watch which walls have a taller one on both sides.
 
