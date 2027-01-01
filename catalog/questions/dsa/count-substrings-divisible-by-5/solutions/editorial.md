@@ -4,7 +4,7 @@ A string of 100,000 digits has about 5 billion substrings, and many of them spel
 
 Start with the plain way anyway. Pick a start, then grow the substring one digit at a time. We don't need its whole value, only the remainder: what is left over after dividing by 5.
 
-Adding a digit makes the value ten times as big, plus that digit. So the new remainder comes from the old one. The substring 26 leaves 1. Add 0, and `1 × 10 + 0 = 10` leaves 0, so 260 counts.
+Adding a digit makes the value ten times as big, plus that digit. Whole fives times ten are still whole fives. So the old remainder is enough to work out the new one. The substring 26 leaves 1. Add 0, and `1 × 10 + 0 = 10` leaves 0, so 260 counts.
 
 The picture below does this for every substring of `2605`. Each cell of the grid is one substring, and holds what is left over. Once the grid is full, read down its columns.
 
