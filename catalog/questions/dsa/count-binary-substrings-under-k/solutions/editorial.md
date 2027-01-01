@@ -18,7 +18,7 @@ Each query is counted correctly, and its window crosses its part only once. But 
 
 The furthest end of a start depends on the string, not on the query. So find it once for every start, and let all the queries share it.
 
-Call it the start's reach. The same window finds it, now over the whole string. Watch how each row begins with the pink cells it gets for free.
+Call it the start's reach. The same window finds it, now over the whole string. Watch how each row after the first begins with the pink cells it gets for free.
 
 <figure data-figure="reach"></figure>
 
