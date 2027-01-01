@@ -25,7 +25,7 @@ Put a 0 where the bound has a 1, and every bit after it is free. How many of tho
 - **Leaving out the bound itself.** Ask: "Your blocks hold only smaller numbers. Who checks the bound?" Let them run `single-hit`.
 - **Staying at 10 after another 0.** Ask what the last three bits are then. Let them run `hundred`, which is 1100100 in binary.
 - **Forgetting that 101 was already found.** Ask whether a later bit can undo it. Let them run `one-thousand`, which is 1111101000 in binary.
-- **Subtracting the count up to `low`.** That takes `low` itself away. Let them run `five-to-seven`.
+- **Subtracting one number too many.** The second count must stop just below the low end, or the low end itself is taken away. Let them run `five-to-seven`.
 
 ## Prerequisites
 
