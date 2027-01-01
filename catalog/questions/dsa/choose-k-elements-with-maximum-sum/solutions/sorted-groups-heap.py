@@ -9,16 +9,20 @@ def find_max_sum(nums1: list[int], nums2: list[int], k: int) -> list[int]:
     total = 0
     pos = 0
     while pos < n:
+        limit = nums1[order[pos]]
         end = pos
-        while end < n and nums1[order[end]] == nums1[order[pos]]:
+        while end < n and nums1[order[end]] == limit:
             end += 1
+        group = order[pos:end]
         # A group reads the total before adding its own values, since equal nums1 values are not smaller.
-        for idx in order[pos:end]:
-            answer[idx] = total
-        for idx in order[pos:end]:
-            heapq.heappush(heap, nums2[idx])
-            total += nums2[idx]
+        for i in group:
+            answer[i] = total
+        for i in group:
+            value = nums2[i]
+            heapq.heappush(heap, value)
+            total += value
             if len(heap) > k:
-                total -= heapq.heappop(heap)
+                dropped = heapq.heappop(heap)
+                total -= dropped
         pos = end
     return answer

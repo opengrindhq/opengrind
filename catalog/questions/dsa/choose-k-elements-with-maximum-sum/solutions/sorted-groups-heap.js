@@ -44,15 +44,20 @@ function findMaxSum(nums1, nums2, k) {
     let total = 0;
     let pos = 0;
     while (pos < n) {
+        const limit = nums1[order[pos]];
         let end = pos;
-        while (end < n && nums1[order[end]] === nums1[order[pos]]) end++;
+        while (end < n && nums1[order[end]] === limit) end++;
+        const group = order.slice(pos, end);
         // A group reads the total before adding its own values, since equal nums1 values are not smaller.
-        for (let t = pos; t < end; t++) answer[order[t]] = total;
-        for (let t = pos; t < end; t++) {
-            const value = nums2[order[t]];
+        for (const i of group) answer[i] = total;
+        for (const i of group) {
+            const value = nums2[i];
             push(value);
             total += value;
-            if (heap.length > k) total -= pop();
+            if (heap.length > k) {
+                const dropped = pop();
+                total -= dropped;
+            }
         }
         pos = end;
     }

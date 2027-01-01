@@ -10,15 +10,20 @@ class Solution {
         long total = 0;
         int pos = 0;
         while (pos < n) {
+            int limit = nums1[order[pos]];
             int end = pos;
-            while (end < n && nums1[order[end]] == nums1[order[pos]]) end++;
+            while (end < n && nums1[order[end]] == limit) end++;
+            Integer[] group = Arrays.copyOfRange(order, pos, end);
             // A group reads the total before adding its own values, since equal nums1 values are not smaller.
-            for (int t = pos; t < end; t++) answer[order[t]] = total;
-            for (int t = pos; t < end; t++) {
-                int value = nums2[order[t]];
+            for (int i : group) answer[i] = total;
+            for (int i : group) {
+                int value = nums2[i];
                 heap.add(value);
                 total += value;
-                if (heap.size() > k) total -= heap.poll();
+                if (heap.size() > k) {
+                    int dropped = heap.poll();
+                    total -= dropped;
+                }
             }
             pos = end;
         }
