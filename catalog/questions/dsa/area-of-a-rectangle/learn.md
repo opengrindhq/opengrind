@@ -20,7 +20,7 @@ The area is a count of unit squares. There are `length` rows, and every row hold
 
 - **Adding the sides.** This measures the edge, called the perimeter. Ask: "Are you measuring around the rectangle, or inside it?" Let them run `example-1`: the four sides add up to 14, but the area is 12.
 - **Treating a square differently.** Side plus side is right for a side of 2, which hides the mistake. Let them run `one-by-one`: the sum is 2, but the area is 1.
-- **Counting one row too many.** In the loop version, a loop that runs goes round once more than the length counts an extra row. Let them run `example-1`: it returns 16, not 12.
+- **Counting one row too many.** In the loop version, a loop that goes round once more than the length counts an extra row. Let them run `example-1`: it returns 16, not 12.
 
 ## Prerequisites
 
