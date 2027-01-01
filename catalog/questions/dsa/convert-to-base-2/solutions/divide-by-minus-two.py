@@ -5,5 +5,6 @@ def base_neg2(n: int) -> str:
     while n != 0:
         bit = n & 1
         digits.append(str(bit))
-        n = (n - bit) // -2
+        rest = n - bit
+        n = rest // -2
     return "".join(reversed(digits))

@@ -5,7 +5,8 @@ class Solution {
         while (n != 0) {
             int bit = n & 1;
             digits.append(bit);
-            n = (n - bit) / -2;
+            int rest = n - bit;
+            n = rest / -2;
         }
         return digits.reverse().toString();
     }
