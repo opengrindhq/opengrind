@@ -2,26 +2,19 @@ def count_distinct_transplants(first_parent: list[int], second_parent: list[int]
     ids: dict[tuple[int, ...], int] = {}
 
     def node_id(child_ids: list[int]) -> int:
-        key = tuple(sorted(child_ids))
-        if key not in ids:
-            ids[key] = len(ids)
-        return ids[key]
+        key = tuple(sorted(child_ids))  # sorted, so child order makes no difference
+        number = ids.setdefault(key, len(ids))  # a new list takes the next free number
+        return number
 
     def children_of(parent: list[int]) -> list[list[int]]:
-        kids: list[list[int]] = [[] for _ in parent]
-        for i, p in enumerate(parent):
-            if p != -1:
-                kids[p].append(i)
-        return kids
+        return [[i for i, p in enumerate(parent) if p == v] for v in range(len(parent))]
 
-    def subtree_id(u: int, kids: list[list[int]]) -> int:
-        return node_id([subtree_id(c, kids) for c in kids[u]])
+    def subtree_id(u: int) -> int:
+        return node_id([subtree_id(c) for c in kids2[u]])
 
-    def build(v: int, leaf: int, graft: int, kids: list[list[int]]) -> int:
-        child_ids = [build(c, leaf, graft, kids) for c in kids[v]]
-        if v == leaf:
-            child_ids.append(graft)
-        return node_id(child_ids)
+    def build(v: int, leaf: int, graft: int) -> int:
+        # A leaf has no children of its own, so the hung branch is its only child.
+        return node_id([graft] if v == leaf else [build(c, leaf, graft) for c in kids1[v]])
 
     kids1 = children_of(first_parent)
     kids2 = children_of(second_parent)
@@ -31,6 +24,7 @@ def count_distinct_transplants(first_parent: list[int], second_parent: list[int]
         if kids1[leaf]:
             continue
         for u in range(len(second_parent)):
-            graft = subtree_id(u, kids2)
-            seen.add(build(root1, leaf, graft, kids1))
+            graft = subtree_id(u)
+            shape = build(root1, leaf, graft)
+            seen.add(shape)
     return len(seen)
