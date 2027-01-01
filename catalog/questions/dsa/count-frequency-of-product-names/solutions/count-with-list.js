@@ -10,8 +10,8 @@ function countByFrequency(names) {
         groups.get(count).push(name);
     }
     const result = [];
-    for (const count of [...groups.keys()].sort((a, b) => a - b)) {
-        result.push(groups.get(count).sort());
+    for (const times of [...groups.keys()].sort((a, b) => a - b)) {
+        result.push(groups.get(times).sort());
     }
     return result;
 }

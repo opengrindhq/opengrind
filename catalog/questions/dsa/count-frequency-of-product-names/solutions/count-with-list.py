@@ -5,6 +5,6 @@ def count_by_frequency(names: list[str]) -> list[list[str]]:
         count = names.count(name)  # reads the whole list
         groups.setdefault(count, []).append(name)
     result = []
-    for count in sorted(groups):
-        result.append(sorted(groups[count]))
+    for times in sorted(groups):
+        result.append(sorted(groups[times]))
     return result
