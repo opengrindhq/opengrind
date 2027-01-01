@@ -20,7 +20,8 @@ function canDistribute(nums, quantity) {
         continue;
       }
       for (let sub = mask; sub > 0; sub = (sub - 1) & mask) {
-        if (need[sub] <= have && served[mask ^ sub]) {
+        const rest = mask ^ sub;
+        if (need[sub] <= have && served[rest]) {
           grown[mask] = true;
           break;
         }

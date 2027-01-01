@@ -20,7 +20,8 @@ class Solution {
                     continue;
                 }
                 for (int sub = mask; sub > 0; sub = (sub - 1) & mask) {
-                    if (need[sub] <= have && served[mask ^ sub]) {
+                    int rest = mask ^ sub;
+                    if (need[sub] <= have && served[rest]) {
                         grown[mask] = true;
                         break;
                     }
