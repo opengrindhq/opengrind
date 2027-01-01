@@ -10,10 +10,10 @@ function componentsAfterRemoval(n, edges, invaders) {
     }
     const seen = new Array(n).fill(false);
     const result = [];
-    for (let s = 0; s < n; s++) {
-        if (gone[s] || seen[s]) continue;
-        seen[s] = true;
-        const stack = [s], group = [];
+    for (let start = 0; start < n; start++) {
+        if (gone[start] || seen[start]) continue;
+        seen[start] = true;
+        const stack = [start], group = [];
         while (stack.length > 0) {
             const x = stack.pop();
             group.push(x);

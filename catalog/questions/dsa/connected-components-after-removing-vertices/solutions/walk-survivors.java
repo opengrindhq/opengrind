@@ -12,11 +12,11 @@ class Solution {
         }
         boolean[] seen = new boolean[n];
         List<List<Integer>> result = new ArrayList<>();
-        for (int s = 0; s < n; s++) {
-            if (gone[s] || seen[s]) continue;
-            seen[s] = true;
+        for (int start = 0; start < n; start++) {
+            if (gone[start] || seen[start]) continue;
+            seen[start] = true;
             Deque<Integer> stack = new ArrayDeque<>();
-            stack.push(s);
+            stack.push(start);
             List<Integer> group = new ArrayList<>();
             while (!stack.isEmpty()) {
                 int x = stack.pop();
