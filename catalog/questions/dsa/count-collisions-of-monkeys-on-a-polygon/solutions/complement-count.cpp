@@ -2,12 +2,16 @@ class Solution {
 public:
     int monkeyMove(int n) {
         const long long MOD = 1000000007LL;
-        long long result = 1, base = 2, e = n;
-        while (e > 0) {
-            if (e & 1) result = result * base % MOD;
-            base = base * base % MOD;
-            e >>= 1;
+        long long total = 1, ways = 2;
+        int blocks = n;
+        while (blocks > 0) {
+            if (blocks % 2 == 1) {
+                long long product = total * ways;
+                total = product % MOD;
+            }
+            ways = ways * ways % MOD;
+            blocks /= 2;
         }
-        return (int)((result - 2 + MOD) % MOD);
+        return (int)((total - 2 + MOD) % MOD);
     }
 };
