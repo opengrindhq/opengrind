@@ -13,5 +13,7 @@ def count_k_constraint_substrings(s: str, k: int) -> int:
             first_zero += 1
         while ones[end + 1] - ones[first_one] > k:
             first_one += 1
-        total += end - min(first_zero, first_one) + 1
+        start = min(first_zero, first_one)  # one limit is enough, so the smaller edge decides
+        good = end - start + 1
+        total += good
     return total
