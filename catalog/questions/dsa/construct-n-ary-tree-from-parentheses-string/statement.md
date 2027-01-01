@@ -1,9 +1,13 @@
-A string `s` of round brackets is balanced and describes exactly one tree. The first bracket opens the root, and its matching closing bracket is the last character. Every matching pair of brackets is one node. A node's children are the pairs written directly inside it, from left to right.
+A string `s` of round brackets describes one tree. Every matching pair of brackets is a node. The pairs written directly inside it are its children, from left to right. The outermost pair is the root.
 
-Give each node a value: number the opening brackets from left to right, starting at 1, so the first opening bracket is node 1. Build the tree and return its root. Every node has a value and a list of children.
+<figure data-figure="question"></figure>
+
+The value of a node comes from its opening bracket. Count the opening brackets from left to right, starting at 1: the first one is node 1, the second is node 2, and so on.
+
+Build the tree and return its root. Each node has a value `val` and a list `children`. A node with no pairs inside it has an empty list.
 
 ## Constraints
 
-- `1 <= s.length <= 20000`
-- `s` contains only `(` and `)`
-- `s` is balanced and describes exactly one tree
+- `2 <= s.length <= 20000`
+- `s` contains only `(` and `)`.
+- `s` is balanced and describes exactly one tree: the first bracket is closed by the last one.
