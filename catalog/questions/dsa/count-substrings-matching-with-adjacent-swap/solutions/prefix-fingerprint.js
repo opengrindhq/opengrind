@@ -2,7 +2,7 @@ const MOD1 = 67108859;
 const MOD2 = 33554393;
 const BASE = 131;
 
-function prefixHash(text, mod) {
+function prefixNumbers(text, mod) {
     const h = new Array(text.length + 1).fill(0);
     for (let i = 0; i < text.length; i++) {
         h[i + 1] = (h[i] * BASE + text.charCodeAt(i)) % mod;
@@ -10,31 +10,43 @@ function prefixHash(text, mod) {
     return h;
 }
 
-function getHash(h, pw, mod, l, r) {
+// The number of the letters from l up to, not including, r.
+function cut(h, pw, mod, l, r) {
     return (((h[r] - h[l] * pw[r - l]) % mod) + mod) % mod;
 }
 
 function countMatches(s, u) {
     const n = s.length, m = u.length;
     const pw1 = new Array(n + 1).fill(1), pw2 = new Array(n + 1).fill(1);
-    for (let i = 0; i < n; i++) {
-        pw1[i + 1] = pw1[i] * BASE % MOD1;
-        pw2[i + 1] = pw2[i] * BASE % MOD2;
+    for (let j = 0; j < n; j++) {
+        pw1[j + 1] = pw1[j] * BASE % MOD1;
+        pw2[j + 1] = pw2[j] * BASE % MOD2;
     }
-    const hs1 = prefixHash(s, MOD1), hs2 = prefixHash(s, MOD2);
-    const hu1 = prefixHash(u, MOD1), hu2 = prefixHash(u, MOD2);
-    const targets = new Set();
-    targets.add(getHash(hu1, pw1, MOD1, 0, m) * MOD2 + getHash(hu2, pw2, MOD2, 0, m));
+    const hs1 = prefixNumbers(s, MOD1), hs2 = prefixNumbers(s, MOD2);
+    const hu1 = prefixNumbers(u, MOD1), hu2 = prefixNumbers(u, MOD2);
+
+    // The two numbers of u itself, then of u with positions k and k + 1 swapped.
+    const first = [hu1[m]], second = [hu2[m]];
+    const targets = new Set([first[0] * MOD2 + second[0]]);
     for (let k = 0; k + 1 < m; k++) {
-        const a = u.charCodeAt(k + 1), b = u.charCodeAt(k);
-        const t1 = (getHash(hu1, pw1, MOD1, 0, k) * pw1[m - k] + (a * BASE + b) * pw1[m - k - 2] + getHash(hu1, pw1, MOD1, k + 2, m)) % MOD1;
-        const t2 = (getHash(hu2, pw2, MOD2, 0, k) * pw2[m - k] + (a * BASE + b) * pw2[m - k - 2] + getHash(hu2, pw2, MOD2, k + 2, m)) % MOD2;
-        targets.add(t1 * MOD2 + t2);
+        const swapped = u.charCodeAt(k + 1) * BASE + u.charCodeAt(k);
+        const before = cut(hu1, pw1, MOD1, 0, k) * pw1[m - k];
+        const pair = swapped * pw1[m - k - 2];
+        const after = cut(hu1, pw1, MOD1, k + 2, m);
+        first.push((before + pair + after) % MOD1);
+
+        const before2 = cut(hu2, pw2, MOD2, 0, k) * pw2[m - k];
+        const pair2 = swapped * pw2[m - k - 2];
+        const after2 = cut(hu2, pw2, MOD2, k + 2, m);
+        second.push((before2 + pair2 + after2) % MOD2);
+        targets.add(first[k + 1] * MOD2 + second[k + 1]);
     }
+
     let count = 0;
     for (let i = 0; i + m <= n; i++) {
-        const key = getHash(hs1, pw1, MOD1, i, i + m) * MOD2 + getHash(hs2, pw2, MOD2, i, i + m);
-        if (targets.has(key)) count++;
+        const window1 = cut(hs1, pw1, MOD1, i, i + m);
+        const window2 = cut(hs2, pw2, MOD2, i, i + m);
+        if (targets.has(window1 * MOD2 + window2)) count++;
     }
     return count;
 }
