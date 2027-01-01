@@ -20,7 +20,7 @@ Look again at the rounds on the whole list. We keep only the last number, but th
 
 Every number on the way is the score of the piece it came from. Just before the last round, two numbers are left. One is the score of the list without its last number. The other is the score without its first. So:
 
-`score of lo to hi = score of lo to hi − 1, XOR, score of lo + 1 to hi`
+`score(lo, hi) = score(lo, hi − 1) XOR score(lo + 1, hi)`
 
 One XOR gives each score, if both shorter ranges are scored first. So start at the last position and work back. Each row of the grid below needs only its own earlier cells and the row under it.
 

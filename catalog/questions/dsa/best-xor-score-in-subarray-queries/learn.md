@@ -21,9 +21,9 @@ Just before the last round, two numbers are left: the score without the last num
 
 - **Scoring only the whole range.** Ask whether a shorter piece could score higher. Let them run `whole-range-trap`.
 - **Forgetting the pieces that start later.** Ask what happens to the best from the row below. Let them run `example-1`.
-- **Looking only at the piece that ends at `hi`.** The best that starts at `lo` may end earlier, so it needs a running maximum. Let them run `whole-range-trap`.
+- **Looking only at the piece that ends at the last position.** The best that starts at the first one may end earlier, so it needs a running maximum. Let them run `whole-range-trap`.
 - **Taking the XOR of all the numbers as the score.** Ask how often the middle number is used in the rounds on three numbers. Let them run `example-1`.
-- **Answers in the wrong order.** Grouping the queries by `lo` changes the order they are met in. Let them run `example-2`.
+- **Answers in the wrong order.** Grouping the queries by first position changes the order they are met in. Let them run `example-2`.
 
 ## Prerequisites
 
