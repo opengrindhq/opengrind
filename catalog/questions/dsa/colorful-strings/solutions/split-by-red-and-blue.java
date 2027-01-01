@@ -1,5 +1,6 @@
 class Solution {
     public long countStrings(int n, int r, int b, int g) {
+        // c[i][j]: ways to choose j places out of i.
         long[][] c = new long[n + 1][n + 1];
         for (int i = 0; i <= n; i++) {
             c[i][0] = 1;
@@ -9,8 +10,12 @@ class Solution {
         }
         long total = 0;
         for (int red = r; red <= n - b - g; red++) {
+            long placeRed = c[n][red]; // ways to choose the places for R
             for (int blue = b; blue <= n - red - g; blue++) {
-                total += c[n][red] * c[n - red][blue];
+                int green = n - red - blue; // G takes every place still open
+                long placeBlue = c[blue + green][blue]; // ways to choose B's places from those left
+                long orders = placeRed * placeBlue;
+                total += orders;
             }
         }
         return total;
