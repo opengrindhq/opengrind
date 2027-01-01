@@ -3,18 +3,18 @@
  * @return {number}
  */
 function numberOfSpecialChars(word) {
-    const lower = new Set();
-    const upper = new Set();
+    const lowers = new Set();
+    const uppers = new Set();
     for (const c of word) {
         if (c === c.toLowerCase()) {
-            lower.add(c);
+            lowers.add(c);
         } else {
-            upper.add(c.toLowerCase());
+            uppers.add(c.toLowerCase());
         }
     }
     let count = 0;
-    for (const c of lower) {
-        if (upper.has(c)) count++;
+    for (const c of lowers) {
+        if (uppers.has(c)) count++;
     }
     return count;
 }
