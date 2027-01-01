@@ -22,9 +22,9 @@ Growing the array one value at a time, and keeping a count for each number of eq
 
 ## Traps
 
-- **Leaving out the first value.** It has no value before it, so it takes all `m` values. Ask how many values position 1 can take. Let them run `all-changes`, which gives 32 in place of 96.
-- **Giving a change all `m` values.** Then a position that should change can still copy. Ask what the value before it rules out. Let them run `example-1`.
-- **Choosing from `n` positions.** The first one can't copy. Ask how many pairs an array of `n` values has. Let them run `example-1`.
+- **Leaving out the first value.** It has no value before it, so it takes any value at all. Ask how many values position 1 can take. Let them run `all-changes`, which gives 32 in place of 96.
+- **Giving a change every value.** Then a position that must change can still copy. Ask what the value before it rules out. Let them run `example-1`.
+- **Choosing from all the positions.** The first one can't copy. Ask how many pairs an array of 4 values has. Let them run `example-1`.
 - **Dividing remainders with integer division.** Small inputs hide it, because nothing has passed the modulus yet. Let them run `random-large`.
 
 ## Prerequisites
