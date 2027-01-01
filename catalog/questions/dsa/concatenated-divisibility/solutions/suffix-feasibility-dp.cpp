@@ -34,10 +34,11 @@ public:
         while (mask != full) {
             for (int j : order) {
                 if (mask >> j & 1) continue;
+                int after = mask | 1 << j;
                 int nr = (rem * pw[j] + nums[j]) % k;
-                if (good[mask | 1 << j][nr]) {
+                if (good[after][nr]) {
                     out.push_back(nums[j]);
-                    mask |= 1 << j;
+                    mask = after;
                     rem = nr;
                     break;
                 }
