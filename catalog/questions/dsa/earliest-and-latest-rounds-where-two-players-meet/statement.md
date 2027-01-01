@@ -1,10 +1,16 @@
-`n` players stand in a row, numbered 1 to `n` from front to back. A round works like this. The player at position `i` from the front plays the player at position `i` from the back, and the winner goes on to the next round. If the row has an odd number of players, the player in the middle goes on without a game.
+`n` players stand in a row, numbered 1 to `n` from front to back. They play a knockout in rounds.
 
-The players who go on keep their original order in the next row.
+In each round, the player `i` places from the front plays the player `i` places from the back. The winner goes on to the next round, and the loser is out. If the row has an odd number of players, the one in the middle goes on without a game.
 
-Two players, `first_player` and `second_player`, win every game they play, except against each other. When two other players meet, either one can win.
+The players who go on line up again in their original order.
 
-Return a list of two numbers: the earliest round and the latest round in which `first_player` and `second_player` play each other. Rounds are numbered from 1.
+Two players, `first_player` and `second_player`, win every game against anyone else. When two other players meet, either one can win.
+
+The picture below shows the first round for 7 players, with players 2 and 4 chosen.
+
+<figure data-figure="question"></figure>
+
+Return a list of two numbers: the earliest and the latest round in which `first_player` and `second_player` can play each other. Rounds are numbered from 1.
 
 ## Constraints
 
