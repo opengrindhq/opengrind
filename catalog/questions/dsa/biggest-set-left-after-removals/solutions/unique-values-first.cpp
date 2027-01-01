@@ -13,9 +13,14 @@ public:
         for (int v : firstValues) {
             if (secondValues.count(v)) shared++;
         }
-        int onlyFirst = min((int)firstValues.size() - shared, half);
-        int onlySecond = min((int)secondValues.size() - shared, half);
-        int spare = (half - onlyFirst) + (half - onlySecond);
-        return onlyFirst + onlySecond + min(shared, spare);
+        int ownFirst = (int)firstValues.size() - shared;
+        int ownSecond = (int)secondValues.size() - shared;
+        // A value only one list has can be kept nowhere else, so these fill the places first.
+        int keptFirst = min(ownFirst, half);
+        int keptSecond = min(ownSecond, half);
+        // A shared value can use a leftover place in either list.
+        int spare = (half - keptFirst) + (half - keptSecond);
+        int keptShared = min(shared, spare);
+        return keptFirst + keptSecond + keptShared;
     }
 };
