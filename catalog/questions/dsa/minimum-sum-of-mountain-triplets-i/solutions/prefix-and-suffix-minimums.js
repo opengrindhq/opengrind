@@ -8,9 +8,9 @@ function minimumSum(nums) {
     const before = new Array(n);
     const after = new Array(n);
     let smallest = noValue;
-    for (let j = 0; j < n; j++) {
-        before[j] = smallest;
-        smallest = Math.min(smallest, nums[j]);
+    for (let i = 0; i < n; i++) {
+        before[i] = smallest;
+        smallest = Math.min(smallest, nums[i]);
     }
     smallest = noValue;
     for (let j = n - 1; j >= 0; j--) {
@@ -18,9 +18,9 @@ function minimumSum(nums) {
         smallest = Math.min(smallest, nums[j]);
     }
     let answer = -1;
-    for (let j = 0; j < n; j++) {
-        if (before[j] < nums[j] && after[j] < nums[j]) {
-            const total = before[j] + nums[j] + after[j];
+    for (let middle = 0; middle < n; middle++) {
+        if (before[middle] < nums[middle] && after[middle] < nums[middle]) {
+            const total = before[middle] + nums[middle] + after[middle];
             if (answer === -1 || total < answer) answer = total;
         }
     }
