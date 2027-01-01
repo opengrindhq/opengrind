@@ -4,7 +4,7 @@ Every place asks for the largest or the smallest value left. Each value we place
 
 The simplest way follows the words of the question. Keep a list of the values not placed yet. Look through all of them for the largest, take it out, and add it to the answer. Then look through the rest for the smallest. Keep taking turns until nothing is left.
 
-The picture below does this on the second example. Watch the grid: it has one row for each step, and one tinted cell for each value that step looked at.
+The picture below does this on the second example. Watch the grid: it has one row for each place we fill, and one tinted cell for each value we looked at.
 
 <figure data-figure="search-each"></figure>
 
