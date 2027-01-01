@@ -4,36 +4,39 @@ using namespace std;
 class Solution {
 public:
     int countDistinctDigitNumbers(int n) {
-        auto arrangements = [](int available, int places) {
-            long long ways = 1;
-            for (int step = 0; step < places; step++) {
-                if (available - step <= 0) return 0LL;
-                ways *= available - step;
-            }
-            return ways;
-        };
         string digits = to_string(n);
         int length = digits.size();
-        long long total = 0;
+        int shorter = 0;
         for (int size = 1; size < length; size++) {
-            total += 9 * arrangements(9, size - 1);
+            int group = 9 * arrangements(9, size - 1);
+            shorter += group;
         }
+        int total = shorter;
         bool used[10] = {false};
-        int usedCount = 0;
         for (int pos = 0; pos < length; pos++) {
             int current = digits[pos] - '0';
             int low = pos == 0 ? 1 : 0;
+            int choices = 0;
             for (int digit = low; digit < current; digit++) {
-                if (!used[digit]) {
-                    total += arrangements(10 - usedCount - 1, length - pos - 1);
-                }
+                if (!used[digit]) choices++;
             }
-            if (used[current]) {
-                return (int)total;
-            }
+            int places = length - pos - 1;
+            int ways = arrangements(9 - pos, places);
+            int block = choices * ways;
+            total += block;
+            if (used[current]) return total;
             used[current] = true;
-            usedCount++;
         }
-        return (int)total + 1;
+        return total + 1;
+    }
+
+private:
+    int arrangements(int unused, int places) {
+        int ways = 1;
+        for (int step = 0; step < places; step++) {
+            if (unused - step <= 0) return 0;
+            ways *= unused - step;
+        }
+        return ways;
     }
 };
