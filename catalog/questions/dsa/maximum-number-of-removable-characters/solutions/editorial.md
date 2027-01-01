@@ -22,9 +22,9 @@ One check reads up to `n` letters, where `n` is the length of `s`. With `m` list
 
 The slow version learns very little from each check. It rules out one count and moves to the next.
 
-But look at what a failed check really says. Deleting 5 removes the same letters as deleting 4, and one more. If `p` can't be found after deleting 4, taking away more letters won't bring it back. So every count from 4 up fails.
+But look at what a failed check really says. A count of 5 deletes the same letters as a count of 4, and one more. If `p` can't be found at 4, taking away more letters won't bring it back. So every count from 4 up fails.
 
-It works the other way too. If `p` is found after deleting 2, putting a letter back leaves that match in place. So every count below 2 works.
+It works the other way too. If `p` is found at a count of 2, putting a letter back leaves that match in place. So every count below 2 works.
 
 The counts that work therefore sit together at the bottom, and the counts that fail sit above them. We want the last one that works. Check the count in the middle, and one side is settled at once. Halving the range this way is called binary search.
 
