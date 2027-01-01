@@ -6,7 +6,7 @@ Start with what is certain. Node `S` is at distance 0. Every node at distance 1 
 
 So work in rounds. Each round reads the whole list of edges. When one end is at distance `d` and the other has no distance yet, the other end gets `d + 1`. After `T` rounds, count the nodes at distance `T`.
 
-The picture below runs this on the third example. Watch the columns under the graph: every round reads all seven edges, and the grey ones told us nothing new.
+The picture below runs this on the third example. Watch the columns of the edge table: every round reads all seven edges, and the grey ones told us nothing new.
 
 <figure data-figure="rounds"></figure>
 
