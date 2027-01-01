@@ -1,8 +1,10 @@
-Each test case gives an uppercase letter from `A` to `Z`, the first letter of a name, and three marks.
+Each test case is the first letter of a name and three marks. `initials[i]` is the letter and `marks[i]` is its row of three marks.
 
-For each test case, return a string made of that letter, one space, and the whole part of the average of the three marks: the sum divided by 3, with any fraction dropped. Return the strings in the same order as the test cases.
+For each test case, find the average of the three marks and keep only its whole part. Any fraction is dropped, never rounded up.
 
-The function takes `initials`, one letter per test case, and `marks`, one row of three values per test case.
+<figure data-figure="question"></figure>
+
+Return a list with one string for each test case, in the same order. Each string is the letter, one space, and the whole part of the average.
 
 ## Constraints
 
