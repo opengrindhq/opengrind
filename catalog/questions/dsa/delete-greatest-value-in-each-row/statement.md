@@ -1,6 +1,12 @@
-You are given an `m` by `n` grid of positive whole numbers. Play rounds until the grid is empty. In each round, take one largest value out of every row. If a row holds several copies of its largest value, any one of them can go. The largest of the values taken out in a round is that round's score. Every row loses one value per round, so the grid loses one column per round.
+You are given an `m` by `n` grid of positive whole numbers. Play rounds until the grid is empty.
+
+In each round, take the largest value left out of every row. If a row holds several copies of it, take just one of them. The round's score is the largest of the values taken out in that round.
 
 Return the sum of the scores of all the rounds.
+
+The picture shows the grid of the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
