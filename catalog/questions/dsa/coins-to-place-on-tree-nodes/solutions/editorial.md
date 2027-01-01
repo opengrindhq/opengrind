@@ -37,7 +37,7 @@ Each node also adds up its subtree size. With that and the kept costs, every ans
 
 Take a node that was left behind. Its subtree has two nodes that cost no more and three others that cost no less. All five are in every subtree above it too. So it can always be swapped for one of them, and no best triple needs it.
 
-Keep nodes, not only costs. In a subtree of two or three nodes, the same node is among the smallest and the largest. Gather them in a set, or the parent counts that node twice. On the first example, that mistake gives node 3 150 coins instead of 0.
+Keep nodes, not only costs. In a subtree of two or three nodes, the same node is among the smallest and the largest. Gather them in a set, or the parent counts that node twice. On the first example, node 3 then gets 150 coins instead of 0.
 
 The two smallest must be handed up as well. Hand up only the three largest, and on the chain with costs 1, 5, -4, -6 and 2, node 0 gets just 10 coins instead of 120.
 

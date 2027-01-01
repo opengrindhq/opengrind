@@ -47,18 +47,18 @@ class Solution {
             top[v] = new ArrayList<>(ranked.subList(Math.max(0, ranked.size() - 3), ranked.size()));
         }
         long[] coins = new long[n];
-        for (int v = 0; v < n; v++) {
-            if (size[v] < 3) {
-                coins[v] = 1;
+        for (int u = 0; u < n; u++) {
+            if (size[u] < 3) {
+                coins[u] = 1;
                 continue;
             }
-            List<Integer> hi = top[v];
-            List<Integer> lo = low[v];
+            List<Integer> hi = top[u];
+            List<Integer> lo = low[u];
             long third = cost[hi.get(0)], second = cost[hi.get(1)], largest = cost[hi.get(2)];
             long smallest = cost[lo.get(0)], nextSmallest = cost[lo.get(1)];
             long productTop = largest * second * third;
             long productMixed = largest * smallest * nextSmallest;
-            coins[v] = Math.max(0, Math.max(productTop, productMixed));
+            coins[u] = Math.max(0, Math.max(productTop, productMixed));
         }
         return coins;
     }

@@ -23,8 +23,8 @@ public:
             }
         }
         vector<long long> coins;
-        for (int v = 0; v < n; v++) {
-            vector<int> subtree = {v};
+        for (int u = 0; u < n; u++) {
+            vector<int> subtree = {u};
             // The list grows as it is read, until nothing is left below.
             for (size_t at = 0; at < subtree.size(); at++) {
                 int x = subtree[at];

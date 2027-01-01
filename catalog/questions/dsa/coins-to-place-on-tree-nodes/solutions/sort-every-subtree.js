@@ -16,8 +16,8 @@ function placedCoins(edges, cost) {
         }
     }
     const coins = [];
-    for (let v = 0; v < n; v++) {
-        const subtree = [v];
+    for (let u = 0; u < n; u++) {
+        const subtree = [u];
         // The list grows as it is read, until nothing is left below.
         for (let at = 0; at < subtree.length; at++) {
             for (const w of children[subtree[at]]) subtree.push(w);

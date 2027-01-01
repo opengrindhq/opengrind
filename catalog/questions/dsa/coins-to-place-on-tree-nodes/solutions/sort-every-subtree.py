@@ -13,8 +13,8 @@ def placed_coins(edges: list[list[int]], cost: list[int]) -> list[int]:
             children[w].remove(v)
         todo.extend(children[v])
     coins = []
-    for v in range(n):
-        subtree = [v]
+    for u in range(n):
+        subtree = [u]
         for x in subtree:  # the list grows as it is read, until nothing is left below
             subtree.extend(children[x])
         ranked = sorted(subtree, key=lambda x: cost[x])

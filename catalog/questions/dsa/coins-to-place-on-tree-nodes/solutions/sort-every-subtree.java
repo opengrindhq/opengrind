@@ -19,9 +19,9 @@ class Solution {
             }
         }
         long[] coins = new long[n];
-        for (int v = 0; v < n; v++) {
+        for (int u = 0; u < n; u++) {
             List<Integer> subtree = new ArrayList<>();
-            subtree.add(v);
+            subtree.add(u);
             // The list grows as it is read, until nothing is left below.
             for (int at = 0; at < subtree.size(); at++) {
                 subtree.addAll(children.get(subtree.get(at)));
@@ -40,7 +40,7 @@ class Solution {
                 List<Integer> triple = productTop >= productMixed ? top : List.of(low.get(0), low.get(1), top.get(2));
                 best = Math.max(0, (long) cost[triple.get(0)] * cost[triple.get(1)] * cost[triple.get(2)]);
             }
-            coins[v] = best;
+            coins[u] = best;
         }
         return coins;
     }

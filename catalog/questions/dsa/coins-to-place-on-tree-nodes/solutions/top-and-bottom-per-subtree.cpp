@@ -46,15 +46,15 @@ public:
             top[v].assign(ranked.end() - min(3, m), ranked.end());
         }
         vector<long long> coins(n, 1);
-        for (int v = 0; v < n; v++) {
-            if (subtreeSize[v] < 3) continue;
-            vector<int>& hi = top[v];
-            vector<int>& lo = low[v];
+        for (int u = 0; u < n; u++) {
+            if (subtreeSize[u] < 3) continue;
+            vector<int>& hi = top[u];
+            vector<int>& lo = low[u];
             long long third = cost[hi[0]], second = cost[hi[1]], largest = cost[hi[2]];
             long long smallest = cost[lo[0]], nextSmallest = cost[lo[1]];
             long long productTop = largest * second * third;
             long long productMixed = largest * smallest * nextSmallest;
-            coins[v] = max(0LL, max(productTop, productMixed));
+            coins[u] = max(0LL, max(productTop, productMixed));
         }
         return coins;
     }
