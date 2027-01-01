@@ -2,22 +2,25 @@ from math import gcd
 
 
 def find_kth_smallest(coins: list[int], k: int) -> int:
-    # Each subset of coins gives one term: its lowest common multiple, with the sign inclusion-exclusion
-    # gives it (plus for an odd number of coins, minus for an even number).
+    # One term for each group of coins: its least common multiple, and whether it is added or taken away.
     terms = []
     for coin in coins:
-        terms += [(coin, 1)] + [(t * coin // gcd(t, coin), -sign) for t, sign in terms]
-    high = min(coins) * k
-    # A term whose multiple is above the highest limit never adds anything, so drop it.
-    terms = [(t, sign) for t, sign in terms if t <= high]
+        known = len(terms)
+        terms.append((coin, 1))
+        for i in range(known):
+            lcm, sign = terms[i]
+            terms.append((lcm // gcd(lcm, coin) * coin, -sign))  # one coin more flips the sign
+
+    low, high = 1, min(coins) * k  # the smallest coin alone makes k amounts by here
+    live = [(lcm, sign) for lcm, sign in terms if lcm <= high]  # a larger one never fits
 
     def count(limit: int) -> int:
-        return sum(sign * (limit // t) for t, sign in terms)
+        return sum(sign * (limit // lcm) for lcm, sign in live)
 
-    low = 1
     while low < high:
         mid = (low + high) // 2
-        if count(mid) >= k:
+        reached = count(mid)
+        if reached >= k:
             high = mid
         else:
             low = mid + 1

@@ -1,25 +1,28 @@
 class Solution {
     public long findKthSmallest(int[] coins, int k) {
-        // Each subset of coins gives its lowest common multiple, signed by inclusion-exclusion.
+        // One term for each group of coins: its least common multiple, and whether it is added or taken away.
         List<long[]> terms = new ArrayList<>();
         for (int coin : coins) {
-            int n = terms.size();
+            int known = terms.size();
             terms.add(new long[]{coin, 1});
-            for (int i = 0; i < n; i++) {
-                long[] t = terms.get(i);
-                terms.add(new long[]{t[0] / gcd(t[0], coin) * coin, -t[1]});
+            for (int i = 0; i < known; i++) {
+                long lcm = terms.get(i)[0], sign = terms.get(i)[1];
+                terms.add(new long[]{lcm / gcd(lcm, coin) * coin, -sign});  // one coin more flips the sign
             }
         }
-        int minCoin = coins[0];
-        for (int coin : coins) minCoin = Math.min(minCoin, coin);
-        long high = (long) minCoin * k;
+
+        // The smallest coin alone makes k amounts by high. A larger multiple never fits.
+        int smallest = coins[0];
+        for (int coin : coins) smallest = Math.min(smallest, coin);
+        long low = 1, high = (long) smallest * k;
         List<long[]> live = new ArrayList<>();
         for (long[] term : terms)
             if (term[0] <= high) live.add(term);
-        long low = 1;
+
         while (low < high) {
             long mid = low + (high - low) / 2;
-            if (count(live, mid) >= k) high = mid;
+            long reached = count(live, mid);
+            if (reached >= k) high = mid;
             else low = mid + 1;
         }
         return low;
