@@ -1,9 +1,10 @@
 def is_isogram(text: str) -> bool:
     seen = set()
-    for ch in text.lower():
-        if not ('a' <= ch <= 'z'):
+    for letter in text:
+        low = letter.lower()
+        if not ('a' <= low <= 'z'):
             continue
-        if ch in seen:
+        if low in seen:
             return False
-        seen.add(ch)
+        seen.add(low)
     return True

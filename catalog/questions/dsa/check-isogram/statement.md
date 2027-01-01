@@ -1,6 +1,10 @@
-Given a string `text`, return `true` if no letter appears more than once in it, ignoring case, and `false` otherwise.
+An isogram is a text in which no letter appears more than once.
 
-`A` and `a` count as the same letter. Characters that are not letters, such as spaces, digits and hyphens, are ignored.
+Given a string `text`, return `true` if it is an isogram and `false` otherwise. `A` and `a` count as the same letter. Only letters count: spaces, digits, hyphens and other symbols are ignored, however often they appear.
+
+<figure data-figure="question"></figure>
+
+A `text` with no letters, such as an empty string, has no repeat, so the answer is `true`.
 
 ## Constraints
 

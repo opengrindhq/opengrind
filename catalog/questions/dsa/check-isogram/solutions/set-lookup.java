@@ -1,10 +1,11 @@
 class Solution {
     public boolean isIsogram(String text) {
         boolean[] seen = new boolean[26];
-        for (char c : text.toLowerCase().toCharArray()) {
-            if (c < 'a' || c > 'z') continue;
-            if (seen[c - 'a']) return false;
-            seen[c - 'a'] = true;
+        for (int i = 0; i < text.length(); i++) {
+            char low = Character.toLowerCase(text.charAt(i));
+            if (low < 'a' || low > 'z') continue;
+            if (seen[low - 'a']) return false;
+            seen[low - 'a'] = true;
         }
         return true;
     }
