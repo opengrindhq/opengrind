@@ -22,9 +22,11 @@ def beautiful_splits(nums: list[int]) -> int:
         run = 0  # matches in a row between nums and nums moved by second
         for first in range(n - second - 1, 0, -1):  # the length of nums1
             last = first + second  # where nums3 starts
-            run = run + 1 if nums[first] == nums[last] else 0
-            first_fits = first <= second and z[first] >= first
-            middle_fits = run >= second
-            if first_fits or middle_fits:  # counted once even when both hold
+            if nums[first] == nums[last]:
+                run += 1
+            else:
+                run = 0
+            # z[first] >= first: nums1 fits. run >= second: nums2 fits. A cut counts once even when both hold.
+            if run >= second or (first <= second and z[first] >= first):
                 count += 1
     return count

@@ -30,10 +30,10 @@ public:
             int run = 0;  // matches in a row between nums and nums moved by second
             for (int first = n - second - 1; first > 0; first--) {  // the length of nums1
                 int last = first + second;  // where nums3 starts
-                run = nums[first] == nums[last] ? run + 1 : 0;
-                bool firstFits = first <= second && z[first] >= first;
-                bool middleFits = run >= second;
-                if (firstFits || middleFits) count++;  // counted once even when both hold
+                if (nums[first] == nums[last]) run++;
+                else run = 0;
+                // z[first] >= first: nums1 fits. run >= second: nums2 fits. A cut counts once even when both hold.
+                if (run >= second || (first <= second && z[first] >= first)) count++;
             }
         }
         return count;

@@ -22,9 +22,9 @@ Both rules ask how far two places in the array go on matching. Against the start
 ## Traps
 
 - **Adding the two rules' counts.** Ask whether one cut can pass both. Let them run `three-ones`, where the sum gives 2 and the answer is 1.
-- **Forgetting that `nums1` must be no longer than `nums2`.** `z` says how far the match goes, and it may run past the end of `nums2`. Let them run `example-1`, which gives 4 instead of 3.
-- **Comparing `nums3` with the start of the array.** The second rule is about the start of `nums2`. Let them run `one-long-match`, which gives 3 instead of 1.
-- **Asking for a run of exactly the length of `nums2`.** A longer run also means it fits. Let them run `repeated-fours`, which gives 5 instead of 6.
+- **Forgetting that nums1 must be no longer than nums2.** z says how far the match goes, and it may run past the end of nums2. Let them run `example-1`, which gives 4 instead of 3.
+- **Comparing nums3 with the start of the array.** The second rule is about the start of nums2. Let them run `one-long-match`, which gives 3 instead of 1.
+- **Asking for a run of exactly the length of nums2.** A longer run also means it fits. Let them run `repeated-fours`, which gives 5 instead of 6.
 
 ## Prerequisites
 

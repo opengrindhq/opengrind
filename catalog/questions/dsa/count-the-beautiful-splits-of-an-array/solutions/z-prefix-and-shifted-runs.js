@@ -28,10 +28,10 @@ function beautifulSplits(nums) {
         let run = 0; // matches in a row between nums and nums moved by second
         for (let first = n - second - 1; first > 0; first--) { // the length of nums1
             const last = first + second; // where nums3 starts
-            run = nums[first] === nums[last] ? run + 1 : 0;
-            const firstFits = first <= second && z[first] >= first;
-            const middleFits = run >= second;
-            if (firstFits || middleFits) count++; // counted once even when both hold
+            if (nums[first] === nums[last]) run++;
+            else run = 0;
+            // z[first] >= first: nums1 fits. run >= second: nums2 fits. A cut counts once even when both hold.
+            if (run >= second || (first <= second && z[first] >= first)) count++;
         }
     }
     return count;
