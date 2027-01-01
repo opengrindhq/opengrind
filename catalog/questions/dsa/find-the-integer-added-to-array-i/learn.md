@@ -23,7 +23,7 @@ Adding the same number to every value keeps their ranking. So the lowest value o
 - **Subtracting the first values.** Ask: "Do the two lists have to line up position by position?" Let them run `reordered-no-shift`.
 - **Subtracting the wrong way round.** That gives the answer with its sign flipped. Let them run `single-pair`, where the answer is negative.
 - **Starting the lowest value at 0.** No value is below 0, so it never changes and the code always returns 0. Let them run `all-equal-up`.
-- **Comparing a shifted list with the second list without sorting both.** The right shift is then thrown away. Let them run `wide-gaps`.
+- **Comparing a shifted list with the second list without sorting both.** The right shift is then thrown away. Let them run `unsorted-down`.
 
 ## Prerequisites
 
