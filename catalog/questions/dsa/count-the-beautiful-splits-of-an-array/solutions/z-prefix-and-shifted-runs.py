@@ -2,26 +2,29 @@ def beautiful_splits(nums: list[int]) -> int:
     n = len(nums)
     if n < 3:
         return 0
-    # z[i]: length of the common prefix of nums and nums[i:]
+    # z[i]: how many elements from position i on match the start of nums
     z = [0] * n
     z[0] = n
-    left, right = 0, 0
+    left = right = 0  # the box: the match found so far that reaches furthest right
     for i in range(1, n):
+        known = 0
         if i < right:
-            z[i] = min(right - i, z[i - left])
+            twin = i - left  # the same place at the start of nums
+            room = right - i  # elements left in the box
+            known = min(room, z[twin])
+        z[i] = known
         while i + z[i] < n and nums[z[i]] == nums[i + z[i]]:
             z[i] += 1
         if i + z[i] > right:
             left, right = i, i + z[i]
-    # first_kind[a]: the first a elements are a prefix of the rest (the rule for nums1 needs a <= the middle length)
-    first_kind = [z[a] >= a for a in range(n)]
     count = 0
-    # d is the length of nums2. run counts how many positions in a row the array matches its copy shifted by d.
-    for d in range(1, n - 1):
-        run = 0
-        for a in range(n - d - 1, 0, -1):
-            run = run + 1 if nums[a] == nums[a + d] else 0
-            # Counted once even when both rules hold.
-            if run >= d or (first_kind[a] and d >= a):
+    for second in range(1, n - 1):  # the length of nums2
+        run = 0  # matches in a row between nums and nums moved by second
+        for first in range(n - second - 1, 0, -1):  # the length of nums1
+            last = first + second  # where nums3 starts
+            run = run + 1 if nums[first] == nums[last] else 0
+            first_fits = first <= second and z[first] >= first
+            middle_fits = run >= second
+            if first_fits or middle_fits:  # counted once even when both hold
                 count += 1
     return count
