@@ -23,9 +23,9 @@ A move can't lose the last 1, and it can't make a 1 out of 0s. A 1 that stays pu
 ## Traps
 
 - **Forgetting equal strings.** Ask: "How many moves do two equal strings need?" Let them run `all-zero-trap`.
-- **Checking only `s` for a 1.** Ask whether a move can ever remove the last 1. Let them run `ones-to-zeros`.
-- **Checking only `target` for a 1.** Ask what a move does to two 0s. Let them run `lone-one-target`.
-- **Making the keeper `j`.** In the version that makes the moves, XOR can then clear the keeper. Let them run `flip-pair`.
+- **Checking only the first string for a 1.** Ask whether a move can ever remove the last 1. Let them run `ones-to-zeros`.
+- **Checking only the target for a 1.** Ask what a move does to two 0s. Let them run `lone-one-target`.
+- **Making the keeper the XOR side of the move.** In the version that makes the moves, XOR can then clear the keeper. Let them run `flip-pair`.
 
 ## Prerequisites
 
