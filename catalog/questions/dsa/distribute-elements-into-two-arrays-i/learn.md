@@ -20,9 +20,9 @@ Each placement looks only at the last element of each list, and adds only at an 
 
 ## Traps
 
-- **Comparing the opening numbers every time.** Ask: "After 30 joins `first`, what is its last element?" Let them run `falling-run`.
-- **Comparing the new number with an end.** The rule compares the two ends with each other. Let them run `example-2`: 9 is larger than 7 and still joins `first`.
-- **Taking turns.** The lists don't alternate. Let them run `rising-run`, where every number after the first goes to `second`.
+- **Comparing the opening numbers every time.** Ask: "After 30 joins first, what is its last element?" Let them run `falling-run`.
+- **Comparing the new number with an end.** The rule compares the two ends with each other. Let them run `example-2`: 9 is larger than 7 and still joins first.
+- **Taking turns.** The lists don't alternate. Let them run `rising-run`, where every number after the first goes to second.
 - **Comparing the largest of each list.** The last element is not always the largest. Let them run `falling-run`.
 - **Leaving the split where it was after an insert.** This breaks the one-list version. Let them run `zigzag`.
 

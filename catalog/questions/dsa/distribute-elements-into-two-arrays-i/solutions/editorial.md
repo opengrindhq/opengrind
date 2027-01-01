@@ -26,7 +26,7 @@ The picture below runs it on the same example. Each step marks the two ends it c
 
 <figure data-figure="two-lists"></figure>
 
-The new number takes no part in its own comparison. 2 joins `second` because 4 is not larger than 6. The 2 matters only at the next step, when it is the end of `second`. Then 4 is larger than 2, so 8 goes to `first`.
+The new number takes no part in its own comparison. The 2 joins `second` because 4 is not larger than 6. The 2 matters only at the next step, when it is the end of `second`. Then 4 is larger than 2, so 8 goes to `first`.
 
 ### Why it is correct
 
