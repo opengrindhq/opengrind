@@ -50,7 +50,7 @@ Repeat until no words are left, and one circle uses them all. A route like this,
 
 ### Details that matter
 
-- Check only the letters that some word starts or ends with. The other letters are groups of their own, and would make every answer false.
+- Check only the letters that some word starts or ends with. Each other letter is a group of its own, so counting it turns a true answer false.
 - A word such as `aa` adds a start and an end to the same letter, so it never upsets the counts. It still has to be in the same group as the rest.
 
 ### Cost
