@@ -1,12 +1,15 @@
 class Solution {
     public int countBinaryStrings(int n) {
         final long MOD = 1_000_000_007L;
-        long endZero = 1, endOne = 1;
-        for (int i = 1; i < n; i++) {
-            long nextZero = (endZero + endOne) % MOD;
-            endOne = endZero;
-            endZero = nextZero;
+        // Counts for length 1: the strings 0 and 1.
+        long endingZero = 1, endingOne = 1;
+        for (int length = 2; length <= n; length++) {
+            long newZero = (endingZero + endingOne) % MOD;
+            long newOne = endingZero;
+            endingZero = newZero;
+            endingOne = newOne;
         }
-        return (int) ((endZero + endOne) % MOD);
+        long total = (endingZero + endingOne) % MOD;
+        return (int) total;
     }
 }
