@@ -1,42 +1,55 @@
 class Solution {
     public long[] countPairsByDistance(int n, int x, int y) {
         int a = Math.min(x, y), b = Math.max(x, y);
-        long[] result = new long[n];
+        long[] answer = new long[n];
         if (a == b) {
-            for (int k = 1; k <= n; k++) result[k - 1] = 2L * (n - k);
-            return result;
+            for (int k = 1; k <= n; k++) answer[k - 1] = 2L * (n - k);
+            return answer;
         }
-        int loop = b - a + 1, half = loop / 2;
+        int ring = b - a + 1, left = a - 1, right = n - b;
+        int half = ring / 2;
+        long[] pairs = new long[n + 4];
         long[] around = new long[half + 1];
-        for (int t = 1; t <= half; t++) around[t] = (2 * t < loop) ? 2 : 1;
-        long[] count = new long[n + 4];
-        for (int t = 1; t <= half; t++) count[t] += (2 * t < loop) ? loop : loop / 2;
-        for (int size : new int[] {a - 1, n - b}) {
-            for (int d = 1; d <= size; d++) count[d] += 1;
-            long[] diff = new long[n + 4];
+
+        // Two ring houses. Going once round meets each pair from both of its ends.
+        for (int t = 1; t <= half; t++) {
+            around[t] = 2 * t < ring ? 2 : 1;
+            long found = ring * around[t] / 2;
+            pairs[t] += found;
+        }
+
+        for (int size : new int[] {left, right}) {
+            // The tail's houses with the ring end it hangs from, then with each other.
+            for (int d = 1; d <= size; d++) pairs[d] += 1;
+            for (int d = 1; d < size; d++) pairs[d] += size - d;
+            // The tail's houses with the ring houses t streets round from that end.
+            long[] changes = new long[n + 4];
+            long[] added = new long[n + 4];
             for (int t = 1; t <= half; t++) {
-                diff[t + 1] += around[t];
-                diff[t + size + 1] -= around[t];
+                int first = t + 1, last = t + size;
+                changes[first] += around[t];
+                changes[last + 1] -= around[t];
             }
-            long run = 0;
-            for (int k = 0; k < n + 4; k++) {
-                run += diff[k];
-                count[k] += run;
+            for (int k = 1; k <= n; k++) {
+                added[k] = added[k - 1] + changes[k];
+                pairs[k] += added[k];
             }
-            for (int t = 1; t < size; t++) count[t] += size - t;
         }
-        int aHang = a - 1, bHang = n - b;
-        long[] diff = new long[n + 4];
-        for (int d1 = 1; d1 <= aHang; d1++) {
-            diff[d1 + 2] += 1;
-            diff[d1 + 2 + bHang] -= 1;
+
+        // One house in each tail, with the extra street between them.
+        long[] jumps = new long[n + 4];
+        for (int d = 1; d <= left; d++) {
+            int first = d + 1 + 1, last = d + 1 + right;
+            jumps[first] += 1;
+            jumps[last + 1] -= 1;
         }
-        long run = 0;
-        for (int k = 0; k < n + 4; k++) {
-            run += diff[k];
-            count[k] += run;
+        long[] crossing = new long[n + 4];
+        for (int k = 1; k <= n; k++) {
+            crossing[k] = crossing[k - 1] + jumps[k];
+            pairs[k] += crossing[k];
         }
-        for (int k = 1; k <= n; k++) result[k - 1] = 2 * count[k];
-        return result;
+
+        for (int k = 1; k <= n; k++) answer[k - 1] = 2 * pairs[k];
+        return answer;
     }
 }
