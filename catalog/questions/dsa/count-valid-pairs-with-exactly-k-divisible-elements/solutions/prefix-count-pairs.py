@@ -4,11 +4,11 @@ def count_valid_pairs(arr: list[int], k: int, x: int) -> int:
     for v in arr:
         if v % x == 0:
             pref[v] += 1
-    for v in range(1, top + 1):
-        pref[v] += pref[v - 1]
+    for value in range(1, top + 1):
+        pref[value] += pref[value - 1]
     total = 0
     n = len(arr)
-    for i in range(n):
+    for i in range(n - 1):
         for j in range(i + 1, n):
             lo, hi = arr[i], arr[j]
             if lo <= hi:

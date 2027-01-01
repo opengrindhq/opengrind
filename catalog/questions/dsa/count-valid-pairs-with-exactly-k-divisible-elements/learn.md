@@ -22,7 +22,7 @@ The multiples of `x` from `lo` to `hi` are the ones up to `hi`, minus the ones b
 
 - **Counting between the positions.** Ask whether an element's place in the array matters, or only its value. Let them run `position-window-trap`.
 - **Subtracting the smaller value's own box.** That drops the elements equal to it. Let them run `example-2`, where every interval is 5 to 5.
-- **Skipping the order check.** A pair whose first value is larger is not counted, whatever `k` is. Let them run `decreasing-run`, where `k` is 0 and the answer is 0.
+- **Skipping the order check.** A pair whose first value is larger is not counted, however many multiples it holds. Let them run `decreasing-run`, where k is 0 and the answer is 0.
 - **Marking a value once however often it appears.** Each copy counts. Let them run `all-equal-small`.
 
 ## Prerequisites

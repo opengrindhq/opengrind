@@ -1,7 +1,7 @@
 function countValidPairs(arr, k, x) {
     let total = 0;
     const n = arr.length;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n - 1; i++) {
         for (let j = i + 1; j < n; j++) {
             const lo = arr[i], hi = arr[j];
             if (lo <= hi) {

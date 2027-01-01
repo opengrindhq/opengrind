@@ -24,7 +24,7 @@ To build them, first put each multiple of `x` in the box for its own value. Then
 
 <figure data-figure="running-counts"></figure>
 
-Now go over the pairs again. The next picture shows the same six pairs as before. Watch the two tinted boxes of `pref`: they replace the whole scan.
+Now go over the pairs again. The next picture shows the same six pairs as before. The pair is tinted in `arr`. Watch the two tinted boxes of `pref`: reading them replaces the whole scan.
 
 <figure data-figure="two-reads"></figure>
 

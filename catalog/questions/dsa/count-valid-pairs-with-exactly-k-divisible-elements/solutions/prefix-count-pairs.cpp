@@ -8,10 +8,10 @@ public:
         int top = *max_element(arr.begin(), arr.end());
         vector<int> pref(top + 1, 0);
         for (int v : arr) if (v % x == 0) pref[v]++;
-        for (int v = 1; v <= top; v++) pref[v] += pref[v - 1];
+        for (int value = 1; value <= top; value++) pref[value] += pref[value - 1];
         int total = 0;
         int n = arr.size();
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n - 1; i++) {
             for (int j = i + 1; j < n; j++) {
                 int lo = arr[i], hi = arr[j];
                 if (lo <= hi) {
