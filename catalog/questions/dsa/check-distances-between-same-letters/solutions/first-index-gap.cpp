@@ -10,8 +10,12 @@ public:
             int k = s[i] - 'a';
             if (first[k] == -1) {
                 first[k] = i;
-            } else if (i - first[k] - 1 != distance[k]) {
-                return false;
+            } else {
+                int between = i - first[k] - 1;
+                int asked = distance[k];
+                if (between != asked) {
+                    return false;
+                }
             }
         }
         return true;

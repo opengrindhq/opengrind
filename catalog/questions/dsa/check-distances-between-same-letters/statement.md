@@ -1,6 +1,8 @@
-You get a lowercase string `s` in which every letter appears exactly twice. You also get a list `distance` of 26 numbers. The entry at index 0 belongs to `a`, index 1 to `b`, and so on up to `z` at index 25.
+You get a string `s` in which every letter that appears, appears exactly twice. You also get a list `distance` of 26 integers, one for each letter of the alphabet: index 0 is for `a`, index 1 for `b`, and so on up to index 25 for `z`.
 
-For each letter in `s`, count the letters that sit strictly between its two copies. The string is well-spaced when every one of those counts equals that letter's entry in `distance`. Entries for letters that don't appear in `s` are ignored.
+For each letter in `s`, count the letters strictly between its two copies. The string is well-spaced when every count equals that letter's entry in `distance`. Ignore the entries of letters that don't appear in `s`.
+
+<figure data-figure="question"></figure>
 
 Return `true` if `s` is well-spaced, otherwise return `false`.
 

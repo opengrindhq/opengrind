@@ -4,8 +4,12 @@ function checkDistances(s, distance) {
         const k = s.charCodeAt(i) - 97;
         if (first[k] === -1) {
             first[k] = i;
-        } else if (i - first[k] - 1 !== distance[k]) {
-            return false;
+        } else {
+            const between = i - first[k] - 1;
+            const asked = distance[k];
+            if (between !== asked) {
+                return false;
+            }
         }
     }
     return true;
