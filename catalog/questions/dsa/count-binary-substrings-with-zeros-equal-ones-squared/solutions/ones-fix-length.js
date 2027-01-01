@@ -7,10 +7,9 @@ function countZeroSquareSubstrings(s) {
         prefix[i + 1] = seen;
     }
     let total = 0;
-    for (let k = 1; k <= n; k++) {
+    for (let k = 1; k + k * k <= n; k++) {
         const zeros = k * k;
         const length = k + zeros;
-        if (length > n) break;
         for (let start = 0; start + length <= n; start++) {
             const end = start + length;
             const ones = prefix[end] - prefix[start];

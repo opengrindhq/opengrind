@@ -5,7 +5,8 @@ function countZeroSquareSubstrings(s) {
         let ones = 0;
         for (let end = start; end < n; end++) {
             if (s[end] === '1') ones++;
-            const zeros = (end - start + 1) - ones;
+            const length = end - start + 1;
+            const zeros = length - ones;
             const needed = ones * ones;
             if (zeros === needed) total++;
         }

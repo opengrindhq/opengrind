@@ -2,9 +2,9 @@
 
 A substring that fits can start anywhere and have many different lengths. We don't know which ones to look at.
 
-The simplest way is to look at all of them. Fix a start, then move the end one character at a time and keep count of the ones. Every other character in the substring is a zero. So we know both counts at each step, and can compare the zeros with `ones × ones`.
+The simplest way is to look at all of them. Fix a start, then move the end one character at a time and keep count of the ones. Every other character in the substring is a zero. So we know both counts at every step, and can compare the zeros with `ones × ones`.
 
-The picture below does this on the first example, `1001`. Each step writes one substring's ones and zeros in its cell of the grid. Watch the whole string: its 2 ones need 4 zeros, and it only has 2.
+The picture below does this on the first example, `1001`. Each step writes one substring's length in its cell of the grid, and turns it green when it fits. Watch the whole string: its 2 ones need 4 zeros, and it only has 2.
 
 <figure data-figure="every-substring"></figure>
 
