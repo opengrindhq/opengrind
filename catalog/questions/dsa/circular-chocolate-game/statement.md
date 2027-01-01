@@ -1,8 +1,13 @@
-Some number of stacks of chocolates sit in a circle, numbered 0 to N-1 clockwise, where N is the number of stacks. Stack `i` starts with `stacks[i]` chocolates.
+N stacks of chocolates stand in a circle, numbered 0 to N-1 clockwise. Stack `i` starts with `stacks[i]` chocolates, which may be 0.
 
-A pointer starts at stack 0. Alice moves first, and then the players alternate. On a turn, the player takes exactly one chocolate from the stack under the pointer. After that the pointer moves one stack clockwise, and from stack N-1 it wraps back to stack 0. A player whose turn begins with the pointer on an empty stack loses at once.
+A pointer starts at stack 0. Alice moves first, and then the players alternate. On a turn:
 
-Nobody has any choices: the whole game follows from the starting counts. Return the winner's name, Alice or Bob.
+- If the stack under the pointer is empty, the player whose turn it is loses at once.
+- Otherwise the player takes exactly one chocolate from it, and the pointer moves one stack clockwise. From stack N-1 it goes back to stack 0.
+
+<figure data-figure="question"></figure>
+
+Nobody has any choices, so the starting counts decide the whole game. Return the winner's name, `"Alice"` or `"Bob"`.
 
 ## Constraints
 
