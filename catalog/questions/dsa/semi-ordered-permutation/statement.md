@@ -1,8 +1,10 @@
-You get `nums`, a permutation of the integers from 1 to `n`, where `n` is the length of the list. Each value appears exactly once.
+You get `nums`, a permutation of the integers from 1 to `n`, where `n` is the length of the list. So each value appears exactly once.
 
-In one move you may swap two neighboring entries. Find the fewest moves that leave `1` as the first entry and `n` as the last entry.
+In one move you swap two neighboring entries. You want `1` to be the first entry and `n` to be the last. The entries between them may end up in any order.
 
-Return that number of moves.
+<figure data-figure="question"></figure>
+
+Return the fewest moves that get there. If both are already in place, that is 0.
 
 ## Constraints
 
