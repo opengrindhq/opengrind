@@ -22,7 +22,7 @@ One try per row is then enough. If the `k` largest boxes can't hold the apples, 
 
 So sort the boxes from largest to smallest. Take them in that order, adding up their room, and stop once it reaches the number of apples.
 
-The picture below runs this on the same example. Watch the grid: each step writes one number and crosses out the rest of that row.
+The picture below runs this on the same example. Watch the grid: each box taken writes one number and crosses out the rest of that row.
 
 <figure data-figure="fill"></figure>
 
