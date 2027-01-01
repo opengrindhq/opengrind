@@ -24,7 +24,7 @@ With three or more values, some cut always leaves a piece of exactly two neighbo
 - **Checking only that a first cut exists.** Ask what happens to the part that is left. Let them run `example-2`.
 - **Checking only the pairs at the two ends of the list.** Let them run `middle-pair`.
 - **Adding the first and last values.** They are never side by side in a longer list. Let them run `ends-are-heavy`.
-- **Asking for more than m.** A sum of exactly `m` is enough. Let them run `all-twos-four`.
+- **Asking for more than m.** Reaching the target exactly is enough. Let them run `all-twos-four`.
 - **Forgetting the list of two values.** Ask what its only cut leaves. Let them run `two-values`.
 
 ## Prerequisites
