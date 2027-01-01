@@ -28,7 +28,7 @@ Then walk the string once more. At a letter position, write the next unused lett
 
 ### Why it is correct
 
-Each letter came from one letter position, so `letters` has exactly one for each. It runs out just as the last position is filled. The positions are filled from left to right, so the letters keep their sorted order. A character that isn't a letter is never written over.
+Each letter came from one letter position, so `letters` has exactly one for each. It runs out just as the last letter position is filled. The positions are filled from left to right, so the letters keep their sorted order. A character that isn't a letter is never written over.
 
 Three slips break this:
 
