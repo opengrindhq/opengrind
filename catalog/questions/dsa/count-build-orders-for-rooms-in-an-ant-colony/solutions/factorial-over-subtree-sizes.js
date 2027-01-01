@@ -10,12 +10,13 @@ function waysToBuildRooms(prevRoom) {
   const size = new Array(n).fill(1);
   for (let k = n - 1; k >= 1; k--) {
     const room = order[k];
-    size[prevRoom[room]] += size[room];
+    const above = prevRoom[room];
+    size[above] += size[room];
   }
   let product = 1n;
-  for (const s of size) product = (product * BigInt(s)) % MOD;
+  for (let i = 0; i < n; i++) product = (product * BigInt(size[i])) % MOD;
   let ways = 1n;
-  for (let i = 2; i <= n; i++) ways = (ways * BigInt(i)) % MOD;
+  for (let count = 2; count <= n; count++) ways = (ways * BigInt(count)) % MOD;
   return Number((ways * modPow(product, MOD - 2n, MOD)) % MOD);
 }
 

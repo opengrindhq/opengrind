@@ -8,15 +8,17 @@ def ways_to_build_rooms(prev_room):
     order = [0]
     for room in order:
         order.extend(children[room])
-    # Going backwards, each room's subtree is complete before its own size is added to its parent.
+    # Going backwards, each room's size is complete before it is added to the room above it.
     size = [1] * n
     for room in reversed(order):
         if room:
-            size[prev_room[room]] += size[room]
+            above = prev_room[room]
+            size[above] += size[room]
     product = 1
-    for s in size:
-        product = product * s % MOD
+    for i in range(n):
+        product = product * size[i] % MOD
     ways = 1
-    for i in range(2, n + 1):
-        ways = ways * i % MOD
+    for count in range(2, n + 1):
+        ways = ways * count % MOD
+    # The modulus is prime, so raising to MOD - 2 gives the number that undoes multiplying by product.
     return ways * pow(product, MOD - 2, MOD) % MOD
