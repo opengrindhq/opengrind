@@ -8,9 +8,12 @@ function minOperations(k) {
     while (limit * limit <= k) {
         limit++;
     }
-    for (let copies = 1; copies <= limit; copies++) {
-        const value = Math.ceil(k / copies);  // rounded up, so copies times value reaches k
-        best = Math.min(best, copies + value - 2);
+    for (let count = 1; count <= limit; count++) {
+        const value = Math.ceil(k / count);  // rounded up, so count times value reaches k
+        const adds = value - 1;
+        const copies = count - 1;
+        const cost = adds + copies;
+        best = Math.min(best, cost);
     }
     return best;
 }
