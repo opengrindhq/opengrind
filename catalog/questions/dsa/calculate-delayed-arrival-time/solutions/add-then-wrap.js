@@ -1,3 +1,5 @@
 function findDelayedArrivalTime(arrivalTime, delayedTime) {
-    return (arrivalTime + delayedTime) % 24;
+    const total = arrivalTime + delayedTime;
+    const hour = total % 24;
+    return hour;
 }
