@@ -6,11 +6,13 @@ class Solution {
         int i = 0;
         while (i >= 0 && i < n && !visited[i]) {
             visited[i] = true;
-            if (instructions[i].equals("add")) {
-                score += values[i];
+            String action = instructions[i];
+            int value = values[i];
+            if (action.equals("add")) {
+                score += value;
                 i++;
             } else {
-                i += values[i];
+                i += value;
             }
         }
         return score;

@@ -5,11 +5,13 @@ function calculateScore(instructions, values) {
     let i = 0;
     while (i >= 0 && i < n && !visited[i]) {
         visited[i] = true;
-        if (instructions[i] === "add") {
-            score += values[i];
+        const action = instructions[i];
+        const value = values[i];
+        if (action === "add") {
+            score += value;
             i++;
         } else {
-            i += values[i];
+            i += value;
         }
     }
     return score;
