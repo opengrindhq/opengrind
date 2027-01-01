@@ -10,42 +10,49 @@ public:
     long long countTrapezoids(vector<vector<int>>& points) {
         // Segments grouped by direction, then by the line they sit on.
         map<pair<int, int>, map<long long, long long>> lines;
-        // Segments grouped by midpoint (sum of endpoints), then by direction.
+        // Segments grouped by middle (the ends added up), then by direction.
         map<pair<int, int>, map<pair<int, int>, long long>> mids;
         int n = points.size();
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n - 1; i++) {
+            int x1 = points[i][0], y1 = points[i][1];
             for (int j = i + 1; j < n; j++) {
-                int dx = points[j][0] - points[i][0];
-                int dy = points[j][1] - points[i][1];
-                if (dx < 0 || (dx == 0 && dy < 0)) {
-                    dx = -dx;
-                    dy = -dy;
+                int x2 = points[j][0], y2 = points[j][1];
+                int across = x2 - x1, up = y2 - y1;
+                // Point every segment to the right, or straight up.
+                if (across < 0 || (across == 0 && up < 0)) {
+                    across = -across;
+                    up = -up;
                 }
-                int g = gcd(abs(dx), abs(dy));
-                dx /= g;
-                dy /= g;
-                long long c = (long long)dy * points[i][0] - (long long)dx * points[i][1];
-                pair<int, int> dir = {dx, dy};
-                lines[dir][c]++;
-                mids[{points[i][0] + points[j][0], points[i][1] + points[j][1]}][dir]++;
+                int g = gcd(abs(across), abs(up));
+                pair<int, int> way = {across / g, up / g};
+                // Every point on the line through (x1, y1) with this direction gives the same value here.
+                long long line = (long long)way.second * x1 - (long long)way.first * y1;
+                lines[way][line]++;
+                pair<int, int> mid = {x1 + x2, y1 + y2};
+                mids[mid][way]++;
             }
         }
-        long long total = 0;
-        for (auto& entry : lines) {
-            long long t = 0, same = 0;
-            for (auto& line : entry.second) {
-                t += line.second;
-                same += line.second * line.second;
+        long long counted = 0;
+        // Two segments with one direction on different lines are the parallel sides of a shape.
+        for (auto& [direction, lineCounts] : lines) {
+            long long segments = 0, sameLine = 0;
+            for (auto& [line, k] : lineCounts) {
+                segments += k;
+                sameLine += k * k;
             }
-            total += (t * t - same) / 2;
+            long long pairs = (segments * segments - sameLine) / 2;
+            counted += pairs;
         }
-        for (auto& entry : mids) {
-            long long t = 0, same = 0;
-            for (auto& d : entry.second) {
-                t += d.second;
-                same += d.second * d.second;
+        // Two segments that cross at one middle are a parallelogram's diagonals. It was counted twice.
+        long long total = counted;
+        for (auto& [middle, wayCounts] : mids) {
+            long long crossing = 0, sameWay = 0;
+            for (auto& [way, k] : wayCounts) {
+                crossing += k;
+                sameWay += k * k;
             }
-            total -= (t * t - same) / 2;
+            long long extra = (crossing * crossing - sameWay) / 2;
+            total -= extra;
         }
         return total;
     }
