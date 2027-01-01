@@ -1,14 +1,20 @@
 function countGreatArrays(n, m, k) {
     const MOD = 1000000007n;
     const size = m + 1;
-    const c = Array.from({ length: size + 1 }, () => Array(size + 1).fill(0n));
-    for (let i = 0; i <= size; i++) {
-        c[i][0] = 1n;
-        for (let j = 1; j <= i; j++) {
-            c[i][j] = (c[i - 1][j - 1] + c[i - 1][j]) % MOD;
-        }
+    // Pascal's triangle: choose[a][b] is the number of ways to pick b of a places.
+    const choose = Array.from({ length: size }, () => Array(size).fill(0n));
+    for (let a = 0; a < size; a++) {
+        choose[a][0] = 1n;
+        for (let b = 1; b <= a; b++) choose[a][b] = choose[a - 1][b - 1] + choose[a - 1][b];
     }
-    const binom = (a, b) => (b < 0 || b > a ? 0n : c[a][b]);
+    // paths[r][q]: ways to go from one given value with r ones to any value with q ones, `jump` places away.
+    // For a jump of 1 these are its partners: share k ones, and put the other q - k where it has a 0.
+    let paths = Array.from({ length: size }, () => Array(size).fill(0n));
+    for (let r = 0; r < size; r++)
+        for (let q = k; q < size; q++)
+            paths[r][q] = choose[r][k] * choose[m - r][q - k] % MOD;
+    const values = choose[m]; // how many values have r ones
+
     const matMul = (a, b) => {
         const res = Array.from({ length: size }, () => Array(size).fill(0n));
         for (let i = 0; i < size; i++)
@@ -20,26 +26,27 @@ function countGreatArrays(n, m, k) {
     const matVec = (a, v) => {
         const out = [];
         for (let i = 0; i < size; i++) {
-            let s = 0n;
-            for (let j = 0; j < size; j++) s = (s + a[i][j] * v[j]) % MOD;
-            out.push(s);
+            let sum = 0n;
+            for (let j = 0; j < size; j++) sum = (sum + a[i][j] * v[j]) % MOD;
+            out.push(sum);
         }
         return out;
     };
-    let base = [];
-    for (let r = 0; r < size; r++) {
-        const row = [];
-        for (let q = 0; q < size; q++) row.push(binom(r, k) * binom(m - r, q - k) % MOD);
-        base.push(row);
+
+    let ways = Array(size).fill(1n); // good arrays of this length that end at one given value with r ones
+    let length = 1;
+    let jump = 1;
+    while (length < n) {
+        const left = n - length;
+        if (left & jump) { // this jump is one of the powers of two that add up to n - 1
+            ways = matVec(paths, ways);
+            length += jump;
+        }
+        paths = matMul(paths, paths);
+        jump *= 2;
     }
-    let ways = Array(size).fill(1n);
-    let steps = n - 1;
-    while (steps > 0) {
-        if (steps % 2 === 1) ways = matVec(base, ways);
-        base = matMul(base, base);
-        steps = Math.floor(steps / 2);
-    }
-    let ans = 0n;
-    for (let p = 0; p < size; p++) ans = (ans + binom(m, p) * ways[p]) % MOD;
-    return Number(ans);
+
+    let answer = 0n;
+    for (let r = 0; r < size; r++) answer += values[r] * ways[r];
+    return Number(answer % MOD);
 }
