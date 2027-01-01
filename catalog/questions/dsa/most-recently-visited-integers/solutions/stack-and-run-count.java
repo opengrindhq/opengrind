@@ -6,7 +6,9 @@ class Solution {
         for (int x : nums) {
             if (x == -1) {
                 dashes++;
-                ans.add(dashes <= seen.size() ? seen.get(seen.size() - dashes) : -1);
+                int place = seen.size() - dashes;  // where the answer sits in seen, if it exists
+                int answer = place >= 0 ? seen.get(place) : -1;
+                ans.add(answer);
             } else {
                 seen.add(x);
                 dashes = 0;

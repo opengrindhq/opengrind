@@ -5,7 +5,9 @@ def last_visited_integers(nums: list[int]) -> list[int]:
     for x in nums:
         if x == -1:
             dashes += 1
-            ans.append(seen[-dashes] if dashes <= len(seen) else -1)
+            place = len(seen) - dashes  # where the answer sits in seen, if it exists
+            answer = seen[place] if place >= 0 else -1
+            ans.append(answer)
         else:
             seen.append(x)
             dashes = 0
