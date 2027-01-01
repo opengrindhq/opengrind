@@ -1,76 +1,83 @@
+#include <array>
 #include <string>
 #include <vector>
 using namespace std;
 
 class Solution {
-    static vector<int> reach(const vector<string>& grid, int rows, int cols, int p, int jump) {
-        static const int dr[4] = {1, -1, 0, 0};
-        static const int dc[4] = {0, 0, 1, -1};
-        int r = p / cols, c = p % cols;
-        vector<int> spots = {p};
+    // The cells where an animal on `start` can end its turn: the same cell, or 1 to `jump` cells along one line.
+    static vector<int> reach(const vector<string>& grid, int start, int jump) {
+        const int dr[4] = {1, -1, 0, 0}, dc[4] = {0, 0, 1, -1};
+        int rows = grid.size(), cols = grid[0].size();
+        vector<int> spots = {start};
         for (int d = 0; d < 4; d++)
             for (int step = 1; step <= jump; step++) {
-                int nr = r + dr[d] * step, nc = c + dc[d] * step;
-                if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || grid[nr][nc] == '#') break;
-                spots.push_back(nr * cols + nc);
+                int r = start / cols + dr[d] * step, c = start % cols + dc[d] * step;
+                if (r < 0 || r >= rows || c < 0 || c >= cols || grid[r][c] == '#') break;
+                spots.push_back(r * cols + c);
             }
         return spots;
     }
 
 public:
     bool canMouseWin(vector<string>& grid, int catJump, int mouseJump) {
-        const int MOUSE = 1, CAT = 2;
-        int rows = grid.size(), cols = grid[0].size();
-        int cells = rows * cols;
-        int mouse = -1, cat = -1, food = -1;
+        const int UNDECIDED = 0, MOUSE_WINS = 1, CAT_WINS = 2;
+        // The cell at row r, column c gets the number r * cols + c.
+        int cols = grid[0].size(), cells = grid.size() * cols;
+        int food = -1, mouseStart = -1, catStart = -1;
         vector<int> openCells;
-        for (int r = 0; r < rows; r++)
-            for (int c = 0; c < cols; c++) {
-                char ch = grid[r][c];
-                if (ch == '#') continue;
-                int p = r * cols + c;
-                openCells.push_back(p);
-                if (ch == 'M') mouse = p;
-                else if (ch == 'C') cat = p;
-                else if (ch == 'F') food = p;
-            }
         vector<vector<int>> mouseMoves(cells), catMoves(cells);
-        for (int p : openCells) {
-            mouseMoves[p] = reach(grid, rows, cols, p, mouseJump);
-            catMoves[p] = reach(grid, rows, cols, p, catJump);
+        for (int cell = 0; cell < cells; cell++) {
+            char mark = grid[cell / cols][cell % cols];
+            if (mark == '#') continue;
+            if (mark == 'F') food = cell;
+            if (mark == 'M') mouseStart = cell;
+            if (mark == 'C') catStart = cell;
+            openCells.push_back(cell);
+            mouseMoves[cell] = reach(grid, cell, mouseJump);
+            catMoves[cell] = reach(grid, cell, catJump);
         }
-        int size = cells * cells * 2;
-        vector<int> result(size, 0), degree(size, 0), qu;
-        for (int m : openCells)
-            for (int c : openCells)
+
+        // A position is turn, mouse, cat. Turn 0: the mouse moves next; turn 1: the cat moves next.
+        vector<vector<vector<int>>> result(2, vector<vector<int>>(cells, vector<int>(cells, UNDECIDED)));
+        auto movesLeft = result;
+        vector<array<int, 3>> queue;
+        for (int mouse : openCells)
+            for (int cat : openCells)
                 for (int turn = 0; turn < 2; turn++) {
-                    int s = (m * cells + c) * 2 + turn;
-                    if (c == m || c == food) { result[s] = CAT; qu.push_back(s); }
-                    else if (m == food) { result[s] = MOUSE; qu.push_back(s); }
-                    else degree[s] = turn == 0 ? (int)mouseMoves[m].size() : (int)catMoves[c].size();
+                    movesLeft[turn][mouse][cat] = turn == 0 ? mouseMoves[mouse].size() : catMoves[cat].size();
+                    if (cat == mouse || cat == food) result[turn][mouse][cat] = CAT_WINS;
+                    else if (mouse == food) result[turn][mouse][cat] = MOUSE_WINS;
+                    if (result[turn][mouse][cat] != UNDECIDED) queue.push_back({mouse, cat, turn});
                 }
-        for (size_t head = 0; head < qu.size(); head++) {
-            int s = qu[head];
-            int turn = s & 1;
-            int pair = s >> 1;
-            int m = pair / cells, c = pair % cells;
-            int winner = result[s];
+
+        // `queue` grows while this loop walks it: first settled, first looked at.
+        for (size_t head = 0; head < queue.size(); head++) {
+            auto [mouse, cat, turn] = queue[head];
+            int winner = result[turn][mouse][cat];
             if (turn == 1) {
-                for (int m0 : mouseMoves[m]) {
-                    int p = (m0 * cells + c) * 2;
-                    if (result[p]) continue;
-                    if (winner == MOUSE) { result[p] = MOUSE; qu.push_back(p); }
-                    else if (--degree[p] == 0) { result[p] = CAT; qu.push_back(p); }
+                // The mouse has just moved here from `before`, so settle the position it moved from.
+                for (int before : mouseMoves[mouse]) {
+                    if (result[0][before][cat] != UNDECIDED) continue;
+                    movesLeft[0][before][cat]--;
+                    if (winner == MOUSE_WINS || movesLeft[0][before][cat] == 0) {
+                        result[0][before][cat] = winner;
+                        queue.push_back({before, cat, 0});
+                    }
                 }
             } else {
-                for (int c0 : catMoves[c]) {
-                    int p = (m * cells + c0) * 2 + 1;
-                    if (result[p]) continue;
-                    if (winner == CAT) { result[p] = CAT; qu.push_back(p); }
-                    else if (--degree[p] == 0) { result[p] = MOUSE; qu.push_back(p); }
+                // The cat has just moved here from `before`, so settle the position it moved from.
+                for (int before : catMoves[cat]) {
+                    if (result[1][mouse][before] != UNDECIDED) continue;
+                    movesLeft[1][mouse][before]--;
+                    if (winner == CAT_WINS || movesLeft[1][mouse][before] == 0) {
+                        result[1][mouse][before] = winner;
+                        queue.push_back({mouse, before, 1});
+                    }
                 }
             }
         }
-        return result[(mouse * cells + cat) * 2] == MOUSE;
+
+        // A position still undecided is one where the mouse can't force its way to the food, so the cat wins it.
+        return result[0][mouseStart][catStart] == MOUSE_WINS;
     }
 };

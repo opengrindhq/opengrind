@@ -1,100 +1,82 @@
 class Solution {
-    private static final int MOUSE = 1;
-    private static final int CAT = 2;
+    private static final int UNDECIDED = 0, MOUSE_WINS = 1, CAT_WINS = 2;
 
-    private static int[] reach(String[] grid, int rows, int cols, int p, int jump) {
-        int r = p / cols, c = p % cols;
-        int[] dr = {1, -1, 0, 0};
-        int[] dc = {0, 0, 1, -1};
+    // The cells where an animal on `start` can end its turn: the same cell, or 1 to `jump` cells along one line.
+    private static List<Integer> reach(String[] grid, int start, int jump) {
+        int[] dr = {1, -1, 0, 0}, dc = {0, 0, 1, -1};
+        int rows = grid.length, cols = grid[0].length();
         List<Integer> spots = new ArrayList<>();
-        spots.add(p);
+        spots.add(start);
         for (int d = 0; d < 4; d++) {
             for (int step = 1; step <= jump; step++) {
-                int nr = r + dr[d] * step, nc = c + dc[d] * step;
-                if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || grid[nr].charAt(nc) == '#') break;
-                spots.add(nr * cols + nc);
+                int r = start / cols + dr[d] * step, c = start % cols + dc[d] * step;
+                if (r < 0 || r >= rows || c < 0 || c >= cols || grid[r].charAt(c) == '#') break;
+                spots.add(r * cols + c);
             }
         }
-        int[] out = new int[spots.size()];
-        for (int i = 0; i < out.length; i++) out[i] = spots.get(i);
-        return out;
+        return spots;
     }
 
     public boolean canMouseWin(String[] grid, int catJump, int mouseJump) {
-        int rows = grid.length, cols = grid[0].length();
-        int cells = rows * cols;
-        int mouse = -1, cat = -1, food = -1;
-        List<Integer> open = new ArrayList<>();
-        for (int r = 0; r < rows; r++) {
-            for (int c = 0; c < cols; c++) {
-                char ch = grid[r].charAt(c);
-                if (ch == '#') continue;
-                int p = r * cols + c;
-                open.add(p);
-                if (ch == 'M') mouse = p;
-                else if (ch == 'C') cat = p;
-                else if (ch == 'F') food = p;
-            }
+        // The cell at row r, column c gets the number r * cols + c.
+        int cols = grid[0].length(), cells = grid.length * cols;
+        int food = -1, mouseStart = -1, catStart = -1;
+        List<Integer> openCells = new ArrayList<>();
+        List<List<Integer>> mouseMoves = new ArrayList<>(), catMoves = new ArrayList<>();
+        for (int cell = 0; cell < cells; cell++) {
+            char mark = grid[cell / cols].charAt(cell % cols);
+            if (mark == 'F') food = cell;
+            if (mark == 'M') mouseStart = cell;
+            if (mark == 'C') catStart = cell;
+            if (mark != '#') openCells.add(cell);
+            mouseMoves.add(reach(grid, cell, mouseJump));
+            catMoves.add(reach(grid, cell, catJump));
         }
-        int[][] mouseMoves = new int[cells][];
-        int[][] catMoves = new int[cells][];
-        for (int p : open) {
-            mouseMoves[p] = reach(grid, rows, cols, p, mouseJump);
-            catMoves[p] = reach(grid, rows, cols, p, catJump);
-        }
-        int size = cells * cells * 2;
-        int[] result = new int[size];
-        int[] degree = new int[size];
-        int[] queue = new int[size];
-        int tail = 0;
-        for (int m : open) {
-            for (int c : open) {
+
+        // A position is turn, mouse, cat. Turn 0: the mouse moves next; turn 1: the cat moves next.
+        int[][][] result = new int[2][cells][cells];
+        int[][][] movesLeft = new int[2][cells][cells];
+        Queue<int[]> queue = new ArrayDeque<>();
+        for (int mouse : openCells) {
+            for (int cat : openCells) {
                 for (int turn = 0; turn < 2; turn++) {
-                    int s = (m * cells + c) * 2 + turn;
-                    if (c == m || c == food) {
-                        result[s] = CAT;
-                        queue[tail++] = s;
-                    } else if (m == food) {
-                        result[s] = MOUSE;
-                        queue[tail++] = s;
-                    } else {
-                        degree[s] = turn == 0 ? mouseMoves[m].length : catMoves[c].length;
-                    }
+                    movesLeft[turn][mouse][cat] = turn == 0 ? mouseMoves.get(mouse).size() : catMoves.get(cat).size();
+                    if (cat == mouse || cat == food) result[turn][mouse][cat] = CAT_WINS;
+                    else if (mouse == food) result[turn][mouse][cat] = MOUSE_WINS;
+                    if (result[turn][mouse][cat] != UNDECIDED) queue.add(new int[] {mouse, cat, turn});
                 }
             }
         }
-        for (int head = 0; head < tail; head++) {
-            int s = queue[head];
-            int turn = s & 1;
-            int pair = s >> 1;
-            int m = pair / cells, c = pair % cells;
-            int winner = result[s];
+
+        // First settled, first looked at.
+        while (!queue.isEmpty()) {
+            int[] position = queue.poll();
+            int mouse = position[0], cat = position[1], turn = position[2];
+            int winner = result[turn][mouse][cat];
             if (turn == 1) {
-                for (int m0 : mouseMoves[m]) {
-                    int p = (m0 * cells + c) * 2;
-                    if (result[p] != 0) continue;
-                    if (winner == MOUSE) {
-                        result[p] = MOUSE;
-                        queue[tail++] = p;
-                    } else if (--degree[p] == 0) {
-                        result[p] = CAT;
-                        queue[tail++] = p;
+                // The mouse has just moved here from `before`, so settle the position it moved from.
+                for (int before : mouseMoves.get(mouse)) {
+                    if (result[0][before][cat] != UNDECIDED) continue;
+                    movesLeft[0][before][cat]--;
+                    if (winner == MOUSE_WINS || movesLeft[0][before][cat] == 0) {
+                        result[0][before][cat] = winner;
+                        queue.add(new int[] {before, cat, 0});
                     }
                 }
             } else {
-                for (int c0 : catMoves[c]) {
-                    int p = (m * cells + c0) * 2 + 1;
-                    if (result[p] != 0) continue;
-                    if (winner == CAT) {
-                        result[p] = CAT;
-                        queue[tail++] = p;
-                    } else if (--degree[p] == 0) {
-                        result[p] = MOUSE;
-                        queue[tail++] = p;
+                // The cat has just moved here from `before`, so settle the position it moved from.
+                for (int before : catMoves.get(cat)) {
+                    if (result[1][mouse][before] != UNDECIDED) continue;
+                    movesLeft[1][mouse][before]--;
+                    if (winner == CAT_WINS || movesLeft[1][mouse][before] == 0) {
+                        result[1][mouse][before] = winner;
+                        queue.add(new int[] {mouse, before, 1});
                     }
                 }
             }
         }
-        return result[(mouse * cells + cat) * 2] == MOUSE;
+
+        // A position still undecided is one where the mouse can't force its way to the food, so the cat wins it.
+        return result[0][mouseStart][catStart] == MOUSE_WINS;
     }
 }

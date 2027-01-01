@@ -1,88 +1,74 @@
-function canMouseWin(grid, catJump, mouseJump) {
-    const MOUSE = 1, CAT = 2;
+const UNDECIDED = 0, MOUSE_WINS = 1, CAT_WINS = 2;
+
+// The cells where an animal on `start` can end its turn: the same cell, or 1 to `jump` cells along one line.
+function reach(grid, start, jump) {
     const rows = grid.length, cols = grid[0].length;
-    const cells = rows * cols;
-    let food = -1, mouse = -1, cat = -1;
-    const open = [];
-    for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-            const ch = grid[r][c];
-            if (ch === '#') continue;
-            const p = r * cols + c;
-            open.push(p);
-            if (ch === 'M') mouse = p;
-            else if (ch === 'C') cat = p;
-            else if (ch === 'F') food = p;
+    const row = Math.floor(start / cols), col = start % cols;
+    const spots = [start];
+    for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        for (let step = 1; step <= jump; step++) {
+            const r = row + dr * step, c = col + dc * step;
+            if (r < 0 || r >= rows || c < 0 || c >= cols || grid[r][c] === '#') break;
+            spots.push(r * cols + c);
         }
     }
-    const reach = (p, jump) => {
-        const dr = [1, -1, 0, 0], dc = [0, 0, 1, -1];
-        const r = Math.floor(p / cols), c = p % cols;
-        const spots = [p];
-        for (let d = 0; d < 4; d++) {
-            for (let step = 1; step <= jump; step++) {
-                const nr = r + dr[d] * step, nc = c + dc[d] * step;
-                if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || grid[nr][nc] === '#') break;
-                spots.push(nr * cols + nc);
-            }
-        }
-        return spots;
-    };
-    const mouseMoves = new Array(cells), catMoves = new Array(cells);
-    for (const p of open) {
-        mouseMoves[p] = reach(p, mouseJump);
-        catMoves[p] = reach(p, catJump);
+    return spots;
+}
+
+function canMouseWin(grid, catJump, mouseJump) {
+    // The cell at row r, column c gets the number r * cols + c.
+    const text = grid.join('');
+    const cells = text.length;
+    const food = text.indexOf('F'), mouseStart = text.indexOf('M'), catStart = text.indexOf('C');
+    const openCells = [], mouseMoves = [], catMoves = [];
+    for (let cell = 0; cell < cells; cell++) {
+        if (text[cell] !== '#') openCells.push(cell);
+        mouseMoves.push(reach(grid, cell, mouseJump));
+        catMoves.push(reach(grid, cell, catJump));
     }
-    const size = cells * cells * 2;
-    const result = new Array(size).fill(0), degree = new Array(size).fill(0);
+    const blank = () => [0, 1].map(() => Array.from({ length: cells }, () => new Array(cells).fill(0)));
+
+    // A position is turn, mouse, cat. Turn 0: the mouse moves next; turn 1: the cat moves next.
+    const result = blank();
+    const movesLeft = blank();
     const queue = [];
-    for (const m of open) {
-        for (const c of open) {
+    for (const mouse of openCells) {
+        for (const cat of openCells) {
             for (let turn = 0; turn < 2; turn++) {
-                const s = (m * cells + c) * 2 + turn;
-                if (c === m || c === food) {
-                    result[s] = CAT;
-                    queue.push(s);
-                } else if (m === food) {
-                    result[s] = MOUSE;
-                    queue.push(s);
-                } else {
-                    degree[s] = turn === 0 ? mouseMoves[m].length : catMoves[c].length;
-                }
+                movesLeft[turn][mouse][cat] = turn === 0 ? mouseMoves[mouse].length : catMoves[cat].length;
+                if (cat === mouse || cat === food) result[turn][mouse][cat] = CAT_WINS;
+                else if (mouse === food) result[turn][mouse][cat] = MOUSE_WINS;
+                if (result[turn][mouse][cat] !== UNDECIDED) queue.push([mouse, cat, turn]);
             }
         }
     }
-    for (let head = 0; head < queue.length; head++) {
-        const s = queue[head];
-        const turn = s & 1;
-        const pair = s >> 1;
-        const m = Math.floor(pair / cells), c = pair % cells;
-        const winner = result[s];
+
+    // `queue` grows while this loop walks it: first settled, first looked at.
+    for (const [mouse, cat, turn] of queue) {
+        const winner = result[turn][mouse][cat];
         if (turn === 1) {
-            for (const m0 of mouseMoves[m]) {
-                const p = (m0 * cells + c) * 2;
-                if (result[p] !== 0) continue;
-                if (winner === MOUSE) {
-                    result[p] = MOUSE;
-                    queue.push(p);
-                } else if (--degree[p] === 0) {
-                    result[p] = CAT;
-                    queue.push(p);
+            // The mouse has just moved here from `before`, so settle the position it moved from.
+            for (const before of mouseMoves[mouse]) {
+                if (result[0][before][cat] !== UNDECIDED) continue;
+                movesLeft[0][before][cat]--;
+                if (winner === MOUSE_WINS || movesLeft[0][before][cat] === 0) {
+                    result[0][before][cat] = winner;
+                    queue.push([before, cat, 0]);
                 }
             }
         } else {
-            for (const c0 of catMoves[c]) {
-                const p = (m * cells + c0) * 2 + 1;
-                if (result[p] !== 0) continue;
-                if (winner === CAT) {
-                    result[p] = CAT;
-                    queue.push(p);
-                } else if (--degree[p] === 0) {
-                    result[p] = MOUSE;
-                    queue.push(p);
+            // The cat has just moved here from `before`, so settle the position it moved from.
+            for (const before of catMoves[cat]) {
+                if (result[1][mouse][before] !== UNDECIDED) continue;
+                movesLeft[1][mouse][before]--;
+                if (winner === CAT_WINS || movesLeft[1][mouse][before] === 0) {
+                    result[1][mouse][before] = winner;
+                    queue.push([mouse, before, 1]);
                 }
             }
         }
     }
-    return result[(mouse * cells + cat) * 2] === MOUSE;
+
+    // A position still undecided is one where the mouse can't force its way to the food, so the cat wins it.
+    return result[0][mouseStart][catStart] === MOUSE_WINS;
 }
