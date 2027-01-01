@@ -9,14 +9,17 @@ public:
         for (int start = 0; start < n; start++) {
             int vowels = 0, consonants = 0;
             for (int end = start; end < n; end++) {
-                char c = s[end];
-                if (c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u') {
+                char letter = s[end];
+                if (letter == 'a' || letter == 'e' || letter == 'i' || letter == 'o' || letter == 'u') {
                     vowels++;
                 } else {
                     consonants++;
                 }
-                if (vowels == consonants && vowels * consonants % k == 0) {
-                    total++;
+                if (vowels == consonants) {
+                    int product = vowels * consonants;
+                    if (product % k == 0) {
+                        total++;
+                    }
                 }
             }
         }
