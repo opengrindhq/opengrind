@@ -44,13 +44,18 @@ def get_results(queries: list[list[int]]) -> list[bool]:
                 right_nodes.append(hi)
             lo //= 2
             hi //= 2
+        nodes = left_nodes + right_nodes[::-1]
+        # best is the widest piece so far, and end is the last obstacle so far.
         best, end = 0, -1
-        for node in left_nodes + right_nodes[::-1]:
+        for node in nodes:
             if first[node] < 0:
                 continue
             best = max(best, widest[node])
             if end >= 0:
-                best = max(best, first[node] - end)
+                gap = first[node] - end
+                best = max(best, gap)
             end = last[node]
-        results.append(max(best, x - end) >= block)
+        # The last piece runs from the last obstacle up to x.
+        tail = x - end
+        results.append(max(best, tail) >= block)
     return results

@@ -45,14 +45,21 @@ function getResults(queries) {
             lo >>= 1;
             hi >>= 1;
         }
+        const nodes = leftNodes.concat(rightNodes.reverse());
+        // best is the widest piece so far, and end is the last obstacle so far.
         let best = 0, end = -1;
-        for (const node of leftNodes.concat(rightNodes.reverse())) {
+        for (const node of nodes) {
             if (first[node] < 0) continue;
             best = Math.max(best, widest[node]);
-            if (end >= 0) best = Math.max(best, first[node] - end);
+            if (end >= 0) {
+                const gap = first[node] - end;
+                best = Math.max(best, gap);
+            }
             end = last[node];
         }
-        results.push(Math.max(best, x - end) >= block);
+        // The last piece runs from the last obstacle up to x.
+        const tail = x - end;
+        results.push(Math.max(best, tail) >= block);
     }
     return results;
 }
