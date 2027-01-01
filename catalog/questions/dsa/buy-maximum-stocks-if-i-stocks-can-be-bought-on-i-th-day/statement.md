@@ -1,4 +1,4 @@
-One stock is on sale for several days, and its price changes from day to day. You have a fixed budget.
+One stock is on sale every day, and its price may change from day to day. You have a fixed budget.
 
 Days are counted from 1. The list `prices` holds the price on each day, so `prices[i - 1]` is the price of one stock on day `i`. On day `i` you may buy at most `i` stocks, each at that day's price. What you buy on one day doesn't change the limit of another.
 
