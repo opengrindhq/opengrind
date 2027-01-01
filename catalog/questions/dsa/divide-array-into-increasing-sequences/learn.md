@@ -20,10 +20,10 @@ Copies of one value must go to different subsequences, so the highest count is t
 
 ## Traps
 
-- **Counting different values.** "There are at least `k` different values, so it works." Ask how many subsequences three copies of 1 need. Let them run `trap-copies`.
+- **Counting different values.** "There are at least k different values, so it works." Ask how many subsequences three copies of 1 need. Let them run `trap-copies`.
 - **Refusing an exact fit.** Ask what happens when the places use every number. Let them run `duplicates-exact-fit`.
 - **Filling the first subsequence as far as it goes.** It takes 1, 2, 3, 4, 5 and 6 and leaves a single 4. Ask who needed those numbers. Let them run `example-1`.
-- **Multiplying in 32 bits.** In C++ or Java, ask how large the count times `k` can get when the array has a million elements.
+- **Multiplying in 32 bits.** In C++ or Java, ask how large the count times k can get when the array has a million elements.
 
 ## Prerequisites
 
