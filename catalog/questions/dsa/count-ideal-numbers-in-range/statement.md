@@ -1,4 +1,10 @@
-You get a lower bound `low` and an upper bound `high`. Find how many whole numbers between them, both ends included, are products of some power of 3 and some power of 5 (exponents zero or more). Return that count. Call such numbers ideal; 1 is ideal, since both exponents can be zero.
+An integer is **ideal** if you can build it by multiplying only 3s and 5s: a power of 3 times a power of 5. Either power can be zero, so 1, 9 and 25 are ideal too.
+
+You get two integers `low` and `high`. Count the ideal numbers from `low` to `high`, including both ends.
+
+<figure data-figure="question"></figure>
+
+Return the count. It is 0 when the range holds no ideal number.
 
 ## Constraints
 
