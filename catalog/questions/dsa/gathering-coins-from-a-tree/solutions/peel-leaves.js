@@ -21,7 +21,8 @@ function collectTheCoins(coins, edges) {
     for (let v = 0; v < n; v++) {
         if (deg[v] === 1 && coins[v] === 0) leaves.push(v);
     }
-    while (leaves.length > 0) {
+    let waiting = leaves.length;
+    while (waiting > 0) {
         const v = leaves.pop();
         removed[v] = true;
         remaining--;
@@ -31,6 +32,7 @@ function collectTheCoins(coins, edges) {
                 if (deg[u] === 1 && coins[u] === 0) leaves.push(u);
             }
         }
+        waiting = leaves.length;
     }
     // Two more layers of leaves can go: their coins are collected from reach = 1, then 2 edges away.
     let layer = [];

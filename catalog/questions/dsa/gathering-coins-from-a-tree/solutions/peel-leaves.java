@@ -23,7 +23,8 @@ class Solution {
         for (int v = 0; v < n; v++) {
             if (deg[v] == 1 && coins[v] == 0) leaves.add(v);
         }
-        while (!leaves.isEmpty()) {
+        int waiting = leaves.size();
+        while (waiting > 0) {
             int v = leaves.remove(leaves.size() - 1);
             removed[v] = true;
             remaining--;
@@ -33,6 +34,7 @@ class Solution {
                     if (deg[u] == 1 && coins[u] == 0) leaves.add(u);
                 }
             }
+            waiting = leaves.size();
         }
         // Two more layers of leaves can go: their coins are collected from reach = 1, then 2 edges away.
         List<Integer> layer = new ArrayList<>();

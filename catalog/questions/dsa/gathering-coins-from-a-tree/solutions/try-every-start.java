@@ -24,11 +24,14 @@ class Solution {
             // below[v]: edges from v out to the farthest coin past it, or a negative number when there is none.
             int[] below = new int[n];
             for (int v = 0; v < n; v++) below[v] = coins[v] == 1 ? 0 : -n;
-            List<Integer> walked = new ArrayList<>();
             for (int i = n - 1; i > 0; i--) {
                 int v = order.get(i)[0], parent = order.get(i)[1];
                 below[parent] = Math.max(below[parent], below[v] + 1);
-                // That coin is three or more edges from the parent: the walk must step onto v.
+            }
+            // When that coin is two or more edges past v, it can't be collected from v's parent: step onto v.
+            List<Integer> walked = new ArrayList<>();
+            for (int i = 1; i < n; i++) {
+                int v = order.get(i)[0];
                 if (below[v] >= 2) walked.add(v);
             }
             int moves = 2 * walked.size();

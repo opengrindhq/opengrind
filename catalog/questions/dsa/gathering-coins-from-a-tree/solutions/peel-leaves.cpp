@@ -22,7 +22,8 @@ public:
         for (int v = 0; v < n; v++) {
             if (deg[v] == 1 && coins[v] == 0) leaves.push_back(v);
         }
-        while (!leaves.empty()) {
+        int waiting = leaves.size();
+        while (waiting > 0) {
             int v = leaves.back();
             leaves.pop_back();
             removed[v] = true;
@@ -33,6 +34,7 @@ public:
                     if (deg[u] == 1 && coins[u] == 0) leaves.push_back(u);
                 }
             }
+            waiting = leaves.size();
         }
         // Two more layers of leaves can go: their coins are collected from reach = 1, then 2 edges away.
         vector<int> layer;

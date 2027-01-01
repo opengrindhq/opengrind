@@ -21,11 +21,14 @@ function collectTheCoins(coins, edges) {
         }
         // below[v]: edges from v out to the farthest coin past it, or a negative number when there is none.
         const below = coins.map((c) => (c === 1 ? 0 : -n));
-        const walked = [];
         for (let i = n - 1; i > 0; i--) {
             const [v, parent] = order[i];
             below[parent] = Math.max(below[parent], below[v] + 1);
-            // That coin is three or more edges from the parent: the walk must step onto v.
+        }
+        // When that coin is two or more edges past v, it can't be collected from v's parent: step onto v.
+        const walked = [];
+        for (let i = 1; i < n; i++) {
+            const v = order[i][0];
             if (below[v] >= 2) walked.push(v);
         }
         const moves = 2 * walked.length;

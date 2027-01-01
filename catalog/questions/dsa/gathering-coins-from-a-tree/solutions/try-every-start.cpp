@@ -26,11 +26,14 @@ public:
             for (int v = 0; v < n; v++) {
                 if (coins[v] == 1) below[v] = 0;
             }
-            vector<int> walked;
             for (int i = n - 1; i > 0; i--) {
                 auto [v, parent] = order[i];
                 below[parent] = max(below[parent], below[v] + 1);
-                // That coin is three or more edges from the parent: the walk must step onto v.
+            }
+            // When that coin is two or more edges past v, it can't be collected from v's parent: step onto v.
+            vector<int> walked;
+            for (int i = 1; i < n; i++) {
+                int v = order[i].first;
                 if (below[v] >= 2) walked.push_back(v);
             }
             int moves = 2 * (int)walked.size();

@@ -18,11 +18,11 @@ The finished table shows a way out. Starts 2 and 3 tie, and they are the two end
 
 We find that part by removing everything else. First, a leaf without a coin is useless: it holds nothing, and it leads nowhere. Take it off. Its neighbour may become a leaf without a coin, so that goes too.
 
-The picture below does this on the fourth example. Watch vertex 8, which becomes a leaf only after 9 is gone.
+The picture below does this on the fourth example. Watch vertex 3, which becomes a leaf only after 8 is gone.
 
 <figure data-figure="trim"></figure>
 
-Now every leaf holds a coin. It is tempting to stop here and walk every edge that is left. On this tree that gives 14, but the answer is 4.
+Now every leaf holds a coin. It is tempting to stop here and walk every edge that is left. On this tree that gives 12, but the answer is 4.
 
 The walk doesn't have to reach a leaf to collect its coin. It can stop two edges short. So **two more layers of leaves can go**, one whole layer at a time.
 
