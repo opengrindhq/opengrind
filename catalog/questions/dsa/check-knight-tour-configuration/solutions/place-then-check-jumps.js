@@ -6,11 +6,13 @@ function checkValidGrid(grid) {
             square[grid[row][col]] = [row, col];
         }
     }
-    if (square[0][0] !== 0 || square[0][1] !== 0) return false;
-    for (let step = 0; step + 1 < n * n; step++) {
-        const dr = Math.abs(square[step][0] - square[step + 1][0]);
-        const dc = Math.abs(square[step][1] - square[step + 1][1]);
-        if (Math.min(dr, dc) !== 1 || Math.max(dr, dc) !== 2) return false;
+    const start = square[0];
+    if (start[0] !== 0 || start[1] !== 0) return false;
+    for (let step = 0; step < n * n - 1; step++) {
+        const nextStep = step + 1;
+        const rowGap = Math.abs(square[step][0] - square[nextStep][0]);
+        const colGap = Math.abs(square[step][1] - square[nextStep][1]);
+        if (Math.min(rowGap, colGap) !== 1 || Math.max(rowGap, colGap) !== 2) return false;
     }
     return true;
 }
