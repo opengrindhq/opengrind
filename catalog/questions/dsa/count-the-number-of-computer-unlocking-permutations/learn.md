@@ -21,7 +21,7 @@ If computer 0 is lower than every other computer, it can unlock any of them at a
 ## Traps
 
 - **Letting a tie pass.** Ask: "Can 5 unlock 5?" Let them run `equal-to-root`.
-- **Comparing each computer with its left neighbour.** On `falling-after-root` each column is lower than the one before it, yet every order works. Ask whose password computer 2 can use.
+- **Comparing each computer with its left neighbour.** On `falling-after-root` the columns fall from computer 1 on, yet every order works. Ask whose password computer 2 can use.
 - **Checking only computer 1.** The blocked computer can come later. Let them run `repeat-after-root`.
 - **Multiplying one time too many.** Computer 0 has no choice of place. Let them run `min-size-rising`: there is one order, not two.
 - **Taking the modulo only at the end.** The product overflows in C++ and Java, and loses digits in JavaScript. Let them run `large-open`.

@@ -8,7 +8,7 @@ The picture below runs it on the first example. Watch the last two computers swa
 
 <figure data-figure="every-order"></figure>
 
-No order is missed, because every computer that can go next is tried. But the number of orders explodes. With 14 computers there can be more than 6 billion. The time is O(n! × n), since each finished order costs about `n` checks. The space is O(n) for the order and the calls.
+No order is missed, because every computer that can go next is tried. But the number of orders explodes. With 14 computers there can be more than 6 billion. The time is O(n! × n): there can be `(n - 1)!` orders, and building one takes about `n²` checks. The space is O(n) for the order and the calls.
 
 ## Check the root, then count orders of the rest
 
@@ -20,7 +20,7 @@ So what if some computer is not above computer 0? The picture below checks them 
 
 ### One blocked computer makes the answer 0
 
-Call a computer blocked if its complexity is at or below computer 0's. Suppose some blocked computer were the first of its kind to be unlocked. It needs a strictly lower computer that is already unlocked. But only computer 0 and higher computers are unlocked by then, and none of those is lower. So it can't happen. That computer stays locked, and no order is complete.
+Call a computer blocked if its complexity is at or below computer 0's. Suppose some blocked computer were the first of its kind to be unlocked. It needs a strictly lower computer that is already unlocked. But by then only computer 0 and computers more complex than it are unlocked. None of those is lower. So it can't happen. That computer stays locked, and no order is complete.
 
 A tie is blocked too. On `complexity = [5, 5]`, a check that only looks for a strictly lower computer returns 1. The answer is 0.
 
