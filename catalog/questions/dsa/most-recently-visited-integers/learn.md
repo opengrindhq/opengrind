@@ -24,7 +24,7 @@ A positive integer starts the count again, but it never removes an older positiv
 
 - **Never starting the count again.** Ask what the count should be right after a positive integer. Let them run `dash-run-broken`.
 - **Clearing the list with the count.** Ask whether an older positive can still be an answer after a new one arrives. Let them run `mixed-short`.
-- **Removing a positive once it is read.** Ask whether the same positive can answer two different `-1`s. Let them run `short-after-reset`.
+- **Removing a positive once it is read.** Ask whether the same positive can answer two different -1s. Let them run `short-after-reset`.
 - **Counting from the oldest end.** Ask which end of the list holds the latest value. Let them run `rising-then-dashes`.
 - **No check for a short list.** In Python a negative index reads from the other end and gives a wrong value with no error. Let them run `max-value-then-dashes`.
 
