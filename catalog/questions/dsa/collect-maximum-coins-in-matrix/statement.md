@@ -1,10 +1,14 @@
-Each cell of a grid with `m` rows and `n` columns holds either a coin (`1`) or nothing (`0`). The grid is given as `matrix`, a list of its rows.
+You are given `matrix`, a grid of `m` rows and `n` columns. Each cell holds a coin (`1`) or nothing (`0`).
 
-You may first collect every coin on the outer boundary: a coin in the first row, the last row, the first column or the last column. After that, you may collect any coin directly above, below, left or right of a coin you have already collected. Keep collecting this way for as long as you can.
+You can collect any coin on the outer boundary: the first row, the last row, the first column or the last column. After that, you can also collect any coin directly above, below, left or right of a coin you have already collected. Coins that touch only at a corner don't count as next to each other. Keep collecting for as long as you can.
 
-Return the most coins you can collect.
+Return the most coins you can collect. If you can't collect any, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
+- `m == matrix.length`
+- `n == matrix[r].length`
 - `1 <= m, n <= 400`
-- Each cell is `0` or `1`.
+- `matrix[r][c]` is `0` or `1`.
