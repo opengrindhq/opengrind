@@ -1,11 +1,15 @@
-Take a list `arr` with `N` integers, plus a count `K` that is zero or positive.
+You are given a list of integers `arr` and a count `K`. Run `K` rounds on the list, one after another.
 
-Each round, look up the biggest number currently in the list and call it `MX`. Every entry `x` then becomes `MX - x`, and all entries change together using that one `MX`. The next round starts from the list the previous round produced.
+In a round, find the largest value in the list right now and call it `MX`. Then replace every value `x` with `MX - x`. All values in the round use the same `MX`. The next round starts from the new list.
 
-Run this round `K` times and hand back the final list. When `K` is 0, nothing runs and the list comes back as it was. Indices start at 0. Results can go past 32-bit range, so keep them in 64-bit integers.
+<figure data-figure="question"></figure>
+
+Return the list after `K` rounds, with every value in its original position. When `K` is 0, no round runs, so return the list as it was.
+
+Values can repeat and can be negative.
 
 ## Constraints
 
-- `1 <= N <= 10^4`
+- `1 <= N <= 10^4`, where `N` is the length of `arr`
 - `-10^9 <= arr[i] <= 10^9`
 - `0 <= K <= 10^9`
