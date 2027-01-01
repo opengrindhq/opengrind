@@ -23,7 +23,7 @@ Take the points from the largest x down. A rectangle long enough for one point i
 ## Traps
 
 - **Leaving out the edges.** Comparing with `<` in place of `<=` misses a point on an edge. Let them run `edge-trap`.
-- **Taking away too many.** Reading the count up to `y` also takes away rectangles exactly `y` high. Let them run `same-height`.
+- **Taking away too many.** Reading the count up to y also takes away rectangles exactly y high. Let them run `same-height`.
 - **Handling the points in input order.** A rectangle that joined for a small x is still counted for a larger one. Let them run `mixed-small`.
 - **Returning the answers in sorted order.** Each answer belongs at the point's place in the input. Let them run `example-4`.
 
