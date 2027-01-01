@@ -4,7 +4,7 @@ class Solution {
     private static final long MOD = 1_000_000_007L;
 
     public int countSubMultisets(int[] nums, int l, int r) {
-        TreeMap<Integer, Integer> counts = new TreeMap<>();
+        Map<Integer, Integer> counts = new TreeMap<>();
         int total = 0;
         for (int x : nums) {
             counts.merge(x, 1, Integer::sum);
@@ -12,30 +12,36 @@ class Solution {
         }
         long zeros = counts.getOrDefault(0, 0);
         counts.remove(0);
+        // With no values there is one way to make 0, the empty sub-multiset, and no way to make anything else.
+        long[] noValues = new long[total + 1];
+        noValues[0] = 1;
         // ways[s] counts the sub-multisets of the values handled so far whose sum is s.
-        long[] ways = new long[total + 1];
-        ways[0] = 1;
+        long[] ways = noValues;
         for (Map.Entry<Integer, Integer> entry : counts.entrySet()) {
             int value = entry.getKey();
             int count = entry.getValue();
-            // Running sums along each chain of sums that differ by value: summed[s] adds ways[s], ways[s - value], and so on.
-            long[] summed = new long[total + 1];
-            for (int s = 0; s <= total; s++) {
-                summed[s] = (ways[s] + (s >= value ? summed[s - value] : 0)) % MOD;
-            }
-            // Taking 0 to count copies covers a window of count + 1 steps, so it is a difference of two running sums.
+            long[] before = ways;
+            // running[s] adds before[s], before[s - value], before[s - 2 * value], and so on.
+            long[] running = new long[total + 1];
+            ways = new long[total + 1];
             long step = (long) (count + 1) * value;
-            long[] next = new long[total + 1];
             for (int s = 0; s <= total; s++) {
-                long back = (s >= step) ? summed[(int) (s - step)] : 0;
-                next[s] = ((summed[s] - back) % MOD + MOD) % MOD;
+                int near = s - value;
+                long sofar = (before[s] + (near >= 0 ? running[near] : 0)) % MOD;
+                running[s] = sofar;
+                // The boxes from s - step back would need more than count copies, so take them off.
+                long far = s - step;
+                long extra = far >= 0 ? running[(int) far] : 0;
+                long made = (sofar - extra + MOD) % MOD;
+                ways[s] = made;
             }
-            ways = next;
         }
+        // Each zero can be in or out without changing the sum: zeros + 1 choices.
         long answer = 0;
         for (int s = l; s <= r && s <= total; s++) {
             answer = (answer + ways[s]) % MOD;
         }
-        return (int) (answer * ((zeros + 1) % MOD) % MOD);
+        answer = answer * (zeros + 1) % MOD;
+        return (int) answer;
     }
 }
