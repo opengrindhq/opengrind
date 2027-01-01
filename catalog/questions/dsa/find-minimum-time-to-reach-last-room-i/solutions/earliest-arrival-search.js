@@ -43,8 +43,9 @@ function minTimeToReach(moveTime) {
         for (let d = 0; d < 4; d++) {
             const x = i + dr[d], y = j + dc[d];
             if (x < 0 || x >= rows || y < 0 || y >= cols) continue;
-            // Wait until the room opens, then spend one second stepping in.
-            const arrive = Math.max(now, moveTime[x][y]) + 1;
+            const opens = moveTime[x][y];
+            const start = Math.max(now, opens); // wait until the room opens
+            const arrive = start + 1;           // then spend one second stepping in
             if (arrive < earliest[x][y]) {
                 earliest[x][y] = arrive;
                 push([arrive, x, y]);

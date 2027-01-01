@@ -26,7 +26,9 @@ public:
             for (int d = 0; d < 4; d++) {
                 int x = i + dr[d], y = j + dc[d];
                 if (x < 0 || x >= rows || y < 0 || y >= cols) continue;
-                long long arrive = max(now, (long long)moveTime[x][y]) + 1;
+                long long opens = moveTime[x][y];
+                long long start = max(now, opens);  // wait until the room opens
+                long long arrive = start + 1;       // then spend one second stepping in
                 if (arrive < earliest[x][y]) {
                     earliest[x][y] = arrive;
                     queue.push(State(arrive, x, y));

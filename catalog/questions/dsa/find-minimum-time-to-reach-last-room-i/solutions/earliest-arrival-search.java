@@ -19,8 +19,9 @@ class Solution {
             for (int d = 0; d < 4; d++) {
                 int x = i + dr[d], y = j + dc[d];
                 if (x < 0 || x >= rows || y < 0 || y >= cols) continue;
-                // Wait until the room opens, then spend one second stepping in.
-                long arrive = Math.max(now, moveTime[x][y]) + 1;
+                long opens = moveTime[x][y];
+                long start = Math.max(now, opens); // wait until the room opens
+                long arrive = start + 1;           // then spend one second stepping in
                 if (arrive < earliest[x][y]) {
                     earliest[x][y] = arrive;
                     queue.add(new long[] {arrive, x, y});
