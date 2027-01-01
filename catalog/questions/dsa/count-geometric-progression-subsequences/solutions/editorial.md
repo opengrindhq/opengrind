@@ -40,7 +40,7 @@ The picture below runs this on the same array. Blue is the entry looked up in `l
 
 When `x` is the middle, `left` holds exactly the numbers before it and `right` exactly those after it. So the two lookups give the same counts as the two scans.
 
-The order of the steps matters when the ratio is 1. Then the first, middle and last are all the same value. On `example-2`, four 7s, leaving `x` in `right` during the lookup returns 24 instead of 4.
+The order of the steps matters when the ratio is 1. Then the first, middle and last are all the same value. On `example-2`, four 7s, taking `x` out of `right` only after the lookup returns 10 instead of 4.
 
 The remainder check matters too. In `[2, 5, 10]` with ratio 2, rounding 5 / 2 down gives 2, and `left` has a 2. That would count a triple, but 5 is not twice 2. The test `odd-middle-trap` catches it.
 

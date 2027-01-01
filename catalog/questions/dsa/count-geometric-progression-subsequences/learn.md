@@ -23,7 +23,7 @@ The middle value decides both others: the first is the middle divided by the rat
 ## Traps
 
 - **Adding the two counts.** Ask: "Two firsts and two lasts. Write out the triples. How many?" Let them run `example-4`, where adding returns 14.
-- **Leaving the middle in the right side.** With ratio 1 it is counted as its own last. Let them run `example-2`, where that returns 24.
+- **Leaving the middle in the right side.** With ratio 1 it is counted as its own last. Let them run `example-2`: removing it only after the lookup returns 10, never removing it returns 24.
 - **Rounding the division.** 5 / 2 is not 2. Let them run `odd-middle-trap`.
 - **Counting values and forgetting order.** One count of the whole array, used for both sides, accepts a first that comes after the middle. Let them run `example-1`, where that returns 3, or `falling-powers`.
 - **No modulo.** Let them run `equal-row`.
