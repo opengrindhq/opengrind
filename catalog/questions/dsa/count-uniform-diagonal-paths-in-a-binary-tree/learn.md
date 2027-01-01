@@ -4,7 +4,7 @@ Depth-first search with a stack of starting points: walk one whole line, and not
 
 ## Key insight
 
-Every diagonal below the root starts at a left child, and that child's parent lies on a diagonal. So walking a diagonal passes the tops of others. Each node is either a left child, added once as a top, or a right child, reached once by a step right.
+Every diagonal below the root starts at a left child, and that child's parent lies on a diagonal. So walking a diagonal passes the tops of others. Each node but the root is a left child, added once as a top, or a right child, reached once by a step right.
 
 ## Questions that lead there
 
