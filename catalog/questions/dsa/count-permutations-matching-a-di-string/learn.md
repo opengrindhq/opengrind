@@ -24,7 +24,7 @@ The next letter only compares with the last number, so its rank among the number
 - **Counting by the number itself.** Nothing then stops a number from being used twice. Ask them to write out every list they count for DI. Let them run `fall-then-rise`.
 - **Leaving out the equal rank after a D.** Ask: "What happens to the last number when the new one takes its rank?" Let them run `two-d`.
 - **Returning the count without the modulo.** Let them run `big-count-trap`.
-- **A negative remainder.** In C++, Java and JavaScript, the whole less a running total can go below zero after the modulo. Ask which of the two can be larger. Let them run `zigzag-200`.
+- **A negative remainder.** In C++, Java and JavaScript, the whole less a running total can go below zero after the modulo. Ask which of the two can be larger. Let them run `runs-200`.
 
 ## Prerequisites
 
