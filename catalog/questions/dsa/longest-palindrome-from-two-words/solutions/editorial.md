@@ -6,7 +6,7 @@ Look at its two ends. The first letter comes from `word1`, and the last comes fr
 
 So try every pair, one letter from each word. If the two differ, no palindrome has those ends. If they match, find the longest palindrome the letters between can make, and add 2. With no letters between, that is 0.
 
-The picture below runs this on `abb` and `ab`. The bracket shows the letters between.
+The picture below runs this on the first example, `abb` and `ab`. The bracket shows the letters between.
 
 <figure data-figure="outer-pairs"></figure>
 

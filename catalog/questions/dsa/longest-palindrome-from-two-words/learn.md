@@ -21,7 +21,7 @@ The palindrome's first letter is from `word1` and its last is from `word2`. That
 ## Traps
 
 - **Returning the cell for the whole joined string.** Ask whether that palindrome uses both words. Let them run `palindrome-in-one-word`.
-- **Matching letters only across the two words.** Ask whether two letters of `word1` can sit in the middle as a pair. Let them run `example-4`.
+- **Matching letters only across the two words.** Ask whether two letters of the first word can sit in the middle as a pair. Let them run `example-4`.
 - **Giving a single letter 0.** Ask what one letter alone in the middle adds. Let them run `match-inside`.
 - **Filling the top row first.** Ask which row a cell reads, and whether it is filled yet. Let them run `example-1`.
 
