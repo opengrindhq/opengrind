@@ -14,7 +14,7 @@ We know where a prime's multiples are without dividing: every `p`-th number. Eac
 4. Show `one-by-one`, then step through it. How many blue cells does 8 get, and why not three?
 5. Look along the row for 3. Could you have filled it without testing any number?
 6. So which way round would you fill the grid? What would you keep for each number, if not the cells?
-7. Show `by-prime` and step to 3. Its count is still 0. What does that tell you about 3?
+7. Show `by-prime` and step to 3. Its count was still 0 when the walk reached it. What does that tell you about 3?
 8. Step to 4. Should 4 add to the counts of its multiples? What would go wrong if it did?
 9. Step to the end. What do you count now? What count would 30 end with, and should it be in?
 
