@@ -23,7 +23,7 @@ The answer finishes one column before it starts the next. So the outer loop hold
 - **Rows on the outside, with no sort.** Ask which cell should come second in `M2:N5`. Let them run `two-columns-four-rows`.
 - **Stopping one short.** The last row and last column belong to the block. Let them run `corner-cell`, where the list comes back empty.
 - **Not going back to the first row.** If the row is set once, before both loops, only the first column is listed. Let them run `small-block`.
-- **Using the row's character code as its number.** In C++ and Java, the character `3` has the code 51. Let them run `example-1`, which then lists `B51`.
+- **Using the row's character code as its number.** In C++ and Java, the character for row 3 has the code 51. Let them run `example-1`, which then starts with B51 instead of B3.
 
 ## Prerequisites
 
