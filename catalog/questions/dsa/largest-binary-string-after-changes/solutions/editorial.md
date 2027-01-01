@@ -20,7 +20,7 @@ However far a zero had to walk, the result was the same. The kept zero moved exa
 
 So we don't need to make the moves. The kept zero starts at the first zero's position. Each zero after that pushes it one place. It ends at `first zero + number of zeros - 1`, and every other character is a one.
 
-The picture below reads the same string once. Watch the orange cell: a one in the input never moves it, and each new zero moves it one place.
+The picture below reads the same string once. Watch the orange cell: a one in the input never moves it, and each zero after the first moves it one place right.
 
 <figure data-figure="count-zeros"></figure>
 
