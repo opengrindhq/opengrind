@@ -20,9 +20,10 @@ public:
             while (!q.empty()) {
                 int u = q.front();
                 q.pop();
+                int far = dist[u] + 1;
                 for (int w : adj[u]) {
                     if (dist[w] < 0) {
-                        dist[w] = dist[u] + 1;
+                        dist[w] = far;
                         q.push(w);
                     }
                 }

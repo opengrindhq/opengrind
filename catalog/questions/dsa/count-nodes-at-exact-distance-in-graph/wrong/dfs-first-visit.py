@@ -11,7 +11,8 @@ def count_at_distance(n: int, edges: list[list[int]], queries: list[list[int]]) 
         def visit(u):
             for w in adj[u]:
                 if w not in depth:
-                    depth[w] = depth[u] + 1
+                    far = depth[u] + 1
+                    depth[w] = far
                     visit(w)
 
         visit(s)

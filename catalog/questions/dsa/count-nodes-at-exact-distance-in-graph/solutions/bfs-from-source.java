@@ -16,9 +16,10 @@ class Solution {
             queue.add(s);
             while (!queue.isEmpty()) {
                 int u = queue.poll();
+                int far = dist[u] + 1;
                 for (int w : adj.get(u)) {
                     if (dist[w] < 0) {
-                        dist[w] = dist[u] + 1;
+                        dist[w] = far;
                         queue.add(w);
                     }
                 }

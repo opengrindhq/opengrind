@@ -13,9 +13,10 @@ def count_at_distance(n: int, edges: list[list[int]], queries: list[list[int]]) 
         queue = deque([s])
         while queue:
             u = queue.popleft()
+            far = dist[u] + 1
             for w in adj[u]:
                 if dist[w] < 0:
-                    dist[w] = dist[u] + 1
+                    dist[w] = far
                     queue.append(w)
         answers.append(sum(1 for i in range(1, n + 1) if dist[i] == t))
     return answers
