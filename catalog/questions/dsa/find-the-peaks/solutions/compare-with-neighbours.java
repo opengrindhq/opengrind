@@ -1,13 +1,12 @@
 class Solution {
     public int[] findPeaks(int[] mountain) {
-        int[] peaks = new int[mountain.length];
-        int count = 0;
+        List<Integer> peaks = new ArrayList<>();
         for (int i = 1; i + 1 < mountain.length; i++) {  // the two ends never count
             int before = mountain[i - 1], value = mountain[i], after = mountain[i + 1];
             if (value > before && value > after) {
-                peaks[count++] = i;
+                peaks.add(i);
             }
         }
-        return Arrays.copyOf(peaks, count);
+        return peaks.stream().mapToInt(Integer::intValue).toArray();
     }
 }

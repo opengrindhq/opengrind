@@ -16,12 +16,12 @@ Only its two neighbours decide if a position is a peak. So one visit settles it,
 6. How long can the list between the two passes get?
 7. Which heights did you need to settle one position? So do you need the second pass?
 8. Show `one-walk`, then step through it. Before each step, ask whether position `i` will turn green.
-9. The two 7s are the tallest heights. Why is neither a peak?
+9. The two 7s are the tallest heights. Why is neither a peak? What if ties counted? Show `tie-trap`, then step through it.
 10. Where must the walk start and stop, so that both neighbours always exist?
 
 ## Traps
 
-- **Letting ties count.** Ask: "Is either of two equal heights taller than the other?" Let them run `plateau-trap`, then show `tie-trap`.
+- **Letting ties count.** Ask: "Is either of two equal heights taller than the other?" Let them run `plateau-trap`.
 - **Counting an end.** A tall first position is still not a peak. Let them run `example-2`.
 - **Testing one side only.** The heights may still be rising. Let them run `rising-run`.
 - **Stopping at the first peak.** The question asks for all of them. Let them run `twin-peaks`.
