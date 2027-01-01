@@ -1,8 +1,10 @@
-You get an array `nums` that holds each whole number from 1 to `n` exactly once, in some order, and a number `k`. A subarray is a run of neighbouring elements.
+You get a list `nums` of `n` numbers. It holds each whole number from 1 to `n` exactly once, in some order. You also get a number `k` from that range.
 
-The median of a subarray is its middle value once the elements are sorted. When the length is even, the median is the left of the two middle values.
+A subarray is a run of one or more neighbouring values. Its median is the middle value once its values are sorted. When the length is even there are two middle values, and the median is the left one, which is the smaller.
 
-Count the non-empty subarrays whose median is `k`.
+<figure data-figure="question"></figure>
+
+Return how many subarrays have median `k`.
 
 ## Constraints
 

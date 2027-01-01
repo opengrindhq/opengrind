@@ -2,15 +2,28 @@ def count_subarrays(nums: list[int], k: int) -> int:
     n = len(nums)
     pos = nums.index(k)
     # Each value above k counts +1, each below k counts -1, and k itself counts 0.
-    # k is the median of a subarray exactly when the signs in it add up to 0 or 1.
-    prefix = [0] * (n + 1)
-    for i, x in enumerate(nums):
-        prefix[i + 1] = prefix[i] + (x > k) - (x < k)
-    # The subarray from index left up to end - 1 has sum prefix[end] - prefix[left].
-    left_counts = {}
-    for left in range(pos + 1):
-        left_counts[prefix[left]] = left_counts.get(prefix[left], 0) + 1
+    # balance[i] is the total of the first i signs.
+    balance = [0] * (n + 1)
     total = 0
-    for end in range(pos + 1, n + 1):
-        total += left_counts.get(prefix[end], 0) + left_counts.get(prefix[end] - 1, 0)
-    return total
+    for i in range(n):
+        sign = 0
+        if nums[i] > k:
+            sign = 1
+        elif nums[i] < k:
+            sign = -1
+        total += sign
+        balance[i + 1] = total
+    # A subarray that holds k starts at or before pos. Count the totals just before those starts.
+    starts = {}
+    for left in range(pos + 1):
+        before = balance[left]
+        starts[before] = starts.get(before, 0) + 1
+    # k is the median exactly when the signs inside add up to 0 or 1, so the total before is now or now - 1.
+    count = 0
+    for right in range(pos, n):
+        now = balance[right + 1]
+        less = now - 1
+        zeros = starts.get(now, 0)
+        ones = starts.get(less, 0)
+        count += zeros + ones
+    return count
