@@ -5,13 +5,15 @@ using namespace std;
 class Solution {
 public:
     int findPermutationDifference(string s, string t) {
-        int position[26];
-        for (int i = 0; i < (int)t.size(); i++) {
-            position[t[i] - 'a'] = i;
+        int position[26] = {};
+        for (int j = 0; j < (int)t.size(); j++) {
+            position[t[j] - 'a'] = j;
         }
         int total = 0;
         for (int i = 0; i < (int)s.size(); i++) {
-            total += abs(i - position[s[i] - 'a']);
+            int j = position[s[i] - 'a'];
+            int gap = abs(i - j);
+            total += gap;
         }
         return total;
     }

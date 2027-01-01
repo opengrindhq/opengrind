@@ -1,12 +1,14 @@
 class Solution {
     public int findPermutationDifference(String s, String t) {
         int[] position = new int[26];
-        for (int i = 0; i < t.length(); i++) {
-            position[t.charAt(i) - 'a'] = i;
+        for (int j = 0; j < t.length(); j++) {
+            position[t.charAt(j) - 'a'] = j;
         }
         int total = 0;
         for (int i = 0; i < s.length(); i++) {
-            total += Math.abs(i - position[s.charAt(i) - 'a']);
+            int j = position[s.charAt(i) - 'a'];
+            int gap = Math.abs(i - j);
+            total += gap;
         }
         return total;
     }
