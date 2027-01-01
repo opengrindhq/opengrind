@@ -1,9 +1,13 @@
 class Solution {
     public List<String> cellsInRange(String s) {
+        int firstCol = s.charAt(0), firstRow = s.charAt(1) - '0';
+        int lastCol = s.charAt(3), lastRow = s.charAt(4) - '0';
         List<String> cells = new ArrayList<>();
-        for (char col = s.charAt(0); col <= s.charAt(3); col++) {
-            for (int row = s.charAt(1) - '0'; row <= s.charAt(4) - '0'; row++) {
-                cells.add(col + String.valueOf(row));
+        for (int col = firstCol; col <= lastCol; col++) {
+            String letter = String.valueOf((char) col);
+            for (int row = firstRow; row <= lastRow; row++) {
+                String cell = letter + row;
+                cells.add(cell);
             }
         }
         return cells;
