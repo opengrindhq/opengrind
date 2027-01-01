@@ -21,10 +21,10 @@ Reading outward from the current index, the first match is the nearest. Every ju
 
 ## Traps
 
-- **Adding `x` before working out the target.** Ask: "Which value do you double, the one before the change or after?" Let them run `add-first-trap`.
+- **Adding x before working out the target.** Ask: "Which value do you double, the one before the change or after?" Let them run `add-first-trap`.
 - **Scanning from the far end of the array.** The first match met is then the farthest. Let them run `nearest-match`.
 - **Forgetting to flip the direction.** Let them run `four-rounds`.
-- **Adding `x` when the walk stops.** The last round finds nothing, so it changes nothing. Let them run `no-left-match`.
+- **Adding x when the walk stops.** The last round finds nothing, so it changes nothing. Let them run `no-left-match`.
 - **Searching the original array.** A value raised earlier can be the match later. Let them run `walk-back`.
 
 ## Prerequisites
