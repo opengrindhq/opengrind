@@ -1,9 +1,11 @@
-You have a string `s` of lowercase English letters. You may use either of two operations, as many times as you like, or not at all.
+You have a string `s` of lowercase English letters. You can shorten it with two operations, in any order and as many times as you like, or not at all:
 
-- Pick a position `i` and let `c` be the letter there. Delete the nearest copy of `c` to the left of `i`, if there is one.
-- Pick a position `i` and let `c` be the letter there. Delete the nearest copy of `c` to the right of `i`, if there is one.
+- Pick a position `i`. Delete the nearest copy of the letter `s[i]` to the left of `i`, if there is one.
+- Pick a position `i`. Delete the nearest copy of the letter `s[i]` to the right of `i`, if there is one.
 
-The string gets shorter after each deletion, so positions are counted in the string as it is at that moment.
+The letter you picked stays. The nearest copy may have other letters between it and `i`. After a deletion, positions are counted in the shorter string.
+
+<figure data-figure="question"></figure>
 
 Return the length of the shortest string you can reach.
 
