@@ -1,2 +1,4 @@
 def find_delayed_arrival_time(arrival_time: int, delayed_time: int) -> int:
-    return (arrival_time + delayed_time) % 24
+    total = arrival_time + delayed_time
+    hour = total % 24
+    return hour
