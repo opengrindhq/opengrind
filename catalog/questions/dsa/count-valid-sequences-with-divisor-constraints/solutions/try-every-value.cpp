@@ -22,7 +22,6 @@ class Solution {
                 count += fill(arr, position + 1);
             }
         }
-        filled[position] = -1;
         return count;
     }
 

@@ -15,15 +15,16 @@ function countNiceSequences(arr) {
         const entry = arr[m - 1];
         if (entry === -1) continue;
         if (entry < 0 || entry >= m) return 0;
-        for (const p of primes) {
-            if (p > m) break;
-            let power = p;
+        for (const factor of primes) {
+            if (factor > m) break;
+            let power = factor;
             while (m % power === 0) {
                 const position = power;
+                const before = known[position];
                 const needed = entry % position;
-                if (known[position] !== -1 && known[position] !== needed) return 0;
+                if (before !== -1 && before !== needed) return 0;
                 known[position] = needed;
-                power *= p;
+                power *= factor;
             }
         }
     }

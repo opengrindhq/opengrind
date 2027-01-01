@@ -1,7 +1,7 @@
 def count_nice_sequences(arr: list[int]) -> int:
     MOD = 10**9 + 7
     n = len(arr)
-    filled = [-1] * (n + 1)
+    filled = [-1]  # filled[position] is its value; index 0 is never used
 
     def fits(position, value):
         if arr[position - 1] != -1 and arr[position - 1] != value:
@@ -17,9 +17,8 @@ def count_nice_sequences(arr: list[int]) -> int:
         count = 0
         for value in range(position):
             if fits(position, value):
-                filled[position] = value
+                filled[position:] = [value]  # also drops what an earlier try put after it
                 count += fill(position + 1)
-        filled[position] = -1
         return count
 
     total = fill(1)

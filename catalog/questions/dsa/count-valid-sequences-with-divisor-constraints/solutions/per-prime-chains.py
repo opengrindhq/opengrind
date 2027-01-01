@@ -17,17 +17,18 @@ def count_nice_sequences(arr: list[int]) -> int:
             continue
         if entry < 0 or entry >= m:
             return 0
-        for p in primes:
-            if p > m:
+        for factor in primes:
+            if factor > m:
                 break
-            power = p
+            power = factor
             while m % power == 0:
                 position = power
+                before = known[position]
                 needed = entry % position
-                if known[position] != -1 and known[position] != needed:
+                if before != -1 and before != needed:
                     return 0
                 known[position] = needed
-                power *= p
+                power *= factor
 
     result = 1
     for p in primes:

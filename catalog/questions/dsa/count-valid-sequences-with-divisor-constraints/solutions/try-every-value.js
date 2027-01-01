@@ -20,7 +20,6 @@ function countNiceSequences(arr) {
                 count += fill(position + 1);
             }
         }
-        filled[position] = -1;
         return count;
     }
 
