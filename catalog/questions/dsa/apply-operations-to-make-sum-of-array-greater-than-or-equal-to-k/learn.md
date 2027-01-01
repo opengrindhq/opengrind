@@ -21,7 +21,7 @@ The best array has equal elements: raise the first, then copy it. Swapping how m
 ## Traps
 
 - **Rounding the value down.** Ask what the final array sums to. Let them run `seven-trap`: the slip returns 3, and the answer is 4.
-- **Counting `value` adds in place of `value - 1`.** Ask what the first element starts at. Let them run `example-1`: the slip returns 8, and the answer is 7.
+- **Charging an add for the 1 that is already there.** Ask what the first element starts at. Let them run `example-1`: the slip returns 8, and the answer is 7.
 - **Stopping the loop one count short of the root.** Let them run `nine-square`: three elements of 3 are never tried, so the slip returns 5, and the answer is 4.
 - **Using only one kind of operation.** Only adds, or only copies, always takes `k - 1`. Let them run `four-square`: that gives 3, and the answer is 2.
 
