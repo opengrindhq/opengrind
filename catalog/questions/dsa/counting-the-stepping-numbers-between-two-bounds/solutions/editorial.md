@@ -22,7 +22,7 @@ So one function is enough: count the stepping numbers from 1 up to a bound.
 
 Choose a number's digits from the left. While they match the bound, the next digit is capped by the bound's digit. Once one digit is lower, the number stays below the bound whatever follows.
 
-The picture below counts up to 45, then up to 20. Watch the last column of each grid: only there is the last digit capped.
+The picture below counts up to 45, then up to 20. Watch the last row of each grid: only there is the last digit capped.
 
 <figure data-figure="cap"></figure>
 
