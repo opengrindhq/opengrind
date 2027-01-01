@@ -13,5 +13,7 @@ def max_compatibility_sum(students: list[list[int]], mentors: list[list[int]]) -
             if (taken >> j) & 1:
                 continue
             nxt = taken | (1 << j)
-            best[nxt] = max(best[nxt], best[taken] + score[k][j])
+            gain = score[k][j]
+            total = best[taken] + gain
+            best[nxt] = kept = max(best[nxt], total)
     return best[(1 << m) - 1]

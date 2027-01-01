@@ -27,7 +27,10 @@ class Solution {
                     continue;
                 }
                 int nxt = taken | (1 << j);
-                best[nxt] = Math.max(best[nxt], best[taken] + score[k][j]);
+                int gain = score[k][j];
+                int total = best[taken] + gain;
+                int kept = Math.max(best[nxt], total);
+                best[nxt] = kept;
             }
         }
         return best[(1 << m) - 1];
