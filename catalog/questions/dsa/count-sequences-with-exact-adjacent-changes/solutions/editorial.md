@@ -15,7 +15,7 @@ The picture below uses 5 elements, 3 values and 2 changes. Each step fills one c
 
 It is correct because every sequence ends in exactly one of those two ways. None is missed and none is counted twice.
 
-Each of the `length` positions fills `changes + 1` cells, so this is O(length × changes) time. One row is kept at a time, so it takes O(changes) space. With 100,000 positions and 50,000 changes, that is 5 billion cells, which is too slow.
+Each of the `length` positions fills `changes + 1` cells, so this is O(length × changes) time. Only two rows are kept at a time, so it takes O(changes) space. With 100,000 positions and 50,000 changes, that is 5 billion cells, which is too slow.
 
 ## Binomial times powers
 
