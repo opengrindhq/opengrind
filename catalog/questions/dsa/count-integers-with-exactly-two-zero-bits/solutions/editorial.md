@@ -22,7 +22,7 @@ Clearing a one takes away what that digit is worth. So each number is two subtra
 
 Now do the same for every length. The shortest is 3 digits, a leading one and two zeros: `100`. The longest is the length of `high`, because a number with more digits is larger than `high`.
 
-The picture below runs this for 11 to 20. Watch the orange digits move through the pairs. Each number built is checked against the range, then counted or crossed out.
+The picture below runs this for 11 to 20. Blue marks the ones of the current length. Watch the two crosses move through the pairs: a crossed one becomes a zero. Each number built is checked against the range. It turns green if it counts and red if not.
 
 <figure data-figure="build"></figure>
 
