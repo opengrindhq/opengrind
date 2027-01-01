@@ -1,6 +1,20 @@
 class Solution {
     public int[] bitOperations(int n, int i) {
         int mask = 1 << i;
-        return new int[]{(n & mask) != 0 ? 1 : 0, n | mask, n & ~mask, n ^ mask, Integer.bitCount(n)};
+        int kept = n & mask;
+        int withSet = n | mask;
+        int cleared = n & ~mask;
+        int flipped = n ^ mask;
+
+        int count = 0;
+        int current = n;
+        while (current > 0) {
+            count++;
+            int below = current - 1;
+            int rest = current & below;
+            current = rest;
+        }
+
+        return new int[]{kept != 0 ? 1 : 0, withSet, cleared, flipped, count};
     }
 }
