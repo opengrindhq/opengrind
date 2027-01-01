@@ -21,9 +21,9 @@ Once the row is chosen, the column must be `q - i`. So each row gives one cell o
 
 ## Traps
 
-- **Forgetting the first row that works.** Returning `min(n, q - 1)` counts top rows whose column is past `n`. Ask: "With `n = 3` and `q = 5`, which column does row 1 need?" Let them run `past-the-edge`.
+- **Forgetting the first row that works.** Returning `min(n, q - 1)` counts top rows whose column is past n. Ask: "With `n = 3` and `q = 5`, which column does row 1 need?" Let them run `past-the-edge`.
 - **Leaving out the plus one.** `high - low` misses one end. Let them run `one-cell`, where it returns 0.
-- **Forgetting that the last row stops at `n`.** Using `q - 1` as the last row counts rows below the grid. Let them run `bottom-corner`.
+- **Forgetting that the last row stops at n.** Using `q - 1` as the last row counts rows below the grid. Let them run `bottom-corner`.
 - **Looping over the rows.** It is correct but never finishes in time. Let them run `huge-diagonal`.
 
 ## Prerequisites
