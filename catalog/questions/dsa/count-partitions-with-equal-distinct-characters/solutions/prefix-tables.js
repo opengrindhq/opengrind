@@ -8,13 +8,15 @@ function countPartitions(s) {
     for (let i = 1; i <= n; i++) {
         const seen = new Array(26).fill(false);
         let distinct = 0;
+        // Walk the start of the last piece leftwards, so its distinct count grows one step at a time.
         for (let j = i - 1; j >= 0; j--) {
             const c = s.charCodeAt(j) - 97;
             if (!seen[c]) {
                 seen[c] = true;
                 distinct++;
             }
-            ways[distinct][i] = (ways[distinct][i] + ways[distinct][j]) % MOD;
+            const before = ways[distinct][j];
+            ways[distinct][i] = (ways[distinct][i] + before) % MOD;
         }
     }
     let total = 0;

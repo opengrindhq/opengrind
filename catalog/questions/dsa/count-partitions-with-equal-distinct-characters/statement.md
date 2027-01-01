@@ -1,8 +1,10 @@
-Given a string `s` of lowercase English letters, cut it into one or more pieces. Each piece is a contiguous substring, and the pieces, read in order, join back into `s`.
+Given a string `s` of lowercase English letters, cut it into one or more contiguous pieces. Read in order, the pieces join back into `s`.
 
-A cut is valid when every piece has the same number of distinct characters. That shared number can be any value. A single piece always counts as valid, so the whole string is one valid cut.
+<figure data-figure="question"></figure>
 
-Two cuts are different if they cut at different positions, even when the pieces look the same. Return how many valid cuts there are, modulo 1000000007.
+A cut is valid when every piece has the same number of distinct characters. That shared number can be any value. The whole string as one piece is always valid.
+
+Two cuts are different if they cut at different positions, even when the pieces look the same. Return the number of valid cuts, modulo 1000000007.
 
 ## Constraints
 
