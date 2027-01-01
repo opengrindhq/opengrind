@@ -12,6 +12,10 @@ public:
             sizes[total]++;
         }
         int largest = *max_element(sizes.begin(), sizes.end());
-        return (int)count(sizes.begin(), sizes.end(), largest);
+        int count = 0;
+        for (int size : sizes) {
+            if (size == largest) count++;
+        }
+        return count;
     }
 };
