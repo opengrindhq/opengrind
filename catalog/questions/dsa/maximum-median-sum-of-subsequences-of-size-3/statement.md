@@ -1,6 +1,10 @@
-A list of integers called `nums` has a size divisible by 3.
+You are given a list of integers called `nums`. Its size is a multiple of 3, and values can repeat.
 
-Round after round, pick any three values still in the list, record the middle one of those three once they are sorted, and remove all three. Stop when the list is empty. Report the highest total of recorded middle values you can reach.
+Keep picking any three numbers still in the list, until the list is empty. They need not be next to each other. Each time, add the median of the three to your total, then remove all three. The median is the middle one when the three are put in order.
+
+Return the largest total you can reach.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
