@@ -10,7 +10,8 @@ public:
         vector<double> out(2 * n, 0.0);
         for (int k = 0; k < n; k++) {
             for (int t = 0; t < n; t++) {
-                double angle = -2 * PI * k * t / n;
+                int parts = k * t;
+                double angle = -2 * PI * parts / n;
                 out[2 * k] += x[t] * cos(angle);
                 out[2 * k + 1] += x[t] * sin(angle);
             }
