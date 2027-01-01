@@ -24,7 +24,7 @@ Multiples of `m` are `m` apart. So only two can be closest to `n`: the last one 
 - **Rounding toward zero.** In C++ and Java, `/` does this. Ask which side of -5 the first multiple lands on. Let them run `negative-round-trap`.
 - **Always taking the multiple below.** Ask how far 20 is from 14 and from 21. Let them run `example-2`.
 - **Returning the upper multiple on a tie.** Let them run `tie-positive`, where 4 and 6 are both 1 away from 5.
-- **Calling the language's own rounding on `n / m`.** Ask what it does with a half. Python's `round` fails `tie-negative`. Rounding in C++, Java and JavaScript fails `example-1`.
+- **Calling the language's own rounding on `n / m`.** Ask what it does with a half. Python's own rounding fails `tie-negative`. Rounding in C++, Java and JavaScript fails `example-1`.
 
 ## Prerequisites
 
