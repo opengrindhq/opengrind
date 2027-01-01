@@ -10,7 +10,7 @@ The picture below finds the shared part of the first two rectangles in the first
 
 The shared part is a rectangle again. A square has to fit it both ways, so its side is the shorter of the width and the height.
 
-Now try every group. Start from one rectangle and add others one at a time, cutting the shared part down with each. The picture below runs this on four rectangles. Watch what happens to the purple part when rectangle 3 joins 1 and 2.
+Now try every group. Start from one rectangle and add others one at a time, cutting the shared part down with each. The picture below runs this on four rectangles. Watch what happens to the pink part when rectangle 3 joins 1 and 2.
 
 <figure data-figure="every-group"></figure>
 

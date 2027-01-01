@@ -6,7 +6,7 @@ Rectangles that only touch, along an edge or at a corner, share no area. Two ide
 
 <figure data-figure="question"></figure>
 
-In the picture, the best choice is rectangles 1 and 3. They share a region 3 wide and 4 tall, so the answer is 3 × 3 = 9.
+In the picture, the best choice is rectangles 2 and 3, counting from 0. They share a region 3 wide and 4 tall, so the answer is 3 × 3 = 9.
 
 ## Constraints
 

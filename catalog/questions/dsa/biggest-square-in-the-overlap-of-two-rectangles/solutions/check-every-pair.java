@@ -2,7 +2,7 @@ class Solution {
     public long largestSquareArea(int[][] bottomLeft, int[][] topRight) {
         int n = bottomLeft.length;
         long best = 0;
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n - 1; i++) {
             for (int j = i + 1; j < n; j++) {
                 int left = Math.max(bottomLeft[i][0], bottomLeft[j][0]);
                 int right = Math.min(topRight[i][0], topRight[j][0]);
