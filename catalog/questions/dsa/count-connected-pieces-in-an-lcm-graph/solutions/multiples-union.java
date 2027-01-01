@@ -13,17 +13,19 @@ class Solution {
         int n = nums.length;
         parent = new int[n];
         for (int i = 0; i < n; i++) parent[i] = i;
+        // firstAt[m]: the first index whose value divides m, or -1 while there is none.
         int[] firstAt = new int[threshold + 1];
         Arrays.fill(firstAt, -1);
         for (int i = 0; i < n; i++) {
             int value = nums[i];
             if (value > threshold) continue;
             for (int m = value; m <= threshold; m += value) {
-                if (firstAt[m] < 0) {
+                int first = firstAt[m];
+                if (first < 0) {
                     firstAt[m] = i;
                 } else {
-                    int a = find(i), b = find(firstAt[m]);
-                    if (a != b) parent[a] = b;
+                    int rootI = find(i), rootFirst = find(first);
+                    if (rootI != rootFirst) parent[rootI] = rootFirst;
                 }
             }
         }

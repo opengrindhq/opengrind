@@ -1,8 +1,10 @@
 You get a list `nums` of distinct positive integers and a positive integer `threshold`.
 
-Build a graph with one node for each entry of `nums`. Node `i` carries the value `nums[i]`. Two nodes share an edge when the least common multiple of their values is at most `threshold`.
+Build a graph with one node for each value in `nums`. Two nodes share an edge when the least common multiple of their values is at most `threshold`. The least common multiple is the smallest positive integer that both values divide.
 
-Return the number of connected groups in the graph. A node with no edges is a group on its own.
+Two nodes are in the same group when a path of edges links them. Return the number of groups. A node with no edges is a group on its own.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
