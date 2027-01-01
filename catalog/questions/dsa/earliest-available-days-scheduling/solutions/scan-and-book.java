@@ -3,14 +3,14 @@ class Solution {
         int last = 0;
         for (int d : occupied) last = Math.max(last, d);
         boolean[] blocked = new boolean[last + 1];
-        int distinct = 0;
-        for (int d : occupied) {
-            if (!blocked[d]) {
-                blocked[d] = true;
-                distinct++;
+        int free = last;
+        for (int listed : occupied) {
+            if (!blocked[listed]) {
+                blocked[listed] = true;
+                free--;
             }
         }
-        if (m > last - distinct) return "No schedule";
+        if (m > free) return "No schedule";
         StringBuilder out = new StringBuilder();
         int booked = 0;
         for (int day = 1; day <= last; day++) {
