@@ -1,8 +1,10 @@
-You are given an array `code` of `n` integers and an integer `k`.
+You are given an array of integers `code` and an integer `k`.
 
-Count the pairs of indices `i < j` where `code[i]` equals `code[j]` and `j - i` is at most `k`. Each qualifying pair of indices counts once.
+Count the pairs of positions `i < j` where `code[i]` equals `code[j]` and `j - i` is at most `k`. One position can be part of several pairs.
 
-Return that count. The answer can be larger than a 32-bit integer.
+<figure data-figure="question"></figure>
+
+Return the number of pairs, or `0` when there are none. The answer can be larger than a 32-bit integer holds.
 
 ## Constraints
 
