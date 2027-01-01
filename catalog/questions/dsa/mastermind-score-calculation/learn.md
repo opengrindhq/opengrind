@@ -16,7 +16,7 @@ Where a free colour sits in the original never matters, only how many of that co
 6. So what is enough to know about each colour of the original? Show `tally`, then step through the first pass.
 7. Why does the exact match leave the counts alone?
 8. A guess colour finds a count above zero. What two things must happen? Step through the second pass of `tally`.
-9. Why can't the two passes be joined into one?
+9. What goes wrong if you count and pay in the same pass?
 
 ## Traps
 
