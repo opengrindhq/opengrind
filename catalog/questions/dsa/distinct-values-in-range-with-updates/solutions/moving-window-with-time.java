@@ -2,59 +2,74 @@ class Solution {
     public int[] distinctInRanges(int[] nums, int[][] ops) {
         int[] updPos = new int[ops.length];
         int[] updVal = new int[ops.length];
-        int u = 0;
-        List<int[]> qs = new ArrayList<>();
+        int updates = 0;
+        int block = Math.max(1, (int) Math.round(Math.pow(nums.length, 2.0 / 3.0)));
+        int largest = 0;
+        for (int value : nums) largest = Math.max(largest, value);
+        List<int[]> queries = new ArrayList<>();
         for (int[] op : ops) {
             if (op[0] == 1) {
-                qs.add(new int[]{op[1] - 1, op[2] - 1, u, qs.size()});
+                int i = op[1], j = op[2];
+                queries.add(new int[]{(i - 1) / block, (j - 1) / block, updates, i, j, queries.size()});
             } else {
-                updPos[u] = op[1] - 1;
-                updVal[u] = op[2];
-                u++;
+                updPos[updates] = op[1];
+                updVal[updates] = op[2];
+                largest = Math.max(largest, op[2]);
+                updates++;
             }
         }
-        int[] arr = nums.clone();
-        int block = Math.max(1, (int) Math.round(Math.pow(nums.length, 2.0 / 3.0)));
-        qs.sort((a, b) -> {
-            if (a[0] / block != b[0] / block) return Integer.compare(a[0] / block, b[0] / block);
-            if (a[1] / block != b[1] / block) return Integer.compare(a[1] / block, b[1] / block);
+        int[] arr = new int[nums.length + 1]; // positions start at 1, so slot 0 is unused
+        System.arraycopy(nums, 0, arr, 1, nums.length);
+        queries.sort((a, b) -> { // by block of l, then block of r, then updates before
+            if (a[0] != b[0]) return Integer.compare(a[0], b[0]);
+            if (a[1] != b[1]) return Integer.compare(a[1], b[1]);
             return Integer.compare(a[2], b[2]);
         });
-        int[] freq = new int[1000001];
+        int[] freq = new int[largest + 1];
         int distinct = 0;
-        int cl = 0, cr = -1, ct = 0;
-        int[] answers = new int[qs.size()];
-        for (int[] q : qs) {
-            int l = q[0], r = q[1], t = q[2], idx = q[3];
-            while (ct != t) {
-                boolean forward = ct < t;
-                int k = forward ? ct : ct - 1;
+        int[] answers = new int[queries.size()];
+        int left = 1, right = 0, done = 0;
+        for (int[] q : queries) {
+            int t = q[2], l = q[3], r = q[4], idx = q[5];
+            while (done != t) {
+                boolean forward = done < t;
+                int k = forward ? done : done - 1;
                 int p = updPos[k];
-                int v = updVal[k];
-                if (cl <= p && p <= cr) {
-                    if (--freq[arr[p]] == 0) distinct--;
-                    if (freq[v]++ == 0) distinct++;
-                }
+                int newVal = updVal[k];
                 int old = arr[p];
-                arr[p] = v;
+                arr[p] = newVal;
                 updVal[k] = old;
-                ct = forward ? k + 1 : k;
+                if (left <= p && p <= right) {
+                    if (freq[old] == 1) distinct--;
+                    freq[old]--;
+                    if (freq[newVal] == 0) distinct++;
+                    freq[newVal]++;
+                }
+                done = forward ? k + 1 : k;
             }
-            while (cr < r) {
-                cr++;
-                if (freq[arr[cr]]++ == 0) distinct++;
+            while (right < r) {
+                int x = arr[right + 1];
+                if (freq[x] == 0) distinct++;
+                freq[x]++;
+                right++;
             }
-            while (cl > l) {
-                cl--;
-                if (freq[arr[cl]]++ == 0) distinct++;
+            while (left > l) {
+                int x = arr[left - 1];
+                if (freq[x] == 0) distinct++;
+                freq[x]++;
+                left--;
             }
-            while (cr > r) {
-                if (--freq[arr[cr]] == 0) distinct--;
-                cr--;
+            while (right > r) {
+                int x = arr[right];
+                if (freq[x] == 1) distinct--;
+                freq[x]--;
+                right--;
             }
-            while (cl < l) {
-                if (--freq[arr[cl]] == 0) distinct--;
-                cl++;
+            while (left < l) {
+                int x = arr[left];
+                if (freq[x] == 1) distinct--;
+                freq[x]--;
+                left++;
             }
             answers[idx] = distinct;
         }
