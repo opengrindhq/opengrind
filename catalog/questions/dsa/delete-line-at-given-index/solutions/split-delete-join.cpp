@@ -17,13 +17,15 @@ public:
         }
         lines.push_back(current);
 
+        vector<string> kept;
+        for (int number = 0; number < (int)lines.size(); number++) {
+            if (number != index) kept.push_back(lines[number]);
+        }
+
         string result;
-        bool first = true;
-        for (int i = 0; i < (int)lines.size(); i++) {
-            if (i == index) continue;
-            if (!first) result += '\n';
-            result += lines[i];
-            first = false;
+        for (size_t i = 0; i < kept.size(); i++) {
+            if (i > 0) result += '\n';
+            result += kept[i];
         }
         return result;
     }
