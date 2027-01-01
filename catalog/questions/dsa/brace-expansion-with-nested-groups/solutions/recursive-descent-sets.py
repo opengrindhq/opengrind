@@ -20,7 +20,8 @@ def expand_braces(expression: str) -> list[str]:
             else:
                 atom = {expression[pos]}
                 pos += 1
-            words = {a + b for a in words for b in atom}
+            joined = {a + b for a in words for b in atom}
+            words = joined
         return words
 
     return sorted(parse_union())

@@ -1,13 +1,15 @@
-An expression built from lowercase letters, commas and curly braces stands for a set of words. Let `R(expr)` be the set of words that `expr` stands for. The rules are:
+An expression built from lowercase letters, commas and curly braces stands for a set of words. The rules are:
 
-- A single lowercase letter stands for the set that holds only that letter.
-- A group in braces, `{e1,e2,...}`, with two or more parts separated by commas, stands for the union of its parts. A part can be letters, groups, or several of them written next to each other, and no part is empty. A word that appears in more than one part is kept once.
-- Two parts written next to each other stand for every word made by taking one word from the first part and one word from the second part, with the first word in front.
+- A lowercase letter stands for the one word made of that letter.
+- A group in braces, `{e1,e2,...}`, is a choice. It stands for every word that any of its options stands for. The options are separated by commas, there are at least two, and none is empty. An option can hold letters, groups, or several of them side by side.
+- Parts side by side are joined. Take one word from the first part and one from the next, with the first part's word in front. Do this for every such pair.
 
-Given an expression, return the sorted list of distinct words it stands for. Words are sorted the usual way for strings, so a word comes before any longer word that starts with it.
+<figure data-figure="question"></figure>
+
+Given `expression`, return the list of words it stands for. Each word appears once, even when it can be made in more than one way. The list is sorted in the usual order for strings, so a word comes before any longer word that starts with it.
 
 ## Constraints
 
 - `1 <= expression.length <= 60`
 - `expression` contains only `{`, `}`, `,` and lowercase English letters
-- `expression` follows the rules above
+- `expression` follows the rules above, and commas appear only inside braces

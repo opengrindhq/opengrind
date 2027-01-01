@@ -7,7 +7,8 @@ def expand_braces(expression: str) -> list[str]:
         options = parse_product()
         while pos < len(expression) and expression[pos] == ",":
             pos += 1
-            options = options + parse_product()
+            more = parse_product()
+            options = options + more
         return options
 
     def parse_product():

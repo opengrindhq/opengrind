@@ -30,11 +30,11 @@ class Solution {
                 atom.add(String.valueOf(expr.charAt(pos)));
                 pos++;
             }
-            TreeSet<String> next = new TreeSet<>();
+            TreeSet<String> joined = new TreeSet<>();
             for (String a : words) {
-                for (String b : atom) next.add(a + b);
+                for (String b : atom) joined.add(a + b);
             }
-            words = next;
+            words = joined;
         }
         return words;
     }
