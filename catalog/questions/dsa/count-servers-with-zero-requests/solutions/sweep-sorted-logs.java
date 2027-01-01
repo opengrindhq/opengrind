@@ -11,14 +11,15 @@ class Solution {
         int added = 0, removed = 0;
         int[] answer = new int[count];
         for (int i : order) {
-            int moment = queries[i];
-            while (added < byTime.length && byTime[added][1] <= moment) {
+            int q = queries[i];
+            int start = q - x;
+            while (added < byTime.length && byTime[added][1] <= q) {
                 int server = byTime[added][0];
                 if (hits[server] == 0) active++;
                 hits[server]++;
                 added++;
             }
-            while (removed < added && byTime[removed][1] < moment - x) {
+            while (removed < added && byTime[removed][1] < start) {
                 int server = byTime[removed][0];
                 hits[server]--;
                 if (hits[server] == 0) active--;

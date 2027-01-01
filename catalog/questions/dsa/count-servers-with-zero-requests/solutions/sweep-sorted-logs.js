@@ -13,14 +13,15 @@ function countServers(n, logs, x, queries) {
     let added = 0, removed = 0;
     const answer = new Array(queries.length).fill(0);
     for (const i of order) {
-        const moment = queries[i];
-        while (added < byTime.length && byTime[added][1] <= moment) {
+        const q = queries[i];
+        const start = q - x;
+        while (added < byTime.length && byTime[added][1] <= q) {
             const server = byTime[added][0];
             if (hits[server] === 0) active++;
             hits[server]++;
             added++;
         }
-        while (removed < added && byTime[removed][1] < moment - x) {
+        while (removed < added && byTime[removed][1] < start) {
             const server = byTime[removed][0];
             hits[server]--;
             if (hits[server] === 0) active--;
