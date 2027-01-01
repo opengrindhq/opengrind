@@ -22,7 +22,7 @@ The numbers with root `s` run from `s × s` to `s × s + 2s`, and exactly three 
 
 - **Counting only the square in the last row.** Ask which other multiples of the root may still fit. Let them run `partial-block-trap`.
 - **Counting the last row in full.** Ask whether 12 belongs in a range that stops at 10. Let them run `example-1`.
-- **Taking away the count up to `l`.** That removes `l` itself when it is lucky. Let them run `example-2`, where `l` is 4.
+- **Taking away one number too many.** The second count must stop just before the range starts. If it includes the first number, a lucky one is lost. Let them run `example-2`, which starts at 4.
 - **Looping over every root.** It is right, but the sum of equal rows is one multiplication. Ask what each complete row adds.
 
 ## Prerequisites
