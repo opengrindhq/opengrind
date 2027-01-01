@@ -5,17 +5,22 @@
  * @return {number}
  */
 function countAttackingPairs(n, rows, cols) {
-    const byRow = new Map(), byCol = new Map(), byDiff = new Map(), bySum = new Map();
-    const bump = (map, key) => map.set(key, (map.get(key) || 0) + 1);
+    const rowCounts = new Map(), colCounts = new Map(), diagonalCounts = new Map(), antiCounts = new Map();
+    const addOne = (counts, line) => counts.set(line, (counts.get(line) || 0) + 1);
     for (let i = 0; i < rows.length; i++) {
-        bump(byRow, rows[i]);
-        bump(byCol, cols[i]);
-        bump(byDiff, rows[i] - cols[i]);
-        bump(bySum, rows[i] + cols[i]);
+        const r = rows[i], c = cols[i];
+        const diagonal = r - c, anti = r + c;
+        addOne(rowCounts, r);
+        addOne(colCounts, c);
+        addOne(diagonalCounts, diagonal);
+        addOne(antiCounts, anti);
     }
+    const groups = [rowCounts, colCounts, diagonalCounts, antiCounts];
     let total = 0;
-    for (const map of [byRow, byCol, byDiff, bySum]) {
-        for (const k of map.values()) total += k * (k - 1) / 2;
+    for (let g = 0; g < groups.length; g++) {
+        let pairs = 0;
+        for (const k of groups[g].values()) pairs += k * (k - 1) / 2;
+        total += pairs;
     }
     return total % 1000000007;
 }

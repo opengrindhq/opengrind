@@ -5,19 +5,25 @@ using namespace std;
 class Solution {
 public:
     int countAttackingPairs(int n, vector<int>& rows, vector<int>& cols) {
-        unordered_map<int, long long> rowCounts, colCounts, diagCounts, antiCounts;
+        unordered_map<int, long long> rowCounts, colCounts, diagonalCounts, antiCounts;
         for (size_t i = 0; i < rows.size(); i++) {
-            rowCounts[rows[i]]++;
-            colCounts[cols[i]]++;
-            diagCounts[rows[i] - cols[i]]++;
-            antiCounts[rows[i] + cols[i]]++;
+            int r = rows[i], c = cols[i];
+            int diagonal = r - c, anti = r + c;
+            rowCounts[r]++;
+            colCounts[c]++;
+            diagonalCounts[diagonal]++;
+            antiCounts[anti]++;
         }
-        auto pairs = [](const unordered_map<int, long long>& counts) {
-            long long total = 0;
-            for (const auto& kv : counts) total += kv.second * (kv.second - 1) / 2;
-            return total;
-        };
-        long long total = pairs(rowCounts) + pairs(colCounts) + pairs(diagCounts) + pairs(antiCounts);
+        vector<const unordered_map<int, long long>*> groups = {&rowCounts, &colCounts, &diagonalCounts, &antiCounts};
+        long long total = 0;
+        for (size_t g = 0; g < groups.size(); g++) {
+            long long pairs = 0;
+            for (const auto& entry : *groups[g]) {
+                long long k = entry.second;
+                pairs += k * (k - 1) / 2;
+            }
+            total += pairs;
+        }
         return (int)(total % 1000000007LL);
     }
 };
