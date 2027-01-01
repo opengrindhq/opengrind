@@ -11,8 +11,10 @@ def moves_to_make_zigzag(nums: list[int]) -> int:
             if i + 1 < n:
                 neighbours.append(nums[i + 1])
             if neighbours:
-                target = min(neighbours) - 1
-                total += max(0, nums[i] - target)
+                smaller = min(neighbours)
+                target = smaller - 1
+                drop = max(0, nums[i] - target)
+                total += drop
         if best is None or total < best:
             best = total
     return best
