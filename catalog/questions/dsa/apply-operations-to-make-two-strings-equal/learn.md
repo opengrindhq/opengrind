@@ -22,7 +22,7 @@ A run of neighbour flips never needs to pass over another difference. So start f
 ## Traps
 
 - **Pairing in fixed twos.** Ask: "The two in the middle are next to each other. Who are they paired with?" Let them run `nested-trap`, where fixed twos cost 10 and the answer is 6.
-- **Paying `x` for each leftover difference.** Ask how many differences one flip fixes. Let them run `far-pair-trap`, where this returns 6 and the answer is 3.
+- **Paying the full price for each leftover difference.** Ask how many differences one flip fixes. Let them run `far-pair-trap`, where this returns 6 and the answer is 3.
 - **Building a join on the answer just before.** Ask which differences that answer may already have used. Let them run `all-flip-pairs`, where the total goes below zero.
 - **Forgetting the odd count.** Let them run `odd-mismatches`. Ask what one operation does to the number of differences.
 

@@ -36,11 +36,11 @@ Which gaps should we join? Two gaps side by side share a difference, so we can't
 
 Keep the larger. Building each answer from smaller ones already worked out is called dynamic programming.
 
-The picture below runs this on the last example, with `x = 4`. Watch the second step. The gap from 3 to 4 saves more than the gap from 0 to 3, so box 3 drops the earlier join.
+The picture below runs this on the last example, with `x = 3`. Watch the second step. The gap from 2 to 3 saves more than the gap from 0 to 2, so box 3 drops the earlier join.
 
 <figure data-figure="refunds"></figure>
 
-The gaps that stay joined are 3 to 4 and 7 to 8, for 1 each. Positions 0 and 12 share one far flip for 4. That makes 6.
+The gaps that stay joined are 2 to 3 and 5 to 6, for 1 each. Positions 0 and 9 share one far flip for 3. That makes 5.
 
 ### Why the skipped ones are always paid for
 
