@@ -17,9 +17,10 @@ function distinctPrimeFactors(nums) {
     for (const value of nums) {
         let left = value;
         while (left > 1) {
-            const p = smallest[left];
-            primes.add(p);
-            while (left % p === 0) left /= p;
+            const number = left;
+            const prime = smallest[number];
+            primes.add(prime);
+            while (left % prime === 0) left /= prime;
         }
     }
     return primes.size;

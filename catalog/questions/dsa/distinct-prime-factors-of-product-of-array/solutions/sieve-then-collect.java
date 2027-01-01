@@ -16,9 +16,10 @@ class Solution {
         for (int value : nums) {
             int left = value;
             while (left > 1) {
-                int p = smallest[left];
-                primes.add(p);
-                while (left % p == 0) left /= p;
+                int number = left;
+                int prime = smallest[number];
+                primes.add(prime);
+                while (left % prime == 0) left /= prime;
             }
         }
         return primes.size();

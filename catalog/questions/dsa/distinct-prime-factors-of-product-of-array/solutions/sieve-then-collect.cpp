@@ -21,9 +21,10 @@ public:
         for (int value : nums) {
             int left = value;
             while (left > 1) {
-                int p = smallest[left];
-                primes.insert(p);
-                while (left % p == 0) left /= p;
+                int number = left;
+                int prime = smallest[number];
+                primes.insert(prime);
+                while (left % prime == 0) left /= prime;
             }
         }
         return (int)primes.size();

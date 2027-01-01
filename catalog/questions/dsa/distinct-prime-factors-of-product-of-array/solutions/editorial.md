@@ -16,7 +16,7 @@ Look at the last row. To learn that 7 is prime, we tested every number up to 7. 
 
 The failed tests are the waste. If we knew one prime of each number in advance, every division would work.
 
-So fill a table once, up to the largest number. For each number, it holds the smallest prime that divides it. At first each number holds itself. Then take p = 2, 3, 4 and so on. If p still holds itself, no smaller prime divides it, so p is prime. Write p under every multiple of p that still holds itself.
+So fill a table once, up to the largest number. It has one box for each number, for the smallest prime that divides it. At first each number holds itself. Then take p = 2, 3, 4 and so on. If p still holds itself, no smaller prime divides it, so p is prime. Write p under every multiple of p that still holds itself.
 
 <figure data-figure="fill-table"></figure>
 
@@ -27,11 +27,11 @@ Two shortcuts are safe:
 
 Filling a table by crossing off multiples like this is called a sieve.
 
-Now a number breaks up with no failed tests. Read its box to get a prime, divide that prime out, and read the box of what is left. Stop at 1. In the picture below, each arrow is one such hop.
+Now a number breaks up with no failed tests. Read its box to get a prime, divide that prime out, and read the box of what is left. Stop at 1. The picture below splits all four numbers this way.
 
-<figure data-figure="hop-through-table"></figure>
+<figure data-figure="split-by-table"></figure>
 
-The number 20 takes two hops, where testing divisors took six tests. The 7 takes one.
+The number 20 takes two reads, where testing divisors took six tests. The 7 takes one, instead of six.
 
 ### Why it's correct
 
@@ -45,4 +45,4 @@ That version returns 2, but the answer is 1.
 
 ### Cost
 
-Filling the table takes O(M log log M) time, which is close to M. Each hop at least halves the number, so one number takes O(log M) divisions. The total is O(n log M + M log log M). The table has one box for every number up to `M`, so the space is O(M). Here that is about 1,000 boxes.
+Filling the table takes O(M log log M) time, which is close to M. Each division at least halves the number, so one number takes O(log M) steps. The total is O(n log M + M log log M). The table has one box for every number up to `M`, so the space is O(M). Here that is about 1,000 boxes.
