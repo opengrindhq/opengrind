@@ -22,7 +22,7 @@ A split fails when one of its groups adds up to less than `k`. If the total is a
 ## Traps
 
 - **No check on the total.** Ask: "When both groups are short, how many times did you take that split away?" Let them run `total-below-two-k`: the answer should be 0.
-- **Turning away a total of exactly `2k`.** With `total <= 2 * k` the code returns 0. Ask: "Can both groups have exactly `k`?" Let them run `twelve-ones`.
+- **Turning away a total of exactly 2k.** With `total <= 2 * k` the code returns 0. Ask: "Can both groups have exactly k?" Let them run `twelve-ones`.
 - **Visiting the sums from small to large.** A number then reads a count it has just changed, and is used twice. Let them run `example-4`: it returns 2 instead of 6.
 - **Taking away only one kind of failure.** Ask: "What about the splits where group two is short?" Let them run `example-1`: it returns 6 instead of 4.
 - **Forgetting the empty group.** It is a short group too. Let them run `single-element`: without it the code returns 2 instead of 0.
