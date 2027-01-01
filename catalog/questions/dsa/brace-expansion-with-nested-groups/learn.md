@@ -23,7 +23,7 @@ Every part of the expression stands for a set of words. Side by side joins two s
 ## Traps
 
 - **Lists in place of sets.** Two options can give the same word. Let them run `same-twice-then-letter`.
-- **Not stepping past the closing brace.** The loop sees the brace, stops, and loses everything after the group. Let them run `example-1`: the `z` is missing.
+- **Not stepping past the closing brace.** The loop sees the brace, stops, and loses everything after the group. Let them run `example-1`: the last letter is missing.
 - **Joining in the wrong order.** The word from the front goes first. `example-1` shows it.
 - **Reading one letter for each option.** An option can be several parts long. Let them run `multi-letter-words`.
 - **Sorting by length first.** The order is the usual one for strings. Let them run `longer-words-product`.
