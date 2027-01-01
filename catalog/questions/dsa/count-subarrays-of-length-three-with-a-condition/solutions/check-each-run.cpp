@@ -6,7 +6,10 @@ public:
     int countSubarrays(vector<int>& nums) {
         int count = 0;
         for (size_t i = 0; i + 2 < nums.size(); i++) {
-            if (2 * (nums[i] + nums[i + 2]) == nums[i + 1]) count++;
+            int first = nums[i], middle = nums[i + 1], third = nums[i + 2];
+            int ends = first + third;
+            int doubled = 2 * ends;
+            if (doubled == middle) count++;
         }
         return count;
     }
