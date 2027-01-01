@@ -1,7 +1,9 @@
 function findSubarrays(nums) {
   const seen = new Set();
   for (let i = 0; i + 1 < nums.length; i++) {
-    const total = nums[i] + nums[i + 1];
+    const left = nums[i];
+    const right = nums[i + 1];
+    const total = left + right;
     if (seen.has(total)) {
       return true;
     }

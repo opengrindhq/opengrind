@@ -1,8 +1,10 @@
-You are given a 0-indexed list `nums` of integers.
+You are given a list of integers, `nums`. Take any two values that sit side by side, `nums[i]` and `nums[i + 1]`, and call them a pair.
 
-A pair here means two neighbouring values, `nums[i]` and `nums[i + 1]`, taken together. Decide whether there are two different pairs that have the same sum. The two pairs must start at different positions, even if their values happen to be the same.
+Decide whether two different pairs have the same sum. Return `true` if they do, and `false` if every pair has its own sum.
 
-Return `true` if such two pairs exist, and `false` otherwise.
+Two pairs are different when they start at different positions, even if their values are the same. They may share a value: in `7, -3, 4`, the pairs are `7, -3` and `-3, 4`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
