@@ -11,9 +11,16 @@ public:
         long long total = 0;
         for (int x : nums) {
             right[x]--;
-            if (x % ratio == 0) {
-                total = (total + left[x / ratio] * right[(long long)x * ratio]) % MOD;
+            long long made = 0;
+            int rest = x % ratio;
+            long long last = (long long)x * ratio;
+            if (rest == 0) {
+                long long first = x / ratio;
+                long long before = left.count(first) ? left[first] : 0;
+                long long after = right.count(last) ? right[last] : 0;
+                made = before * after;
             }
+            total = (total + made) % MOD;
             left[x]++;
         }
         return (int)total;

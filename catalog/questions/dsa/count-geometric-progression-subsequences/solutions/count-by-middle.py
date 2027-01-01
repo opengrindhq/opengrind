@@ -4,12 +4,19 @@ MOD = 1_000_000_007
 
 
 def count_gp(nums: list[int], ratio: int) -> int:
-    right = Counter(nums)
     left = Counter()
+    right = Counter(nums)
     total = 0
     for x in nums:
         right[x] -= 1
-        if x % ratio == 0:
-            total += left[x // ratio] * right[x * ratio]
+        made = 0
+        rest = x % ratio
+        last = x * ratio
+        if rest == 0:
+            first = x // ratio
+            before = left[first]
+            after = right[last]
+            made = before * after
+        total = (total + made) % MOD
         left[x] += 1
-    return total % MOD
+    return total
