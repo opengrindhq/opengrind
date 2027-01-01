@@ -13,20 +13,22 @@ public:
             adj[c[0]].push_back({c[1], c[2]});
             adj[c[1]].push_back({c[0], c[2]});
         }
-        vector<int> arrive(n, INT_MAX);
+        const int inf = INT_MAX;
+        vector<int> arrive(n, inf);
         arrive[source] = 0;
-        priority_queue<pair<int, int>, vector<pair<int, int>>, greater<pair<int, int>>> pq;
-        pq.push({0, source});
-        while (!pq.empty()) {
-            int time = pq.top().first, u = pq.top().second;
-            pq.pop();
+        priority_queue<pair<int, int>, vector<pair<int, int>>, greater<pair<int, int>>> heap;
+        heap.push({0, source});
+        while (!heap.empty()) {
+            int time = heap.top().first, u = heap.top().second;
+            heap.pop();
             if (time > arrive[u]) continue;
             if (u == dest) return time;
             for (auto& e : adj[u]) {
-                int v = e.first, when = max(time, e.second);
+                int v = e.first, t = e.second;
+                int when = max(time, t);
                 if (when < arrive[v]) {
                     arrive[v] = when;
-                    pq.push({when, v});
+                    heap.push({when, v});
                 }
             }
         }
