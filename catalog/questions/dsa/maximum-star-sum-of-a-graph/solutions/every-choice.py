@@ -10,7 +10,8 @@ def max_star_sum(vals, edges, k):
         stars = [([], vals[c])]
         for v in around[c]:
             stars += [(taken + [v], total + v) for taken, total in stars if len(taken) < k]
-        taken, total = max(stars, key=lambda star: star[1])
+        top = max(range(len(stars)), key=lambda i: stars[i][1])
+        taken, total = stars[top]
         if best is None or total > best:
             best = total
     return best
