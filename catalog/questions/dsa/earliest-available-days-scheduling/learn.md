@@ -23,7 +23,7 @@ Each day needs one answer, blocked or free. Write those answers down in one pass
 
 - **Counting the list's length as blocked days.** Ask: "How many days does 3, 3, 3 block?" Let them run `duplicate-count-trap`.
 - **Stopping at the last booking.** Ask: "What should the days after the last X show?" Let them run `front-free-only`.
-- **Taking the last entry as the last day.** Ask: "Is the list in order?" Let them run `one-short-of-free`.
+- **Taking the last entry as the last day.** Ask: "Is the list in order?" Let them run `front-free-only`.
 - **Returning a partly booked calendar.** Ask: "What if the days run out first?" Let them run `one-day-full`.
 
 ## Prerequisites
