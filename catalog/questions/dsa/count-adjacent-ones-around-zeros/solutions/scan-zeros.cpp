@@ -13,7 +13,8 @@ public:
                 if (grid[i][j] != 0) continue;
                 for (int k = 0; k < 4; k++) {
                     int r = i + dr[k], c = j + dc[k];
-                    if (r >= 0 && r < n && c >= 0 && c < m && grid[r][c] == 1) total++;
+                    bool inside = r >= 0 && r < n && c >= 0 && c < m;
+                    if (inside && grid[r][c] == 1) total++;
                 }
             }
         }
