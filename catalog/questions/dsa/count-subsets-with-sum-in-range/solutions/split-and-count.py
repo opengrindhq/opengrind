@@ -14,5 +14,9 @@ def count_subsets(values: list[int], low: int, high: int) -> int:
     right = sorted(subset_sums(values[half:]))
     total = 0
     for s in left:
-        total += bisect_right(right, high - s) - bisect_left(right, low - s)
+        least, most = low - s, high - s
+        first = bisect_left(right, least)
+        past = bisect_right(right, most)
+        matches = past - first
+        total += matches
     return total

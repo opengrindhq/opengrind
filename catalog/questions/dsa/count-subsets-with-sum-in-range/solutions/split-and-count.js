@@ -4,7 +4,11 @@ function countSubsets(values, low, high) {
     const right = subsetSums(values.slice(half)).sort((a, b) => a - b);
     let total = 0;
     for (const s of left) {
-        total += upperBound(right, high - s) - lowerBound(right, low - s);
+        const least = low - s, most = high - s;
+        const first = lowerBound(right, least);
+        const past = upperBound(right, most);
+        const matches = past - first;
+        total += matches;
     }
     return total;
 }
