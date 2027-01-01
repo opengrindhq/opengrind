@@ -1,4 +1,8 @@
 def construct_transformed_array(nums: list[int]) -> list[int]:
     n = len(nums)
-    # A zero value lands on its own position, which holds 0, so no special case is needed.
-    return [nums[(i + v) % n] for i, v in enumerate(nums)]
+    result = []
+    for i in range(n):
+        reach = i + nums[i]  # where the move ends if the array never wrapped
+        landing = reach % n  # Python's remainder is never negative here
+        result.append(nums[landing])
+    return result
