@@ -1,14 +1,17 @@
-A set of cities is joined by roads so that every city can reach every other city, and there are no loops. There are `N` cities numbered from 0 to `N - 1`. City `i` has height `heights[i]`.
+`N` cities, numbered 0 to `N - 1`, are joined by `N - 1` roads. Every city can reach every other city, and there are no loops, so exactly one path joins any two cities. City `i` has height `heights[i]`.
 
-`edges` lists the roads in pairs: `edges[2k]` and `edges[2k + 1]` are the two cities joined by road `k`. There are `N - 1` roads.
+`edges` lists the roads in pairs: road `k` joins cities `edges[2k]` and `edges[2k + 1]`.
 
-`queries` lists operations in groups of three, `[type, x, y]`, applied in order:
-- Type 1 changes the height of city `x` to `y`.
-- Type 2 asks whether the path from city `x` to city `y`, including both ends, is alternating.
+`queries` lists operations in groups of three, `[type, x, y]`. Apply them in order:
 
-A path is alternating when each step along it is strictly up or strictly down, and the direction flips at every city in between. So the heights must rise and fall in turn, with no two neighbours on the path equal. A path made of one city is alternating.
+- Type 1 changes the height of city `x` to `y`. The change stays for all later operations.
+- Type 2 asks whether the path from city `x` to city `y`, both ends included, is alternating.
 
-Return a list with one boolean for each type 2 query, in the order the queries appear.
+A path is alternating when every step goes strictly up or strictly down, and each step goes the opposite way to the one before it. So two neighbours on the path never have equal heights. A path of one city is alternating.
+
+<figure data-figure="question"></figure>
+
+Return a list with one boolean for each type 2 query, in order. If there are none, return an empty list.
 
 ## Constraints
 
