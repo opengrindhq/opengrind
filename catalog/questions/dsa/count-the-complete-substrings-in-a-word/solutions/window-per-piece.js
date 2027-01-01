@@ -25,6 +25,8 @@ function countCompleteSubstrings(word, k) {
             const size = m * k;
             const count = new Array(26).fill(0);
             let good = 0; // letters that appear exactly k times in the window
+            let left = start;
+            const last = start + size - 1; // the window is full once right gets here
             for (let right = start; right < end; right++) {
                 const joins = word.charCodeAt(right) - 97;
                 count[joins]++;
@@ -33,18 +35,17 @@ function countCompleteSubstrings(word, k) {
                 } else if (count[joins] === k + 1) {
                     good--;
                 }
-                const left = Math.max(start, right - size + 1);
-                if (left > start) {
-                    const leaves = word.charCodeAt(left - 1) - 97;
+                if (right > last) {
+                    const leaves = word.charCodeAt(left) - 97;
                     if (count[leaves] === k) {
                         good--;
                     } else if (count[leaves] === k + 1) {
                         good++;
                     }
                     count[leaves]--;
+                    left++;
                 }
-                const width = right - left + 1;
-                if (width === size && good === m) {
+                if (right >= last && good === m) {
                     total++;
                 }
             }

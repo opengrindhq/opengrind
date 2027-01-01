@@ -31,6 +31,8 @@ public:
                 int size = m * k;
                 int count[26] = {0};
                 int good = 0;  // letters that appear exactly k times in the window
+                int left = start;
+                int last = start + size - 1;  // the window is full once right gets here
                 for (int right = start; right < end; right++) {
                     int joins = word[right] - 'a';
                     count[joins]++;
@@ -39,18 +41,17 @@ public:
                     } else if (count[joins] == k + 1) {
                         good--;
                     }
-                    int left = max(start, right - size + 1);
-                    if (left > start) {
-                        int leaves = word[left - 1] - 'a';
+                    if (right > last) {
+                        int leaves = word[left] - 'a';
                         if (count[leaves] == k) {
                             good--;
                         } else if (count[leaves] == k + 1) {
                             good++;
                         }
                         count[leaves]--;
+                        left++;
                     }
-                    int width = right - left + 1;
-                    if (width == size && good == m) {
+                    if (right >= last && good == m) {
                         total++;
                     }
                 }

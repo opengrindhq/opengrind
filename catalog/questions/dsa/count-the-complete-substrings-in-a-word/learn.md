@@ -23,11 +23,11 @@ A complete substring with `m` different letters has exactly `m × k` letters. Wi
 ## Traps
 
 - **Cutting at a distance of exactly 2.** Ask them to read the rule again: at most 2. Let them run `two-apart-trap`.
-- **Forgetting to cut at all.** Counts alone accept `b` next to `y`. Let them run `example-3`.
-- **Checking only how many different letters the window has.** `bbbd` has two, but neither appears twice. Let them run `example-4`.
+- **Forgetting to cut at all.** Counts alone accept b next to y. Let them run `example-3`.
+- **Checking only how many different letters the window has.** "bbbd" has two, but neither appears twice. Let them run `example-4`.
 - **Trying only the longest length.** A piece with three letters can hold complete substrings with one or two. Let them run `example-2`.
-- **Not lowering `good` when a count passes `k`.** The letter was right and now is not. Let them run `all-same-letter`.
-- **Not raising `good` when a count falls back to `k`.** The letter that leaves can make a count right. Let them run `two-same-letters`.
+- **Not lowering good when a count passes k.** The letter was right and now is not. Let them run `all-same-letter`.
+- **Not raising good when a count falls back to k.** The letter that leaves can make a count right. Let them run `two-same-letters`.
 
 ## Prerequisites
 

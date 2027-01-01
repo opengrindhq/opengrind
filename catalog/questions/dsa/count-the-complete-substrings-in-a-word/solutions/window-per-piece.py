@@ -15,6 +15,8 @@ def count_complete_substrings(word: str, k: int) -> int:
             size = m * k
             count = [0] * 26
             good = 0  # letters that appear exactly k times in the window
+            left = start
+            last = start + size - 1  # the window is full once right gets here
             for right in range(start, end):
                 joins = ord(word[right]) - ord("a")
                 count[joins] += 1
@@ -22,16 +24,15 @@ def count_complete_substrings(word: str, k: int) -> int:
                     good += 1
                 elif count[joins] == k + 1:
                     good -= 1
-                left = max(start, right - size + 1)
-                if left > start:
-                    leaves = ord(word[left - 1]) - ord("a")
+                if right > last:
+                    leaves = ord(word[left]) - ord("a")
                     if count[leaves] == k:
                         good -= 1
                     elif count[leaves] == k + 1:
                         good += 1
                     count[leaves] -= 1
-                width = right - left + 1
-                if width == size and good == m:
+                    left += 1
+                if right >= last and good == m:
                     total += 1
         start = end
     return total
