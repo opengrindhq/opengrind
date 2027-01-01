@@ -13,11 +13,12 @@ def count_components(nums, threshold):
             x = parent[x]
         return x
 
-    for i in range(n):
+    for i in range(n - 1):
         for j in range(i + 1, n):
-            a, b = nums[i], nums[j]
-            if a // gcd(a, b) * b <= threshold:
-                ra, rb = find(i), find(j)
-                if ra != rb:
-                    parent[ra] = rb
+            # Divide first, so the numbers stay small.
+            common = nums[i] // gcd(nums[i], nums[j]) * nums[j]
+            if common <= threshold:
+                root_i, root_j = find(i), find(j)
+                if root_i != root_j:
+                    parent[root_i] = root_j
     return sum(1 for i in range(n) if find(i) == i)
