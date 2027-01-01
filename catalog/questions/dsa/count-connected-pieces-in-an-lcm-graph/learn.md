@@ -25,7 +25,7 @@ Two values have an edge exactly when they both divide some number up to the thre
 - **Testing the product instead of the least common multiple.** Ask for the smallest number that 4 and 6 both divide. Let them run `product-trap`.
 - **Joining only when one value divides the other.** Ask whether 4 and 6 can share a multiple. Let them run `product-trap`.
 - **Pointing the value instead of its root.** Ask what happens to 8 when only 4 moves. Let them run `example-4`.
-- **Taking one off the count at every meeting.** Ask how often 6 meets 3 in `meet`. Let them run `example-4`.
+- **Taking one off the count at every meeting.** Ask how often 6 meets 3 in the picture of the marks. Let them run `example-4`.
 - **Leaving values above the threshold out of the count.** Ask what group such a value is in. Let them run `far-apart-values`.
 - **Stopping just before the threshold.** Ask whether a least common multiple equal to the threshold counts. Let them run `product-trap`.
 
