@@ -1,8 +1,12 @@
-A digit string `s` is made only of the digits 0 to 9.
+You are given a string `s` of digits.
 
-Look at every position `k` where the digit at `k` equals the digit right after it, at `k + 1`. Each such place is a repeat. A string is semi-repetitive when it has at most one repeat. Two repeats in a row, such as three equal digits side by side, count as two.
+A repeat is a place where a digit equals the digit right before it. Three equal digits in a row, such as `777`, hold two repeats.
 
-Find how long the longest semi-repetitive piece of `s` can be. A piece is a run of characters that sit next to each other inside `s`.
+A piece of `s` is one or more digits that sit next to each other. A piece is semi-repetitive when it holds at most one repeat.
+
+<figure data-figure="question"></figure>
+
+Return the length of the longest semi-repetitive piece of `s`.
 
 ## Constraints
 
