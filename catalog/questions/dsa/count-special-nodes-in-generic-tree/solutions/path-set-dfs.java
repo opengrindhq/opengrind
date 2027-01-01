@@ -25,7 +25,8 @@ class Solution {
         while (!stack.isEmpty()) {
             int item = stack.pop();
             if (item < 0) {
-                path.remove(values.get(~item));
+                int node = ~item;
+                path.remove(values.get(node));
                 continue;
             }
             int v = values.get(item);

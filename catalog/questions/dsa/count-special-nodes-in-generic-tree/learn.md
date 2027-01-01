@@ -17,10 +17,11 @@ A child's path is its parent's path plus one value. So one set, kept equal to th
 7. You meet a value that is already on the path. What does that say about the nodes below?
 8. You finish a branch and go back up. What must change before you start the next one?
 9. Show `one-walk`, then step through it. At node 4, why is the 8 not in the set any more?
+10. What goes wrong if no value is ever taken out? Show `never-taken-out`, then step through it.
 
 ## Traps
 
-- **Never taking a value out.** The set then holds other branches too. Show `never-taken-out`, and let them run `sibling-repeat-trap`.
+- **Never taking a value out.** The set then holds other branches too. Let them run `sibling-repeat-trap`.
 - **Comparing with the parent only.** A value can repeat from higher up. Let them run `loop-back-value`.
 - **Going on below a repeat.** A node with a new value can still have a repeat above it. Let them run `zero-chain-repeat`.
 - **Recursion on a long chain.** 100,000 nested calls can overflow the call stack. `deep-chain-100k` is that chain.

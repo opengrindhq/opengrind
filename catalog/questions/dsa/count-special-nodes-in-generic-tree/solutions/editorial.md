@@ -4,7 +4,7 @@ Whether a node is special depends on every value above it, and the list doesn't 
 
 The list mixes two kinds of numbers: values, and numbers of children. After the root's value, each node gives its number of children, and that tells us how many values come next. We number the nodes in the order the list gives them, and note each child's parent.
 
-The picture below reads an example. Watch the orange box: it is always a number of children, never a value.
+The picture below reads an example. Watch the orange box in the list: it is always a number of children, never a value.
 
 <figure data-figure="read-list"></figure>
 
