@@ -25,7 +25,7 @@ An average is a total over a count, so those two numbers are all a category need
 - **Integer division.** Ask what 3 / 2 gives in C++ or Java, and what happens to 1 against 1.5. Let them run `fraction-gap`.
 - **Letting a tie replace the best.** Ask which category wins when the averages are equal. Let them run `zero-tie`.
 - **Starting the best average at 0.** Ask what happens when every average is negative. Let them run `two-negative`.
-- **Picking the winner while reading.** Ask whether a leading average can drop later. Let them run `example-4`, where `tea` leads after the first row.
+- **Picking the winner while reading.** Ask whether a leading average can drop later. Let them run `example-4`, where tea leads after the first row.
 - **Multiplying by its own count.** Ask which count each total should be multiplied by. Let them run `sum-trap`.
 - **Products in 32 bits.** Ask how large a total times a count can get. The tests may still pass without 64-bit numbers, so raise it yourself.
 
