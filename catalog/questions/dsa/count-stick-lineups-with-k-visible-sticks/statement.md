@@ -1,6 +1,10 @@
-There are `n` sticks, one of each length from 1 to `n`. Line them all up in some order, from left to right. Standing at the left end, you see a stick only if no stick to its left is longer than it. The first stick in the lineup is always seen.
+There are `n` sticks, one of each length from 1 to `n`. Line them all up, from left to right, in any order.
 
-Given `n` and `k`, count the lineups in which exactly `k` sticks are seen. Return that count modulo `10^9 + 7`.
+You stand at the left end and look along the lineup. You see a stick only if it is longer than every stick to its left. So the first stick is always seen.
+
+<figure data-figure="question"></figure>
+
+Given `n` and `k`, return how many lineups show exactly `k` sticks. The count can be very large, so return it modulo `10^9 + 7`.
 
 ## Constraints
 
