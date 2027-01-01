@@ -21,7 +21,7 @@ A removal leaves a left piece and a right piece. Each must rise on its own, whic
 ## Traps
 
 - **Forgetting the join.** Ask: "You took out the 1 from 3, 1, 2. Which two values sit side by side now?" Let them run `join-trap`.
-- **Comparing at a join that isn't there.** A removal that reaches an end leaves at most one piece. Let them run `single-value` and `falling`, and ask what the code reads on each side.
+- **Comparing at a join that isn't there.** A removal that reaches an end leaves at most one piece. Let them run `falling`, and ask what the code reads on each side.
 - **Stopping the first index one short.** The removal may start right after the rising left end. Let them run `join-trap`.
 - **Letting equal values pass.** Strictly increasing means bigger, not "at least as big". Let them run `equal-run`.
 
