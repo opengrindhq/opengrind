@@ -3,5 +3,7 @@ def make_smallest_palindrome(s: str) -> str:
     chars = list(s)
     n = len(chars)
     for i in range(n // 2):
-        chars[n - 1 - i] = chars[i]
+        j = n - 1 - i
+        left, right = chars[i], chars[j]
+        chars[j] = left
     return "".join(chars)
