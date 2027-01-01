@@ -16,7 +16,7 @@ An index that no smaller prime has struck out is prime. A prime `p` can start st
 6. Show `strike-out` and step to 2. What does 3 still being green tell you about 3?
 7. Before the next step: which multiple of 3 is the first one still standing? Why is 6 already gone? Now step.
 8. Does 4 have anything to strike out? Does 5?
-9. At the end, how do you read the answer off the two rows?
+9. At the end, how do you read the answer off the row?
 
 ## Traps
 
