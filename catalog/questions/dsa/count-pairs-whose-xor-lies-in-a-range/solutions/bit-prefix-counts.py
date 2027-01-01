@@ -3,19 +3,22 @@ from collections import Counter
 
 def count_pairs(nums, low, high):
     def pairs_below(limit):
-        # A pair's XOR is below `limit` when, at the first bit where the XOR and the limit differ, the limit has a 1.
-        # For each set bit b of the limit, count the pairs that match the limit above b and have a 0 at b.
+        # An XOR is below `limit` when, at the first digit where they differ, the limit has a 1 and the XOR a 0.
+        # So for each 1 in the limit, count the XORs that match the limit before it and have a 0 there.
         total = 0
-        for b in range(16):
-            if not (limit >> b) & 1:
+        for b in range(limit.bit_length() - 1, -1, -1):
+            digit = (limit >> b) & 1
+            if digit == 0:
                 continue
-            want = (limit >> b) ^ 1
-            counts = Counter(v >> b for v in nums)
+            want = (limit >> b) ^ 1  # the first digits such an XOR has
+            counts = Counter(v >> b for v in nums)  # how many numbers share each set of first digits
             if want == 0:
-                total += sum(c * (c - 1) // 2 for c in counts.values())
+                found = sum(c * (c - 1) // 2 for c in counts.values())
             else:
-                ordered = sum(c * counts.get(v ^ want, 0) for v, c in counts.items())
-                total += ordered // 2
+                found = sum(c * counts.get(group ^ want, 0) for group, c in counts.items()) // 2
+            total += found
         return total
 
-    return pairs_below(high + 1) - pairs_below(low)
+    below_high = pairs_below(high + 1)
+    below_low = pairs_below(low)
+    return below_high - below_low
