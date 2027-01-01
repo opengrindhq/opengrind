@@ -1,8 +1,10 @@
-You get a list of whole numbers, `nums`.
+You are given a list of positive integers, `nums`.
 
-Replace each number with the total of its decimal digits. Every number is replaced at the same time, and each one is replaced only by its own digits.
+Replace each number with the total of its decimal digits. For example, 260 becomes 2 + 6 + 0 = 8. Each number is replaced once, even if its new value has more than one digit.
 
 Return the smallest value in the list after all the replacements.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
