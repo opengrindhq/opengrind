@@ -5,6 +5,8 @@ def number_of_subsequences(nums: list[int]) -> int:
         for q in range(p + 2, n):
             for r in range(q + 2, n):
                 for s in range(r + 2, n):
-                    if nums[p] * nums[r] == nums[q] * nums[s]:
+                    outer = nums[p] * nums[r]
+                    inner = nums[q] * nums[s]
+                    if outer == inner:
                         count += 1
     return count
