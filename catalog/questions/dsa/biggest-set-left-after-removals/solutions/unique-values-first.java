@@ -9,9 +9,14 @@ class Solution {
         for (int v : firstValues) {
             if (secondValues.contains(v)) shared++;
         }
-        int onlyFirst = Math.min(firstValues.size() - shared, half);
-        int onlySecond = Math.min(secondValues.size() - shared, half);
-        int spare = (half - onlyFirst) + (half - onlySecond);
-        return onlyFirst + onlySecond + Math.min(shared, spare);
+        int ownFirst = firstValues.size() - shared;
+        int ownSecond = secondValues.size() - shared;
+        // A value only one list has can be kept nowhere else, so these fill the places first.
+        int keptFirst = Math.min(ownFirst, half);
+        int keptSecond = Math.min(ownSecond, half);
+        // A shared value can use a leftover place in either list.
+        int spare = (half - keptFirst) + (half - keptSecond);
+        int keptShared = Math.min(shared, spare);
+        return keptFirst + keptSecond + keptShared;
     }
 }
