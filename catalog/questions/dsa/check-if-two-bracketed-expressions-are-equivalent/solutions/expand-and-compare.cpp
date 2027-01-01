@@ -25,7 +25,8 @@ private:
                 groups.pop_back();
                 pending = 1;
             } else {
-                totals[ch] += groups.back() * pending;
+                int sign = groups.back() * pending;
+                totals[ch] += sign;
                 pending = 1;
             }
         }
