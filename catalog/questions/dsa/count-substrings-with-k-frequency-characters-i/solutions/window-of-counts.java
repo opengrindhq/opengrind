@@ -1,22 +1,26 @@
 class Solution {
     public int numberOfSubstrings(String s, int k) {
         int n = s.length();
-        // counts[c] is how often letter c appears in the window [left, right).
+        // counts holds the copies of each letter in the window, s[left] up to s[right - 1].
         int[] counts = new int[26];
         int right = 0;
-        long total = 0;
+        int total = 0;
         for (int left = 0; left < n; left++) {
-            while (right < n && maxCount(counts) < k) {
+            int most = maxCount(counts);
+            while (right < n && most < k) {
                 counts[s.charAt(right) - 'a']++;
                 right++;
+                most = maxCount(counts);
             }
-            if (maxCount(counts) >= k) {
-                // The window [left, right - 1] qualifies, so every substring from left ending at or after it does too.
-                total += n - right + 1;
+            if (most >= k) {
+                // firstEnd is the first end that works, so every end from there on works too.
+                int firstEnd = right - 1;
+                int ends = n - firstEnd;
+                total += ends;
             }
             counts[s.charAt(left) - 'a']--;
         }
-        return (int) total;
+        return total;
     }
 
     private int maxCount(int[] counts) {
