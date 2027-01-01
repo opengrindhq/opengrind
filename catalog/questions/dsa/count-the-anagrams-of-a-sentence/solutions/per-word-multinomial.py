@@ -17,7 +17,7 @@ def count_sentence_anagrams(s):
         counts = {}
         for ch in word:
             counts[ch] = counts.get(ch, 0) + 1
-        for c in counts.values():
+        for ch, c in counts.items():
             ways = ways * inv_fact[c] % MOD
         total = total * ways % MOD
     return total
