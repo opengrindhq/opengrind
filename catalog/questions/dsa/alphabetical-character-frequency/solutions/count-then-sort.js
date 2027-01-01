@@ -3,5 +3,10 @@ function charCounts(s) {
     for (const c of s) {
         if (c !== ' ') counts.set(c, (counts.get(c) || 0) + 1);
     }
-    return [...counts.keys()].sort().map(c => `${c} ${counts.get(c)}`);
+    const order = [...counts.keys()].sort(); // each different character once, lowest code first
+    const out = [];
+    for (const key of order) {
+        out.push(`${key} ${counts.get(key)}`);
+    }
+    return out;
 }
