@@ -1,12 +1,14 @@
-You have coins of several different values, and an unlimited supply of each coin. Coins of different values cannot be mixed in one amount. So every amount you can make is a positive multiple of one coin's value, and no amount is built from two different coins.
+You have coins with the distinct values in `coins`, and an unlimited supply of each. You may not combine coins of different values. So an amount can be made only if it is a positive multiple of some coin's value.
 
-Several amounts can be made in more than one way. Each amount counts once, however many coins could make it.
+<figure data-figure="question"></figure>
 
-Report the value at rank `k` when every makeable amount is listed in increasing order.
+List every amount you can make in increasing order. An amount that several coins can make is listed once. Return the amount at position `k`, counting from 1.
+
+`coins` can be in any order. The answer can be larger than a 32-bit integer holds.
 
 ## Constraints
 
 - `1 <= coins.length <= 15`
 - `1 <= coins[i] <= 25`
 - `1 <= k <= 2 * 10^9`
-- The values in `coins` are pairwise distinct
+- The values in `coins` are all different.
