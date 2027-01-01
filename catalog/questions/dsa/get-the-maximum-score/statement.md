@@ -1,8 +1,12 @@
-You are given two lists, `nums1` and `nums2`. Each list holds distinct whole numbers in strictly increasing order.
+You are given two lists, `nums1` and `nums2`. Each holds distinct positive integers in strictly increasing order.
 
-A path moves through one list at a time, always forward. It starts at the first number of `nums1` or of `nums2`. Whenever the path reads a number that also appears in the other list, it may jump across to the other list at that same number and carry on from there. It may jump any number of times, or never. The path keeps reading until it has passed the last number of the list it is on. Each number on the path counts once, so a shared number is not added again after a jump.
+A path starts at the first number of either list and reads forward, one number at a time. When it reads a number that is also in the other list, it may jump to that number there and carry on from it. It may jump any number of times, or never. The path ends when it has read the last number of the list it is on.
 
-The score of a path is the sum of the numbers on it. Find the largest score of any path, then return it modulo `1000000007`.
+The score of a path is the sum of the numbers it reads. A shared number counts once, even when the path jumps there.
+
+<figure data-figure="question"></figure>
+
+Find the largest score any path can have. Return that score modulo `1000000007`.
 
 ## Constraints
 
