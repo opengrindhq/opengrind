@@ -1,14 +1,20 @@
-A chemical equation is one line of text with exactly one `=`. The part before the `=` lists the reactant molecules, and the part after it lists the product molecules. Molecules on each side are separated by `+`.
+A chemical equation is a string with one `=`. Molecules are on both sides of it, separated by `+`, as in `2H2 + O2 = 2H2O`.
 
-Each molecule starts with an optional coefficient: a number that multiplies every atom in that molecule. After it comes a list of elements. An element is one capital letter, optionally followed by lowercase letters, and then an optional number giving how many atoms of it there are. No number means one atom.
+A molecule is written in this order:
 
-Spaces may appear around `+` and `=`, but never inside a molecule.
+- An optional number in front, the coefficient. It multiplies every atom in the molecule. No number means 1.
+- One or more elements. An element is a capital letter, then zero or more lowercase letters, then an optional number: how many of its atoms there are. No number means 1.
 
-Return `true` if each element has the same total number of atoms on the left side as on the right side. Return `false` otherwise. Add up each side across all of its molecules before comparing.
+So `2H2O` is 2 molecules, each with 2 atoms of `H` and 1 of `O`. That makes 4 `H` and 2 `O`.
+
+<figure data-figure="question"></figure>
+
+Return `true` if every element has the same total number of atoms on both sides. Otherwise return `false`.
+
+The same element may appear more than once on a side, and an element may appear on one side only. Spaces may appear around `+` and `=`, but never inside a molecule.
 
 ## Constraints
 
-- The string has at most 100,000 characters and contains exactly one `=`.
-- Every number in the string, whether a coefficient or an atom count, is between 1 and 10,000.
-- Each molecule has at least one element.
-- Element names are one capital letter followed by zero or more lowercase letters.
+- `equation` has at most 100,000 characters.
+- Each side has at least one molecule.
+- Every number in `equation` is between 1 and 10,000.
