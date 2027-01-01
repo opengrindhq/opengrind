@@ -7,8 +7,10 @@ public:
         int balance[2][26] = {};
         for (size_t i = 0; i < s1.size(); i++) {
             int group = i % 2;
-            balance[group][s1[i] - 'a']++;
-            balance[group][s2[i] - 'a']--;
+            int add = s1[i] - 'a';
+            int take = s2[i] - 'a';
+            balance[group][add]++;
+            balance[group][take]--;
         }
         for (auto& counts : balance)
             for (int count : counts)

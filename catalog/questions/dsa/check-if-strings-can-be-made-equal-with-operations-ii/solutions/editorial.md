@@ -10,13 +10,13 @@ The picture below does this on the first example. Watch which positions each swa
 
 Changing only `s2` loses nothing. Every move can be undone by making it again. So a move on `s1` can always be replaced by the same move on `s2`.
 
-Sometimes the search finds nothing. The picture below tries to turn `lsiten` into `listen`. Position 0 matches, so the search is for position 1.
+Sometimes the search finds nothing. The picture below tries to turn `acbdef` into `abcdef`. Position 0 matches, so the search is for position 1.
 
 <figure data-figure="stuck"></figure>
 
-The `i` is right there, one place along. But it is at an even position, and no move can bring it to an odd one. So the answer is `false`.
+The `b` is right there, one place along. But it is at an even position, and no move can bring it to an odd one. So the answer is `false`.
 
-Each search may look at half of the string. That makes O(n²) time in the worst case, when the letters needed are far away: billions of looks for 100,000 letters. The copy takes O(n) space.
+Each search may look at half of the string. That makes O(n²) time in the worst case, when the letters needed are far away: over a billion looks for 100,000 letters. The copy takes O(n) space.
 
 ## Balance the letters in each position group
 
@@ -36,7 +36,7 @@ Now the strings where the search got stuck:
 
 ### The trap
 
-With one balance per letter for the whole string, `i` and `s` would cancel out above, and the answer would be wrong. Sorting both strings and comparing them makes the same mistake. It says `true` for `xbcd` and `bxcd`, where the `x` would have to go from position 0 to position 1.
+With one balance per letter for the whole string, `b` and `c` would cancel out above, and the answer would be wrong. Sorting both strings and comparing them makes the same mistake. It says `true` for `xbcd` and `bxcd`, where the `x` would have to go from position 0 to position 1.
 
 Check both groups, too. In `abcd` and `abcc`, the even positions match and only the odd ones differ.
 

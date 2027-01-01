@@ -3,10 +3,10 @@ class Solution {
         char[] letters = s2.toCharArray();
         for (int i = 0; i < s1.length(); i++) {
             char wanted = s1.charAt(i);
-            int found = i;
-            while (found < letters.length && letters[found] != wanted) found += 2;
-            if (found >= letters.length) return false;
-            letters[found] = letters[i];
+            int look = i;
+            while (look < letters.length && letters[look] != wanted) look += 2;
+            if (look >= letters.length) return false;
+            letters[look] = letters[i];
             letters[i] = wanted;
         }
         return true;

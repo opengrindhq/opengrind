@@ -11,7 +11,7 @@ An even gap keeps a letter on even positions or on odd ones for good, and inside
 1. Show `question`. Which positions can the letter at position 0 reach in one move? And in many moves?
 2. How would you settle position 0 of `s2`, if you did the swaps yourself? Show `swaps`, then step through it.
 3. Why is it enough to change only `s2`?
-4. Show `stuck`, then step through it. The `i` is one place away. Why can't it be used?
+4. Show `stuck`, then step through it. The `b` is one place away. Why can't it be used?
 5. So what stays the same about a letter, whatever moves you make?
 6. Inside the even positions, which orders can you reach?
 7. If every order can be reached, what is left to compare? Show `tally-true`, then step through it.
@@ -23,7 +23,7 @@ An even gap keeps a letter on even positions or on odd ones for good, and inside
 - **Comparing the letters of the whole strings.** Ask whether the letter at position 1 can ever move to position 0. Let them run `cross-group-trap`.
 - **Checking only the even positions.** Let them run `odd-group-differs`.
 - **Checking only the odd positions.** Let them run `even-group-differs`.
-- **Comparing which letters appear, not how many times.** The counts in a group must match too. Ask for two strings of three letters or more where a group has the same letters in different amounts, such as `aabab` and `aabbb`.
+- **Comparing which letters appear, not how many times.** The counts in a group must match too. Ask what goes wrong with aaaab and aabab: each even group uses a and b, and each odd group only a.
 
 ## Prerequisites
 

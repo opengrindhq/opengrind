@@ -3,8 +3,10 @@ class Solution {
         int[][] balance = new int[2][26];
         for (int i = 0; i < s1.length(); i++) {
             int group = i % 2;
-            balance[group][s1.charAt(i) - 'a']++;
-            balance[group][s2.charAt(i) - 'a']--;
+            int add = s1.charAt(i) - 'a';
+            int take = s2.charAt(i) - 'a';
+            balance[group][add]++;
+            balance[group][take]--;
         }
         for (int[] counts : balance)
             for (int count : counts)
