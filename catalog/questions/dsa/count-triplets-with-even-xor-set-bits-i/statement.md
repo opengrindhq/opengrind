@@ -1,6 +1,10 @@
-Three integer arrays `a`, `b` and `c` are given. From each array, pick one index. The three picked values are combined with XOR. Count the picks whose combined value has an even number of 1s in its binary form.
+You are given three arrays of integers, `a`, `b` and `c`. A triplet picks one index from each array, giving the values `a[i]`, `b[j]` and `c[k]`.
 
-Picks are counted by index, so two picks with the same values but different indices are different picks.
+Return how many triplets have a combined value `a[i] XOR b[j] XOR c[k]` with an even number of 1s in binary. Zero 1s is an even number, so a combined value of 0 counts.
+
+<figure data-figure="question"></figure>
+
+Triplets are told apart by their indices. Two triplets with the same values at different indices count as two.
 
 ## Constraints
 
