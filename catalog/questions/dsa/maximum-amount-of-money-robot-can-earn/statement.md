@@ -1,10 +1,12 @@
-A robot stands on a rectangular grid of `m` rows and `n` columns. It starts in the top-left cell and must reach the bottom-right cell. Each move takes it one cell right or one cell down.
+A robot stands on a grid of `m` rows and `n` columns. It starts in the top-left cell and must reach the bottom-right cell. Each move goes one cell right or one cell down.
 
-Each cell holds a number of coins. A cell with a number of zero or more gives the robot that many coins. A cell with a negative number holds a robber, who steals the absolute value of that number from the robot.
+Each cell holds an integer, and the robot adds it to its total. A number of zero or more is coins to pick up. A negative number is a robber, who takes that many coins. The start and finish cells count too.
 
-The robot has a special tool. It can use the tool on at most two cells of its route to stop the robber there, so it loses nothing in that cell. The start and finish cells count too.
+The robot has two tools. Each one can stop one robber on its route, so that cell counts as 0. It doesn't have to use them.
 
-Return the most coins the robot can end with on one route. The result can be negative.
+Return the largest total the robot can finish with. It can be negative, and it may drop below zero on the way.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
