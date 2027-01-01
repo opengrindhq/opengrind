@@ -1,13 +1,15 @@
-There are `n` servers, numbered from 0 to `n - 1`, joined by cables into a tree: there are `n - 1` cables, and one route links every pair of servers. Cable `i` joins servers `edges[i][0]` and `edges[i][1]`, and it has a length of `edges[i][2]`. The distance between two servers is the total length of the cables on the route between them.
+There are `n` servers, numbered from 0 to `n - 1`. They are joined by `n - 1` cables into a tree, so exactly one route joins any two servers. Cable `i` joins servers `edges[i][0]` and `edges[i][1]`, and its length is `edges[i][2]`. The distance between two servers is the total length of the cables on the route between them.
 
-A server `c` can link two other servers `a` and `b`, with `a < b`, when all of these hold:
+Server `c` can link two other servers, `a` and `b`, when both of these hold:
 
-- neither `a` nor `b` is `c`;
-- the distance from `c` to `a` is a multiple of `signal_speed`;
-- the distance from `c` to `b` is a multiple of `signal_speed`;
+- the distance from `c` to `a` and the distance from `c` to `b` are both multiples of `signal_speed`;
 - the route from `c` to `a` and the route from `c` to `b` share no cable.
 
-For every server `c`, count the pairs of servers that `c` can link. Return a list `count` with one entry per server: `count[i]` is how many pairs server `i` can link, so the list has `n` entries.
+The pair `a`, `b` is the same as the pair `b`, `a`, and counts once. Neither server of a pair can be `c` itself.
+
+<figure data-figure="question"></figure>
+
+Return a list with `n` entries, where entry `c` is the number of pairs that server `c` can link.
 
 ## Constraints
 

@@ -20,7 +20,8 @@ function countPairsOfConnectableServers(edges, signalSpeed) {
             const stack = [[first, center, w]];
             while (stack.length > 0) {
                 const [v, parent, dist] = stack.pop();
-                if (dist % signalSpeed === 0) {
+                const rest = dist % signalSpeed;
+                if (rest === 0) {
                     group++;
                 }
                 for (const [u, wu] of adj[v]) {

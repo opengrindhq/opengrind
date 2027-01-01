@@ -25,7 +25,8 @@ public:
                     stack.pop_back();
                     int v = (int)item[0], parent = (int)item[1];
                     long long dist = item[2];
-                    if (dist % signalSpeed == 0) group++;
+                    long long rest = dist % signalSpeed;
+                    if (rest == 0) group++;
                     for (const pair<int, long long>& next : adj[v]) {
                         if (next.first != parent) {
                             stack.push_back({next.first, v, dist + next.second});
