@@ -1,2 +1,6 @@
 def min_operations(nums: list[int], k: int) -> int:
-    return sum(1 for value in nums if value < k)
+    count = 0
+    for value in nums:
+        if value < k:
+            count += 1
+    return count

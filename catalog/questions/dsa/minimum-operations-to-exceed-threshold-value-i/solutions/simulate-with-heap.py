@@ -6,6 +6,6 @@ def min_operations(nums: list[int], k: int) -> int:
     heapq.heapify(heap)
     operations = 0
     while heap and heap[0] < k:
-        heapq.heappop(heap)
+        smallest = heapq.heappop(heap)
         operations += 1
     return operations
