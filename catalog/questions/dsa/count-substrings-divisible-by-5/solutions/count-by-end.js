@@ -1,7 +1,9 @@
 function countDivisibleByFive(s) {
     let total = 0;
-    for (let j = 0; j < s.length; j++) {
-        if (s[j] === '0' || s[j] === '5') total += j + 1;
+    for (let end = 0; end < s.length; end++) {
+        const digit = s[end];
+        const starts = end + 1; // a substring ending here can start at 0, 1, ..., end
+        if (digit === '0' || digit === '5') total += starts;
     }
     return total;
 }

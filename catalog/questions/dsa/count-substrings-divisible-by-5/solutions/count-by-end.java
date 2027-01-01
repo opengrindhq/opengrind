@@ -1,9 +1,10 @@
 class Solution {
     public long countDivisibleByFive(String s) {
         long total = 0;
-        for (int j = 0; j < s.length(); j++) {
-            char c = s.charAt(j);
-            if (c == '0' || c == '5') total += j + 1;
+        for (int end = 0; end < s.length(); end++) {
+            char digit = s.charAt(end);
+            int starts = end + 1; // a substring ending here can start at 0, 1, ..., end
+            if (digit == '0' || digit == '5') total += starts;
         }
         return total;
     }
