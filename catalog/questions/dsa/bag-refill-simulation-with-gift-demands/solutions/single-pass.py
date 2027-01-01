@@ -5,8 +5,9 @@ def bag_refill(capacity: int, threshold: int, demands: list[int]) -> list[int]:
         if demand > current:
             result.append(-1)
             continue
-        current -= demand
-        if current < threshold:
+        left = current - demand
+        current = left
+        if left < threshold:
             current = capacity
         result.append(current)
     return result

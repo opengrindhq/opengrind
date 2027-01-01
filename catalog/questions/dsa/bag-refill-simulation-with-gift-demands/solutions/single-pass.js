@@ -12,8 +12,9 @@ function bagRefill(capacity, threshold, demands) {
             result.push(-1);
             continue;
         }
-        current -= demand;
-        if (current < threshold) {
+        const left = current - demand;
+        current = left;
+        if (left < threshold) {
             current = capacity;
         }
         result.push(current);
