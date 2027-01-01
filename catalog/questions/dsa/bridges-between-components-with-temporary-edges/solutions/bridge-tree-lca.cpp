@@ -88,10 +88,17 @@ public:
         vector<int> answers;
         for (auto& qr : queries) {
             int a = comp[qr[0]], b = comp[qr[1]], c = comp[qr[2]], d = comp[qr[3]];
-            int cd = dist(c, d);
-            int o1 = (dist(a, b) + cd - dist(a, c) - dist(b, d)) / 2;
-            int o2 = (dist(a, b) + cd - dist(a, d) - dist(b, c)) / 2;
-            answers.push_back(cd - max(0, max(o1, o2)));
+            int ab = dist(a, b), cd = dist(c, d);
+            int ac = dist(a, c), bd = dist(b, d);
+            int ad = dist(a, d), bc = dist(b, c);
+            // Bridges on the path from C to D that also lie on the path from A to B stop being bridges.
+            // Pair the four ends the other way: each shared bridge is in ab + cd twice, and in the shorter pairing not at all.
+            int both = ab + cd;
+            int straight = ac + bd, crossed = ad + bc;
+            int shorter = min(straight, crossed);
+            int saved = both - shorter;
+            int overlap = max(0, saved) / 2;
+            answers.push_back(cd - overlap);
         }
         return answers;
     }

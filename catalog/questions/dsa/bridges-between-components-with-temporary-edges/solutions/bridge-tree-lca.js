@@ -99,9 +99,20 @@ function maxBridgesOnPath(n, edges, queries) {
     const b = comp[B];
     const c = comp[C];
     const d = comp[D];
+    const ab = dist(a, b);
     const cd = dist(c, d);
-    const o1 = (dist(a, b) + cd - dist(a, c) - dist(b, d)) / 2;
-    const o2 = (dist(a, b) + cd - dist(a, d) - dist(b, c)) / 2;
-    return cd - Math.max(0, o1, o2);
+    const ac = dist(a, c);
+    const bd = dist(b, d);
+    const ad = dist(a, d);
+    const bc = dist(b, c);
+    // Bridges on the path from C to D that also lie on the path from A to B stop being bridges.
+    // Pair the four ends the other way: each shared bridge is in ab + cd twice, and in the shorter pairing not at all.
+    const both = ab + cd;
+    const straight = ac + bd;
+    const crossed = ad + bc;
+    const shorter = Math.min(straight, crossed);
+    const saved = both - shorter;
+    const overlap = Math.max(0, saved) / 2;
+    return cd - overlap;
   });
 }
