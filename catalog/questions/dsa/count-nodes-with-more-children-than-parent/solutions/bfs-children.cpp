@@ -26,7 +26,9 @@ public:
         for (int v = 1; v < n; v++) children[parent[v]]++;
         int count = 0;
         for (int v = 1; v < n; v++) {
-            if (children[v] > children[parent[v]]) count++;
+            int mine = children[v];
+            int above = children[parent[v]];
+            if (mine > above) count++;
         }
         return count;
     }

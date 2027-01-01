@@ -18,6 +18,8 @@ def count_nodes(n: int, edges: list[list[int]]) -> int:
         children[parent[v]] += 1
     count = 0
     for v in range(1, n):
-        if children[v] > children[parent[v]]:
+        mine = children[v]
+        above = children[parent[v]]
+        if mine > above:
             count += 1
     return count

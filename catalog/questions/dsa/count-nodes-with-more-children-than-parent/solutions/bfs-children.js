@@ -22,7 +22,9 @@ function countNodes(n, edges) {
     for (let v = 1; v < n; v++) children[parent[v]]++;
     let count = 0;
     for (let v = 1; v < n; v++) {
-        if (children[v] > children[parent[v]]) count++;
+        const mine = children[v];
+        const above = children[parent[v]];
+        if (mine > above) count++;
     }
     return count;
 }
