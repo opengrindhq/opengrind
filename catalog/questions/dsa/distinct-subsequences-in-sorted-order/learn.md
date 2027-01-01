@@ -22,9 +22,9 @@ Whatever can follow a later copy of a letter can also follow its first copy. So 
 ## Traps
 
 - **Looking only one letter back.** Equal letters need not be neighbours. Ask what was tried in this place before, then let them run `adjacent-dedupe-trap`.
-- **One set for the whole search.** A letter tried in one place may still be right in the next. Ask where the second `z` goes, then let them run `example-3`.
-- **Returning the texts in the order found.** Ask whether `b` or `a` is built first for the string `ba`, then let them run `unsorted-pair`.
-- **Sorting the letters of `s` first.** It puts equal letters together but changes the subsequences. Let them run `unsorted-pair` and look for `ba`.
+- **One set for the whole search.** A letter tried in one place may still be right in the next. Ask where the second z of zz goes, then let them run `example-3`.
+- **Returning the texts in the order found.** For the string ba, ask which text is built first, a or b. Then let them run `unsorted-pair`.
+- **Sorting the letters of the string first.** It puts equal letters together but changes the subsequences. Let them run `unsorted-pair` and look for ba.
 - **Losing the empty string.** Ask what text there is before any letter is taken. Let them run `one-letter`.
 
 ## Prerequisites
