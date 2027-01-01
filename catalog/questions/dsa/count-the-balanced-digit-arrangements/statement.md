@@ -1,10 +1,12 @@
-You are given a string `num` of digits. Positions are numbered from `0`, so the first digit is at an even index.
+You are given a string `num` of digits. Its indices start at `0`, so the first digit is at an even index.
 
-A digit string counts as balanced if the digits in even positions add up to the same total as the digits in odd positions.
+A string is balanced when the digits at even indices add up to the same total as the digits at odd indices.
 
-Return how many distinct rearrangements of `num` are balanced. Two rearrangements count as different when they differ at some index, so repeated digits do not create new ones. The total may be huge, so report it modulo `10^9 + 7`.
+Return how many distinct rearrangements of `num` are balanced, modulo `10^9 + 7`. Two rearrangements are distinct when they differ at some index, so swapping two equal digits gives nothing new. `num` itself counts if it is balanced. If no rearrangement is balanced, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `2 <= num.length <= 80`
-- `num` contains only the digits `0` to `9`
+- `num` contains only the digits `0` to `9`, and it and its rearrangements may start with `0`.

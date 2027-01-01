@@ -20,10 +20,13 @@ public:
         for (int i = 1; i <= length; i++) fact[i] = fact[i - 1] * i % MOD;
         for (int i = 0; i <= length; i++) inv[i] = powmod(fact[i], MOD - 2, MOD);
 
+        vector<int> kinds;
+        for (int d = 0; d < 10; d++) if (cnt[d] > 0) kinds.push_back(d);
+
         // ways[j][s]: weight of choosing j digits for even indices with sum s, over the digit values so far.
         vector<vector<long long>> ways(evenSlots + 1, vector<long long>(half + 1, 0));
         ways[0][0] = 1;
-        for (int d = 0; d < 10; d++) {
+        for (int d : kinds) {
             vector<vector<long long>> nxt(evenSlots + 1, vector<long long>(half + 1, 0));
             for (int j = 0; j <= evenSlots; j++) {
                 for (int s = 0; s <= half; s++) {
