@@ -8,7 +8,7 @@ Every round is the same work on a new string, so one loop holds them all. Inside
 
 ## Questions that lead there
 
-1. Show `question`. Where are the first three cuts, and how long is the last chunk?
+1. Show `question`. Where do the cuts fall, and how long is the last chunk?
 2. How would you play one round on paper? Show `cut-front`, then step through the first round.
 3. Look at the purple boxes. What happens to those characters at every cut?
 4. The first round gave 15, 11 and 3. What string does the next round start with, and what is its first chunk?
