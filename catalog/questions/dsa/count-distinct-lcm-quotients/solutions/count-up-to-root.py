@@ -5,6 +5,7 @@ def count_distinct_lcm_quotients(a: int) -> int:
     d = 1
     while d * d <= a:
         if a % d == 0:
-            count += 1 if d * d == a else 2
+            partner = a // d
+            count += 1 if partner == d else 2
         d += 1
     return count
