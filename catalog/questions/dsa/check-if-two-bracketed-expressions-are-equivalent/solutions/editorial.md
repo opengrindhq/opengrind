@@ -12,7 +12,7 @@ The picture below does this to `s1` of the fourth example, `-(a-(b)-a)`.
 
 With no brackets left, go through the terms. For each letter, add 1 for a plus and subtract 1 for a minus. Do this for both strings, and compare the totals.
 
-It is correct, because removing a bracket this way never changes the value. But every bracket copies the whole string. With `n` characters and up to `n / 3` brackets, that is O(n²) time. The string itself takes O(n) space.
+It is correct, because removing a bracket this way never changes the value. But every bracket copies the whole string. With `n` characters and up to about `n / 2` brackets, that is O(n²) time. The string itself takes O(n) space.
 
 ## Count each letter's net sign
 

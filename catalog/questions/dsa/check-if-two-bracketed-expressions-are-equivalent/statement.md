@@ -11,4 +11,4 @@ Return `true` if the two expressions give the same result for every choice of nu
 - `1 <= len(s1) <= 1000`
 - `1 <= len(s2) <= 1000`
 - Both strings use only the letters `a` to `z`, plus signs, minus signs and round brackets.
-- Both strings are valid: brackets are balanced, and every sign sits in front of a letter or a bracket.
+- Both strings are valid: brackets are balanced and never empty, a sign stands between any two terms, and every sign sits in front of a letter or a bracket.
