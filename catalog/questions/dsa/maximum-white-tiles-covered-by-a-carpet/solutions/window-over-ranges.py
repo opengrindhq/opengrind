@@ -12,8 +12,10 @@ def maximum_white_tiles(tiles: list[list[int]], carpet_len: int) -> int:
         reach = max(reach, i)
         while reach < n and tiles[reach][1] <= end:
             reach += 1
-        covered = whole[reach] - whole[i]
+        full = whole[reach] - whole[i]  # white tiles in the ranges covered from end to end
+        part = 0  # white tiles reached in the next range
         if reach < n and tiles[reach][0] <= end:
-            covered += end - tiles[reach][0] + 1
+            part = end - tiles[reach][0] + 1
+        covered = full + part
         best = max(best, covered)
     return best
