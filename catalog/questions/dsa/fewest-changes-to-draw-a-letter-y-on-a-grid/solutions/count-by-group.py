@@ -17,7 +17,9 @@ def minimum_operations_to_write_y(grid):
         for other_value in range(3):
             if y_value == other_value:
                 continue
-            cost = (y_total - y_counts[y_value]) + (other_total - other_counts[other_value])
+            y_changes = y_total - y_counts[y_value]
+            other_changes = other_total - other_counts[other_value]
+            cost = y_changes + other_changes
             if best is None or cost < best:
                 best = cost
     return best
