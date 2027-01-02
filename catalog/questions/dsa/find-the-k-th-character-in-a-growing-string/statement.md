@@ -1,9 +1,13 @@
-Begin with the word `a`. Two inputs arrive: a positive integer `k`, and a list `operations` of 0s and 1s. Apply the operations in order to the word:
+Start with the word `a`. Apply each entry of the list `operations` to it, in order:
 
-- For a `0`, append a copy of the word to the end of itself.
-- For a `1`, shift every letter of the word one step forward in the alphabet, with `z` wrapping around to `a`, and append that shifted copy to the word.
+- `0` adds a copy of the whole word to its end.
+- `1` also adds a copy to its end, but each letter of the copy is moved one step forward in the alphabet. After `z` comes `a`. The letters already in the word don't change.
 
-Return the `k`-th letter of the final word. Positions start at 1. The final word always has at least `k` letters.
+The picture shows the first example. Each row is the word after one more operation.
+
+<figure data-figure="question"></figure>
+
+Return the `k`-th letter of the final word, counting from 1.
 
 ## Constraints
 
