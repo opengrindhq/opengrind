@@ -20,14 +20,20 @@ public:
                 if (codes[city][i] != target[start + i]) c++;
             return c;
         };
-        vector<int> best(n);
-        for (int c = 0; c < n; c++) best[c] = cost(c, 0);
+        // first[c]: letters city c gets wrong in the first block.
+        vector<int> first(n);
+        for (int c = 0; c < n; c++) first[c] = cost(c, 0);
+        vector<int> best = first;
         for (int t = 1; t < k; t++) {
             vector<int> nxt(n, INF);
             for (int c = 0; c < n; c++) {
+                // The smallest count among the cities the walk can come from.
                 int reach = INF;
                 for (int p : adj[c]) reach = min(reach, best[p]);
-                if (reach < INF) nxt[c] = reach + cost(c, 3 * t);
+                if (reach < INF) {
+                    int wrong = cost(c, 3 * t);
+                    nxt[c] = reach + wrong;
+                }
             }
             best = nxt;
         }
