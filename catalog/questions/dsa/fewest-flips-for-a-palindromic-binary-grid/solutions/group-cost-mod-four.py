@@ -5,14 +5,17 @@ def min_flips(grid):
     cheapest = [0, INF, INF, INF]
     # Each group is the cells tied together by the row and column mirrors. Visit one cell per group.
     for i in range((m + 1) // 2):
-        rows = {i, m - 1 - i}
+        mirror_row = m - 1 - i
+        rows = {i, mirror_row}
         for j in range((n + 1) // 2):
-            cols = {j, n - 1 - j}
+            mirror_col = n - 1 - j
+            cols = {j, mirror_col}
             cells = [grid[r][c] for r in rows for c in cols]
             size = len(cells)
             ones = sum(cells)
+            zeros = size - ones
             # Setting the group to 0 flips its ones; setting it to 1 flips its zeros.
-            choices = ((ones, 0), (size - ones, 1))
+            choices = ((ones, 0), (zeros, 1))
             nxt = [INF] * 4
             for r in range(4):
                 if cheapest[r] == INF:

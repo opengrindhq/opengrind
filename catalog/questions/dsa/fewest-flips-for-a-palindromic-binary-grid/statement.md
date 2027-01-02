@@ -1,8 +1,14 @@
-You have a grid `grid` of 0s and 1s with `m` rows, and every row has `n` cells. You may flip any cell, changing a 0 to a 1 or a 1 to a 0. Each flip counts as one.
+You have a grid `grid` of 0s and 1s, with `m` rows of `n` cells each. One flip changes a single cell from 0 to 1, or from 1 to 0.
 
-The goal has two parts. Every row must read the same from left to right as from right to left. Every column must read the same from top to bottom as from bottom to top. Also, the total number of 1s in the grid must be a multiple of 4.
+Flip cells until all three rules hold:
 
-Return the fewest flips that reach the goal.
+- Every row reads the same from left to right as from right to left.
+- Every column reads the same from top to bottom as from bottom to top.
+- The number of 1s in the whole grid is a multiple of 4. Zero counts as a multiple of 4.
+
+Return the fewest flips needed. It can always be done, since a grid of all 0s meets the three rules.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
