@@ -36,9 +36,10 @@ class Solution {
         long best = fromStart[n - 1];
         if (best >= INF) return answer;
         for (int i = 0; i < edges.length; i++) {
-            long a = edges[i][0], b = edges[i][1], w = edges[i][2];
-            answer[i] = fromStart[(int) a] + w + fromEnd[(int) b] == best
-                    || fromStart[(int) b] + w + fromEnd[(int) a] == best;
+            int a = edges[i][0], b = edges[i][1], w = edges[i][2];
+            long oneWay = fromStart[a] + w + fromEnd[b];
+            long otherWay = fromStart[b] + w + fromEnd[a];
+            answer[i] = oneWay == best || otherWay == best;
         }
         return answer;
     }
