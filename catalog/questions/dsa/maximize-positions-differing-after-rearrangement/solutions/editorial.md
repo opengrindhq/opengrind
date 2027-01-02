@@ -22,7 +22,7 @@ The picture below uses `s = "abaaca"`, where the longest block is 4. Watch place
 
 Four places change and two don't. Only coming round the end can bring a letter back to its own block. That needs a block longer than half the row, and only one letter can have that.
 
-The length of the slide matters. Sliding by one place moves most letters onto a copy of themselves. On `aabb` that gives 2, but the answer is 4.
+The length of the slide matters. Sliding by only one place leaves letters inside a block on a copy of themselves. On `aabb` that gives 2, but the answer is 4.
 
 Sorting takes O(n log n) time, and the sorted row takes O(n) space. The slide itself is one pass.
 

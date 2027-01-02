@@ -21,10 +21,10 @@ Only the most common letter can be forced to match. Each of its copies needs a p
 
 ## Traps
 
-- **Answering with the length.** Ask whether ten `m`s can all leave their places when there is one `q`. Let them run `dominant-letter-trap`.
-- **Forgetting the zero.** With more places than copies, `top - others` is below zero and the answer grows past the length. Let them run `example-1`.
-- **Counting each other letter once.** A place that takes an `a` changes, and so does the place its old letter goes to. Let them run `example-2`.
-- **Just reversing the string.** The middle letter of `abcde` stays where it is. Let them run `example-1`.
+- **Answering with the length.** Ask whether ten m's can all leave their places when there is one q. Let them run `dominant-letter-trap`.
+- **Forgetting the zero.** With more places than copies, top minus others is below zero and the answer grows past the length. Let them run `example-1`.
+- **Counting each other letter once.** A place that takes an a changes, and so does the place its old letter goes to. Let them run `example-2`.
+- **Just reversing the string.** The middle letter of abcde stays where it is. Let them run `example-1`.
 
 ## Prerequisites
 
