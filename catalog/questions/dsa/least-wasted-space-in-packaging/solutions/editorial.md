@@ -21,7 +21,7 @@ In order of size, packages that share a box size sit side by side. So we can add
 Take a box size and the block of packages that use it. Their boxes have `box × count` of room. The packages fill part of it, and the rest is waste. So two questions remain for each box size:
 
 - **Where does the block end?** At the last package that is no larger than the box. The packages are sorted, so a binary search finds it. The block starts where the one before it ended.
-- **How much do its packages fill?** Keep running totals of the sorted sizes, called prefix sums. The total up to the end of the block, minus the total up to its start, is the answer.
+- **How much do its packages fill?** Keep running totals of the sorted sizes, called prefix sums. The total up to the end of the block, minus the total up to its start, is what they fill.
 
 The picture below shows this. The first step is the supplier with only one box size. The next three are the supplier with sizes 6, 9 and 12. The supplier with sizes 8 and 4 has no steps here; the next picture shows why.
 
