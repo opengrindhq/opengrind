@@ -10,22 +10,24 @@ public:
         for (int i = 1; i < n; i++) {
             if (skills[i] > skills[strongest]) strongest = i;
         }
-        deque<int> waiting;
-        for (int i = 1; i < n; i++) waiting.push_back(i);
+        deque<int> queue;
+        for (int i = 1; i < n; i++) queue.push_back(i);
         int champion = 0;
         int streak = 0;
         while (true) {
             if (champion == strongest) return champion;
-            int challenger = waiting.front();
-            waiting.pop_front();
+            int challenger = queue.front();
+            queue.pop_front();
+            int loser;
             if (skills[champion] > skills[challenger]) {
+                loser = challenger;
                 streak++;
-                waiting.push_back(challenger);
             } else {
-                waiting.push_back(champion);
+                loser = champion;
                 champion = challenger;
                 streak = 1;
             }
+            queue.push_back(loser);
             if (streak == k) return champion;
         }
     }

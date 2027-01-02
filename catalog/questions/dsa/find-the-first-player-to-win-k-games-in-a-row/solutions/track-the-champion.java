@@ -1,3 +1,6 @@
+import java.util.ArrayDeque;
+import java.util.Deque;
+
 class Solution {
     public int findWinningPlayer(int[] skills, int k) {
         int n = skills.length;
@@ -5,21 +8,23 @@ class Solution {
         for (int i = 1; i < n; i++) {
             if (skills[i] > skills[strongest]) strongest = i;
         }
-        ArrayDeque<Integer> waiting = new ArrayDeque<>();
-        for (int i = 1; i < n; i++) waiting.addLast(i);
+        Deque<Integer> queue = new ArrayDeque<>();
+        for (int i = 1; i < n; i++) queue.addLast(i);
         int champion = 0;
         int streak = 0;
         while (true) {
             if (champion == strongest) return champion;
-            int challenger = waiting.pollFirst();
+            int challenger = queue.removeFirst();
+            int loser;
             if (skills[champion] > skills[challenger]) {
+                loser = challenger;
                 streak++;
-                waiting.addLast(challenger);
             } else {
-                waiting.addLast(champion);
+                loser = champion;
                 champion = challenger;
                 streak = 1;
             }
+            queue.addLast(loser);
             if (streak == k) return champion;
         }
     }

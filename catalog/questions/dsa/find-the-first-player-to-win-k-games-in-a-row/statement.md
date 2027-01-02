@@ -1,8 +1,10 @@
-A tournament has `n` contestants, labelled 0 to `n - 1`. Contestant `i` has the skill `skills[i]`, and every skill is different. You are also given a positive integer `k`.
+There are `n` players standing in a line, numbered `0` to `n - 1` from front to back. Player `i` has skill `skills[i]`, and no two skills are equal.
 
-Picture the contestants lined up, contestant 0 first. Each round, the two contestants at the head of the line face off. The one with the greater skill wins the round and takes the head spot (it stays there if it already held it). The other one is sent to the rear of the line.
+In each game, the two players at the front of the line play each other. The one with the higher skill wins and stands at the front. The loser goes to the back of the line.
 
-A contestant who wins `k` consecutive rounds is the champion. Return the starting label of the champion.
+The competition ends as soon as one player has won `k` games in a row. Return that player's number.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
