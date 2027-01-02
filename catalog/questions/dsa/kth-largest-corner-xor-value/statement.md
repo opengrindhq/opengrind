@@ -1,8 +1,10 @@
-You are given a grid of non-negative integers with `m` rows and `n` columns, and an integer `k`.
+You are given a grid of integers, none below 0, with `m` rows and `n` columns, and an integer `k`.
 
-Each cell (a, b) gets a value. That value is the XOR of every number in the rectangle that starts at the top-left cell (0, 0) and ends at cell (a, b), both cells included. XOR is the bitwise exclusive-or operation.
+Each cell (a, b) has a **corner value**. It is the XOR of every number in the rectangle that starts at the top-left cell (0, 0) and ends at cell (a, b), both included. XOR (`^`) is the bitwise exclusive-or.
 
-Find the `k`th largest of these values, where 1 means the largest. Every cell counts on its own, so two cells with the same value take two places in the ranking.
+<figure data-figure="question"></figure>
+
+Return the `k`th largest corner value, where 1 means the largest. Every cell counts on its own, so two cells with the same corner value take two places in the ranking.
 
 ## Constraints
 
