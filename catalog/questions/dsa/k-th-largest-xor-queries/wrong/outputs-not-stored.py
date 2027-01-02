@@ -1,5 +1,5 @@
 def kth_largest_xor_queries(kinds: list[int], xs: list[int], ks: list[int]) -> list[int]:
-    # Wrong on purpose: answers to type 2 queries are never added to the collection.
+    # Wrong on purpose: results of kind 2 queries are never added to the collection.
     stored = []
     outputs = []
     for kind, x, k in zip(kinds, xs, ks):

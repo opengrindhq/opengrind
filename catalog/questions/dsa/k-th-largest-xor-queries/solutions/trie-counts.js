@@ -1,4 +1,6 @@
 function kthLargestXorQueries(kinds, xs, ks) {
+    // Each value is a path of its 30 bits from node 1, highest first.
+    // counts[node] is how many stored values pass through it.
     const counts = new Map();
     const bump = (node) => counts.set(node, (counts.get(node) || 0) + 1);
     const add = (value) => {
@@ -12,6 +14,7 @@ function kthLargestXorQueries(kinds, xs, ks) {
     const kth = (k) => {
         let node = 1, value = 0;
         for (let level = 0; level < 30; level++) {
+            // The 1 branch: its values are all larger than those in the 0 branch.
             const right = node * 2 + 1;
             const rightCount = counts.get(right) || 0;
             if (rightCount >= k) {
@@ -30,7 +33,8 @@ function kthLargestXorQueries(kinds, xs, ks) {
         if (kinds[i] === 1) {
             add(xs[i]);
         } else {
-            const result = (xs[i] ^ kth(ks[i])) % 1000000007;
+            const v = kth(ks[i]);
+            const result = (xs[i] ^ v) % 1000000007;
             outputs.push(result);
             add(result);
         }
