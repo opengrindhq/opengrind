@@ -44,6 +44,6 @@ That walk returns 3, but the answer is 4. The same mistake fails `dead-branch-tr
 
 ### Cost
 
-If every pair of cities has routes both ways, no route can be skipped, and the walk still tries every order. That is O(n!) time in the worst case, which is why the limit is 10 cities. With fewer routes it does far less. On 10 cities with four routes, in `wide-gap-shortcut`, it enters 5 cities where the first approach checks 109,601 orders.
+If every pair of cities has routes both ways, no route can be skipped, and the walk still tries every order. That is O(n!) time in the worst case, which is why the limit is 10 cities. With fewer routes it does far less. On 10 cities with four routes, in `wide-gap-shortcut`, it makes only 5 calls where the first approach checks 109,601 orders.
 
 The marks and the calls in progress take O(n) space. The lists of routes take one entry per route, so the total is O(n + r) for `r` routes.
