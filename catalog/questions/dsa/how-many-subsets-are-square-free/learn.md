@@ -15,7 +15,7 @@ A product is square-free when no prime is in it twice. So all that matters about
 5. How many subsets could a list of 1,000 values have?
 6. You have picked some values and want to add 6. What do you need to know about them?
 7. Which primes can divide a value up to 30? How many sets of them are there?
-8. The list has two 2s. How many of them can one subset hold, and how many ways are there to pick it?
+8. The list `[6, 2, 1, 4, 3, 2]` has two 2s. How many of them can one subset hold, and how many ways are there to pick it?
 9. Show `prime-sets`, then step through it. Before each step, ask which sets the next value may join.
 10. What does a 1 change? Show `ones-and-empty`, then step through it.
 11. Which subset was counted that shouldn't be?

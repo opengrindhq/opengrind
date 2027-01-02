@@ -26,7 +26,7 @@ Now take the different values one by one.
 - Any other value can join a set that has none of its primes. The result is a bigger set, so the smaller set's number is added to the bigger one's.
 - Copies of one value share all their primes, so at most one copy can be picked. With three copies there are three ways to pick one, so multiply by the number of copies.
 
-The picture below runs this on the fourth example. Watch which sets each value may join.
+The picture below runs this on the fourth example, `[6, 2, 1, 4, 3, 2]`. Watch which sets each value may join.
 
 <figure data-figure="prime-sets"></figure>
 
@@ -36,7 +36,7 @@ A 1 has no primes, so it can join any subset and never spoils it. Each 1 doubles
 
 <figure data-figure="ones-and-empty"></figure>
 
-The order matters. On the test `ones-pair`, two 1s and nothing else, the total is 1, for the empty subset. Doubling twice gives 4, and taking away one gives 3. Skipping the 1s gives 0.
+The order matters. On the test `ones-pair`, two 1s and nothing else, the total is 1, for the empty subset. Doubling twice gives 4, and taking away one gives 3. Taking one away first leaves 0, and doubling 0 stays 0.
 
 ### Storing a set as a number
 
@@ -46,7 +46,7 @@ This is dynamic programming over subsets, or bitmask DP.
 
 ### Why nothing is missed or counted twice
 
-A good subset without its 1s holds at most one copy of each different value. Taking the values in order, it follows one path through the sets, and a different subset follows a different path. Every path keeps its primes apart, so no product has a prime twice.
+A good subset without its 1s holds at most one copy of each different value. Taking the values in order, it skips each one or picks one of its copies. No other subset makes the same choices. Every path keeps its primes apart, so no product has a prime twice.
 
 ### Cost
 
