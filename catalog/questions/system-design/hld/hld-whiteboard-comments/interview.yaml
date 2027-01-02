@@ -1,0 +1,197 @@
+# The interviewer's notes for comments on a shared whiteboard, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design comments for a shared whiteboard. Someone clicks a spot on the board and types a question, and others reply, resolve it, or mention a teammate. Many people may have the same board open at once. How would you build it?
+clarifications:
+- ask: Do I build the whiteboard too?
+  answer: No, another team runs it. It sends every move and edit to every open app. Every object has an id that never changes, and undo brings a deleted object back with the same id.
+  shows: question
+- ask: Who may comment, and who may resolve?
+  answer: Anyone who can open the board, even if they can only view it. The whiteboard knows who that is, and you can ask it.
+- ask: How many people are on one board at once?
+  answer: Usually a handful. In a workshop, up to {{people_per_board}}.
+- ask: How many people use it at the same time?
+  answer: At the busiest moment, {{online_people}} have a board open. Each writes a comment about every {{comment_every}}, and opens a board or comes back to one about every {{open_every}}.
+- ask: How fast must a comment show up for the others?
+  answer: Within a second. Assume each way over the network takes up to {{up_ms}}.
+- ask: How fast must a mentioned person hear of it?
+  answer: In their inbox within seconds. On their phone, a minute or two is fine. Don't nag them about something they've already read.
+- ask: If someone replies to a resolved thread, does it open again?
+  answer: Yes. Nobody's reply should be hidden.
+- ask: How much does one database take?
+  answer: Assume about {{db_saves}}, or {{db_reads}} where a read is one board's comments. If it does both, each uses up its own share of the machine.
+- ask: How many open connections can one server hold?
+  answer: Plan for {{conn_per_server}}. It could hold about twice that.
+- ask: Do we notify everyone in a thread?
+  answer: Not now. Only people who are mentioned.
+- ask: May a comment be lost?
+  answer: Not once the app has shown it as saved. The same goes for a mention in it.
+path:
+- phase: Scope, and what the whiteboard already does
+  minutes: 5
+  steps: []
+- phase: Saving a comment, and keeping its pin in place
+  minutes: 10
+  steps:
+  - save-comment
+  - follow-note
+  - note-deleted
+- phase: Getting it to everyone on the board
+  minutes: 8
+  steps:
+  - live
+  - many-servers
+- phase: 'People acting at once: order, gaps and resolving'
+  minutes: 12
+  steps:
+  - one-order
+  - catch-up
+  - resolve
+- phase: Mentions
+  minutes: 10
+  steps:
+  - mention
+  - never-lost
+  - no-nagging
+probes:
+- step: save-comment
+  first: Two people reply at the same time. What does each of them write?
+  push:
+  - How many comments a second is that in all, and who takes them?
+  good: 'A row for each comment, so two replies never touch each other''s data. Sizes it at about {{comment_rate}}, a third of what one database takes, so one is enough for saving.'
+- step: follow-note
+  first: Someone drags the note that a comment is pinned to, and then makes it bigger. Where is the pin, and who works that out?
+  push:
+  - What does a drag cost your database?
+  - What if the click was on empty space?
+  good: Saves the object's id and the place on it as fractions of its size. Each app works out the pin from where the object is now, so a move costs the database nothing. Empty space keeps a spot on the board.
+- step: note-deleted
+  first: Someone deletes the note, and then presses undo. What happened to the comments on it?
+  push:
+  - What if it's deleted while someone is still typing a comment on it?
+  good: The thread stays. Apps that can't find the object list it at the side, and the pin returns by itself because the object comes back with the same id. A comment on a note that is already gone is saved, and listed.
+- step: live
+  first: A teammate already has the board open. How does a new comment get to her screen?
+  push:
+  - What if her app simply asked every second?
+  - How do you notice a connection that has died quietly?
+  good: 'An open connection that the server sends on. Asking every second would be {{ask_rate}} for {{comment_rate}}. Both ends say "still here" every so often, and the app connects again after two are missed.'
+- step: many-servers
+  first: The writer and the reader are connected to different servers. What now?
+  push:
+  - Which servers get a copy, and how are they chosen?
+  good: 'About {{conn_servers}} servers hold connections. Something between them has a channel for each board, and a server joins the channels of the boards its people have open. Knows it may forget a message once passed on. Keeping a board''s people on one server is fine too, if they say who moves the board when that server stops.'
+- step: one-order
+  first: Two people reply in the same second. What does each of them see, in what order?
+  push:
+  - Could your order ever put a "Yes" under a question its writer hadn't seen?
+  - Two hundred people press send at the same instant. What happens?
+  good: 'The save gives each comment the board''s next number, under a lock, and every app sorts by it. Sees that one order can still mislead, and has a reply say what its writer had seen, or says it is left. A burst waits in line, about {{burst_wait}} for the last one, and misses the promise.'
+- step: catch-up
+  first: Someone's wifi drops for twenty seconds, and two replies come in. How does her app find out?
+  push:
+  - Why can't a comment slip through between loading the board and listening for new ones?
+  - One of your servers dies, and everyone on it comes back. What does the database see?
+  good: 'It sends its last number and gets everything above it. Joins first, then loads. Numbers are safe because a later one can''t be seen before an earlier one. Spreads a dead server''s apps over up to {{reconnect_window}}, about {{storm_rate}}, and says what people see meanwhile. Adds the saves and the reads on one database, about {{db_share}} of it, and makes room: splits by board, or loads boards from a second copy and asks the main one for what is newer.'
+- step: resolve
+  first: One person resolves a thread just as another replies in it. What should happen?
+  push:
+  - Where exactly is that checked, and what can happen between the check and the save?
+  - Someone comments in a different thread at that moment. Does it matter?
+  good: The resolve says how far its sender had read, and is refused if the thread has something newer. Check and save are under one lock. If the resolve wins, the reply opens the thread again. Other threads don't count.
+- step: mention
+  first: Someone is mentioned who has no board open. What do you save, and how does she hear?
+  push:
+  - There are two people with that name. What then?
+  - The phone company's service is down. Can people still comment?
+  - You check that she may open the board. What if the whiteboard doesn't answer?
+  good: Saves the user id of the person picked, checks she may open the board, adds an entry to her inbox and sends a phone message or an email. The writer's save never waits for the phone company. It waits for the whiteboard only for a moment, and then the check is made before anything is sent.
+- step: never-lost
+  first: Your service saves the comment and then crashes. Who tells the person who was mentioned?
+  push:
+  - And if it's done twice?
+  - How long does the whole way to a screen take now?
+  good: 'Saves the work still to do in the same transaction as the comment, and a worker passes it on and deletes it after. Doing it twice is harmless, since an inbox holds one entry for each comment. Adds up the way, about {{live_path}}, and says a spare worker takes over after {{takeover_s}}.'
+- step: no-nagging
+  first: She's reading the thread right now, and her phone buzzes about it. How do you avoid that?
+  push:
+  - Her desk computer has the board open, and she's on a train. What does your design do?
+  - How many of those saves do you get, and where do they go?
+  good: 'Waits about {{phone_wait}}, then checks how far she has read in that thread, one number for each person and thread. Doesn''t trust an open board. Sees that these saves can be {{mark_rate}}, and keeps them apart from the comments. With the inboxes that''s {{people_saves}}, more than one database takes, so splits them by person over about {{people_machines}}.'
+- step: who-may-see
+  first: Someone is removed from the board while they have it open. What do they still get?
+  good: 'The whiteboard tells us, and the connection is closed. Since that can be lost, people on a board are checked again every {{recheck_min}}, a board at a time. Their saves are refused too. A phone message shows no comment text, and is checked just before it goes.'
+- step: edit-delete
+  first: Someone edits a reply. How do apps that were away find out, and where does the reply stand in the thread?
+  push:
+  - Who may edit it, and where is that checked?
+  good: The comment keeps its place, and takes a new number for its last change, so the same catch-up finds it. Only its writer may change it, and the service checks that. A deleted comment leaves an empty row for the same reason.
+- step: outages
+  first: The part that passes comments between your servers is down for a minute. What do people see?
+  push:
+  - It comes back. What happens in the next few seconds?
+  good: 'Comments are still saved, and other screens stand still. The work waits in the database and goes out later. A server that was cut off alone asks for its boards'' newest numbers when it is back, since a quiet board shows no gap. When it all comes back, the saved work goes out at a capped pace and apps wait a random time before asking, so the database isn''t flooded.'
+wrong_roads:
+- says: Save the spot on the board, and update it as the object moves
+  exposes: A drag is many saves a second for every pin on it, and the pins trail behind.
+  shows: pin-follows@dragged
+- says: Have every app ask for new comments every second
+  exposes: That's {{ask_rate}}, and nearly all of them find nothing.
+  shows: ask-or-send
+- says: Show replies in the order they arrive, or by each computer's clock
+  exposes: Two screens show two conversations, and a slow clock puts a reply above its question.
+  shows: two-screens@by-arrival
+- says: Save the comment, then tell the mentioned person, in two separate steps
+  exposes: A crash between the two means she never hears.
+  shows: crash@no-jobs
+- says: Send a phone message only if she has no board open
+  exposes: A board left open on a desk silences her phone all day.
+- says: Let the last of a reply and a resolve win
+  exposes: An answer nobody read is put away.
+levels:
+  mid: Saves a comment as a row and ties it to an object's id. Sends new comments down an open connection, and passes them between servers once pushed. Gives replies one order from the server, and tells a mentioned person through an inbox and a phone message.
+  senior: Places the pin from fractions of the object's size, so a move costs nothing, and keeps comments when the object is deleted. Numbers each board's changes, and uses the numbers to catch up after a drop. Saves the work still to do with the comment, and refuses a resolve that missed a reply.
+  staff: Uses the one number for order, gaps, reading and resolving, and says why a later number can't be seen first. Sees that one order can still mislead. Sizes the burst, the reconnects and the read saves, counts saves and reads on one database together, and says what people see in each failure. Covers removed people, edits and very old boards.
+rubric:
+- dimension: requirements
+  strong: Asks what the whiteboard already does, who may comment, how fast a comment and a mention must arrive, and what a reply does to a resolved thread.
+  weak: Starts designing the whiteboard, or never asks what happens when an object moves.
+  level:
+    mid: Asks how fast comments must show up, and how many people are on a board.
+    senior: Also asks what ids and events the whiteboard gives, and what resolving means.
+    staff: Also asks about removed people and nagging, before designing.
+- dimension: estimation
+  strong: 'Uses a few sums where they decide something: comments against one database, connections against one server, and a comment''s way to a screen.'
+  weak: Does long arithmetic that decides nothing, or splits the database with no reason.
+  level:
+    mid: Works out the comments a second and the number of connection servers.
+    senior: Adds up the way to a screen, and compares it with the promise.
+    staff: Sizes the burst on one board, the reconnects after a crash, and the saves for reading.
+- dimension: architecture
+  strong: A comment service and its database, connection servers joined by a channel for each board, a relay for saved work, and a notifier with its own store. Each part has a reason.
+  weak: One server that does everything, or a queue and a cache with no stated need.
+  level:
+    mid: Reaches the service, the connections and a way between servers, with some help.
+    senior: Splits connections from saving, and keeps the phone service out of the writer's save.
+    staff: Also says what each part keeps, and what may be lost when it restarts.
+- dimension: deepDive
+  strong: Follows one race to the end, such as a reply and a resolve, or a load and a new comment, and names the lock or the order that settles it.
+  weak: Says "use a lock" or "use a timestamp" without saying where, or what can still slip through.
+  level:
+    mid: Explains why two screens can disagree, and fixes it with an order from the server.
+    senior: Shows why joining comes before loading, and why a resolve must say what was read.
+    staff: Shows why a later number is never seen before an earlier one, and where a gap can stay hidden.
+- dimension: tradeoffs
+  strong: Says what each choice costs, such as fractions on a note whose words wrap, saves that take turns, and a phone message that comes a minute late.
+  weak: Presents each choice as free, or can't name another way.
+  level:
+    mid: Names one alternative for live updates, and why not.
+    senior: Names the cost of numbering, and of waiting before calling a phone.
+    staff: Says when they would choose otherwise, such as one server for each board, or comments in the board's file.
+- dimension: communication
+  strong: Uses one small example throughout, and says what goes wrong before fixing it.
+  weak: Lists parts, and leaves the interviewer to connect them.
+  level:
+    mid: Explains each part clearly when asked.
+    senior: Leads the talk, and says what the current design can't do yet.
+    staff: Sums up each trade in a sentence, and keeps to time.
+notes: 'The heart is the pin that follows its object and the number that settles order, gaps and resolving. Give both time. Never offer fractions, numbering, or saving work with the comment. Ask about the case instead: the note grows, two people reply at once, the service crashes. If someone saves a distance from the corner, let the note grow. Sorting by the server''s clock and by the database''s row id both give one order and fail later. Don''t say either works; wait for the dropped connection and ask whether everything above her last one is really everything. Saving comments in the board''s file is a fair road if they deal with people who can only view. One server for each board is fair too, if they say who moves it. A candidate may say that a misleading order is left as it is; that''s fine if they saw it. Judge what they reach without help.'
