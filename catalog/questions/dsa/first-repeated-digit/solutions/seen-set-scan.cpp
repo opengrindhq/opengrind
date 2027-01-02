@@ -4,7 +4,7 @@ using namespace std;
 
 class Solution {
 public:
-    int firstRepeatedDigit(string digits) {
+    int firstRepeatedDigit(string& digits) {
         vector<bool> seen(10, false);
         for (char c : digits) {
             int d = c - '0';
