@@ -7,7 +7,12 @@ def fewest_balanced_pieces(s: str) -> int:
     best = [0] + [n] * n
     for end in range(1, n + 1):
         for start in range(end):
-            counts = Counter(s[start:end])
-            if len(set(counts.values())) == 1:
-                best[end] = min(best[end], best[start] + 1)
+            # Count the letters of the last piece, s[start:end], from scratch.
+            piece = s[start:end]
+            counts = Counter(piece)
+            least = min(counts.values())
+            most = max(counts.values())
+            if least == most:
+                pieces = best[start] + 1
+                best[end] = min(best[end], pieces)
     return best[n]
