@@ -1,8 +1,12 @@
-You have a binary matrix with `n` rows and `m` columns. Each cell holds 0 or 1. You are also given an integer `k`.
+You have a binary matrix with `n` rows and `m` columns, where every cell is 0 or 1. You also have an integer `k`.
 
-A column toggle flips every cell in one column: each 0 becomes 1 and each 1 becomes 0. You must make exactly `k` column toggles. Each toggle may pick any column, and the same column may be picked again and again.
+A **column toggle** flips every cell in one column: each 0 becomes 1 and each 1 becomes 0. You must make exactly `k` toggles. You may toggle the same column more than once.
 
-Return the largest number of rows that are entirely 1 after the `k` toggles.
+Return the largest number of rows that can be all ones after the `k` toggles. If no row can be, return 0.
+
+The picture shows example 4.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

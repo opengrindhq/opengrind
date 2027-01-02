@@ -9,15 +9,18 @@ function maxFullRows(matrix, k) {
         const key = row.join(',');
         const entry = counts.get(key);
         if (entry) {
-            entry.count++;
+            entry.copies++;
         } else {
-            counts.set(key, { count: 1, zeros: row.filter(v => v === 0).length });
+            counts.set(key, { copies: 1, zeros: row.filter(cell => cell === 0).length });
         }
     }
     let best = 0;
-    for (const { count, zeros } of counts.values()) {
-        if (zeros <= k && (k - zeros) % 2 === 0) {
-            best = Math.max(best, count);
+    for (const { copies, zeros } of counts.values()) {
+        const leftover = k - zeros;
+        const odd = leftover % 2;
+        // Spare toggles cancel only in pairs, two on the same column.
+        if (leftover >= 0 && odd === 0) {
+            best = Math.max(best, copies);
         }
     }
     return best;
