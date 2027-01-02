@@ -1,8 +1,10 @@
 A grid has `m` rows, numbered from `0` to `m - 1`, and `n` columns, numbered from `0` to `n - 1`. Some cells are black and the rest are white. The black cells are given as a list `coordinates`, where `[x, y]` is the black cell in row `x` and column `y`.
 
-A block is a 2 by 2 square of cells. Each block is named by its top-left cell `[x, y]`. That row can run from `0` up to `m - 2`, and that column from `0` up to `n - 2`. The block covers rows `x` and `x + 1`, and columns `y` and `y + 1`.
+A block is a 2 by 2 square of cells that lies fully inside the grid. Blocks may overlap. Each block is named by its top-left cell: block `[x, y]` covers rows `x` and `x + 1`, and columns `y` and `y + 1`. So `x` runs from `0` to `m - 2`, and `y` from `0` to `n - 2`.
 
-For each count `i` from 0 to 4, count the blocks that contain exactly `i` black cells. Return the five counts as an array `arr`, where `arr[i]` is the number of blocks with `i` black cells.
+<figure data-figure="question"></figure>
+
+Return an array `arr` of five counts, where `arr[i]` is the number of blocks that hold exactly `i` black cells, for `i` from 0 to 4.
 
 ## Constraints
 
