@@ -22,11 +22,13 @@ public:
             }
             vector<int> freq(hi + 1, 0);
             for (int x : a) freq[x]++;
+            int top = min(m, hi);
+            int need = n - 1;
             int best = whole;
-            for (int d = min(m, hi); d > best; d--) {
+            for (int d = top; d > whole; d--) {
                 int hits = 0;
                 for (int k = d; k <= hi; k += d) hits += freq[k];
-                if (hits >= n - 1) {
+                if (hits >= need) {
                     best = d;
                     break;
                 }

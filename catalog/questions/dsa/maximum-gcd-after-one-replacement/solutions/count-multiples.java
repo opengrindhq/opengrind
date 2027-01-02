@@ -16,11 +16,13 @@ class Solution {
             }
             int[] freq = new int[hi + 1];
             for (int x : a) freq[x]++;
+            int top = Math.min(m, hi);
+            int need = n - 1;
             int best = whole;
-            for (int d = Math.min(m, hi); d > best; d--) {
+            for (int d = top; d > whole; d--) {
                 int hits = 0;
                 for (int k = d; k <= hi; k += d) hits += freq[k];
-                if (hits >= n - 1) {
+                if (hits >= need) {
                     best = d;
                     break;
                 }
