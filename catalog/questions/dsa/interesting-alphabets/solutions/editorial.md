@@ -10,7 +10,7 @@ The picture below runs this for `n = 3`. The grid has a cell for every row and e
 
 <figure data-figure="look-at-all"></figure>
 
-It is correct, because every letter of every row is looked at once, from left to right. The kept letters come out in alphabet order.
+It is correct, because a letter is kept exactly when it is one of the last `i`. We look from left to right, so the kept letters come out in alphabet order.
 
 Three of the nine looks were wasted, and always at the start of a row. For `n = 26` there are 676 looks for 351 letters. That is O(n²) time, and almost half of it writes nothing.
 
