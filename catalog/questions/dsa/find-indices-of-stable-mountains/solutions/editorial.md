@@ -18,7 +18,7 @@ Whether mountain `i` is stable depends on one number: `height[i - 1]`. That numb
 
 Start at mountain 1, since mountain 0 has nothing in front of it. At each mountain, look one place back. If that height is greater than `threshold`, add `i` to the answer.
 
-The picture below runs this on the same example. Watch which column is compared with the line, and which number is settled below.
+The picture below runs this on the same example. The orange column is the one compared with the line. The grey one, behind it, is the one being settled.
 
 <figure data-figure="look-back"></figure>
 
