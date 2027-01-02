@@ -7,8 +7,7 @@ function countCenterPaths(grid) {
         onPath[r][c] = true;
         let total = 0;
         const power = grid[r][c];
-        for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            const nr = r + dr * power, nc = c + dc * power;
+        for (const [nr, nc] of [[r + power, c], [r - power, c], [r, c + power], [r, c - power]]) {
             if (nr >= 0 && nr < n && nc >= 0 && nc < n && !onPath[nr][nc]) {
                 total += ways(nr, nc);
             }

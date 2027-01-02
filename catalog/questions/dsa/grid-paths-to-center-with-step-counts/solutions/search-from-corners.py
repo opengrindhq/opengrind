@@ -9,8 +9,7 @@ def count_center_paths(grid: list[list[int]]) -> int:
         on_path[r][c] = True
         total = 0
         power = grid[r][c]
-        for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            nr, nc = r + dr * power, c + dc * power
+        for nr, nc in ((r + power, c), (r - power, c), (r, c + power), (r, c - power)):
             if 0 <= nr < n and 0 <= nc < n and not on_path[nr][nc]:
                 total += ways(nr, nc)
         on_path[r][c] = False
