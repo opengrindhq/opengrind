@@ -10,6 +10,7 @@ public:
         for (size_t i = 0; i < states.size(); i++) {
             lookup[states[i]] = capitals[i];
         }
-        return lookup[state];
+        string capital = lookup[state];
+        return capital;
     }
 };

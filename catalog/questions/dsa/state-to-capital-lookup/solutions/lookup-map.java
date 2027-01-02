@@ -4,6 +4,7 @@ class Solution {
         for (int i = 0; i < states.length; i++) {
             lookup.put(states[i], capitals[i]);
         }
-        return lookup.get(state);
+        String capital = lookup.get(state);
+        return capital;
     }
 }
