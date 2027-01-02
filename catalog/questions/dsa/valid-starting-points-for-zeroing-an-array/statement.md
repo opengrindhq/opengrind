@@ -1,11 +1,13 @@
-You have a list of whole numbers `nums`, and at least one of them is `0`. Choose a cell that holds a zero as the start, and choose a direction, left or right. A pointer then begins on that cell and repeats these steps until it moves off either end of the list:
+You have a list of whole numbers `nums`, and at least one of them is `0`. Choose a cell that holds `0` as the start, and choose a direction, left or right. A pointer begins on that cell and repeats these steps until it moves off either end of the list:
 
 - If the cell under the pointer holds `0`, the pointer moves one cell in its current direction.
-- Otherwise, the pointer lowers that cell's value by 1, turns around, and moves one cell in the new direction.
+- Otherwise, the pointer lowers that cell by 1, turns around, and moves one cell in the new direction.
 
-A choice of start and direction is valid if, when the pointer leaves the list, every value in `nums` is `0`.
+A choice is valid if every value in the list is `0` when the pointer leaves it. Each choice starts from the original `nums`.
 
-Return how many valid choices there are. A choice is a start cell together with a direction, so the same cell with the other direction counts separately.
+Return how many valid choices there are. The same start with the other direction is a separate choice.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
