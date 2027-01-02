@@ -1,0 +1,243 @@
+# The interviewer's notes for Tinder, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a dating app. People see a stack of nearby candidates, one card at a time, and like
+  or pass each one. When two people like each other, they match, and then they can chat. How would you build
+  it?
+clarifications:
+- ask: What can people choose about who they see?
+  answer: Who they want to meet, an age range, and how far away, up to 100 km.
+- ask: Does the app tell someone that they've been liked?
+  answer: No. A like stays secret until it's mutual.
+- ask: How soon must both people see a match?
+  answer: Within a couple of seconds if both have the app open. Otherwise, the next time it's opened.
+- ask: Can someone I passed come back?
+  answer: Not on their own. Once passed, they stay out of the stack.
+- ask: What does a fair mix mean?
+  answer: Nobody's stack should be only the most popular people, and a new member should be seen on their
+    first day.
+- ask: What happens when one person blocks another?
+  answer: From that moment neither can reach the other. Within a couple of seconds they're gone from each
+    other's app. The blocked person isn't told.
+- ask: How many people use it?
+  answer: '{{active_people}} in a month, and {{daily_people}} swipe on a given day.'
+  shows: question
+- ask: How much does each person swipe?
+  answer: About {{swipes_each}}, and {{like_share}} of the swipes are likes. The evening runs at three times
+    the average.
+- ask: How many people fit someone in a big city?
+  answer: Say {{city_people}} used the app this month within 25 km, and {{pool_people}} of them fit her both
+    ways.
+- ask: How much can one database take?
+  answer: About {{db_writes}}, with each save also copied to a second machine.
+- ask: Do we have to rank people by who will like whom?
+  answer: A simple score will do. The model behind it is out of scope.
+- ask: What about photos, and fake accounts?
+  answer: Leave them out. A profile holds links to its photos.
+path:
+- phase: 'Scope: secrecy, fairness, blocks, and the sizes'
+  minutes: 6
+  steps: []
+- phase: 'A first design: two likes and a match'
+  minutes: 4
+  steps:
+  - first-like
+- phase: 'Likes at scale, and telling both people'
+  minutes: 12
+  steps:
+  - same-second
+  - split-pairs
+  - tell-both
+- phase: 'The stack: who is near, who fits, who is new to her'
+  minutes: 9
+  steps:
+  - nearby
+  - both-ways
+  - seen
+- phase: 'The stack: likes that wait, and a fair mix'
+  minutes: 6
+  steps:
+  - waiting-likes
+  - fair-mix
+- phase: Private chats and blocks
+  minutes: 8
+  steps:
+  - private-chat
+  - block
+probes:
+- step: first-like
+  first: Someone likes a person who liked them yesterday. Walk me through what the server does.
+  good: Looks for the other person's like, finds it, saves the new one and tells both. Says nothing to anyone
+    when there's only one like.
+- step: same-second
+  first: Now both of them like each other in the same second, through two different servers. Walk me through
+    it again.
+  push:
+  - You said you'd use a transaction. What does each one see of the other?
+  - What happens if a phone sends the same like twice?
+  good: Sees that both can look before either has saved. Keeps one row for the pair, changed in one step,
+    so the second like always sees the first. Saving first and then looking also finds every match if each
+    save is finished before its look, but both sides can make the match twice. A repeated like changes nothing.
+- step: split-pairs
+  first: '{{likes_peak}} arrive in the evening. How do you spread them over machines?'
+  push:
+  - How many machines does one like touch in your design?
+  - A machine is lost right after the app says "liked". What happens to that like?
+  good: Splits by the pair, so both likes reach one machine and a match is still one update. Says that questions
+    about one person now need their own lists. Confirms a like only when a second machine has it. About {{pair_shards}},
+    run half full at {{shard_writes}} each.
+- step: tell-both
+  first: The match is saved, and the server dies one moment later. Who hears about it?
+  push:
+  - What if the part that sends the news dies too?
+  - How long can it take, at worst on a slow day?
+  good: Saves the news in the same transaction as the match, and a worker sends it to both phones, possibly
+    twice. Each phone shows a match once, and reads its match list when the app opens. About {{news_s}} on
+    a slow day, and another worker takes over after {{takeover_s}}.
+- step: nearby
+  first: Someone opens the app in a city of several million people. How do you find candidates within 25 km?
+  push:
+  - How many people does one search read?
+  - It's evening, and one of those machines restarts. What happens?
+  good: Files people by place, reads only the squares the circle touches, and measures the true distance.
+    Stops at about {{candidates}} in random order, rather than reading everyone in the city. Keeps {{index_copies}},
+    one of them a spare, and fills a restarted one from the people database.
+- step: both-ways
+  first: A candidate fits everything she asked for. Is that enough to show him?
+  push:
+  - She accepts 25 km and he accepts 10. They're 12 apart. What now?
+  good: Checks what both people want, distance included, since a one-sided fit can never match. At 12 km
+    they don't fit. Checks the profile again before the card goes out.
+- step: seen
+  first: She has swiped every day for a year. How do you keep those people out of her stack?
+  push:
+  - A like now gets saved in two places. What if you crash between them?
+  good: Keeps a list per person and asks it about just the people found. A small set that's sometimes wrong
+    is fine if they say whom it hides. Saves the pair's row first, so a crash shows a card again rather
+    than losing a like. Keeps a second copy of this list too, since a pass is saved nowhere else.
+- step: waiting-likes
+  first: He liked her on Monday. When does she see him?
+  push:
+  - Can she work out who already likes her?
+  - What takes someone off that list?
+  good: Works out that swiping through everyone who fits takes {{days_to_see}}. Keeps a list of likes that
+    wait, and mixes a few into each stack at random places, unmarked. A swipe or a block removes the person.
+    Keeps these lines from holding up the news of a match, in a queue of their own or in batches.
+    Admits that in a small town she could guess.
+- step: fair-mix
+  first: Someone joined this morning and has no likes. Who sees her today?
+  push:
+  - How would you check that she really is seen?
+  good: Sees that sorting by likes buries her, and sets places aside for people who've hardly been shown.
+    Counts how often each person is shown over the last seven days. About {{new_finds}} a day would find
+    her in a big city. Says it's likely, not promised.
+- step: private-chat
+  first: Someone changes the chat id in their request. What do they get?
+  push:
+  - Where does the server learn who is asking?
+  good: A refusal. Takes who is asking from the sign-in, and checks on every read and send that they're one
+    of the two and that the two matched.
+- step: block
+  first: She blocks him while his message is on its way. Does she see it?
+  push:
+  - What if they never matched, and his phone already holds her card?
+  - What if the service can't find out whether they're blocked?
+  good: Puts the block where every like, send and read already looks. Checks again on each read, so a message
+    saved just after the block is never shown. Clears lists and held cards a moment later, and marks each as blocked in
+    the other's seen list, so an undo or a reset can't bring them back. With no answer, refuses.
+- step: shard-lost
+  first: A database machine dies in the middle of a like. What does the phone see?
+  good: No answer, so it keeps the swipe and sends it again after a short random wait. A second copy takes
+    over with every confirmed like. With three copies and two needed, likes go on. The old machine can't confirm
+    anything alone, and answers reads only until its few seconds' permission runs out.
+- step: stack-ahead
+  first: Why not build everyone's stack overnight?
+  good: Sizes what it saves. One search takes about {{search_ms}}, and {{index_copies}} are enough, so it
+    saves little. The stacks go stale by evening and miss people who just joined.
+- step: hide-place
+  first: The app shows how far away someone is. Could a stranger use that to find their home?
+  good: Yes, with three distances from three false places. Moves each person to the middle of a square before
+    measuring, rounds what's shown, and uses the same point in the search.
+wrong_roads:
+- says: Check for the other like, then save this one, in a transaction
+  exposes: When two likes cross, neither sees the other's unfinished save, and nobody is told.
+  shows: both-look
+- says: Split the likes by user
+  exposes: Each like is saved on one machine and looked for on another, and both sides can make the match.
+  shows: split-keys@by-swiper
+- says: Find everyone within 25 km, then filter them
+  exposes: In a big city that reads {{city_people}} for a stack of {{stack_size}}.
+- says: Show her everyone who already likes her first
+  exposes: She learns that the first cards always match, so a like is no longer secret.
+- says: Rank by popularity
+  exposes: The same few people lead every stack, and a new member is never seen.
+  shows: same-faces@by-likes
+- says: A block deletes the match
+  exposes: Two people who never matched have nothing to delete, and a held card can still be liked.
+levels:
+  mid: Stores likes and finds a match from the second one. Finds people by place, filters by what the viewer
+    wants, and keeps out people already swiped. Fixes the two crossing likes once shown the case, and checks
+    who is asking before a chat is opened.
+  senior: Finds the crossing likes alone, and fixes them with one row for the pair. Splits by pair, and keeps
+    lists per person for the other questions. Saves the news with the match, checks the fit both ways, and
+    brings waiting likes forward without giving the secret away. Puts a block where every action already
+    looks.
+  staff: Bounds what one search reads in a crowded city, and works out whether a new member is really seen.
+    Orders the two saves of a like, and says what each crash costs. Shows why a message that crosses a block
+    is never read. Covers a lost machine, an old one that comes back, and distances that give away a home.
+rubric:
+- dimension: requirements
+  strong: Asks whether a like is secret, how soon both must know, what fair means, and what a block does
+    at once.
+  weak: Starts drawing a map search, and never asks about secrecy, fairness or blocks.
+  level:
+    mid: Asks about distance and what people can choose.
+    senior: Asks whether a like is secret, and how soon a match must show.
+    staff: Also pins down what fair means and what a block must do, in words that can be checked.
+- dimension: estimation
+  strong: Compares likes a second with what one database takes, and works out how long a waiting like would
+    wait.
+  weak: Works out storage that decides nothing, or never compares the likes with one database.
+  level:
+    mid: Works out swipes a second from people and swipes a day.
+    senior: Shows that one database can't take the likes, and how many it takes.
+    staff: Sizes what one search reads in a big city, and how often a new member is found.
+- dimension: architecture
+  strong: One row per pair, split by pair, with news saved beside it. Lists per person for seen, matched
+    and waiting. A stack built from an index by place.
+  weak: One likes table and one query by distance, with matches found by a nightly job.
+  level:
+    mid: Reaches likes, a search by place and a seen list, with help on the split.
+    senior: Keeps facts about two people by pair and lists by person, unprompted.
+    staff: Ties each store to the question it answers, and says which one decides.
+- dimension: deepDive
+  strong: Walks through two crossing likes in both orders, and a message that crosses a block, and shows
+    that each comes out right.
+  weak: Says "use a transaction" or "use a lock", and can't say what each side sees.
+  level:
+    mid: Sees the missed match once shown the two likes.
+    senior: Finds the missed match alone, and fixes it in one step.
+    staff: Also orders the two saves of a like, and handles a machine lost in between.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a second copy of each swipe, a short wait for the news, places given
+    to less likely people, no words on the lock screen.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of a second copy once asked.
+    senior: Weighs an exact seen list against a small one that hides people.
+    staff: Says when they'd choose differently, such as a slow score or a very small town.
+- dimension: communication
+  strong: Starts with two people and one match, and says what breaks before each new part.
+  weak: Draws every box first, and can't say why each is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming the problem before the fix.
+    staff: Keeps time for the block and the chat, and steers to the hardest open question.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as what each server
+  has seen so far. Most candidates spend their time on the map search and treat the match as a lookup. Let
+  them finish a first design, then ask about two likes in the same second, without saying that it fails.
+  Saving first and then looking is a fair answer: ask how many times the match is made. Splitting by user
+  can work too: ask how many machines one like touches. Any index by place is fine, whatever its name; push
+  on how many people one search reads. A candidate who keeps a small, sometimes wrong set for people already
+  seen is fine if they say whom it hides. Save time for the block. Judge by what the candidate reached alone:
+  a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase
+  runs out.'
