@@ -1,8 +1,10 @@
-You are given a grid of non-negative integers with `m` rows and `n` columns. In one operation you add 1 to any single cell.
+You are given a grid of integers, none below zero, with `m` rows and `n` columns. In one operation, you add 1 to any single cell.
 
-Make every column strictly increasing when read from the top row to the bottom row. In each column, every cell must be bigger than the cell directly above it.
+Make every column strictly increasing from top to bottom: each cell must be bigger than the cell directly above it. Equal is not enough. Rows have no rule of their own.
 
-Return the fewest operations needed.
+<figure data-figure="question"></figure>
+
+Return the fewest operations needed. If every column already follows the rule, return 0.
 
 ## Constraints
 
