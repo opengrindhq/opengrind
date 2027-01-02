@@ -3,10 +3,13 @@ class Solution {
         int n = heights.length;
         int i = 0;
         while (i < n) {
-            long gap = Math.abs((long) heights[i] - h);
+            int height = heights[i];
+            long gap = Math.abs((long) height - h);
             if (gap == 0) return i;
-            // Reaching h takes at least ceil(gap / k) steps, so the positions in between can't hold it.
-            i += (int) ((gap + k - 1) / k);
+            // Closing the gap takes at least this many moves (gap / k, rounded up),
+            // so the positions in between can't hold h.
+            int jump = (int) ((gap + k - 1) / k);
+            i += jump;
         }
         return -1;
     }
