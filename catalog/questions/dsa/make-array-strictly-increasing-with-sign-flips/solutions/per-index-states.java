@@ -1,24 +1,29 @@
 class Solution {
-    private long[][] options(int x) {
-        return new long[][]{{0, 0}, {-x, 1}, {x, 1}};
+    private int[][] options(int x) {
+        return new int[][]{{-x, 1}, {0, 0}, {x, 1}};
     }
 
     public int minMoves(int[] a) {
-        long[][] prev = options(a[0]);
+        final int unreachable = 1_000_000_000;
+        // Each pair is a value the latest index can end on, with the fewest moves that get there.
+        List<int[]> prev = Arrays.asList(options(a[0]));
         for (int i = 1; i < a.length; i++) {
-            List<long[]> cur = new ArrayList<>();
-            for (long[] opt : options(a[i])) {
-                long cheapest = -1;
-                for (long[] p : prev) {
-                    if (p[0] < opt[0] && (cheapest < 0 || p[1] < cheapest)) cheapest = p[1];
+            List<int[]> cur = new ArrayList<>();
+            for (int[] option : options(a[i])) {
+                int value = option[0], cost = option[1];
+                int cheapest = unreachable;
+                for (int[] p : prev) {
+                    int end = p[0], spent = p[1];
+                    if (end < value && spent < cheapest) cheapest = spent;
                 }
-                if (cheapest >= 0) cur.add(new long[]{opt[0], cheapest + opt[1]});
+                int moves = cheapest + cost;
+                if (moves < unreachable) cur.add(new int[]{value, moves});
             }
             if (cur.isEmpty()) return -1;
-            prev = cur.toArray(new long[0][]);
+            prev = cur;
         }
-        long best = Long.MAX_VALUE;
-        for (long[] p : prev) best = Math.min(best, p[1]);
-        return (int) best;
+        int fewest = unreachable;
+        for (int[] p : prev) fewest = Math.min(fewest, p[1]);
+        return fewest;
     }
 }

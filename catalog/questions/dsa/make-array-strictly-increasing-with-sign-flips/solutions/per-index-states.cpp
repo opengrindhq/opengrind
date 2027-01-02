@@ -6,24 +6,27 @@ using namespace std;
 class Solution {
 public:
     int minMoves(vector<int>& a) {
-        auto options = [](long long x) {
-            return vector<pair<long long, int>>{{0, 0}, {-x, 1}, {x, 1}};
+        const int unreachable = 1000000000;
+        auto options = [](int x) {
+            return vector<pair<int, int>>{{-x, 1}, {0, 0}, {x, 1}};
         };
-        vector<pair<long long, int>> prev = options(a[0]);
+        // Each pair is a value the latest index can end on, with the fewest moves that get there.
+        vector<pair<int, int>> prev = options(a[0]);
         for (size_t i = 1; i < a.size(); i++) {
-            vector<pair<long long, int>> cur;
+            vector<pair<int, int>> cur;
             for (auto [value, cost] : options(a[i])) {
-                int cheapest = -1;
-                for (auto [pv, pc] : prev) {
-                    if (pv < value && (cheapest < 0 || pc < cheapest)) cheapest = pc;
+                int cheapest = unreachable;
+                for (auto [end, spent] : prev) {
+                    if (end < value && spent < cheapest) cheapest = spent;
                 }
-                if (cheapest >= 0) cur.push_back({value, cheapest + cost});
+                int moves = cheapest + cost;
+                if (moves < unreachable) cur.push_back({value, moves});
             }
             if (cur.empty()) return -1;
             prev = cur;
         }
-        int best = prev[0].second;
-        for (auto [v, c] : prev) best = min(best, c);
-        return best;
+        int fewest = unreachable;
+        for (auto [end, spent] : prev) fewest = min(fewest, spent);
+        return fewest;
     }
 };
