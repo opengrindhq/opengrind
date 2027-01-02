@@ -1,8 +1,10 @@
-You have a grid with two rows and some number of columns. `grid[0][j]` is the top coin in column `j`, and `grid[1][j]` is the bottom coin in that column. Each coin has a value.
+You have a grid of coins with two rows. `grid[0][j]` is the value of the top coin in column `j`, and `grid[1][j]` is the value of the bottom coin.
 
-Pick some of the coins so that no two picked coins touch. Two coins touch when they sit next to each other in any of the eight directions: left, right, up, down, or diagonally.
+Pick coins so that no two picked coins touch. Two coins touch when they are next to each other in any of the eight directions: left, right, up, down or diagonal.
 
-Return the largest total value you can pick. Picking no coins is allowed, so the answer is never negative.
+<figure data-figure="question"></figure>
+
+Return the largest total value you can pick. You may pick no coins, for a total of 0.
 
 ## Constraints
 
