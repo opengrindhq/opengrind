@@ -6,9 +6,10 @@ class Solution {
         }
         boolean[] result = new boolean[requests.length];
         for (int j = 0; j < requests.length; j++) {
-            int left = stock.getOrDefault(requests[j], 0);
+            String name = requests[j];
+            int left = stock.getOrDefault(name, 0);
             if (left > 0) {
-                stock.put(requests[j], left - 1);
+                stock.put(name, left - 1);
                 result[j] = true;
             }
         }

@@ -13,8 +13,9 @@ public:
         vector<bool> result;
         for (const string& name : requests) {
             auto it = stock.find(name);
-            if (it != stock.end() && it->second > 0) {
-                it->second--;
+            int left = it == stock.end() ? 0 : it->second;
+            if (left > 0) {
+                it->second = left - 1;
                 result.push_back(true);
             } else {
                 result.push_back(false);
