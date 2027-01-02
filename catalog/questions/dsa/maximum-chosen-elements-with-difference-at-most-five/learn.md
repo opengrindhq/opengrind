@@ -22,7 +22,7 @@ Only the largest and the smallest chosen values matter, so in sorted order a bes
 
 ## Traps
 
-- **Forgetting to sort.** Ask: "Is the first value of your run always its smallest?" Let them run `unsorted-trap`, then show `unsorted` and step through it.
+- **Forgetting to sort.** Ask: "Is the first value of your run always its smallest?" Let them run `unsorted-trap`, then show the picture of it and step through it.
 - **Comparing only neighbours.** Ask: "If each step up is small, is the whole climb small too?" Let them run `rising-run`.
 - **Refusing a difference of exactly 5.** Ask: "Can 1 and 6 both be chosen?" Let them run `two-apart-exact`.
 
