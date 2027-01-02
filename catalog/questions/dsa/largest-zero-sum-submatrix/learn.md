@@ -26,7 +26,7 @@ When a running total comes up again, the columns added since then sum to 0. Keep
 - **Overwriting the first time a total came up.** Ask: "Which earlier moment gives the widest run?" Let them run `latest-position-trap`.
 - **Forgetting the total 0 before the first column.** Ask: "What does a run from the first column match with?" Let them run `example-1`.
 - **Stopping at the first 0 from a start.** Ask: "Can the sum come back to 0 later?" Let them run `example-4`.
-- **Keeping the table from the last pair of rows.** Ask: "Does a total from another line belong to this one?" Let them run `positive-3x3`.
+- **Keeping the table from the last pair of rows.** Ask: "Does a total from another line belong to this one?" Let them run `best-inside`.
 - **Comparing widths, not areas.** Ask: "Can a narrower block be larger?" Let them run `column-negatives`.
 
 ## Prerequisites
