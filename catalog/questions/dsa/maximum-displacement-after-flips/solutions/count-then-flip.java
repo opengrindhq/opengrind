@@ -6,8 +6,14 @@ class Solution {
         }
         int back = commands.length() - forward;
         int start = forward - back;
-        int up = start - 2 * flips + 4 * Math.min(flips, back);
-        int down = start + 2 * flips - 4 * Math.min(flips, forward);
+        int up = start;
+        int down = start;
+        for (int flip = 1; flip <= flips; flip++) {
+            int upMove = flip <= back ? 2 : -2;
+            int downMove = flip <= forward ? -2 : 2;
+            up += upMove;
+            down += downMove;
+        }
         return Math.max(Math.abs(up), Math.abs(down));
     }
 }

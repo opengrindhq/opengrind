@@ -1,10 +1,13 @@
-You start at position 0 on a lane. You are given a string `commands` made only of the letters S and R. An `S` moves you one step forward, to position plus 1. An `R` moves you one step back, to position minus 1.
+You start at position 0 on a straight lane. The string `commands` holds only the letters S and R. An `S` moves you one step forward, adding 1 to your position. An `R` moves you one step back, subtracting 1.
 
-You must change exactly `flips` characters of the string. Pick `flips` different positions and change each one: an `S` becomes an `R`, or an `R` becomes an `S`. Each change counts once. Then run the changed commands from position 0.
+Before you walk, you must flip exactly `flips` of the commands. Pick that many different positions in the string. At each one, an `S` becomes an `R`, or an `R` becomes an `S`.
 
-Return the largest distance from 0 that the final position can reach, over every way to make exactly `flips` changes.
+<figure data-figure="question"></figure>
+
+Return the largest distance from 0 at which the walk can end. Only the final position counts, and it may be on either side of 0.
 
 ## Constraints
+
 - `1 <= commands.length <= 10^5`
 - `commands` contains only `S` and `R`
 - `0 <= flips <= commands.length`
