@@ -26,7 +26,7 @@ So the largest value of a block is the largest of three numbers:
 
 The two smaller blocks overlap. For a sum that would count some cells twice. For a largest value it changes nothing.
 
-Each block needs the ones below and to the right, so we start at the bottom-right corner and work backwards. The picture below fills the table. Watch the blue table cell: it supplies the new value.
+Each block needs the ones below and to the right, so we start at the bottom-right corner and work backwards. The picture below fills the table. A blue table cell is a smaller block that supplies the value. With none, the cell itself is the largest.
 
 <figure data-figure="fill"></figure>
 
