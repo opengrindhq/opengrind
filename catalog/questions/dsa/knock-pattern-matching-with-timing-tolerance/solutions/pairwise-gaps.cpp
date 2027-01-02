@@ -9,7 +9,8 @@ public:
         if (knocks.size() != pattern.size() + 1) return "deny";
         for (size_t i = 0; i < pattern.size(); i++) {
             int gap = knocks[i + 1] - knocks[i];
-            if (abs(gap - pattern[i]) > tolerance) return "deny";
+            int off = abs(gap - pattern[i]);
+            if (off > tolerance) return "deny";
         }
         return "unlock";
     }
