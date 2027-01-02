@@ -5,9 +5,12 @@ class Solution {
         int total = 0;
         for (int i = 0; i < half; i++) {
             for (int j = 0; j < half; j++) {
-                total += Math.max(
-                        Math.max(matrix[i][j], matrix[i][size - 1 - j]),
-                        Math.max(matrix[size - 1 - i][j], matrix[size - 1 - i][size - 1 - j]));
+                int farRow = size - 1 - i;
+                int farCol = size - 1 - j;
+                int best = Math.max(
+                        Math.max(matrix[i][j], matrix[i][farCol]),
+                        Math.max(matrix[farRow][j], matrix[farRow][farCol]));
+                total += best;
             }
         }
         return total;
