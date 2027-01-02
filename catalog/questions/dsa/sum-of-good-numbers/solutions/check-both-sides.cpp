@@ -7,8 +7,10 @@ public:
         int n = nums.size();
         int total = 0;
         for (int i = 0; i < n; i++) {
-            bool beforeOk = i - k < 0 || nums[i] > nums[i - k];
-            bool afterOk = i + k >= n || nums[i] > nums[i + k];
+            int before = i - k;
+            int after = i + k;
+            bool beforeOk = before < 0 || nums[i] > nums[before];
+            bool afterOk = after >= n || nums[i] > nums[after];
             if (beforeOk && afterOk) total += nums[i];
         }
         return total;

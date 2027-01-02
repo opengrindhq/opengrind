@@ -3,8 +3,10 @@ class Solution {
         int n = nums.length;
         int total = 0;
         for (int i = 0; i < n; i++) {
-            boolean beforeOk = i - k < 0 || nums[i] > nums[i - k];
-            boolean afterOk = i + k >= n || nums[i] > nums[i + k];
+            int before = i - k;
+            int after = i + k;
+            boolean beforeOk = before < 0 || nums[i] > nums[before];
+            boolean afterOk = after >= n || nums[i] > nums[after];
             if (beforeOk && afterOk) total += nums[i];
         }
         return total;
