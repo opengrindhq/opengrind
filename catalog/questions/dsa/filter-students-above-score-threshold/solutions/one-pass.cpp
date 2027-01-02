@@ -5,10 +5,12 @@ using namespace std;
 class Solution {
 public:
     vector<string> studentsAboveCutoff(vector<string>& names, vector<int>& scores) {
-        vector<string> out;
+        vector<string> kept;
         for (size_t i = 0; i < names.size(); i++) {
-            if (scores[i] > 80) out.push_back(names[i]);
+            const string& name = names[i];
+            int score = scores[i];
+            if (score > 80) kept.push_back(name);
         }
-        return out;
+        return kept;
     }
 };

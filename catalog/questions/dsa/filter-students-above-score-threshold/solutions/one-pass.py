@@ -1,2 +1,7 @@
 def students_above_cutoff(names: list[str], scores: list[int]) -> list[str]:
-    return [name for name, score in zip(names, scores) if score > 80]
+    kept = []
+    for i in range(len(names)):
+        name, score = names[i], scores[i]
+        if score > 80:
+            kept.append(name)
+    return kept

@@ -1,6 +1,8 @@
-You have the scores of some students. The data comes as two lists of the same length: `names[i]` is a student's name and `scores[i]` is that student's score. Each name appears once.
+You have the names and scores of some students, in two lists of the same length. The student at place `i` is called `names[i]` and scored `scores[i]`.
 
-Return the names of the students whose score is above 80, in the same order they appear in the input.
+<figure data-figure="question"></figure>
+
+Return the names of the students whose score is above 80, in the order they appear in `names`. A score of exactly 80 is not above 80. If nobody scored above 80, return an empty list.
 
 ## Constraints
 
