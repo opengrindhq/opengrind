@@ -3,10 +3,11 @@ class Solution {
         int a = targetX;
         int b = targetY;
         while (b != 0) {
-            int next = a % b;
+            int left = a % b;
             a = b;
-            b = next;
+            b = left;
         }
-        return (a & (a - 1)) == 0;
+        int shared = a;
+        return (shared & (shared - 1)) == 0;
     }
 }
