@@ -13,7 +13,7 @@ def shortest_supersequence_counts(words: list[str]) -> list[list[int]]:
     out = []
     # size: how many letters appear once. Start with as many as possible, so few are doubled.
     for size in range(m, -1, -1):
-        sets = [s for s in range(1 << m) if s & forced == 0 and bin(s).count("1") == size]
+        sets = (s for s in range(1 << m) if s & forced == 0 and bin(s).count("1") == size)
         for once in sets:
             # Place the letters of once in order: each must have no arrow from one still left.
             left = once
