@@ -4,7 +4,7 @@ One value can appear many times, and each two of its copies make a pair. We don'
 
 The simplest way is to try every position as the start. From each one, look at every later position and note the last one that holds the same value. Subtract the start from it, and keep the largest distance.
 
-The picture below walks the first example, `nums = [1, 2, 1, 3, 2, 1]`. The grid beside the list has a cell for every pair of positions: the row is the earlier one, the column the later one. Each step compares one whole row, and the farthest match in it turns green.
+The picture below walks the first example, `nums = [1, 2, 1, 3, 2, 1]`. The grid under the list has a cell for every pair of positions: the row is the earlier one, the column the later one. Each step compares one whole row, and the farthest match in it turns green.
 
 <figure data-figure="scan-ahead"></figure>
 
