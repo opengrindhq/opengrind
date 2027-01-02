@@ -39,7 +39,7 @@ The other way round, a sum equal to the best total describes a real trip that lo
 Three near-misses fail:
 
 - **Checking one direction.** On `reversed-listing`, the route crosses the first edge from its second node to its first. Trying only the listed direction marks it `false`.
-- **Searching from node `0` only.** On `dead-end-branch`, the edge from 1 to 2 is on the shortest route to node 2. But going on from there to node 3 costs 3, and the best is 2.
+- **Searching from node `0` only.** On `dead-end-branch`, the edge from 1 to 2 is on the shortest route to node 2. But a route that goes on from there to node 3 totals 3, and the best is 2.
 - **No route at all.** On `unreachable-end`, the best total is infinity, and so are both sums for every edge. They look equal, so return all `false` before checking.
 
 ### Cost
