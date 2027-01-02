@@ -22,7 +22,7 @@ The first pass lists every parent before its children. Start with the root. Take
 
 <figure data-figure="parents-first"></figure>
 
-Read backwards, that list puts every child before its parent. An order where both children come before their parent is called post-order.
+Read backwards, that list puts every child before its parent. Here that gives D, E, B, F, C, A: for every node, its left side first, then its right side, then the node itself. That order is called post-order.
 
 The second pass goes backwards and stores a sum for each node. Watch the sum in each box in the picture below. The node's parent reads that sum and looks no deeper.
 
