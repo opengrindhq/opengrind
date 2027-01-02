@@ -4,7 +4,8 @@ def contains_pattern(arr, m, k):
     needed = m * (k - 1)
     run = 0
     for i in range(len(arr) - m):
-        if arr[i] == arr[i + m]:
+        ahead = i + m
+        if arr[i] == arr[ahead]:
             run += 1
             if run >= needed:
                 return True

@@ -3,7 +3,8 @@ class Solution {
         int needed = m * (k - 1);
         int run = 0;
         for (int i = 0; i + m < arr.length; i++) {
-            if (arr[i] == arr[i + m]) {
+            int ahead = i + m;
+            if (arr[i] == arr[ahead]) {
                 run++;
                 if (run >= needed) {
                     return true;
