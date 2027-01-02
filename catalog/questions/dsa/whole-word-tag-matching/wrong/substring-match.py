@@ -1,4 +1,10 @@
 def whole_word_tags(sentence: str, tags: list[str]) -> list[str]:
-    # Wrong on purpose: checks whether the tag appears anywhere, even inside a longer word.
+    # Wrong on purpose: keeps a tag found anywhere in the sentence, even inside a longer word.
     text = sentence.lower()
-    return [tag for tag in tags if tag.lower() in text]
+    result = []
+    for tag in tags:
+        lowered = tag.lower()
+        at = text.find(lowered)
+        if at >= 0:
+            result.append(tag)
+    return result

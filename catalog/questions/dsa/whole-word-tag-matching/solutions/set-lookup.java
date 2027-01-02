@@ -1,13 +1,14 @@
 class Solution {
     public List<String> wholeWordTags(String sentence, String[] tags) {
         Set<String> words = new HashSet<>();
-        for (String w : sentence.toLowerCase().split(" +")) {
-            if (!w.isEmpty()) words.add(w);
+        for (String word : sentence.toLowerCase().split(" +")) {
+            if (!word.isEmpty()) words.add(word);
         }
-        List<String> out = new ArrayList<>();
+        List<String> result = new ArrayList<>();
         for (String tag : tags) {
-            if (words.contains(tag.toLowerCase())) out.add(tag);
+            String lowered = tag.toLowerCase();
+            if (words.contains(lowered)) result.add(tag);
         }
-        return out;
+        return result;
     }
 }
