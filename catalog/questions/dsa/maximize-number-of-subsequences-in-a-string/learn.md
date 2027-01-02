@@ -21,9 +21,9 @@ An added letter pairs only with the other letter. A first letter at the very sta
 
 ## Traps
 
-- **Adding the more common letter.** Ask: "Which letters does a new `a` pair with?" Let them run `trap-common-first`.
-- **Comparing only one of the two letters.** An `a` at the start isn't always the better choice. Ask: "How many `a`'s would a `b` at the end pair with?" Let them run `typical-only-a`.
-- **Letting a letter pair with itself.** This happens when the first letter is counted before the second is checked. Ask: "In `ccc`, how many earlier `c`'s does the first one have?" Let them run `example-3`.
+- **Adding the more common letter.** Ask: "Which letters does a new a pair with?" Let them run `trap-common-first`.
+- **Comparing only one of the two letters.** An a at the start isn't always the better choice. Ask: "How many a's would a b at the end pair with?" Let them run `typical-only-a`.
+- **Letting a letter pair with itself.** This happens when the first letter is counted before the second is checked. Ask: "In ccc, how many earlier c's does the first one have?" Let them run `example-3`.
 - **A total in 32 bits.** Ask: "How many pairs do 100,000 equal letters make?" In C++ or Java, let them run `large-all-a-doubled`.
 
 ## Prerequisites
