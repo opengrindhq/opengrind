@@ -1,10 +1,9 @@
-from itertools import product
-
-
 def valid_strings(n):
     result = []
-    for bits in product("01", repeat=n):
-        text = "".join(bits)
-        if "00" not in text:
+    for number in range(1 << n):
+        text = format(number, "b").zfill(n)
+        # The place of the first two zeros side by side, or -1.
+        pair = text.find("00")
+        if pair == -1:
             result.append(text)
     return result
