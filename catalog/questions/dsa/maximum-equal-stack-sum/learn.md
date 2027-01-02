@@ -21,7 +21,7 @@ Removing items never raises a sum, so no shared sum can be above the smallest of
 ## Traps
 
 - **Removing the largest top item.** Ask: "Does a big item on top mean its stack's sum is too big?" Let them run `largest-top-trap`.
-- **Lowering every stack to the first smallest sum, just once.** A stack can jump below it, and then the smallest sum is lower. Let them run `two-match-third-differs`.
+- **Lowering every stack to the first smallest sum, just once.** A stack can jump below it, and then the smallest sum is lower. Let them run `example-2`.
 - **Stopping when two of the sums match.** All three must be equal. Let them run `two-match-third-differs`.
 - **Adding up a stack again after each removal.** The answer is right but the time is O(n²). Subtract the removed item instead. Let them run `random-max`.
 
