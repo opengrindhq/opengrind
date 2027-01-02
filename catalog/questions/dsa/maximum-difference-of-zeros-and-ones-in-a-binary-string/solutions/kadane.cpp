@@ -5,12 +5,16 @@ using namespace std;
 class Solution {
 public:
     int maxDiff(string s) {
-        int cur = s[0] == '0' ? 1 : -1;
-        int best = cur;
-        for (size_t i = 1; i < s.size(); i++) {
-            int step = s[i] == '0' ? 1 : -1;
-            cur = max(step, cur + step);
-            best = max(best, cur);
+        int n = (int)s.size();
+        int first = s[0] == '0' ? 1 : -1;
+        int current = first;  // the best score of a substring that ends at place i
+        int best = first;
+        for (int i = 1; i < n; i++) {
+            int worth = s[i] == '0' ? 1 : -1;
+            // A substring that ends here either extends the best one before it or starts fresh at this character.
+            int extended = current + worth;
+            current = max(worth, extended);
+            best = max(best, current);
         }
         return best;
     }

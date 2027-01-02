@@ -1,11 +1,15 @@
 class Solution {
     public int maxDiff(String s) {
-        int cur = s.charAt(0) == '0' ? 1 : -1;
-        int best = cur;
-        for (int i = 1; i < s.length(); i++) {
-            int step = s.charAt(i) == '0' ? 1 : -1;
-            cur = Math.max(step, cur + step);
-            best = Math.max(best, cur);
+        int n = s.length();
+        int first = s.charAt(0) == '0' ? 1 : -1;
+        int current = first;  // the best score of a substring that ends at place i
+        int best = first;
+        for (int i = 1; i < n; i++) {
+            int worth = s.charAt(i) == '0' ? 1 : -1;
+            // A substring that ends here either extends the best one before it or starts fresh at this character.
+            int extended = current + worth;
+            current = Math.max(worth, extended);
+            best = Math.max(best, current);
         }
         return best;
     }
