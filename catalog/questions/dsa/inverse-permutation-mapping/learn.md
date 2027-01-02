@@ -21,10 +21,10 @@ Build a lookup once, then answer many questions from it. Here the values are 1 t
 
 ## Traps
 
-- **Filling the list from `a`.** Every value then finds its own place in `a`, so the answer is always 1, 2, 3 and so on. Ask: "Which list are the positions in?" Let them run `shuffled-small`.
-- **Returning positions counted from 0.** Ask what the first position in `b` is called. Let them run `example-1`.
-- **Making only `n` slots.** The largest value has nowhere to go. Let them run `single-house`.
-- **Reading the slots in order instead of by `a`'s values.** That returns the positions of 1, 2, 3 and so on, and never uses `a`. Let them run `shuffled-small`.
+- **Filling the list from a.** Every value then finds its own place in a, so the answer is always 1, 2, 3 and so on. Ask: "Which list are the positions in?" Let them run `shuffled-small`.
+- **Returning positions counted from 0.** Ask what the first position in b is called. Let them run `example-1`.
+- **Making only n slots.** The largest value has nowhere to go. Let them run `single-house`.
+- **Reading the slots in order instead of by a's values.** That returns the positions of 1, 2, 3 and so on, and never uses a. Let them run `shuffled-small`.
 
 ## Prerequisites
 
