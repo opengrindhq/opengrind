@@ -1,6 +1,13 @@
-You get a string `s` of lowercase letters. Every letter has a mirror: `a` mirrors `z`, `b` mirrors `y`, `c` mirrors `x`, and so on. A letter and its mirror are always a pair, and the mirror of a letter is never the letter itself.
+You get a string `s` of lowercase letters. Every letter has a mirror, the letter at the same place counted from the other end of the alphabet: `a` and `z` mirror each other, so do `b` and `y`, and so on up to `m` and `n`.
 
-Walk through the string from left to right while keeping a running score that starts at 0. At each index `i`, look for the nearest index `j` to the left of `i` that is still unmarked and holds the mirror of `s[i]`. If you find one, mark both `i` and `j`, and add `i - j` to the score. If there is none, leave `i` unmarked and move on. A marked index is never used again.
+Every index starts unmarked, and the score starts at 0. Read the string from left to right. At each index `i`, find the nearest unmarked index `j` to the left of `i` where `s[j]` is the mirror of `s[i]`.
+
+- If there is one, mark both `i` and `j`, and add `i - j` to the score.
+- If there is none, leave `i` unmarked and move on. A later letter may still pair with it.
+
+A marked index is never used again.
+
+<figure data-figure="question"></figure>
 
 Return the final score.
 

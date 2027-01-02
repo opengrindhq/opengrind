@@ -11,8 +11,10 @@ public:
             int letter = s[i] - 'a';
             int mirror = 25 - letter;
             if (!waiting[mirror].empty()) {
-                total += i - waiting[mirror].back();
+                int j = waiting[mirror].back();
                 waiting[mirror].pop_back();
+                int distance = i - j;
+                total += distance;
             } else {
                 waiting[letter].push_back(i);
             }

@@ -9,7 +9,9 @@ class Solution {
             int letter = s.charAt(i) - 'a';
             int mirror = 25 - letter;
             if (!waiting.get(mirror).isEmpty()) {
-                total += i - waiting.get(mirror).pop();
+                int j = waiting.get(mirror).pop();
+                int distance = i - j;
+                total += distance;
             } else {
                 waiting.get(letter).push(i);
             }

@@ -5,7 +5,9 @@ function calculateScore(s) {
         const letter = s.charCodeAt(i) - 97;
         const mirror = 25 - letter;
         if (waiting[mirror].length > 0) {
-            total += i - waiting[mirror].pop();
+            const j = waiting[mirror].pop();
+            const distance = i - j;
+            total += distance;
         } else {
             waiting[letter].push(i);
         }
