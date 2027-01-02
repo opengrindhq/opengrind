@@ -46,4 +46,4 @@ Stopping at `n // 2` avoids it. When `n` is odd, that also skips the middle cell
 
 ### Cost
 
-We look at about half the cells for the rows and half for the columns, so this is O(m × n) time. Only two counts and a few positions are stored, so it is O(1) space.
+We make at most one comparison for every two cells in the rows, and the same in the columns, so this is O(m × n) time. Only two counts and a few positions are stored, so it is O(1) space.
