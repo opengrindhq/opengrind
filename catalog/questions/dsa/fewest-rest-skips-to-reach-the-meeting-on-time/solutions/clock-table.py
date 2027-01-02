@@ -2,7 +2,7 @@ def min_skips(dist, speed, hours_before):
     n = len(dist)
     # The clock is kept in units of 1/speed hour, so every reading is a whole number.
     limit = hours_before * speed
-    UNREACHABLE = 1 << 62
+    UNREACHABLE = float("inf")
     # best[j]: the earliest clock reading after the roads so far, with exactly j rests skipped.
     best = [UNREACHABLE] * (n + 1)
     best[0] = 0
