@@ -1,9 +1,11 @@
 function missingDigit(equation) {
-    const [a, b, c] = equation.replace(/[/=]/g, ' ').trim().split(/\s+/);
+    const [aText, bText, cText] = equation.replace(/[/=]/g, ' ').trim().split(/\s+/);
+    const a = Number(aText), c = Number(cText);
     for (let digit = 0; digit <= 9; digit++) {
-        const filled = b.replace('x', String(digit));
+        const filled = bText.replace('x', String(digit));
         if (filled[0] === '0') continue;
-        if (Number(a) === Number(filled) * Number(c)) return digit;
+        const product = Number(filled) * c;
+        if (product === a) return digit;
     }
     return -1;
 }
