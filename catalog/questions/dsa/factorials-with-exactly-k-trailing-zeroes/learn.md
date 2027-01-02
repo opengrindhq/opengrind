@@ -24,9 +24,9 @@ The zeroes of `x!` are its factors of 5. The count changes only at multiples of 
 ## Traps
 
 - **Counting one five for every multiple of 5.** Ask: "How many fives are in 25?" Let them run `gap-at-seventeen`.
-- **Returning 5 without the last check.** Ask: "Does the `x` you found have exactly `k` zeroes, or more?" Let them run `example-2`.
-- **Moving hi below a mid that has enough.** Ask: "What if `mid` was the first one?" Let them run `example-3`.
-- **A 32-bit upper end.** In C++ or Java, ask how large `5 × k` can get. Let them run `k-limit`.
+- **Returning 5 without the last check.** Ask: "Does the x you found have exactly k zeroes, or more?" Let them run `example-2`.
+- **Moving hi below a mid that has enough.** Ask: "What if mid was the first one?" Let them run `example-3`.
+- **A 32-bit upper end.** In C++ or Java, ask how large 5 × k can get. Let them run `k-limit`.
 
 ## Prerequisites
 
