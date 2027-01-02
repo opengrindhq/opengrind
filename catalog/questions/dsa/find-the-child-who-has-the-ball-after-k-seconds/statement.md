@@ -1,8 +1,10 @@
-There are `n` children standing in a line, numbered from `0` to `n - 1` from left to right.
+There are `n` children standing in a line, numbered from `0` to `n - 1`. At second `0`, child `0` has the ball.
 
-The ball begins in the hands of child `0`, and it is moving rightward. One pass happens every second: whoever has the ball hands it to a neighbour, continuing in the current direction. Upon arriving at child `0` or child `n - 1`, the ball's heading flips, so the next pass goes the opposite way.
+Every second, the child with the ball passes it to the next child in the line. It goes toward child `n - 1` first. Each time it reaches an end of the line, child `n - 1` or child `0`, it turns around and goes back the other way.
 
-Return the number of the child holding the ball after `k` seconds.
+<figure data-figure="question"></figure>
+
+Return the number of the child who has the ball after `k` seconds.
 
 ## Constraints
 
