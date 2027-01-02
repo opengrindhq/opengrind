@@ -1,14 +1,14 @@
-You are given a list of elements. Each element has a unique id and three properties, called first, second and third.
+You are given a list of elements. Each row of `elements` has the form `[id, first, second, third]`: a unique id, then the values of three properties.
 
-Two elements share a property when they have the same value in that same property. An equal value in different properties does not count. Repeated values inside one element do not count either, because an element needs a different element to match with.
+Two different elements share a property when they hold the same value in the same property. Equal values in different properties do not count, and neither does a value repeated inside one element.
 
-Return the ids of every element that shares at least one property with another element. Sort the ids in ascending order. If no element shares a property, return an empty list.
+<figure data-figure="question"></figure>
 
-Each row of `elements` has the form `[id, first, second, third]`.
+Return the ids of every element that shares at least one property with another element, in ascending order. If there are none, return an empty list.
 
 ## Constraints
 
 - `1 <= elements.length <= 10^5`
-- Each row has exactly four integers, in the form `[id, first, second, third]`.
+- Each row has exactly four integers.
 - `1 <= id <= 10^9`, and no two rows have the same id.
 - `0 <= first, second, third <= 10^9`

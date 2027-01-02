@@ -8,7 +8,8 @@ function sharedPropertyIds(elements) {
     const result = [];
     for (const row of elements) {
         for (let p = 0; p < 3; p++) {
-            if (counts[p].get(row[p + 1]) > 1) {
+            const count = counts[p].get(row[p + 1]);
+            if (count > 1) {
                 result.push(row[0]);
                 break;
             }

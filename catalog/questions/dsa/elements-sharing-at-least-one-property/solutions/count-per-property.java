@@ -8,7 +8,8 @@ class Solution {
         List<Integer> result = new ArrayList<>();
         for (int[] row : elements) {
             for (int p = 0; p < 3; p++) {
-                if (counts.get(p).get(row[p + 1]) > 1) {
+                int count = counts.get(p).get(row[p + 1]);
+                if (count > 1) {
                     result.add(row[0]);
                     break;
                 }
