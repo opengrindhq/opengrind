@@ -13,8 +13,12 @@ class Solution {
         for (int c = 0; c < 25; c++) {
             atOrBelowA += countA[c];
             atOrBelowB += countB[c];
-            best = Math.min(best, (lenA - atOrBelowA) + atOrBelowB);
-            best = Math.min(best, (lenB - atOrBelowB) + atOrBelowA);
+            int aboveA = lenA - atOrBelowA, aboveB = lenB - atOrBelowB;
+            int bFirst = aboveB + atOrBelowA;
+            int aFirst = aboveA + atOrBelowB;
+            best = Math.min(best, Math.min(aFirst, bFirst));
+            // Every character is at or before the line, so later lines cost the same.
+            if (aboveA == 0 && aboveB == 0) break;
         }
         return best;
     }
