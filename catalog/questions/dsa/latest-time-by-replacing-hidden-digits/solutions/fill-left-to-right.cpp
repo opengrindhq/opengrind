@@ -4,19 +4,23 @@ using namespace std;
 class Solution {
 public:
     string maximumTime(string time) {
-        // A first hour digit of 2 needs a second hour digit of 0 to 3, or one that is still hidden.
-        if (time[0] == '?') {
-            time[0] = (time[1] == '?' || time[1] <= '3') ? '2' : '1';
+        string digits = time;
+        for (int place : {0, 1, 3, 4}) {
+            if (digits[place] != '?') {
+                continue;
+            }
+            // The largest digit here that can still end up in a real time.
+            int largest = 9;
+            if (place == 0) {
+                // A first hour digit of 2 needs a second one of 0 to 3, or one that is still hidden.
+                largest = (digits[1] == '?' || digits[1] <= '3') ? 2 : 1;
+            } else if (place == 1) {
+                largest = digits[0] == '2' ? 3 : 9;
+            } else if (place == 3) {
+                largest = 5;
+            }
+            digits[place] = char('0' + largest);
         }
-        if (time[1] == '?') {
-            time[1] = time[0] == '2' ? '3' : '9';
-        }
-        if (time[3] == '?') {
-            time[3] = '5';
-        }
-        if (time[4] == '?') {
-            time[4] = '9';
-        }
-        return time;
+        return digits;
     }
 };
