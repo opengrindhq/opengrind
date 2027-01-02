@@ -16,7 +16,7 @@ function minSpaceWastedKResizing(nums, k) {
             cost[s][e] = largest * (e - s) - (prefix[e] - prefix[s]);
         }
     }
-    const INF = 1e18;
+    const INF = Infinity;
     // best[e]: least waste for the first e times, with one resize fewer than this row allows.
     let best = new Array(n + 1).fill(INF);
     best[0] = 0;

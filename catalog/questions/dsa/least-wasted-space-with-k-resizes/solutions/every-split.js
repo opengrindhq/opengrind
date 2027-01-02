@@ -11,8 +11,9 @@ function waste(nums, start, end) {
 
 // Least waste for the times from start on, with this many resizes left.
 function least(nums, start, left) {
-    let best = waste(nums, start, nums.length);
-    if (left === 0) return best;
+    const whole = waste(nums, start, nums.length);
+    if (left === 0) return whole;
+    let best = whole;
     for (let end = start + 1; end < nums.length; end++) {
         const first = waste(nums, start, end);
         const rest = least(nums, end, left - 1);

@@ -17,8 +17,9 @@ class Solution {
     // Least waste for the times from start on, with this many resizes left.
     long long least(const vector<int>& nums, int start, int left) {
         int n = nums.size();
-        long long best = waste(nums, start, n);
-        if (left == 0) return best;
+        long long whole = waste(nums, start, n);
+        if (left == 0) return whole;
+        long long best = whole;
         for (int end = start + 1; end < n; end++) {
             long long first = waste(nums, start, end);
             long long rest = least(nums, end, left - 1);

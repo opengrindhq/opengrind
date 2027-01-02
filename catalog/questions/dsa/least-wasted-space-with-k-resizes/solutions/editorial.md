@@ -22,7 +22,7 @@ Look at the last stretch. It wastes the same however the times before it were sp
 
 Build a grid. Row `r` allows `r` resizes, and column `e` covers the first `e` times. To fill a cell, try every start `s` for the last stretch, which then covers times `s` to `e - 1`. Starting it at `s` uses one resize. So the first `s` times get one resize fewer, and their least waste is in the row above, column `s`. Add what the last stretch wastes, and keep the smallest total. This is dynamic programming.
 
-Step through the picture. The orange area is the last stretch, and the blue area is the times before it. The arrow starts at the blue cell for those times and adds the waste of the orange stretch.
+Step through the picture. The orange area is the last stretch, and the blue area is the times before it. The top row of answers allows no resize, and the row below allows one. The arrow starts at the blue box for the earlier times and adds the waste of the orange stretch.
 
 <figure data-figure="fill"></figure>
 

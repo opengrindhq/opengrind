@@ -12,8 +12,9 @@ class Solution {
 
     // Least waste for the times from start on, with this many resizes left.
     private long least(int[] nums, int start, int left) {
-        long best = waste(nums, start, nums.length);
-        if (left == 0) return best;
+        long whole = waste(nums, start, nums.length);
+        if (left == 0) return whole;
+        long best = whole;
         for (int end = start + 1; end < nums.length; end++) {
             long first = waste(nums, start, end);
             long rest = least(nums, end, left - 1);

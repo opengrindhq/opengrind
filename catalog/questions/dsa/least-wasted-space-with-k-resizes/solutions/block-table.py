@@ -10,7 +10,7 @@ def min_space_wasted_k_resizing(nums, k):
         for e in range(s + 1, n + 1):
             largest = max(largest, nums[e - 1])
             cost[s][e] = largest * (e - s) - (prefix[e] - prefix[s])
-    INF = 10 ** 18
+    INF = float("inf")
     # best[e]: least waste for the first e times, with one resize fewer than this row allows.
     best = [0] + [INF] * n
     for resizes in range(min(k + 1, n)):

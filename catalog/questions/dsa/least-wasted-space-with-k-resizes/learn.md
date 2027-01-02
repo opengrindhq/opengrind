@@ -15,15 +15,15 @@ Once the resize times are known, each stretch takes its largest need as its size
 5. How many splits are there when resizes are plentiful?
 6. Look only at the last stretch. Does its waste depend on how the times before it were split?
 7. If the last stretch starts at time 3, what do you need to know about times 0 to 2, and with how many resizes?
-8. Where could you keep that answer so it is worked out once? Show `fill`, then step through row 0.
-9. Now step through row 1. Why does each arrow start in the row above?
+8. Where could you keep that answer so it is worked out once? Show `fill`, then step through the row with no resize.
+9. Now step through the row with one resize. Why does each arrow start in the row above?
 10. Why does the code never force you to use every resize?
 
 ## Traps
 
 - **Resizing at the biggest rises.** Ask: "Could it pay to resize when the need falls?" Let them run `rise-trap`.
 - **Sizing a stretch by its first need.** A later need may be larger, and then the array is too small. Let them run `one-size-no-resize`.
-- **Counting `k` stretches instead of `k + 1`.** The starting size is free. Let them run `zigzag-pair`.
+- **Counting k stretches instead of k + 1.** The starting size is free. Let them run `zigzag-pair`.
 - **Writing over the row above while reading it.** One pass then uses more resizes than it is allowed. Let them run `zero-resizes`.
 
 ## Prerequisites

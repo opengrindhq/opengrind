@@ -10,9 +10,10 @@ def waste(nums, start, end):
 
 def least(nums, start, left):
     # Least waste for the times from start on, with this many resizes left.
-    best = waste(nums, start, len(nums))
+    whole = waste(nums, start, len(nums))
     if left == 0:
-        return best
+        return whole
+    best = whole
     for end in range(start + 1, len(nums)):
         first = waste(nums, start, end)
         rest = least(nums, end, left - 1)
