@@ -1,8 +1,12 @@
-You start with a string `s` of lowercase letters. Then a series of single-letter edits follows, given as two parallel inputs: `query_characters`, a string of letters, and `query_indices`, a list of positions. Edit `i` replaces the letter at position `query_indices[i]` with `query_characters[i]`. The edits are cumulative: each one starts from the string the previous one left behind.
+You are given a string `s` of lowercase letters and a list of edits to make to it, in order.
 
-After each edit, record the length of the longest substring made of a single letter repeated. A letter on its own counts as a substring of length 1.
+The edits come as two inputs of the same length: a string `query_characters` and a list `query_indices`. Edit `i` replaces the letter at position `query_indices[i]` with `query_characters[i]`. Positions start at 0. Each edit changes the string the edit before it left. The new letter may be the one already there.
 
-Return the recorded lengths in the order the edits were applied.
+<figure data-figure="question"></figure>
+
+After each edit, find the longest substring made of one repeated letter. A single letter counts, with length 1.
+
+Return the list of these lengths, one for each edit, in order.
 
 ## Constraints
 
