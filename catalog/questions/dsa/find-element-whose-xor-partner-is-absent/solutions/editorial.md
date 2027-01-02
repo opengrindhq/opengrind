@@ -14,7 +14,7 @@ The picture below runs this on the first example. Each row of the grid is one nu
 
 <figure data-figure="scan"></figure>
 
-It is correct, because a partner can't hide from a search of the whole list. But every number starts a new search from the left. With 100,000 numbers in random order, that is about 5 billion comparisons. This is O(n²) time and O(1) space.
+It is correct, because a partner can't hide from a search of the whole list. But every number starts a new search from the left. With 100,000 numbers, that can reach about 5 billion comparisons. This is O(n²) time and O(1) space.
 
 ## Look up partners in a set
 
