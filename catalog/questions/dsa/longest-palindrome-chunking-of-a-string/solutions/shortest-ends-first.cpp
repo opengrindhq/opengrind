@@ -4,19 +4,23 @@ using namespace std;
 class Solution {
 public:
     int longestDecomposition(string text) {
+        int left = 0, right = text.size();  // the letters from left up to, not including, right are still uncut
+        int size = 1;
         int count = 0;
-        while (!text.empty()) {
-            bool matched = false;
-            for (size_t size = 1; size <= text.size() / 2; size++) {
-                if (text.compare(0, size, text, text.size() - size, size) == 0) {
-                    count += 2;
-                    text = text.substr(size, text.size() - 2 * size);
-                    matched = true;
-                    break;
-                }
+        while (left < right) {
+            if (size > (right - left) / 2) {
+                count += 1;  // no two ends match, so what is left is one piece
+                break;
             }
-            if (!matched) {
-                return count + 1;
+            string first = text.substr(left, size);
+            string last = text.substr(right - size, size);
+            if (first == last) {
+                count += 2;
+                left += size;
+                right -= size;
+                size = 1;
+            } else {
+                size += 1;
             }
         }
         return count;

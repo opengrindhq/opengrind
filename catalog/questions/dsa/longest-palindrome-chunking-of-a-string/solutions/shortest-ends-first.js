@@ -3,21 +3,24 @@
  * @return {number}
  */
 function longestDecomposition(text) {
+    let left = 0, right = text.length;  // the letters from left up to, not including, right are still uncut
+    let size = 1;
     let count = 0;
-    while (text.length > 0) {
-        let matched = false;
-        let size = 1;
-        for (; size <= Math.floor(text.length / 2); size++) {
-            if (text.slice(0, size) === text.slice(text.length - size)) {
-                matched = true;
-                break;
-            }
+    while (left < right) {
+        if (size > Math.floor((right - left) / 2)) {
+            count += 1;  // no two ends match, so what is left is one piece
+            break;
         }
-        if (!matched) {
-            return count + 1;
+        const first = text.slice(left, left + size);
+        const last = text.slice(right - size, right);
+        if (first === last) {
+            count += 2;
+            left += size;
+            right -= size;
+            size = 1;
+        } else {
+            size += 1;
         }
-        count += 2;
-        text = text.slice(size, text.length - size);
     }
     return count;
 }
