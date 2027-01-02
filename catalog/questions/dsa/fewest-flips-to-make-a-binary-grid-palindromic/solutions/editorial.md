@@ -22,7 +22,7 @@ Each cell in the left half of a row has one partner: the cell at the same distan
 
 Within the rows, a cell belongs to one pair only, so no flip can fix two pairs. A pair that differs costs exactly one flip, and a pair that agrees costs nothing. **The price of the rows is the number of pairs that differ.**
 
-The picture below walks the pairs of each row. Green pairs agree. Red pairs each need their own flip.
+The picture below walks the pairs of each row. Green pairs agree. Red pairs differ, and the cross marks one cell to flip in each.
 
 <figure data-figure="row-pairs"></figure>
 
