@@ -1,6 +1,6 @@
 ## Build a second list, then copy it back
 
-The dividing is easy. Two smaller things go wrong here: changing the array while we still read it, and deciding which values become -1.
+The dividing is easy. Two smaller things need care: when it is safe to change the array, and which values become -1.
 
 The careful first answer keeps reading and writing apart. Read each value of `arr`, work out its new value, and put that in a second list. When the list is full, copy it over `arr`.
 
