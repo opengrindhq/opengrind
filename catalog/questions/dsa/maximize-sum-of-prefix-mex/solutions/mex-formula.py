@@ -3,6 +3,7 @@ def max_prefix_mex_sum(arr: list[int]) -> int:
     k = 0
     while k in present:
         k += 1
-    # Each slot earns at most min(position, k); placing 0, 1, ..., k-1 in order reaches that cap.
     n = len(arr)
-    return k * (k + 1) // 2 + (n - k) * k
+    climb = k * (k + 1) // 2  # slots 1 to k earn 1, 2, ..., k
+    flat = (n - k) * k  # every later slot earns k
+    return climb + flat
