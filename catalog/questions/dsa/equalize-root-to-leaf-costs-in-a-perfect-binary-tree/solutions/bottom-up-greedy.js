@@ -9,7 +9,8 @@ function minIncrements(n, cost) {
     let total = 0;
     for (let i = Math.floor(n / 2); i >= 1; i--) {
         const left = c[2 * i], right = c[2 * i + 1];
-        total += Math.abs(left - right);
+        const gap = Math.abs(left - right);
+        total += gap;
         c[i] += Math.max(left, right);
     }
     return total;
