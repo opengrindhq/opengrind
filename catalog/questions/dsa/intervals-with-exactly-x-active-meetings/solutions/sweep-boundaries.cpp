@@ -16,9 +16,10 @@ public:
         int count = 0;
         for (size_t i = 0; i + 1 < times.size(); i++) {
             int t = times[i];
-            count += deltas[t];
+            int nxt = times[i + 1];
+            int change = deltas[t];
+            count += change;
             if (count == x) {
-                int nxt = times[i + 1];
                 if (!result.empty() && result.back()[1] == t) result.back()[1] = nxt;
                 else result.push_back({t, nxt});
             }
