@@ -2,6 +2,8 @@ You are given a grid of `m` rows and `n` columns. Each cell holds `0` for safe o
 
 You start on the top-left cell and want to reach the bottom-right cell. Each step moves you up, down, left or right to a neighbouring cell.
 
+<figure data-figure="question"></figure>
+
 Each time you step onto a cell, your health drops by that cell's value. The top-left cell counts too: if it is unsafe, you lose health before your first step. Your health must stay at least `1` for the whole walk.
 
 Return `true` if you can reach the bottom-right cell with at least `1` health left, and `false` otherwise.
